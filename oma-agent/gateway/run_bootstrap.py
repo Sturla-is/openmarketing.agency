@@ -563,6 +563,11 @@ def _start_gateway_start_cron_and_housekeeping(runner):
         daemon=True, name="gateway-housekeeping")
     from gateway.runtime_ownership import process_ownership
     process_ownership.start_writer(housekeeping_thread)
+    from terminal_backends import sandbox_required
+    if sandbox_required.required():
+        # Only this process may start the containers of collectors and watchers; the broker's commands ask it.
+        from hermes_cli.oma_broker import jobs
+        runner._oma_jobs = jobs.start()
     return cron_stop, cron_provider, cron_thread, housekeeping_thread
 
 
@@ -673,6 +678,8 @@ async def _start_gateway_shutdown_tail(
         logger.warning("Cron ticker did not exit within %.0fs of shutdown — an in-flight "
                        "delivery may have been dropped.", _CRON_SHUTDOWN_DRAIN_TIMEOUT)
     await _await_thread_exit(housekeeping_thread, timeout=_HOUSEKEEPING_SHUTDOWN_DRAIN_TIMEOUT)
+    if (oma_jobs := getattr(runner, "_oma_jobs", None)) is not None:
+        await asyncio.to_thread(oma_jobs.stop)
 
     # Stop the planned-stop watcher (daemon=True so this is belt-and-suspenders).
     _planned_stop_watcher_stop.set()

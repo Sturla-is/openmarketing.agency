@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from terminal_backends import sandbox_required
+
 logger = logging.getLogger(__name__)
 
 # THE Chromium startup flags for a host where its sandbox cannot work. The Bot Desktop dock's Browser
@@ -628,7 +630,7 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
                     env: Optional[dict] = None, timeout: Optional[float] = None, sandbox_bypass: bool = True,
                     prepare: Optional[Callable[[], Optional[str]]] = None,
                     verify: Optional[Callable[[LaunchedBrowser], Optional[str]]] = None,
-                    ) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
+                    fixed_steps: bool = False) -> tuple[Optional[LaunchedBrowser], Optional[str]]:
     """Start (or reuse) the Chromium for ``key``; ``(browser, None)`` or ``(None, error)``.
 
     ``executable=None`` resolves the packaged Chromium (``chromium_ready``); an explicit executable (the
@@ -640,9 +642,12 @@ def launch_chromium(key: str, *, executable: Optional[str] = None, user_data_dir
     written there can neither race another process's copy nor land under a browser that just came up; a
     message it returns is the launch's error, as is. ``verify`` (a persistent dir only) checks a fresh launch
     in that same step, before another process can attach; a message it returns stops that browser and is the
-    launch's error."""
+    launch's error. ``fixed_steps`` is for OMA's own code that drives the browser itself: no agent code reaches it,
+    so it may start while session sandboxing is on."""
     from hermes_cli.profiles_run_elsewhere import run_elsewhere_refusal
     from hermes_constants import hermes_home_key
+    if sandbox_required.required() and not fixed_steps:
+        return None, "session sandboxing is on, so no browser starts on the host for an agent."
     if (refused := run_elsewhere_refusal()) is not None:  # that backend writes browser.executable_path
         return None, refused
     # Loaded now, not first at teardown: stopping the browser from an atexit hook must not be this module's

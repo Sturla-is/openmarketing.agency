@@ -85,7 +85,10 @@ def make_capture_screenshot(cdp: Callable[..., Any], current_tab: Callable[[], d
                     f"jpeg after {JPEG_DEADLINE_S:g}s)") from e
         _write_shot(base64.b64decode(r["data"]), path, fmt)
         if max_dim:
-            from PIL import Image
+            try:
+                from PIL import Image
+            except ImportError:  # a session container has no Pillow; its pages are drawn at normal size anyway
+                return path
             img = Image.open(path)
             if max(img.size) > max_dim:
                 img.thumbnail((max_dim, max_dim))

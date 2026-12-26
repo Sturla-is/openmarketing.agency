@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
+from terminal_backends import sandbox_required
 from utils import atomic_json_write
 
 logger = logging.getLogger(__name__)
@@ -200,6 +201,8 @@ def _write_record(server: LightpandaServer) -> None:
 def launch_lightpanda(session_name: str, *, block_private_networks: bool = False) -> tuple[Optional[LightpandaServer], Optional[str]]:
     """Start ``lightpanda serve`` on a free loopback port; ``(server, None)`` once ``/json/version`` answers,
     else ``(None, error)``. stderr goes to ``<state_dir>/<session>.log`` so a chatty child never blocks on a pipe."""
+    if sandbox_required.required():
+        return None, "session sandboxing is on, so no browser starts on the host for an agent."
     binary = find_lightpanda_binary()
     if not binary:
         if os.name == "nt":

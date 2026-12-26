@@ -45,8 +45,10 @@ from terminal_backends.lifecycle import (
     _call_in_flight, _cleanup_inactive_envs, _create_configured_env,
     _evict_environment_for_task, cleanup_all_environments, drain_teardown_workers, ensure_task_env,
 )
+from terminal_backends import sandbox_required
+from terminal_backends.sandbox_required import unusable_container_cwd as _is_unusable_container_cwd
 from terminal_backends.config import (
-    _is_container_backend, _is_host_cwd, _is_mounted_host_cwd, _is_unusable_container_cwd,
+    _is_container_backend, _is_host_cwd, _is_mounted_host_cwd,
     _is_windows_drive_path, _parse_env_var, _plugin_env_flag, _quiet, _safe_getcwd, _tenv, _tenv_bool,
     _in_sandbox_home, coerce_ssh_remote_cwd, home_profile_name, profile_container_key,
     translate_mounted_host_path,
@@ -408,7 +410,7 @@ def register_task_env_overrides(task_id: str, overrides: dict[str, Any]):
         container_id = _resolve_container_task_id(task_id)
         with _env_lock:
             # A hosted scope's only environment is its sandbox; a raw task id may name anyone's.
-            env = (_active_environments.get(container_id) if hosted_scope() is not None
+            env = (_active_environments.get(container_id) if hosted_scope() is not None or sandbox_required.required()
                    else _active_environments.get(task_id) or _active_environments.get(container_id))
         if env is not None and getattr(env, "cwd", None) is not None:
             sanitized = _sanitize_cwd_for_live_env(env, new_cwd)
@@ -432,7 +434,7 @@ def register_container_alias(child_task_id: str, parent_task_id: Optional[str]) 
     if not child_task_id:
         return
     with _container_alias_lock:
-        _container_aliases[child_task_id] = str(parent_task_id or "default")
+        _container_aliases[child_task_id] = str(sandbox_required.parent_session(parent_task_id) or "default")
 
 
 def _resolve_container_alias(task_id: str) -> str:
@@ -501,9 +503,7 @@ class _SessionScope:
 
     @property
     def session_isolated(self) -> bool:
-        if self.env_type != "docker" and not _plugin_env_flag(
-            self.env_type, "session_isolated_when_nonpersistent"
-        ):
+        if self.env_type != "docker" and not _plugin_env_flag(self.env_type, "session_isolated_when_nonpersistent"):
             return False
         return not self.persistent
 
@@ -520,7 +520,7 @@ def _session_scope() -> _SessionScope:
     """Bridge config → env once, then snapshot the backend scope for this call."""
     _ensure_terminal_env_bridged()
     return _SessionScope(
-        env_type=_tenv("TERMINAL_ENV", "local"),
+        env_type=sandbox_required.backend(_tenv("TERMINAL_ENV", "local")),
         persistent=_tenv_bool("TERMINAL_CONTAINER_PERSISTENT", "true"),
     )
 
@@ -610,28 +610,23 @@ def _resolve_container_task_id(task_id: Optional[str]) -> str:
        named-profile process reuses ``profile:<name>`` (same sandbox as that
        profile's session-bound work); else ``"default"``.
 
-    A hosted scope overrides all four: its key is the agent's sandbox identity
-    (``terminal_backends.hosted_scope``), whatever task id the call carries.
+    A hosted scope overrides all four (its key is the agent's sandbox identity, whatever task id the
+    call carries), and so does required session sandboxing: one key per chat session, never shared.
     """
     from terminal_backends.hosted_scope import current_sandbox_key
-    hosted_key = current_sandbox_key()
-    if hosted_key:
+    if hosted_key := current_sandbox_key():
         return hosted_key
+    if sandbox_required.required():
+        return sandbox_required.container_key(task_id)
     if task_id and _has_isolation_overrides(task_id):
         return _qualify_task_key(task_id)
     scope = _session_scope()
     if task_id and scope.session_isolated:
         return _qualify_task_key(_resolve_container_alias(task_id))
-    # Per-session isolation: when a session key is present (the WebUI streaming layer sets it per-session,
-    # the gateway per-message via contextvars), scope the container to it so switching profiles can't reuse
-    # a previous profile's SSHEnvironment and silently run commands on the wrong remote host. Subagents
-    # inherit the same session key, so they still collapse onto the parent's container (the #16177
-    # shared-container intent). CLI mode has no session key. A named-profile process
-    # under persistent Docker reuses ``profile:<name>`` (:func:`_sessionless_container_key`);
-    # the default profile still falls through to "default". See commit e00f940a9. This runs *after* the isolation-override and
-    # docker/container_persistent branches above: those paths already key containers per task_id, so they
-    # stay authoritative where they apply and this only covers the cases that would otherwise collapse to
-    # the shared "default" key (notably SSH).
+    # Per-session isolation: a session key (set per session by the WebUI, per message by the gateway) scopes the
+    # container, so switching profiles can't reuse a previous profile's SSHEnvironment and run commands on the
+    # wrong remote host. Subagents inherit the key and share the parent's container (#16177). CLI mode has none.
+    # The branches above already key containers per task_id and stay authoritative where they apply (e00f940a9).
     session_key = _current_session_key()
     shared = _tenv("TERMINAL_DOCKER_SHARED_CONTAINER_KEY", "").strip() if scope.docker_profile_scoped else ""
     if shared:
@@ -759,7 +754,7 @@ def _cached_env_on_backend(key: Optional[str], backends: frozenset[str]) -> Any:
     (``BaseEnvironment.__del__``). An env without a ``str`` ``env_type`` tag (a ``__slots__``
     plugin provider) cannot be compared and is reused as before.
     """
-    env = _active_environments.get(key) if key else None
+    env = _active_environments.get(key) if key and sandbox_required.may_use(key) else None
     tag = getattr(env, "env_type", None)
     if key and isinstance(tag, str) and tag not in backends:
         logger.info("Not reusing the %s environment cached under %s: this call resolves to %s",
@@ -978,7 +973,7 @@ def _get_env_config() -> dict[str, Any]:
     """Resolve the terminal configuration dict from TERMINAL_* env vars."""
     from hermes_cli.config_defaults import DEFAULT_SANDBOX_IMAGE as default_image
     _ensure_terminal_env_bridged()
-    env_type = _tenv("TERMINAL_ENV", "local")
+    env_type = sandbox_required.backend(_tenv("TERMINAL_ENV", "local"))
     mount_docker_cwd = _tenv_bool("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE", "false")
 
     # Container/docker-only payloads are parsed only when such a backend is
@@ -1809,6 +1804,8 @@ def terminal_tool(
             ))
     except _Rejected as r:
         return r.result_json
+    except sandbox_required.SandboxRequired as e:
+        return _error_json(str(e), status="blocked")
     except EnvironmentConnectionError as e:
         return _metered(None if _host_local else plan, _degraded_result(e, task_id), error_class="tool_error")
     except Exception as e:
@@ -1818,6 +1815,8 @@ def terminal_tool(
 def check_terminal_requirements() -> bool:
     """Check if all requirements for the terminal tool are met. The reason for a failure is kept for
     :func:`terminal_backend_unavailable_reason` (CLI startup notice / doctor)."""
+    if sandbox_required.required():  # Docker may come back: a refused command says why, a missing tool doesn't
+        return True
     try:
         config = _get_env_config()
         checker = _REQUIREMENT_CHECKERS.get(config["env_type"], _check_plugin_requirements)

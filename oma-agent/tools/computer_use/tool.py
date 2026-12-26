@@ -404,6 +404,9 @@ def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
     """Main entry point (tools.registry): a JSON string (text-only) or a dict marked `_multimodal`. Order: hard
     blocks (_reject_unsafe) -> approval scopes (destructive action, then 'bring_to_front' — persistent focus is a
     separate visible side effect with its own scope) -> backend -> dispatch under the session call lock."""
+    from terminal_backends import sandbox_required
+    if sandbox_required.required():
+        return json.dumps({"ok": False, "code": "sandboxed", "error": "Computer use can open a terminal on the host, so it is off while session sandboxing is on."})
     action = (args.get("action") or "").strip().lower()
     if not action:
         return json.dumps({"error": "missing `action`"})

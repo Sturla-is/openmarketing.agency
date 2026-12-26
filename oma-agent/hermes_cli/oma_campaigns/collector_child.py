@@ -4,27 +4,49 @@ Reads {code, measure, campaign_id, servers, accounts, publications, issues} on s
 ctx.tool, which calls one of the analyst profile's MCP routes, on the accounts the owner chose; publications is the
 campaign's own record, without content, and issues its site-health problem list.
 Restricted builtins back up the parent's code check.
+
+While session sandboxing is on, this file also runs in a container that has only Python's standard library
+(`oma_broker/jobs.py`), so everything else is imported where it is used. `servers` is then a list of names, without
+addresses or headers, and OMA's broker makes the calls.
 """
 
 import builtins
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+import http.client
 import importlib
 import json
+import os
 import sys
 
-import anyio
-from anyio.from_thread import start_blocking_portal
-
 from hermes_cli.oma_campaigns.collectors import ALLOWED_IMPORTS, BLOCKED_NAMES
-from hermes_cli.oma_campaigns.tool_accounts import with_accounts
-from tools.mcp.models import mcp_field
 
 TOOL_TIMEOUT = 60
+BROKER, BROKER_TIMEOUT = ("oma-gate", 8080), 100  # the broker's own limits are shorter
+_BROKER_ERRORS = {"invalid": ValueError, "refused": PermissionError, "tool": RuntimeError, "unavailable": ConnectionError}
+
+
+def _ask_broker(server: str, name: str, arguments: dict) -> object:
+    """`oma_broker/connectors.py` has the format."""
+    connection = http.client.HTTPConnection(*BROKER, timeout=BROKER_TIMEOUT)
+    body = json.dumps({"server": server, "tool": name, "arguments": arguments})
+    try:
+        connection.request("POST", "/v1/connector", body, {
+            "Authorization": f"Bearer {os.environ['OMA_PASS']}", "Content-Type": "application/json"})
+        answer = json.loads(connection.getresponse().read())
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise ConnectionError(f"OMA didn't answer the call to {name} ({type(error).__name__}).") from None
+    finally:
+        connection.close()
+    if answer.get("ok"):
+        return answer["result"]
+    raise _BROKER_ERRORS.get(answer.get("kind"), ConnectionError)(answer.get("error") or f"OMA refused {name}.")
 
 
 def _decode(result) -> object:
     """A tool result as data: the JSON in its text content when there is some, else the text."""
+    from tools.mcp.models import mcp_field
+
     structured = mcp_field(result, "structured_content", "structuredContent")
     if structured:
         return structured
@@ -48,6 +70,10 @@ async def _session(server: dict):
 
 
 async def _call(session, name: str, arguments: dict):
+    import anyio
+
+    from tools.mcp.models import mcp_field
+
     with anyio.fail_after(TOOL_TIMEOUT):
         result = await session.call_tool(name, arguments)
     if mcp_field(result, "is_error", "isError", False):
@@ -58,7 +84,7 @@ async def _call(session, name: str, arguments: dict):
 class Tools:
     """One MCP session per server for the whole run: connecting costs more than most calls."""
 
-    def __init__(self, servers: dict, accounts: dict | None = None):
+    def __init__(self, servers: dict | list[str], accounts: dict | None = None):
         self.names = sorted(servers)
         self._accounts = accounts or {}  # The account the owner chose in each app, by toolkit.
         self._servers, self._open, self._runner, self._portal = servers, {}, None, None
@@ -68,8 +94,15 @@ class Tools:
             raise ValueError(f"No MCP route named {server!r}; this profile has {sorted(self._servers) or 'none'}.")
         if not isinstance(name, str) or not isinstance(arguments, dict):
             raise ValueError("Call ctx.tool(server, tool_name, {arguments}).")
-        arguments = with_accounts(arguments, self._accounts) if self._accounts else arguments
+        if isinstance(self._servers, list):
+            return _ask_broker(server, name, arguments)  # It also fills in the accounts.
+        if self._accounts:
+            from hermes_cli.oma_campaigns.tool_accounts import with_accounts
+
+            arguments = with_accounts(arguments, self._accounts)
         if self._portal is None:
+            from anyio.from_thread import start_blocking_portal
+
             self._runner = start_blocking_portal()
             self._portal = self._runner.__enter__()
         if server not in self._open:

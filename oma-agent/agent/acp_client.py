@@ -405,6 +405,8 @@ class ACPClient:
         return _completion_to_stream_chunks(completion) if stream else completion
 
     def _spawn(self) -> subprocess.Popen[str]:
+        from terminal_backends import sandbox_required
+        sandbox_required.refuse_if_required(f"{self.label}, which runs its own commands on the host")
         # Fast-fail when the CLI rejects --acp (else the parent waits the full child timeout for stdout that
         # never arrives). ``None`` falls through to the spawn's established start error.
         if _acp_supported(self._acp_command, self._acp_args) is False:
