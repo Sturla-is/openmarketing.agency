@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import time
 from pathlib import Path
@@ -88,7 +87,7 @@ def open_environment(shared: Launcher, origin: Origin, kind: str, *, cwd: str, t
                      fixed_origin: bool = False) -> TerminalEnvironment:
     backend = SessionBackend(shared, origin, kind, fixed_origin=fixed_origin)
     try:
-        shell = backend.open(cwd=_start_folder(cwd, backend.mounts), timeout=timeout, scratch=_SCRATCH)
+        shell = backend.open(cwd=backend.start_folder(cwd), timeout=timeout, scratch=_SCRATCH)
         backend.recreated = kind == "agent" and _seen_before(origin.chat_session_id)
     except BaseException:
         backend.close()
@@ -102,7 +101,10 @@ def _attach(shell: TerminalEnvironment, backend: SessionBackend) -> None:
     run = shell.execute
 
     def execute(command: str, cwd: str = "", **options: object) -> dict[str, object]:
-        result = run(command, cwd, **options)  # type: ignore[arg-type]
+        inherited = bool(options.get("allow_cwd_fallback"))  # the session's own folder, not one that this call names
+        result = run(command, backend.start_folder(cwd) if inherited else cwd, **options)  # type: ignore[arg-type]
+        if inherited and result.get("cwd_observed"):
+            backend.visited(str(result["cwd"]))
         # Only the terminal tool sets this, and only it shows the note. File tools leave it for the next command.
         if backend.recreated and options.get("bounded_capture"):
             backend.recreated = False
@@ -111,16 +113,9 @@ def _attach(shell: TerminalEnvironment, backend: SessionBackend) -> None:
 
     shell.execute = execute  # type: ignore[method-assign]
     shell.exec_prefix = backend.exec_prefix  # type: ignore[attr-defined]
+    shell.start_folder = backend.start_folder  # type: ignore[attr-defined]  # the file tools ask it too
     shell.is_busy = backend.busy  # type: ignore[attr-defined]
     shell._session_scoped = True  # type: ignore[attr-defined]  # keep it after a turn; it ends with the session
-
-
-def _start_folder(cwd: str, mounts: tuple[str, ...]) -> str:
-    """*cwd* when the container has it, else the agent's work folder."""
-    path = os.path.normpath(cwd) if cwd else ""
-    if any(path == folder or path.startswith(f"{folder}/") for folder in (HOME, *mounts)):
-        return path
-    return mounts[0] if mounts else HOME
 
 
 def _seen_before(chat_session_id: str) -> bool:

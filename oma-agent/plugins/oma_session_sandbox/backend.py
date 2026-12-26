@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import threading
 import time
 from secrets import token_hex
+from pathlib import Path
 from tempfile import TemporaryFile
 from typing import IO, TYPE_CHECKING
 
+from agent.secret_scope import load_env_file
 from agent.terminal_env_provider import ProcessHandle, ScriptBackend, ShellScript
 from hermes_cli.oma_broker.protocol import PASS_ENV
 from plugins.oma_session_sandbox.broker import Opened, Pass, SessionGone
-from plugins.oma_session_sandbox.container import HOME, Box, client_environment
+from plugins.oma_session_sandbox.container import GATE, HOME, Box, client_environment
 from plugins.oma_session_sandbox.docker_cli import DockerError
 from plugins.oma_session_sandbox.launcher import Launcher
 from plugins.oma_session_sandbox.passes import COMMAND_ENV, LIST_IDS, Keeper, kill_script
@@ -26,7 +29,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _QUIET_S = 20.0  # look whether the container still runs before a command that comes after a pause
-_WORDS = (PASS_ENV, COMMAND_ENV)
+_CAMOFOX = f"http://{GATE}:8080/camofox"  # the broker's own way to the agent's browser, which takes the pass as its key
+_WORDS = (PASS_ENV, COMMAND_ENV, "CAMOFOX_URL", "CAMOFOX_API_KEY")
 _PART = 100_000  # Linux takes at most 128 KiB in one argument
 
 # Hermes restores the exports of the session's earlier commands before each command, old passes among them. So the
@@ -80,6 +84,8 @@ class SessionBackend(ScriptBackend):
         self._fixed_origin = fixed_origin
         self._lock = threading.RLock()
         self._closed = self._ready = self._doubt = False
+        self._outdated = False  # the container has folders the agent may no longer have
+        self._visited: set[str] = set()  # where commands of this container left their shell
         self.recreated = False  # the next command has to say that this is a new container
         self._slot = launcher.slot()
         try:
@@ -96,10 +102,24 @@ class SessionBackend(ScriptBackend):
         self._keeper = self._new_keeper()
 
     # --- what the environment needs to know
-    @property
-    def mounts(self) -> tuple[str, ...]:
-        """Host folders the container has, the work folder first."""
-        return tuple(mount.path for mount in self._opened.mounts)
+    def start_folder(self, cwd: str) -> str:
+        """Where the session works when its settings or its last command say *cwd*: there when a command went there or it is
+        a folder of the agent, else in the card's workspace or the agent's work folder. The container also has the empty
+        parents of its folders, such as the user's home, and a home of its own that ends with it."""
+        with self._lock:
+            self._need_container()  # a new one was never where the last one's commands went
+            if cwd in self._visited:
+                return cwd
+        mounts = self._opened.mounts
+        for path in (os.path.normpath(cwd), os.path.realpath(cwd)) if os.path.isabs(cwd) else ():
+            if any(Path(path).is_relative_to(mount.path) for mount in mounts) and os.path.isdir(path):
+                return path
+        card = [mount.path for mount in mounts
+                if mount.write and Path(mount.path).parts[-2:] == ("workspaces", self._origin.task_id)]
+        return card[0] if card else mounts[0].path if mounts else HOME
+
+    def visited(self, cwd: str) -> None:
+        self._visited.add(cwd)
 
     def ready(self) -> None:
         """Hermes' own setup is done: from now on commands get passes."""
@@ -129,6 +149,8 @@ class SessionBackend(ScriptBackend):
             values = {COMMAND_ENV: command}
             if granted is not None:
                 values[PASS_ENV] = granted.token
+                if self._has_camofox():
+                    values |= {"CAMOFOX_URL": _CAMOFOX, "CAMOFOX_API_KEY": granted.token}
             try:
                 client = self._exec(box.session, request, values)
             except OSError as error:
@@ -196,6 +218,10 @@ class SessionBackend(ScriptBackend):
                 self._reopen()
         raise SandboxError("OMA's broker keeps ending this session, so it can't run commands. Restart OMA.")
 
+    def _has_camofox(self) -> bool:
+        """The broker decides by the same setting. Read for each command, as the owner may connect it at any time."""
+        return self._kind != "collector" and bool(load_env_file(self._origin.home / ".env").get("CAMOFOX_URL", "").strip())
+
     def _end_pass(self, pass_id: str | None) -> None:
         if pass_id is None:
             return
@@ -207,18 +233,37 @@ class SessionBackend(ScriptBackend):
     def _reopen(self) -> None:
         """The broker restarted. The container stays, unless it has folders the agent may no longer have. The gate is
         replaced, because the session has a new web token."""
-        before = self._opened
-        self._opened = self._launcher.open(self._origin, self._kind)
-        now = {(mount.path, mount.write) for mount in self._opened.mounts}
-        if any((mount.path, mount.write) not in now for mount in before.mounts):
+        self._open_again()
+        if self._outdated:
             self._replace()
         else:
             self._renew_gate(Box(self._box.name, self._opened))
+
+    def _open_again(self) -> None:
+        before = self._opened
+        self._opened = self._launcher.open(self._origin, self._kind)
+        now = {(mount.path, mount.write) for mount in self._opened.mounts}
+        self._outdated = self._outdated or any((mount.path, mount.write) not in now for mount in before.mounts)
+
+    def _look_at_broker(self) -> None:
+        """While something runs: a program left running needs the web again after the broker restarted, without waiting for
+        the session's next command. This never ends a program: only that next command replaces an outdated container."""
+        with self._lock:
+            try:
+                if self._closed or self._launcher.broker.knows(self._opened.session):
+                    return
+                self._open_again()
+                self._renew_gate(Box(self._box.name, self._opened))
+            except SandboxError as error:
+                logger.debug("A session waits for the broker: %s", error)
 
     # --- container
     def _need_container(self) -> None:
         if self._closed:
             raise SandboxError("This session's container was removed. The next command gets a new one.")
+        if self._outdated:
+            self._replace()
+            return
         if not self._doubt and time.monotonic() - self._used < _QUIET_S:
             return
         session, gate = self._launcher.builder.running(self._box)
@@ -226,7 +271,7 @@ class SessionBackend(ScriptBackend):
             self._replace()
         elif not gate:
             self._renew_gate(self._box)
-        self._doubt = False
+        self._doubt, self._used = False, time.monotonic()
 
     def _renew_gate(self, box: Box) -> None:
         self._box, self._doubt = box, True  # until the new one works
@@ -238,6 +283,8 @@ class SessionBackend(ScriptBackend):
         old = self._box
         self._box = self._launcher.build(self._opened, self._origin)
         self._keeper = self._new_keeper()
+        self._outdated = False
+        self._visited.clear()
         self.recreated = True
         try:
             self._launcher.remove(old)
@@ -256,7 +303,7 @@ class SessionBackend(ScriptBackend):
                 return None
             return frozenset(line.partition("=")[2] for line in answer.splitlines())
 
-        return Keeper(list_ids=list_ids, end_pass=self._end_pass)
+        return Keeper(list_ids=list_ids, end_pass=self._end_pass, look_at_broker=self._look_at_broker)
 
     def _close_session(self) -> None:
         try:

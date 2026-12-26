@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
+import socket
 import socketserver
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from secrets import token_hex
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,7 +48,7 @@ class FakeBroker:
         self.passes: dict[str, dict] = {}
         self.given: list[dict] = []
         self.opened: list[dict] = []
-        self.known = {"default", "writer"}
+        self.known = {"default", "writer", "maintenance"}
         self.start()
 
     def start(self) -> None:
@@ -62,6 +67,9 @@ class FakeBroker:
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                self._answer(200, {"sessions": list(broker.sessions)})
 
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -89,7 +97,8 @@ class FakeBroker:
         self.opened.append(body)
         session = f"s{token_hex(8)}"
         self.sessions[session] = body
-        return 200, {"session": session, "web_token": token_hex(32), "mounts": self.mounts, "role": "default",
+        role = "maintenance" if body["profile"] == "maintenance" else "default"
+        return 200, {"session": session, "web_token": token_hex(32), "mounts": self.mounts, "role": role,
                      "campaign_id": None}
 
     def give(self, body: dict) -> tuple[int, dict]:
@@ -398,11 +407,69 @@ def test_a_linux_gate_gets_the_socket_folder_and_no_second_network(world):
     assert gate.count("--network") == 1 and "OMA_GATE_BROKER=unix:/gate/broker.sock" in gate
 
 
-def test_work_starts_in_the_work_folder_when_the_wanted_one_is_not_there(world):
-    provider = provider_module.SessionProvider()
-    env = provider.create_environment(cwd="/somewhere/else", timeout=20, task_id="chat-1")
+# --- where work starts
+
+def _open_in(world, cwd: str):
+    env = provider_module.SessionProvider().create_environment(cwd=cwd, timeout=20, task_id="chat-1")
     world.environments.append(env)
-    assert env.execute("pwd")["output"].strip() == str(world.work)
+    return env
+
+
+def _own(env, command: str, cwd: str) -> str:
+    """A command as the terminal tool sends it when the call names no folder."""
+    return env.execute(command, cwd=cwd, allow_cwd_fallback=True)["output"].strip()
+
+
+@pytest.mark.parametrize("wanted", ["", ".", "/", "{root}", "{home}", "/home/agent", "/somewhere/else", "{work}/gone", "{work}/../home"])
+def test_work_starts_in_the_work_folder_unless_the_settings_name_one_of_the_agents(world, wanted):
+    wanted = wanted.format(root=world.work.parent, home=world.home, work=world.work)
+    env = _open_in(world, wanted)
+    assert env.cwd == env.start_folder(wanted) == str(world.work)
+    assert _own(env, "pwd; echo kept > note", wanted) == str(world.work) and (world.work / "note").exists()
+
+
+def test_a_folder_of_the_agent_is_kept_also_through_a_link(world):
+    inside, link = world.work / "site", world.home / "link"
+    inside.mkdir()
+    link.symlink_to(world.work)
+    for wanted, start in ((inside, inside), (world.notes, world.notes), (link / "site", inside), (f"{inside}/", inside)):
+        env = _open_in(world, str(wanted))
+        assert env.cwd == _own(env, "pwd", str(wanted)) == str(start)
+        env.cleanup()
+
+
+def test_a_cards_worker_starts_in_its_workspace(world):
+    from dataclasses import replace
+
+    mine, other = (world.work.parent / "workspaces" / name for name in ("t_1", "t_2"))
+    for path in (mine, other):
+        path.mkdir(parents=True)
+    world.broker.mounts += [{"path": str(other), "write": False}, {"path": str(mine), "write": True}]
+    world.origin = replace(world.origin, turn="task", task_id="t_1", actor=None)
+    for wanted in ("", str(world.home), str(mine)):
+        env = _open_in(world, wanted)
+        assert env.cwd == _own(env, "pwd", wanted) == str(mine)
+        env.cleanup()
+
+
+def test_a_command_can_go_anywhere_and_the_next_one_follows(world):
+    env, above = world.open(), str(world.work.parent)
+    assert env.execute("pwd", cwd=above)["output"].strip() == above  # the call named it
+    assert env.start_folder(above) == str(world.work)
+    _own(env, f"cd {above}", str(world.work))
+    assert env.start_folder(above) == _own(env, "pwd", above) == above
+    for name in world.docker.names("containers"):  # another container was never there
+        (world.docker.state / "containers" / name).unlink()
+    _own(env, "true", above)
+    assert _own(env, "pwd", above) == str(world.work) == env.start_folder(above)
+
+
+def test_a_job_without_folders_starts_in_the_containers_home(world):
+    world.broker.mounts = []
+    world.launcher.runs.slot = lambda *_: type("Slot", (), {"release": lambda self: None})()
+    backend = provider_module.SessionBackend(world.launcher, world.origin, "collector")
+    assert backend.start_folder("") == backend.start_folder("/tmp") == "/home/agent"  # no-tmp: ok — the container's own
+    backend.close()
 
 
 # --- commands and passes
@@ -437,6 +504,19 @@ def test_secrets_are_never_in_a_command_line(world):
     assert len(token) == 64 and token not in seen  # only the gate has the web proxy's token
     assert env._backend._opened.web_token == token and token not in env.execute("env")["output"]
     assert "HTTPS_PROXY=http://oma-gate:3128" in last_run(world, "session")
+
+
+def test_scripts_reach_the_agents_browser_with_the_commands_pass(world):
+    env, ask = world.open(), 'echo "[$CAMOFOX_URL][$CAMOFOX_API_KEY][$OMA_PASS]"'
+    assert env.execute(ask)["output"].strip() == f"[][][{world.broker.given[-1]['pass']}]"
+    (world.home / ".env").write_text("CAMOFOX_URL=http://127.0.0.1:9377\nCAMOFOX_API_KEY=the-real-key\n", encoding="utf-8")
+    for _ in range(2):  # the shell keeps what a command exported, but never an old pass
+        said = env.execute(f"{ask}; export CAMOFOX_API_KEY CAMOFOX_URL; env | grep -c the-real-key")["output"].split()
+        token = world.broker.given[-1]["pass"]
+        assert said == [f"[http://oma-gate:8080/camofox][{token}][{token}]", "0"]
+    assert token not in json.dumps(world.docker.calls())
+    (world.home / ".env").unlink()
+    assert env.execute(ask)["output"].strip() == f"[][][{world.broker.given[-1]['pass']}]"
 
 
 def test_another_profiles_housekeeping_gets_no_pass(world):
@@ -482,6 +562,40 @@ def test_a_folder_taken_away_means_a_new_container(world):
     assert len(world.docker.names("containers")) == 2  # the old session and gate are gone
 
 
+def _while_it_runs(world, env, monkeypatch, change):
+    """Restart the broker during a command, and wait until the session is open again without another command."""
+    monkeypatch.setattr("plugins.oma_session_sandbox.passes._BACKGROUND_S", 0.2)
+    done: dict = {}
+    thread = threading.Thread(target=lambda: done.update(env.execute("while [ ! -e stop ]; do sleep 0.1; done; echo whole")))
+    thread.start()
+    wait_until(lambda: world.broker.given)
+    world.broker.stop()
+    change()
+    world.broker.start()
+    wait_until(lambda: len(world.docker.calls("run")) == 2, timeout=20)
+    wait_until(lambda: (world.docker.state / "token").read_text(encoding="utf-8") == env._backend._opened.web_token)
+    time.sleep(1)
+    assert len(world.broker.opened) == 2  # once is enough
+    (world.work / "stop").touch()
+    thread.join(20)
+    assert done["output"].strip() == "whole"
+
+
+def test_a_running_program_gets_the_web_back_by_itself(world, monkeypatch):
+    env = world.open()
+    _while_it_runs(world, env, monkeypatch, lambda: None)
+    assert len(world.docker.calls("create")) == 1
+    assert env.execute("true", bounded_capture=True).get("environment_recreated") is None
+
+
+def test_a_running_program_is_not_ended_for_a_folder_taken_away(world, monkeypatch):
+    env = world.open()
+    _while_it_runs(world, env, monkeypatch, lambda: setattr(world.broker, "mounts", world.broker.mounts[:1]))
+    assert len(world.docker.calls("create")) == 1
+    assert env.execute("true", bounded_capture=True)["environment_recreated"] is True  # the next command does it
+    assert not any(str(world.notes) in word for word in last_run(world, "session"))
+
+
 def test_a_lost_container_is_replaced_and_said_so(world):
     env = world.open()
     for name in world.docker.names("containers"):
@@ -511,6 +625,107 @@ def test_jobs_name_their_own_kind_and_origin(world):
     env.execute("true")
     assert world.broker.opened[-1] == {"profile": "writer", "chat_session_id": "job-1", "kind": "collector", "task_id": None}
     assert world.broker.given[-1]["turn"] == "schedule"
+
+
+# --- Maintenance, whose web access includes the installed apps
+
+def test_only_maintenance_asks_a_program_about_local_addresses(world):
+    from plugins.oma_session_sandbox import local_proxy
+
+    world.open()
+    others = last_run(world, "session")
+    assert "NO_PROXY=oma-gate,localhost,127.0.0.1,::1" in others and "HTTP_PROXY=http://oma-gate:3128" in others
+    world.origin = Origin("maintenance", world.home, "chat-2", "task")
+    world.open("chat-2")
+    own = last_run(world, "session")
+    assert {"NO_PROXY=oma-gate", "no_proxy=oma-gate", "HTTP_PROXY=http://127.0.0.1:3129"} <= set(own)
+    assert "/etc/oma-local-proxy" in own[-1] and "oma-local-proxy" not in others[-1]
+    with tarfile.open(world.docker.state / "copied") as archive:
+        entry = archive.getmember("oma-local-proxy")
+        assert (entry.uid, entry.mode) == (0, 0o755)
+        assert archive.extractfile(entry).read() == Path(local_proxy.__file__).read_bytes()
+
+
+class _Named(BaseHTTPRequestHandler):
+    """Answers with its own name and what it was asked. As the gate, it refuses what is no app's."""
+
+    protocol_version = "HTTP/1.1"
+
+    def _answer(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        self.server.seen.append((self.command, self.path, dict(self.headers)))
+        app = self.server.name != "gate" or "//app.localhost" in self.path or "example.com" in self.path
+        self.send_response(200 if app else 403, None if app else "Address refused")
+        data = f"{self.server.name} {self.command} {self.path} {body}".encode()
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = do_CONNECT = _answer
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+@pytest.fixture
+def local(monkeypatch):
+    """``local_proxy`` with a server of the container's own and a stand-in for the gate."""
+    from plugins.oma_session_sandbox import local_proxy
+
+    servers = []
+    for name in ("own", "gate"):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _Named)
+        server.name, server.seen = name, []
+        threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        servers.append(server)
+    with socket.create_server(("127.0.0.1", 0)) as unused:
+        port = unused.getsockname()[1]
+    monkeypatch.setattr(local_proxy, "GATE", servers[1].server_address)
+    monkeypatch.setattr(local_proxy, "LISTEN", ("127.0.0.1", port))
+    loop = asyncio.new_event_loop()
+    main = loop.create_task(local_proxy.main())
+    thread = threading.Thread(target=lambda: loop.run_until_complete(asyncio.gather(main, return_exceptions=True)))
+    thread.start()
+
+    def curl(*words: str) -> tuple[int, str]:
+        done = subprocess.run(["curl", "-sS", "-m", "10", *words], text=True, capture_output=True, check=False, env={
+            "PATH": os.environ["PATH"], "http_proxy": f"http://127.0.0.1:{port}", "https_proxy": f"http://127.0.0.1:{port}"})
+        return done.returncode, done.stdout
+
+    wait_until(lambda: curl("http://app.localhost:1/")[0] == 0)
+    servers[1].seen.clear()
+    yield SimpleNamespace(own=servers[0], gate=servers[1], port=servers[0].server_address[1], curl=curl)
+    loop.call_soon_threadsafe(main.cancel)
+    thread.join()
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_local_address_is_the_containers_own_first(local):
+    for host in ("localhost", "127.0.0.1"):
+        assert local.curl(f"http://{host}:{local.port}/a?b=c", "-d", "x") == (0, "own POST /a?b=c x")
+    headers = local.own.seen[-1][2]
+    assert headers["Host"] == f"127.0.0.1:{local.port}" and headers["Connection"] == "close"
+    assert not any(name.lower().startswith("proxy-") for name in headers)
+    assert local.curl(f"http://localhost:{local.port}?q")[1] == "own GET /?q "
+    code, said = local.curl("-p", f"http://localhost:{local.port}/tunnel")  # as WebSocket and HTTPS clients do
+    assert (code, said) == (0, "own GET /tunnel ")
+    assert not local.gate.seen
+
+
+def test_an_app_and_the_web_go_to_the_gate_unchanged(local):
+    assert local.curl("http://app.localhost:1/x") == (0, "gate GET http://app.localhost:1/x ")
+    assert local.curl("http://example.com/", "-d", "x")[1] == "gate POST http://example.com/ x"
+    assert local.gate.seen[-1][2]["Proxy-Connection"]
+    assert not local.own.seen
+
+
+def test_a_local_address_of_nobody_fails_as_without_a_proxy(local):
+    """``until curl -s localhost:3000`` must go on waiting."""
+    assert local.curl("http://localhost:1/")[0] != 0 and local.curl("http://127.0.0.1:1/")[0] != 0
+    assert local.curl("https://localhost:1/")[0] != 0
 
 
 # --- the end

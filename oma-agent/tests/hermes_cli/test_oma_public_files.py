@@ -135,6 +135,27 @@ def test_a_campaign_lists_its_own_files_and_the_owner_all(static_dir, act_as, im
         own: "spring", other: "autumn", old.name: None}
 
 
+def test_the_list_command_shows_each_agent_only_its_own(static_dir, act_as, image, capsys, monkeypatch):
+    def listed(name="default"):
+        act_as(name)
+        assert public_files.main(["list"]) == 0
+        return {item["id"]: item for item in json.loads(capsys.readouterr().out)}
+
+    act_as("spring__writer")
+    spring = _publish(image, capsys)
+    act_as("autumn__writer")
+    autumn = _publish(image, capsys)
+    act_as("maintenance")
+    helper = _publish(image, capsys)
+    assert set(listed("spring__designer")) == {spring} and set(listed("autumn__writer")) == {autumn}
+    assert set(listed("maintenance")) == {helper} and set(listed("helper")) == set(listed("winter__writer")) == set()
+    assert set(listed()) == {spring, autumn, helper}
+    base = public_files.public_base()
+    assert base and listed("spring__writer")[spring]["urls"] == [f"{base}/static/{spring}/card.png"]
+    monkeypatch.setattr(public_files, "public_base", lambda: "")
+    assert listed("spring__writer")[spring]["urls"] == []
+
+
 def test_content_is_recorded_once_for_the_agent_that_delivers_it(static_dir, act_as):
     file_id, home = "1" * 32, act_as("spring__publisher")
     public_files.publish_content("a.png", b"png", file_id)

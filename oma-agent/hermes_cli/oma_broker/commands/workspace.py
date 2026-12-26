@@ -253,6 +253,7 @@ def _files_and_links() -> list[Rule]:
         _module("public_files", "publish", "Put a file or folder online for anyone", positionals=1, files="@0", allow=team),
         _module("public_files", "delete", "Take your published files offline", positionals=1, allow=team,
                 check=_public_delete),
+        _module("public_files", "list", "List your campaign's published files", allow=team),
         _module("links", "approval", "Link to one approval", positionals=2, check=_first_campaign),
         _module("links", "approvals", "Link to the approvals", positionals=1, check=_first_campaign),
         _module("links", "blocked", "Link to a blocked card", positionals=2, check=_board_link),

@@ -47,7 +47,10 @@ class Bash(ScriptBackend):
 
 
 class Launcher(TerminalEnvironmentProvider):
+    """``only`` stands for the folders of the real container: work never starts in another one."""
+
     name = sandbox_required.BACKEND
+    only: Path | None = None
     session_isolated_when_nonpersistent = True
 
     def __init__(self, scratch):
@@ -62,7 +65,16 @@ class Launcher(TerminalEnvironmentProvider):
 
     def create_environment(self, *, cwd, timeout, task_id="default", **_):
         self.created.append(task_id)
-        return Bash().open(cwd=cwd, timeout=timeout, scratch=str(self.scratch))
+        env = Bash().open(cwd=self.start_folder(cwd), timeout=timeout, scratch=str(self.scratch))
+        env.start_folder = self.start_folder
+        run = env.execute
+        env.execute = lambda command, cwd="", **options: run(
+            command, self.start_folder(cwd) if options.get("allow_cwd_fallback") else cwd, **options)
+        return env
+
+    def start_folder(self, cwd):
+        inside = self.only is None or Path(cwd or "/").is_relative_to(self.only)
+        return cwd if cwd and inside else str(self.only or self.scratch)
 
 
 @pytest.fixture
@@ -266,6 +278,69 @@ def test_folders_keep_their_host_paths_and_home_is_the_containers(launcher, tmp_
         assert str(workspace_paths._resolve_path_for_task("~/a.txt", "chat-1")) == "/home/agent/a.txt"
         (work / "link").symlink_to(tmp_path)
         assert str(workspace_paths._resolve_path_for_task("link", "chat-1")) == str(work / "link")  # never followed here
+
+
+@pytest.mark.parametrize("configured", [None, "above", "inside"])
+@pytest.mark.parametrize("first", ["terminal", "file"])
+def test_file_tools_and_the_terminal_work_in_the_same_folder(launcher, tmp_path, monkeypatch, configured, first):
+    from tools.registry import registry
+    import tools.schemas  # registers the tools
+
+    launcher.only = (tmp_path / "work").resolve()
+    inside = launcher.only / "site"
+    inside.mkdir(parents=True)
+    monkeypatch.delenv("TERMINAL_CWD", raising=False)
+    if configured:
+        monkeypatch.setenv("TERMINAL_CWD", str(tmp_path if configured == "above" else inside))
+    start = inside if configured == "inside" else launcher.only
+
+    def write(name):
+        said = json.loads(registry.dispatch("write_file", {"path": name, "content": "x"}, task_id="chat-1", session_id="chat-1"))
+        assert not said.get("error") and "OUTSIDE" not in json.dumps(said), said
+
+    with turn("chat-1"):
+        if first == "terminal":
+            assert run("pwd -P", task_id="chat-1")["output"] == str(start)
+        write("a.txt")
+        assert run("pwd -P; ls", task_id="chat-1")["output"].split() == [
+            str(start), "a.txt", *(["site"] if start == launcher.only else [])]
+        run(f"mkdir -p {launcher.only}/deep; cd {launcher.only}/deep", task_id="chat-1")
+        write("b.txt")
+    assert (start / "a.txt").is_file() and (launcher.only / "deep/b.txt").is_file()
+    assert launcher.created == ["chat-1"]
+
+
+def test_without_a_container_a_relative_file_is_refused_with_the_reason(launcher, monkeypatch):
+    from terminal_backends.environment import EnvironmentConnectionError
+    from tools.registry import registry
+    import tools.schemas  # registers the tools
+
+    def down(**_):
+        raise EnvironmentConnectionError("Docker is not running.", retry_hint="Try later.")
+
+    monkeypatch.setattr(launcher, "create_environment", down)
+    with turn("chat-1"):
+        for name, args in (("write_file", {"content": "x"}), ("read_file", {}), ("search_files", {"pattern": "x"}),
+                           ("patch", {"old_string": "x", "new_string": "y"})):
+            said = registry.dispatch(name, {"path": "a.txt", **args}, task_id="chat-1", session_id="chat-1")
+            assert "Docker is not running" in said, (name, said)
+
+
+def test_the_vault_is_not_named_for_a_browser_it_cannot_fill(monkeypatch):
+    from tools import schemas
+
+    tools = [{"type": "function", "function": {"name": name, "description": f"{name}: use the browser's input tool."}}
+             for name in ("terminal", "browser_exec", "browser_vault", "drive_preview")]
+
+    def described():
+        return {tool["function"]["name"]: tool["function"]["description"] for tool in schemas._apply_dynamic_schemas(tools)}
+
+    off = described()
+    monkeypatch.setattr(sandbox_required, "required", lambda: True)
+    on = described()
+    assert "browser_vault" in off["browser_exec"] and "browser_vault" not in on["browser_exec"]
+    assert "browser_exec" in off["browser_vault"] and "browser_exec" not in on["browser_vault"]
+    assert on["drive_preview"] == off["drive_preview"] and "browser_vault" in on["drive_preview"]
 
 
 def test_with_the_switch_off_the_backend_is_the_configured_one(monkeypatch):

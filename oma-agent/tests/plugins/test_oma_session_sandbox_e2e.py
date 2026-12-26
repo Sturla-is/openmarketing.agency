@@ -8,11 +8,13 @@ the public web.
 
 from __future__ import annotations
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 from secrets import token_hex
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -23,7 +25,9 @@ import threading
 import pytest
 
 from hermes_cli import kanban_db as kb
+from hermes_cli.kanban_db_connect import connect_closing
 from terminal_backends.session_origin import Origin
+from tests.hermes_cli.test_oma_broker_camofox import KEY as CAMOFOX_KEY, SCRIPTS, FakeCamofox
 from tests.waiting import wait_until
 
 IMAGE = os.environ.get("HERMES_TEST_DOCKER_IMAGE", "")
@@ -56,6 +60,22 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+class _Host(BaseHTTPRequestHandler):
+    """An installed app, and the host service, which says where that app answers."""
+
+    def do_GET(self) -> None:
+        port = self.server.server_address[1]
+        addresses = [{"host": host, "port": port, "ip": "127.0.0.1", "tls": False} for host in ("shop.localhost", "127.0.0.1")]
+        said = json.dumps({"addresses": addresses}) if self.path == "/broker/addresses" else f"the app at {self.headers['Host']}"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(said)))
+        self.end_headers()
+        self.wfile.write(said.encode())
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
 # The broker as the supervisor starts it, and one more command: no real one sends files back yet.
 BROKER = """
 import sys
@@ -81,7 +101,13 @@ class World:
         self.root, self.run = self.folder / ".oma" / "agent", self.folder / "b"
         self.run.mkdir(mode=0o700)
         _write(self.root / "config.yaml", "{}\n")
-        _write(self.root / ".env", "SECRET_KEY=hunter2\n")
+        self.host, self.fox = ThreadingHTTPServer(("127.0.0.1", 0), _Host), FakeCamofox()
+        for server in (self.host, self.fox):
+            threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        _write(self.folder / "host.key", "a" * 64)
+        _write(self.root / ".env", f"SECRET_KEY=hunter2\nCAMOFOX_URL={self.fox.url}\nCAMOFOX_API_KEY={CAMOFOX_KEY}\n")
+        for name in ("config.yaml", ".env"):
+            _write(self.root / "profiles" / "maintenance" / name, "{}\n" if name == "config.yaml" else "SECRET_KEY=hunter2\n")
         _write(self.root / "oma" / "brand" / "config.yaml", "id: brand\nname: Spring Shoes\n")
         self._campaign("spring", LEAD, WRITER)
         self._campaign("autumn", "autumn__orchestrator")
@@ -110,7 +136,8 @@ class World:
     def start_broker(self) -> None:
         env = {"PATH": os.environ["PATH"], "HOME": str(Path.home()), "HERMES_HOME": str(self.root), "LANG": "C.UTF-8",
                "OMA_SESSION_SANDBOX": "required", "OMA_BROKER_DIR": str(self.run), "OMA_SESSION_IMAGE": IMAGE,
-               "OMA_INSTALL_ID": self.settings.install}
+               "OMA_INSTALL_ID": self.settings.install, "OMA_BROKER_HOST_KEY_FILE": str(self.folder / "host.key"),
+               "OMA_APP_MANAGER_URL": f"http://127.0.0.1:{self.host.server_address[1]}"}
         if self.settings.gate_port:
             env |= {"OMA_BROKER_GATE_PORT": str(self.settings.gate_port),
                     "OMA_BROKER_PROXY_PORT": str(self.settings.proxy_port)}
@@ -153,6 +180,9 @@ class World:
         if left:  # a test failed before its own cleanup
             Launcher(self.settings, slot_wait=0).clean_up()
         self.stop_broker()
+        for server in (self.host, self.fox):
+            server.shutdown()
+            server.server_close()
         self.log.close()
         shutil.rmtree(self.folder)
         assert not left and self.process.returncode == 0
@@ -227,6 +257,75 @@ def test_git_npm_and_pip(owner):
     run(owner, "cd /tmp && mkdir -p n && cd n && npm init -y >/dev/null && npm install --silent is-odd && node -e \"require('is-odd')\"",
         timeout=120)
     run(owner, "pip install -q --user --break-system-packages six 2>&1 && python3 -c 'import six'", timeout=120)
+
+
+# --- where work starts
+
+def test_work_starts_in_the_agents_own_folder_and_a_card_in_its_workspace(world):
+    env = world.open(LEAD, turn="oma")
+    work = world.root / "oma/agents" / LEAD / "tmp"
+    assert run(env, "pwd; echo kept > first.txt") == str(work) and (work / "first.txt").is_file()
+    card = json.loads(run(env, f"hermes kanban create 'Own folder' --assignee {WRITER} --json"))["id"]
+    with connect_closing(world.root / "kanban/boards/campaign-spring/kanban.db") as board:
+        assert kb.claim_task(board, card)
+    writer = world.open(WRITER, turn="task", task_id=card)
+    place = world.root / "kanban/boards/campaign-spring/workspaces" / card
+    assert run(writer, "pwd; echo kept > first.txt") == str(place) and (place / "first.txt").is_file()
+
+
+# --- the agent's browser and the installed apps
+
+def test_a_shipped_script_uses_the_agents_browser_in_camofox(world, owner):
+    shipped = world.root / "oma-bundle/skills/oma/oma-creatives/scripts/oma_collect"
+    _write(shipped / "browser.py", (SCRIPTS / "oma-creatives/scripts/oma_collect/browser.py").read_text(encoding="utf-8"))
+    run(owner, "pip install -q --user --break-system-packages requests 2>&1", timeout=120)
+    # The class asks Hermes for the two settings; in the container they are plain environment variables.
+    script = f"""
+import os, sys, types
+config = types.ModuleType("hermes_cli.config")
+config.get_env_value = os.environ.get
+sys.modules |= {{"hermes_cli": types.ModuleType("hermes_cli"), "hermes_cli.config": config}}
+sys.path.insert(0, {str(shipped)!r})
+from browser import CamofoxBrowser
+browser = CamofoxBrowser.from_env()
+browser._navigate("https://example.com/")
+print(browser.js("document.title"), browser.click("#a"), len(browser._png()))
+browser.close()
+"""
+    world.fox.answers["screenshot"] = (200, b"\x89PNG", "image/png")
+    assert run(owner, "cat > /tmp/shot.py && python3 /tmp/shot.py", stdin_data=script) == "content of https://example.com/ True 4"
+    assert {entry.body.get("userId") or entry.query.get("userId") for entry in world.fox.seen} == {"oma-default"}
+    assert not world.fox.tabs
+    ask = "curl -s -o /dev/null -w '%{http_code}' -H \"Authorization: Bearer $CAMOFOX_API_KEY\" "
+    old = run(owner, "echo $CAMOFOX_API_KEY; env | grep -c '^CAMOFOX_'").split()
+    assert old[1] == "2" and CAMOFOX_KEY not in run(owner, "env")
+    wait_until(lambda: run(owner, f"CAMOFOX_API_KEY={old[0]}; {ask} $CAMOFOX_URL/tabs") == "401", timeout=30)  # it ended
+    assert run(owner, f"{ask} $CAMOFOX_URL/tabs") == "200"
+    assert run(world.open(LEAD, turn="oma"), "echo \"[$CAMOFOX_URL$CAMOFOX_API_KEY]\"") == "[]"  # its profile has no Camofox
+
+
+def test_maintenance_reaches_apps_and_its_own_servers(world, owner):
+    port, env = world.host.server_address[1], world.open("maintenance", turn="oma")
+    own = "mkdir -p /tmp/site; cd /tmp/site; echo mine > index.html; nohup python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &"
+    for each in (env, owner):
+        each.execute(own, rewrite_compound_background=False)
+        assert run(each, "until curl -s http://localhost:8123/; do sleep 0.2; done; curl -s http://127.0.0.1:8123/").split() == ["mine"] * 2
+    for url in (f"http://shop.localhost:{port}/x", f"http://127.0.0.1:{port}/x"):
+        said = f"the app at {url.split('/')[2]}"
+        assert run(env, f"curl -sS {url}") == said
+        assert run(env, f"python3 -c \"import urllib.request as r; print(r.urlopen('{url}').read().decode())\"") == said
+        assert run(env, f"node -e \"fetch('{url}').then(r => r.text()).then(console.log)\"") == said
+        assert said not in run(owner, f"curl -s -m 5 {url}; curl -s -m 5 --noproxy '' {url}", None)
+    assert run(env, "node -e \"fetch('http://localhost:8123/').then(r => r.text()).then(t => console.log(t.trim()))\"") == "mine"
+    assert run(env, "curl -s http://localhost:8199/ || echo nobody") == "nobody"
+    assert run(env, "curl -sS -o /dev/null -w '%{http_code} ' https://example.com http://example.com -o /dev/null").split() == ["200"] * 2
+    assert "403" in run(env, "curl -s -o /dev/null -w '%{http_code}' http://169.254.169.254/", None)
+    find = "ps -eo pid,args | awk '$4 == \"/etc/oma-local-proxy\" {print $1}'"
+    first = int(run(env, f"touch /tmp/kept; {find}"))
+    run(env, f"kill {first}")  # the program comes back when the agent ends it, in the same container
+    wait_until(lambda: run(env, f"curl -s http://shop.localhost:{port}/x", None).startswith("the app"), timeout=20)
+    assert int(run(env, find)) != first
+    assert run(env, "ls /tmp/kept; stat -c %U:%a /etc/oma-local-proxy").split() == ["/tmp/kept", "root:755"]
 
 
 # --- commands through the broker
@@ -352,6 +451,19 @@ def test_a_restarted_broker(world):
     assert env._backend._opened.web_token != before
 
 
+def test_a_background_program_gets_the_web_back_by_itself(world):
+    env, codes = world.open(LEAD, turn="oma"), world.root / "oma/agents" / LEAD / "tmp" / "codes"
+    loop = "while :; do curl -s -o /dev/null -w '%{http_code}\\n' -m 5 https://example.com >> codes; sleep 0.5; done"
+    env.execute(f"nohup bash -c {shlex.quote(loop)} > /dev/null 2>&1 &", rewrite_compound_background=False)
+    wait_until(lambda: codes.exists() and "200" in codes.read_text(encoding="utf-8"), timeout=30)
+    world.stop_broker(signal.SIGKILL)
+    wait_until(lambda: codes.read_text(encoding="utf-8").splitlines()[-1] != "200", timeout=30)
+    failed = len(codes.read_text(encoding="utf-8").splitlines())
+    world.start_broker()
+    wait_until(lambda: "200" in codes.read_text(encoding="utf-8").splitlines()[failed:], timeout=40)
+    assert run(env, "pgrep -fc 'example.com >> [c]odes'") == "1"  # still the same one
+
+
 def test_a_broker_that_goes_away_during_a_command(world):
     env = world.open(LEAD, turn="oma")
     done = {}
@@ -414,10 +526,12 @@ with bind_subagent_parent(SimpleNamespace(session_id="chat-9", _current_task_id=
 
 
 def test_hermes_own_tools_and_a_crash(world):
+    """The profile's own folder is the user's home, which the container doesn't have."""
     managed = world.folder / "managed"
     work, config = str(world.root / "oma/agents/default/tmp"), str(world.root / "config.yaml")
-    _write(managed / "config.yaml", json.dumps({"terminal": {"backend": "oma_session", "container_persistent": False, "cwd": work},
+    _write(managed / "config.yaml", json.dumps({"terminal": {"backend": "oma_session", "container_persistent": False},
                                                 "approvals": {"mode": "off"}}))
+    _write(world.root / "config.yaml", json.dumps({"terminal": {"cwd": str(Path.home())}}))
     env = {"PATH": os.environ["PATH"], "HOME": str(Path.home()), "HERMES_HOME": str(world.root), "LANG": "C.UTF-8",
            "HERMES_MANAGED_DIR": str(managed), "OMA_SESSION_SANDBOX": "required", "OMA_BROKER_DIR": str(world.run),
            "OMA_SESSION_IMAGE": IMAGE, "OMA_INSTALL_ID": world.settings.install}

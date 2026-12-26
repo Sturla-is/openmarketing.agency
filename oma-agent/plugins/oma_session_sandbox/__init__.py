@@ -4,6 +4,7 @@
 * ``launcher.py``  - one per agent process: broker, Docker, the limit on sessions, leftovers of dead runs
 * ``backend.py``   - one per session: starts commands, gives each one a pass, ends the pass, cleans up
 * ``container.py`` - the network, gate and container of one session
+* ``local_proxy.py`` - runs in Maintenance's containers, where a local address can also be an installed app's
 * ``passes.py``    - which passes are still in use, also by programs left running in the background
 * ``runs.py``      - lock files that say which runs are alive and how many sessions there are
 * ``broker.py``, ``docker_cli.py``, ``settings.py`` - the control socket, the Docker CLI, the supervisor's settings

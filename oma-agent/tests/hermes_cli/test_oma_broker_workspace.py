@@ -253,3 +253,20 @@ def test_the_real_commands(root):
     assert previews.read_preview_file(root / "oma", "spring", "page", 1, "page.html")[0] == b"<h1>Tea</h1>"
     assert json.loads(run(writer, "links", "campaign", "spring").out)["url"].endswith("/campaigns/spring")
     assert json.loads(run(writer, "previews", "list").out)["previews"][0]["name"] == "page"
+
+
+def test_the_real_list_of_public_files_is_the_callers_own(root, tmp_path, monkeypatch):
+    static = tmp_path / "static"
+    static.mkdir()
+    monkeypatch.setenv("OMA_STATIC_DIR", str(static))
+    monkeypatch.setenv("OMA_CONSOLE_URL", "https://oma.example.com")
+    ids = {}
+    for name in ("spring__writer", "autumn__writer"):
+        made = run(who(root, name), "public_files", "publish", "card.png", files={"card.png": b"png"})
+        assert made.last == Exit(0), made
+        ids[name] = json.loads(made.out)["id"]
+    for name, own in ids.items():
+        assert [item["id"] for item in json.loads(run(who(root, name), "public_files", "list").out)] == [own]
+    assert {item["id"] for item in json.loads(run(who(root), "public_files", "list").out)} == set(ids.values())
+    refused(run(who(root, "maintenance"), "public_files", "list"))
+    refused(run(who(root, "spring__writer"), "public_files", "list", "autumn"))

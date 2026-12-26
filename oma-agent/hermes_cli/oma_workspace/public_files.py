@@ -14,7 +14,8 @@ Where a publish goes depends on whether the internet can reach the Console:
   through the workspace's Composio connection (``composio_files``), and each link works for about an hour. Composio
   deletes the files after 24 hours; they can't be taken offline sooner.
 
-Agents publish with ``hermes --run-module hermes_cli.oma_workspace.public_files publish <file or folder>``.
+Agents publish with ``hermes --run-module hermes_cli.oma_workspace.public_files publish <file or folder>``, and ``list``
+shows what the Console serves for their campaign.
 
 A link is public, so its ID proves nothing about who may take it offline. ``<default home>/oma/public-files/<id>.json``,
 which the Console never serves, says which agent and campaign published it. A campaign's agents delete only their own
@@ -321,6 +322,14 @@ def _delete_own(file_id: str) -> None:
     delete(file_id)
 
 
+def _list_own() -> list[dict]:
+    """``published`` for the agent this process runs as."""
+    home, agent, campaign_id = get_hermes_home(), _caller(), caller_campaign()
+    base = public_base()
+    return [{**item, "urls": [base + path for path in item["files"]] if base else []}
+            for item in published(home, campaign_id) if campaign_id or agent == "default" or item["agent"] == agent]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Publish files at public URLs: the OMA Console's when it has a "
                                                  "public HTTPS address, otherwise Composio's for about an hour.")
@@ -330,10 +339,13 @@ def main(argv: list[str] | None = None) -> int:
     delete_cmd = commands.add_parser("delete", help="Take files offline that you, or another agent of your campaign, published "
                                        "on the Console.")
     delete_cmd.add_argument("id")
+    commands.add_parser("list", help="List what your campaign has online on the Console; for the default agent, everything.")
     args = parser.parse_args(argv)
     try:
         if args.command == "publish":
             print(json.dumps(put_online(Path(args.source))))
+        elif args.command == "list":
+            print(json.dumps(_list_own()))
         else:
             _delete_own(args.id)
             print(json.dumps({"deleted": args.id}))

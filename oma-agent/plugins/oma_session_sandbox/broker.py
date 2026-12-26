@@ -40,6 +40,7 @@ class Opened:
     session: str
     web_token: str = field(repr=False)
     mounts: tuple[Mount, ...]
+    apps: bool = False  # Maintenance: its web access includes the installed apps on this computer
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,9 +108,18 @@ class Broker:
             raise _unexpected("open a session", status, answer)
         try:
             mounts = tuple(Mount(_text(m["path"]), m["write"] is True) for m in answer["mounts"])
-            return Opened(_identifier(answer["session"]), _identifier(answer["web_token"]), mounts)
+            return Opened(_identifier(answer["session"]), _identifier(answer["web_token"]), mounts,
+                          apps=answer.get("role") == "maintenance")
         except (KeyError, TypeError, ValueError) as error:
             raise _unexpected("open a session", status, answer) from error
+
+    def knows(self, session: str) -> bool:
+        """Whether the session is still open. A broker that restarted knows none."""
+        status, answer = self._call("GET", "/v1/sessions", wait=False)
+        sessions = answer.get("sessions")
+        if status != 200 or not isinstance(sessions, list):
+            raise _unexpected("list its sessions", status, answer)
+        return session in sessions
 
     def close_session(self, session: str) -> None:
         self._call("DELETE", f"/v1/sessions/{session}", wait=False)

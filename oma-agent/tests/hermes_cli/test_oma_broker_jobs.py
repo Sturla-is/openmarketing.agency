@@ -8,11 +8,13 @@ broker and a real MCP server runs only when ``HERMES_TEST_DOCKER_IMAGE`` names a
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -560,9 +562,9 @@ def inbox(tmp_path_factory):
         server.wait(timeout=10)
 
 
-@pytest.fixture
-def stack(inbox, monkeypatch):
-    """The real broker and jobs listener of one install, and the real launcher."""
+@contextmanager
+def _install(inbox, monkeypatch, *, listen: bool):
+    """The real broker of one install and the real launcher, and with *listen* the jobs listener in this process."""
     from dataclasses import replace
 
     from hermes_cli.oma_broker.server import Broker
@@ -586,12 +588,14 @@ def stack(inbox, monkeypatch):
     try:
         broker.start()
         discover_plugins(force=True)
-        gateway = jobs.start()
-        assert gateway.listening.wait(10)
         docker = launcher_module.launcher().docker
-        yield SimpleNamespace(home=home, gateway=gateway, docker=docker, broker=broker)
+        if listen:
+            gateway = jobs.start()
+            assert gateway.listening.wait(10)
         mine = ("--filter", f"label=oma.install=t18-{root.name[2:]}", "--quiet")
-        gateway.stop()
+        yield SimpleNamespace(root=root, home=home, gateway=gateway, docker=docker, broker=broker, mine=mine)
+        if gateway is not None:
+            gateway.stop()
         wait_until(lambda: not docker.run("ps", "--all", *mine) + docker.run("network", "ls", *mine), timeout=30)
         assert not broker.store.ids()
     finally:
@@ -599,6 +603,21 @@ def stack(inbox, monkeypatch):
             gateway.stop()
         broker.stop()
         shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture
+def stack(inbox, monkeypatch):
+    with _install(inbox, monkeypatch, listen=True) as made:
+        yield made
+
+
+def _session(stack, role):
+    from terminal_backends.config import _get_plugin_env_provider
+    from terminal_backends.session_origin import Origin
+
+    origin = Origin(f"news__{role}", stack.home / "profiles" / f"news__{role}", f"chat-{role}", "oma")
+    return _get_plugin_env_provider(sandbox_required.BACKEND).create_environment(
+        cwd="", timeout=120, task_id=origin.chat_session_id, kind="agent", origin=origin)
 
 
 def test_docker_a_collector_container_has_no_key_no_folder_and_no_web(stack):
@@ -623,15 +642,7 @@ def test_docker_a_collector_container_has_no_key_no_folder_and_no_web(stack):
 
 def test_docker_an_analyst_saves_tests_and_runs_a_collector_from_its_session(stack):
     """The whole way: a session, the broker, a command it runs, the gateway, a second container, the broker, the tool."""
-    from terminal_backends.config import _get_plugin_env_provider
-    from terminal_backends.session_origin import Origin
-
-    def session(role):
-        origin = Origin(f"news__{role}", stack.home / "profiles" / f"news__{role}", f"chat-{role}", "oma")
-        return _get_plugin_env_provider(sandbox_required.BACKEND).create_environment(
-            cwd="", timeout=120, task_id=origin.chat_session_id, kind="agent", origin=origin)
-
-    env = session("analyst")
+    env = _session(stack, "analyst")
     try:
         def oma(words, stdin=None):
             done = env.execute(f"hermes --run-module hermes_cli.oma_campaigns {words}", stdin_data=stdin, timeout=120)
@@ -681,3 +692,65 @@ def test_docker_onboardings_schedule_reaches_the_released_helper(stack, no_host)
     ok, text = scheduler_script._run_job_script("oma-onboarding-provision.py")
     assert "changed by an agent" not in text and "There is no command" not in text, text
     assert ok == ("provisioned" in text), text
+
+
+@pytest.mark.spawns_gateway_lookalike
+def test_docker_the_real_gateway_runs_collectors_and_schedules_and_removes_them_when_it_stops(inbox, monkeypatch, tmp_path):
+    """``hermes gateway run`` as OMA's supervisor starts it. The agent's commands reach it only through the broker."""
+    from tests.gateway.test_multiplex_hot_serve_live import start_daemon, stop, tail
+
+    with _install(inbox, monkeypatch, listen=False) as stack:
+        managed = stack.root / "managed"
+        managed.mkdir()
+        (managed / "config.yaml").write_text("terminal: {backend: oma_session, container_persistent: false}\n", encoding="utf-8")
+        (stack.home / "config.yaml").write_text("{}\n", encoding="utf-8")
+        names = ("PATH", "LANG", "TZ", "DOCKER_HOST", "HERMES_HOME", *(name for name in os.environ if name.startswith("OMA_")))
+        env = {name: os.environ[name] for name in names if os.environ.get(name)}
+        env |= {"HOME": str(Path.home()), "HERMES_MANAGED_DIR": str(managed), "PYTHONUNBUFFERED": "1"}
+        gateway = {"root": stack.home, "env": env, "log": tmp_path / "gateway.log"}
+        session = _session(stack, "analyst")
+        work = stack.home / "oma/agents/news__analyst/tmp"
+
+        def oma(words, stdin=None):
+            done = session.execute(f"hermes {words}", stdin_data=stdin, timeout=180)
+            return done["returncode"], done["output"]
+
+        def kinds():
+            """The profiles of the gateway's own session containers: this process has one for the analyst's chat."""
+            rows = stack.docker.run("ps", *stack.mine[:2], "--filter", "label=oma.part=session", "--format",
+                                    "{{.Names}} {{.Label \"oma.profile\"}}").splitlines()
+            return [row.split()[1] for row in rows if row.split()[0] != session._backend._box.session]
+
+        process = None
+        try:
+            assert oma("--run-module hermes_cli.oma_campaigns analytics-collector-save news open-rate", COUNT)[0] == 0
+            code, text = oma("--run-module hermes_cli.oma_campaigns analytics-collector-test news open-rate")
+            assert code == 1 and "gateway isn't running" in text, text
+            process, _ = start_daemon(gateway)
+            wait_until(lambda: (stack.root / "run" / jobs.JOBS_SOCKET).exists(), timeout=60)
+            code, text = oma("--run-module hermes_cli.oma_campaigns analytics-collector-test news open-rate")
+            assert code == 0 and json.loads(text)["passed"], (text, tail(gateway))
+            wait_until(lambda: not kinds(), timeout=30)
+
+            script = "echo $(whoami) $(hostname) $(pwd) >> ran\nhermes cron list > list\n[ -e hold ] && sleep 300\nexit 0\n"
+            (work / "mine.sh").write_text(script, encoding="utf-8")
+            code, text = oma("cron create 'every 60m' --no-agent --name mine --script mine.sh")
+            assert code == 0, text
+            assert oma("cron run mine")[0] == 0
+            wait_until(lambda: (work / "list").exists() and not kinds(), timeout=150)
+            assert (work / "ran").read_text(encoding="utf-8") == f"agent session {work}\n", tail(gateway)
+            assert "mine" in (work / "list").read_text(encoding="utf-8")
+
+            (work / "hold").touch()  # both are at work when it is told to stop
+            assert oma("cron run mine")[0] == 0
+            wait_until(lambda: kinds(), timeout=150)
+            with jobs.container("collector", stack.home / "profiles/news__orchestrator"):
+                assert sorted(kinds()) == ["news__analyst", "news__orchestrator"]
+                process.send_signal(signal.SIGTERM)
+                process.wait(120)
+            assert not kinds(), tail(gateway)
+            assert not (stack.root / "run" / jobs.JOBS_SOCKET).exists()
+        finally:
+            if process is not None:
+                stop(process, expect=None)
+            session.cleanup()

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from agent.memory_provider import spawn_context_thread
 from hermes_cli.oma_broker.protocol import PROXY_HOST
+from plugins.oma_session_sandbox import local_proxy
 from plugins.oma_session_sandbox.broker import Mount, Opened
 from plugins.oma_session_sandbox.docker_cli import Docker, DockerError, Engine
 from plugins.oma_session_sandbox.settings import SandboxError, Settings
@@ -64,30 +65,36 @@ def new_name(settings: Settings) -> str:
     return f"{settings.prefix}-{token_hex(6)}"
 
 
-def web_environment() -> dict[str, str]:
+def web_environment(*, apps: bool = False) -> dict[str, str]:
     """The proxy settings of the tools in the container. ``localhost`` there is the container itself. The gate adds the
-    session's token to each request, so nothing in the container has it."""
-    proxy = f"http://{PROXY_HOST}"
-    direct = f"{GATE},localhost,127.0.0.1,::1"
+    session's token to each request, so nothing in the container has it.
+
+    With *apps* a local address can also be an installed app's, such as ``<app>.localhost``, so ``local_proxy.py`` decides."""
+    proxy, direct = f"http://{PROXY_HOST}", f"{GATE},localhost,127.0.0.1,::1"
+    if apps:
+        proxy, direct = "http://{}:{}".format(*local_proxy.LISTEN), GATE
     names = {"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "ALL_PROXY": proxy, "NO_PROXY": direct}
     return {**names, **{name.lower(): value for name, value in names.items()}, "NODE_USE_ENV_PROXY": "1"}
 
 
-def _accounts() -> bytes:
-    """``/etc/passwd`` and ``/etc/group`` as a tar file. Without a name for their user, ``whoami``, Python's ``getpass``
-    and others fail. They belong to root, so the session can't change them."""
+def _system_files(*, apps: bool) -> bytes:
+    """``/etc/passwd`` and ``/etc/group`` as a tar file, and with *apps* the program for local addresses. Without a name for
+    their user, ``whoami``, Python's ``getpass`` and others fail. They belong to root, so the session can't change them."""
     uid, gid = os.getuid(), os.getgid()  # windows-footgun: ok — OMA runs on Linux and macOS
     users = {0: "root:x:0:0:root:/root:/bin/bash", 65534: "nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin"}
     groups = {0: "root:x:0:", 65534: "nogroup:x:65534:"}
     users.setdefault(uid, f"agent:x:{uid}:{gid}:OMA agent:{HOME}:/bin/bash")
     groups.setdefault(gid, f"agent:x:{gid}:")
+    files = [(name, "".join(f"{row}\n" for row in rows.values()).encode(), 0o644)
+             for name, rows in (("passwd", users), ("group", groups))]
+    if apps:
+        files.append((_LOCAL_PROXY, Path(local_proxy.__file__).read_bytes(), 0o755))
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w") as archive:
-        for name, rows in (("passwd", users), ("group", groups)):
-            text = "".join(f"{row}\n" for row in rows.values()).encode()
+        for name, content, mode in files:
             entry = tarfile.TarInfo(name)
-            entry.size, entry.mode = len(text), 0o644
-            archive.addfile(entry, io.BytesIO(text))
+            entry.size, entry.mode = len(content), mode
+            archive.addfile(entry, io.BytesIO(content))
     return data.getvalue()
 
 
@@ -116,9 +123,13 @@ _NOT_SHARED = ("The folder {path} did not arrive in the session container. Docke
 _NO_DNS = "192.0.2.1"
 # Keeps the container up. The agent's own `pkill sleep` must not end it, so it ignores the usual signals.
 _STAY = "trap '' TERM INT HUP; while :; do sleep 3600 & wait; done"
+_LOCAL_PROXY = "oma-local-proxy"
+_KEEP_LOCAL_PROXY = f"while :; do /etc/{_LOCAL_PROXY}; sleep 0.2; done & "  # it comes back when the agent ends it
 _FAIL = "fail() { printf '%s\\n' \"$*\"; exit 9; }"
 _WAIT_FOR_GATE = (f"for _ in {{1..200}}; do (exec 3<>/dev/tcp/{GATE}/8080) 2>/dev/null && exit 0; sleep 0.05; done; "
                   "fail gate")
+_WAIT_FOR_LOCAL_PROXY = ("for _ in {{1..200}}; do (exec 3<>/dev/tcp/{}/{}) 2>/dev/null && break; sleep 0.05; done"
+                         .format(*local_proxy.LISTEN))
 _WEB_TOKEN = "OMA_GATE_WEB_TOKEN"
 _RM = ("rm", "--force", "--volumes")
 _HARDENED = ("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--init", "--pull", "never", "--restart", "no",
@@ -199,11 +210,11 @@ class Builder:
             "--pids-limit", "2048", "--memory", str(memory), "--memory-swap", str(memory),
             "--cpus", str(min(2, engine.cpus)), "--shm-size", "1g", "--log-driver", "none", "--workdir", HOME,
             "--env", f"HOME={HOME}", "--env", "USER=agent", "--env", "LOGNAME=agent",
-            *(word for name, value in web_environment().items() for word in ("--env", f"{name}={value}")),
-            "--entrypoint", "bash", self._settings.image, "-c", _STAY]
+            *(word for name, value in web_environment(apps=box.opened.apps).items() for word in ("--env", f"{name}={value}")),
+            "--entrypoint", "bash", self._settings.image, "-c", f"{_KEEP_LOCAL_PROXY if box.opened.apps else ''}{_STAY}"]
         try:
             self._docker.run(*command)
-            self._docker.run("cp", "-", f"{box.session}:/etc", stdin=_accounts())
+            self._docker.run("cp", "-", f"{box.session}:/etc", stdin=_system_files(apps=box.opened.apps))
             self._docker.run("start", box.session)
         except DockerError as error:
             if "bind source path does not exist" not in error.detail:
@@ -219,6 +230,8 @@ class Builder:
                       "[ -w /tmp ] || fail home"]  # no-tmp: ok — the container's own
             for number, mount in enumerate(box.opened.mounts):
                 script += _mount_checks(number, mount, probes)
+            if box.opened.apps:
+                script.append(_WAIT_FOR_LOCAL_PROXY)
             script.append(_WAIT_FOR_GATE)
             try:
                 self._docker.run("exec", box.session, "bash", "-c", "\n".join(script))

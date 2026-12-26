@@ -2,7 +2,7 @@
 
 A pass ends with its command. A program the command left running keeps the pass until it ends too, and only the
 container knows about those. So every command carries an ID in its environment, and a thread asks the container which
-IDs its processes still have.
+IDs its processes still have. As long as something runs, the thread also has the broker looked at now and then.
 """
 
 from __future__ import annotations
@@ -37,8 +37,9 @@ class _Use:
 
 
 class Keeper:
-    def __init__(self, *, list_ids: Callable[[], frozenset[str] | None], end_pass: Callable[[str], None]) -> None:
-        self._list_ids, self._end_pass = list_ids, end_pass
+    def __init__(self, *, list_ids: Callable[[], frozenset[str] | None], end_pass: Callable[[str], None],
+                 look_at_broker: Callable[[], None]) -> None:
+        self._list_ids, self._end_pass, self._look_at_broker = list_ids, end_pass, look_at_broker
         self._changed = threading.Condition()
         self._uses: dict[str, _Use] = {}
         self._thread: threading.Thread | None = None
@@ -82,6 +83,7 @@ class Keeper:
                 self._end_pass(use.pass_id)
 
     def _work(self) -> None:
+        looked = time.monotonic()
         while True:
             with self._changed:
                 if not self._uses:
@@ -94,6 +96,9 @@ class Keeper:
                 self._due = False
             time.sleep(_SETTLE_S)
             self._settle()
+            if time.monotonic() - looked >= _BACKGROUND_S:
+                self._look_at_broker()
+                looked = time.monotonic()
 
     def _settle(self) -> None:
         with self._changed:
