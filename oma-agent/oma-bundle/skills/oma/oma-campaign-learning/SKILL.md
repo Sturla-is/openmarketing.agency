@@ -35,7 +35,8 @@ analysts and `maintenance` can't load this skill, and OMA refuses `plan-tools` a
 - Run every command in `terminal` with the prefix `hermes --run-module hermes_cli.oma_campaigns`.
 - A team lead (`<campaign_id>__orchestrator`) may leave out `<id>` in `plan-tools` and `plan-save`; OMA uses its
   own campaign and refuses any other. The default agent must name the campaign. `analytics-read` always takes it.
-- Edit `learnings.md` at the `learnings_path` that `plan-tools` returns.
+- Edit `learnings.md` at the `learnings_path` that `plan-tools` returns, with `patch` or `write_file`. Don't rename,
+  replace or delete the file with a shell command: a sandboxed session can only change its text.
 
 ## Quick Reference
 

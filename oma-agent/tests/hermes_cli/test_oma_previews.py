@@ -88,6 +88,19 @@ def test_agents_publish_from_the_command_line(home, tmp_path, monkeypatch, capsy
     assert previews.main(["publish", "newsletter", "issue-template", str(tmp_path / "missing")]) == 2
 
 
+def test_a_campaigns_agent_publishes_only_for_its_own_campaign(home, tmp_path, monkeypatch, capsys):
+    site = str(_site(tmp_path))
+    for agent, campaign, code in (("spring__writer", "spring", 0), ("spring__writer", "autumn", 2),
+                                  ("spring__writer", "spring-sale", 2), ("maintenance", "autumn", 0)):
+        monkeypatch.setenv("HERMES_HOME", str(home / "profiles" / agent))
+        assert previews.main(["publish", campaign, "page", site]) == code, (agent, campaign)
+    assert "your own campaign, spring." in capsys.readouterr().err
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    assert previews.main(["publish", "autumn", "page", site]) == 0
+    assert {item["campaign"]: len(item["versions"]) for item in previews.list_previews(home / "oma")} == {
+        "spring": 1, "autumn": 2}
+
+
 def test_version_detail_marks_text_files_editable(home, tmp_path):
     previews.publish("newsletter", "issue-template", _site(tmp_path))
     detail = previews.version_detail(home / "oma", "newsletter", "issue-template", 1)

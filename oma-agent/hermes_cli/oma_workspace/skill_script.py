@@ -11,7 +11,10 @@ from hermes_cli.oma_workspace.paths import managed_path
 _SCRIPTS = {
     "board": ("oma-onboarding", "board.py"),
     "collect": ("oma-creatives", "collect.py"),
+    "plays": ("oma-campaigns", "plays.py"),
+    "validate-competitors": ("oma-competitors", "validate_competitors.py"),
     "validate-creatives": ("oma-creatives", "validate_creatives.py"),
+    "validate-search": ("oma-brand", "validate_search.py"),
     "visual-reference": ("oma-brand", "camofox_visual_reference.py"),
 }
 

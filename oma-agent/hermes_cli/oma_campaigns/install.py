@@ -321,8 +321,9 @@ def _with_camofox_identity(config: dict, agent_id: str) -> dict:
     can find the publisher's open tab by it when a person is asked to finish a step."""
     browser = config.get("browser") or {}
     camofox = browser.get("camofox") or {}
-    if camofox.get("user_id"):
-        return config
+    user = camofox.get("user_id")
+    if user and (user == f"oma-{agent_id}" or not str(user).startswith("oma-")):
+        return config  # a name of the owner's own; another role's browser is never this one's
     return {**config, "browser": {**browser, "camofox": {**camofox, "user_id": f"oma-{agent_id}"}}}
 
 
@@ -498,7 +499,8 @@ def _campaign_context_soul(config_path: Path) -> str:
     brand = oma / "brand" / "config.yaml"
     return (
         "## Your campaign context\n\n"
-        f"- Campaign: read `{config_path}` for your campaign's goals and plans.\n"
+        "- Campaign: run `hermes --run-module hermes_cli.oma_campaigns.records campaign` for your campaign's goals and "
+        f"plans. It prints the record OMA keeps in `{config_path}`, which a sandboxed session can't open.\n"
         + _play_soul_line(config_path) +
         f"- Playbook: read `{playbook}` for the shared strategy.\n"
         f"- Brand: read `{brand}` for the shared brand context.\n"

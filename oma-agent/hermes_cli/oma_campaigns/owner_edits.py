@@ -8,15 +8,21 @@ for it. A campaign's changed goals or plan go through the same history and flow 
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from copy import deepcopy
 from difflib import ndiff
+import errno
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 
 from hermes_cli.config import atomic_config_replace
-from hermes_cli.oma_workspace.paths import managed_path, relative_path
-from utils import atomic_write_text
+from hermes_cli.oma_workspace.errors import WorkspaceError
+from hermes_cli.oma_workspace.paths import (
+    make_folders, open_directory, open_relative_file, read_file, relative_path, replace_file,
+)
+import hermes_yaml as yaml
 
 from .install import _campaign_config_path, _campaigns_dir, _install_lock, installed
 from .learning import record_plan_change
@@ -31,6 +37,7 @@ _LISTS = ("goals", "plans")
 _CAMPAIGN_FIELDS = ("name", "description", *_LISTS)
 _ACTIONS = ("set", "replace", "add", "remove")
 _MAX_KNOWLEDGE = 256 * 1024
+_MAX_READ = 4 * 1024 * 1024
 _SHOWN = 6000  # characters of what is saved now, when a change doesn't fit it
 _FORMAT = ('Supply JSON (as the last argument or on stdin) with any of "set": {"<field>": <new value, or null to remove>}, '
            '"replace": {"<exact old text>": "<new text>"}, "add": {"<list>": [...]} and '
@@ -126,29 +133,66 @@ def _changed(before: dict, after: dict) -> list[str]:
 
 # ----------------------------------------------------------------------------- brand
 
-def _brand(home: Path) -> tuple[Path, dict, Path | None]:
-    """The brand's record with its knowledge as one text, and the file that text is in (None: in the record itself)."""
-    path = managed_path(home, "oma", "brand", "config.yaml")
+@contextmanager
+def _brand_folder(home: Path):
+    """The brand's folder, opened without following a link. The default agent's session writes in it, so every file below
+    is opened and replaced from here: a link put there in between leads nowhere."""
     try:
-        record = read_mapping(path)
+        with open_directory(home.resolve()) as top, open_directory("oma", top) as oma, open_directory("brand", oma) as folder:
+            yield folder
     except FileNotFoundError:
         raise ValueError("No brand is saved yet. Load oma-onboarding to set one up.") from None
+    except WorkspaceError as error:
+        raise ValueError(str(error)) from None
+    except OSError as error:
+        if error.errno not in (errno.ELOOP, errno.EMLINK, errno.ENOTDIR):
+            raise
+        raise ValueError("A file or folder of the brand is a link. Put the real one in its place.") from None
+
+
+def _saved_brand(folder: int) -> tuple[bytes, int, dict]:
+    source, mode = read_file(folder, max_size=_MAX_READ)
+    try:
+        record = yaml.safe_load(source.decode("utf-8-sig"))
+    except (yaml.YAMLError, ValueError):
+        raise ValueError("The brand's config.yaml isn't valid YAML.") from None
+    if not isinstance(record, dict) or any(not isinstance(key, str) for key in record):
+        raise ValueError("The brand's config.yaml must be a mapping with text keys.")
+    return source, mode, record
+
+
+def _knowledge(folder: int, parts: list[str]) -> tuple[bytes, int]:
+    """The knowledge file and its mode; empty when it isn't there yet."""
+    try:
+        with open_relative_file(folder, parts) as (parent, name):
+            return read_file(parent, name, max_size=_MAX_READ)
+    except FileNotFoundError:
+        return b"", 0o644
+
+
+def _brand(folder: int) -> tuple[dict, list[str] | None]:
+    """The brand's record with its knowledge as one text, and the file that text is in (None: in the record itself)."""
+    record = _saved_brand(folder)[2]
     name = record.get("knowledge_base_file")
     if name is None and record.get("knowledge_base"):
-        return path, {**record, KNOWLEDGE: record["knowledge_base"]}, None
+        return {**record, KNOWLEDGE: record["knowledge_base"]}, None
     if not (parts := relative_path(name or "knowledge-base.md")):
         raise ValueError("The brand's knowledge_base_file is not a path in its folder.")
-    knowledge = managed_path(path.parent, *parts)
-    text = knowledge.read_text(encoding="utf-8-sig") if knowledge.is_file() else ""
-    return path, {**record, KNOWLEDGE: text}, knowledge
+    return {**record, KNOWLEDGE: _knowledge(folder, parts)[0].decode("utf-8-sig")}, parts
 
 
 def show_brand(home: Path) -> dict:
-    return _brand(home)[1]
+    with _brand_folder(home) as folder:
+        return _brand(folder)[0]
 
 
 def change_brand(home: Path, request: dict) -> dict:
-    path, before, knowledge = _brand(home)
+    with _brand_folder(home) as folder:
+        return _change_brand(folder, home / "oma" / "brand" / "config.yaml", request)
+
+
+def _change_brand(folder: int, path: Path, request: dict) -> dict:
+    before, knowledge = _brand(folder)
     after = _applied(before, request, ("name", "description", KNOWLEDGE))
     if after.get("id") != before.get("id"):
         raise ValueError("The brand's id can't change.")
@@ -160,16 +204,40 @@ def change_brand(home: Path, request: dict) -> dict:
     if knowledge is None:
         after["knowledge_base"] = text
     elif KNOWLEDGE in changed:
-        after["knowledge_base_file"] = knowledge.relative_to(path.parent).as_posix()
+        after["knowledge_base_file"] = "/".join(knowledge)
     validate_record("brand", after, path)
-    if _brand(home)[1] != before:
+    if _brand(folder)[0] != before:
         raise ValueError("The brand changed at the same time. Run the change again.")
     if knowledge is not None and KNOWLEDGE in changed:
-        atomic_write_text(knowledge, text, preserve_mode=True, create_mode=0o644)
+        _save_knowledge(folder, knowledge, text)
     if {key: value for key, value in before.items() if key != KNOWLEDGE} != after:
-        atomic_config_replace(path, after)
+        _save_brand(folder, after)
     return {"saved": True, "changed": changed, "now": {
         field: _new_lines(before[KNOWLEDGE], text) if field == KNOWLEDGE else after.get(field) for field in changed}}
+
+
+def _save_knowledge(folder: int, parts: list[str], text: str) -> None:
+    source, mode = _knowledge(folder, parts)
+    if len(parts) > 1:
+        make_folders(folder, parts[:-1])
+    with open_relative_file(folder, parts) as (parent, name):
+        replace_file(parent, name, mode, text.encode(), lambda: _knowledge(folder, parts)[0] == source)
+
+
+def _save_brand(folder: int, after: dict) -> None:
+    """The changed keys only, so the file's comments and order stay."""
+    source, mode, saved = _saved_brand(folder)
+    editor = yaml.roundtrip_yaml()
+    document = editor.load(source.decode("utf-8-sig"))
+    for key in saved:
+        if key not in after:
+            del document[key]
+    for key, value in after.items():
+        if key not in saved or saved[key] != value:
+            document[key] = value
+    text = StringIO()
+    editor.dump(document, text)
+    replace_file(folder, "config.yaml", mode, text.getvalue().encode(), lambda: _saved_brand(folder)[0] == source)
 
 
 # ----------------------------------------------------------------------------- campaign

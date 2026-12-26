@@ -3,7 +3,7 @@
 The search foundation is the shared, read-only search evidence for the brand. The playbook uses it to decide the SEO program tier, and every SEO campaign plans from it instead of rebuilding its own copy. It has these files under `oma/brand/`:
 
 - `research/search.md`: the narrative, with a dated source for every finding.
-- `research/search/foundation.yaml`: the structured record below, checked by `scripts/validate_search.py <path-to-oma/brand>`.
+- `research/search/foundation.yaml`: the structured record below, checked by `hermes --run-module hermes_cli.oma_workspace.skill_script validate-search "<home>/oma/brand"`.
 - `research/search/properties.json` and `research/search/queries.json`: what the [search property check](#search-properties) saw. Only the check writes them.
 
 Record what you observed. Mark what you could not measure as unmeasured with the reason, and never estimate a number you did not see. Use the bundled `seo` helpers (`sitemap_discovery.py`, `fetch_page.py`, `pagespeed_check.py`, `render_page.py`) when their runtime is ready, `web_search` and `web_extract` otherwise. Connected Search Console or Bing data is read-only evidence; don't connect or log in to anything.

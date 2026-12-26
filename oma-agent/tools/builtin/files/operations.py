@@ -785,6 +785,7 @@ class ShellFileOperations(FileOperations):
         gives umask-default perms instead of mktemp's 0600 — not ``$(umask)``
         arithmetic (zsh parses leading-zero constants as decimal), quoted so zsh
         doesn't =word-expand. ``trap ... EXIT`` removes the temp on every failure.
+        An existing file whose folder can't be written is written in place instead.
         The local POSIX backend does the same in-process (``tools.builtin.files.native``).
         """
         if self._native_read_enabled():
@@ -816,6 +817,13 @@ class ShellFileOperations(FileOperations):
             '[ -n "$rt" ] && { t="$rt"; d="$(dirname "$t")"; }; '
             "fi; "
             'mkdir -p "$d"; '
+            # A single file mounted into a session container: nothing can be made beside it and nothing renamed over it,
+            # so it is written in place. The new text is complete in a temp file first, so a cut-off input changes nothing.
+            'if [ -f "$t" ] && [ -w "$t" ] && [ ! -w "$d" ]; then '
+            'tmp="$(mktemp "${TMPDIR:-/tmp}/.hermes-tmp.XXXXXX")"; '
+            "trap 'rm -f \\\"$tmp\\\"' EXIT; "
+            'cat > "$tmp"; cat "$tmp" > "$t"; rm -f "$tmp"; '
+            "else "
             'tmp="$(mktemp -p "$d" ' + tmpl + ' 2>/dev/null '
             '|| mktemp "$d/.hermes-tmp.$$.XXXXXX" 2>/dev/null '
             '|| { tmp="$d/.hermes-tmp.$$"; : > "$tmp" && echo "$tmp"; })"; '
@@ -830,6 +838,7 @@ class ShellFileOperations(FileOperations):
             # write-masking umask can't EACCES the stream; quoted "=rw" so zsh doesn't =word-expand it.
             'if [ ! -e "$t" ]; then chmod "=rw" "$tmp" 2>/dev/null || true; fi; '
             'mv -f "$tmp" "$t"; '
+            "fi; "
             "trap - EXIT")
         return self._exec(script, stdin_data=content)
 

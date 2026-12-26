@@ -20,7 +20,7 @@ this skill saves the work as **OMA publications**, and OMA does the rest: Approv
 campaign's mode, then the publisher delivers each one through the connected account at its time and
 records the live URL. Nothing here asks a person to post.
 
-**OMA brand context:** Before asking for brand details, read the saved OMA records. In `terminal`, run `hermes -p default config path`; the printed file's parent directory is `<home>`. Use `read_file` on `<home>/oma/brand/config.yaml` and the knowledge base it names in `knowledge_base_file` (older records keep inline `knowledge_base`). Read the `strategy` field of `<home>/oma/playbook/config.yaml` and, for campaign work, `<home>/oma/campaigns/<campaign-id>/config.yaml`.
+**OMA brand context:** Before asking for brand details, read the saved OMA records. In `terminal`, run `hermes -p default config path`; the printed file's parent directory is `<home>`. Use `read_file` on `<home>/oma/brand/config.yaml` and the knowledge base it names in `knowledge_base_file` (older records keep inline `knowledge_base`). Read the `strategy` field of `<home>/oma/playbook/config.yaml` and, for campaign work, the campaign's record, which `hermes --run-module hermes_cli.oma_campaigns.records campaign <campaign-id>` prints.
 
 The full contract is `references/social-publishing.md` in `oma-campaigns`; platform rules are in
 its `channels/<platform>.md`. This skill is the short, practical version.

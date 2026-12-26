@@ -51,6 +51,24 @@ def test_one_call_changes_the_brands_fields_and_knowledge(brand, say):
     assert _change(say, "brand", set={"name": "Acme"})["saved"] is False
 
 
+def test_a_link_among_the_brands_files_is_never_followed(brand, say, tmp_path):
+    outside = tmp_path / "private.md"
+    outside.write_text("PRIVATE", encoding="utf-8")
+    knowledge, config = brand / "knowledge-base.md", brand / "config.yaml"
+    saved, record = knowledge.read_text(encoding="utf-8"), config.read_bytes()
+    knowledge.unlink()
+    knowledge.symlink_to(outside)
+    for what in (say("show", "brand", ok=False), _change(say, "brand", ok=False, set={"knowledge": "x"})):
+        assert "link" in str(what) and "PRIVATE" not in str(what)
+    knowledge.unlink()
+    knowledge.write_text(saved, encoding="utf-8")
+    outside.write_bytes(record)
+    config.unlink()
+    config.symlink_to(outside)
+    assert "link" in str(_change(say, "brand", ok=False, set={"name": "B"}))
+    assert outside.read_bytes() == record
+
+
 @pytest.mark.parametrize("request_, says", [
     ({"set": {"palette.primary": "blue"}, "replace": {"$19": "$29"}}, "palette"),
     ({"set": {"nickname": "A"}}, "additionalProperties"),

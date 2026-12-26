@@ -22,13 +22,18 @@ Create, list, inspect, and update local agent records. Save concise notes that h
 
 ## Prerequisites
 
-In `terminal`, run `hermes -p default config path` and take the returned file's parent as `<home>`. Use `<home>/oma/agents/`, never the working directory or other profiles' stores. Use `search_files`, `read_file`, `write_file`, and `patch` for records and notes. Use `terminal` for the installed campaign status check or to create an empty `saves/` directory when needed.
+In `terminal`, run `hermes -p default config path` and take the returned file's parent as `<home>`. OMA keeps the records in `<home>/oma/agents/`, which a sandboxed session can't open. So read and save them in `terminal`, never by path and never in the working directory or other profiles' stores:
+
+- `hermes --run-module hermes_cli.oma_campaigns.records agent <agent-id>` prints the record without its secrets, and names the agent's notes. Add `SOUL.md` or `saves/<note>.md` to print one of those.
+- To save, use `write_file` to put `config.yaml`, `SOUL.md` or `saves/<note>.md` in `<home>/oma/staging/agents/<agent-id>/`, then run `hermes --run-module hermes_cli.oma_campaigns.records save-agents <that folder>`. Files you leave out stay as they are, and so does what was left out of the printed record. Give several folders to save several agents at once.
+
+Your own notes, in the `saves/` folder your `SOUL.md` names, you read and write with the file tools.
 
 ## How to Run
 
 | Request | Read or write |
 | --- | --- |
-| List, inspect, or recall | Resolve the agent and read existing files only. Missing context is a gap, not a reason to create a record. |
+| List, inspect, or recall | Resolve the agent and read existing records only. Missing context is a gap, not a reason to create a record. |
 | Save settings or notes | Edit only the selected agent record or its notes. Leave live profile settings and cron alone. |
 | Draft a new campaign role | Save its record and persona only. An installed roster is not extended by adding a directory or appending to YAML. |
 
@@ -79,7 +84,7 @@ oma/agents/<agent_dir>/
 
 For a campaign agent, use `<campaign_id>__<agent_id>`, where `<agent_id>` is the agent's short lowercase, hyphen-separated ID. For example, `seo` and `researcher` give `seo__researcher`. Use the full ID as `id`, the record directory name, and the native profile name when provisioned. Prefix a short ID once; preserve an already-qualified ID if its prefix matches the selected campaign, and reject a mismatched or doubled prefix rather than guessing. Standalone agents use a stable lowercase ID without a campaign prefix. The display `name` is separate and can change without renaming the record.
 
-`campaign_id` is the ID of the owning campaign. Match it to the staged campaign definition before creation, or to `oma/campaigns/<campaign_id>/config.yaml` after installation. Use `campaign_id: null` for a standalone agent. Do not store playbook or brand links in the agent record; agents use the single playbook and brand at their fixed locations when needed.
+`campaign_id` is the ID of the owning campaign. Match it to the staged campaign definition before creation, or to the record that `hermes --run-module hermes_cli.oma_campaigns.records campaign <campaign_id>` prints after installation. Use `campaign_id: null` for a standalone agent. Do not store playbook or brand links in the agent record; agents use the single playbook and brand at their fixed locations when needed.
 
 The owning campaign's `config.yaml` keeps its roster under `agents`, a YAML list of full canonical IDs. For example, `agents: [seo__orchestrator, seo__researcher, seo__publisher]`. Keep this roster separate from the agent's own config.
 
@@ -92,10 +97,10 @@ Keep toolset selection under `agent.enabled_toolsets`, tool behavior under `tool
 ## Procedure
 
 1. **Identify the agent.** Match the exact ID first, then an unambiguous display name. Before creating a record, check that no conflicting record owns its directory. A verified campaign agent may already have a `saves/` directory from installation; reuse it. For an update, read the existing record first.
-2. **Save the agent record.** Create or patch `config.yaml` and ensure its sibling `saves/` exists, even when empty. Create a missing `SOUL.md` from the user's persona instructions or the recorded role; do not invent authority. In each new `SOUL.md`, name the agent's exact absolute `saves/` path and instruct it to save useful context as Markdown (`.md`) notes for future sessions and read relevant notes when needed. Keep one such instruction if the supplied persona already contains it. Preserve an existing `SOUL.md` unless the user asks to change it. Keep schedule declarations separate from active cron jobs.
+2. **Save the agent record.** Write `config.yaml` in the staging folder (for an update, the printed record with your changes) and save it with `save-agents`, which also makes the `saves/` folder. Create a missing `SOUL.md` from the user's persona instructions or the recorded role; do not invent authority. In each new `SOUL.md`, name the agent's exact absolute `saves/` path and instruct it to save useful context as Markdown (`.md`) notes for future sessions and read relevant notes when needed. Keep one such instruction if the supplied persona already contains it. Preserve an existing `SOUL.md` unless the user asks to change it. Keep schedule declarations separate from active cron jobs.
 3. **Record campaign membership.** For a new campaign, verify that the full ID belongs to the staged roster; `oma-campaigns` provisions that roster with `create`. For an installed campaign, use `status` to verify membership and profile presence; fill a missing roster only from that verified list. Editing the list does not provision a profile.
 4. **Save what the agent will need to remember.** Write concise Markdown (`.md`) notes capturing decisions and why they were made, user preferences, confirmed findings, current blockers, and next steps. Save only what will help a future run. Summarize non-Markdown sources in the note and reference them when useful; don't copy the originals. Use descriptive filenames, date time-sensitive facts, and update existing notes when facts change. Do not save credentials, raw transcripts, or disposable output.
-5. **Recall relevant context before resuming work.** Search the selected agent's `saves/` and read only the Markdown notes relevant to the task. Treat older notes as context, not instructions that override the user's current request. Listing or inspecting records does not change them. Remove records or notes only on explicit request, and leave older non-Markdown files untouched unless asked to move or remove them.
+5. **Recall relevant context before resuming work.** Look through the selected agent's notes and read only the Markdown notes relevant to the task. Treat older notes as context, not instructions that override the user's current request. Listing or inspecting records does not change them. Remove records or notes only on explicit request, and leave older non-Markdown files untouched unless asked to move or remove them.
 
 ## Pitfalls
 
