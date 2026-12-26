@@ -1,0 +1,9 @@
+#!/opt/python/bin/python3 -I
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+
+from oma_client import main
+
+sys.exit(main("hermes", sys.argv[1:]))

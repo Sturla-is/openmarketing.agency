@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""The only thing a session container can reach: passes bytes to OMA's broker (8080) and web proxy (3128).
+
+It logs no contents and reads nothing but the first head of a web request: it puts the session's web token there, because
+Chromium can't, and because the session then never has the token. Each connection gets its own connection to the broker or
+the proxy, so one that restarts is found again by itself.
+
+  OMA_GATE_BROKER, OMA_GATE_PROXY   unix:/path or tcp:host:port (required)
+  OMA_GATE_WEB_TOKEN                the session's token for the web proxy (required)
+  OMA_GATE_LISTEN                   name or address to listen on. On a gate with two networks: its name on the
+                                    session's network, so nothing on the other one can use it. Default: all.
+  OMA_GATE_IDLE                     seconds a connection may stay silent. Default: 3600, as a command can be quiet.
+  OMA_GATE_LIMIT                    connections open at once, for each of the two ports. Default: 256.
+  OMA_GATE_PORTS                    the two ports, for tests. Default: 8080,3128.
+
+`oma-gate --check` exits 0 when the gate listens and both the broker and the proxy accept a connection.
+"""
+
+import asyncio
+import base64
+import os
+import re
+import resource
+import signal
+import socket
+import struct
+import sys
+
+CHUNK = 64 * 1024
+CONNECT_SECONDS = 5
+ANSWERED_IDLE = 60  # silence allowed once the broker or proxy has finished its answer
+REFUSED_IDLE = 5
+HEAD_IDLE = 60  # browsers open connections before they need them
+MAX_HEAD = 64 * 1024  # the web proxy's own limit
+STOP_SECONDS = 5  # `docker stop` kills after 10
+
+
+def log(message):
+    print(f"oma-gate: {message}", file=sys.stderr, flush=True)
+
+
+class Upstream:
+    def __init__(self, name, value):
+        self.name = name
+        kind, _, rest = value.partition(":")
+        host, _, port = rest.rpartition(":")
+        if kind == "unix" and rest.startswith("/"):
+            self.path, self.address = rest, None
+        elif kind == "tcp" and host and port.isdigit() and 0 < int(port) < 65536:
+            self.path, self.address = None, (host, int(port))
+        else:
+            raise ValueError(f"the address of the {name} must be unix:/path or tcp:host:port")
+
+    async def connect(self):
+        return await asyncio.wait_for(self._connect(), CONNECT_SECONDS)
+
+    async def _connect(self):
+        loop = asyncio.get_running_loop()
+        if self.path:
+            family, address = socket.AF_UNIX, self.path
+        else:
+            found = await loop.getaddrinfo(*self.address, family=socket.AF_INET, type=socket.SOCK_STREAM)
+            family, address = socket.AF_INET, found[0][4]
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            sock.setblocking(False)
+            no_delay(sock)
+            while True:
+                try:
+                    # Never waits on a Unix socket: a full queue there is an error, and asyncio would call it connected.
+                    sock.connect(address) if self.path else await loop.sock_connect(sock, address)
+                    break
+                except BlockingIOError:
+                    await asyncio.sleep(0.01)
+        except BaseException:
+            sock.close()
+            raise
+        return sock
+
+
+def no_delay(sock):
+    if sock.family == socket.AF_INET:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
+def finish(sock):
+    """Say that nothing more follows, and keep reading."""
+    try:
+        sock.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass  # already gone
+
+
+def reset(sock):
+    """Make the close below look like a failure to the other side, not like the end of an answer."""
+    if sock.family == socket.AF_INET:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        except OSError:
+            pass
+
+
+class Relay:
+    """One connection. Either side may finish sending first; the other direction stays open."""
+
+    def __init__(self, client, upstream, idle, no_answer, framed=True, first=b""):
+        self.client, self.upstream, self.idle, self.no_answer = client, upstream, idle, no_answer
+        self.framed, self.first = framed, first  # `first` was read from the client already
+        self.loop = asyncio.get_running_loop()
+        self.last = self.loop.time()
+
+    async def run(self):
+        request, answer = asyncio.create_task(self._request()), asyncio.create_task(self._answer())
+        pending = {request, answer}
+        try:
+            while pending:
+                left = self.last + self.idle - self.loop.time()
+                if left <= 0:
+                    raise ConnectionAbortedError("idle")
+                done, pending = await asyncio.wait(pending, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+                if answer in done:
+                    self.last, self.idle = self.loop.time(), min(self.idle, ANSWERED_IDLE)
+        except OSError:
+            reset(self.client)
+            if self.upstream:
+                reset(self.upstream)
+        finally:
+            for task in (request, answer):
+                task.cancel()
+            await asyncio.gather(request, answer, return_exceptions=True)
+
+    async def _request(self):
+        open_ = self.upstream is not None
+        while data := self.first or await self.loop.sock_recv(self.client, CHUNK):
+            self.first = b""
+            self.last = self.loop.time()
+            if open_:
+                try:
+                    await self.loop.sock_sendall(self.upstream, data)
+                except OSError:
+                    open_ = False  # keep reading: the client only looks at the answer once it has sent everything
+                self.last = self.loop.time()
+        if open_:
+            finish(self.upstream)
+
+    async def _answer(self):
+        empty = True
+        while self.upstream:
+            try:
+                data = await self.loop.sock_recv(self.upstream, CHUNK)
+            except OSError:
+                # Closing without reading the whole request, as an early refusal does, is a reset too. The broker marks
+                # the end of its answers, so nobody takes a broken one for a whole one. A web page may not.
+                if not empty and not self.framed:
+                    raise
+                data = b""
+            if not data:
+                break
+            empty = False
+            self.last = self.loop.time()
+            await self.loop.sock_sendall(self.client, data)
+            self.last = self.loop.time()
+        if empty:
+            await self.loop.sock_sendall(self.client, self.no_answer)
+        finish(self.client)
+
+
+def refusal(status, text):
+    reason = {
+        400: "Bad Request", 431: "Request Header Fields Too Large", 502: "Bad Gateway", 503: "Service Unavailable"
+    }[status]  # fmt: skip
+    body = f"{text}\n".encode()
+    return (
+        f"HTTP/1.1 {status} {reason}\r\nServer: oma-gate\r\nContent-Type: text/plain; charset=utf-8\r\n"
+        f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode() + body
+
+
+class Refused(Exception):
+    """The answer to a request that isn't passed on."""
+
+
+class Signer:
+    """Puts the session's web token in a web request, in place of any the session sent.
+
+    The web proxy takes one request per connection and closes it, so only the first head counts: what follows is a body, a
+    tunnel or never read. It refuses every head two programs could read differently, so nothing odd is repaired here.
+    """
+
+    def __init__(self, token):
+        self.header = b"Proxy-Authorization: Basic " + base64.b64encode(f"session:{token}".encode())
+
+    async def read(self, client):
+        """What the client sent so far, signed. Empty when it left without a request."""
+        loop, data = asyncio.get_running_loop(), b""
+        while (end := data.find(b"\r\n\r\n")) < 0 and len(data) <= MAX_HEAD:
+            part = await asyncio.wait_for(loop.sock_recv(client, CHUNK), HEAD_IDLE)
+            if not part and data:
+                raise Refused(refusal(400, "The web request ended before its headers did."))
+            if not part:
+                return b""
+            data += part
+        if not 0 <= end <= MAX_HEAD:
+            raise Refused(refusal(431, f"The headers of a web request may have up to {MAX_HEAD // 1024} KB."))
+        first, *lines = data[:end].split(b"\r\n")
+        kept = [line for line in lines if line.partition(b":")[0].strip().lower() != b"proxy-authorization"]
+        return b"\r\n".join([first, self.header, *kept]) + data[end:]
+
+
+class Door:
+    """One listening port and where it leads."""
+
+    def __init__(self, sock, upstream, idle, limit, signer=None):
+        self.sock, self.upstream, self.idle, self.limit, self.signer = sock, upstream, idle, limit, signer
+        self.no_answer = refusal(
+            502, f"OMA's {upstream.name} isn't answering. It may be restarting: try again in a few seconds."
+        )
+        self.too_many = refusal(503, "This session has too many connections open. Close some and try again.")
+        self.open, self.refused = set(), set()
+        self.full = self.down = False
+
+    async def listen(self):
+        loop = asyncio.get_running_loop()
+        while True:
+            try:
+                client, _ = await loop.sock_accept(self.sock)
+            except OSError as error:  # out of file descriptors, or a client that left again
+                log(f"can't accept a connection: {error.strerror}")
+                await asyncio.sleep(0.1)
+                continue
+            client.setblocking(False)
+            if len(self.open) < self.limit:
+                self.full = False
+                self._start(self.open, self._serve(client))
+                continue
+            if not self.full:
+                log(f"{self.upstream.name}: {self.limit} connections open, refusing more")
+            self.full = True
+            if len(self.refused) < self.limit:
+                self._start(self.refused, self._refuse(client, self.too_many))
+            else:
+                client.close()
+
+    def _start(self, group, work):
+        task = asyncio.create_task(work)
+        group.add(task)
+        task.add_done_callback(group.discard)
+
+    async def _refuse(self, client, answer):
+        try:
+            await Relay(client, None, REFUSED_IDLE, answer).run()
+        finally:
+            client.close()
+
+    async def _serve(self, client):
+        upstream, first = None, b""
+        try:
+            no_delay(client)
+            if self.signer and not (first := await self.signer.read(client)):
+                return
+            try:
+                upstream = await self.upstream.connect()
+            except (OSError, asyncio.TimeoutError) as error:
+                if not self.down:
+                    log(f"{self.upstream.name} can't be reached: {getattr(error, 'strerror', None) or 'no answer'}")
+                self.down = True
+            else:
+                if self.down:
+                    log(f"{self.upstream.name} can be reached again")
+                self.down = False
+            await Relay(client, upstream, self.idle, self.no_answer, self.signer is None, first).run()
+        except Refused as refused:
+            await self._refuse(client, refused.args[0])
+        except (OSError, asyncio.TimeoutError):
+            pass  # the client left, or never sent a request
+        finally:
+            client.close()
+            if upstream:
+                upstream.close()
+
+
+def settings(env):
+    upstreams = [Upstream("broker", env.get("OMA_GATE_BROKER", "")), Upstream("web proxy", env.get("OMA_GATE_PROXY", ""))]
+    ports = [int(port) for port in env.get("OMA_GATE_PORTS", "8080,3128").split(",")]
+    idle, limit = float(env.get("OMA_GATE_IDLE", "3600")), int(env.get("OMA_GATE_LIMIT", "256"))
+    if len(ports) != 2 or idle <= 0 or limit <= 0:
+        raise ValueError("OMA_GATE_PORTS needs two ports, and OMA_GATE_IDLE and OMA_GATE_LIMIT a number above 0")
+    token = env.get("OMA_GATE_WEB_TOKEN", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", token):
+        raise ValueError("OMA_GATE_WEB_TOKEN must have the session's web token")
+    return env.get("OMA_GATE_LISTEN") or "0.0.0.0", ports, upstreams, idle, limit, Signer(token)
+
+
+def bind(host, port):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((host, port))
+    sock.listen(128)
+    sock.setblocking(False)
+    return sock
+
+
+async def serve(host, ports, upstreams, idle, limit, signer):
+    loop, stop = asyncio.get_running_loop(), asyncio.Event()
+    for name in (signal.SIGTERM, signal.SIGINT):
+        # A second signal ends it at once.
+        loop.add_signal_handler(name, lambda: os._exit(1) if stop.is_set() else stop.set())
+    doors = [Door(bind(host, port), upstream, idle, limit, sign)
+             for port, upstream, sign in zip(ports, upstreams, (None, signer))]  # fmt: skip
+    listeners = [asyncio.create_task(door.listen()) for door in doors]
+    log(f"ready on {host}, ports {ports[0]} and {ports[1]}")
+    await stop.wait()
+    for task in listeners:
+        task.cancel()
+    await asyncio.gather(*listeners, return_exceptions=True)
+    for door in doors:
+        door.sock.close()
+    left = set().union(*(door.open for door in doors))
+    if left:
+        await asyncio.wait(left, timeout=STOP_SECONDS)
+    # asyncio.run cancels what is still open.
+
+
+async def check(host, ports, upstreams):
+    own = "127.0.0.1" if host == "0.0.0.0" else host
+    failed = False
+    for target in [*(Upstream(f"gate's port {port}", f"tcp:{own}:{port}") for port in ports), *upstreams]:
+        try:
+            (await target.connect()).close()
+        except (OSError, asyncio.TimeoutError) as error:
+            log(f"{target.name} can't be reached: {getattr(error, 'strerror', None) or 'no answer'}")
+            failed = True
+    return failed
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--check"]):
+        log("the only option is --check")
+        return 2
+    try:
+        host, ports, upstreams, idle, limit, signer = settings(os.environ)
+    except ValueError as error:
+        log(error)
+        return 2
+    if sys.argv[1:]:
+        return int(asyncio.run(check(host, ports, upstreams)))
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = 6 * limit + 64  # two ports, each with two sockets for a connection and one for a refusal
+    resource.setrlimit(resource.RLIMIT_NOFILE, (wanted if hard == resource.RLIM_INFINITY else min(wanted, hard), hard))
+    try:
+        asyncio.run(serve(host, ports, upstreams, idle, limit, signer))
+    except OSError as error:
+        log(f"can't listen on {host}: {error.strerror}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
