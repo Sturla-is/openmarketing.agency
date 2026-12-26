@@ -11,6 +11,8 @@ const ref = `${repo}:v${version}`;
 const releaseRef = `oma-stack-console:v${version}`;
 const id = `sha256:${'a'.repeat(64)}`;
 const index = `sha256:${'b'.repeat(64)}`;
+const session = `ghcr.io/useoma/oma-session@${index}`;
+const sessionManifest = (...architectures: string[]) => JSON.stringify({ digest: index, manifests: architectures.map(architecture => ({ platform: { os: 'linux', architecture } })) });
 const camofox = `ghcr.io/jo-inc/camofox-browser@sha256:${'c'.repeat(64)}`;
 const assetName = (arch: string, os = 'linux') => `oma-agent-v${version}-${os}-${arch}.tar.gz`;
 const bundleName = `oma-v${version}-linux-arm64.tar.gz`;
@@ -35,7 +37,7 @@ function setup(dir: string, dockerArch: string) {
   const payload = join(dir, 'payload'), calls = join(dir, 'calls');
   for (const path of [bin, agents, payload, out]) mkdirSync(path);
   writeFileSync(calls, '');
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, AGENTS: agents,
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, AGENTS: agents, SESSION_MANIFEST: sessionManifest('amd64', 'arm64'),
     OMA_R2_PUBLIC_URL: 'https://r2.example.test/downloads' };
   writeFileSync(join(bin, 'docker'), `#!/bin/sh
 printf 'docker %s\n' "$*" >> "$CALLS"
@@ -46,6 +48,7 @@ case "$*" in
   'image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} ghcr.io/openmarketing-agency/oma-agent:v${version}') printf '%s\n' '${id} linux/arm64' ;;
   'buildx imagetools inspect ${ref} --format {{json .Manifest}}'|'buildx imagetools inspect ghcr.io/openmarketing-agency/oma-agent:v${version} --format {{json .Manifest}}')
     printf '%s\n' '{"digest":"${index}","manifests":[{"platform":{"os":"linux","architecture":"amd64"}},{"platform":{"os":"linux","architecture":"arm64"}}]}' ;;
+  'buildx imagetools inspect ${session} --format {{json .Manifest}}') printf '%s\\n' "$SESSION_MANIFEST" ;;
   'pull --platform linux/arm64 ${repo}@${index}'|'tag ${repo}@${index} ${ref}') ;;
   'save --platform linux/${dockerArch} -o '*) out=$5; shift 5; printf '%s\n' "$@" > "$out" ;;
   'save -o '*) out=$3; shift 3; printf '%s\n' "$@" > "$out" ;;
@@ -70,13 +73,13 @@ cp "$AGENTS/$asset" "$output"
     writeFileSync(`${path}.sha256`, `${digest}  ${asset}\n`);
     return { asset, sha256: digest };
   }
-  function packageStack(mode: string, value = version, agentDir = false, platform = 'linux/arm64') {
+  function packageStack(mode: string, value = version, agentDir = false, platform = 'linux/arm64', more: string[] = [], vars = {}) {
     return command([process.execPath, 'oma/package.ts', mode, value, out, ...(agentDir ? ['--agent-dir', agents] : []),
-      ...(mode === 'registry' ? [] : ['--platform', platform])], { env });
+      ...(mode === 'registry' ? [] : ['--platform', platform]), ...more], { env: { ...env, ...vars } });
   }
-  function registry(agent: Record<string, { asset: string; sha256: string }>, schema = 2) {
+  function registry(agent: Record<string, { asset: string; sha256: string }>, schema = 2, more = {}) {
     const file = join(dir, 'registry.json');
-    writeFileSync(file, JSON.stringify({ schema, version, images: { console: { ref: `${repo}@${index}` }, camofox }, agent }));
+    writeFileSync(file, JSON.stringify({ schema, version, images: { console: { ref: `${repo}@${index}` }, camofox }, agent, ...more }));
     return file;
   }
   return { agents, out, archive, packageStack, registry, calls: () => readFileSync(calls, 'utf8') };
@@ -223,4 +226,40 @@ test('--agent-dir cannot switch a legacy registry input to schema 2', () => fixt
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain('Invalid OMA native release version or schema');
   expect(f.calls()).toBe('');
+}));
+
+const bundledManifest = (path: string) => JSON.parse(stdout(command(['tar', '-xOzf', path, 'oma-native-stack.json'])).toString());
+
+test('every bundle of a release pins the published session image, and none of them carries it', () => fixture(f => {
+  f.archive('arm64');
+  f.archive('arm64', 'darwin-arm64', 'darwin');
+  stdout(f.packageStack('bundle-pair', version, true, 'linux/arm64', ['--session-image', session]));
+  for (const os of ['linux', 'darwin']) {
+    const bundle = join(f.out, `oma-v${version}-${os}-arm64.tar.gz`), manifest = bundledManifest(bundle);
+    expect(manifest.session).toBe(session);
+    // CLIs from before the sandbox accept exactly these two.
+    expect(Object.keys(manifest.images)).toEqual(['console', 'camofox']);
+    expect(stdout(command(['tar', '-xOzf', bundle, 'images.tar'])).toString()).toBe(`${releaseRef}\n`);
+  }
+  expect(f.calls()).not.toMatch(/docker (pull|tag)/);
+}));
+
+test('a bundle made from a release manifest keeps its session image, or has none', () => fixture(f => {
+  const agent = { 'linux/amd64': { asset: assetName('amd64'), sha256: 'd'.repeat(64) }, 'linux/arm64': f.archive('arm64') };
+  stdout(f.packageStack('bundle', f.registry(agent, 2, { session })));
+  expect(bundledManifest(join(f.out, bundleName)).session).toBe(session);
+  stdout(f.packageStack('bundle', f.registry(agent)));
+  expect(bundledManifest(join(f.out, bundleName))).not.toHaveProperty('session');
+}));
+
+test('a session image that is not pinned, or not published for both architectures, stops packaging', () => fixture(f => {
+  f.archive('arm64');
+  for (const image of ['', 'oma-session:dev', `ghcr.io/useoma/oma-session:v${version}`, `ghcr.io/example/oma-session@${index}`]) {
+    expect(f.packageStack('bundle-local', version, true, 'linux/arm64', ['--session-image', image]).stderr.toString()).toContain('--session-image REF@DIGEST');
+  }
+  expect(f.calls()).toBe('');
+  const single = f.packageStack('bundle-local', version, true, 'linux/arm64', ['--session-image', session], { SESSION_MANIFEST: sessionManifest('amd64') });
+  expect(single.exitCode).not.toBe(0);
+  expect(single.stderr.toString()).toContain('must support linux/amd64 and linux/arm64');
+  expect(readdirSync(f.out)).toEqual([]);
 }));

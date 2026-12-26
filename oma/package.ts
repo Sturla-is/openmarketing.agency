@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync,
 import { join, resolve } from 'node:path';
 import { run } from '../oma-cli/src/docker';
 import { bundledConsoleRef, darwinPlatforms, hostNativePlatform, imageRepository, linuxPlatforms, nativeAgentArtifact, nativeAgentAsset, nativeAgentTarget, nativeBundleAsset, nativeDockerPlatform, nativePlatform,
-  parseNativeManifest, releaseUrl, sha256, versionArg, type NativePlatform } from '../oma-cli/src/release';
+  parseNativeManifest, pinnedSessionImage, releaseUrl, sha256, versionArg, type NativePlatform } from '../oma-cli/src/release';
 import { stackCamofoxImage } from './manifest';
 
 
@@ -10,15 +10,16 @@ const nativeManifest = 'oma-native-stack.json';
 
 const [mode, value, destination, ...args] = Bun.argv.slice(2);
 function invalid(): never {
-  throw new Error('Use bun oma/package.ts registry|bundle-local|bundle-pair X.Y.Z OUT_DIR --agent-dir DIR or bundle NATIVE_STACK_JSON OUT_DIR [--agent-dir DIR]. Bundle modes accept [--platform OS/ARCH].');
+  throw new Error('Use bun oma/package.ts registry|bundle-local|bundle-pair X.Y.Z OUT_DIR --agent-dir DIR or bundle NATIVE_STACK_JSON OUT_DIR [--agent-dir DIR]. Bundle modes accept [--platform OS/ARCH]; all but bundle accept [--session-image REF@DIGEST].');
 }
 if (!value || !destination || !['registry', 'bundle', 'bundle-local', 'bundle-pair'].includes(mode)) invalid();
-let agentDir: string | undefined, bundlePlatform: NativePlatform | undefined;
+let agentDir: string | undefined, bundlePlatform: NativePlatform | undefined, session: string | undefined;
 for (let i = 0; i < args.length; i += 2) {
   const [flag, input] = [args[i], args[i + 1]];
   if (!input || input.startsWith('--')) invalid();
   if (flag === '--agent-dir' && !agentDir) agentDir = resolve(input);
   else if (flag === '--platform' && !bundlePlatform && mode !== 'registry') bundlePlatform = nativePlatform(input);
+  else if (flag === '--session-image' && !session && mode !== 'bundle' && pinnedSessionImage(input)) session = input;
   else invalid();
 }
 const input = mode === 'bundle' ? readFileSync(value, 'utf8') : undefined;
@@ -31,13 +32,12 @@ const write = (name: string, content: string) => writeFileSync(join(staged, name
 const move = (name: string) => renameSync(join(staged, name), join(out, name));
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-function registryImage(version: string) {
-  const tag = `${repo}:v${version}`;
+function publishedDigest(tag: string): string {
   const manifest = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', tag, '--format', '{{json .Manifest}}'], true));
   const platforms = (manifest.manifests as { platform?: { os: string; architecture: string } }[] | undefined)
     ?.filter(entry => entry.platform?.os === 'linux').map(entry => entry.platform!.architecture) ?? [];
   if (!['amd64', 'arm64'].every(arch => platforms.includes(arch))) throw new Error(`${tag} must support linux/amd64 and linux/arm64.`);
-  return { ref: `${repo}@${manifest.digest}` };
+  return manifest.digest;
 }
 
 function bundleImage(ref: string, platform: string, origin?: string) {
@@ -79,6 +79,8 @@ function download(version: string, asset: string, path: string) {
 }
 
 async function packageNative() {
+  // Installations pull this image themselves, so never pin one that isn't published for both architectures.
+  if (session) publishedDigest(session);
   if (mode === 'registry') {
     const version = versionArg(value);
     const verify = async (platform: NativePlatform) => {
@@ -88,8 +90,8 @@ async function packageNative() {
     };
     const [agent, darwinAgent] = await Promise.all([linuxPlatforms, darwinPlatforms].map(async platforms =>
       Object.fromEntries(await Promise.all(platforms.map(verify)))));
-    const images = { console: registryImage(version), camofox: stackCamofoxImage };
-    const metadata = json({ schema: 2, version, images, agent, darwinAgent });
+    const images = { console: { ref: `${repo}@${publishedDigest(`${repo}:v${version}`)}` }, camofox: stackCamofoxImage };
+    const metadata = json({ schema: 2, version, images, agent, darwinAgent, session });
     parseNativeManifest(metadata, 'registry', version);
     write(nativeManifest, metadata);
     move(nativeManifest);
@@ -123,7 +125,7 @@ async function packageNative() {
     const agent = { [target]: await verifyAgent(archive, sidecar, asset, target, selected?.sha256) };
     const consoleImage = exportedConsole ?? bundleImage(ref, dockerPlatform, manifest?.images.console.ref);
     const images = { console: consoleImage, camofox: manifest?.images.camofox ?? stackCamofoxImage };
-    const metadata = json({ schema: 2, version, platform: target, images, agent });
+    const metadata = json({ schema: 2, version, platform: target, images, agent, session: manifest?.session ?? session });
     parseNativeManifest(metadata, 'bundle', version);
     writeFileSync(join(dir, nativeManifest), metadata);
     if (!exportedConsole) {

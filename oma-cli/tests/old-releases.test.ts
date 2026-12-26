@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { removeInterruptedDownloads, removeOldReleases } from '../src/old-releases';
+import { removeInterruptedDownloads, removeOldReleases, removeOldSessionImages } from '../src/old-releases';
 import { withProgressOutput } from '../src/progress';
+import { sessionImageTag } from '../src/release';
 
 async function fixture(use: (oma: string, releases: string) => Promise<void>) {
   const oma = mkdtempSync(join(tmpdir(), 'oma-releases-')), releases = join(oma, 'agent-runtime/releases');
@@ -69,4 +70,23 @@ test('what an interruption left goes, and anything else in the folder stays', ()
   expect(readdirSync(releases).sort()).toEqual(['0.8.0', '1.0.0', '1.1.0', '1.10.0', '1.2.0', 'development']);
   expect(await removeOldReleases(oma, ['1.10.0', '1.2.0'], { inUse: nothingUsed, removeImage() {} })).toHaveLength(2);
   expect(existsSync(join(oma, 'elsewhere'))).toBe(true);
+}));
+
+test('session images go with their release, and only by this installation\'s own tags', () => fixture(async (oma, releases) => {
+  const own = (version: string) => sessionImageTag(oma, version), other = sessionImageTag(join(oma, 'other/.oma'), '1.0.0');
+  const digest = `ghcr.io/useoma/oma-session@sha256:${'a'.repeat(64)}`;
+  // 1.0.0 is gone, 1.1.0 is still used by a task, 1.2.0 is the one to go back to, and 1.11.0 is being installed.
+  const local = new Set([own('0.9.0'), own('1.0.0'), own('1.1.0'), own('1.2.0'), own('1.10.0'), own('1.11.0'), other, 'oma-session:dev']);
+  const docker = (args: string[]) => {
+    if (args[1] === 'ls') return `${[...local, digest].join('\n')}\n`;
+    expect(args.slice(0, 2)).toEqual(['image', 'rm']);
+    expect(args).toHaveLength(3); // Never forced: Docker keeps an image that a container uses.
+    if (args[2] === own('0.9.0')) throw new Error('conflict: container is using its referenced image');
+    local.delete(args[2]!);
+    return '';
+  };
+  await removeOldReleases(oma, ['1.2.0', '1.10.0'], { inUse: async () => ({ '1.1.0': 'an unfinished task' }), removeImage() {} });
+  expect(readdirSync(releases).sort()).toEqual(['1.1.0', '1.10.0', '1.2.0']);
+  expect(removeOldSessionImages(oma, ['1.10.0', '1.11.0'], docker)).toEqual([own('1.0.0')]);
+  expect([...local]).toEqual([own('0.9.0'), own('1.1.0'), own('1.2.0'), own('1.10.0'), own('1.11.0'), other, 'oma-session:dev']);
 }));
