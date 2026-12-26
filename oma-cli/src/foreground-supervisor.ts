@@ -9,6 +9,8 @@ export type ForegroundCommand = {
   log?: string;
   /** A verified regular file delivered as fd 0, never as argv or an env value. */
   privateInput?: { path: string; uid: number };
+  /** Never give up: past the limit it is started again every 30 seconds, and the other workers keep running. */
+  keepTrying?: boolean;
 };
 type State = 'inactive' | 'active' | 'activating' | 'failed';
 export class WorkerFailure<Name extends string = string> extends Error {
@@ -86,11 +88,11 @@ export function createForegroundSupervisor<Name extends string>({ retries = 3, r
         worker.ended = undefined;
         const now = performance.now();
         worker.exits = [...worker.exits.filter(exit => now - exit < 60_000), now];
-        if (worker.exits.length > retries) throw new WorkerFailure(name, 'restart_limit', child.exitCode);
+        if (worker.exits.length > retries && !spec.keepTrying) throw new WorkerFailure(name, 'restart_limit', child.exitCode);
         worker.timer = setTimeout(() => {
           worker.timer = undefined;
           try { launch(name, worker); } catch (error) { fail(name, worker, error); }
-        }, retryDelayMs * 2 ** (worker.exits.length - 1));
+        }, Math.min(retryDelayMs * 2 ** (worker.exits.length - 1), 30_000));
       });
     }).catch(error => { if (!worker.stopping) fail(name, worker, error); });
   }

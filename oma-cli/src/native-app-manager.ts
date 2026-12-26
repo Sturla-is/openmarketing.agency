@@ -16,7 +16,11 @@ import { provisionListmonk } from './app-manager/listmonk-provision';
 import { openScreenEndpointSchema, provisionOpenScreen } from './app-manager/openscreen-provision';
 import { provisionShlink, shlinkCredentialSchema } from './app-manager/shlink-provision';
 import { provisionUmami, umamiCredentialSchema } from './app-manager/umami-provision';
-import type { IncidentReader } from './incidents';
+import type { IncidentReader, incidentJournal } from './incidents';
+import { brokerHostService } from './broker-host-service';
+import { recoverCatalogContainers } from './catalog-health';
+import { readSandboxSetting } from './sandbox-setting';
+import { stackOperationRunning } from './stack-operation';
 import { readConsoleEditPolicy } from './console-edit-policy';
 
 const listmonkCredentials = z.strictObject({
@@ -186,7 +190,7 @@ export function createNativeAppBackend(home: string, guard: (target: DeploymentT
 
 export function startNativeAppManager({ oma, ports, credentials, camofox, consoleDomain, hosting, maintenance, analytics, updates, backups, docker, incidents, recoverIncident, appChanged }: {
   oma: string; ports: { appManager: number; workspace: number };
-  credentials: { operatorKey: string; inventoryKey: string; workspaceKey: string; provisionKey?: string; incidentKey?: string; recoveryKey?: string };
+  credentials: { operatorKey: string; inventoryKey: string; workspaceKey: string; provisionKey?: string; incidentKey?: string; recoveryKey?: string; brokerKey?: string };
   camofox?: CamofoxControl;
   consoleDomain?: ConsoleDomainControl;
   hosting?: Parameters<typeof serveHostAppManager>[0]['hosting'];
@@ -196,19 +200,35 @@ export function startNativeAppManager({ oma, ports, credentials, camofox, consol
   backups?: Parameters<typeof serveHostAppManager>[0]['backups'];
   appChanged?: Parameters<typeof serveHostAppManager>[0]['appChanged'];
   docker?: DockerOptions;
-  incidents?: IncidentReader;
+  incidents?: IncidentReader & Partial<Pick<ReturnType<typeof incidentJournal>, 'claimCatalogRecovery'>>;
   recoverIncident?: NonNullable<Parameters<typeof serveHostAppManager>[0]['incidentRecovery']>['recover'];
 }) {
-  const { operatorKey, inventoryKey, workspaceKey, provisionKey, incidentKey, recoveryKey } = credentials;
-  if (provisionKey === workspaceKey || recoveryKey === workspaceKey) throw new Error('App-manager credential audiences must use different keys.');
+  const { operatorKey, inventoryKey, workspaceKey, provisionKey, incidentKey, recoveryKey, brokerKey } = credentials;
+  if ([provisionKey, recoveryKey, brokerKey].includes(workspaceKey)) throw new Error('App-manager credential audiences must use different keys.');
   const adapter = createNativeAppBackend(join(oma, 'catalog-apps'), workspaceRemovalGuard(ports.workspace, workspaceKey), docker);
   // Each new app gets its own name and goes public: from the hosting controller on an enrolled installation,
   // otherwise with a kept Cloudflare token and an OMA tunnel.
   const afterInstall = async (appId: string) => readHostingEnrollment(oma)
     ? (await import('./hosted-app-addresses')).addressHostedApps(oma, { docker, only: appId })
     : (await import('./managed-tunnel')).publishInstalledApp(dirname(oma), appId);
+  const stackBusy = () => stackOperationRunning(oma);
+  // Without the ticket of the Maintenance worker, which no session container may hold, the card the broker names has to be
+  // this incident's own. The broker checks that the card is being worked on. The target, state and one-try rules stay the same.
+  const claim = incidents?.claimCatalogRecovery;
+  const recover = incidents && claim ? (id: string, task: string, signal: AbortSignal) => recoverCatalogContainers(oma, id,
+    { get: incidents.get, claimCatalogRecovery: claim }, { docker, signal, blocked: stackBusy,
+      authorize: async (incident, dispatch) => incident.task_id === task ? dispatch() : 'refused' }) : undefined;
+  const service = brokerKey ? brokerHostService({ dir: dirname(oma), adapter, docker, consoleDomain, afterInstall, recover, stackBusy,
+    policy: () => readConsoleEditPolicy(oma) }) : undefined;
+  // OMA reads the switch when it starts, so what counts is whether this run has a broker.
+  const sandbox = () => {
+    if (brokerKey) return { enabled: true };
+    try { return readSandboxSetting(oma).enabled ? { enabled: true, available: false, reason: 'Restart OMA to start it.' } : { enabled: false }; }
+    catch { return { enabled: true, available: false, reason: 'Its setting on the host can’t be read. Run oma sandbox status there.' }; }
+  };
   try { return serveHostAppManager({ port: ports.appManager, operatorKey, inventoryKey, provisionKey, adapter, camofox, consoleDomain, hosting, maintenance, analytics, updates, backups, afterInstall, appChanged,
     consolePolicy: () => readConsoleEditPolicy(oma),
+    broker: brokerKey && service ? { key: brokerKey, service } : undefined, sandbox,
     incidentReader: incidents && incidentKey ? { key: incidentKey, journal: incidents } : undefined,
     incidentRecovery: recoverIncident && recoveryKey ? { key: recoveryKey, recover: recoverIncident } : undefined }); }
   catch { throw new Error(`Could not start the host app manager on loopback port ${ports.appManager}.`); }

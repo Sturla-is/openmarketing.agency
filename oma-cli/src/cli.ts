@@ -37,8 +37,9 @@ const help = `OMA CLI
   oma service enable|disable|status    Start this stack automatically at boot
   oma incidents list [CURSOR]          Read host incident history, even if Agent is down
   oma maintenance enable|disable|status Let the Maintenance agent work on incidents (default: disabled)
+  oma sandbox enable|disable|status    Run agent commands in containers of their own (default: disabled)
   oma analytics enable|disable|status  Send anonymous usage data to help improve OMA (default: enabled)
-  oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, console, camofox)
+  oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, broker, console, camofox)
   oma camofox enable|disable|status    Manage the optional browser
   oma dev CONSOLE_SOURCE [IMAGE]       Watch console source in a native dev install
   oma dev-clean                       Stop and remove dev containers; keep installation data
@@ -544,8 +545,10 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'status': case 'doctor': {
       if (positional.length) return invalid();
       const s = await stackStatus(command === 'doctor');
+      const { agentRuns, sandboxText } = await import('./sandbox-command');
       emit(output, s, !s.version ? 'OMA is not installed. Run oma install.' : [
         `OMA ${s.version}: ${s.ready ? 'ready' : 'not ready'}`, ...s.services.map(x => `${x.name}: ${x.state}${x.health ? ` (${x.health})` : ''}`),
+        ...(s.sandbox ? [sandboxText(s.sandbox, agentRuns(s.services))] : []),
         ...Object.entries(s.credentials ?? {}).map(([name, state]) => `Credential ${name}: ${state}`),
         ...(s.incidents ? 'unavailable' in s.incidents ? ['Incidents: journal unavailable'] : [
           `Incidents: ${s.incidents.open} open, ${s.incidents.pending} pending delivery${s.incidents.enabled ? '' : ' (monitoring disabled)'}`,
@@ -578,6 +581,14 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       return emit(output, result, result.enabled ? 'Maintenance: enabled. New incidents are assigned to the Maintenance agent.'
         : 'Maintenance: disabled. Incidents are still recorded but not assigned to the Maintenance agent.');
     }
+    case 'sandbox': {
+      const { runSandbox, sandboxHelp } = await import('./sandbox-command');
+      const [verb] = positional;
+      if (positional.length === 1 && ['--help', '-h'].includes(verb)) return console.log(sandboxHelp);
+      if (positional.length !== 1 || (verb !== 'status' && verb !== 'enable' && verb !== 'disable')) throw new Error(sandboxHelp);
+      const { result, text } = await withProgressOutput(output, () => runSandbox(verb, appProject()));
+      return emit(output, result, text);
+    }
     case 'analytics': {
       const [verb] = positional;
       const usage = 'Usage: oma analytics enable|disable|status [--output text|json]\n\n' +
@@ -596,7 +607,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     }
     case 'logs': {
       const [target, follow] = positional;
-      if (output || positional.length > 2 || ![...targets, 'gateway', 'kanban', 'workspace'].includes(target) || (follow && !['--follow', '-f'].includes(follow))) return invalid();
+      if (output || positional.length > 2 || ![...targets, 'gateway', 'kanban', 'workspace', 'broker'].includes(target) || (follow && !['--follow', '-f'].includes(follow))) return invalid();
       return logs(target, Boolean(follow));
     }
     case 'camofox': {

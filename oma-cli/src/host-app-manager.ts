@@ -7,6 +7,7 @@ import type { ConfigChange, ConfigSnapshot } from './app-manager/apps/config';
 import { incidentId, InvalidIncidentQuery, type IncidentReader } from './incidents';
 import type { ConsoleEditPolicy } from './console-edit-policy';
 import type { CatalogRecoveryStatus } from './catalog-health';
+import type { BrokerHostService } from './broker-host-service';
 
 export type AppAction = 'init' | 'install' | 'start' | 'stop' | 'restart' | 'remove';
 export type AppRequest = { action: 'init' }
@@ -126,7 +127,7 @@ export class AppBridgeError extends Error {
   constructor(readonly kind: keyof typeof errors, detail?: string) { super(detail ?? errors[kind][1]); }
 }
 const errorReply = (error: AppBridgeError) => reply({ error: error.message }, errors[error.kind][0]);
-const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+export const reply = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const tokenPattern = /^[a-f0-9]{64}$/;
 const idPattern = /^[a-f0-9]{32}$/;
 /**
@@ -154,7 +155,7 @@ const domainChange = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('confirm-public-access'), ...domainFields, revision: z.string().regex(/^[a-f0-9]{64}$/) }),
 ]);
 
-async function parseJson(request: Request, limit = bodyLimit) {
+export async function parseJson(request: Request, limit = bodyLimit) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json' || !request.body) {
     throw new AppBridgeError('invalid');
   }
@@ -209,7 +210,7 @@ const opaqueId = () => randomBytes(16).toString('hex');
 
 /** Capabilities are process-local and belong to this listener's single configured backend. */
 export function serveHostAppManager({ port, operatorKey, inventoryKey, provisionKey, adapter, camofox, consoleDomain, hosting, maintenance,
-  analytics, updates, backups, consolePolicy, incidentReader, incidentRecovery, afterInstall, appChanged, now = () => performance.now() }: {
+  analytics, updates, backups, consolePolicy, incidentReader, incidentRecovery, broker, sandbox, afterInstall, appChanged, now = () => performance.now() }: {
   port: number; operatorKey: string; inventoryKey: string; provisionKey?: string; adapter: AppManagerBackend; now?: () => number;
   /** Runs after each install, before the operation reports success: it gives the app its public address. Never fails the install. */
   afterInstall?: (appId: string) => Promise<unknown>;
@@ -226,9 +227,14 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
   consolePolicy?: () => ConsoleEditPolicy;
   incidentReader?: { key: string; journal: IncidentReader };
   incidentRecovery?: { key: string; recover(id: string, ticket: string): Promise<CatalogRecoveryStatus> };
+  /** The session sandbox's broker. Its key opens only the `/broker/*` routes, and never the answer to a plan. */
+  broker?: { key: string; service: BrokerHostService };
+  /** Whether agents' commands run in the session sandbox. Read-only: `oma sandbox` on the host switches it. */
+  sandbox?: () => { enabled: boolean; available?: boolean; reason?: string };
 }) {
   const keys = [operatorKey, inventoryKey, ...(provisionKey === undefined ? [] : [provisionKey]),
-    ...(incidentReader ? [incidentReader.key] : []), ...(incidentRecovery ? [incidentRecovery.key] : [])];
+    ...(incidentReader ? [incidentReader.key] : []), ...(incidentRecovery ? [incidentRecovery.key] : []),
+    ...(broker ? [broker.key] : [])];
   if (keys.some(key => !tokenPattern.test(key)) || new Set(keys).size !== keys.length) {
     throw new Error('Invalid app-manager bridge credentials.');
   }
@@ -236,6 +242,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
   const provisioner = provisionKey === undefined ? undefined : Buffer.from(provisionKey);
   const incidentKey = incidentReader ? Buffer.from(incidentReader.key) : undefined;
   const recoveryKey = incidentRecovery ? Buffer.from(incidentRecovery.key) : undefined;
+  const brokerKey = broker ? Buffer.from(broker.key) : undefined;
   const plans = new Map<string, Plan>(), operations = new Map<string, Operation>();
   // Operations Workspace started with the provision key; it may read only these.
   const selfInstalls = new Set<string>();
@@ -248,6 +255,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
   let brandWrite: Promise<Response> | undefined;
   let updating = false;
   let consoleDomainWrite: Promise<Response> | undefined;
+  broker?.service.waitFor(() => Boolean(active || queue.length || updating || consoleDomainWrite || domainWrites.size));
   const readOnly = (key: keyof ConsoleEditPolicy) => consolePolicy?.()[key] === false;
   const withEditPolicy = <T extends object>(status: T, key: keyof ConsoleEditPolicy) =>
     readOnly(key) ? { ...status, editable: false } : status;
@@ -354,9 +362,17 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
     const canProvision = !!provisioner && timingSafeEqual(supplied, provisioner);
     const canReadIncidents = !!incidentKey && timingSafeEqual(supplied, incidentKey);
     const canRecover = !!recoveryKey && timingSafeEqual(supplied, recoveryKey);
-    if (!canWrite && !canProvision && !canReadIncidents && !canRecover && !timingSafeEqual(supplied, inventory)) return errorReply(new AppBridgeError('unauthorized'));
+    const isBroker = !!brokerKey && timingSafeEqual(supplied, brokerKey);
+    if (!canWrite && !canProvision && !canReadIncidents && !canRecover && !isBroker && !timingSafeEqual(supplied, inventory)) return errorReply(new AppBridgeError('unauthorized'));
     const url = new URL(request.url);
     const { pathname, search } = url;
+    const brokerPath = pathname.startsWith('/broker/');
+    if (isBroker || (broker && brokerPath)) {
+      if (!brokerPath || !(isBroker || canWrite)) return errorReply(new AppBridgeError('provisionForbidden'));
+      if (closing) return errorReply(new AppBridgeError('unavailable'));
+      try { return await broker!.service.handle(request, server, isBroker ? 'broker' : 'operator'); }
+      catch (error) { return errorReply(error instanceof AppBridgeError ? error : new AppBridgeError('unavailable')); }
+    }
     if (canRecover) {
       const id = /^\/incidents\/([^/]+)\/recover$/.exec(pathname)?.[1];
       const parsed = incidentId.safeParse(id);
@@ -560,6 +576,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
         }
         throw new AppBridgeError('missing');
       }
+      if (pathname === '/sandbox' && sandbox && canWrite && request.method === 'GET') return reply(sandbox());
       if (pathname === '/analytics' && analytics && canWrite) {
         if (request.method === 'GET') return reply(await bounded(() => analytics.status()));
         if (request.method === 'POST') {
@@ -581,7 +598,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
           if (input.data.action === 'check') return reply(await bounded(async () => withEditPolicy(await updates.check(), 'settings.updates')));
           if (readOnly('settings.updates')) throw new AppBridgeError('updatesReadOnly');
           // An app change in progress would be cut off when the update stops this app manager.
-          if (active || queue.length || updating) throw new AppBridgeError('busy');
+          if (active || queue.length || updating || broker?.service.running()) throw new AppBridgeError('busy');
           updating = true;
           try { return reply(await updates.apply(input.data.version), 202); } finally { updating = false; }
         }
@@ -595,7 +612,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
           if (!input.success) throw new AppBridgeError('invalid');
           if (closing) throw new AppBridgeError('unavailable');
           if (readOnly('settings.backups')) throw new AppBridgeError('backupsReadOnly');
-          if (active || queue.length || updating) throw new AppBridgeError('busy');
+          if (active || queue.length || updating || broker?.service.running()) throw new AppBridgeError('busy');
           server.timeout(request, 60); // Measuring the data first can take a while.
           updating = true;
           try { return reply(withEditPolicy(await backups.change(input.data), 'settings.backups'), input.data.action === 'delete' ? 200 : 202); }
@@ -671,6 +688,7 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
     await server.stop(true);
     await active;
     await recovering?.catch(() => {});
+    await broker?.service.close();
     await Promise.allSettled(provisioning);
     await Promise.allSettled(domainWrites);
     await consoleDomainWrite?.catch(() => {});

@@ -1,15 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, chmodSync, chownSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 
-import { freeLoopbackPort, loopbackRequest, nativeAgent, nativeAgentServices, nativeCallerIdentity, resolveNativeAgentUser, resolveNativeInstallUser, validateNativeAgentProject, verifyInstallDockerAccess, type NativeAgentIdentity, type NativeAgentService } from './native-agent';
+import { freeLoopbackPort, loopbackRequest, nativeAgent, nativeAgentServices, nativeCallerIdentity, resolveNativeAgentUser, resolveNativeInstallUser, resolveRelease, validateNativeAgentProject, verifyInstallDockerAccess, type NativeAgentIdentity, type NativeAgentService, type SupervisedService } from './native-agent';
 import { bootServiceId, removeBootService } from './boot-service';
 import { createForegroundSupervisor } from './foreground-supervisor';
 import { agentSocket, queryAgentSupervisor, serveAgentSupervisor, startAgentSupervisor, stopAgentSupervisor, type AgentSupervisorStatus, type StartupScope } from './native-supervisor';
 import { addToSnapshot, discardLiveCopy, discardStagedBackup, finishLiveCopy, nativeBackup, pruneNativeSnapshots, restoreNativeState, snapshotNativeState, stageBackup, startLiveCopy, useStagedBackup, type LiveCopy, type StagedBackup } from './native-backup';
-import { removeInterruptedDownloads, removeOldReleases } from './old-releases';
+import { removeInterruptedDownloads, removeOldReleases, removeOldSessionImages } from './old-releases';
 import { nativeComposeSpec, nativeDeploymentSettings, defaultAppManagerPort, camofoxScreenPort, dockerMemoryQuery, type NativeSettings } from './native-compose';
 import { startNativeAppManager } from './native-app-manager';
 import { CatalogDockerUnavailable, catalogConfigured, prepareConsoleBackend, probeConsoleIngress, stageCatalogUrlMigration, syncCatalogRuntime, validateCatalogIngress, withCatalogUpgradeLock } from './catalog-runtime';
@@ -26,6 +26,9 @@ import { runHostedAppAddresses } from './hosted-app-addresses';
 import { readCatalogHealth, recoverCatalogContainers } from './catalog-health';
 import { incidentJournal, incidentSummary, type IncidentInput } from './incidents';
 import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './incident-monitor';
+import { hasSandboxSetting, readSandboxSetting } from './sandbox-setting';
+import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, type SandboxRuntime } from './sandbox-runtime';
+import { countSessions, removeSessionContainers, sandboxProblem } from './sandbox-docker';
 import { maintenanceEnabled, readMaintenanceSetting, setMaintenanceEnabled } from './maintenance-setting';
 import { bundledCatalogApps } from './app-manager/catalog/bundled';
 import { appEvent, ensureAnalyticsSetting, firstStart, incidentEvent, readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, type UsageEvent } from './product-analytics';
@@ -40,15 +43,18 @@ import { nativeTransition } from './native-transition';
 import { assertStackOperation, stackOperationIdentity, stackOperationRunning, withStackOperation } from './stack-operation';
 import { operationLockDescriptors, withStartupLocks } from './file-lock';
 import { consoleWatch, watchLocalCompose } from './console-watch';
-import { checkoutAgentDirectory, checkoutArtifacts, checkoutCaptchaPlugin, checkoutConsoleImage, checkoutConsoleSource, checkoutVersion, composeFileName, composeProject,
+import { checkoutAgentDirectory, checkoutArtifacts, checkoutCaptchaPlugin, checkoutConsoleImage, checkoutConsoleSource, checkoutSessionImage, checkoutVersion, composeFileName, composeProject,
   isCheckout, validateCheckout } from './checkout-runtime';
-import { compare, nativeRegistryManifest, nativeReleases, stageNativeAgent, verifyNativeConsoleImage, withNativeAgentDownload, withNativeBundle,
+import { compare, nativeRegistryManifest, nativeReleases, pullSessionImage, sessionImage, sessionImageTag, stageNativeAgent, verifyNativeConsoleImage, withNativeAgentDownload, withNativeBundle,
   withNativeBundleDownload, type NativeManifest, parseNativeManifest } from './release';
 
 export type StackTarget = 'agent' | 'console' | 'camofox';
 export type StackRow = { name: string; state: string; health: string };
 export type StackStatus = { version: string | null; ready: boolean; services: StackRow[]; credentials?: Record<string, string>;
-  incidents?: { open: number; pending: number; enabled: boolean; maintenance: boolean } | { unavailable: true } };
+  incidents?: { open: number; pending: number; enabled: boolean; maintenance: boolean } | { unavailable: true };
+  sandbox?: SandboxStatus };
+/** `active` is what runs now; `enabled` what the owner chose, which applies at the next start. */
+export type SandboxStatus = { enabled: boolean; active: boolean; sessions?: number; problem?: string };
 /** What an upgrade is doing, for the Console. OMA works normally until `switching`. */
 export const upgradeStages = ['downloading', 'preparing', 'switching', 'console', 'finishing'] as const;
 export type UpgradeStage = typeof upgradeStages[number];
@@ -60,7 +66,7 @@ type Container = { Service: string; State: string; Health?: string };
 type RuntimeArtifacts = Pick<NativeManifest, 'version' | 'images'> & { generation?: string };
 
 type NativePin = { schema: 1; agentUser: string; identity: NativeAgentIdentity; consoleIdentity: NativeAgentIdentity; settings: NativeSettings;
-  docker?: NativeDockerPin; consoleImageId?: string; dev?: boolean; generation?: string };
+  docker?: NativeDockerPin; consoleImageId?: string; sessionImage?: string; dev?: boolean; generation?: string };
 async function releaseStep<T>(description: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   progress(description);
   try { return await work(); }
@@ -197,6 +203,25 @@ export function installedTunnelSettings(dir: string): NativeSettings {
   validateStackProjectDirectory(dir);
   return readPin(join(dir, '.oma')).settings;
 }
+/** The release and session image the sandbox would use. Throws when this installation can't have one. */
+function sandboxRelease(oma: string, version: string, checkout: boolean, pin?: Pick<NativePin, 'sessionImage'>) {
+  assertNoOtherManagedSettings();
+  const folder = checkout ? checkoutAgentDirectory(oma, checkoutArtifacts(oma).release) : join(oma, 'agent-runtime', 'releases', version);
+  assertBrokerShipped(resolveRelease(oma, folder, process.geteuid!()).repoDir, version);
+  // An upgrade starts its release before the manifest says so, but after the pin does. A pin from an older CLI doesn't name the image.
+  const installed = checkout ? undefined : installedNative(oma);
+  const image = checkout ? checkoutSessionImage() : pin?.sessionImage ?? (installed?.version === version ? sessionImage(installed) : undefined);
+  if (!image) throw new Error(`OMA ${version} has no session image. Run oma upgrade, or leave the sandbox off (oma sandbox disable).`);
+  return { image, folder };
+}
+/** For `oma sandbox enable`: everything it checks belongs to this installation and its pinned Docker. */
+export function sandboxTarget(dir: string) {
+  const oma = join(dir, '.oma'), checkout = Boolean(isCheckout(dir));
+  const pin = lstatSync(configPath(oma), { throwIfNoEntry: false }) ? readPin(oma) : undefined;
+  const release = checkout ? undefined : installedNative(oma);
+  if (release === null) throw new Error('OMA is not installed. Run oma install.');
+  return { ...sandboxRelease(oma, release?.version ?? checkoutVersion, checkout, pin), release, docker: installedDocker(pin?.docker), identity: pin?.identity };
+}
 function containerList(raw: string): Container[] {
   const text = raw.trim();
   return text ? text.startsWith('[') ? JSON.parse(text) : text.split('\n').map(line => JSON.parse(line)) : [];
@@ -275,11 +300,11 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     if (state && state.version !== version) throw new Error(`OMA agent supervisor owns release ${state.version}, not ${version}.`);
     return state;
   }
-  const withAgent = (version: string, pin: NativePin, dependencies?: Parameters<typeof nativeAgent>[1]) => nativeAgent({ project, omaDir: oma,
+  const withAgent = (version: string, pin: NativePin, dependencies?: Parameters<typeof nativeAgent>[1], sandbox?: SandboxRuntime) => nativeAgent({ project, omaDir: oma,
     releaseDir: checkout ? checkoutAgentDirectory(oma, checkoutArtifacts(oma).release) : join(runtimeDir, 'releases', version),
     identity: pin.identity, consoleIdentity: pin.consoleIdentity,
     ports: { ...pin.settings.ports, camofox: browser() ? pin.settings.ports.camofox : undefined },
-    consoleUrl: pin.settings.console.OMA_APP_URL }, { callerOwned, ...(dependencies ?? {
+    consoleUrl: pin.settings.console.OMA_APP_URL, sandbox }, { callerOwned, ...(dependencies ?? {
     serviceStates: async () => (await supervisorStatus(version))?.services ?? { gateway: 'inactive', kanban: 'inactive', workspace: 'inactive' },
   }) });
   async function verifyOwner(pin: NativePin) {
@@ -339,6 +364,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         if (targets.includes('agent')) {
           await stopAgentSupervisor(manifest.version);
           await assertNoUnmanagedAgent(manifest.version, pin);
+          // A supervisor that was killed left its sessions running.
+          if (hasSandboxFiles(oma)) await removeSessionContainers(hostDocker(), project);
           if (scope === 'stack') await syncCatalogRuntime(oma, 'stop', catalogDocker());
         }
       } finally {
@@ -410,6 +437,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         if (!(await answers(agent))) throw new Error('OMA agent is not ready. Run oma doctor or oma restart agent.');
       } else {
         await assertNoUnmanagedAgent(manifest.version, pin);
+        // Say it here: the supervisor can only write it to its log.
+        if (readSandboxSetting(oma).enabled) sandboxRelease(oma, manifest.version, checkout, pin);
         const logDir = join(oma, 'logs');
         protectedDir(logDir, { uid, gid: lstatSync(logDir, { throwIfNoEntry: false })?.gid ?? process.getegid!() }, 0o700, true);
         changed = await startAgentSupervisor(manifest.version, dir, join(logDir, 'oma-supervisor.log'), stackOperationIdentity(oma), scope);
@@ -445,10 +474,11 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     const delivering = () => maintenanceEnabled(oma);
     process.umask(0o077);
 
-    const supervisor = createForegroundSupervisor<NativeAgentService>();
+    const sandbox = await startSandbox(version, pin);
+    const supervisor = createForegroundSupervisor<SupervisedService>();
     const abort = new AbortController();
     const stop = () => abort.abort();
-    const agent = withAgent(version, pin, { foreground: supervisor, signal: abort.signal });
+    const agent = withAgent(version, pin, { foreground: supervisor, signal: abort.signal }, sandbox);
     let phase: AgentSupervisorStatus['phase'] = 'starting';
     let credentialsChanged = false;
     const watch = checkout ? consoleWatch(signal => {
@@ -471,6 +501,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     const ended = new Promise<void>(done => abort.signal.addEventListener('abort', () => done(), { once: true }));
     const close = await serveAgentSupervisor(agentSocket, () => ({ version, phase, credentialsChanged,
       services: { gateway: supervisor.state('gateway'), kanban: supervisor.state('kanban'), workspace: supervisor.state('workspace') },
+      ...(sandbox ? { broker: supervisor.state('broker') } : {}),
     }), stop, watch ? setWatch : undefined);
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
@@ -516,7 +547,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         await verifyPin(current);
         await changeBrowser(manifest, current, enabled, {
           async pause() { for (const name of [...nativeAgentServices].reverse()) await supervisor.stop(name); },
-          async resume() { abort.signal.throwIfAborted(); await withAgent(version, current, { foreground: supervisor, signal: abort.signal }).start(); },
+          async resume() { abort.signal.throwIfAborted(); await withAgent(version, current, { foreground: supervisor, signal: abort.signal }, sandbox).start(); },
           signal: abort.signal, cancelled, ...options,
         });
       }, !fromCli);
@@ -528,7 +559,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       catch { warn('The OMA incident journal is unavailable. Check host storage and permissions.'); }
       ({ credentialsChanged } = await agent.start());
       abort.signal.throwIfAborted();
-      try { if (monitoring) for (const worker of nativeAgentServices) journal?.recover(coreSubject(worker)); }
+      try { if (monitoring) for (const worker of [...nativeAgentServices, 'broker']) journal?.recover(coreSubject(worker)); }
       catch { warn('The OMA incident journal could not be updated.'); }
       try { await agent.maintenance(); }
       catch { warn('The Maintenance board is unavailable. Check the Maintenance profile and board.'); }
@@ -559,7 +590,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       });
       const catalogBlocked = () => Boolean(browserWork) || stackOperationRunning(oma);
       const recoveryJournal = journal;
-      bridge = startNativeAppManager({ oma, ports: pin.settings.ports, credentials: await agent.appManagerCredentials(), docker: catalogDocker(),
+      bridge = startNativeAppManager({ oma, ports: pin.settings.ports, credentials: { ...await agent.appManagerCredentials(), ...(sandbox ? { brokerKey: sandbox.hostKey } : {}) }, docker: catalogDocker(),
         incidents: journal ?? { list() { throw new AppBridgeError('unavailable'); }, get() { throw new AppBridgeError('unavailable'); } },
         recoverIncident: recoveryJournal ? (id, ticket) => recoverCatalogContainers(oma, id, recoveryJournal,
           { docker: catalogDocker(), signal: abort.signal, blocked: catalogBlocked, authorize: agent.authorizeRecovery(ticket) }) : undefined,
@@ -623,7 +654,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       appAddressWork = runHostedAppAddresses({ oma, docker: catalogDocker(), signal: abort.signal, blocked: catalogBlocked, warn: warning });
       if (journal && monitoring) monitorWork = incidentMonitor(journal, warn).run({ signal: abort.signal,
         blocked: catalogBlocked, delivering,
-        probeCore: async () => (await agent.readiness()).services,
+        probeCore: async () => ({ ...(await agent.readiness()).services, ...(sandbox ? { broker: await brokerReady(sandbox.socket) } : {}) }),
         probe: () => readCatalogHealth(oma, catalogDocker(), abort.signal),
         probeTunnel: () => readTunnelHealth({ oma, signal: abort.signal,
           async probes() {
@@ -651,14 +682,38 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       } finally {
         // Catalog services outlive an Agent supervisor. Only a full stack
         // lifecycle operation stops them.
-        try { await supervisor.shutdown(); }
-        finally {
+        try {
+          await supervisor.shutdown();
+          if (sandbox) {
+            await removeSessionContainers(hostDocker(), project);
+            removeSocketLink(project);
+          }
+        } finally {
           process.off('SIGINT', stop);
           process.off('SIGTERM', stop);
           await close();
         }
       }
     }
+  }
+  /** Before the agents start: what the sandbox needs when it is on, and nothing of it when it is off. */
+  async function startSandbox(version: string, pin: NativePin) {
+    const { enabled } = readSandboxSetting(oma);
+    if (enabled) {
+      const { image } = sandboxRelease(oma, version, checkout, pin), docker = hostDocker();
+      await removeSessionContainers(docker, project);
+      return prepareSandbox({ oma, install: project, image, identity: pin.identity, callerOwned, dockerHost: docker.pin.host,
+        dockerFolder: dirname(docker.pin.binary), takenPorts: Object.values(pin.settings.ports) });
+    }
+    if (!hasSandboxFiles(oma)) return;
+    await removeSessionContainers(hostDocker(), project);
+    if (!checkout) try { docker(['image', 'rm', sessionImageTag(oma, version)]); } catch { /* Not on this computer, or in use. */ }
+    try { await removeSandboxFiles(oma, project, withAgent(version, pin).runAsAgent); }
+    catch (error) { warning(`Could not remove all files of the session sandbox: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  /** With the sandbox on, a release needs its session image before anything stops for it. */
+  async function stageSessionImage(manifest: NativeManifest, offline: boolean, signal?: AbortSignal) {
+    if (readSandboxSetting(oma).enabled) await pullSessionImage(manifest, oma, { docker, offline, pull: image => dockerProgress(['pull', image], signal) });
   }
   // Public files: the Agent writes them, the Console (possibly another user) serves them read-only.
   function prepareStaticDir(pin: NativePin) {
@@ -694,6 +749,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         await dockerProgress(['pull', dependency], signal);
       }
     }
+    await stageSessionImage(manifest, offline, signal);
     const inspect = docker(['image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', image.ref]);
     const verifiedId = await verifyNativeConsoleImage(inspect, dockerImagePlatform(platform), image.id, images);
     // The release's config digest can prove identity without being a usable Docker reference.
@@ -761,6 +817,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
             // Another installation on this host can run the same Console version.
             removeImage: ref => { if (!docker(['container', 'ls', '-aq', '--filter', `ancestor=${ref}`]).trim()) docker(['image', 'rm', ref]); },
           });
+          if (hasSandboxSetting(oma)) removeOldSessionImages(oma, keep, docker);
         } catch (error) { warning(`Could not remove old releases in .oma/agent-runtime: ${error instanceof Error ? error.message : String(error)}`); }
       };
       // A failed upgrade leaves its release behind too, so make room before the next one needs it.
@@ -782,6 +839,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         if (!staged) return { version: current!.version, changed: false };
         const { manifest, consoleImageId } = staged;
         pin.consoleImageId = consoleImageId;
+        pin.sessionImage = sessionImage(manifest);
         // What makes the switch short: the slow work happens while the old release still runs, Camofox keeps running,
         // and the old Console serves until the new Agent is ready.
         let liveCopy: LiveCopy | undefined, snapshot = '', releaseRelay: (() => void) | undefined;
@@ -929,7 +987,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       if (!backup.complete) throw new Error(`Backup ${id} has no complete OMA data to go back to.`);
       const saved = parseNativeManifest(read(join(backup.path, nativeManifestName)), 'installed');
       const { manifest, consoleImageId } = await backupRelease(saved, readPin(backup.path).consoleImageId, beforePin.identity, { signal, onStage });
-      const pin: NativePin = { ...beforePin, consoleImageId };
+      const pin: NativePin = { ...beforePin, consoleImageId, sessionImage: sessionImage(manifest) };
       let liveCopy: LiveCopy | undefined, staged: StagedBackup | undefined;
       try {
         signal?.throwIfAborted();
@@ -978,6 +1036,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       const missing = (ref: string) => { try { docker(['image', 'inspect', ref]); return false; } catch { return true; } };
       if (!missing(imageId ?? saved.images.console.id ?? saved.images.console.ref)) {
         if (browser() && missing(saved.images.camofox)) await dockerProgress(['pull', saved.images.camofox], signal);
+        await stageSessionImage(saved, false, signal);
         return { manifest: saved, consoleImageId: imageId };
       }
     }
@@ -1131,6 +1190,18 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       docker: catalogDocker,
     });
   }
+  async function sandboxStatus(version: string, pin: NativePin, active: boolean): Promise<SandboxStatus> {
+    let enabled = true, problem: string | undefined;
+    // Commands stay refused while the setting is damaged, so it counts as on.
+    try { ({ enabled } = readSandboxSetting(oma)); }
+    catch (error) { problem = error instanceof Error ? error.message : String(error); }
+    if (enabled && !problem) {
+      try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image); }
+      catch (error) { problem = error instanceof Error ? error.message : String(error); }
+    }
+    const sessions = active ? await countSessions(hostDocker(), project).catch(() => undefined) : undefined;
+    return { enabled, active, ...(sessions === undefined ? {} : { sessions }), ...(problem ? { problem } : {}) };
+  }
   async function status(manifest: RuntimeArtifacts, doctor = false): Promise<StackStatus> {
     const pin = checkout && !hasPin() ? checkoutInitialPin(false) : readPin(oma);
     await verifyPin(pin);
@@ -1138,6 +1209,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     const [workers, probes, credentials] = await Promise.all([agent.status(), agent.readiness(), doctor ? agent.credentialDiagnostics() : undefined]);
     const services: StackRow[] = [{ name: 'agent', state: probes.ready || Object.values(workers).some(active) ? 'running' : 'stopped', health: probes.ready ? 'healthy' : 'not ready' },
       ...nativeAgentServices.map(name => ({ name, state: workers[name], health: probes.services[name] ? 'healthy' : 'not ready' }))];
+    const broker = (await supervisorStatus(manifest.version))?.broker;
+    if (broker) services.push({ name: 'broker', state: broker, health: await brokerReady(controlSocket(oma, project)) ? 'healthy' : 'not ready' });
+    const sandbox = await sandboxStatus(manifest.version, pin, broker !== undefined);
     let items: Container[] | undefined;
     try { items = containers(); } catch (error) { if (!doctor) throw error; }
     for (const name of ['console', ...(browser() ? ['camofox'] : [])]) {
@@ -1160,8 +1234,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         maintenance: readMaintenanceSetting(oma).enabled }; }
       catch { incidents = { unavailable: true }; }
     }
-    return { version: manifest.version, ready: localReady && (!credentials || Object.values(credentials).every(s => s === 'ok')),
-      services, ...(credentials ? { credentials } : {}), ...(incidents ? { incidents } : {}) };
+    return { version: manifest.version, ready: localReady && !(doctor && sandbox.problem) && (!credentials || Object.values(credentials).every(s => s === 'ok')),
+      services, ...(credentials ? { credentials } : {}), ...(incidents ? { incidents } : {}),
+      ...(doctor || sandbox.enabled || sandbox.active ? { sandbox } : {}) };
   }
   async function logs(manifest: RuntimeArtifacts, target: string, follow: boolean) {
     const pin = readPin(oma);
@@ -1172,7 +1247,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       return waitFor(hostDocker().binary, args, hostDocker().env);
     }
     const agent = withAgent(manifest.version, pin);
-    const names = target === 'agent' ? nativeAgentServices : [target as NativeAgentService];
+    const names: readonly SupervisedService[] = target === 'agent' ? [...nativeAgentServices, 'broker'] : [target as SupervisedService];
     const paths = [...(target === 'agent' ? [join(oma, 'logs', 'oma-supervisor.log')] : []),
       ...names.map(name => agent.logPath(name))].filter(path => existsSync(path));
     if (!paths.length) throw new Error('No native agent logs yet. Run oma start agent.');
