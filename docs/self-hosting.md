@@ -74,7 +74,7 @@ Use `oma-dev` from the repository root. `make oma-alias` only prints the alias; 
 
 On both macOS and Linux, checkout and release installations use the same native supervisor, readiness checks, incident monitoring, and manual start and stop commands. The checkout builds its artifacts locally and adds Console source Watch. Both use local Docker. On macOS, Docker reaches the host Agent through `host.docker.internal`; on Linux, the Console uses host networking. Use separate directories, ports, and credentials for concurrent installations. See the [checkout Docker and migration requirements](../oma-cli/README.md#development-and-publishing).
 
-On a Mac the Agent is a macOS process; only Docker's Linux containers run in the Docker VM. Agent profiles are not OS sandboxes.
+On a Mac the Agent is a macOS process; only Docker's Linux containers run in the Docker VM. Agent profiles are not OS sandboxes. The optional [session sandbox](https://docs.openmarketing.agency/docs/user/session-sandbox) (`oma sandbox enable`, off by default) runs agents' commands in containers on macOS and Linux; it needs Docker Engine 28 or later.
 
 After pulling Agent changes, stop `make dev`, run `make dev-install`, then start `make dev` again. `make dev-install` builds a fresh runtime without deleting the workspace, Console data, settings, or credentials. An ordinary `make dev` restart reuses the prepared runtime.
 

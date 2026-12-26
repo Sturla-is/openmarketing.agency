@@ -41,6 +41,7 @@ Two folders are created locally and ignored by Git:
 | `src/local-dev.ts`, `src/checkout-runtime.ts` | Checkout development: `oma dev-setup` (run by `make dev-install`) and `oma dev`. |
 | `src/host-app-manager.ts`, `src/app-manager/` | The catalog app manager behind `oma apps` and the Console's Apps page. |
 | `src/hosting-*.ts`, `src/managed-tunnel*.ts`, `src/ingress-command.ts` | Hosting modes, ingress and tunnels. |
+| `src/sandbox-*.ts`, `src/broker-host-*.ts` | The [session sandbox](/docs/developer/session-sandbox): its switch and checks, and the host's side of the broker. |
 | `src/release.ts`, `src/self-update.ts` | Release index, upgrades and `oma cli` self-management. |
 | `catalog/` | The bundled app catalog (`apps/` for Ghost, Listmonk, OpenScreen, Shlink, Umami and WordPress; `system/traefik`). |
 | `schemas/` | JSON schemas for config, app locks and manifests. |
@@ -73,6 +74,7 @@ See [Console development](/docs/developer/console-development).
 | --- | --- |
 | `hermes_cli/oma_workspace/` | The private Workspace API that the Console calls (`server.py`), onboarding, and tool bindings. |
 | `hermes_cli/oma_campaigns/` | Campaign install, sync, bundle seeding and owner instructions. |
+| `hermes_cli/oma_broker/`, `plugins/oma_session_sandbox/` | The [session sandbox](/docs/developer/session-sandbox): the broker, and the launcher of its containers. |
 | `gateway/oma_chat_delivery.py` | Chat activity and background completion delivery for the Console. |
 | `oma-bundle/skills/` | Skills shipped with OMA. OMA's own skills are in `oma-bundle/skills/oma/`. |
 | `oma-bundle/skills/oma/oma-campaigns/plays/` | The plays: one folder per campaign type, plus `catalog.yaml`. |
@@ -99,13 +101,14 @@ See [Agent development](/docs/developer/agent-development) and [Writing plays](/
 | --- | --- |
 | `versions.yaml` | Release pins: the stack version, the CLI version, the Camofox image digest and the Node build image. |
 | `manifest.ts` | Checks `versions.yaml` against `oma-cli/package.json` and a release tag. Run it with `oma/build.sh check`. |
-| `build.sh` | Builds the Console image (`console`, `console-dev`), the OpenScreen image (`openscreen`), or runs `check`. |
+| `build.sh` | Builds the Console image (`console`, `console-dev`), the OpenScreen image (`openscreen`), the session image (`session`), or runs `check`. |
 | `build-native-agent.sh` | Builds a checksummed native Agent archive. `make build-native-agent` calls it. |
 | `package.ts` | Packages offline stack bundles. |
 | `publish-release.py`, `publish-native-agent.py`, `release-notes-base.sh` | Release publishing helpers. |
 | `dev-foreground.py` | The terminal launcher behind `make dev`. It handles Ctrl+C so the stack shuts down cleanly. |
 | `clean-docker.ts` | The Docker reset behind `make clean-docker` and `make clean-docker-dry-run`. |
 | `images/openscreen/` | Source for the OpenScreen catalog app image. |
+| `images/session/` | Source for the session sandbox image. |
 | `pyproject.toml`, `uv.lock` | The locked Python 3.14 tooling project that `make dev-install` runs with uv. |
 
 See [Releases](/docs/developer/releases).
@@ -143,6 +146,7 @@ See [Testing](/docs/developer/testing).
 | `oma-cli.yml` | Changes under `oma-cli/` or to the CLI workflows, manual | CLI typecheck, tests and build. |
 | `docs.yml` | Pull requests that change `oma-docs/`, manual | Checks and builds this site. Only a manual run deploys it. |
 | `release.yml` | Tag `vX.Y.Z` | Releases the native stack. |
+| `session-image.yml` | Changes to the session image or its tool pins; called by the stack release workflows | Builds and checks the session image. A release also publishes it to GHCR. |
 | `native-darwin.yml` | Called by `release.yml` | Builds the native macOS Agent. |
 | `release-cli.yml` | Tag `oma-cli-vX.Y.Z`, manual | Releases the CLI to GitHub, R2, npm and PyPI from one build. A manual run builds and checks without publishing. |
 

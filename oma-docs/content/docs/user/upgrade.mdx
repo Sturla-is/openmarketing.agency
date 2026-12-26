@@ -96,6 +96,8 @@ An older release stays while something still uses it, such as an unfinished onbo
 
 ## Upgrade offline
 
+While the [session sandbox](/docs/user/session-sandbox) is on, pull the new release's session image into Docker first. The bundle doesn't contain it, and the error message has the exact command.
+
 Get the new bundle and its `.sha256` file as described in [Install offline](/docs/user/install#install-offline). If Camofox is on, its pinned image must already be in Docker. Then run, from the project folder:
 
 ```sh

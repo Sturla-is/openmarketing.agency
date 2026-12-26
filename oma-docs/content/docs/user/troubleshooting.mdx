@@ -46,6 +46,7 @@ oma doctor --output json
 | `gateway` | The Agent Gateway only. |
 | `kanban` | The Kanban (task board) service only. |
 | `workspace` | The Workspace API only. |
+| `broker` | The broker of the [session sandbox](/docs/user/session-sandbox), which runs only while the sandbox is on. |
 | `console` | The Console container. |
 | `camofox` | The Camofox browser container. |
 
@@ -141,6 +142,10 @@ Docker restarts the Console container by itself, but not the Agent. Run `oma sta
 ### You forgot the Console password
 
 Run `oma reset-password` while the Console is running. See [Reset the Console password](/docs/user/data-and-backups#reset-the-console-password).
+
+### Agents' commands don't run
+
+While the session sandbox is on, a command that can't get its container is refused. Run `oma sandbox status` to see why, and see [Check it](/docs/user/session-sandbox#check-it).
 
 ### An upgrade failed
 

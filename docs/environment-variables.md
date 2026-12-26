@@ -46,6 +46,18 @@ oma-agent-shared:
   PYTHONPATH:          # The packaged launcher sets this to the bundled Agent source and site-packages.
   HERMES_SITE:         # The packaged launcher uses this to load the bundled site-packages and .pth files.
 
+# Only while the session sandbox is on. Read at launch; a profile's .env can't change them.
+oma-session-sandbox:
+  OMA_SESSION_SANDBOX: "required" # Agent commands run only in their session's container. Anything else means off.
+  OMA_BROKER_DIR:       # Private directory of the broker's sockets, approvals and audit log: ./.oma/sandbox/run, or a short link to it.
+  OMA_SESSION_IMAGE:    # Session image, pinned by digest from the release manifest. A checkout uses oma-session:dev, or this variable from your shell.
+  OMA_INSTALL_ID:       # Names this installation in the labels of its session containers and networks.
+  OMA_BROKER_GATE_PORT: # macOS only: loopback port of the broker for the gate containers.
+  OMA_BROKER_PROXY_PORT: # macOS only: loopback port of the broker's web proxy.
+  HERMES_MANAGED_DIR:   # ./.oma/sandbox/managed, which sets terminal.backend to oma_session.
+  DOCKER_HOST:          # Agent services only: the pinned Docker socket. The broker doesn't get it.
+  OMA_BROKER_HOST_KEY_FILE: # Broker only: its key for the host service, ./.oma/sandbox/host.key.
+
 oma-agent-gateway:
   API_SERVER_ENABLED: "true"  # Enables the Gateway HTTP API.
   API_SERVER_HOST: "127.0.0.1" # Binds the Gateway to host loopback.
@@ -211,7 +223,7 @@ oma-build:
 
 These are publishing inputs, not deployment settings. The CLI only needs the public R2 URL; no bucket credentials are embedded in `oma` or required to download a release.
 
-R2 publishing does not use a GitHub token. The GitHub Release steps use the built-in Actions token as `GH_TOKEN` with `contents: write`. The GHCR login for the console image uses the built-in token with `packages: write`. Neither needs a custom GitHub secret.
+R2 publishing does not use a GitHub token. The GitHub Release steps use the built-in Actions token as `GH_TOKEN` with `contents: write`. The GHCR logins for the console and session images use the built-in token with `packages: write`. Neither needs a custom GitHub secret.
 
 ```yaml
 release-ci:
