@@ -6,7 +6,7 @@ import * as catalog from '../src/catalog-runtime';
 import { run } from '../src/docker';
 import * as agent from '../src/native-agent';
 import * as bridge from '../src/native-app-manager';
-import { nativeDeploymentSettings } from '../src/native-compose';
+import { nativeComposeSpec, nativeDeploymentSettings } from '../src/native-compose';
 import * as docker from '../src/native-docker';
 import { nativeStack } from '../src/native-stack';
 import * as control from '../src/native-supervisor';
@@ -62,6 +62,7 @@ case "$1 $2" in
   "network ls") cat networks 2>/dev/null ;;
   "rm "*) rm -f containers ;;
   "network rm") rm -f networks ;;
+  "compose "*) echo "$*" | grep -q ' ps ' && cat compose-ps 2>/dev/null ;;
 esac
 exit 0
 `;
@@ -275,4 +276,56 @@ test('a change on a running stack asks for a restart', async () => {
   expect(sandboxText({ enabled: false, active: true }, true)).toContain('Run oma restart agent.');
   expect(sandboxText({ enabled: true, active: true, sessions: 2, problem: 'Docker is gone.' }, true)).toBe(
     'Session sandbox: on. Agent commands run in containers. Running now: 2.\nSession sandbox problem: Docker is gone.');
+}, 20_000);
+
+test('a running Camofox gets the closed network with `oma restart agent`, its usual one back when the sandbox is off, and nothing before', async () => {
+  const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json')), compose = '.oma/compose.native.yaml';
+  const image = manifest.images.camofox, console = manifest.images.console.ref;
+  put('.oma/camofox.key', '12'.repeat(32));
+  put('compose-ps', JSON.stringify([{ Service: 'camofox', State: 'running' }]));
+  put(compose, nativeComposeSpec({ consoleImage: console, camofox: image, ...pin.identity, settings: pin.settings }));
+  const open = JSON.parse(read(compose)).services.camofox;
+  const started = spyOn(control, 'startAgentSupervisor').mockResolvedValue(false);
+  const answers = spyOn(agent, 'loopbackRequest').mockImplementation(async () => Response.json({ ok: true }));
+  const changes = async () => {
+    fs.rmSync('docker.log', { force: true });
+    await nativeStack(dir, install).lifecycle(manifest, 'restart', 'agent');
+    return dockerCalls().filter(call => /^compose .* (stop|rm|up) |^network rm/.test(call)).map(call => call.replace(/^compose .*--profile browser /, '').replace(/ oma-native-[0-9a-f]+_/, ' '));
+  };
+  const up = 'up -d --pull never --wait --wait-timeout 150 camofox';
+  try {
+    expect(await changes()).toEqual([]); // Off: Camofox is left alone, and so is its Compose file.
+    expect(JSON.parse(read(compose)).services.camofox).toEqual(open);
+    expect(fs.existsSync(join(oma, 'sandbox'))).toBe(false);
+
+    await setSandboxEnabled(oma, true);
+    expect(await changes()).toEqual(['stop --timeout -1 camofox', 'rm --force camofox', 'network rm browser', up]);
+    const closed = JSON.parse(read(compose)).services;
+    expect(closed.camofox.ports).toBeUndefined();
+    expect(closed['camofox-gate'].ports).toEqual(open.ports);
+    expect(fs.statSync(join(oma, 'sandbox', 'camofox')).mode & 0o777).toBe(0o700); // Compose doesn't make it, and starts before the broker.
+    expect(await changes()).toEqual([]); // Nothing to change: the tabs stay open.
+
+    // A stopped Camofox stays stopped, and starts with the right network later.
+    await setSandboxEnabled(oma, false);
+    fs.rmSync('compose-ps');
+    expect(await changes()).toEqual(['stop --timeout -1 camofox camofox-gate', 'rm --force camofox camofox-gate',
+      'network rm browser-closed', 'network rm browser-gate']);
+    expect(JSON.parse(read(compose)).services.camofox.ports).toEqual(open.ports);
+    expect(JSON.parse(read(compose)).services['camofox-gate']).toBeUndefined();
+  } finally { started.mockRestore(); answers.mockRestore(); }
+}, 20_000);
+
+test('Camofox follows the sandbox that runs, not a switch that waits for a restart', async () => {
+  await start();
+  await setSandboxEnabled(oma, true);
+  const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json')), compose = '.oma/compose.native.yaml';
+  put('.oma/camofox.key', '12'.repeat(32));
+  put(compose, nativeComposeSpec({ consoleImage: manifest.images.console.ref, camofox: manifest.images.camofox, ...pin.identity, settings: pin.settings }));
+  const answers = spyOn(agent, 'loopbackRequest').mockImplementation(async () => Response.json({ ok: true }));
+  try {
+    // Without a broker a closed browser would have no web at all.
+    await nativeStack(dir, install).lifecycle(manifest, 'restart', 'camofox');
+    expect(read(compose)).not.toContain('camofox-gate');
+  } finally { answers.mockRestore(); }
 }, 20_000);

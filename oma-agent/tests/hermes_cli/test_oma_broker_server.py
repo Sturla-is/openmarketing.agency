@@ -196,6 +196,31 @@ def test_files_are_private(broker):
                      "audit.jsonl": 0o600}
 
 
+def test_camofox_gets_the_web_proxy_with_a_token_of_its_own_and_nothing_else(folder, root, monkeypatch):
+    from hermes_cli.oma_broker import webproxy
+
+    browser, tokens = folder / "camofox", []
+    monkeypatch.setattr(webproxy, "serve", (proxy := FakeProxy()).serve)
+    for _ in range(2):
+        broker = Broker(folder / "run", root=root, proxy_port=None, camofox=browser)
+        broker.start()
+        try:
+            assert {path.name: stat.S_IMODE(path.lstat().st_mode) for path in browser.iterdir()} == {"access.json": 0o600, "proxy.sock": 0o600}
+            access = json.loads((browser / "access.json").read_text())
+            assert access["port"] is None and proxy.lookup(access["token"]) is webproxy.BROWSER
+            assert proxy.lookup("0" * 64) is None and proxy.lookup(new_pass(broker).web).profile == "default"
+            assert broker.store.caller(access["token"]) is None  # no pass: it opens nothing at the gate
+            tokens.append(access["token"])
+        finally:
+            broker.stop()
+            audit.configure(None)
+        assert not list(browser.iterdir())
+    assert tokens[0] != tokens[1]
+    browser.chmod(0o755)
+    with pytest.raises(BrokerError, match="0700"):
+        Broker(folder / "run", root=root, camofox=browser).start()
+
+
 def test_another_account_is_refused_on_the_control_socket(broker, monkeypatch):
     from hermes_cli import gateway_runtime_discovery
 

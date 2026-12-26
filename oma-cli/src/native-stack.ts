@@ -28,6 +28,7 @@ import { incidentJournal, incidentSummary, type IncidentInput } from './incident
 import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './incident-monitor';
 import { hasSandboxSetting, readSandboxSetting } from './sandbox-setting';
 import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, type SandboxRuntime } from './sandbox-runtime';
+import { camofoxGate, closedNetwork, isCamofoxClosed, outerNetwork, prepareCamofoxFolder } from './camofox-gate';
 import { countSessions, removeSessionContainers, sandboxProblem } from './sandbox-docker';
 import { maintenanceEnabled, readMaintenanceSetting, setMaintenanceEnabled } from './maintenance-setting';
 import { bundledCatalogApps } from './app-manager/catalog/bundled';
@@ -325,7 +326,11 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     protectedDir(oma, { uid, gid: pin.identity.gid }, callerOwned ? 0o700 : 0o710);
   }
   const writePin = (pin: NativePin) => atomic(configPath(oma), JSON.stringify(pin) + '\n');
-  async function writeCompose(manifest: RuntimeArtifacts, pin: NativePin, devSource?: string, devImage?: string) {
+  const hasCompose = () => Boolean(lstatSync(composeFile, { throwIfNoEntry: false }));
+  /** Whether the Compose file has the browser on the closed network. */
+  const browserClosed = () => hasCompose() && isCamofoxClosed(read(composeFile));
+  /** Keeps the browser's network as it is: only `matchBrowserNetwork` changes it, because the containers must follow. */
+  async function writeCompose(manifest: RuntimeArtifacts, pin: NativePin, devSource?: string, devImage?: string, closed = browserClosed()) {
     prepareStaticDir(pin);
     const ingressBackend = pin.settings.ingress ? await prepareConsoleBackend(oma, pin.settings, catalogDocker()) : undefined;
     if (ingressBackend && process.platform === 'linux') prepareRelayDirectory(oma, pin.consoleIdentity.gid);
@@ -337,7 +342,31 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       consoleImage: devImage ?? pin.consoleImageId ?? manifest.images.console.id ?? manifest.images.console.ref, camofox: manifest.images.camofox,
       uid: pin.consoleIdentity.uid, gid: pin.consoleIdentity.gid, settings: pin.settings, devSource: checkout ? checkoutConsoleSource(dir) : devSource,
       bridgeDev: process.platform === 'darwin', ingressBackend, captchaPlugin: checkout ? checkoutCaptchaPlugin(dir) : undefined, logDriver, dockerMemory,
+      closedBrowser: closed ? pin.identity : undefined,
     }));
+  }
+  const browserServices = () => ['camofox', ...(browserClosed() ? [camofoxGate] : [])];
+  /**
+   * Before Camofox or the agents start: gives the browser the closed network while the sandbox is on, and the usual one
+   * otherwise. True when it stopped a running Camofox for that. The sandbox that runs decides, as the switch itself counts
+   * only once the agents start again.
+   */
+  async function matchBrowserNetwork(manifest: RuntimeArtifacts, pin: NativePin) {
+    if (!hasCompose()) return false;
+    const state = await supervisorStatus(manifest.version);
+    const closed = state ? state.broker !== undefined : readSandboxSetting(oma).enabled;
+    if (closed) prepareCamofoxFolder(oma, pin.identity, callerOwned);
+    if (closed === browserClosed()) return false;
+    const live = browser() && containers().some(row => row.Service === 'camofox' && active(row.State));
+    if (browser()) {
+      // The two forms publish the same ports from different containers, so the old one goes first. Sign-ins are on a volume.
+      compose(['stop', '--timeout', '-1', ...browserServices()]);
+      compose(['rm', '--force', ...browserServices()]);
+    }
+    const old = closed ? ['browser'] : [closedNetwork, outerNetwork];
+    await writeCompose(manifest, pin, undefined, undefined, closed);
+    for (const name of old) try { docker(['network', 'rm', `${projectName}_${name}`]); } catch { /* Not there. */ }
+    return live;
   }
   async function assertNoUnmanagedAgent(version: string, pin: NativePin) {
     if (await supervisorStatus(version)) return;
@@ -369,7 +398,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
           if (scope === 'stack') await syncCatalogRuntime(oma, 'stop', catalogDocker());
         }
       } finally {
-        if (targets.includes('camofox') && browser() && lstatSync(composeFile, { throwIfNoEntry: false })) compose(['stop', '--timeout', '-1', 'camofox']);
+        if (targets.includes('camofox') && browser() && lstatSync(composeFile, { throwIfNoEntry: false })) compose(['stop', '--timeout', '-1', ...browserServices()]);
       }
     }
   }
@@ -409,6 +438,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     prepareStaticDir(pin);
     if (pin.settings.ingress) await validateCatalogIngress(oma, pin.settings);
     const agent = withAgent(manifest.version, pin);
+    // `oma restart agent` applies the sandbox switch, and a running browser has to follow it.
+    const followed = (targets.includes('camofox') || targets.includes('agent')) && await matchBrowserNetwork(manifest, pin);
     const dockerTargets = targets.filter(name => name === 'console' || (name === 'camofox' && browser()));
     if (dockerTargets.length) {
       const live = containers().filter(row => active(row.State)).map(row => row.Service);
@@ -422,7 +453,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       }
     }
     let changed = false;
-    if (targets.includes('camofox') && browser()) {
+    if (followed || targets.includes('camofox') && browser()) {
       verifyBrowserEngine();
       progress('Starting Camofox');
       upContainer('camofox');
@@ -1307,6 +1338,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     };
     const startBrowser = async (signal?: AbortSignal) => {
       verifyBrowserEngine();
+      await matchBrowserNetwork(manifest, pin);
       if (!containers().some(row => row.Service === 'camofox' && active(row.State))) {
         for (const port of [pin.settings.ports.camofox, camofoxScreenPort(pin.settings.ports.camofox)]) {
           if (!(await freeLoopbackPort(port))) throw new Error(`Native OMA camofox port ${port} is already in use.`);
@@ -1315,7 +1347,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       await browserCompose(['up', '-d', '--pull', 'never', '--wait', '--wait-timeout', '150', 'camofox']);
       await verifyBrowserPort(pin, signal);
     };
-    const stopBrowser = () => browserCompose(['stop', 'camofox']);
+    const stopBrowser = () => browserCompose(['stop', ...browserServices()]);
     const configure = (enabled: boolean) => withAgent(manifest.version, pin).configureCamofox(enabled);
     const browserStage = (stage: 'pulling_images' | 'starting_app' | 'stopping_app'): AppStage => ({ stage, app_id: 'camofox' });
     let paused = false, resuming = false, configuring = false, keyCreated = false, sidecarChange = false;
@@ -1381,6 +1413,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       docker(['image', 'inspect', image]);
       if ((await running(manifest)).length) throw new Error('Stop OMA before starting in the foreground.');
       if (signal.aborted) return;
+      await matchBrowserNetwork(manifest, pin);
       await writeCompose(manifest, pin, dirSource, image);
       try {
         await start(manifest, pin, ['camofox', 'agent', 'console']);

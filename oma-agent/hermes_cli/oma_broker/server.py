@@ -10,6 +10,11 @@ is first used::
     webproxy.serve(sockets, session_for_web_token, app_addresses=...)      gate/proxy.sock and its loopback port
     approvals.pending() -> list, approvals.decide(id, approved) -> dict    /v1/approvals, control socket only
 
+Camofox, the agents' browser, gets the web proxy and nothing else. While the sandbox is on, ``oma`` makes the folder
+``camofox/`` beside the broker's and gives it to the browser's gate (``oma-cli/src/camofox-gate.ts``). The broker puts a
+socket of the proxy there, and ``access.json``: ``{"token", "port"}``, the token of this run and the proxy's loopback port
+where a socket can't be mounted.
+
 A command is stopped by closing its generator, which happens as soon as it yields: when the caller's connection closes,
 its pass or session ends, or the broker stops. So a handler that waits for something must yield an empty ``Output`` every
 second or so. A caller that closes only its sending side counts as gone.
@@ -25,12 +30,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from errno import EMFILE, ENFILE
 import fcntl  # windows-footgun: ok — OMA runs on Linux and macOS
+from hmac import compare_digest
 import json
 import logging
 import os
 from pathlib import Path
 import re
 import resource  # windows-footgun: ok — OMA runs on Linux and macOS
+from secrets import token_hex
 import signal
 import socket
 import stat
@@ -44,7 +51,7 @@ from hermes_cli.oma_broker import audit
 from hermes_cli.oma_broker.http_common import Connection, Gone, Head, HttpError, fields, json_object
 from hermes_cli.oma_broker.protocol import (
     CAMOFOX_PREFIX, CONTROL_SOCKET, ENV_GATE_PORT, ENV_PROXY_PORT, ENV_RUN_DIR, GATE_SOCKET, MAX_OUTPUT, MAX_REQUEST,
-    PROXY_SOCKET, RUN_PATH, Caller, Event, Exec, Exit, FilePart, Need, Output, Refused, Request, WriteFile,
+    PROXY_SOCKET, RUN_PATH, Caller, Event, Exec, Exit, FilePart, Need, Output, Refused, Request, Session, WriteFile,
 )
 from hermes_cli.oma_broker.sessions import SessionError, SessionStore
 from hermes_cli.oma_broker.stdin_use import STDIN, Unread
@@ -52,6 +59,7 @@ from hermes_cli.oma_broker.stdin_use import STDIN, Unread
 logger = logging.getLogger(__name__)
 
 CONNECTOR_PATH = "/v1/connector"
+CAMOFOX_FOLDER, CAMOFOX_ACCESS = "camofox", "access.json"
 SESSION_REQUESTS = 32  # at once, per session
 WAITING = 128  # connections that haven't shown a valid pass yet; the oldest makes room
 CONTROL_CONNECTIONS = 128
@@ -224,8 +232,9 @@ class Broker:
     """Both listeners and everything they share. ``start`` it once, then ``stop`` it."""
 
     def __init__(self, directory: Path, *, root: Path | None = None, gate_port: int | None = None,
-                 proxy_port: int | None = None) -> None:
+                 proxy_port: int | None = None, camofox: Path | None = None) -> None:
         self.directory, self.gate_port, self.proxy_port = directory, gate_port, proxy_port
+        self.camofox, self._camofox_token = camofox, token_hex(32)
         self.store = SessionStore(root, ended=self._ended)
         self._lock = Lock()
         self._stopping = Flag()
@@ -296,9 +305,29 @@ class Broker:
             logger.error("The web proxy is missing: sessions have no web access")
             return
         sockets = [self._bind(gate / Path(PROXY_SOCKET).name)]
+        if self.camofox is not None:
+            sockets.append(self._bind(private_directory(self.camofox) / Path(PROXY_SOCKET).name))
         if self.proxy_port is not None:
             sockets.append(_loopback_listener(self.proxy_port))
-        self._proxy = webproxy.serve(sockets, self.store.session_for_web_token, app_addresses=_app_addresses)
+        self._proxy = webproxy.serve(sockets, self._web_session, app_addresses=_app_addresses)
+        if self.camofox is not None:
+            self._give_camofox_access(self.camofox / CAMOFOX_ACCESS)
+
+    def _web_session(self, token: object) -> Session | None:
+        if self.camofox is not None and isinstance(token, str) and compare_digest(token.encode(), self._camofox_token.encode()):
+            from hermes_cli.oma_broker.webproxy import BROWSER
+
+            return BROWSER
+        return self.store.session_for_web_token(token)
+
+    def _give_camofox_access(self, path: Path) -> None:
+        """Replaced as a whole: the browser's gate reads it for every connection, and it outlives this process."""
+        stage = path.with_suffix(".new")
+        stage.unlink(missing_ok=True)
+        with open(os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w", encoding="ascii") as file:
+            json.dump({"token": self._camofox_token, "port": self.proxy_port}, file)
+        stage.replace(path)
+        self._paths.append(path)
 
     def stop(self) -> None:
         """Stop listening, end every session and command, and remove the sockets. Safe to call twice."""
@@ -688,7 +717,9 @@ def serve(environment: Mapping[str, str] = os.environ) -> None:
     done = Flag()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: done.set())
-    broker = Broker(Path(directory), gate_port=_port(environment, ENV_GATE_PORT), proxy_port=_port(environment, ENV_PROXY_PORT))
+    camofox = Path(directory).parent / CAMOFOX_FOLDER
+    broker = Broker(Path(directory), gate_port=_port(environment, ENV_GATE_PORT), proxy_port=_port(environment, ENV_PROXY_PORT),
+                    camofox=camofox if camofox.is_dir() else None)
     broker.start()
     logger.info("The broker is ready in %s", directory)
     try:

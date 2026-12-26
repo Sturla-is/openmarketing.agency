@@ -24,7 +24,7 @@ pytestmark = pytest.mark.platforms("posix")
 
 PUBLIC, PUBLIC_V6 = "93.184.216.34", "2606:2800:220:1::1"
 OWN_PUBLIC = "81.2.69.160"
-TOKENS = {"public": "a" * 64, "public+apps": "b" * 64, "none": "c" * 64}
+TOKENS = {"public": "a" * 64, "public+apps": "b" * 64, "none": "c" * 64, "camofox": "e" * 64}
 
 
 # Addresses and names
@@ -124,7 +124,7 @@ class World:
 
     def __init__(self, monkeypatch):
         self.sessions = {TOKENS[web]: Session(f"s-{web}", "writer", Path("/none"), "campaign", "c1", "publisher", "chat", web)
-                         for web in TOKENS}
+                         for web in TOKENS} | {TOKENS["camofox"]: webproxy.BROWSER}
         self.names = {"example.com": [PUBLIC]}
         self.lookups, self.dialled, self.apps = [], [], []
         self.site = Site()
@@ -285,6 +285,44 @@ def test_an_app_request_cannot_name_another_host_on_traefik(world):
     client, head = world.connect("shop.example:443", "public+apps")
     client.close()
     assert b" 200 " in head
+
+
+# Camofox, the agents' browser
+
+def test_the_browser_reaches_the_public_web_and_no_private_address(world):
+    world.names |= {"rebound.example": ["192.168.1.1"], "metadata.example": ["169.254.169.254"], "own.example": [OWN_PUBLIC]}
+    assert world.get("http://example.com/", "camofox").endswith(b"ok")
+    for host in ("127.0.0.1", "[::1]", "localhost", "172.17.0.1", "169.254.169.254", OWN_PUBLIC, "camofox-gate", "host.docker.internal",
+                 "wordpress.localhost", "rebound.example", "metadata.example", "own.example"):
+        assert b" 403 " in world.get(f"http://{host}/", "camofox")
+        assert b" 403 " in world.refused(f"{host}:443", "camofox")
+    assert world.dialled == [(PUBLIC, 80)]
+
+
+def test_the_browser_may_use_high_ports_and_no_other_service(world):
+    client, head = world.connect("example.com:3000", "camofox")
+    client.close()
+    assert b" 200 " in head
+    for port in (22, 25, 465, 587, 993):
+        assert f"Port {port} is refused".encode() in world.refused(f"example.com:{port}", "camofox")
+
+
+def test_the_browser_opens_an_installed_app_at_its_own_domain_only(world):
+    world.names |= {"shop.example": [OWN_PUBLIC], "evil.example": [OWN_PUBLIC], "moved.example": ["10.0.0.7"], "loop.example": ["127.0.0.1"]}
+    world.apps = [AppAddress("127.0.0.1", 8090, "127.0.0.1"), AppAddress("wordpress.localhost", 3000, "127.0.0.1"),
+                  *(AppAddress(host, 8080, "127.0.0.1") for host in ("Shop.example", "moved.example", "loop.example"))]
+    for port in (443, 8080):  # HTTPS too, where the owner's own proxy stands in front of Traefik
+        client, head = world.connect(f"shop.example:{port}", "camofox")
+        client.close()
+        assert b" 200 " in head
+    assert world.dialled == [(OWN_PUBLIC, 443), (OWN_PUBLIC, 8080)]  # as a visitor does, never through loopback
+    for target in ("shop.example:3000", "shop.example:8888", "evil.example:8080", "moved.example:8080", "loop.example:8080", f"{OWN_PUBLIC}:8080",
+                   "127.0.0.1:8090", "wordpress.localhost:3000"):
+        assert b" 403 " in world.refused(target, "camofox")
+    assert b" 403 " in world.refused("shop.example:443")  # a session of an agent still can't
+    world.apps = None
+    assert b" 403 " in world.refused("shop.example:443", "camofox")
+    assert len(world.dialled) == 2
 
 
 def test_a_broken_app_list_gives_no_app_access(world):

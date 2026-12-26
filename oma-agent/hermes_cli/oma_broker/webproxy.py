@@ -8,6 +8,9 @@ Each connection carries one request: ``CONNECT host:port`` or ``GET http://host/
 answer must be public, and the connection goes to a checked address, so a second DNS answer can't change the target.
 Plain HTTP requests are parsed and written again, one per connection, so nothing can hide a second request in the first.
 
+Camofox, the agents' shared browser, uses it too, as the one session ``BROWSER``: its container has no other way out. So a
+private address in a frame, a script or a redirect of a page is refused here like any other.
+
 Only refusals are logged, with session, host and port. Paths, headers, contents and tokens never are.
 """
 
@@ -21,6 +24,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from ipaddress import ip_address
 import logging
+from pathlib import Path
 import re
 import socket
 import threading
@@ -34,12 +38,17 @@ logger = logging.getLogger(__name__)
 # ports also refuses what a hijacked session would be used for: mail (25, 465, 587), SSH, databases, IRC, remote desktops.
 PORTS = frozenset({80, 443, 8000, 8008, 8080, 8443, 8880, 8888})
 
+#: What ``session_for_web_token`` gives for Camofox's token.
+BROWSER = Session("camofox", "camofox", Path("/"), "default", None, None, "camofox")
+BROWSER_PORTS = 1024  # and up, besides PORTS: some sites use odd ports, and a page can't speak anything but the web's protocols
+
 MAX_HEAD = 64 * 1024  # request or response line with all headers
 MAX_HEADERS = 200
 CHUNK = 64 * 1024
 MAX_ADDRESSES = 6  # tried per host, one after the other
 
 SESSION_CONNECTIONS = 128  # uv and pnpm open 50 to 64 at once
+BROWSER_CONNECTIONS = 512  # every agent's tabs together
 SESSION_LOOKUPS = 8
 TOTAL_CONNECTIONS = 1024
 WAITING_CONNECTIONS = 256  # connections that haven't sent a valid token yet
@@ -347,7 +356,7 @@ class _Proxy:
     def _admit(self, connection: _Connection, session: Session) -> None:
         """Count the connection as the session's until it ends."""
         used = sum(item.id == session.id for item in self._active.values())
-        if used >= min(SESSION_CONNECTIONS, self._total):
+        if used >= min(BROWSER_CONNECTIONS if session is BROWSER else SESSION_CONNECTIONS, self._total):
             raise _Refusal(503, "Too many connections",
                            f"This session already has {used} open web connections. Close some and try again.")
         if len(self._active) >= self._total:
@@ -379,24 +388,36 @@ class _Proxy:
             return [ip_address(app.ip)]
         host = parse_host(target.host)
         if isinstance(host, str):
-            _check_port(target.port)
+            _check_port(session, target.port)
             answers = await self._look_up(session, host, target.port)
         else:
             answers = [host]
         await self._own_known.wait()
         for address in answers:
             if reason := refusal(address, self._own):
+                if session is BROWSER and address != host and await self._own_app(target, address):
+                    continue
                 raise HostRefused(f"it is {reason}" if address == host else f"its name leads to {reason}")
-        _check_port(target.port)
+        _check_port(session, target.port)
         return answers[:MAX_ADDRESSES]
 
     async def _app(self, target: _Target) -> AppAddress | None:
+        return next((app for app in await self._apps() if (app.host.lower(), app.port) == (target.host, target.port)), None)
+
+    async def _own_app(self, target: _Target, address: Address) -> bool:
+        """Whether this is an installed app's own domain that leads to this machine, such as a WordPress site served here.
+        Camofox opens those as any visitor does, at the address the name has. No other name may lead here."""
+        if address.is_loopback or address.is_link_local or address.is_unspecified or address not in self._own:
+            return False
+        ports = {app.port for app in await self._apps() if app.host.lower() == target.host}
+        return bool(ports) and target.port in ports | {80, 443}  # the owner's own proxy may serve HTTPS in front
+
+    async def _apps(self) -> tuple[AppAddress, ...]:
         try:
-            apps = await asyncio.get_running_loop().run_in_executor(self._threads, lambda: tuple(self._app_addresses()))
+            return await asyncio.get_running_loop().run_in_executor(self._threads, lambda: tuple(self._app_addresses()))
         except Exception as error:
             logger.warning("The web proxy could not list the app addresses: %s", type(error).__name__)
-            return None
-        return next((app for app in apps if (app.host.lower(), app.port) == (target.host, target.port)), None)
+            return ()
 
     async def _look_up(self, session: Session, host: str, port: int) -> list[Address]:
         lookups = self._lookups.setdefault(session.id, _Lookups())
@@ -430,8 +451,8 @@ def _connection_budget() -> int:
     return max(16, min(TOTAL_CONNECTIONS, (files - WAITING_CONNECTIONS - 256) // 2))
 
 
-def _check_port(port: int) -> None:
-    if port not in PORTS:
+def _check_port(session: Session, port: int) -> None:
+    if port not in PORTS and not (session is BROWSER and port >= BROWSER_PORTS):
         allowed = ", ".join(map(str, sorted(PORTS)))
         raise _Refusal(403, "Port refused", f"Port {port} is refused. Sessions can use the web ports {allowed}.")
 

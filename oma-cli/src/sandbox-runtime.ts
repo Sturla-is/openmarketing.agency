@@ -2,12 +2,14 @@
 //   managed/   Hermes' managed settings: the agent can read them, only the administrator can change them (installs with sudo)
 //   host.key   the broker's key for the host service, new at every start
 //   run/       the agent account's own folder with the broker's sockets, approvals and audit log
+//   camofox/   the browser's way to the broker's web proxy (camofox-gate.ts)
 // None of it is part of a backup.
 import { randomBytes } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { camofoxFolder, prepareCamofoxFolder } from './camofox-gate';
 import { freeLoopbackPort, type NativeAgentIdentity } from './native-agent';
 
 export type SandboxRuntime = {
@@ -40,7 +42,7 @@ export function assertBrokerShipped(repoDir: string, version: string) {
   }
 }
 
-function folder(path: string, owner: NativeAgentIdentity, mode: number) {
+export function ownedFolder(path: string, owner: NativeAgentIdentity, mode: number) {
   if (!lstatSync(path, { throwIfNoEntry: false })) {
     mkdirSync(path, { mode: 0o700 });
     const made = lstatSync(path);
@@ -109,11 +111,11 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
 }): Promise<SandboxRuntime> {
   assertNoOtherManagedSettings();
   const admin = { uid: process.geteuid!(), gid: identity.gid }, home = sandboxFolder(oma);
-  folder(home, admin, callerOwned ? 0o700 : 0o710);
+  prepareCamofoxFolder(oma, identity, callerOwned); // makes home too
   const managed = join(home, 'managed'), key = join(home, 'host.key'), hostKey = randomBytes(32).toString('hex');
-  folder(managed, admin, callerOwned ? 0o700 : 0o750);
+  ownedFolder(managed, admin, callerOwned ? 0o700 : 0o750);
   file(join(managed, 'config.yaml'), 'terminal:\n  backend: oma_session\n  container_persistent: false\n', admin, callerOwned ? 0o600 : 0o640);
-  folder(join(home, 'run'), identity, 0o700);
+  ownedFolder(join(home, 'run'), identity, 0o700);
   file(key, hostKey, identity, 0o400);
   const run = join(shortFolder(home, link), 'run');
   // A container on macOS can't use the host's sockets, so there the gate reaches the broker through two local ports.
@@ -127,15 +129,17 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
 
 /**
  * Cleans up after the sandbox was turned off. The broker's audit log stays, so the owner can still read what agents did.
- * `asAgent` runs a command as the agent account: it owns run/, so an administrator must not follow what is in there.
+ * `asAgent` runs a command as the agent account: it owns run/ and camofox/, so an administrator must not follow what is in there.
  */
 export async function removeSandboxFiles(oma: string, install: string, asAgent: (argv: [string, ...string[]]) => Promise<{ code: number }>) {
-  const home = sandboxFolder(oma), run = join(home, 'run');
+  const home = sandboxFolder(oma), run = join(home, 'run'), camofox = camofoxFolder(oma);
   removeSocketLink(install);
-  if (existsSync(run)) {
-    const { code } = await asAgent(['/usr/bin/find', run, '-mindepth', '1', '-maxdepth', '1', '!', '-name', 'audit.jsonl*', '-exec', '/bin/rm', '-rf', '--', '{}', '+']);
-    if (code !== 0) throw new Error(`Could not empty ${run}.`);
+  for (const path of [run, camofox]) {
+    if (!existsSync(path)) continue;
+    const { code } = await asAgent(['/usr/bin/find', path, '-mindepth', '1', '-maxdepth', '1', '!', '-name', 'audit.jsonl*', '-exec', '/bin/rm', '-rf', '--', '{}', '+']);
+    if (code !== 0) throw new Error(`Could not empty ${path}.`);
   }
+  if (existsSync(camofox)) rmdirSync(camofox);
   rmSync(join(home, 'host.key'), { force: true });
   rmSync(join(home, 'managed'), { recursive: true, force: true }); // Last: while it is there, the next start tries again.
 }
