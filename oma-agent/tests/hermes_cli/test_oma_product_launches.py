@@ -397,7 +397,7 @@ def test_the_films_card_sets_its_cover_before_the_receipt_hands_the_link_over(fi
     """Product Hunt keeps a copy of the video's picture from the moment it gets the link."""
     home, _ = film_campaign
     publication_id, body = _approve(home, _upload())
-    steps = [f"media upload {publication_id} 1 --files", "YOUTUBE_UPLOAD_VIDEO", "YOUTUBE_UPDATE_THUMBNAIL", "read the video back",
+    steps = [f"media upload {publication_id} 1 --files", "YOUTUBE_MULTIPART_UPLOAD_VIDEO", "YOUTUBE_UPDATE_THUMBNAIL", "read the video back",
              "Only then record the receipt", f"publications finish {publication_id} 1"]
     places = [body.index(step) for step in steps]
     assert places == sorted(places)
