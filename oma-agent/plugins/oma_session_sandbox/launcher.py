@@ -45,9 +45,9 @@ class Launcher:
         return self.runs.slot(_limit(engine), self._slot_wait, card=card, make_room=_end_an_idle_session)
 
     def card_places(self) -> int:
-        """How many cards may run at once now. One place is always for the owner's chat, or already has one."""
-        limit = _limit(self._engine or self.docker.engine())
-        return limit - max(1, self.runs.others(limit))
+        """How many cards may run at once now. The last place is never for a card, also while no chat has it."""
+        usable = _limit(self._engine or self.docker.engine()) - 1
+        return usable - self.runs.others(usable)
 
     def open(self, origin: Origin, kind: str) -> Opened:
         return self.broker.open_session(origin, kind)

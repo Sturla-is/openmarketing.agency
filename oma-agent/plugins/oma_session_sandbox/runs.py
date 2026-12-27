@@ -103,10 +103,10 @@ class Runs:
                 make_room()
             time.sleep(0.25)
 
-    def others(self, limit: int) -> int:
-        """How many places sessions have that work on no card."""
+    def others(self, first: int) -> int:
+        """How many of the *first* places sessions have that work on no card."""
         count = 0
-        for number in range(limit):
+        for number in range(first):
             path = self._slots / f"{number}.lock"
             lock = Lock(path)
             if lock.take():

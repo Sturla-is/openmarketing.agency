@@ -892,6 +892,20 @@ def test_cards_leave_a_place_for_the_owner(world, monkeypatch):
     assert places() == 0
 
 
+def test_the_owners_free_place_is_not_promised_to_a_card(world, monkeypatch):
+    from dataclasses import replace
+
+    monkeypatch.setattr(launcher_module, "MAX_SESSIONS", 3)
+    oldest = world.open("chat-1")
+    world.open("chat-2")
+    oldest.cleanup()  # it had the last place, and chat-2 still has one that a card could use
+    assert provider_module.SessionProvider().card_places() == 1
+    world.origin = replace(world.origin, turn="task", task_id="t_1", actor=None)
+    world.open("card-1")
+    with pytest.raises(SandboxError, match="already have a container"):
+        world.open("card-2")
+
+
 def test_leftovers_of_dead_runs_go_and_others_stay(world):
     alive = Runs(world.run_dir / "launcher")
     world.docker.add("oma-dead", install="here", run="0123456789abcdef")
