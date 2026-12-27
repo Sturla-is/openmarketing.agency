@@ -20,7 +20,7 @@ from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_broker import audit, host_client, table
 from hermes_cli.oma_broker.addresses import AppAddress
 from hermes_cli.oma_broker.commands import maintenance, self_help
-from hermes_cli.oma_broker.protocol import Caller, Exit, Output, Request, Session
+from hermes_cli.oma_broker.protocol import Caller, Exit, Output, Refused, Request, Session
 
 KEY = "ab" * 32
 ID = f"host-{'c' * 32}"
@@ -47,6 +47,7 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setattr(table, "all_rules", lambda: rules)
     monkeypatch.setattr(audit, "log", lambda *args, **kwargs: None)
     monkeypatch.setattr(host_client, "_addresses", (0.0, ()))
+    monkeypatch.setattr(host_client, "_copies", {})
     return home
 
 
@@ -220,8 +221,9 @@ def test_the_campaign_of_an_app_copy_comes_from_the_session(root, host):
     producer = who(root, "spring__producer")
     host.answers["app-copy"] = 200, {"approval": approval(agent="spring__producer", summary="Let the campaign spring use its app copy")}
     assert ask(producer, "app-copy start").code == table.WAITING
-    host.answers["app-copy"] = 200, {"status": "running"}
-    assert ask(producer, "app-copy start").out == "spring-app is running.\n"
+    said = "spring-app is running. Open it at http://spring-app:5000"
+    host.answers["app-copy"] = 200, {"status": "running", "message": said}
+    assert ask(producer, "app-copy start").out == f"{said}\n"
     assert host.bodies()[-1] == ("app-copy", {"action": "start", "by": {"profile": "spring__producer", "campaign_id": "spring"}})
     count = len(host.seen)
     assert ask(producer, "app-copy start autumn").code == 2
@@ -293,6 +295,27 @@ def test_app_addresses_are_kept_for_a_few_seconds(root, host, monkeypatch):
     monkeypatch.setattr(host_client, "_addresses", (time.monotonic() - 1, ()))
     assert host_client.app_addresses() == expected
     assert len(host.seen) == 2
+
+
+def test_a_copys_address_is_asked_again_soon_and_after_each_start_or_stop(root, host, monkeypatch):
+    path, producer = "app-copy/addresses", who(root, "spring__producer")
+    host.answers[path] = 200, {"addresses": [{"host": "spring-app", "port": 5000, "ip": "127.0.0.1", "tls": False}]}
+    host.answers["app-copy"] = 200, {"status": "stopped", "message": "spring-app is stopped."}
+    expected = (AppAddress("spring-app", 5000, "127.0.0.1", False),)
+    assert host_client.app_copy("spring") == host_client.app_copy("spring") == expected
+    assert host.bodies() == [(path, {"campaign_id": "spring"})]
+    host.answers[path] = 200, {"addresses": []}
+    assert host_client.app_copy("autumn") == () and host_client.app_copy("spring") == expected  # each campaign has its own
+    assert ask(producer, "app-copy stop").code == 0
+    assert host_client.app_copy("spring") == ()
+    host.answers[path] = 200, {"addresses": [{"host": "spring-app", "port": 5001, "ip": "127.0.0.1", "tls": False}]}
+    monkeypatch.setattr(host_client, "_COPY_FOR", 0.0)
+    host_client._copies.clear()
+    assert [host_client.app_copy("spring")[0].port for _ in range(2)] == [5001, 5001]
+    assert [name for name, _ in host.bodies()].count(path) == 5
+    host.answers[path] = 503, {"error": "Docker did not answer."}
+    with pytest.raises(Refused):
+        host_client.app_copy("spring")
 
 
 def test_recovery_needs_the_running_card_of_that_incident(root, host):

@@ -279,8 +279,9 @@ test('a restart of the connector keeps its saved state and touches nothing else'
   } finally { for (const spy of spies) spy.mockRestore(); }
 }));
 
-test('an app copy runs only after the owner allowed that very container', () => catalogFixture(async ({ oma, docker }) => {
-  const container = { id: containerId(1), name: '/spring-app', running: false, labels: null as Record<string, string> | null };
+test('an app copy runs only after the owner allowed that very container', () => catalogFixture(async ({ oma, docker, configure }) => {
+  const container = { id: containerId(1), name: '/spring-app', running: false, labels: null as Record<string, string> | null,
+    ports: { '5000/tcp': [{ HostIp: '127.0.0.1', HostPort: '5000' }] } as Record<string, { HostIp: string; HostPort: string }[] | null> };
   const calls: string[][] = [];
   const copies = appCopies(oma, docker, async (_ctx, args) => {
     calls.push(args);
@@ -288,9 +289,11 @@ test('an app copy runs only after the owner allowed that very container', () => 
     return args.at(-1) === container.name.slice(1) ? { exitCode: 0, stdout: JSON.stringify(container), stderr: '' }
       : { exitCode: 1, stdout: '', stderr: `Error: No such container: ${args.at(-1)}` };
   });
-  await mkdir(oma, { recursive: true });
+  await mkdir(oma, { recursive: true, mode: 0o700 });
+  await configure();
   await host(async ({ call }) => {
     const copy = (action: string, campaign_id: string | null = 'spring') => call('/broker/app-copy', { action, by: { profile: 'spring__producer', campaign_id } });
+    const open = async (campaign_id = 'spring') => (await call('/broker/app-copy/addresses', { campaign_id })).data.addresses;
     expect((await copy('stop')).status).toBe(403);
     expect((await copy('start', 'autumn')).status).toBe(404);
     expect((await copy('start', null)).status).toBe(400);
@@ -299,13 +302,32 @@ test('an app copy runs only after the owner allowed that very container', () => 
     const { approval } = (await copy('start')).data;
     expect(approval).toMatchObject({ agent: 'spring__producer', campaign_id: 'spring', state: 'pending' });
     expect(container.running).toBe(false);
+    container.running = true; // The owner started it, but has not said yes.
+    expect(await open()).toEqual([]);
+    container.running = false;
     await answer(call, approval.id);
-    expect(await settled(call, approval.id)).toMatchObject({ state: 'done' });
+    expect(await settled(call, approval.id)).toMatchObject({ state: 'done', result: 'spring-app is running. Open it at http://spring-app:5000' });
     expect(container.running).toBe(true);
-    expect((await copy('stop')).data).toEqual({ status: 'stopped' });
-    expect((await copy('start')).data).toEqual({ status: 'running' });
+    const address = { host: 'spring-app', port: 5000, ip: '127.0.0.1', tls: false };
+    expect(await open()).toEqual([address]);
+    expect(await open('autumn')).toEqual([]);
+    expect((await call('/broker/app-copy/addresses', { campaign_id: '../x' })).status).toBe(400);
+    expect((await call('/broker/app-copy/addresses', { campaign_id: 'spring' }, operator)).status).toBe(404);
+    expect((await copy('stop')).data).toEqual({ status: 'stopped', message: 'spring-app is stopped.' });
+    expect(await open()).toEqual([]);
+    expect((await copy('start')).data).toEqual({ status: 'running', message: 'spring-app is running. Open it at http://spring-app:5000' });
+    const ports = container.ports, at = (HostIp: string, HostPort: string) => [{ HostIp, HostPort }];
+    // Not on loopback, not TCP, not published, or a port of OMA itself: the Console, its app ingress and the browser screen.
+    container.ports = { '1/tcp': at('192.0.2.7', '5001'), '2/udp': at('127.0.0.1', '5002'), '3/tcp': null, '4/tcp': at('127.0.0.1', '3000'),
+      '5/tcp': at('0.0.0.0', '18080'), '6/tcp': at('127.0.0.1', '9378') };
+    expect(await open()).toEqual([]);
+    expect((await copy('start')).data.message).toContain('The owner has to publish its port on 127.0.0.1');
+    container.ports = { '80/tcp': [...at('0.0.0.0', '5003'), ...at('::', '5003')], ...ports };
+    expect((await copy('start')).data.message).toEndWith('Open it at http://spring-app:5003 or http://spring-app:5000');
+    container.ports = ports;
     expect(calls.filter(args => args[1] !== 'inspect')).toEqual([['container', 'start', containerId(1)], ['container', 'stop', '--time', '20', containerId(1)], ['container', 'start', containerId(1)]]);
     container.id = containerId(2); // Another container took the name.
+    expect(await open()).toEqual([]);
     expect((await copy('stop')).status).toBe(403);
     const { approval: second } = (await copy('start')).data;
     container.id = containerId(3);

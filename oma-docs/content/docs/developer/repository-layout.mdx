@@ -142,11 +142,12 @@ See [Testing](/docs/developer/testing).
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| `oma-ci.yml` | Pull requests, pushes to `main`, manual | Console checks, stack checks and Agent channel tests. A manual run can also build and smoke-test native Linux amd64 artifacts. |
+| `oma-ci.yml` | Pull requests, pushes to `main`, manual | Console checks, stack checks, Agent channel tests and session sandbox tests without Docker. A manual run can also build and smoke-test native Linux amd64 artifacts. |
 | `oma-cli.yml` | Changes under `oma-cli/` or to the CLI workflows, manual | CLI typecheck, tests and build. |
 | `docs.yml` | Pull requests that change `oma-docs/`, manual | Checks and builds this site. Only a manual run deploys it. |
 | `release.yml` | Tag `vX.Y.Z` | Releases the native stack. |
 | `session-image.yml` | Changes to the session image or its tool pins; called by the stack release workflows | Builds and checks the session image. A release also publishes it to GHCR. |
+| `session-sandbox.yml` | Changes to the broker, the launcher, the session image or the host service, manual | Builds the session image and runs the sandbox tests in real containers. |
 | `native-darwin.yml` | Called by `release.yml` | Builds the native macOS Agent. |
 | `release-cli.yml` | Tag `oma-cli-vX.Y.Z`, manual | Releases the CLI to GitHub, R2, npm and PyPI from one build. A manual run builds and checks without publishing. |
 

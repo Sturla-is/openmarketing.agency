@@ -24,6 +24,8 @@ CHANGE = re.compile(r"host-[a-f0-9]{32}")
 _LIMIT = 8 * 1024 * 1024
 _LONGEST = 3600.0  # each request has a shorter limit on the host
 _ADDRESSES_FOR = 15.0
+_COPY_FOR = 2.0  # one page asks for many files, but a stopped copy's port may soon belong to another program
+_LIST_WITHIN = 10.0
 _QUIET = 1.0  # the server notices a caller that left when a handler yields
 _CODES = {400: 2, 403: 2, 404: 1, 409: 1, 422: 1, 429: 75}
 
@@ -129,11 +131,32 @@ def app_addresses() -> tuple[AppAddress, ...]:
         until, known = _addresses
         if time.monotonic() < until:
             return known
-        request = _Call("GET", "addresses", None)
-        if not request.done.wait(10):
-            request.cancel()
-            raise HostUnavailable("The host service didn't list the app addresses in time.")
-        found = tuple(AppAddress(item["host"], item["port"], item["ip"], bool(item["tls"]))
-                      for item in request.result()["addresses"])
+        found = _listed(_Call("GET", "addresses", None))
         _addresses = time.monotonic() + _ADDRESSES_FOR, found
         return found
+
+
+_copies: dict[str, tuple[float, tuple[AppAddress, ...]]] = {}
+
+
+def app_copy(campaign: str) -> tuple[AppAddress, ...]:
+    """Where the campaign's own app copy answers right now. Empty unless it runs and the owner allowed it: the host service
+    looks at the container and says the address, so nothing an agent sends can name one."""
+    until, known = _copies.get(campaign, (0.0, ()))
+    if time.monotonic() < until:
+        return known
+    found = _listed(_Call("POST", "app-copy/addresses", {"campaign_id": campaign}))
+    _copies[campaign] = time.monotonic() + _COPY_FOR, found
+    return found
+
+
+def forget_copy(campaign: str) -> None:
+    """The copy was started or stopped, so where it answers has to be asked again."""
+    _copies.pop(campaign, None)
+
+
+def _listed(request: _Call) -> tuple[AppAddress, ...]:
+    if not request.done.wait(_LIST_WITHIN):
+        request.cancel()
+        raise HostUnavailable("The host service didn't list the addresses in time.")
+    return tuple(AppAddress(item["host"], item["port"], item["ip"], bool(item["tls"])) for item in request.result()["addresses"])

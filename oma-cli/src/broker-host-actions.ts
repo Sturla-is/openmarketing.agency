@@ -1,6 +1,6 @@
 /** What the host does itself for the broker: reconnect the tunnel, start and stop a campaign's app copy, list app addresses. */
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Context, type DockerOptions } from './app-manager/core/context';
 import { writeJson } from './app-manager/core/fs';
@@ -9,6 +9,7 @@ import { docker as runDocker } from './app-manager/docker';
 import { ingressProbeHost, templateContext } from './app-manager/routing';
 import { campaignId } from './broker-host-commands';
 import { AppBridgeError } from './host-app-manager';
+import { camofoxScreenPort, nativeDeploymentSettings } from './native-compose';
 import { consolePublicProbe, readTunnelHealth, type TunnelSample } from './tunnel-health';
 
 // ---------------------------------------------------------------------------- the tunnel connector
@@ -62,14 +63,24 @@ export function tunnelReconnect(tunnel: TunnelControl, now: () => number = Date.
 // ---------------------------------------------------------------------------- app copies of campaigns
 
 const allowedSchema = z.record(campaignId, z.string().regex(/^[a-f0-9]{64}$/));
-const copySchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), name: z.string(), running: z.boolean(), labels: z.record(z.string(), z.string()).nullable() });
-const copyFormat = '{"id":{{json .Id}},"name":{{json .Name}},"running":{{json .State.Running}},"labels":{{json .Config.Labels}}}';
+const copySchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), name: z.string(), running: z.boolean(), labels: z.record(z.string(), z.string()).nullable(),
+  ports: z.record(z.string(), z.array(z.object({ HostIp: z.string(), HostPort: z.string() })).nullable()).nullable() });
+const copyFormat = '{"id":{{json .Id}},"name":{{json .Name}},"running":{{json .State.Running}},"labels":{{json .Config.Labels}},"ports":{{json .NetworkSettings.Ports}}}';
 export const copyName = (campaign: string) => `${campaign}-app`;
+export type Address = { host: string; port: number; ip: string; tls: boolean };
+
+/** What the agent is told about its running copy. Its container reaches the copy by this name, never at 127.0.0.1. */
+export function copyRunning(campaign: string, addresses: Address[]) {
+  const found = addresses.map(({ host, port }) => `http://${host}:${port}`).join(' or ');
+  return `${copyName(campaign)} is running. ${found ? `Open it at ${found}`
+    : 'But a session can\'t open it: The owner has to publish its port on 127.0.0.1, at a port OMA doesn\'t use.'}`;
+}
 
 /**
  * A campaign may have one copy of an app on this machine, a container named `<campaign>-app`. The host starts and stops only
  * a container that exists, and only one the owner allowed: the first start waits for their yes, which the host keeps with the
  * container's ID. The campaign's name comes from the broker, so this record is what limits a broker that lies about it.
+ * The same yes lets the campaign's sessions open the copy, at the ports it publishes on this machine, while it runs.
  */
 export function appCopies(oma: string, docker?: DockerOptions, run = runDocker) {
   const ctx = new Context({ ...docker, home: join(oma, 'catalog-apps'), quiet: true, timeout: '60' });
@@ -87,6 +98,18 @@ export function appCopies(oma: string, docker?: DockerOptions, run = runDocker) 
       return allowedSchema.parse(JSON.parse(readFileSync(fd, 'utf8')));
     } finally { closeSync(fd); }
   }
+  /** Docker in a virtual machine can publish a port that OMA itself has on this machine, and then OMA would answer there. */
+  async function omaPorts() {
+    const { ports, ingress } = nativeDeploymentSettings(dirname(oma)), apps = (await ctx.config().catch(() => null))?.ingress;
+    return new Set([...Object.values(ports), camofoxScreenPort(ports.camofox), ingress?.backendPort,
+      ...[ingress?.listeners, apps].flatMap(found => [found?.http_port, found?.https_port, found?.private_port, found?.console_port, found?.public_console_port])]);
+  }
+  async function addressesOf(campaign: string, ports: z.infer<typeof copySchema>['ports']): Promise<Address[]> {
+    const taken = await omaPorts();
+    const open = Object.entries(ports ?? {}).filter(([name]) => name.endsWith('/tcp')).flatMap(([, bound]) => bound ?? [])
+      .filter(({ HostIp }) => ['127.0.0.1', '0.0.0.0', ''].includes(HostIp)).map(({ HostPort }) => Number(HostPort));
+    return [...new Set(open)].filter(port => port > 0 && !taken.has(port)).map(port => ({ host: copyName(campaign), port, ip: '127.0.0.1', tls: false }));
+  }
   async function find(campaign: string) {
     const name = copyName(campaign);
     const { exitCode, stdout, stderr } = await run(ctx, ['container', 'inspect', '--format', copyFormat, name], { allowFailure: true });
@@ -98,10 +121,27 @@ export function appCopies(oma: string, docker?: DockerOptions, run = runDocker) 
     if (copy.name !== `/${name}` || Object.keys(copy.labels ?? {}).some(label => label.startsWith('oma.'))) {
       throw new AppBridgeError('forbidden', `${name} is not an app copy of a campaign.`);
     }
-    return { ...copy, allowed: allowed()[campaign] === copy.id };
+    const mine = allowed()[campaign] === copy.id;
+    return { id: copy.id, running: copy.running, allowed: mine, addresses: mine && copy.running ? await addressesOf(campaign, copy.ports) : [] };
   }
   return {
     find,
+    /** Where the campaign may open its copy right now. Nothing for one that is missing, stopped or not allowed. */
+    async addresses(campaign: string) {
+      try { return (await find(campaign)).addresses; }
+      catch (error) {
+        if (error instanceof AppBridgeError && ['missing', 'forbidden'].includes(error.kind)) return [];
+        throw error;
+      }
+    },
+    /** Start it and say where it answers. Looked up after the start: Docker can give a new port each time. */
+    async start(campaign: string, id: string) {
+      const before = await find(campaign);
+      if (!before.running) await this.set(campaign, id, true);
+      const { running, addresses } = before.running ? before : await find(campaign);
+      if (!running) throw new AppBridgeError('unavailable', `${copyName(campaign)} stopped by itself right after its start. The owner can see why with: docker logs ${copyName(campaign)}`);
+      return copyRunning(campaign, addresses);
+    },
     async set(campaign: string, id: string, start: boolean) {
       const { exitCode } = await run(ctx, start ? ['container', 'start', id] : ['container', 'stop', '--time', '20', id], { allowFailure: true });
       if (exitCode !== 0) throw new AppBridgeError('unavailable', `Docker could not ${start ? 'start' : 'stop'} ${copyName(campaign)}.`);
@@ -111,8 +151,6 @@ export function appCopies(oma: string, docker?: DockerOptions, run = runDocker) 
 }
 
 // ---------------------------------------------------------------------------- where the apps answer
-
-export type Address = { host: string; port: number; ip: string; tls: boolean };
 
 /** The addresses at which this machine itself answers for the installed apps, for the Maintenance agent's own checks. */
 export async function appAddresses(oma: string): Promise<Address[]> {

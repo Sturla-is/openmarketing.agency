@@ -8,6 +8,9 @@ Each connection carries one request: ``CONNECT host:port`` or ``GET http://host/
 answer must be public, and the connection goes to a checked address, so a second DNS answer can't change the target.
 Plain HTTP requests are parsed and written again, one per connection, so nothing can hide a second request in the first.
 
+A campaign's session also reaches the campaign's own app copy, as ``http://<campaign>-app:<port>``, while it runs. The host
+service says where that is. Every other name or address on this machine stays refused.
+
 Camofox, the agents' shared browser, uses it too, as the one session ``BROWSER``: its container has no other way out. So a
 private address in a frame, a script or a redirect of a page is refused here like any other.
 
@@ -28,7 +31,9 @@ from pathlib import Path
 import re
 import socket
 import threading
+from typing import TypeVar
 
+from . import host_client
 from .addresses import Address, AppAddress, HostRefused, OwnAddresses, parse_answers, parse_host, refusal
 from .protocol import Session
 
@@ -77,6 +82,7 @@ _HOP_BY_HOP = frozenset({"connection", "keep-alive", "proxy-connection", "proxy-
 _CHUNKED, _UNTIL_CLOSE = -1, -2  # body lengths that aren't a number of bytes
 
 Headers = list[tuple[str, str]]
+_T = TypeVar("_T")
 SessionLookup = Callable[[str], Session | None]
 
 
@@ -161,7 +167,8 @@ class _Flow:
 
 
 def serve(sockets: Sequence[socket.socket], session_for_web_token: SessionLookup, *,
-          app_addresses: Callable[[], Iterable[AppAddress]] = tuple) -> WebProxy:
+          app_addresses: Callable[[], Iterable[AppAddress]] = tuple,
+          app_copy: Callable[[str], Iterable[AppAddress]] = host_client.app_copy) -> WebProxy:
     """Start the proxy on its own thread and return once it accepts connections.
 
     ``sockets`` are bound stream sockets, Unix or TCP. The proxy listens on them, owns them and closes them; the caller
@@ -172,17 +179,18 @@ def serve(sockets: Sequence[socket.socket], session_for_web_token: SessionLookup
     ends soon after its session does; ``WebProxy.end_session`` ends it at once.
 
     ``app_addresses()`` lists the app and Traefik addresses ``public+apps`` sessions may use. It is called on a worker
-    thread for each of their requests, so an app installed later works without a restart.
+    thread for each of their requests, so an app installed later works without a restart. ``app_copy(campaign)`` does the same
+    for a campaign's running app copy, and is asked only about the session's own campaign.
     """
-    return WebProxy(sockets, session_for_web_token, app_addresses)
+    return WebProxy(sockets, session_for_web_token, app_addresses, app_copy)
 
 
 class WebProxy:
     """A running proxy. Every method may be called from any thread."""
 
     def __init__(self, sockets: Sequence[socket.socket], session_for_web_token: SessionLookup,
-                 app_addresses: Callable[[], Iterable[AppAddress]]) -> None:
-        self._proxy = _Proxy(session_for_web_token, app_addresses)
+                 app_addresses: Callable[[], Iterable[AppAddress]], app_copy: Callable[[str], Iterable[AppAddress]]) -> None:
+        self._proxy = _Proxy(session_for_web_token, app_addresses, app_copy)
         started: Future[asyncio.AbstractEventLoop] = Future()
         self._thread = threading.Thread(target=self._run, args=(sockets, started), name="oma-web-proxy", daemon=True)
         self._thread.start()
@@ -220,9 +228,10 @@ class WebProxy:
 class _Proxy:
     """Everything that runs on the proxy's own event loop."""
 
-    def __init__(self, session_for_web_token: SessionLookup, app_addresses: Callable[[], Iterable[AppAddress]]) -> None:
+    def __init__(self, session_for_web_token: SessionLookup, app_addresses: Callable[[], Iterable[AppAddress]],
+                 app_copy: Callable[[str], Iterable[AppAddress]]) -> None:
         self._session_for_web_token = session_for_web_token
-        self._app_addresses = app_addresses
+        self._app_addresses, self._app_copy = app_addresses, app_copy
         self._own = OwnAddresses()
         self._own_known = asyncio.Event()  # the first question about the public address is over
         self._threads = ThreadPoolExecutor(32, thread_name_prefix="oma-web-proxy")
@@ -386,6 +395,8 @@ class _Proxy:
                 raise _Refusal(403, "Use plain HTTP", f"{target.host}:{target.port} answers plain HTTP. "
                                "Use an http:// address without a tunnel.")
             return [ip_address(app.ip)]
+        if session.role == "campaign" and session.campaign_id and target.host == f"{session.campaign_id}-app":
+            return [ip_address((await self._own_copy(session, session.campaign_id, target)).ip)]
         host = parse_host(target.host)
         if isinstance(host, str):
             _check_port(session, target.port)
@@ -404,6 +415,20 @@ class _Proxy:
     async def _app(self, target: _Target) -> AppAddress | None:
         return next((app for app in await self._apps() if (app.host.lower(), app.port) == (target.host, target.port)), None)
 
+    async def _own_copy(self, session: Session, campaign: str, target: _Target) -> AppAddress:
+        """The campaign's app copy, where the host service says it runs now. Nothing else answers on its port, so a tunnel may
+        go there too: a page needs one for its WebSockets."""
+        try:
+            found = await self._in_turn(session, lambda: tuple(self._app_copy(campaign)))
+        except Exception as error:
+            logger.warning("The web proxy could not look up an app copy: %s", type(error).__name__)
+            found = ()
+        for app in found:
+            if (app.host, app.port) == (target.host, target.port):
+                return app
+        raise _Refusal(403, "App copy not running", f"Your app copy doesn't answer at {target.host}:{target.port}. "
+                       "Start it with `oma app-copy start`, which prints its address.")
+
     async def _own_app(self, target: _Target, address: Address) -> bool:
         """Whether this is an installed app's own domain that leads to this machine, such as a WordPress site served here.
         Camofox opens those as any visitor does, at the address the name has. No other name may lead here."""
@@ -420,25 +445,29 @@ class _Proxy:
             return ()
 
     async def _look_up(self, session: Session, host: str, port: int) -> list[Address]:
+        try:
+            answers = await self._in_turn(session, lambda: _lookup(host, port))
+        except TimeoutError:
+            raise _Refusal(504, "Name lookup too slow", f"Looking up {host} took too long.") from None
+        if not answers:
+            raise _Refusal(502, "Host not found", f"No address was found for {host}.")
+        return answers
+
+    async def _in_turn(self, session: Session, work: Callable[[], _T]) -> _T:
+        """Run a lookup on a worker thread. Each session has a few places, so one can't take every thread."""
         lookups = self._lookups.setdefault(session.id, _Lookups())
 
         def finished(_: object) -> None:
             lookups.running -= 1
             lookups.places.release()
 
-        try:
-            async with asyncio.timeout(LOOKUP_TIMEOUT):
-                await lookups.places.acquire()
-                lookup = asyncio.get_running_loop().run_in_executor(self._threads, _lookup, host, port)
-                # A lookup can't be stopped, so it keeps its place until the system gives up on it.
-                lookups.running += 1
-                lookup.add_done_callback(finished)
-                answers = await asyncio.shield(lookup)
-        except TimeoutError:
-            raise _Refusal(504, "Name lookup too slow", f"Looking up {host} took too long.") from None
-        if not answers:
-            raise _Refusal(502, "Host not found", f"No address was found for {host}.")
-        return answers
+        async with asyncio.timeout(LOOKUP_TIMEOUT):
+            await lookups.places.acquire()
+            lookup = asyncio.get_running_loop().run_in_executor(self._threads, work)
+            # A lookup can't be stopped, so it keeps its place until the system gives up on it.
+            lookups.running += 1
+            lookup.add_done_callback(finished)
+            return await asyncio.shield(lookup)
 
 
 def _connection_budget() -> int:

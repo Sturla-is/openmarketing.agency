@@ -10,7 +10,8 @@
  *               POST /broker/recover {incident_id, task_id}    -> {status}
  *               POST /broker/changes {command, input, by, preview?} -> {approval}, or {title, steps} for a preview
  *               GET  /broker/changes/<id>                      -> {approval}
- *               POST /broker/app-copy {action, by}             -> {status} or {approval}
+ *               POST /broker/app-copy {action, by}             -> {status, message} or {approval}
+ *               POST /broker/app-copy/addresses {campaign_id}  -> {addresses}, for the web proxy
  *               GET  /broker/addresses                         -> {addresses}
  *     operator  GET  /broker/approvals                         -> {approvals}
  *               POST /broker/approvals/<id> {approve}          -> {approval}
@@ -146,7 +147,7 @@ export function brokerHostService({ dir, adapter, docker, consoleDomain, afterIn
     if (copy.id !== id) throw new AppBridgeError('stale', `${copyName(campaign)} was replaced since.`);
     return { title: `Let the campaign ${campaign} use its app copy ${copyName(campaign)}`, target: campaign, irreversible: false, revision: id,
       steps: [`Start the container ${copyName(campaign)}, which is on this machine already`,
-        `Let the agents of ${campaign} start and stop this container from now on, without asking again`] };
+        `Let the agents of ${campaign} start, open and stop this container from now on, without asking again`] };
   }
   const prepare = (command: string, input: object) => command === allowCopy ? prepareCopy(input) : prepareChange(command, entry(changes, command), input);
 
@@ -156,8 +157,7 @@ export function brokerHostService({ dir, adapter, docker, consoleDomain, afterIn
     console.error(`Owner-approved change ${id}: ${command}.`);
     if (command === allowCopy) {
       await copies.allow(input.campaign, input.id);
-      await copies.set(input.campaign, input.id, true);
-      return { ok: true, text: `${copyName(input.campaign)} is running.` };
+      return { ok: true, text: await copies.start(input.campaign, input.id) };
     }
     const { via } = entry(changes, command);
     if (via === 'console-domain') {
@@ -215,8 +215,9 @@ export function brokerHostService({ dir, adapter, docker, consoleDomain, afterIn
       const input = { campaign, id: copy.id };
       return { approval: plans.add(allowCopy, input, by, await prepareCopy(input)) };
     }
-    if (copy.running !== (action === 'start')) await copies.set(campaign, copy.id, action === 'start');
-    return { status: action === 'start' ? 'running' : 'stopped' };
+    if (action === 'start') return { status: 'running', message: await copies.start(campaign, copy.id) };
+    if (copy.running) await copies.set(campaign, copy.id, false);
+    return { status: 'stopped', message: `${copyName(campaign)} is stopped.` };
   }
 
   async function asBroker(request: Request, path: string) {
@@ -232,6 +233,7 @@ export function brokerHostService({ dir, adapter, docker, consoleDomain, afterIn
       case 'look': return look(body, request.signal);
       case 'changes': return ask(body);
       case 'app-copy': return fix(() => appCopy(body));
+      case 'app-copy/addresses': return { addresses: await copies.addresses(read(z.strictObject({ campaign_id: campaignId }), body).campaign_id) };
       case 'verify': {
         const { app } = read(z.strictObject({ app: appId }), body);
         return fix(async () => clean(await run(['apps', 'verify', app, '--output', 'json'], { timeout: 15 * minute, signal: abort.signal })));

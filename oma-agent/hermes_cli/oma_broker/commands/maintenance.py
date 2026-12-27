@@ -142,13 +142,17 @@ def _reconnect(caller: Caller, request: Request) -> Iterator[Event]:
 
 
 def _app_copy(caller: Caller, request: Request, *, action: str) -> Iterator[Event]:
-    """The campaign comes from the session, never from the command. The host starts only a copy the owner allowed."""
+    """The campaign comes from the session, never from the command. The host starts only a copy the owner allowed, and says
+    where the session can open it."""
     find(request, caller)
-    answer = yield from host_client.call("app-copy", {"action": action, "by": host_client.asker(caller)})
+    try:
+        answer = yield from host_client.call("app-copy", {"action": action, "by": host_client.asker(caller)})
+    finally:
+        host_client.forget_copy(caller.session.campaign_id or "")
     if "approval" in answer:
         yield from _waits(caller, answer["approval"], False)
         return
-    yield _say(f"{caller.session.campaign_id}-app is {answer['status']}.")
+    yield _say(answer["message"])
     yield Exit(0)
 
 
@@ -343,7 +347,7 @@ def rules() -> list[Rule]:
         _changes("tunnel sync", "Update the tunnel's public addresses", lambda args: {"publish": list(args.values("--publish")),
                  "unpublish": list(args.values("--unpublish"))}, flags="--apply", values="--publish --unpublish", positionals=0),
 
-        _rule("app-copy start", "Start your campaign's own copy of the app", partial(_app_copy, action="start"), allow=_CAMPAIGN, output=False, check=_own_copy),
+        _rule("app-copy start", "Start your campaign's own copy of the app and print its address", partial(_app_copy, action="start"), allow=_CAMPAIGN, output=False, check=_own_copy),
         _rule("app-copy stop", "Stop your campaign's own copy of the app", partial(_app_copy, action="stop"), allow=_CAMPAIGN, output=False, check=_own_copy),
         _rule("approval show", "See what the owner answered", _approval, allow=_ASKERS, positionals=1, output=False, check=None),
 

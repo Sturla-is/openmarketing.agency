@@ -127,6 +127,7 @@ class World:
                          for web in TOKENS} | {TOKENS["camofox"]: webproxy.BROWSER}
         self.names = {"example.com": [PUBLIC]}
         self.lookups, self.dialled, self.apps = [], [], []
+        self.copies, self.asked = {}, []  # each campaign's running app copy, and whose the proxy asked for
         self.site = Site()
         dial = webproxy._dial
 
@@ -144,7 +145,11 @@ class World:
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
         self.address = listener.getsockname()
-        self.proxy = webproxy.serve([listener], self.sessions.get, app_addresses=lambda: self.apps)
+        self.proxy = webproxy.serve([listener], self.sessions.get, app_addresses=lambda: self.apps, app_copy=self.copy)
+
+    def copy(self, campaign):
+        self.asked.append(campaign)
+        return self.copies[campaign]
 
     def open(self):
         return socket.create_connection(self.address, timeout=10)
@@ -285,6 +290,40 @@ def test_an_app_request_cannot_name_another_host_on_traefik(world):
     client, head = world.connect("shop.example:443", "public+apps")
     client.close()
     assert b" 200 " in head
+
+
+# A campaign's own app copy
+
+def test_a_campaign_reaches_its_own_running_app_copy_and_no_other_address(world):
+    world.copies = {"c1": [AppAddress("c1-app", 5000, "127.0.0.1")], "c2": [AppAddress("c2-app", 5001, "127.0.0.1")]}
+    assert world.get("http://C1-app:5000/a").endswith(b"ok")
+    assert b"\r\nHost: c1-app:5000\r\n" in world.site.received[0]
+    client, head = world.connect("c1-app:5000")  # a page's WebSocket, and Node's fetch
+    client.close()
+    assert b" 200 " in head and world.dialled == [("127.0.0.1", 5000)] * 2
+    world.asked.clear()
+    for target in ("c2-app:5001", "127.0.0.1:5000", "localhost:5000", "c1-app.localhost:5000", "x.c1-app:5000", "c1-app.:5000"):
+        assert b" 403 " in world.get(f"http://{target}/") and b" 403 " in world.refused(target)
+    assert not world.asked  # another campaign's copy isn't even looked up
+    for target in ("c1-app:5001", "c1-app:80", "c1-app:22"):
+        assert b"oma app-copy start" in world.get(f"http://{target}/")
+    world.copies["c1"] = []  # it stopped
+    assert b"oma app-copy start" in world.get("http://c1-app:5000/") and b" 403 " in world.refused("c1-app:5000")
+    world.copies = {}  # the host service doesn't answer
+    assert b" 403 " in world.get("http://c1-app:5000/")
+    assert len(world.dialled) == 2 and not world.lookups
+
+
+def test_only_campaign_sessions_with_web_access_have_an_app_copy(world):
+    world.copies = {"c1": [AppAddress("c1-app", 5000, "127.0.0.1")]}
+    maintenance = Session("s-m", "maintenance", Path("/none"), "maintenance", None, None, "chat", "public+apps")
+    default = Session("s-d", "default", Path("/none"), "default", None, None, "chat")
+    for session in (maintenance, default):
+        world.sessions[TOKENS["public"]] = session
+        assert b" 403 " in world.get("http://c1-app:5000/")
+    for web in ("none", "camofox"):
+        assert b" 403 " in world.get("http://c1-app:5000/", web)
+    assert not world.asked and not world.dialled
 
 
 # Camofox, the agents' browser

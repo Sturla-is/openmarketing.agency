@@ -15,7 +15,9 @@ A skill is the same text in both cases. Write it so that it works inside a conta
 - The agent's work folders at the same paths as on the host. `oma/agents/<id>/tmp` and `oma/agents/<id>/saves` can be written, and so can the workspace of the card the session works on. Skills, plays, the brand and the playbook can be read; only the default agent can change the last three.
 - No `.env`, `config.yaml`, campaign database or Kanban database. Ask with a command instead of opening the file.
 - `~` is `/home/agent`. It goes away with the container, and so do programs from `pip install` or `npm install -g`. Save results in a work folder.
-- The public web, through `HTTP_PROXY` and `HTTPS_PROXY`. A program that ignores them has no web access. Only web ports work.
+- A tool kit in a work folder can come from the other side: made on a Mac and used in the container, or the reverse. Let its setup script start what it installed, and install it again if that fails. If the kit uses uv's Python, keep that in the kit too, with `UV_PYTHON_INSTALL_DIR`.
+- The public web, through `HTTP_PROXY` and `HTTPS_PROXY`. A program that ignores them has no web access, and there is no DNS: leave the name lookup to the proxy. Only web ports work.
+- A campaign's own app copy, at the address that `oma app-copy start` prints. The host service looks at the container and says the address, so no name or port from an agent counts. `localhost` in the container is the container itself.
 - Fonts for Latin, Greek, Cyrillic and emoji. There is no Chinese, Japanese, Korean or Indic font.
 
 ### hermes and oma
@@ -86,7 +88,7 @@ How one command runs:
 3. `hermes` or `oma` sends the command and the pass through the gate to the broker.
 4. The broker finds a rule, checks who asks and with which arguments, and runs the release's own `hermes` with a clean environment.
 
-The session's network has no way out except the gate. On Linux the gate reaches the broker through mounted sockets. On macOS it uses two loopback ports, because Docker's virtual machine can't use the host's sockets.
+The session's network has no way out except the gate. It is an internal macvlan network, so the host never gets a packet from it. Where the kernel has no macvlan, it is an internal bridge with an isolated gateway, and the launcher checks first that `rp_filter` on the Docker host isn't `0`: with `0`, a session could send UDP to the host. On Linux the gate reaches the broker through mounted sockets. On macOS it uses two loopback ports, because Docker's virtual machine can't use the host's sockets.
 
 <Callout type="warn">
 
@@ -148,16 +150,25 @@ These need no Docker. The next ones run real containers, and need `oma-session:d
 ```sh
 cd oma-agent
 HERMES_TEST_DOCKER_IMAGE=oma-session:dev scripts/run_tests.sh \
-  tests/plugins/test_oma_session_sandbox_docker.py tests/plugins/test_oma_session_sandbox_e2e.py
+  tests/plugins/test_oma_session_sandbox_docker.py tests/plugins/test_oma_session_sandbox_e2e.py \
+  tests/plugins/test_oma_app_copy_docker.py tests/hermes_cli/test_oma_broker_jobs.py \
+  tests/tools/test_oma_browser_sandbox_docker.py
 ```
 
 For the CLI and the image:
 
 ```sh
 cd oma-cli && bun test tests/sandbox-setting.test.ts tests/sandbox-runtime.test.ts tests/sandbox-stack.test.ts
-OMA_TEST_DOCKER=1 bun test tests/sandbox-docker.docker.test.ts
+OMA_TEST_DOCKER=1 bun test tests/sandbox-docker.docker.test.ts tests/broker-host-app-copy.docker.test.ts
 cd .. && python3 -B -m unittest discover -s oma/images/session/tests -p 'test_*.py'
 python3 -B oma/images/session/tests/image_check.py
+OMA_TEST_DOCKER=1 python3 -B oma/images/session/tests/network_docker_test.py
 ```
 
-`session-image.yml` builds and checks the image in CI when its files or the tool pins change. No CI job runs the broker and launcher tests yet, so run them yourself.
+In CI:
+
+- `oma-ci.yml` runs the tests that need no Docker on every pull request, in the job `agent-sandbox`.
+- `session-sandbox.yml` builds the image and runs the real-container tests on Linux when the broker, the launcher, the image or the host service changes. It needs a runner with Docker 28 or later, and says so if it finds an older one.
+- `session-image.yml` builds and checks the image on both architectures when its files or the tool pins change.
+
+No CI job runs the sandbox on macOS, so run the container tests on a Mac yourself when you change the gate or the networks.

@@ -42,10 +42,11 @@ repeats the answer: output as it arrives, files, exit code.
 
 | Exit code | Meaning |
 | --- | --- |
-| the broker's | The command ran or was refused |
+| the broker's | The command ran, or was refused (2) |
 | 2 | A file can't be sent: a link out of its mounted folder, not a normal file, or too large |
 | 69 | The broker can't be reached, or went away before the command finished |
 | 70 | An answer the client doesn't understand, or a third request for files |
+| 75 | From the broker: nothing was done yet. The command waits for the owner's yes, or OMA is busy. stderr says which. After a yes, OMA runs the command itself; `oma approval show <id>` gives the result. Don't run it again while it waits |
 | 77 | No pass, or a pass the broker refused |
 
 - Piped input is read only when the broker asks for `/dev/stdin`, which it does for commands that read their input

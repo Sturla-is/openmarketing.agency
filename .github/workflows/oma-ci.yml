@@ -96,6 +96,49 @@ jobs:
           tests/hermes_cli/test_oma_maintenance.py
           tests/hermes_cli/test_kanban_block_kinds.py
 
+  agent-sandbox:
+    # The session sandbox without Docker: what the broker allows, the launcher, and every place that must not start a program
+    # on the host. The shipped skills are checked too: each command in them needs a rule. session-sandbox.yml has the rest.
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: oma-agent
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          version: "0.12.13"
+          enable-cache: true
+          cache-dependency-glob: |
+            oma-agent/pyproject.toml
+            oma-agent/uv.lock
+      - run: uv python install 3.14
+      - run: uv sync --locked --python 3.14 --extra messaging --group dev --group test
+      - name: Broker, launcher and sandbox tests
+        env:
+          HERMES_PYTHON: .venv/bin/python
+        run: >-
+          scripts/run_tests.sh
+          tests/hermes_cli/test_oma_broker_*.py
+          tests/hermes_cli/test_oma_workspace_sandbox_approvals.py
+          tests/hermes_cli/test_oma_public_files.py
+          tests/hermes_cli/test_kanban_host_cap.py
+          tests/gateway/test_session_policy_remote_cwd.py
+          tests/plugins/test_oma_session_sandbox.py
+          tests/tools/test_oma_browser_sandbox.py
+          tests/tools/test_oma_sandbox_required.py
+          tests/tools/test_oma_session_origin.py
+      - name: The commands and the gate of the session image
+        working-directory: .
+        run: |
+          python3 -B -m unittest discover -s oma/images/session/tests -p test_client.py
+          python3 -B -m unittest discover -s oma/images/session/tests -p test_build.py
+          python3 -B -m unittest discover -s oma/images/session/tests -p network_gate_test.py
+
   native-artifacts:
     # Manual native packaging and lifecycle validation; temporarily Linux amd64 only.
     if: github.event_name == 'workflow_dispatch' && inputs.validate_native_artifacts && github.repository == 'useoma/openmarketing.agency' && github.ref_type == 'branch'

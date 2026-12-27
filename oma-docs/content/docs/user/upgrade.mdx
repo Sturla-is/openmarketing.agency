@@ -70,6 +70,7 @@ What else to expect:
 - Agents, chat and app management pause from step 2 until the new Agent is ready. Work an agent has in progress stops.
 - Console pages stay open while the Agent switches, but can't load agent data until it is back.
 - Camofox keeps running, unless the new release changes it.
+- After an upgrade from 0.3.1 or older, a campaign's agents can't take down files they put online before the upgrade, such as pictures at a public link. OMA didn't record then which campaign published a file. The files stay online. To take one down, give its link to your main agent in **Chat** and ask it to delete the file. Files published after the upgrade are not affected.
 - A stack that was stopped stays stopped. Run `oma start` afterwards.
 - Catalog apps, their data, Traefik and existing tunnels keep running. A rollback does not touch them either.
 - The upgrade keeps your applied hosting settings. Apply pending hosting changes separately.

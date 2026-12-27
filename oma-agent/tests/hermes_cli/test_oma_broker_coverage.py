@@ -25,6 +25,8 @@ REFUSED = {
     ("hermes", "pm", "env"): "The session's image has these tools on PATH. The script goes on without this command.",
     ("hermes", "plugins", "validate"): "For people who write plugins, not for an agent.",
     ("oma", "install"): "Only the owner installs OMA, on the host.",
+    ("oma", "restart"): "Would end every agent's work, this one's too. The owner does it, on the host.",
+    ("oma", "upgrade"): "Only the owner upgrades OMA, on the host.",
     ("oma", "tunnel", "setup"): "Needs the owner's Cloudflare sign-in, on the host.",
     ("oma", "apps", "credentials"): "Prints app passwords.",
     ("oma", "apps", "--home"): "Names another folder on the host.",
