@@ -273,6 +273,9 @@ def test_work_starts_in_the_agents_own_folder_and_a_card_in_its_workspace(world)
     writer = world.open(WRITER, turn="task", task_id=card)
     place = world.root / "kanban/boards/campaign-spring/workspaces" / card
     assert run(writer, "pwd; echo kept > first.txt") == str(place) and (place / "first.txt").is_file()
+    with connect_closing(world.root / "kanban/boards/campaign-spring/kanban.db") as board:
+        # A running card would keep the writer's other cards waiting: an agent works on one at a time.
+        assert kb.complete_task(board, card, summary="The file is there.", force=True)
 
 
 # --- the agent's browser and the installed apps
@@ -575,7 +578,12 @@ def test_a_real_gateway_starts_cards_and_chats_in_their_own_folder(world, tmp_pa
 
     def told() -> str:
         """For a failure."""
-        return "\n".join([*(answer[:600] for answer in sorted(answers())), tail(gateway)])
+        cards = []
+        for path in boards.values():
+            with connect_closing(path / "kanban.db") as conn:
+                cards += [f"{card.id} {card.assignee} {card.status}: {[(e.kind, e.payload) for e in kb.list_events(conn, card.id)]}"[:900]
+                          for card in kb.list_tasks(conn)]
+        return "\n".join([*(answer[:600] for answer in sorted(answers())), *cards, tail(gateway)])
 
     with FakeLLMServer(_agent) as model:
         for path in kept:

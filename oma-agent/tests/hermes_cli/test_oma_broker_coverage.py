@@ -20,8 +20,6 @@ HOST_SCRIPTS = {"oma-onboarding/scripts/board.py"}
 
 # Commands skills name that no agent may run from a session, and why.
 REFUSED = {
-    ("hermes", "mcp", "add"): "A server in a profile's config is a program or address the agent could choose. "
-                              "The owner connects tools in the Console.",
     ("hermes", "pm", "env"): "The session's image has these tools on PATH. The script goes on without this command.",
     ("hermes", "plugins", "validate"): "For people who write plugins, not for an agent.",
     ("oma", "install"): "Only the owner installs OMA, on the host.",
