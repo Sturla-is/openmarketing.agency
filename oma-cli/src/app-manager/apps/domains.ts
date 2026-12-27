@@ -54,7 +54,15 @@ function publicRouteName(manifest: AppManifest, name?: string) {
 
 type DomainSnapshot = AppDomains & { domains: Record<string, string[]> };
 
-async function appAliasTarget(ctx: Context) {
+/** How the apps' domains reach this installation. `tunnel` is the owner's own Cloudflare tunnel, `oma-tunnel` one that `oma tunnel` manages. */
+export type AliasTarget = {
+  mode: 'direct' | 'external' | 'tunnel' | 'oma-tunnel' | 'controller' | 'public-http';
+  /** The Console's own public hostname. */
+  host: string; protocol: string; port: number; revision: string;
+};
+
+/** Undefined while this installation isn't open to the web. */
+export async function appAliasTarget(ctx: Context): Promise<AliasTarget | undefined> {
   if (!ctx.namespace) return;
   const { ingress, instance_id } = await ctx.config();
   const raw = await fs.readFile(ctx.p('system', 'traefik', 'console-host.json'), 'utf8').catch(error => {
@@ -64,7 +72,7 @@ async function appAliasTarget(ctx: Context) {
   if (!raw) return;
   const { host, app_alias_entrypoint: entrypoint, external_https, trusted_peers, app_alias_hosting: hosting } = JSON.parse(raw);
   if (typeof host !== 'string') return;
-  let mode: string, protocol = 'https', port = 443;
+  let mode: 'public-http' | 'direct' | 'tunnel' | 'external', protocol = 'https', port = 443;
   if (entrypoint === publicHttpEntry && ingress.public_console_port !== undefined) {
     mode = 'public-http'; protocol = 'http'; port = ingress.public_console_port;
   } else if (ingress.tls === 'acme' && ingress.bind_address && !ingress.bind_address.startsWith('127.')) {
@@ -80,7 +88,8 @@ async function appAliasTarget(ctx: Context) {
   if (mode === 'external' && hosting?.mode === 'legacy-tunnel' && (!matchesPeer || !connector.enabled)) return;
   const connectorTarget = matchesPeer && (mode === 'tunnel' || hosting?.mode === 'legacy-tunnel' || !hosting && (!connector.mode || connector.mode === 'legacy'))
     ? [connector.owner, connector.mode, connector.mode === 'cloud' && connector.installationId] : null;
-  return { protocol, port, revision: hash(JSON.stringify([instance_id, mode, host, protocol, port,
+  const reached = mode === 'tunnel' && connector?.mode === 'cloud' ? 'controller' : mode === 'external' && connectorTarget ? 'oma-tunnel' : mode;
+  return { mode: reached, host, protocol, port, revision: hash(JSON.stringify([instance_id, mode, host, protocol, port,
     ingress.bind_address, ingress.http_port, trusted_peers, connectorTarget, hosting?.revision])) };
 }
 

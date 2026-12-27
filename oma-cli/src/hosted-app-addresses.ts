@@ -28,6 +28,10 @@ async function readRecord(oma: string): Promise<z.infer<typeof savedSchema>> {
   return raw === null ? { version: 1, apps: {} } : savedSchema.parse(JSON.parse(raw));
 }
 
+/** Whether this install of the app got its address before, so without one now its owner removed it. */
+export const hadHostedAddress = async (oma: string, app: { id: string; installed_at: string }) =>
+  (await readRecord(oma)).apps[app.id] === app.installed_at;
+
 type Options = {
   docker?: DockerOptions; signal?: AbortSignal;
   /** Just this app; every app that needs an address when left out. */

@@ -9,6 +9,8 @@ import { perform, planInstall, type DeploymentTarget } from './app-manager/works
 import { DeploymentId } from './app-manager/schemas';
 import { AppBridgeError, type AppPreview, type AppRequest } from './host-app-manager';
 import { changeDomains, confirmDomainAccess, listDomains, type DomainChange } from './app-manager/apps/domains';
+import { domainsStatus } from './app-manager/apps/domain-status';
+import { enrolledDomains } from './hosted-app-domains';
 import { changeConfig, readConfig, type ConfigChange } from './app-manager/apps/config';
 import { tunnel } from './app-manager/tunnel';
 
@@ -54,6 +56,7 @@ function safeDomainError(error: unknown) {
   if (error instanceof OmaError) {
     if (['APP_NOT_FOUND', 'PRIVATE_ROUTE', 'ROUTE_NOT_FOUND', 'NOT_INITIALIZED'].includes(error.code)) return new AppBridgeError('missing');
     if (error.code === 'INVALID_DOMAIN') return new AppBridgeError('invalid');
+    if (error.code === 'APP_NOT_RUNNING') return new AppBridgeError('domainRefused', 'Start the app first. OMA has to tell it about its new address.');
     if (error.code === 'DOMAIN_IN_USE') return new AppBridgeError('domainClaimed');
     if (error.code === 'DOMAIN_CONFIRMATION_STALE') return new AppBridgeError('stale');
     if (['DOMAIN_APPLY_FAILED', 'DOMAIN_ROLLBACK_FAILED'].includes(error.code)) return new AppBridgeError('failed');
@@ -100,10 +103,22 @@ export function createAppOperations(context: () => Context, guard: (target: Depl
       const ctx = context();
       checkManagerHome(ctx);
       try {
+        if (input.action !== 'confirm-public-access' && await enrolledDomains(ctx)?.change(ctx, id, input)) {
+          const { routes } = await listDomains(ctx, id);
+          return { routes };
+        }
         const result = input.action === 'confirm-public-access' ? await confirmDomainAccess(ctx, id, input)
           : await changeDomains(ctx, id, input.action, input.host, input.route);
         check('routes' in result, 'unavailable');
         return { routes: result.routes };
+      } catch (error) { throw safeDomainError(error); }
+    },
+    async domainsStatus(id: string, check?: { route: string; host: string }) {
+      const ctx = context();
+      checkManagerHome(ctx);
+      try {
+        const hosted = enrolledDomains(ctx);
+        return hosted ? await hosted.status(ctx, id, check) : await domainsStatus(ctx, id, check ? { now: check.host } : {});
       } catch (error) { throw safeDomainError(error); }
     },
     async readConfig(id: string) {

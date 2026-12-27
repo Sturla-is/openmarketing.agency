@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppProgress, ReportAppProgress } from './app-manager/core/progress';
 import { DeploymentId } from './app-manager/schemas';
 import type { AppDomains, DomainChange } from './app-manager/apps/domains';
+import type { DomainsStatus } from './app-manager/apps/domain-status';
 import type { ConfigChange, ConfigSnapshot } from './app-manager/apps/config';
 import { incidentId, InvalidIncidentQuery, type IncidentReader } from './incidents';
 import type { ConsoleEditPolicy } from './console-edit-policy';
@@ -75,6 +76,8 @@ export interface AppManagerBackend {
   domains?: {
     list(appId: string): Promise<AppDomains>;
     change(appId: string, input: DomainChange): Promise<AppDomains>;
+    /** How far each domain is. `check` looks at that one again right away. */
+    status?(appId: string, check?: { route: string; host: string }): Promise<DomainsStatus>;
   };
   // Operator-edited app settings. Snapshots carry no password values, only whether each is set.
   config?: {
@@ -98,6 +101,8 @@ const errors = {
   busy: [429, 'App manager is busy. Try again shortly.'], unavailable: [503, 'App manager is unavailable.'],
   workspace: [503, 'Could not verify campaign bindings. The deployment was not removed.'],
   orphanedData: [409, 'Existing app data requires its saved configuration and credentials. Restore the matching app manager backup; do not delete the Docker volumes.'],
+  domainRefused: [422, 'That domain can’t be used here.'],
+  hostingUnreachable: [424, 'The hosting controller did not answer. Try again shortly.'],
   domainClaimed: [409, 'This hostname is already assigned to a public route on this ingress.'],
   consoleDomainBusy: [409, 'Another OMA operation is in progress. Try again shortly.'],
   consoleDomainOverride: [409, 'The Console URL belongs to the managed tunnel. Use oma tunnel to manage its publication.'],
@@ -151,6 +156,7 @@ const configChange = z.strictObject({
 const domainFields = { route: z.string().regex(/^[a-z][a-z0-9-]*$/), host: z.string().min(1).max(254) };
 const domainChange = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['add', 'remove']), ...domainFields }),
+  z.strictObject({ action: z.literal('check'), ...domainFields }),
   z.strictObject({ action: z.literal('confirm-public-access'), ...domainFields, revision: z.string().regex(/^[a-f0-9]{64}$/) }),
 ]);
 
@@ -603,6 +609,11 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
         }
         throw new AppBridgeError('missing');
       }
+      const statusApp = /^\/apps\/([a-z][a-z0-9-]{1,30})\/domains\/status$/.exec(pathname)?.[1];
+      if (statusApp && adapter.domains?.status && request.method === 'GET') {
+        server.timeout(request, 30); // DNS servers and addresses that don't answer take their time.
+        return reply(await bounded(() => adapter.domains!.status!(statusApp)));
+      }
       const domainApp = /^\/apps\/([a-z][a-z0-9-]{1,30})\/domains$/.exec(pathname)?.[1];
       const domains = adapter.domains;
       if (domainApp && domains) {
@@ -613,6 +624,11 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
             const parsed = domainChange.safeParse(await parseJson(request, 1024));
             if (!parsed.success) throw new AppBridgeError('invalid');
             if (closing) throw new AppBridgeError('unavailable');
+            if (parsed.data.action === 'check') {
+              if (!domains.status) throw new AppBridgeError('missing');
+              server.timeout(request, 30);
+              return reply(await domains.status(domainApp, { route: parsed.data.route, host: parsed.data.host }));
+            }
             if (readOnly('apps.domains')) throw new AppBridgeError('appDomainsReadOnly');
             // Apply and, on failure, restore under the shared CLI mutex even if the client disconnects.
             server.timeout(request, 120);

@@ -2,161 +2,172 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PublicDomainRoutes } from "../components/app-domains";
-import type { AppDomains } from "../lib/apps";
-import { appsClient } from "../lib/apps-client";
+import { AppDomainsView } from "../components/app-domains";
+import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/app-domains";
+import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps";
 
-const routes: AppDomains["routes"] = [
-  { name: "web", host: "wordpress.localhost", domains: ["news.example.test"] },
-  { name: "media", host: "media.wordpress.localhost", domains: [] },
-];
-const render = (routes: AppDomains["routes"], hosting?: Parameters<typeof PublicDomainRoutes>[0]["hosting"]) => renderToStaticMarkup(createElement(PublicDomainRoutes, {
-  routes, hosting, disabled: false, onChange: async () => true,
-}));
+const HOST = "blog.example.test", SERVER = "console.example.test", GIVEN = "wordpress-k3x9.apps.example.test", REVISION = "a".repeat(64);
+type Mode = AppDomainsStatus["mode"];
+const domain = (extra: Partial<AppDomainStatus>): AppDomainStatus => ({ route: "web", host: HOST, url: `https://${HOST}`, state: "waiting", ...extra });
+const status = (mode: Mode, domains: AppDomainStatus[], extra: Partial<AppDomainsStatus> = {}) => appDomainsStatus.parse({ mode, server: SERVER, domains, ...extra });
+const listed = (domains: string[], editable?: boolean): AppDomains => ({ routes: [{ name: "web", host: "wordpress.localhost", domains }], ...(editable === undefined ? {} : { editable }) });
+const render = (domains: AppDomains, looked?: AppDomainsStatus, extra: { failed?: boolean; stopped?: boolean } = {}) => renderToStaticMarkup(
+  createElement(AppDomainsView, { app: "WordPress", domains, status: looked, onCheck: () => {}, onChange: async () => true, ...extra }));
+const one = (mode: Mode, item: AppDomainStatus, extra: Partial<AppDomainsStatus> = {}) => render(listed([item.host]), status(mode, [item], extra));
+const record = (value: string) => [{ type: "CNAME" as const, name: HOST, value }];
+const JARGON = /alias|traefik|route|provision(?!\b)|ingress|listener|verif|upstream|tunnel/i;
 
-test("host-disabled Domains shows configured aliases without edit or publication prompts", () => {
-  const pending = { ...routes[0], public_access: [{ host: "news.example.test", url: "http://news.example.test:3000", revision: "a".repeat(64) }] };
-  const html = renderToStaticMarkup(createElement(PublicDomainRoutes, {
-    routes: [pending], hosting: { mode: "public-http" }, editable: false, disabled: false, onChange: async () => true,
-  }));
-  assert.match(html, /http:\/\/news\.example\.test:3000/);
-  assert.match(html, /Pending verification/);
-  assert.match(html, /host operator has disabled domain changes/i);
-  assert.doesNotMatch(html, /name="host"|>Add alias<|Remove alias|Open Cloudflare DNS Records|>Confirm public access</);
+test("a self-hosted domain without a record shows the exact one to add, without needing Cloudflare", () => {
+  for (const mode of ["direct", "external"] as const) {
+    const html = one(mode, domain({ problem: "record_missing", records: record(SERVER), revision: REVISION }));
+    assert.match(html, /One step left/);
+    assert.match(html, /<dt>Type<\/dt><dd><code>CNAME<\/code>/);
+    assert.match(html, new RegExp(`aria-label="Copy name ${HOST}"`));
+    assert.match(html, new RegExp(`aria-label="Copy value ${SERVER}"`));
+    assert.match(html, /already adds “\.example\.test” to the name, enter only <strong>blog<\/strong>/);
+    assert.match(html, /Check now/);
+    assert.doesNotMatch(html, /dash\.cloudflare\.com/);
+    assert.doesNotMatch(html.replace(/<[^>]+>/g, " "), JARGON);
+  }
+  const bare = one("direct", domain({ host: "example.test", problem: "record_missing", records: [{ type: "A", name: "example.test", value: "192.0.2.5" }] }));
+  assert.match(bare, /<code>A<\/code>.*192\.0\.2\.5.*Many providers want <strong>@<\/strong>/);
+  assert.match(one("direct", domain({ host: "example.test", problem: "record_missing" })), /Add an A record for this domain that leads to your server’s IP address/);
 });
 
-test("public routes show generated default hostnames and only configured aliases can be removed", () => {
-  const html = render(routes);
-  assert.match(html, /<b>Default address · web<\/b><span>wordpress\.localhost<\/span>/);
-  assert.match(html, /<b>Default address · media<\/b><span>media\.wordpress\.localhost<\/span>/);
-  assert.match(html, /name="host"/);
-  assert.match(html, /Add domain/);
-  assert.match(html, /Remove alias news\.example\.test from web/);
-  assert.doesNotMatch(html, /Remove alias [^"]*localhost/);
-  assert.match(html, /No domains yet/);
+test("on a hosting service the app's own address is there for good, and the owner's domains are added in the same place", () => {
+  const given = domain({ host: GIVEN, url: `https://${GIVEN}`, state: "live", given: true });
+  const own = { limit: 3, used: 1 };
+  const html = render(listed([GIVEN]), status("cloud", [given, domain({ problem: "record_missing", records: record(GIVEN) })], { own }));
+  assert.match(html, new RegExp(`href="https://${GIVEN}"`));
+  assert.match(html, /The address OMA gave WordPress/);
+  assert.doesNotMatch(html, new RegExp(`Remove ${GIVEN}`));
+  assert.match(html, new RegExp(`aria-label="Copy value ${GIVEN}"`));
+  assert.match(html, new RegExp(`aria-label="Remove ${HOST}"`));
+  assert.match(html, /Add another domain.*1 of 3 used/);
+  // Neither the private address nor what the owner of a server would do is of use here.
+  assert.doesNotMatch(html, /wordpress\.localhost|It opens for me/);
+  assert.match(render(listed([GIVEN]), status("cloud", [given], { own: { limit: 3, used: 0 } })), /Use your own domain/);
 });
 
-test("the domain editor comes before the publication step", () => {
-  const html = render(routes, { mode: "direct" });
-  assert.match(html, /wordpress\.localhost.*news\.example\.test.*Add domain.*<h3 class="ds-group-title">Publish it<\/h3>.*Open Cloudflare DNS Records/);
+test("a hosting service's limit replaces the field, and says what to do", () => {
+  const given = domain({ host: GIVEN, state: "live", given: true });
+  const full = render(listed([GIVEN]), status("cloud", [given], { own: { limit: 3, used: 3 } }));
+  assert.match(full, /You’re using all 3 of your domains\. Remove one to add another/);
+  assert.doesNotMatch(full, /<form/);
+  const off = render(listed([GIVEN]), status("cloud", [given], { own: { limit: 0, used: 0 } }));
+  assert.match(off, /doesn’t offer your own domains yet/);
+  assert.doesNotMatch(off, /<form/);
 });
 
-test("the editor distinguishes saved aliases from public DNS and HTTPS verification", () => {
-  const html = render(routes, { mode: "direct" });
-  assert.match(html, /Saving a domain doesn’t publish it or check DNS or HTTPS/);
-  assert.match(html, /<details\b[^>]*>.*exact alias.*Traefik listener shared with the Console.*<\/details>/);
+test("a live domain opens, and only that", () => {
+  const html = one("direct", domain({ state: "live" }));
+  assert.match(html, new RegExp(`<a class="domain-name" href="https://${HOST}" target="_blank" rel="noopener noreferrer">`));
+  assert.match(html, /data-tone="good"><i aria-hidden="true"><\/i>Live/);
+  assert.doesNotMatch(html, /Check now|It opens for me|Copy/);
+  assert.match(one("public-http", domain({ state: "live", url: `http://${HOST}:8080` })), /Opens WordPress, without encryption/);
+  assert.match(one("external", domain({ state: "live", confirmed: true })), /You checked that this opens\. OMA can’t see it from your server/);
 });
 
-test("app domains keep DNS shortcuts for Direct HTTPS and External reverse proxy", () => {
-  for (const input of [routes, [{ ...routes[0], domains: [] }]]) {
-    for (const mode of ["direct", "external"] as const) {
-      const html = render(input, { mode });
-      assert.match(html, /href="https:\/\/dash\.cloudflare\.com\/\?to=\/:account\/:zone\/dns\/records" target="_blank" rel="noopener noreferrer"[^>]*>Open Cloudflare DNS Records/);
-      assert.match(html, mode === "direct" ? /Direct HTTPS.*public Traefik host/ : /External reverse proxy.*original hostname/);
-      assert.doesNotMatch(html, /Open Cloudflare Tunnels/);
+test("the owner of a server can say that a domain opens, naming exactly the one that was checked", () => {
+  assert.match(one("external", domain({ problem: "not_reached", revision: REVISION })), /It opens for me/);
+  assert.doesNotMatch(one("external", domain({ problem: "not_reached" })), /It opens for me/);
+});
+
+test("tunnels get their own steps: the owner's Cloudflare tunnel, OMA's, and one a hosting controller runs", () => {
+  const own = one("tunnel", domain({ problem: "record_missing" }), { service: "http://oma-tunnel-origin:8093" });
+  assert.match(own, /Add the domain to your tunnel in Cloudflare/);
+  assert.match(own, new RegExp(`aria-label="Copy hostname ${HOST}"`));
+  assert.match(own, /aria-label="Copy service http:\/\/oma-tunnel-origin:8093"/);
+  assert.match(own, /href="https:\/\/dash\.cloudflare\.com\/\?to=\/:account\/tunnels" target="_blank" rel="noopener noreferrer"/);
+  assert.match(one("tunnel", domain({ problem: "not_passed_on" }), { service: "http://oma-tunnel-origin:8093" }), /doesn’t send this domain to OMA yet.*Copy service/);
+  assert.match(one("oma-tunnel", domain({ problem: "record_missing" })), new RegExp(`Copy command sudo oma tunnel sync --publish ${HOST} --apply`));
+  assert.match(one("controller", domain({ problem: "not_published" })), /Copy command oma console provision/);
+});
+
+test("a private OMA still saves domains, and says what makes them work", () => {
+  const html = render(listed([HOST]), appDomainsStatus.parse({ mode: "local", domains: [{ route: "web", host: HOST, state: "private" }] }));
+  assert.match(html, /OMA is private right now/);
+  assert.match(html, /href="\/settings\/hosting"/);
+  assert.match(html, /Saved.*Starts working once OMA is open to the web/);
+  assert.match(html, /<form/);
+  assert.doesNotMatch(html, /Check now/);
+});
+
+test("without a domain the dialog says who can open the app", () => {
+  assert.match(render(listed([]), status("direct", [])), /Only your server can open WordPress so far<\/strong>, at wordpress\.localhost/);
+});
+
+test("domains that can't be changed here are only shown", () => {
+  const html = render(listed([HOST], false), status("direct", [domain({ problem: "not_reached", revision: REVISION })]));
+  assert.match(html, /Domains can’t be changed here/);
+  assert.match(html, /Check now/);
+  assert.doesNotMatch(html, /<form|Remove|It opens for me/);
+});
+
+test("the list shows before the host has looked, and when it couldn't", () => {
+  assert.match(render(listed([HOST])), /blog\.example\.test.*Checking/);
+  const unseen = render(listed([HOST]), undefined, { failed: true });
+  assert.match(unseen, /Not checked.*couldn’t look at this domain just now/);
+  // It may be the address a hosting service gave the app.
+  assert.doesNotMatch(unseen, /Remove/);
+  // One saved a moment ago is there too.
+  assert.match(render(listed([HOST, "new.example.test"]), status("direct", [domain({ state: "live" })])), /new\.example\.test.*Checking/);
+  assert.match(render(listed([HOST]), status("direct", [domain({ state: "live" })]), { stopped: true }), /WordPress is stopped/);
+});
+
+test("an app with several addresses keeps their domains apart, and one without any offers nothing", () => {
+  const routes: AppDomains = { routes: [{ name: "web", host: "wordpress.localhost", domains: [HOST] }, { name: "media", host: "media.localhost", domains: [] }] };
+  const html = render(routes, status("direct", [domain({ state: "live" })]));
+  assert.match(html, /aria-label="Domains for web".*Add another domain for web.*aria-label="Domains for media".*at media\.localhost.*Use your own domain for media/);
+  const cloud = render(routes, status("cloud", [domain({ state: "live" })], { own: { limit: 3, used: 1 } }));
+  assert.doesNotMatch(cloud, /domain for media/);
+  const none = render({ routes: [] });
+  assert.match(none, /only for your agents/);
+  assert.doesNotMatch(none, /<form|<button/);
+});
+
+test("every state has its own plain words, whoever hosts OMA", () => {
+  const states = ["live", "waiting", "connecting", "broken", "removing", "private"] as const;
+  const problems = [undefined, "record_missing", "record_elsewhere", "record_hidden", "bare_domain", "moving", "certificate", "caa", "app_missing", "app_stopped",
+    "name_in_use", "machine", "service", "not_reached", "not_passed_on", "not_published", "not_connected", "unknown"] as const;
+  for (const mode of ["cloud", "local", "direct", "external", "tunnel", "oma-tunnel", "controller", "public-http"] as const) {
+    for (const state of states) for (const problem of problems) {
+      const view = domainView(domain({ state, problem }), { mode, app: "WordPress", server: SERVER, service: "http://oma-tunnel-origin:8093" });
+      assert.ok(view.label.length > 3 && view.label.length <= 20, `${mode}/${state}/${problem}: ${view.label}`);
+      assert.match(view.note, /^[A-Z].*[.:]$/, `${mode}/${state}/${problem}`);
+      // A sentence that ends in a colon leads to something.
+      if (view.note.endsWith(":") && (mode === "tunnel" || mode === "oma-tunnel")) assert.ok(view.help, `${mode}/${state}/${problem}: ${view.note}`);
+      assert.doesNotMatch(view.note, /undefined|traefik|alias|upstream|ingress/i);
     }
   }
+  const note = (mode: Mode, extra: Partial<AppDomainStatus>) => domainView(domain(extra), { mode, app: "WordPress", server: SERVER }).note;
+  assert.match(note("cloud", { problem: "record_elsewhere", found: "192.0.2.9" }), /leads to 192\.0\.2\.9 now/);
+  assert.match(note("direct", { problem: "not_reached" }), /ports 80 and 443/);
+  assert.match(note("public-http", { problem: "not_reached", url: `http://${HOST}:8080` }), /port 8080/);
+  assert.match(note("external", { problem: "not_passed_on" }), new RegExp(`same way as ${SERVER}`));
 });
 
-test("own-tunnel app domains link only to Cloudflare Tunnels and explain automatic DNS", () => {
-  const html = render(routes, { mode: "tunnel", origin: "http://oma-tunnel-origin:8093" });
-  assert.match(html, /href="https:\/\/dash\.cloudflare\.com\/\?to=\/:account\/tunnels" target="_blank" rel="noopener noreferrer"[^>]*>Open Cloudflare Tunnels/);
-  assert.match(html, /Cloudflare creates DNS automatically.*Open Cloudflare Tunnels.*<details\b[^>]*>/);
-  const details = html.match(/<details\b([^>]*)>(.*?)<\/details>/);
-  assert.ok(details, "Tunnel setup details should be available on demand");
-  assert.doesNotMatch(details[1], /\bopen\b/);
-  assert.match(details[2], /Routes → Add route → Published application.*exact alias/);
-  assert.match(details[2], /same Service URL as the Console: <code>http:\/\/oma-tunnel-origin:8093<\/code>/);
-  assert.match(details[2], /<strong>Path<\/strong> blank.*<strong>HTTP Host Header<\/strong> unset.*original hostname/);
-  assert.match(details[2], /same-zone wildcard.*exact configured aliases/);
-  assert.doesNotMatch(html, /Open Cloudflare DNS Records/);
+test("the dialog keeps looking only while something can change by itself", () => {
+  const moving = (extra: Partial<AppDomainStatus>) => domainsMoving(status("direct", [domain({ state: "live" }), domain({ host: "b.example.test", ...extra })]));
+  assert.equal(moving({ problem: "record_missing" }), true);
+  assert.equal(moving({ state: "connecting" }), true);
+  assert.equal(moving({ state: "removing" }), true);
+  assert.equal(moving({ state: "live" }), false);
+  assert.equal(moving({ state: "private" }), false);
+  assert.equal(moving({ problem: "record_missing", paused: true }), false);
+  assert.equal(moving({ state: "broken", problem: "not_connected" }), false);
+  assert.equal(domainsMoving(undefined), false);
 });
 
-test("own-tunnel setup without an origin still identifies the Console's Service URL", () => {
-  const html = render(routes, { mode: "tunnel" });
-  assert.match(html, /<details\b[^>]*>.*same Service URL as the Console.*<\/details>/);
+test("a pasted address becomes a domain, and anything else is refused before it is sent", () => {
+  for (const [typed, host] of [["blog.example.com", "blog.example.com"], [" https://Blog.Example.com/about?x=1 ", "blog.example.com"], ["blog.example.com.", "blog.example.com"],
+    ["bücher.example.com", "xn--bcher-kva.example.com"]] as const) assert.equal(cleanDomain(typed), host);
+  for (const typed of ["", "blog", "192.0.2.1", "*.example.com", "blog.example.com:8080", "me@example.com", "my blog.example.com", "-a.example.com", "http://"]) assert.equal(cleanDomain(typed), null, typed);
 });
 
-test("Public HTTP app aliases need DNS even though the Console's IPv4 address does not", () => {
-  const html = render(routes, { mode: "public-http" });
-  assert.match(html, /Public HTTP.*Point DNS at the Console’s IPv4 address.*same port.*unencrypted/);
-  assert.match(html, /<details\b[^>]*>.*Console’s IPv4 address does not need DNS.*<\/details>/);
-  assert.match(html, /Open Cloudflare DNS Records/);
-  assert.doesNotMatch(html, /Open Cloudflare Tunnels/);
-});
-
-test("managed tunnels defer app publication to the controller", () => {
-  for (const [hosting, guidance] of [
-    [{ mode: "managed-tunnel" }, /Managed tunnel.*oma console provision.*compatible controller publishes the app hostnames on the same tunnel as the Console/],
-    [undefined, /Check the current hosting mode/],
-  ] as const) {
-    const html = render(routes, hosting);
-    assert.match(html, guidance);
-    assert.doesNotMatch(html, /Open Cloudflare DNS Records|Open Cloudflare Tunnels/);
-  }
-});
-
-test("Private only can save aliases but cannot publish them", () => {
-  const html = render(routes, { mode: "local" });
-  assert.match(html, /<button\b(?![^>]*\sdisabled=)[^>]*type="submit">Add domain/);
-  assert.match(html, /Private only.*Aliases can be saved but not published in this mode/);
-  assert.doesNotMatch(html, /Open Cloudflare DNS Records|Open Cloudflare Tunnels/);
-});
-
-test("a catalog app with no public routes offers no domain edits", () => {
-  const html = render([], { mode: "tunnel" });
-  assert.match(html, /This app has no public routes/);
-  assert.doesNotMatch(html, /<form|<input|<button|Publish it|Open Cloudflare/);
-});
-
-test("mixed Public HTTP alias status offers manual confirmation only for the exact pending alias", () => {
-  const html = render([{ ...routes[0], domains: ["news.example.test", "new.example.test", "local.localhost"], public_access: [
-    { host: "news.example.test", url: "http://news.example.test:3080", revision: "a".repeat(64), confirmed_at: "2026-11-30T08:00:00.000Z" },
-    { host: "new.example.test", url: "http://new.example.test:3080", revision: "b".repeat(64) },
-  ] }], { mode: "public-http" });
-  assert.match(html, /news\.example\.test.*Public access confirmed/);
-  assert.match(html, /new\.example\.test.*Pending verification/);
-  assert.match(html, /Open Cloudflare DNS Records.*another network.*href="http:\/\/new\.example\.test:3080"/);
-  assert.match(html, /type="checkbox"[^>]*required/);
-  assert.match(html, /Confirm public access for new\.example\.test/);
-  assert.doesNotMatch(html, /Confirm public access for (news\.example\.test|local\.localhost)/);
-  assert.match(html, /not continuously monitored/i);
-});
-
-test("confirmed aliases retain their receipt without instructing operators to republish", () => {
-  const html = render([{ ...routes[0], public_access: [
-    { host: "news.example.test", url: "https://news.example.test", revision: "a".repeat(64), confirmed_at: "2026-11-30T08:00:00.000Z" },
-  ] }], { mode: "managed-tunnel" });
-  assert.match(html, /Public access confirmed/);
-  assert.doesNotMatch(html, /Pending verification|Confirm public access|oma console provision/);
-});
-
-test("mixed alias receipts keep publishing, automatic checking and manual fallback scoped to pending aliases", async (t) => {
-  const verified_at = "2026-11-30T08:00:00.000Z";
-  const public_access = [
-    { host: "news.example.test", url: "https://news.example.test", revision: "a".repeat(64), verified_at },
-    { host: "manual.example.test", url: "https://manual.example.test", revision: "b".repeat(64), confirmed_at: verified_at },
-    { host: "pending.example.test", url: "https://pending.example.test", revision: "c".repeat(64), verification_enabled: true },
-  ];
-  const payload = { routes: [{ ...routes[0], domains: [...public_access.map(({ host }) => host), "private.localhost"], public_access }] };
-  t.mock.method(globalThis, "fetch", async () => Response.json(payload));
-  const read = await appsClient.domains({ app_id: "wordpress" });
-  assert.deepEqual(read, payload);
-  const html = render(read.routes, { mode: "direct" });
-  assert.match(html, /news\.example\.test<\/strong><span data-tone="good" title="2026-11-30T08:00:00.000Z">Public access verified automatically/);
-  assert.match(html, /manual\.example\.test<\/strong><span[^>]*>Public access confirmed/);
-  assert.match(html, /pending\.example\.test<\/strong><span>Pending verification.*Checking automatically/);
-  const publication = html.split("Publish it")[1].split("Confirm public access")[0];
-  assert.match(publication, /pending\.example\.test/);
-  assert.doesNotMatch(publication, /news\.example\.test|manual\.example\.test|private\.localhost/);
-  assert.match(html, /Confirm public access for pending\.example\.test/);
-  assert.doesNotMatch(html, /Confirm public access for (news\.example\.test|manual\.example\.test|private\.localhost)/);
-});
-
-test("a verified alias does not get publication guidance even with a private alias on the route", () => {
-  const html = render([{ ...routes[0], domains: ["news.example.test", "private.localhost"], public_access: [
-    { host: "news.example.test", url: "https://news.example.test", revision: "a".repeat(64), verified_at: "2026-11-30T08:00:00.000Z" },
-  ] }], { mode: "managed-tunnel" });
-  assert.match(html, /Public access verified automatically/);
-  assert.doesNotMatch(html, /Publish it|Confirm public access|Checking automatically|oma console provision/);
+test("the short record name is what stands before the owner's domain", () => {
+  assert.deepEqual(recordName("blog.example.com"), { short: "blog", domain: "example.com" });
+  assert.deepEqual(recordName("a.b.example.com"), { short: "a.b", domain: "example.com" });
+  assert.deepEqual(recordName("blog.example.com.np"), { short: "blog", domain: "example.com.np" });
+  assert.deepEqual(recordName("example.co.uk"), { domain: "example.co.uk" });
 });

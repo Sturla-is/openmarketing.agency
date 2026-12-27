@@ -72,6 +72,32 @@ export const appDomainChange = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("confirm-public-access"), ...domainFields, revision: domainRevision }),
 ]);
 export type AppDomainChange = z.input<typeof appDomainChange>;
+/** "Check now": look at one domain again right away. Answers with every domain's status. */
+export const appDomainCheck = z.strictObject({ action: z.literal("check"), ...domainFields });
+export type AppDomainCheck = z.input<typeof appDomainCheck>;
+
+const domainRecord = z.object({ type: z.enum(["CNAME", "A"]), name: hostname, value: z.string().max(253) });
+export type DomainRecord = z.infer<typeof domainRecord>;
+const domainStatus = z.object({
+  route: routeName, host: hostname, url: z.string().max(300).optional(),
+  state: z.enum(["live", "waiting", "connecting", "broken", "removing", "private"]),
+  problem: z.enum(["record_missing", "record_elsewhere", "record_hidden", "bare_domain", "moving", "certificate", "caa", "app_missing", "app_stopped",
+    "name_in_use", "machine", "service", "not_reached", "not_passed_on", "not_published", "not_connected", "unknown"]).optional(),
+  found: z.string().max(253).optional(),
+  records: z.array(domainRecord).max(8).optional(),
+  revision: domainRevision.optional(),
+  confirmed: z.literal(true).optional(), given: z.literal(true).optional(), paused: z.literal(true).optional(),
+});
+export type AppDomainStatus = z.infer<typeof domainStatus>;
+/** How far each of an app's domains is, and what its owner still has to do (lib/app-domains.ts puts it into words). */
+export const appDomainsStatus = z.object({
+  mode: z.enum(["cloud", "local", "direct", "external", "tunnel", "oma-tunnel", "controller", "public-http"]),
+  domains: z.array(domainStatus),
+  server: z.string().max(253).optional(),
+  service: z.string().max(200).optional(),
+  own: z.object({ limit: z.number().int(), used: z.number().int() }).optional(),
+});
+export type AppDomainsStatus = z.infer<typeof appDomainsStatus>;
 
 const configName = z.string().regex(/^[A-Z][A-Z0-9_]{0,47}$/);
 /** Operator app settings. A password field reports only whether it is set; its value never leaves the host. */
