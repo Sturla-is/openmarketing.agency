@@ -1,13 +1,13 @@
 # YouTube: channel rules
 
-Checked 2026-12-23.
+Checked 2026-12-27.
 
 ## Who publishes
 The publisher uses the official YouTube API. Submit new uploads and comment replies through OMA. Authorized edits to the title, description, or thumbnail of an existing video do not need publication approval.
 
 ## How an upload goes out
 1. Claim the publication, then run `hermes --run-module hermes_cli.oma_campaigns.media upload <id> <revision> --files` with a terminal timeout of 600 seconds. YouTube takes a video as a file, never as a link, and the file goes over in pieces.
-2. Call `YOUTUBE_UPLOAD_VIDEO` with the approved title and description, `videoFilePath` set to the video entry's `file` unchanged, `privacyStatus` `public` unless the task says unlisted, `categoryId` `28` (Science & Technology) for software and `22` otherwise, and up to five `tags` taken from the approved words.
+2. Call `YOUTUBE_MULTIPART_UPLOAD_VIDEO` with the approved title and description, `videoFile` set to the video entry's `file` unchanged, `privacyStatus` `public` unless the task says unlisted, `categoryId` `28` (Science & Technology) for software and `22` otherwise, and up to five `tags` taken from the approved words. Never use `YOUTUBE_UPLOAD_VIDEO`: it answers `uploaded`, but YouTube can't process what it sends and deletes the video within a minute.
 3. Set the cover before anything links to the video: `YOUTUBE_UPDATE_THUMBNAIL` with the video's ID and the cover entry's `url` (JPG or PNG, under 2 MB).
 4. Read the video back with `YOUTUBE_GET_VIDEO_DETAILS_BATCH` (`parts`: `snippet`, `status`, `contentDetails`): `privacyStatus` is what you asked for, `embeddable` is true and `hasCustomThumbnail` is true.
 5. Finish with the video's ID as `provider_id` and `https://www.youtube.com/watch?v=<id>` as `url`.

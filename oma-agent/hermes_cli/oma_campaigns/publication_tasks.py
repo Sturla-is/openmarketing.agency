@@ -263,7 +263,7 @@ def _film_upload_guidance(publication_id: str, revision: int, cover: bool = True
     return ("This is the launch film, and Product Hunt plays it from this upload. Do it in this order (channels/youtube.md, "
             "\"How an upload goes out\"): run `hermes --run-module hermes_cli.oma_campaigns.media upload "
             f"{publication_id} {revision} --files` with a timeout of 600 seconds, since YouTube takes a file and never a "
-            f"link; upload the video once with `YOUTUBE_UPLOAD_VIDEO`, public; {picture}"
+            f"link; upload the video once with `YOUTUBE_MULTIPART_UPLOAD_VIDEO`, public; {picture}"
             "Only then record the receipt, with the video's ID as `provider_id` and "
             "`https://www.youtube.com/watch?v=<id>` as `url`; when YouTube refused the cover, add a `note` that says why. "
             "OMA puts the link into the launch page itself, so change nothing there. ")
