@@ -1,4 +1,4 @@
-import { appConfig, type AppConfigChange, appDomains, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, type AppDomainChange, type AppInventory, type AppOperation, type CamofoxStatus, type hostPlanRequest, type LocalApp, wordpressBrandApplied, wordpressBrandPreview } from "./apps";
+import { appConfig, type AppConfigChange, appDomains, appDomainsStatus, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, type AppDomainChange, type AppDomainCheck, type AppInventory, type AppOperation, type CamofoxStatus, type hostPlanRequest, type LocalApp, wordpressBrandApplied, wordpressBrandPreview } from "./apps";
 import { KeepAliveCutError, unwrapKeepAlive } from "./keepalive";
 
 export type AppPreview = { plan_id: string; steps: string[] };
@@ -45,6 +45,10 @@ export const appsClient = {
   status: (id: string, signal: AbortSignal) => request<AppOperation>(`/operations/${encodeURIComponent(id)}`, undefined, signal),
   domains: (app: DomainApp, signal?: AbortSignal) => requestDomains(app, undefined, signal),
   changeDomain: (app: DomainApp, change: AppDomainChange) => requestDomains(app, change),
+  domainsStatus: async (app: DomainApp, signal?: AbortSignal) =>
+    appDomainsStatus.parse(await request<unknown>(`/${encodeURIComponent(app.app_id)}/domains/status`, undefined, signal)),
+  checkDomain: async (app: DomainApp, check: AppDomainCheck, signal?: AbortSignal) =>
+    appDomainsStatus.parse(await request<unknown>(`/${encodeURIComponent(app.app_id)}/domains`, check, signal)),
   wordpressBrand: async (signal?: AbortSignal) => wordpressBrandPreview.parse(await request<unknown>("/wordpress/brand", undefined, signal)),
   applyWordPressBrand: async (deploymentId: string) =>
     wordpressBrandApplied.parse(await request<unknown>("/wordpress/brand", { deploymentId })),

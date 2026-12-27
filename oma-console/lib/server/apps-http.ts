@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
-import { appConfig, appConfigChange, appDomainChange, appDomains, appId, appInventory, appOperation, appResourceId, campaignId, CAMOFOX_MANAGEMENT_GUIDANCE, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, hostPlanRequest, wordpressBrandApplied, wordpressBrandApply, wordpressBrandPreview } from "../apps";
+import { appConfig, appConfigChange, appDomainChange, appDomainCheck, appDomains, appDomainsStatus, appId, appInventory, appOperation, appResourceId, campaignId, CAMOFOX_MANAGEMENT_GUIDANCE, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, hostPlanRequest, wordpressBrandApplied, wordpressBrandApply, wordpressBrandPreview } from "../apps";
 import { backupChange, backupStatus, type BackupStatus } from "../backups";
 import { updateChange, updateStatus, type UpdateStatus } from "../updates";
 import { workspaceRequest, WorkspaceRequestError } from "./agent-workspace";
@@ -139,17 +139,23 @@ const CONFIG_ERRORS: Record<number, string> = {
   500: "The host could not apply these settings. Ask your operator to check the host app manager history.",
 };
 const DOMAIN_ERRORS: Record<number, string> = {
-  400: "The host rejected this domain change. Check the hostname or refresh the domain list.",
-  403: "The host did not allow this domain change. Check whether domain editing is enabled for this Console.",
-  404: "Public routes are not available for this app. Check that it is still installed and the host supports domain management.",
-  409: "The hostname may already be in use, or another app operation is in progress. Refresh the domain list and try again.",
-  422: "The host rejected this domain change. Check the hostname and choose a public route.",
-  500: "The host could not complete this domain change. Refresh the domain list and ask your operator to check the host app manager history.",
+  400: "OMA couldn’t use that domain. Check the spelling, then try again.",
+  403: "Changing domains is turned off on this server.",
+  404: "This app has no address you can put a domain on. Check that it’s still installed.",
+  409: "Another app or the Console already uses that domain.",
+  422: "That isn’t a domain OMA can use. Enter one like blog.example.com.",
+  424: "OMA couldn’t reach its hosting just now. Try again in a minute.",
+  429: "OMA is busy with another change. Try again in a minute.",
+  500: "OMA couldn’t finish this change. Try again in a minute.",
 };
 const DOMAIN_CONFIRMATION_ERRORS = {
   ...DOMAIN_ERRORS,
-  409: "The alias or its active hosting may have changed, or the app manager is busy. Refresh Domains and check the current public address before confirming again.",
+  409: "This domain changed a moment ago. Check it again.",
 };
+/** The host says itself why it can't use a domain, in one of its own fixed sentences. */
+const DOMAIN_REASON = /^[A-Z][\w ,.’-]{1,200}\.$/;
+/** The host asks the domains' DNS servers and addresses, some of which may not answer. */
+const DOMAIN_STATUS_TIMEOUT_MS = 28_000;
 const bridgePlan = z.object({ plan_id: appResourceId, steps: z.array(z.string()) });
 const bridgeOperation = appOperation.extend({ error_code: z.literal("ORPHANED_DATA").optional().catch(undefined) });
 const signedPlan = z.object({ id: appResourceId, expires: z.number().int(), remove: appResourceId.optional() });
@@ -537,6 +543,11 @@ export async function appsResponse(request: Request, path: string[], session: ()
     if (path.length === 2 && route === "wordpress" && operationId === "brand" && ["GET", "HEAD", "POST"].includes(method)) {
       return await wordpressBrand(request);
     }
+    if (path.length === 3 && operationId === "domains" && path[2] === "status" && ["GET", "HEAD"].includes(method)) {
+      if (!appId.safeParse(route).success) return json({ error: "Invalid catalog app ID." }, 422);
+      return json(await managerRequest(await appManager(), `/apps/${route}/domains/status`, appDomainsStatus, undefined,
+        { errors: DOMAIN_ERRORS, timeoutMs: DOMAIN_STATUS_TIMEOUT_MS }));
+    }
     if (path.length === 2 && operationId === "domains" && ["GET", "HEAD", "POST"].includes(method)) {
       if (!appId.safeParse(route).success) return json({ error: "Invalid catalog app ID." }, 422);
       const domainPath = `/apps/${route}/domains`;
@@ -544,15 +555,20 @@ export async function appsResponse(request: Request, path: string[], session: ()
       if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
         return json({ error: "Send an application/json request." }, 415);
       }
-      const change = appDomainChange.safeParse(await readJson(request, 1024));
-      if (!change.success) return json({ error: "Choose a public route and enter a DNS hostname without a scheme, port, path, or wildcard." }, 422);
+      const body = await readJson(request, 1024);
+      const check = appDomainCheck.safeParse(body);
+      if (check.success) {
+        return json(await managerRequest(await appManager(), domainPath, appDomainsStatus, check.data, { errors: DOMAIN_ERRORS, timeoutMs: DOMAIN_STATUS_TIMEOUT_MS }));
+      }
+      const change = appDomainChange.safeParse(body);
+      if (!change.success) return json({ error: DOMAIN_ERRORS[422] }, 422);
       // Only alias edits can apply or restore routes; a receipt is a metadata write.
       const confirmation = change.data.action === "confirm-public-access";
       if (confirmation) {
         return json(await managerRequest(await appManager(), domainPath, appDomains, change.data, { errors: DOMAIN_CONFIRMATION_ERRORS }));
       }
       return slowManagerChange(async () => managerRequest(await appManager(), domainPath, appDomains, change.data,
-        { errors: DOMAIN_ERRORS, timeoutMs: 125_000 }));
+        { errors: DOMAIN_ERRORS, reason: DOMAIN_REASON, timeoutMs: 125_000 }));
     }
     if (request.method === "GET" || request.method === "HEAD") {
       if (!path.length) return json(await managerRequest(await appManager(), "/apps", appInventory));

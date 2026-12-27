@@ -20,11 +20,29 @@ Public listeners never serve:
 
 **Private only** mode has no public listener at all.
 
-Saving a domain in OMA does not create a DNS record, set up an edge route or get a certificate. You still need to publish the name. See [Publish the hostname](#publish-the-hostname).
+A domain you add to an app starts working once its DNS record exists. OMA shows you which one, and notices it by itself. See [Publish the hostname](#publish-the-hostname).
 
 ## Add a domain to an app
 
-In the Console, open **Settings → Apps**, select **Domains** under the app, and choose **Add domain**. Select **Remove** next to a domain to remove it.
+1. In the Console, open **Settings → Apps** and select **Domains** under the app.
+2. Enter your domain and select **Add**.
+3. Do the one step the dialog shows, usually adding a DNS record where you manage the domain. Every value has a **Copy** button.
+
+OMA looks for the record by itself, and the domain changes to **Live** when it opens the app. You can close the dialog meanwhile. **Check now** looks right away, and **Remove** takes a domain off the app.
+
+| The dialog says | What it means |
+| --- | --- |
+| **One step left** | The domain is saved. Do the step below it. |
+| **Change the record** | The domain leads somewhere else. Change its record to the one shown. |
+| **Setting up** | The record is right, and OMA is getting the certificate. This takes a few minutes. |
+| **No answer** | The record is right, but your server did not answer. Check its firewall. |
+| **Almost there** | Something answers at the domain, but not the app yet. The dialog says what to change. |
+| **Live** | The domain opens the app. |
+| **Saved** | OMA is in **Private only** mode. The domain works once you [open OMA to the web](/docs/user/hosting-modes). |
+
+If a domain opens for you but OMA cannot see that from your server, select **It opens for me**.
+
+On a hosting service such as OMA Cloud, the app already has an address, and you add your own domains in the same dialog. Your hosting may limit how many you can have.
 
 From the host:
 
@@ -61,11 +79,11 @@ After an upgrade that changed the generated app addresses, stop OMA, run `oma re
 
 ## Publish the hostname
 
-After you add a domain in OMA, make it reachable. What to do depends on your hosting mode.
+After you add a domain in OMA, make it reachable. The **Domains** dialog shows this step for your hosting mode, with the exact values:
 
 | Mode | What you do for each hostname |
 | --- | --- |
-| **Direct HTTPS** | Point a DNS record at the server. Traefik gets the certificate. |
+| **Direct HTTPS** | Point a DNS record at the server. OMA gets the certificate, also when you add the record long after the domain. You do not need Cloudflare. |
 | **Your own proxy** | Point DNS at your proxy, set up TLS and a route there, and keep the original `Host` header when forwarding. |
 | **Your Cloudflare tunnel** | Add a **Published application** route in your Cloudflare tunnel (see below). Cloudflare creates the DNS record. |
 | **Managed tunnel** | Run `oma console provision` on the host. The controller publishes the name. See [Managed tunnel](/docs/user/managed-tunnel#publish-app-domains). |
@@ -91,7 +109,7 @@ When a hostname is published, check it from another network:
 3. For HTTPS, check that the certificate is valid.
 4. For Public HTTP, check from an allowed client.
 
-Then select **Confirm public access**: in **Settings → Hosting** for the Console, or next to the domain in the app's **Domains** dialog. A confirmation is a one-time check. OMA does not keep monitoring the address. Private only mode and private routes need no confirmation.
+Then select **Confirm public access** in **Settings → Hosting** for the Console. An app's domain needs this only when its **Domains** dialog does not show it as **Live** by itself; there the button is **It opens for me**. A confirmation is a one-time check. OMA does not keep monitoring the address. Private only mode and private routes need no confirmation.
 
 ### Check automatically with a verifier
 
