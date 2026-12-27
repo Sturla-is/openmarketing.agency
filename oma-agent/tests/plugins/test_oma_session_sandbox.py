@@ -177,6 +177,8 @@ if args[0] == "exec":
         at += 1 if args[at] == "-i" else 2
     if not (state / "containers" / args[at]).exists(): stop("Error response from daemon: No such container: " + args[at])
     if "fail()" in args[-1]:
+        if flag("check-once"):
+            text = (state / "check-once").read_text(); (state / "check-once").unlink(); stop(text, 9)
         if flag("check"): stop((state / "check").read_text(), 9)
         sys.exit()
     os.execvpe(args[at + 1], args[at + 1:], {{"PATH": os.environ["PATH"], "HOME": str(state),
@@ -350,6 +352,19 @@ def test_a_docker_problem_is_explained_and_nothing_stays(world, flag, text, word
     assert not world.broker.sessions
     world.docker.unset(flag)
     assert world.open().execute("echo works")["output"].strip() == "works"
+
+
+def test_a_file_deleted_during_the_check_does_not_stop_a_session(world):
+    world.docker.set("check-once", "missing 0")
+    assert world.open().execute("echo works")["output"].strip() == "works"
+
+
+def test_a_folder_is_not_checked_by_another_sessions_probe(world):
+    (world.work / ".oma-check-0123456789ab").touch()  # it goes when the other session has started
+    world.open()
+    check = next(call[-1] for call in world.docker.calls("exec") if "fail()" in call[-1])
+    assert f"{world.work}/.oma-check-" in check and "0123456789ab" not in check
+    assert [path.name for path in world.work.iterdir()] == [".oma-check-0123456789ab"]  # its own is gone
 
 
 def test_errors_avoid_words_hermes_misreads(world):

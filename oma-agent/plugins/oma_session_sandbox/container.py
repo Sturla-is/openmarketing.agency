@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 HOME = "/home/agent"
 GATE = "oma-gate"
 _GIB = 1024 ** 3
+_PROBE = ".oma-check-"
 _SUBNETS = 8192  # /29 networks in 10.213.0.0/16
 _SUBNET_TRIES = 20
 
@@ -254,6 +255,16 @@ class Builder:
             raise SandboxError(_NOT_SHARED.format(path=path)) from error
 
     def _check(self, box: Box) -> None:
+        """Look twice before calling a folder missing: what it held may have been deleted since it was listed."""
+        try:
+            self._look_inside(box)
+        except DockerError as error:
+            if error.detail.strip().startswith("missing"):
+                with suppress(DockerError):
+                    return self._look_inside(box)
+            raise self._explain(box, error) from error
+
+    def _look_inside(self, box: Box) -> None:
         """Ask the container what it really has. Docker's virtual machine can show an unshared folder as empty."""
         probes: list[Path] = []
         try:
@@ -264,10 +275,7 @@ class Builder:
             if box.opened.apps:
                 script.append(_WAIT_FOR_LOCAL_PROXY)
             script.append(_WAIT_FOR_GATE)
-            try:
-                self._docker.run("exec", box.session, "bash", "-c", "\n".join(script))
-            except DockerError as error:
-                raise self._explain(box, error) from error
+            self._docker.run("exec", box.session, "bash", "-c", "\n".join(script))
         finally:
             for probe in probes:
                 probe.unlink(missing_ok=True)
@@ -361,9 +369,10 @@ def _mount_checks(number: int, mount: Mount, probes: list[Path]) -> list[str]:
         checks = [f"{{ [ -f {quoted} ]{full}; }} || fail missing {number}"]
     else:
         with os.scandir(path) as entries:
-            seen = [entry.path for entry in islice(entries, 3)]
+            # Not what another session starting now put there: it is gone in a moment.
+            seen = [entry.path for entry in islice((e for e in entries if not e.name.startswith(_PROBE)), 3)]
         if not seen and mount.write:  # an empty folder proves nothing, so put something in it for a moment
-            probe = path / f".oma-check-{token_hex(6)}"
+            probe = path / f"{_PROBE}{token_hex(6)}"
             probe.touch(mode=0o600)
             probes.append(probe)
             seen = [str(probe)]
