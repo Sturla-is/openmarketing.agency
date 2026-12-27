@@ -61,14 +61,14 @@ const factValue = (fact: WorkFact) => "value" in fact
   ? fact.value === null ? "" : fact.unit === "percent" ? `${fact.value}%` : fact.unit === "seconds" ? `${fact.value} seconds` : String(fact.value)
   : fact.at?.slice(0, 10) ?? "";
 
-/** One part of what OMA did, in a line: "Articles: 3 live, 2 in review". */
+/** One part of what OMA did, in a line: "Articles: 3 live · 2 sent, no answer yet · last check: 2026-05-04". */
 function workLine({ title, stages, status, facts }: WorkSection) {
   const parts = [
     ...stages.filter(({ count }) => count > 0).map(({ label, count }) => `${count} ${label.toLowerCase()}`),
-    ...(facts ?? []).flatMap((fact) => factValue(fact) ? [`${fact.label.toLowerCase()} ${factValue(fact)}`] : []),
+    ...(facts ?? []).flatMap((fact) => factValue(fact) ? [`${fact.label.toLowerCase()}: ${factValue(fact)}`] : []),
     ...(status ? [status.text] : []),
   ];
-  return parts.length ? `${title}: ${parts.join(", ")}` : "";
+  return parts.length ? `${title}: ${parts.join(" · ")}` : "";
 }
 
 /** What OMA did for a campaign, one line for each part that has something to say. */

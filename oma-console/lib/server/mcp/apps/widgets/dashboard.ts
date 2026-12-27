@@ -101,7 +101,7 @@ export const dashboardWidget: WidgetSource = {
       var bar = h("i", { "aria-hidden": "true" });
       bar.style.width = Math.abs(O.num(item.value) || 0) / most * 100 + "%";
       bar.style.background = BARS[n % BARS.length];
-      return h("li", { title: str(item.about) || null }, [h("span", { text: str(item.name) }), h("div", { class: "db-bar" }, shown(item.value) ? bar : null),
+      return h("li", { title: str(item.about) || null }, [h("span", { text: str(item.name) }), h("div", { class: "db-bar" }, O.num(item.value) ? bar : null),
         shown(item.value) ? h("b", { text: format(item.value, item.format) }) : h("em", { text: "No data yet" })]);
     }));
   }

@@ -1,7 +1,8 @@
 /**
  * `read_today`: what waits for the owner, what went out and what goes out next, on one short card. A draft that a plain
  * yes sends is approved in place (`approve_publication`), and a waiting task is answered with one of its options
- * (`answer_blocked_task`). Everything else opens its Console page, where the whole review is.
+ * (`answer_blocked_task`). Everything else opens its Console page, where the whole review is. Each part starts with its
+ * first three, and a button shows the rest in place.
  *
  * The look is Approvals' cards (approvals.css), as the publication widget draws them.
  */
@@ -28,7 +29,7 @@ body { color: #14232e; line-height: normal; }
 .td-rows > li + li { border-top: 1px solid #eeede9; }
 .td-title { color: #14232e; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .td-meta { color: #6b7680; font-size: 12px; font-weight: 500; }
-.td-text { display: -webkit-box; overflow: hidden; color: #3e4d53; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.td-text { display: -webkit-box; overflow: hidden; color: #3e4d53; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .td-ask { color: #3e4d53; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .td-ask button { display: inline; padding: 0; border: 0; background: none; color: #0a6e7e; font-size: inherit; font-weight: 600; text-align: left; }
 .td-ask button:hover:not(:disabled) { background: none; text-decoration: underline; }
@@ -45,9 +46,11 @@ body { color: #14232e; line-height: normal; }
 .td-done { color: #2e7a4d; font-size: 13px; font-weight: 600; }
 .td-error { color: #a33a1a; font-size: 13px; font-weight: 600; }
 .td-more { color: #6b7680; font-size: 12.5px; }
+.td-all { justify-self: start; }
 .td-lines > li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 9px 14px; font-size: 13px; }
 .td-lines time { color: #6b7680; font-variant-numeric: tabular-nums; }
 .td-lines .td-title { font-size: 13px; font-weight: 500; }
+.td-lines .td-title button { text-align: left; }
 .td-lines .td-meta { white-space: nowrap; }
 .td-empty { padding: 28px 16px; border-radius: 14px; background: #f3f7f8; color: #46606a; font-size: 14px; text-align: center; }
 @media (max-width: 460px) {
@@ -58,7 +61,7 @@ body { color: #14232e; line-height: normal; }
   script: String.raw`
 (function () {
   var O = window.OMA, h = O.h, str = O.str, list = O.list;
-  var said = {}, problem = "";
+  var FIRST = 3, said = {}, all = {}, problem = "";
 
   function count(value) { return O.num(value) || 0; }
   function web(url) { return /^https?:/.test(str(url)) ? str(url) : O.consoleLink(url); }
@@ -144,10 +147,12 @@ body { color: #14232e; line-height: normal; }
 
   function section(title, items, row, more, link, cls) {
     if (!items.length) return null;
+    var hidden = all[title] ? 0 : Math.max(items.length - FIRST, 0);
     return h("section", {}, [
       h("h2", {}, [title, h("span", { text: String(items.length + more) })]),
-      h("ul", { class: "td-rows" + (cls ? " " + cls : "") }, items.map(row)),
-      more ? h("p", { class: "td-more" }, [more + " more. ", openButton(link, "See all", "link")]) : null
+      h("ul", { class: "td-rows" + (cls ? " " + cls : "") }, items.slice(0, items.length - hidden).map(row)),
+      hidden ? h("button", { type: "button", class: "td-soft td-all", text: "Show " + hidden + " more", onClick: function () { all[title] = true; O.render(); } })
+        : more ? h("p", { class: "td-more" }, [more + " more. ", openButton(link, "See all", "link")]) : null
     ]);
   }
   function refresh() {
