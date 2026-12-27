@@ -198,11 +198,15 @@ export async function renderRoutes(ctx: Context, app: InstalledApp) {
       service: key, middlewares: [`${app.id}-identity`, ...(!native && secure ? identify : [])],
       ...(!native && secure ? { tls: { certResolver: 'letsencrypt' } } : {}),
     };
-    if (distinctRecovery && !peerRule && !publicHttp && aliases.length) routers[`${app.id}_aliases_${route.name}`] = {
-      rule: aliases.map(host => `Host(\`${host}\`)`).join(' || '), entryPoints: [publicEntry],
-      service: key, middlewares: [`${app.id}-identity`, ...(secure ? identify : [])],
-      ...(secure ? { tls: { certResolver: 'letsencrypt' } } : {}),
-    };
+    // Traefik gets one certificate for all the names of a router, so one without its DNS record would keep the others
+    // from having theirs. Each name has a router of its own where Traefik gets the certificates.
+    if (distinctRecovery && !peerRule && !publicHttp && aliases.length) for (const [index, hosts] of (secure ? aliases.map(host => [host]) : [aliases]).entries()) {
+      routers[`${app.id}_aliases_${route.name}${index ? `_${index}` : ''}`] = {
+        rule: hosts.map(host => `Host(\`${host}\`)`).join(' || '), entryPoints: [publicEntry],
+        service: key, middlewares: [`${app.id}-identity`, ...(secure ? identify : [])],
+        ...(secure ? { tls: { certResolver: 'letsencrypt' } } : {}),
+      };
+    }
     services[key] = {
       loadBalancer: { servers: [{ url: `http://${route.service}:${route.port}` }] },
     };

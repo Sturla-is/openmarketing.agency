@@ -70,9 +70,14 @@ export const askAddress: AskAddress = async (url, addresses, identity) => {
   return (['ours', 'certificate', 'other', 'silent'] as const).find(answer => answers.includes(answer)) ?? 'silent';
 };
 
-/** Let's Encrypt refuses a name for an hour after 5 failures, so the waits between tries grow quickly. */
-const CERTIFICATE_WAITS = [0, 10, 20, 40, 60].map(minutes => minutes * 60_000);
+/**
+ * Let's Encrypt refuses a name for an hour after 5 failures, so the waits between tries grow quickly. The second one
+ * comes soon: Traefik ignores the first while it is still busy with the try from before the record was there.
+ */
+const CERTIFICATE_WAITS = [0, 2, 10, 20, 40, 60].map(minutes => minutes * 60_000);
 const ASKED_AGAIN_MS = 2 * 60_000;
+/** Until Traefik has the changed route, the app's addresses still answer with the identity from before. */
+const SETTLING_MS = 10_000;
 const asked = new Map<string, { at: number; tries: number }>();
 
 /** Have Traefik ask for the domain's certificate again. Writing the same route back changes nothing for it; a new identity does. */
@@ -129,7 +134,12 @@ export async function domainsStatus(ctx: Context, id: string, { readDns = dnsRea
     const at = { ...base, url: alias.url };
     const definition = app.manifest.routes.find(item => item.name === route.name)!;
     const [dns, serverAddresses] = await Promise.all([read(host), serverDns?.then(found => found?.addresses ?? []) ?? (isIP(server) ? [server] : [])]);
-    const answer = dns?.addresses.length ? await ask(alias.url, dns.addresses, appPublicIdentity(instance_id, app, definition)) : 'silent';
+    const answers = async (current: InstalledApp) => dns?.addresses.length ? ask(alias.url, dns.addresses, appPublicIdentity(instance_id, current, definition)) : 'silent';
+    let answer = await answers(app);
+    for (let tries = 0; answer === 'other' && tries < 5 && [...asked.values()].some(({ at }) => clock() - at < SETTLING_MS); tries++) {
+      await delay(1_000);
+      answer = await answers(await ctx.app(id));
+    }
     if (answer === 'ours') return { ...at, state: 'live' };
     if (alias.confirmed_at) return { ...at, state: 'live', confirmed: true };
 

@@ -3,11 +3,13 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:f
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from 'yaml';
 import { Context } from '../src/app-manager/core/context';
 import { writeJson } from '../src/app-manager/core/fs';
 import { dnsReader, type DomainDns, type Lookups } from '../src/app-manager/apps/domain-dns';
 import { askAddress, domainsStatus, runDomainCertificates, type AskAddress } from '../src/app-manager/apps/domain-status';
 import { confirmDomainAccess, listDomains, publicAppProbes } from '../src/app-manager/apps/domains';
+import { renderRoutes } from '../src/app-manager/routing';
 import { Manifest } from '../src/app-manager/schemas';
 import { managedConnectorStatePath } from '../src/managed-tunnel-peer';
 
@@ -160,23 +162,51 @@ test('once the record leads here, the certificate is asked for again, less and l
   minutes(1);
   expect(await look()).toEqual({ route: 'web', host: HOST, url: `https://${HOST}`, state: 'connecting' });
   expect(await syncs()).toBe(1);
+  // Soon once more, in case Traefik was still busy with a try from before the record was there.
+  minutes(1);
+  expect(await look()).toMatchObject({ state: 'connecting' });
+  expect(await syncs()).toBe(2);
   minutes(4);
   expect(await look()).toMatchObject({ state: 'connecting', problem: 'certificate' });
-  expect(await syncs()).toBe(1);
+  expect(await syncs()).toBe(2);
   minutes(6);
   await look();
-  expect(await syncs()).toBe(2);
+  expect(await syncs()).toBe(3);
   // Traefik asks again only for a route that changed.
   expect(await route()).not.toBe(first);
   minutes(3);
   await look();
-  expect(await syncs()).toBe(2);
-  await look({ now: HOST });
   expect(await syncs()).toBe(3);
+  await look({ now: HOST });
+  expect(await syncs()).toBe(4);
   minutes(1);
   await look({ now: HOST });
-  expect(await syncs()).toBe(3);
+  expect(await syncs()).toBe(4);
   expect((await ctx.app('wordpress')).domains).toEqual({ web: [HOST] });
+});
+
+test('each domain gets a certificate of its own, so one without its record doesn’t hold up the others', async () => {
+  const { ctx } = await installation('direct', [HOST, 'www.customer.test']);
+  await renderRoutes(ctx, await ctx.app('wordpress'));
+  const { routers } = parse(await readFile(ctx.p('system', 'traefik', 'dynamic', 'wordpress.yml'), 'utf8')).http;
+  const secure = Object.values(routers as Record<string, { rule: string; tls?: object }>).filter(({ tls }) => tls);
+  expect(secure.map(({ rule }) => rule)).toEqual([`Host(\`${HOST}\`)`, 'Host(`www.customer.test`)']);
+});
+
+test('a live domain stays live while Traefik still loads what another domain needed', async () => {
+  const other = 'www.customer.test', { ctx } = await installation('direct', [HOST, other]);
+  const records = { ...server, [HOST]: { cname: SERVER, addresses: [SERVER_IP] }, [other]: { cname: SERVER, addresses: [SERVER_IP] } };
+  let loaded = '', asks = 0;
+  const ask: AskAddress = async (url, _addresses, identity) => {
+    if (url.includes(other)) return 'certificate';
+    // The first answers after the change still carry the identity from before it.
+    if (!loaded || ++asks > 1) loaded = identity;
+    return loaded === identity ? 'ours' : 'other';
+  };
+  const look = async () => (await domainsStatus(ctx, 'wordpress', { readDns: dns(records), ask })).domains.map(({ state }) => state);
+  expect(await look()).toEqual(['live', 'connecting']);
+  expect(await look()).toEqual(['live', 'connecting']);
+  expect(asks).toBe(2);
 });
 
 test('a server that can’t reach its own address asks for the certificate when the owner presses Check now', async () => {
