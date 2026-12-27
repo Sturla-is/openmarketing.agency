@@ -78,6 +78,8 @@ All data is stored locally in SQLite:
 $HERMES_HOME/seo/drift/baselines.db
 ```
 
+In a session container, where `HERMES_HOME` is empty: `saves/seo/drift/baselines.db` in the agent's own folder.
+
 ### Tables
 
 - **baselines**: Captured snapshots with all SEO elements

@@ -5,6 +5,10 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; kit="${1:?give the folder for the clip kit}"
 mkdir -p "$kit"; kit="$(cd "$kit" && pwd)"
 
+# In one of OMA's session containers the home folder ends with the session, so uv keeps its Python in the kit.
+case ",${NO_PROXY:-}," in *,oma-gate,*) export UV_PYTHON_INSTALL_DIR="$kit/.python";; esac
+runs() { "$kit/.venv/bin/python" -I -c "" >/dev/null 2>&1; }
+
 find_tool() {                                     # on the PATH, else the copy that OMA's runtime ships
   command -v "$1" 2>/dev/null && return 0
   local d="$here"
@@ -54,7 +58,8 @@ fi
 note=""; draws || note=" NO SCENES: the browser does not start here, so make the clips without beats and say it in the report"
 mkdir -p "$kit/models" "$kit/scenes" "$kit/fonts/sets"
 cp "$here"/*.py "$here"/*.json "$here/requirements.txt" "$kit/"; cp "$here"/fonts/sets/* "$kit/fonts/sets/"; cp "$here"/models/*.onnx "$kit/models/"; cp "$here"/scenes/* "$kit/scenes/"
-if [ ! -x "$kit/.venv/bin/python" ] || ! cmp -s "$here/requirements.txt" "$kit/.installed"; then
+runs || rm -rf "$kit/.venv"                       # its Python is gone, or belongs to another system: packages too
+if ! runs || ! cmp -s "$here/requirements.txt" "$kit/.installed"; then
   if uv="$(find_tool uv)"; then
     "$uv" venv -q --allow-existing --python ">=3.10,<3.14" "$kit/.venv" && "$uv" pip install -q --python "$kit/.venv/bin/python" -r "$here/requirements.txt"
   else
@@ -70,6 +75,9 @@ cat > "$kit/run" <<RUN
 tool="\$1"; shift
 if [ -n "\$(find "$here" -type f -newer "$kit/.stamp" 2>/dev/null | head -1)" ]; then
   echo "MISSING the newest clip tools: run bash $here/setup.sh $kit again"; exit 1
+fi
+if ! "$kit/.venv/bin/python" -I -c "" 2>/dev/null; then
+  echo "MISSING the clip tools' Python: run bash $here/setup.sh $kit again"; exit 1
 fi
 CHROMIUM="$chromium" CHROMIUM_LIBS="$kit/lib" PATH="$(dirname "$ffmpeg"):$(dirname "$ffprobe"):$(dirname "$node"):\$PATH" exec "$kit/.venv/bin/python" -I "$kit/\$tool.py" "\$@"
 RUN

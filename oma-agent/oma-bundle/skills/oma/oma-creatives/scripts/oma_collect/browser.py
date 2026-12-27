@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from functools import lru_cache
 import json
+import os
 from pathlib import Path
 import time
 from urllib.parse import quote, urlsplit
@@ -103,13 +105,34 @@ CLOSE_OVERLAY = r"""(() => { try {
 SCROLL = "window.scrollBy(0, Math.round(innerHeight * 1.8)); document.documentElement.scrollHeight"
 
 
+@lru_cache(maxsize=4096)
+def _check_in_session(host: str, port: int) -> None:
+    """A session container has no DNS and no Hermes: its web proxy looks the name up and refuses private addresses."""
+    import oma_session
+
+    try:
+        oma_session.tunnel(host, port).close()
+    except oma_session.NoWeb as exc:
+        raise Unavailable(f"This session can't reach the web now: {exc}") from exc
+    except (oma_session.Refused, oma_session.NoHost) as exc:
+        raise Refused(f"Refusing a private or unsafe address: {exc}") from exc
+    except OSError:
+        pass  # a public address that doesn't answer now: the page itself says so
+
+
 def check_public(url: str) -> None:
-    from tools.browser_url_policy import evaluate_url_safety, url_is_private
-    from utils.url_safety import is_safe_url
+    import oma_session
 
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
         raise Refused(f"Only public HTTP(S) pages can be collected: {url}")
+    if oma_session.proxy():
+        _check_in_session(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+        return
+
+    from tools.browser_url_policy import evaluate_url_safety, url_is_private
+    from utils.url_safety import is_safe_url
+
     if url_is_private(url) or not is_safe_url(url):
         raise Refused(f"Refusing a private or unsafe address: {url}")
     if evaluate_url_safety(url):
@@ -200,7 +223,10 @@ class CamofoxBrowser(_Driver):
 
     @classmethod
     def from_env(cls) -> CamofoxBrowser | None:
-        from hermes_cli.config import get_env_value
+        try:
+            from hermes_cli.config import get_env_value
+        except ImportError:  # a session container has no Hermes; both settings are in its environment
+            get_env_value = os.environ.get
 
         url = (get_env_value("CAMOFOX_URL") or "").strip()
         parts = urlsplit(url)

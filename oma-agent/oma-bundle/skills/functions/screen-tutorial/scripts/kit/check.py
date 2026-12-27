@@ -23,6 +23,9 @@ if os.path.exists(alog):
     bad = [a for a in json.load(open(alog)) if not a.get("ok")]
     if bad: out["fails"].append(f"actions failed: {bad}")
 # transcript vs script
+import os
+_models = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".models")
+if os.path.isdir(_models): os.environ.setdefault("HF_HOME", _models)  # setup.sh makes it where the home folder isn't kept
 from faster_whisper import WhisperModel
 subprocess.run(["ffmpeg","-loglevel","error","-y","-i",final,"-ar","16000","-ac","1",f".argo/{vid_id}.wav"])
 model = WhisperModel("small", device="cpu", compute_type="int8")

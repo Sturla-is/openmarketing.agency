@@ -18,7 +18,7 @@ Every model call sends again all that you have read in this job, so a big read c
 
 ## Setup
 Paths in this file are relative to the kit's work folder unless they start with `scripts/` or `references/` (those are in this skill's folder).
-- Once per campaign, and again after an OMA upgrade: `bash scripts/setup.sh <campaign work folder>/tutorial-kit` (add `--motion` when the campaign also makes motion films). It copies the kit there, installs its packages, keeps the work files (plans, looks, videos, voice) and writes the tool paths it found to `kit.env.json`. Never run `npm install` or `npx` in the kit, and never set `PATH`, `LD_LIBRARY_PATH` or `TMPDIR`: if a command says a package is not installed, run setup again.
+- Once per campaign, and again after an OMA upgrade: `bash scripts/setup.sh <campaign work folder>/tutorial-kit` (add `--motion` when the campaign also makes motion films). It copies the kit there, installs its packages, keeps the work files (plans, looks, videos, voice) and writes the tool paths it found to `kit.env.json`. Never run `npm install` or `npx` in the kit, and never set `PATH`, `LD_LIBRARY_PATH` or `TMPDIR`: if a command says a package is not installed, or `.venv/bin/python` does not start, run setup again.
 - Run every kit command from that work folder.
 - A setup line that starts with `MISSING`: stop and mark the job blocked with that line. Never install system software yourself.
 - Memory: a render needs about 2 GB free; setup warns below 12 GB. On a small machine, render one format at a time and never raise `TUT_FFMPEG_THREADS`.

@@ -11,6 +11,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+import oma_session
+
 from . import brand as brands
 from . import photos as pictures
 from .storyboard import Mistakes, nearest
@@ -48,7 +50,8 @@ def cinetic():
 
 
 def cache():
-    root = os.environ.get("SOCIAL_VIDEO_CACHE") or os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "oma-social-video")
+    kept = oma_session.saves()  # in one of OMA's session containers the home folder ends with the session
+    root = os.environ.get("SOCIAL_VIDEO_CACHE") or os.path.join(os.environ.get("XDG_CACHE_HOME") or kept and kept / ".cache" or os.path.expanduser("~/.cache"), "oma-social-video")
     path = Path(root)
     path.mkdir(parents=True, exist_ok=True)
     return path

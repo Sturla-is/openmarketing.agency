@@ -70,7 +70,7 @@ collect = runpy.run_path(SKILL_DIR + "/scripts/collect.py", run_name="oma_creati
 collect["harness_main"](["organic", BRAND_DIR, TARGET], cdp=cdp)
 ```
 
-Replace the uppercase values with the literal `skill_dir`, brand path and target; use `"ads"` for ads. Do not use another scraping tool.
+Replace the uppercase values with the literal `skill_dir`, brand path and target; use `"ads"` for ads. Do not use another scraping tool. In a session container the first run installs its Python packages once, which takes up to a minute: use a `timeout_s` of at least 600.
 
 ## Coverage
 

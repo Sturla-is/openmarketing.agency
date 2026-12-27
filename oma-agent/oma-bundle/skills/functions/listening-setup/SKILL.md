@@ -9,7 +9,7 @@ description: >-
 
 # Listening setup
 
-Paths are relative to this skill's folder. "The campaign folder" is `oma/campaigns/<campaign id>/` under the agent home (`$HERMES_HOME`). Keep the play's files there, in `listening/`:
+Paths are relative to this skill's folder. "The campaign folder" is `oma/campaigns/<campaign id>/` under the default Hermes home (the folder of the file that `hermes -p default config path` prints). Keep the play's files there, in `listening/`:
 
 | File | What it holds | Who writes it |
 |---|---|---|

@@ -10,7 +10,8 @@
   site_health.py show SNAPSHOT.json|ISSUES.json [ID]          one issue in full, or the facts of a crawl, in short
 
 Standard library only. It sends GET requests to the hosts in SITE.json and nothing else, never submits a form,
-and treats every page as data. The file formats are in references/contract.md.
+and treats every page as data. When nothing answers at all it saves nothing and stops with an error: that is as likely
+this computer's own connection as the site. The file formats are in references/contract.md.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -23,6 +24,7 @@ import ipaddress
 import json
 import math
 import os
+from pathlib import Path
 import re
 import socket
 import ssl
@@ -32,6 +34,9 @@ import time
 from urllib.parse import quote, urldefrag, urljoin, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import oma_session  # noqa: E402
 
 PLAIN = "Mozilla/5.0 (compatible; OMA-SiteHealth/1.0)"
 BOTS = {
@@ -93,7 +98,20 @@ def host_of(url):
 
 
 def public(host):
-    """Only public addresses: a page on the site must not make this script read a private network."""
+    """Only public addresses: a page on the site must not make this script read a private network. In one of OMA's session
+    containers the web proxy looks the name up and refuses the rest."""
+    if oma_session.proxy():
+        try:
+            oma_session.tunnel(host, 443).close()
+        except oma_session.NoWeb:
+            raise
+        except oma_session.Refused:
+            return False
+        except oma_session.NoHost:
+            return None
+        except OSError:  # it has a public address, and doesn't answer now
+            pass
+        return True
     try:
         found = {item[4][0] for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
     except OSError:
@@ -118,8 +136,9 @@ class Fetcher:
         part = urlsplit(url)
         if part.scheme not in ("http", "https") or not part.hostname:
             return Response(url, 0, {}, b"", "not an http address")
+        proxied = oma_session.proxy() is not None  # the web proxy checks the address of each connection itself
         with self.lock:
-            known = self.hosts.get(part.hostname, "ask")
+            known = proxied or self.hosts.get(part.hostname, "ask")
         if known == "ask":
             known = public(part.hostname)
             with self.lock:
@@ -131,6 +150,15 @@ class Fetcher:
         options = {"context": ssl.create_default_context()} if part.scheme == "https" else {}
         link = kind(part.hostname, part.port, timeout=self.timeout, **options)
         try:
+            if proxied:
+                try:
+                    link.sock = oma_session.tunnel(part.hostname, link.port, self.timeout)
+                except oma_session.Refused:
+                    return Response(url, 0, {}, b"", "not a public address")
+                except oma_session.NoHost:
+                    return Response(url, 0, {}, b"", "no such host")
+                if options:
+                    link.sock = options["context"].wrap_socket(link.sock, server_hostname=part.hostname)
             link.request("GET", (part.path or "/") + (f"?{part.query}" if part.query else ""),
                          headers={"User-Agent": agent, "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                                   "Accept-Encoding": "gzip", "Accept-Language": "en"})
@@ -160,6 +188,10 @@ class Fetcher:
         for attempt in range(3):
             try:
                 last = self._once(url, agent)
+            except oma_session.NoWeb:
+                if attempt == 2:
+                    raise  # every page would look down, and none of them is
+                last = Response(url, 0, {}, b"", "no web access")
             except (OSError, http.client.HTTPException, ValueError) as exc:
                 last = Response(url, 0, {}, b"", f"{type(exc).__name__}: {exc}"[:160])
             if last.status not in (0, 429, 500, 502, 503, 504) or last.error in ("no such host", "not a public address"):
@@ -445,7 +477,8 @@ def discover(site, web):
                         "seen": seen.get(host, 0), "same_pages": len(copies), "tried": len(tries),
                         "open": bool([item for item in copies if not item.get("noindex")]),
                         "examples": copies[:3] or tries[:1]})
-    return {"main": main, "at": now(), "hosts": results, "hosting": list(hosting.values()), "templates": {key: len(value) for key, value in sorted(groups.items())}}
+    answered = any(web.follow(f"https://{host}{path}")[1].status for host in serving for path in ("/robots.txt", "/"))
+    return {"main": main, "at": now(), "answered": answered, "hosts": results, "hosting": list(hosting.values()), "templates": {key: len(value) for key, value in sorted(groups.items())}}
 
 
 # ---- crawling and checking -------------------------------------------------------------------------------------
@@ -794,6 +827,7 @@ def crawl(site, web, mode, search=None, inspect=None, only=None, deep=()):
     items.sort(key=lambda item: (-item["rank"], item["id"]))
     return {"main": main, "mode": mode if only is None else "check", "at": now(), "requests": web.count, "pages_read": len(pages), "search_rows": len(search or []),
             "asked": len(chosen), "unanswered": sum(reply.status == 0 or reply.status >= 500 for _, reply in ends.values()),
+            "answered": any(reply.status for _, reply in ends.values()) or any(isinstance(item["status"], int) for item in facts["robots"].values()),
             "scopes": sorted(per_template), "hosts_read": sorted(per_host), "facts": facts, "findings": items}
 
 
@@ -870,8 +904,9 @@ def merge(snapshot, issues):
                 out["back"].append(item["id"])
         issue["last_seen"] = snapshot["at"]
     seen = {item["id"] for item in snapshot["findings"]}
+    silent = snapshot.get("unanswered", 0) * 2 > snapshot.get("asked", 0)  # most pages did not answer: that closes nothing
     for issue in issues["issues"]:
-        if issue["id"] not in seen and issue["state"] in OPEN and covered(issue, snapshot):
+        if not silent and issue["id"] not in seen and issue["state"] in OPEN and covered(issue, snapshot):
             step(issue, "live", "The live site no longer shows it")
             out["gone"].append(issue["id"])
     out["open"] = sum(issue["state"] in OPEN for issue in issues["issues"])
@@ -957,7 +992,22 @@ def site_record(path):
     return site
 
 
+def heard(result):
+    """Stop when nothing answered at all: a site that is down and a computer without web access look the same from here."""
+    if not result.get("answered", True):
+        raise SystemExit(f"Nothing at {result['main']} answered, so nothing was read and nothing was saved. This says nothing about the site: this computer "
+                         "may have no web access. Open the site another way (web_extract, the browser), and run this again later.")
+    return result
+
+
 def main(argv=None):
+    try:
+        return run(argv)
+    except oma_session.NoWeb as error:
+        raise SystemExit(f"This session can't reach the web now: {error}. Nothing was saved, and this says nothing about the site. Run it again in a new command.") from None
+
+
+def run(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     one = sub.add_parser("discover"); one.add_argument("site"); one.add_argument("--out", required=True)
@@ -973,21 +1023,21 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.command == "discover":
-        result = discover(site_record(args.site), Fetcher())
+        result = heard(discover(site_record(args.site), Fetcher()))
         save(args.out, result)
         for item in result["hosting"]:
             print(f"{item['hosting']} serves {', '.join(item['serves'][:4])}: find this site's {item['temporary_address']} address and add it to hosts")
         for item in result["hosts"]:
             print(f"{item['host']}: {item['role']}" + (" (open to search engines)" if item["open"] else "") + f" · {item['how']} · same page {item['same_pages']}/{item['tried']}")
     elif args.command == "crawl":
-        result = crawl(site_record(args.site), Fetcher(), args.mode, load(args.search) if args.search else None, load(args.inspect) if args.inspect else None)
+        result = heard(crawl(site_record(args.site), Fetcher(), args.mode, load(args.search) if args.search else None, load(args.inspect) if args.inspect else None))
         save(args.out, result)
         print(f"{result['pages_read']} pages read, {result['requests']} requests, {len(result['findings'])} findings")
         for item in result["findings"]:
             print(f"  {item['priority']:6} {item['id']} · {item['count']} page(s)" + (" · accepted" if item.get("accepted") else ""))
     elif args.command == "merge":
         issues = load(args.issues, {"issues": []})
-        out = merge(load(args.snapshot), issues)
+        out = merge(heard(load(args.snapshot)), issues)
         save(args.issues, issues)
         by_id = {issue["id"]: issue for issue in issues["issues"]}
         out["alert"] = [name for name in (*out["new"], *out["back"]) if by_id[name]["priority"] == "P0"]

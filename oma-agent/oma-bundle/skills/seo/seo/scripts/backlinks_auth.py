@@ -52,7 +52,9 @@ except ImportError as _import_exc:
 from profile_paths import config_dir_fields, describe_config_dir, profile_dir_or_exit
 
 CONFIG_PATH = str(profile_dir_or_exit() / "backlinks-api.json")
-CACHE_DIR = os.path.expanduser("~/.cache/seo/commoncrawl")
+CACHE_DIR = os.path.join(  # SEO_HOME: the agent's kept folder in a session container
+    os.environ.get("SEO_HOME") or os.path.expanduser("~/.cache/seo"), "commoncrawl"
+)
 
 # Which services need which auth type
 SERVICE_AUTH = {
