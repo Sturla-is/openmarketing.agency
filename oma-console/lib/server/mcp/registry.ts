@@ -66,6 +66,14 @@ export class ToolResultWithImages {
   constructor(readonly value: unknown, readonly images: Array<{ data: string; mimeType: string }>) {}
 }
 
+/**
+ * The result of a tool that shows the owner a card. The widget gets all of `value`; the client's model reads only what it
+ * needs to say a line beside the card, so it has nothing to repeat.
+ */
+export class ShownCard {
+  constructor(readonly value: unknown, readonly summary: Record<string, unknown> = {}) {}
+}
+
 const DATA_URL = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/;
 
 /** Return `value` with each `data:image/...;base64,` URL attached as an image (non-image values are ignored). */

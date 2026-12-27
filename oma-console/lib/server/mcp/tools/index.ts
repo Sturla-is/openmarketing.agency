@@ -6,9 +6,10 @@ import { area as campaigns } from "./campaigns";
 import { area as chat } from "./chat";
 import { area as onboarding } from "./onboarding";
 import { area as settings } from "./settings";
+import { area as cards } from "./show";
 import { area as workspace } from "./workspace";
 
-export const toolAreas: Record<string, ToolArea> = { chat, campaigns, approvals, workspace, settings, onboarding };
+export const toolAreas: Record<string, ToolArea> = { chat, campaigns, approvals, workspace, settings, onboarding, cards };
 
 export function allTools(): ConsoleTool[] {
   const tools = Object.values(toolAreas).flatMap((area) => area.tools);

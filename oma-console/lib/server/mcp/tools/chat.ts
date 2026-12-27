@@ -20,6 +20,8 @@ import { defineTool, McpToolError, refreshConsole, type ToolArea, type ToolConte
 import { incidentTools } from "./chat-incidents";
 import { pageTools } from "./chat-pages";
 import { defaultWaitSeconds, describeTurn, ensureAgentSetup, maxWaitSeconds, waitForRun } from "./chat-shared";
+import { readResults } from "./results";
+import { readTodayTool } from "./today";
 
 /** Every tool that renders or drives the workspace/campaign chat stands for the `@conversation` slot pages. */
 const conversation = "page:app/(console)/@conversation/**";
@@ -124,6 +126,7 @@ const sendChatMessage = defineTool({
   name: "send_chat_message",
   title: "Chat with OMA",
   description: "Send a message to OMA's agent and, by default, wait for its reply, exactly as typing in Console's chat. "
+    + "Use it for work that needs OMA's team: writing or redoing a post, research, ideas, or why something happened. "
     + "Omit thread_id to start a new conversation (the returned thread_id continues it); pass campaign_id to talk in "
     + "that campaign's chat. Returns `status`: completed (with `reply`), needs_input (the agent asks a question or "
     + "approval: answer with answer_chat_prompt), running (wait_seconds passed: call wait_for_chat_reply with `handle`) "
@@ -288,7 +291,6 @@ const readReplyTask = defineTool({
 const readReplyPublication = defineTool({
   name: "read_reply_publication",
   title: "Read reply publication",
-  app: "publication",
   description: "One publication as a chat reply's Publication block shows it, with what Approvals shows of it. campaign and "
     + "id come from read_reply_blocks `publications` (campaignId and id).",
   access: "read",
@@ -311,7 +313,7 @@ const readReplyPublication = defineTool({
 
 export const area: ToolArea = {
   tools: [
-    listChats, readChatMessages, sendChatMessage, waitForChatReply, steerChat, answerPrompt, syncCampaignChanges,
+    readTodayTool, readResults, listChats, readChatMessages, sendChatMessage, waitForChatReply, steerChat, answerPrompt, syncCampaignChanges,
     readReplyBlocks, readReplyTask, readReplyPublication, ...pageTools, ...incidentTools,
   ],
   excluded: {
