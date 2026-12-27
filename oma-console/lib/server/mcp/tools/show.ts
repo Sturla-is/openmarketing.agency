@@ -37,7 +37,7 @@ export const area: ToolArea = {
     show("show_calendar", "Show the calendar", "calendar", "read_publication_calendar",
       "Show the owner a week of the publication calendar, where they can move a post."),
     show("show_campaigns", "Show the campaigns", "campaigns", "list_campaigns",
-      "Show the owner their campaigns as cards, with buttons to open, pause and resume them."),
+      "Show the owner their campaigns as cards, each with its tools, agents and progress; a card opens the campaign's overview."),
     show("show_campaign_progress", "Show a campaign's progress", "progress", "read_campaign_progress",
       "Show the owner one campaign's tasks by status, its model budget and its recent publications."),
     show("show_campaign_tools", "Show a campaign's tools", "tool-connections", "read_campaign_tools",

@@ -5,33 +5,72 @@ description: The widgets OMA's MCP server gives its tools, what each one looks l
 
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (the `io.modelcontextprotocol/ui` extension) lets a tool come with an interactive view of its result. OMA uses it in two directions:
 
-- OMA's own MCP server gives 24 tools a **widget**, which MCP Apps hosts such as Claude and ChatGPT render beside the tool's answer.
+- OMA's own MCP server gives 23 tools a **widget**, which MCP Apps hosts such as Claude and ChatGPT render beside the tool's answer: the 11 `show_` tools, and the 12 that can need a secret.
 - The Console chat is itself an MCP Apps host for apps that the agent's other MCP servers provide. See [MCP Apps in the Console chat](#mcp-apps-in-the-console-chat).
 
-A client without MCP Apps gets the same text answer as before. The server sends the widget link and a `structuredContent` copy of the result to every client, and such a client ignores them.
+A host draws a tool's widget on every call, and a tool can't turn that off for one call. So reading and showing are separate: `read_` and `list_` tools return data and draw nothing, however many a client needs to answer a question, and a client calls one `show_` tool when the owner should see something. The server's instructions tell it to answer in words first and show at most one card.
+
+A `show_` tool gives the widget the whole result in `structuredContent`, and the model one line. The server can't tell whether a client has MCP Apps, so that line also tells a client without them to answer from the `read_` tool instead.
 
 ## Widgets
 
-Each widget draws the same thing the Console shows for that data, with the Console's own layout, colours, type and buttons: the Approvals queue, the week board of the Calendar, the campaign cards and overview, the Results and Tasks views, the Assets tab, the campaign's Connections and the page where the owner enters a secret. The screenshots below are the real widgets with sample data, in the Console chat's app frame.
+Each widget draws the same thing the Console shows for that data, with the Console's own layout, colours, type and buttons: the Approvals queue, the week board of the Calendar, the campaign cards and overview, the cards and charts of Results, the Tasks view, the Assets tab, the campaign's Connections and the page where the owner enters a secret. The screenshots below are the real widgets with sample data, in the Console chat's app frame.
 
 A button in a widget calls an OMA tool with the client's key, so the call passes the same checks as one from the model, including scopes and revision checks. With a read-only key, widgets hide every button that changes something. The host may ask the user to confirm before a widget calls a tool or opens a link. Actions that no tool here covers open the matching Console page instead, when OMA knows the Console's address. The one button that doesn't go through a tool is **Save** in the [secret form](#secret-form), which posts straight to the Console.
 
 | Widget | Tools that show it | Console screen it follows | Tools its buttons call |
 | --- | --- | --- | --- |
-| [Publication](#publication) | `read_publication`, `read_reply_publication`, `list_approvals` | Approvals | `approve_publication`, `edit_and_approve_publication`, `skip_publication`, `schedule_publication`, `answer_blocked_task`, `archive_kanban_task`, `read_publication` |
-| [Campaigns](#campaigns) | `list_campaigns` | Campaigns, and a campaign's Overview | `read_campaign` |
-| [Analytics](#analytics) | `read_campaign_analytics`, `read_campaign_progress` | A campaign's Results and Tasks | `read_campaign_analytics`, `read_campaign_progress` |
-| [Calendar](#calendar) | `read_publication_calendar` | Calendar | `read_publication_calendar`, `schedule_publication` |
-| [Tasks](#tasks) | `list_kanban_tasks`, `read_kanban_task` | A campaign's Tasks, and a blocked task in Approvals | `list_kanban_tasks`, `read_kanban_task`, `comment_on_task`, `answer_blocked_task` |
-| [Assets](#assets) | `list_asset_library` | A campaign's Assets tab | `list_asset_library`, `get_asset_preview_link` |
-| [Campaign tools](#tool-connections) | `read_campaign_tools`, `refresh_campaign_tools` | A campaign's Connections | `request_composio_sign_in`, `refresh_campaign_tools` |
+| [Today](#today) | `show_today` | Home and Approvals, in short | `approve_publication`, `answer_blocked_task`, `read_today` |
+| [Dashboard](#dashboard) | `show_dashboard` | A campaign's Results | `show_dashboard` |
+| [Publication](#publication) | `show_publication`, `show_approvals` | Approvals | `approve_publication`, `edit_and_approve_publication`, `skip_publication`, `schedule_publication`, `answer_blocked_task`, `archive_kanban_task`, `read_publication` |
+| [Campaigns](#campaigns) | `show_campaigns` | Campaigns, and a campaign's Overview | `read_campaign` |
+| [Progress](#progress) | `show_campaign_progress` | A campaign's Tasks | `read_campaign_progress` |
+| [Calendar](#calendar) | `show_calendar` | Calendar | `read_publication_calendar`, `schedule_publication` |
+| [Tasks](#tasks) | `show_tasks`, `show_task` | A campaign's Tasks, and a blocked task in Approvals | `list_kanban_tasks`, `read_kanban_task`, `comment_on_task`, `answer_blocked_task` |
+| [Assets](#assets) | `show_assets` | A campaign's Assets tab | `list_asset_library`, `get_asset_preview_link` |
+| [Campaign tools](#tool-connections) | `show_campaign_tools` | A campaign's Connections | `request_composio_sign_in`, `refresh_campaign_tools` |
 | [Secret form](#secret-form) | The 12 tools that can need a secret, [listed below](#secret-form) | The page a secret link opens, `/secrets/<id>` | `open_secret_form`, `check_secret_request` |
 
 Pictures, such as platform tiles, tool logos and asset previews, are the Console's own files, loaded from its address (`OMA_APP_URL`). Without it, or when a picture can't load, the widget draws without it.
 
+### Today
+
+`widgets/today.ts`. The short answer to "what needs me?": drafts to approve, questions to answer, and what went out and goes out within a day. **Approve** shows on a draft that a plain yes sends as it is. A draft that needs a choice first, such as one whose time has passed, says so and opens in the Console. A waiting task shows its agent's answers as buttons.
+
+<Screenshot src="/images/mcp-apps/today.webp" alt="Today widget: two drafts, two things that need the owner, and what goes out and went out" width={752} height={977} />
+
+### Dashboard
+
+`widgets/dashboard.ts`. A small dashboard made for one question, about one campaign or several. The client orders it and OMA draws it:
+
+1. The client reads the names of the saved numbers with `read_results`.
+2. It calls `show_dashboard` with 1 to 4 charts. Each has a `kind` (`numbers`, `line` or `bars`), a title, and the campaign and name of each number. An order has no place for a value.
+3. OMA checks the order, fills in the values from the campaign's saved measurements, and draws it. An unknown name, or numbers with different units in one chart, is refused with what the client can use instead. A number with nothing saved shows **No data yet**.
+
+```json
+{
+  "title": "Which campaign brings visits",
+  "dateRange": "28d",
+  "charts": [
+    {
+      "kind": "bars",
+      "title": "Visits by campaign",
+      "numbers": [
+        { "campaign": "seo-blog", "number": "visits" },
+        { "campaign": "founder-posts", "number": "visits" }
+      ]
+    }
+  ]
+}
+```
+
+The date buttons call `show_dashboard` again with the same order and another `dateRange`, without the client's model.
+
+<Screenshot src="/images/mcp-apps/dashboard.webp" alt="Dashboard widget: bars that compare campaigns, a line chart by day and four headline numbers, with date buttons" width={752} height={855} />
+
 ### Publication
 
-`widgets/publication.ts`. `read_publication` shows one draft as the Console chat reviews it: the post drawn the way its platform shows it, **Why this one?**, the account to post from, and when it goes out. Click the text to correct it; **Approve and post** turns into **Save and approve** once it changes, and **Undo changes** puts it back.
+`widgets/publication.ts`. `show_publication` shows one draft as the Console chat reviews it: the post drawn the way its platform shows it, **Why this one?**, the account to post from, and when it goes out. Click the text to correct it; **Approve and post** turns into **Save and approve** once it changes, and **Undo changes** puts it back.
 
 <Screenshot src="/images/mcp-apps/publication.webp" alt="Publication widget: a LinkedIn draft as LinkedIn shows it, with Why this one?, the release time, and Approve and post" width={752} height={708} />
 
@@ -39,7 +78,7 @@ Pictures, such as platform tiles, tool logos and asset previews, are the Console
 
 <Screenshot src="/images/mcp-apps/publication-skip.webp" alt="Publication widget with Why skip it? open: reason toggles, a note and Make a better one" width={752} height={1118} />
 
-`list_approvals` shows the Approvals queue with its **All**, **Needs approval** and **Blocked** tabs. Drafts are cards with **Edit** and **Approve**. What needs the owner shows as in Approvals: a blocked task's question in the **WAITING ON YOU** box, the answers its agent offered (**Choose this →**), and a box to tell the agent something else. A task OMA paused offers **Try again** and **Close task**.
+`show_approvals` shows the Approvals queue with its **All**, **Needs approval** and **Blocked** tabs. Drafts are cards with **Edit** and **Approve**. What needs the owner shows as in Approvals: a blocked task's question in the **WAITING ON YOU** box, the answers its agent offered (**Choose this →**), and a box to tell the agent something else. A task OMA paused offers **Try again** and **Close task**.
 
 <Screenshot src="/images/mcp-apps/approvals.webp" alt="Approvals widget: tabs with counts, draft cards with Edit and Approve, and a blocked task with its answers" width={752} height={2089} />
 
@@ -64,15 +103,11 @@ Pictures, such as platform tiles, tool logos and asset previews, are the Console
 
 <Screenshot src="/images/mcp-apps/campaigns-open.webp" alt="A campaign's Overview in the Campaigns widget: at a glance, approvals and blockers, agents and the plan" width={752} height={3219} />
 
-### Analytics
+### Progress
 
-`widgets/analytics.ts`. For `read_campaign_analytics`, the campaign's Results (**What it changed**): the headline numbers with their change since the previous period, a chart for each measure, comparison bars, and the saved numbers behind them. **Period** calls the tool again with `dateRange`.
+`widgets/progress.ts`. The campaign's Tasks: status tiles that filter the list, each task with its status and agent, scheduled jobs, recent publications, and the warning when the campaign's model budget paused its work. Opening a task calls `read_campaign_progress` with `task` and shows its activity in place.
 
-<Screenshot src="/images/mcp-apps/analytics.webp" alt="Analytics widget: What it changed, with headline numbers, change pills and a chart per measure" width={752} height={1736} />
-
-For `read_campaign_progress`, the campaign's Tasks: status tiles that filter the list, each task with its status and agent, scheduled jobs, recent publications, and the warning when the campaign's model budget paused its work. Opening a task calls `read_campaign_progress` with `task` and shows its activity in place.
-
-<Screenshot src="/images/mcp-apps/progress.webp" alt="Analytics widget showing campaign progress: status tiles and the task list" width={752} height={909} />
+<Screenshot src="/images/mcp-apps/progress.webp" alt="Progress widget: status tiles and the task list" width={752} height={909} />
 
 ### Calendar
 
@@ -86,7 +121,7 @@ A card opens the Calendar's popover: where it goes, what OMA knows, a preview, a
 
 ### Tasks
 
-`widgets/tasks.ts`. `list_kanban_tasks` shows a campaign's Tasks: the **Needs attention**, **In progress**, **To do** and **Done** tiles filter the list. A task opens in place with `read_kanban_task`, with its comments and a box that posts with `comment_on_task`.
+`widgets/tasks.ts`. `show_tasks` shows a campaign's Tasks: the **Needs attention**, **In progress**, **To do** and **Done** tiles filter the list. A task opens in place with `read_kanban_task`, with its comments and a box that posts with `comment_on_task`.
 
 <Screenshot src="/images/mcp-apps/tasks.webp" alt="Tasks widget: status tiles and a list of tasks with their agents and status" width={752} height={692} />
 
@@ -106,7 +141,7 @@ A blocked task shows the same answer UI as Approvals: the **WAITING ON YOU** box
 
 <Screenshot src="/images/mcp-apps/tool-connections.webp" alt="Campaign tools widget: the Connections card with each tool's logo, status and Connect button" width={752} height={939} />
 
-With a read-only key, `refresh_campaign_tools` isn't registered, so only `read_campaign_tools` shows this widget.
+With a read-only key, `refresh_campaign_tools` isn't registered, so the widget shows the connections without checking them again.
 
 ### Secret form
 
@@ -148,10 +183,12 @@ The page is built for each request with the key's `canWrite`. For a read-only ke
 
 ## Show a widget for a tool
 
-Set `app` on the tool to a widget name: `publication`, `campaigns`, `analytics`, `calendar`, `tasks`, `assets`, `tool-connections` or `secret`. The server then:
+Give a new card its own `show_` tool in `tools/show.ts`, and leave the tool that reads the data without a widget. `tests/mcp-results.test.ts` fails when a `read_` or `list_` tool has one.
+
+Set `app` on the tool to a widget name: `today`, `dashboard`, `publication`, `campaigns`, `progress`, `calendar`, `tasks`, `assets`, `tool-connections` or `secret`. The server then:
 
 - links the tool to `ui://oma/<widget>` in `_meta.ui.resourceUri`
-- returns the result as `structuredContent` too (an array becomes `{ items }`), with the text content unchanged
+- returns the result as `structuredContent` too (an array becomes `{ items }`). The text content is the same result, or one line when the tool returns a `ShownCard`
 
 `appVisibility` sets `_meta.ui.visibility`. `["app"]` hides a helper tool from the model while widgets can still call it, as for `open_secret_form`. The host applies this, so a client without MCP Apps may still list the tool to its model.
 
@@ -179,5 +216,5 @@ The user-facing behaviour is in [Apps in the chat](/docs/user/console#apps-in-th
 From `oma-console/`:
 
 ```sh
-node --import tsx --test tests/mcp-apps.test.ts tests/chat-mcp-app-host.test.ts tests/chat-mcp-app-server.test.ts
+node --import tsx --test tests/mcp-apps.test.ts tests/mcp-results.test.ts tests/chat-mcp-app-host.test.ts tests/chat-mcp-app-server.test.ts
 ```
