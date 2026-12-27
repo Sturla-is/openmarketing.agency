@@ -110,9 +110,14 @@ test("the list shows before the host has looked, and when it couldn't", () => {
   assert.match(unseen, /Not checked.*couldn’t look at this domain just now/);
   // It may be the address a hosting service gave the app.
   assert.doesNotMatch(unseen, /Remove/);
-  // One saved a moment ago is there too.
-  assert.match(render(listed([HOST, "new.example.test"]), status("direct", [domain({ state: "live" })])), /new\.example\.test.*Checking/);
+  // One saved a moment ago is there too, when the host couldn't look since.
+  assert.match(render(listed([HOST, "new.example.test"]), status("direct", [domain({ state: "live" })]), { failed: true }), /Live.*new\.example\.test.*Not checked/);
   assert.match(render(listed([HOST]), status("direct", [domain({ state: "live" })]), { stopped: true }), /WordPress is stopped/);
+});
+
+test("a removed domain leaves the list, though the machine still named it a moment ago", () => {
+  const given = domain({ host: GIVEN, url: `https://${GIVEN}`, state: "live", given: true }), gone = status("cloud", [given], { own: { limit: 3, used: 0 } });
+  assert.doesNotMatch(render(listed([GIVEN, HOST]), gone), /blog\.example\.test/);
 });
 
 test("an app with several addresses keeps their domains apart, and one without any offers nothing", () => {
