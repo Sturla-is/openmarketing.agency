@@ -826,6 +826,31 @@ def test_sessions_wait_for_a_place_and_then_say_why(world, monkeypatch):
     assert world.open("chat-3").execute("echo in")["output"].strip() == "in"
 
 
+def test_a_waiting_session_gets_the_place_of_the_longest_idle_one(world, monkeypatch):
+    from tools import terminal_tool
+
+    monkeypatch.setattr(launcher_module, "MAX_SESSIONS", 4)
+    chats = {name: world.open(name) for name in ("running", "in-a-call", "idle", "idle-longest")}
+    wait_until(lambda: not any(env.is_busy() for env in chats.values()))  # what started them has ended
+    now = time.time()
+    monkeypatch.setattr(terminal_tool, "_active_environments", dict(chats))
+    monkeypatch.setattr(terminal_tool, "_last_activity",
+                        {"running": now - 299, "in-a-call": now - 298, "idle": now - 100, "idle-longest": now - 200})
+    monkeypatch.setattr(terminal_tool, "_calls_in_flight", {"in-a-call": 1})
+    chats["running"].is_busy = lambda: True
+    world.launcher._slot_wait = 20
+    assert world.open("new").execute("echo in")["output"].strip() == "in"
+    assert set(terminal_tool._active_environments) == {"running", "in-a-call", "idle"}
+    with pytest.raises(SandboxError, match="was removed"):
+        chats["idle-longest"].execute("true")
+
+    terminal_tool._last_activity["idle"] = time.time()  # used just now, so it stays
+    world.launcher._slot_wait = 1
+    with pytest.raises(SandboxError, match="4 sessions already have a container"):
+        world.open("one-more")
+    assert chats["idle"].execute("echo still")["output"].strip() == "still"
+
+
 def test_cards_leave_a_place_for_the_owner(world, monkeypatch):
     from dataclasses import replace
 

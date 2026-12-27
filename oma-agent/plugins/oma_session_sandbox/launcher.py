@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 MAX_SESSIONS = 8  # at once on one install; an idle session needs little, so a small computer still gets two
 SLOT_WAIT_S = 60.0
+IDLE_S = 45.0  # shorter than the wait, so a new chat gets the place of one that nobody uses
 _GIB = 1024 ** 3
 
 
@@ -41,7 +42,7 @@ class Launcher:
         """Check Docker first: with Docker down there is nothing to wait for."""
         engine = self._engine = self.docker.engine()
         self.docker.need_image(self.settings.image)
-        return self.runs.slot(_limit(engine), self._slot_wait, card=card)
+        return self.runs.slot(_limit(engine), self._slot_wait, card=card, make_room=_end_an_idle_session)
 
     def card_places(self) -> int:
         """How many cards may run at once now. One place is always for the owner's chat, or already has one."""
@@ -108,6 +109,13 @@ class Launcher:
                 if item.rpartition("-")[0] not in self._names:
                     found.append(item)
         return tuple(found)
+
+
+def _end_an_idle_session() -> None:
+    """Only one of this process, which has all the owner's chats. Its next command gets a new container and says so."""
+    from terminal_backends.lifecycle import _cleanup_inactive_envs  # health: allow PLC0415 -- it imports the backends, and they load this plugin
+
+    _cleanup_inactive_envs(IDLE_S, at_most=1)
 
 
 def _limit(engine: Engine) -> int:

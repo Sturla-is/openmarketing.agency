@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl  # windows-footgun: ok — OMA runs on Linux and macOS
 import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 from secrets import token_hex
 
@@ -84,9 +85,9 @@ class Runs:
         lock.release(remove=True)
         return False
 
-    def slot(self, limit: int, wait: float, *, card: bool = False) -> Lock:
-        """A place for one more session on this install. Waits for one, then says why there is none. Cards fill the
-        places from the first one and never get the last; all others start there."""
+    def slot(self, limit: int, wait: float, *, card: bool = False, make_room: Callable[[], None] | None = None) -> Lock:
+        """A place for one more session on this install. Waits for one, asking *make_room* meanwhile, then says why there
+        is none. Cards fill the places from the first one and never get the last; all others start there."""
         give_up = time.monotonic() + wait
         numbers = range(limit - 1) if card else range(limit - 1, -1, -1)
         while True:
@@ -98,6 +99,8 @@ class Runs:
             if time.monotonic() >= give_up:
                 raise SandboxError(f"{limit} sessions already have a container, which is the most this computer runs at "
                                    "once. This one waited and got none. Try again when another chat or task has ended.")
+            if make_room is not None:
+                make_room()
             time.sleep(0.25)
 
     def others(self, limit: int) -> int:

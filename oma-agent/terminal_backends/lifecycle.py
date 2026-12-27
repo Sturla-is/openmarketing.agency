@@ -164,8 +164,9 @@ def _call_in_flight(*keys: Optional[str]):
                     _last_activity[k] = now
 
 
-def _cleanup_inactive_envs(lifetime_seconds: int = 300):
-    """Clean up environments that have been inactive for longer than lifetime_seconds."""
+def _cleanup_inactive_envs(lifetime_seconds: float = 300, *, at_most: Optional[int] = None):
+    """Clean up environments that have been inactive for longer than lifetime_seconds; with *at_most*,
+    only that many, the longest inactive first."""
     from tools.terminal_tool import (
         _active_environments, _calls_in_flight, _creation_locks, _creation_locks_lock, _env_lock,
         _last_activity,
@@ -196,6 +197,8 @@ def _cleanup_inactive_envs(lifetime_seconds: int = 300):
         # A key with a foreground call in flight is busy, however old its stamp.
         stale = [t for t, last in list(_last_activity.items())
                  if current_time - last > lifetime_seconds and t not in _calls_in_flight]
+        if at_most is not None:
+            stale = sorted((t for t in stale if t in _active_environments), key=_last_activity.__getitem__)[:at_most]
         envs_to_stop = [(t, _active_environments.pop(t, None)) for t in stale]
         for t in stale:
             _last_activity.pop(t, None)

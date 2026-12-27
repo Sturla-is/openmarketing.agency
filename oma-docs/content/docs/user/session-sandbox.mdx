@@ -36,7 +36,7 @@ If the container can't start, the command doesn't run. OMA never runs it on your
 - **Docker Engine 28 or later, also on Linux.** Older versions can't close the way from a container to your computer. Check yours with `docker version`.
 - **Disk:** the session image is a download of about 500 MB and takes about 1.3 GB. OMA asks for 3 GB of free space before it downloads the image, and for 1 GB to turn the sandbox on.
 - **Memory:** a container can use up to 4 GB, but at most three quarters of what Docker has, and up to 2 CPUs. An idle one needs little.
-- **How many at once:** OMA runs one container for each GB of memory that Docker has, with at least 2 and at most 8. One place stays free for your chats, so OMA starts fewer tasks at the same time, and the others wait on their board. When all containers are in use, a new chat waits up to a minute, and then its command fails with a reason.
+- **How many at once:** OMA runs one container for each GB of memory that Docker has, with at least 2 and at most 8. One place stays free for your chats, so OMA starts fewer tasks at the same time, and the others wait on their board. When all containers are in use, a new chat takes the place of the chat that has been idle longest. If none has been idle for 45 seconds, the new chat waits up to a minute, and then its command fails with a reason.
 - **On a Mac,** the project folder must be shared with Docker, as in [macOS](/docs/user/macos#requirements). Video work is slower than without the sandbox, because it runs inside Docker's virtual machine.
 
 The sandbox can't be used on a computer that has its own Hermes settings in `/etc/hermes`.
