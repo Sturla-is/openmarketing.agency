@@ -105,6 +105,7 @@ export function createNativeAppBackend(home: string, guard: (target: DeploymentT
     domains: {
       async list(id) { await ensureReady(); return ops.listDomains(id); },
       async change(id, input) { await ensureReady(); return ops.changeDomains(id, input); },
+      async status(id, check) { await ensureReady(); return ops.domainsStatus(id, check); },
     },
     wordpressBrand: {
       async apply(input) {

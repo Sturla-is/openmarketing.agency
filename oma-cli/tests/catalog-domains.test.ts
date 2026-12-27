@@ -495,6 +495,9 @@ test('a stopped app requiring URL configuration refuses the change without start
   await ctx.saveApp(app);
   await writeFile(ctx.opts.dockerBinary!, '#!/bin/sh\nprintf called > "${0%/*}/docker-called"\nexit 1\n');
   await expect(domain(ctx, 'add', id, 'start-first.example.test')).rejects.toMatchObject({ code: 'APP_NOT_RUNNING' });
+  // The Console says what to do about it.
+  await expect(createNativeAppBackend(ctx.home, async () => {}, ctx.opts).domains!.change(id, { action: 'add', route: 'web', host: 'start-first.example.test' }))
+    .rejects.toMatchObject({ kind: 'domainRefused', message: 'Start the app first. OMA has to tell it about its new address.' });
   expect(await ctx.app(id)).toEqual(app);
   expect((await readEnv(ctx.p('apps', id, '.env'))).PUBLIC_URL).toBe(localPublicUrl);
   expect(await Bun.file(ctx.p('docker-called')).exists()).toBe(false);

@@ -859,26 +859,34 @@ const saveAppSettings = defineTool({
 const readAppDomains = defineTool({
   name: "read_app_domains",
   title: "Read app domains",
-  description: "Read an app's public routes and the custom domains on each, with public-access confirmation and the revision change_app_domain needs.",
+  description: "Read an app's public routes and domains. status.domains says how far each domain is (state, problem), the DNS records its "
+    + "owner still has to add (records), and the revision change_app_domain needs to confirm one.",
   access: "read",
   input: { app_id: appIdInput },
   covers: [APPS_GET],
-  run: (input, context) => apps(context, [input.app_id, "domains"]),
+  run: async (input, context) => {
+    const [domains, status] = await Promise.all([apps(context, [input.app_id, "domains"]),
+      // Looking at each domain can fail on its own; the list is still an answer.
+      apps(context, [input.app_id, "domains", "status"]).catch(() => undefined)]);
+    return { ...domains as object, ...(status ? { status } : {}) };
+  },
 });
 
 const changeAppDomain = defineTool({
   name: "change_app_domain",
   title: "Change app domain",
-  description: "Add or remove a custom domain on an app's public route, or confirm a domain's public access works. Point DNS at this host before adding.",
+  description: "Add or remove the owner's own domain on an app's public route, look at one again right away (check), or record that the owner "
+    + "saw it open (confirm-public-access). After adding, read_app_domains has the DNS record the owner adds at their provider; the "
+    + "domain then goes live by itself.",
   access: "write",
   destructive: true,
   openWorld: true,
   input: {
     app_id: appIdInput,
-    action: z.enum(["add", "remove", "confirm-public-access"]).describe("What to do."),
+    action: z.enum(["add", "remove", "check", "confirm-public-access"]).describe("What to do."),
     route: z.string().regex(/^[a-z][a-z0-9-]*$/).describe("Route name from read_app_domains routes[].name."),
     host: z.string().max(254).describe("DNS hostname without scheme, port or path."),
-    revision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe("public_access[].revision from read_app_domains; required to confirm."),
+    revision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe("The domain's revision from read_app_domains; required to confirm."),
   },
   covers: [APPS_POST],
   run: (input, context) => apps(context, [input.app_id, "domains"], {

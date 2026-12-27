@@ -57,6 +57,8 @@ const hosting = { mode: "local", consoleUrl: "http://localhost:3000", managed: f
 
 type Call = { method?: string; path: string; body?: Record<string, unknown>; headers: Record<string, unknown> };
 const calls: Call[] = [];
+const DOMAINS_STATUS = { mode: "direct", server: "oma.example.test", domains: [{ route: "web", host: "blog.example.test", url: "https://blog.example.test", state: "waiting",
+  problem: "record_missing", revision: "a".repeat(64), records: [{ type: "CNAME", name: "blog.example.test", value: "oma.example.test" }] }] };
 const server = createServer(async (request, response) => {
   let text = "";
   for await (const chunk of request) text += chunk;
@@ -107,6 +109,8 @@ const server = createServer(async (request, response) => {
       { name: "SMTP_PASSWORD", label: "Password", type: "password", required: false, set: true, value: "smtp-secret" },
     ], last_config: null });
   }
+  if (path === "/apps/wordpress/domains/status") return json(DOMAINS_STATUS);
+  if (path === "/apps/wordpress/domains" && (body as { action?: string } | undefined)?.action === "check") return json(DOMAINS_STATUS);
   if (path === "/apps/wordpress/domains") return json({ routes: [{ name: "web", host: "wordpress.localhost", domains: [] }], editable: true });
   if (path === "/console/domain") return json({ url: "https://oma.example.test", applied: true });
   if (path === "/console/hosting") {
@@ -373,7 +377,10 @@ test("apps: list with usage, plan and run changes with signed plans, settings an
   // Clearing a password sends no secret, so it stays possible.
   await call("save_app_settings", { app_id: "wordpress", deployment_id: "dep-1", values: { SMTP_PASSWORD: null } });
   assert.deepEqual(last("/apps/wordpress/config")?.body, { deployment_id: "dep-1", values: { SMTP_PASSWORD: null } });
-  assert.equal((await call("read_app_domains", { app_id: "wordpress" })).editable, true);
+  const domains = await call("read_app_domains", { app_id: "wordpress" });
+  assert.equal(domains.editable, true);
+  assert.deepEqual(domains.status, DOMAINS_STATUS);
+  assert.deepEqual(await call("change_app_domain", { app_id: "wordpress", action: "check", route: "web", host: "blog.example.test" }), DOMAINS_STATUS);
   await call("change_app_domain", { app_id: "wordpress", action: "add", route: "web", host: "blog.example.test" });
   assert.deepEqual(last("/apps/wordpress/domains")?.body, { action: "add", route: "web", host: "blog.example.test" });
 

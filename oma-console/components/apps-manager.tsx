@@ -86,7 +86,7 @@ export function AppsManager({ selection, usage }: {
   const waiting = [...new Set(needed.flatMap((app) => used(app) ?? []))];
   const onServer = installed.length > 0 || !!installing;
   const refresh = <button type="button" className="app-soft" disabled={busy} onClick={() => void load()}>Refresh</button>;
-  const routing = <em className="app-tag" data-tone={routerState.tone} title={router ? `Traefik ${router.version}` : undefined}>App routing · {routerState.label}</em>;
+  const routing = <em className="app-tag" data-tone={routerState.tone} title={router ? `Traefik ${router.version}` : undefined}>App addresses · {routerState.label}</em>;
   const catalogCard = (app: LocalApp) => {
     const highlighted = app.app_id === selection.appId && !app.deployment;
     const campaigns = used(app);

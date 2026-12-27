@@ -23,6 +23,7 @@ import { publicAppAccessTargets, publicAppProbes } from './app-manager/apps/doma
 import { consolePublicProbe, readTunnelHealth } from './tunnel-health';
 import { runPublicAccessVerification } from './public-access-check';
 import { runHostedAppAddresses } from './hosted-app-addresses';
+import { runDomainCertificates } from './app-manager/apps/domain-status';
 import { readCatalogHealth, recoverCatalogContainers } from './catalog-health';
 import { incidentJournal, incidentSummary, type IncidentInput } from './incidents';
 import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './incident-monitor';
@@ -559,7 +560,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     });
     let bridge: ReturnType<typeof startNativeAppManager> | undefined;
     let publicAccessWork: Promise<void> | undefined;
-    let appAddressWork: Promise<void> | undefined;
+    let appAddressWork: Promise<unknown> | undefined;
     let closeRelay: (() => Promise<void>) | undefined;
     let browserControl: ReturnType<typeof Bun.serve> | undefined;
     let browserWork: Promise<void> | undefined;
@@ -682,7 +683,10 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         ]);
         return core ? [core, ...apps] : apps;
       } });
-      appAddressWork = runHostedAppAddresses({ oma, docker: catalogDocker(), signal: abort.signal, blocked: catalogBlocked, warn: warning });
+      appAddressWork = Promise.all([
+        runHostedAppAddresses({ oma, docker: catalogDocker(), signal: abort.signal, blocked: catalogBlocked, warn: warning }),
+        runDomainCertificates({ oma, docker: catalogDocker(), signal: abort.signal, blocked: catalogBlocked }),
+      ]);
       if (journal && monitoring) monitorWork = incidentMonitor(journal, warn).run({ signal: abort.signal,
         blocked: catalogBlocked, delivering,
         probeCore: async () => ({ ...(await agent.readiness()).services, ...(sandbox ? { broker: await brokerReady(sandbox.socket) } : {}) }),

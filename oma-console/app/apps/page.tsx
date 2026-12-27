@@ -6,6 +6,7 @@ import { readAppsSelection } from "@/lib/apps-view";
 import { AppsManager } from "@/components/apps-manager";
 import { appUsage } from "@/lib/apps-view";
 import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
+import "@/components/app-domains.css";
 import "@/components/apps-manager.css";
 import "@/components/settings-shell.css";
 import { SettingsSkeleton } from "@/components/page-skeletons";

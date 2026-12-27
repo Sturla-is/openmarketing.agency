@@ -90,13 +90,6 @@
 .apps-optional { color: var(--ds-faint); font-weight: 700; }
 .apps-config-check { width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--harbor-navy); }
 .apps-clear { font-size: 13px; }
-.apps-aliases { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.apps-publish { color: var(--ds-body); font-size: 13.5px; line-height: 1.45; }
-.apps-publish p { margin: 0; }
-.apps-publish code { overflow-wrap: anywhere; }
-.apps-confirm { align-items: flex-start; }
-.apps-confirm a { overflow-wrap: anywhere; }
-.apps-confirm .ds-check { font-size: 13px; }
 .apps-brand-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .apps-brand-identity img { max-width: 8rem; max-height: 2.5rem; object-fit: contain; }
 .apps-brand-identity strong { font-size: 17px; }

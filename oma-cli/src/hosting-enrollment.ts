@@ -14,6 +14,11 @@ type Enrollment = { installationId: string; provisioningUrl: string };
 type Credentials = { installationToken: string; connectorToken: string };
 type Attempt = Enrollment & { key: string; credentials?: Credentials };
 
+/** The controller's answer was a refusal. Its text never leaves this class; `code` is one of the controller's fixed words. */
+export class HostingRefusal extends Error {
+  constructor(readonly status: number, readonly code?: string) { super('Hosting provisioning request was refused.'); }
+}
+
 const unsafe = () => new Error('Unsafe or invalid OMA hosting enrollment state.');
 const malformed = () => new Error('Invalid hosting provisioning response.');
 const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT';
@@ -186,9 +191,14 @@ async function post(url: string, token: string, body: unknown, transport: typeof
     });
   } catch { throw new Error('Hosting provisioning request failed or timed out; retry.'); }
   if (response.redirected || !response.ok) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('Hosting provisioning request was refused.');
+    const refused = response.redirected ? undefined : await readJson(response).catch(() => undefined);
+    const code = (refused as { error?: { code?: unknown } } | undefined)?.error?.code;
+    throw new HostingRefusal(response.status, typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : undefined);
   }
+  return readJson(response);
+}
+
+async function readJson(response: Response): Promise<unknown> {
   const declaredSize = response.headers.get('content-length');
   if (declaredSize && /^\d+$/.test(declaredSize) && Number(declaredSize) > responseLimit) {
     void response.body?.cancel().catch(() => {});
@@ -277,10 +287,10 @@ export async function enrollHosting(oma: string, provisioningUrl: string, instal
   return enrollment;
 }
 
-export type HostingProvisionAction = 'prepare-console' | 'activate-console' | 'prepare-apps' | 'activate-apps';
+export type HostingProvisionAction = 'prepare-console' | 'activate-console' | 'prepare-apps' | 'activate-apps' | 'app-domains';
 export async function hostingRequest(oma: string, action: HostingProvisionAction, body: unknown, transport: typeof fetch = fetch): Promise<unknown> {
   const path = action === 'prepare-console' ? 'console/prepare' : action === 'activate-console' ? 'console/activate'
-    : action === 'prepare-apps' ? 'apps/prepare' : action === 'activate-apps' ? 'apps/activate' : undefined;
+    : action === 'prepare-apps' ? 'apps/prepare' : action === 'activate-apps' ? 'apps/activate' : action === 'app-domains' ? 'apps/domains' : undefined;
   if (!path) throw new Error('Invalid hosting provisioning action.');
   const enrollment = readHostingEnrollment(oma);
   if (!enrollment) throw new Error('OMA hosting enrollment is required.');

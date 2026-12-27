@@ -26,6 +26,8 @@ async function call(path = "", body?: unknown, options?: { origin?: string; who?
 
 const publicRoutes = { routes: [{ name: "web", host: "wordpress.localhost", domains: ["blog.example.test"] }] };
 const domainsPath = "/wordpress/domains";
+const domainsStatus = { mode: "cloud", own: { limit: 3, used: 1 }, domains: [{ route: "web", host: "blog.example.test", url: "https://blog.example.test",
+  state: "waiting", problem: "record_missing", records: [{ type: "CNAME", name: "blog.example.test", value: "wordpress-k3x9.apps.example.test" }] }] };
 
 test("hosting settings rejects unauthenticated, cross-origin, and unknown fields before contacting the host", async () => {
   const change = { action: "plan", mode: "direct", consoleUrl: "https://console.example.test", acmeEmail: "ops@example.test" };
@@ -250,8 +252,17 @@ async function fixture(t: import("node:test").TestContext, camofox?: { status: n
       res.end(JSON.stringify({ url: body?.url ?? "http://localhost:3000", applied: !body, internal: key }));
       return;
     }
+    if (path === `/apps${domainsPath}/status` || path === `/apps${domainsPath}` && body?.action === "check") {
+      res.end(JSON.stringify({ ...domainsStatus, internal: key }));
+      return;
+    }
     if (path === `/apps${domainsPath}`) {
       if (req.method === "POST") {
+        if (body.host === "refused.example.test" || body.host === "leaking.example.test") {
+          res.statusCode = 422;
+          res.end(JSON.stringify({ error: body.host.startsWith("refused") ? "You are using all of your domains. Remove one first." : `Failed: ${key}` }));
+          return;
+        }
         const failure = domainsReadOnly ? 403 : body.host === "claimed.example.test" ? 409 : body.host === "failed.example.test" ? 500 : undefined;
         if (failure) {
           res.statusCode = failure;
@@ -382,6 +393,28 @@ test("forwards validated add and remove requests and returns the manager's curre
   ]);
 });
 
+test("how far each domain is comes from the host, for the signed-in owner only", async (t) => {
+  const { calls } = await fixture(t);
+  assert.equal((await call(`${domainsPath}/status`, undefined, { who: async () => null })).status, 401);
+  assert.equal((await call("/dep_1/domains/status")).status, 422);
+  assert.deepEqual(await (await call(`${domainsPath}/status`)).json(), domainsStatus);
+  const check = { action: "check", route: "web", host: "Blog.example.test" };
+  assert.equal((await call(domainsPath, check, { origin: "https://other.test" })).status, 403);
+  assert.equal((await call(domainsPath, { ...check, revision: "a".repeat(64) })).status, 422);
+  assert.deepEqual(await (await call(domainsPath, check)).json(), domainsStatus);
+  assert.deepEqual(calls, [
+    { path: `/apps${domainsPath}/status`, auth: `Bearer ${key}`, body: undefined },
+    { path: `/apps${domainsPath}`, auth: `Bearer ${key}`, body: { ...check, host: "blog.example.test" } },
+  ]);
+});
+
+test("a host that can't use a domain says why, but only in a plain sentence", async (t) => {
+  await fixture(t);
+  const refused = async (host: string) => (await (await call(domainsPath, { action: "add", route: "web", host })).json()).error;
+  assert.equal(await refused("refused.example.test"), "You are using all of your domains. Remove one first.");
+  assert.equal(await refused("leaking.example.test"), "That isn’t a domain OMA can use. Enter one like blog.example.com.");
+});
+
 test("domain requests cannot bypass Apps session, origin, or input validation", async (t) => {
   const { calls } = await fixture(t);
   const add = { action: "add", route: "web", host: "news.example.test" };
@@ -426,7 +459,7 @@ test("reports safe domain-specific conflict guidance without upstream diagnostic
   const conflict = await call(domainsPath, { action: "add", route: "web", host: "claimed.example.test" });
   assert.equal(conflict.status, 409);
   const { error } = await conflict.json();
-  assert.match(error, /hostname may already be in use/i);
+  assert.match(error, /already uses that domain/);
   assert.doesNotMatch(error, new RegExp(key));
 });
 
@@ -442,7 +475,7 @@ test("waits for a domain mutation's host timeout budget without exposing apply f
   const response = await call(domainsPath, { action: "add", route: "web", host: "failed.example.test" });
   assert.equal(response.status, 500);
   const { error } = await response.json();
-  assert.match(error, /Refresh the domain list.*host app manager/);
+  assert.match(error, /couldn’t finish this change/);
   assert.doesNotMatch(error, new RegExp(key));
   assert.deepEqual(budgets, [20_000, 125_000]);
 });
