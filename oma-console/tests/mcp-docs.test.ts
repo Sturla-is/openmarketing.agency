@@ -13,7 +13,7 @@ import { toolAreas } from "../lib/server/mcp/tools";
 const page = join(process.cwd(), "..", "oma-docs", "content", "docs", "developer", "mcp", "tools.mdx");
 const areaHeadings: Record<string, string> = {
   chat: "Chat", campaigns: "Campaigns", approvals: "Approvals, publications and tasks",
-  workspace: "Workspace", settings: "Settings", onboarding: "Onboarding",
+  workspace: "Workspace", settings: "Settings", onboarding: "Onboarding", cards: "Cards",
 };
 
 test("the MCP tool reference lists every registered tool under its area, and nothing else", { skip: !existsSync(page) && "oma-docs isn't checked out" }, () => {
