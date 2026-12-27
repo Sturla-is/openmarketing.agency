@@ -37,12 +37,16 @@ class Launcher:
         self._cleaned = False
         self._engine: Engine | None = None
 
-    def slot(self) -> Lock:
+    def slot(self, *, card: bool = False) -> Lock:
         """Check Docker first: with Docker down there is nothing to wait for."""
         engine = self._engine = self.docker.engine()
         self.docker.need_image(self.settings.image)
-        limit = max(2, min(MAX_SESSIONS, engine.memory // _GIB))
-        return self.runs.slot(limit, self._slot_wait)
+        return self.runs.slot(_limit(engine), self._slot_wait, card=card)
+
+    def card_places(self) -> int:
+        """How many cards may run at once now. One place is always for the owner's chat, or already has one."""
+        limit = _limit(self._engine or self.docker.engine())
+        return limit - max(1, self.runs.others(limit))
 
     def open(self, origin: Origin, kind: str) -> Opened:
         return self.broker.open_session(origin, kind)
@@ -104,6 +108,10 @@ class Launcher:
                 if item.rpartition("-")[0] not in self._names:
                     found.append(item)
         return tuple(found)
+
+
+def _limit(engine: Engine) -> int:
+    return max(2, min(MAX_SESSIONS, engine.memory // _GIB))
 
 
 _shared: Launcher | None = None

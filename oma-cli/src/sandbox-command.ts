@@ -2,20 +2,22 @@
 import { stackStatus } from './stack';
 import { requireHostingInstallation } from './hosting-command';
 import { inInstallationDirectory } from './installation-directory';
-import { verifyInstallDockerAccess } from './native-agent';
+import { nativeCallerIdentity, verifyInstallDockerAccess } from './native-agent';
 import { sandboxTarget, type SandboxStatus } from './native-stack';
-import { progress } from './progress';
+import { progress, warning } from './progress';
 import { runLong } from './docker';
 import { pullSessionImage } from './release';
-import { checkSandboxDocker, requireBuiltImage } from './sandbox-docker';
+import { checkSandboxDocker, checkSandboxMount, requireBuiltImage } from './sandbox-docker';
 import { setSandboxEnabled } from './sandbox-setting';
+import { webhooksWithScripts } from './sandbox-webhooks';
 
 export const sandboxHelp = `Usage: oma sandbox status|enable|disable [--output text|json]
 
 With the sandbox on, every command, script and program an agent runs gets a container of its own chat or task. It can use
 its work folders and the public web, but not your keys, OMA's data, Docker or other agents' containers. Default: off.
 
-  enable    Check Docker, disk space and the session image, download the image if needed, then turn the sandbox on
+  enable    Check Docker, its network, disk space and the session image, download the image if needed, try it with one of
+            OMA's folders, then turn the sandbox on
   disable   Turn it off; agent commands run directly on this computer again
   status    Show what is set, what runs now and any problem
 
@@ -42,7 +44,12 @@ async function enableSandbox(directory: string, oma: string) {
   if (process.geteuid?.() === 0 && identity) await verifyInstallDockerAccess(identity, docker.pin);
   if (release) await pullSessionImage(release, oma, { docker: args => docker.command(args), pull: ref => runLong(docker.binary, ['pull', ref], docker.env) });
   else await requireBuiltImage(docker, image);
+  await checkSandboxMount(docker, image, oma, identity ?? nativeCallerIdentity());
   await setSandboxEnabled(oma, true);
+  const routes = webhooksWithScripts(oma);
+  if (routes.length) {
+    warning(`Webhook scripts don't run while the sandbox is on, and these routes drop every event: ${routes.join(', ')}. Take the script out of each route, or turn the sandbox off again.`);
+  }
 }
 
 export async function runSandbox(verb: 'status' | 'enable' | 'disable', directory: string) {

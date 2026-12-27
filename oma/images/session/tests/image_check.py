@@ -56,6 +56,7 @@ class ImageTest(unittest.TestCase):
                       "-v", f"{HERE.parent}:/session:ro", IMAGE, "python3", "-c", BROKER))
         cls.ok(docker("run", "-d", "--name", NAME, "--network", NAME, "--user", f"{os.getuid()}:{os.getgid()}", *STRICT,
                       "-v", f"{HERE.parent}:/session:ro", "-v", f"{cls.work}:{cls.work}", "-v", f"{cls.shared}:{cls.shared}",
+                      "-v", f"{cls.work}:/root/oma/.oma/work",
                       IMAGE))
 
     @staticmethod
@@ -110,6 +111,11 @@ class ImageTest(unittest.TestCase):
                                          "-not -path '/home/agent/*' 2>/dev/null | head -5; true")), "")
         self.assertEqual(self.ok(self.sh("ls -A /root /home 2>/dev/null | grep -v agent; ls /var/run/docker.sock 2>/dev/null; "
                                          "true")).replace("/home:", "").replace("/root:", "").strip(), "")
+
+    def test_folders_below_roots_home_can_be_used(self) -> None:
+        self.ok(self.sh("cd /root/oma/.oma/work && echo made > made && cat made"))
+        self.assertEqual((self.work / "made").read_text(), "made\n")
+        self.assertNotEqual(self.sh("ls /root").returncode, 0)
 
     def test_the_client_passes_its_tests_on_linux(self) -> None:
         done = self.sh("cd /tmp && PYTHONDONTWRITEBYTECODE=1 python3 /session/tests/test_client.py")

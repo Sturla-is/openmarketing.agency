@@ -11,6 +11,9 @@ from secrets import token_hex
 from plugins.oma_session_sandbox.settings import SandboxError
 
 
+_CARD = "card"
+
+
 class Lock:
     """An exclusive lock on one file, held until ``release`` or the end of the process."""
 
@@ -30,6 +33,12 @@ class Lock:
                 self._fd = fd
                 return True
             os.close(fd)  # someone cleaned the file up between the open and the lock
+
+    def note(self, text: str) -> None:
+        """Say in the held file who holds it."""
+        if self._fd is not None:
+            os.ftruncate(self._fd, 0)
+            os.pwrite(self._fd, text.encode(), 0)
 
     def _still_there(self, fd: int) -> bool:
         try:
@@ -75,15 +84,30 @@ class Runs:
         lock.release(remove=True)
         return False
 
-    def slot(self, limit: int, wait: float) -> Lock:
-        """A place for one more session on this install. Waits for one, then says why there is none."""
+    def slot(self, limit: int, wait: float, *, card: bool = False) -> Lock:
+        """A place for one more session on this install. Waits for one, then says why there is none. Cards fill the
+        places from the first one and never get the last; all others start there."""
         give_up = time.monotonic() + wait
+        numbers = range(limit - 1) if card else range(limit - 1, -1, -1)
         while True:
-            for number in range(limit):
+            for number in numbers:
                 lock = Lock(self._slots / f"{number}.lock")
                 if lock.take():
+                    lock.note(_CARD if card else "")
                     return lock
             if time.monotonic() >= give_up:
                 raise SandboxError(f"{limit} sessions already have a container, which is the most this computer runs at "
                                    "once. This one waited and got none. Try again when another chat or task has ended.")
             time.sleep(0.25)
+
+    def others(self, limit: int) -> int:
+        """How many places sessions have that work on no card."""
+        count = 0
+        for number in range(limit):
+            path = self._slots / f"{number}.lock"
+            lock = Lock(path)
+            if lock.take():
+                lock.release()
+            elif path.read_text(encoding="utf-8") != _CARD:
+                count += 1
+        return count

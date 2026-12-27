@@ -48,6 +48,7 @@ class FakeBroker:
         self.passes: dict[str, dict] = {}
         self.given: list[dict] = []
         self.opened: list[dict] = []
+        self.tokens: list[str] = []
         self.known = {"default", "writer", "maintenance"}
         self.start()
 
@@ -98,7 +99,8 @@ class FakeBroker:
         session = f"s{token_hex(8)}"
         self.sessions[session] = body
         role = "maintenance" if body["profile"] == "maintenance" else "default"
-        return 200, {"session": session, "web_token": token_hex(32), "mounts": self.mounts, "role": role,
+        self.tokens.append(token_hex(32))
+        return 200, {"session": session, "web_token": self.tokens[-1], "mounts": self.mounts, "role": role,
                      "campaign_id": None}
 
     def give(self, body: dict) -> tuple[int, dict]:
@@ -136,16 +138,23 @@ if args[0] in ("cp", "start"):
     if not (state / "containers" / name).exists(): stop("Error response from daemon: No such container: " + name)
     if args[0] == "cp": (state / "copied").write_bytes(sys.stdin.buffer.read())
     sys.exit()
+if args[0] == "run" and "host" in values("--network"):
+    print((state / "rp_filter").read_text()); sys.exit()
+if flag("no-macvlan") and args[0] in ("run", "create"):
+    network = values("--network")[0].removeprefix("name=").split(",")[0]
+    if (state / "networks" / network).read_text().endswith("macvlan"):
+        stop("Error response from daemon: failed to set up container networking: failed to create the macvlan port: operation not supported")
 if args[0] == "run":
     (state / "token").write_text(os.environ["OMA_GATE_WEB_TOKEN"] if "OMA_GATE_WEB_TOKEN" in values("--env") else "")
 if args[:2] == ["network", "create"] or args[0] in ("run", "create"):
     name = args[-1] if args[0] == "network" else values("--name")[0]
     labels = dict(value.split("=", 1) for value in values("--label"))
-    (state / ("networks" if args[0] == "network" else "containers") / name).write_text(json.dumps(labels)); sys.exit()
+    driver = " " + values("--driver")[0] if args[0] == "network" else ""
+    (state / ("networks" if args[0] == "network" else "containers") / name).write_text(json.dumps(labels) + driver); sys.exit()
 if args[0] == "ps" or args[:2] == ["network", "ls"]:
     want = [value.removeprefix("label=").split("=", 1) for value in values("--filter")]
     for path in sorted((state / ("containers" if args[0] == "ps" else "networks")).iterdir()):
-        labels = json.loads(path.read_text())
+        labels = json.JSONDecoder().raw_decode(path.read_text())[0]
         if all(labels.get(key) == value for key, value in want):
             print(path.name + "\\t" + labels.get("oma.run", ""))
     sys.exit()
@@ -155,8 +164,12 @@ if args[0] == "rm" or args[:2] == ["network", "rm"]:
     if not path.exists(): stop("Error response from daemon: No such container: " + args[-1])
     path.unlink(); sys.exit()
 if args[0] == "inspect":
-    if not (state / "containers" / args[-1]).exists(): stop("Error: No such object: " + args[-1])
-    print("true"); sys.exit()
+    names = args[args.index("--format") + 2:]
+    for name in names:
+        if (state / "containers" / name).exists(): print("true")
+    gone = [name for name in names if not (state / "containers" / name).exists()]
+    if gone: stop("Error response from daemon: No such container: " + gone[0])
+    sys.exit()
 if args[0] == "exec":
     names, at = [], 1
     while args[at].startswith("-"):
@@ -248,6 +261,10 @@ def world(monkeypatch):
         env.cleanup()
     made.broker.stop()
     shutil.rmtree(root)
+
+
+def last_token(world: World) -> str:
+    return world.broker.tokens[-1]
 
 
 def last_run(world: World, part: str) -> list[str]:
@@ -372,7 +389,7 @@ def test_the_container_is_closed_in(world):
     world.open()
     session, gate = last_run(world, "session"), last_run(world, "gate")
     network = next(call for call in world.docker.calls("network", "create") if "--internal" in call)
-    assert "com.docker.network.bridge.gateway_mode_ipv4=isolated" in network and "--ipv6=false" in network
+    assert network[network.index("--driver") + 1] == "macvlan" and "--ipv6=false" in network
     assert [session[at + 1] for at, word in enumerate(session) if word == "--network"] == [network[-1]]
     for call in (session, gate):
         assert call[call.index("--cap-drop") + 1] == "ALL"
@@ -383,6 +400,34 @@ def test_the_container_is_closed_in(world):
     assert f"type=bind,src={world.work},dst={world.work}" in session
     assert f"type=bind,src={world.notes},dst={world.notes},readonly" in session
     assert not any(str(world.work) in word or str(world.run_dir) in word for word in gate)
+
+
+def _drivers(world) -> list[str]:
+    return [call[call.index("--driver") + 1] for call in world.docker.calls("network", "create") if "--internal" in call]
+
+
+def test_without_macvlan_a_session_gets_a_bridge_that_the_host_is_safe_from(world):
+    world.docker.set("no-macvlan")
+    world.docker.set("rp_filter", "0\n2")
+    assert world.open().execute("echo in")["output"].strip() == "in"
+    network = [call for call in world.docker.calls("network", "create") if "--internal" in call][-1]
+    assert "com.docker.network.bridge.gateway_mode_ipv4=isolated" in network
+    world.open("chat-2")
+    assert _drivers(world) == ["macvlan", "bridge", "bridge"]
+    assert len(world.docker.names("networks")) == 4  # nothing of the first try
+
+
+@pytest.mark.parametrize("said", ["0\n0", ""])
+def test_a_bridge_the_host_is_not_safe_from_is_refused(world, said):
+    world.docker.set("no-macvlan")
+    world.docker.set("rp_filter", said)
+    for _ in range(2):  # the owner may have changed it in between, so it is looked at each time
+        with pytest.raises(SandboxError, match="oma doctor"):
+            world.open()
+    assert not world.docker.names("containers") and not world.docker.names("networks")
+    assert _drivers(world) == ["macvlan"]
+    world.docker.set("rp_filter", "2\n0")
+    assert world.open().execute("echo in")["output"].strip() == "in"
 
 
 def test_the_user_gets_a_name_before_the_container_starts(world):
@@ -466,7 +511,7 @@ def test_a_command_can_go_anywhere_and_the_next_one_follows(world):
 
 def test_a_job_without_folders_starts_in_the_containers_home(world):
     world.broker.mounts = []
-    world.launcher.runs.slot = lambda *_: type("Slot", (), {"release": lambda self: None})()
+    world.launcher.runs.slot = lambda *_, **__: type("Slot", (), {"release": lambda self: None})()
     backend = provider_module.SessionBackend(world.launcher, world.origin, "collector")
     assert backend.start_folder("") == backend.start_folder("/tmp") == "/home/agent"  # no-tmp: ok — the container's own
     backend.close()
@@ -600,9 +645,30 @@ def test_a_lost_container_is_replaced_and_said_so(world):
     env = world.open()
     for name in world.docker.names("containers"):
         (world.docker.state / "containers" / name).unlink()
-    assert env.execute("true")["returncode"] != 0
     result = env.execute("echo again", bounded_capture=True)
     assert result["output"].strip() == "again" and result["environment_recreated"] is True
+
+
+def test_a_lost_gate_is_replaced_before_the_next_command(world):
+    env = world.open()
+    assert env.execute("true")["returncode"] == 0  # nothing said that anything is wrong
+    [gate] = [name for name in world.docker.names("containers") if name.endswith("-gate")]
+    (world.docker.state / "containers" / gate).unlink()
+    env.execute("test -e gone", bounded_capture=True)
+    assert gate in world.docker.names("containers")
+    assert "environment_recreated" not in env.execute("true", bounded_capture=True)
+
+
+def test_a_gate_that_could_not_be_renewed_is_tried_again(world):
+    env = world.open()
+    world.broker.stop()
+    world.broker.start()
+    world.docker.set("stuck")  # the old gate stays, with the token of the session that ended
+    with pytest.raises(SandboxError):
+        env.execute("true")
+    world.docker.unset("stuck")
+    assert env.execute("true")["returncode"] == 0
+    assert (world.docker.state / "token").read_text() == last_token(world)
 
 
 def test_a_reopened_chat_is_told_once_by_its_first_shown_command(world):
@@ -758,6 +824,32 @@ def test_sessions_wait_for_a_place_and_then_say_why(world, monkeypatch):
     world.launcher = world.new_launcher(slot_wait=20)  # another agent process of the same install
     threading.Timer(0.5, first.cleanup).start()
     assert world.open("chat-3").execute("echo in")["output"].strip() == "in"
+
+
+def test_cards_leave_a_place_for_the_owner(world, monkeypatch):
+    from dataclasses import replace
+
+    monkeypatch.setattr(launcher_module, "MAX_SESSIONS", 3)
+    owner, card = world.origin, replace(world.origin, turn="task", task_id="t_1", actor=None)
+    places = provider_module.SessionProvider().card_places
+    assert places() == 2
+    world.origin = card
+    first = world.open("card-1")
+    world.open("card-2")
+    assert places() == 2  # these two are the cards that may run
+    with pytest.raises(SandboxError, match="already have a container"):
+        world.open("card-3")
+    world.origin = owner
+    world.open("chat-1")
+    assert places() == 2
+    first.cleanup()
+    world.open("chat-2")  # the owner opens another chat, which has a card's place now
+    assert places() == 1
+    world.launcher = world.new_launcher()  # another process counts the same
+    assert places() == 1
+    world.launcher = world.new_launcher()
+    world.docker.set("down")
+    assert places() == 0
 
 
 def test_leftovers_of_dead_runs_go_and_others_stay(world):

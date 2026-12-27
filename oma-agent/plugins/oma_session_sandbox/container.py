@@ -1,7 +1,12 @@
 """The network, gate and container of one session.
 
-The session container is on one private network with no way out: ``--internal``, and an isolated gateway so that even
-the host's address on it doesn't exist. Only the gate is there too, and it passes bytes to the broker and web proxy.
+The session container is on one private network with no way out. Only the gate is there too, and it passes bytes to the
+broker and web proxy. The network is an ``--internal`` macvlan: Docker puts it on a dummy device, which drops whatever isn't
+for one of its containers, so the host never gets a packet, whatever its own settings are.
+
+Where the kernel has no macvlan, it is an internal bridge with an isolated gateway. The host is on the other side of a
+bridge, and a session can send it UDP when it accepts packets from addresses it has no route to (``rp_filter`` 0). So that
+is checked before each one.
 """
 
 from __future__ import annotations
@@ -139,6 +144,7 @@ _HARDENED = ("--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--init
 class Builder:
     def __init__(self, docker: Docker, settings: Settings, run: str) -> None:
         self._docker, self._settings, self._run = docker, settings, run
+        self._bridge = False  # this kernel has no macvlan
 
     def _labels(self, box: Box, profile: str, part: str) -> list[str]:
         values = {"oma.sandbox": "1", "oma.install": self._settings.install, "oma.profile": profile,
@@ -147,15 +153,38 @@ class Builder:
 
     def build(self, box: Box, origin: Origin, engine: Engine) -> None:
         """Create everything and check it from inside. The caller removes the box when this raises."""
+        try:
+            self._build(box, origin, engine)
+        except DockerError as error:
+            if self._bridge or "not supported" not in error.detail.lower():
+                raise
+            logger.warning("Docker's kernel has no macvlan, so sessions get a bridge: %s", error)
+            self.remove(box.name)
+            self._bridge = True
+            self._build(box, origin, engine)
+
+    def _build(self, box: Box, origin: Origin, engine: Engine) -> None:
         private, outer = box.networks
-        networks = [lambda: self._network(private, self._labels(box, origin.profile, "session"), "--internal",
-                                          "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated")]
+        closed = ("--driver", "macvlan", "--internal")
+        if self._bridge:
+            self._check_host()
+            closed = ("--driver", "bridge", "--internal", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated")
+        networks = [lambda: self._network(private, self._labels(box, origin.profile, "session"), *closed)]
         if self._settings.gate_port:
-            networks.append(lambda: self._network(outer, self._labels(box, origin.profile, "gate"),
+            networks.append(lambda: self._network(outer, self._labels(box, origin.profile, "gate"), "--driver", "bridge",
                                                   "--opt", "com.docker.network.bridge.enable_icc=false"))
         _together(*networks)
         _together(lambda: self._gate(box, origin), lambda: self._session(box, origin, engine, private))
         self._check(box)
+
+    def _check_host(self) -> None:
+        """The higher of the two values counts for a new bridge."""
+        said = self._docker.run(
+            "run", "--rm", "--pull", "never", "--network", "host", "--cap-drop", "ALL", "--entrypoint", "cat",
+            self._settings.image, *(f"/proc/sys/net/ipv4/conf/{name}/rp_filter" for name in ("all", "default")))
+        if not set(said.split()) - {"0"}:
+            raise SandboxError("The network settings of this computer would let a session reach the computer itself. "
+                               "The owner has to run `oma doctor`, which says how to change them.")
 
     def _network(self, name: str, labels: list[str], *options: str) -> None:
         """Docker's own address ranges run out after about 30 networks, so each network gets eight addresses here."""
@@ -163,7 +192,7 @@ class Builder:
             number = random.randrange(_SUBNETS)  # not a secret, only spread out
             subnet = f"10.213.{number // 32}.{number % 32 * 8}/29"
             try:
-                self._docker.run("network", "create", "--driver", "bridge", "--ipv6=false", "--subnet", subnet,
+                self._docker.run("network", "create", "--ipv6=false", "--subnet", subnet,
                                  *options, *labels, name)
                 return
             except DockerError as error:
@@ -194,7 +223,9 @@ class Builder:
             mount = _bind(str(settings.gate_dir), "/gate", write=False)
         self._docker.run(
             "run", "--detach", "--name", box.gate, *labels, *networks, *mount, *_HARDENED, "--user", _user(),
-            "--read-only", "--sysctl", "net.ipv4.ip_forward=0", "--pids-limit", "64",
+            "--read-only", "--sysctl", "net.ipv4.ip_forward=0",
+            "--sysctl", "net.ipv4.conf.all.arp_ignore=1",  # on each network it has only its address there
+            "--pids-limit", "64",
             "--memory", "128m", "--memory-swap", "128m",
             "--log-driver", "json-file", "--log-opt", "max-size=1m",
             "--env", f"OMA_GATE_LISTEN={GATE}",  # its name on the session's network, so no other network can use it
@@ -260,15 +291,17 @@ class Builder:
 
     def running(self, box: Box) -> tuple[bool, bool]:
         """Whether the session container and its gate run. Raises when Docker can't say."""
-        states = []
-        for name in (box.session, box.gate):
+        def look(*names: str) -> list[bool]:
             try:
-                states.append(self._docker.run("inspect", "--format", "{{.State.Running}}", name).strip() == "true")
+                said = self._docker.run("inspect", "--type", "container", "--format", "{{.State.Running}}", *names)
             except DockerError as error:
                 if not error.gone:
                     raise
-                states.append(False)
-        return states[0], states[1]
+                return [False] if len(names) == 1 else [look(name)[0] for name in names]
+            return [line == "true" for line in said.split()]
+
+        session, gate = look(box.session, box.gate)
+        return session, gate
 
     def remove(self, box_name: str) -> None:
         """Remove what is left of a box. Safe to repeat."""

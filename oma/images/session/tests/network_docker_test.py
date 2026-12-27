@@ -5,6 +5,8 @@
 On Linux the gate gets the folder with the broker's sockets. On macOS it gets a second network and two loopback ports.
 `network_args`, `gate_args` and `session_args` are the exact arguments the launcher uses; keep them the same.
 
+OMA_TEST_BRIDGE  1 tests the bridge that sessions get where the kernel has no macvlan. It is closed only when the Docker
+                 host's net.ipv4.conf.all.rp_filter isn't 0; the macvlan is closed with any value.
 OMA_TEST_IMAGE   image with python3 (default oma-session:dev). This checkout's oma-gate is mounted into it.
 OMA_TEST_DIR     where to put test files. Docker must be able to mount it (default: the home folder).
 """
@@ -31,13 +33,14 @@ IMAGE = os.environ.get("OMA_TEST_IMAGE", "oma-session:dev")
 RUN = "t02-" + secrets.token_hex(3)  # lower case: `--network name=` lowers it and then finds nothing
 USER = f"{os.getuid()}:{os.getgid()}"
 PORT = 45990  # of the listener on the Docker host
-ISOLATED = "com.docker.network.bridge.gateway_mode_ipv4=isolated"
+BRIDGE = ["--driver", "bridge", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated"]
+CLOSED = BRIDGE if os.environ.get("OMA_TEST_BRIDGE") == "1" else ["--driver", "macvlan"]
 
 # --- What the launcher uses -------------------------------------------------------------------------------------------
 
 
 def network_args(name, subnet):
-    return ["network", "create", "--driver", "bridge", "--internal", "--ipv6=false", "--opt", ISOLATED, "--subnet", subnet, name]
+    return ["network", "create", *CLOSED, "--internal", "--ipv6=false", "--subnet", subnet, name]
 
 
 def outer_args(name, subnet):
@@ -57,7 +60,7 @@ def gate_args(name, network, broker, proxy, *, sockets=None, outer=None):
     if sockets:
         args += ["--mount", f"type=bind,src={sockets},dst=/gate,readonly"]
     return args + HARDENED + [
-        "--read-only", "--sysctl", "net.ipv4.ip_forward=0", "--pids-limit", "64",
+        "--read-only", "--sysctl", "net.ipv4.ip_forward=0", "--sysctl", "net.ipv4.conf.all.arp_ignore=1", "--pids-limit", "64",
         "--memory", "128m", "--memory-swap", "128m", "--env", "OMA_GATE_LISTEN=oma-gate", "--env", "OMA_GATE_WEB_TOKEN",
         "--env", f"OMA_GATE_BROKER={broker}", "--env", f"OMA_GATE_PROXY={proxy}", "--entrypoint", "oma-gate",
     ]  # fmt: skip
@@ -171,8 +174,9 @@ for _, name in socket.if_nameindex():
 print("READY", flush=True)
 while True:
     data, where = raw.recvfrom(4000)
-    # A container's own bridge shows what it sends to its neighbours. Anywhere else it has left the container's network.
-    if token in data and not where[0].startswith(("br-", "veth")):
+    # A container's own bridge, or the dummy device of its macvlan, shows what it sends to its neighbours. Anywhere else it
+    # has left the container's network.
+    if token in data and not where[0].startswith(("br-", "veth", "dm-")):
         print("LEFT by", where[0], data[data.find(token):][:40], flush=True)
 """
 
@@ -401,7 +405,9 @@ class NetworkTest(unittest.TestCase):
         python(name, ROUTE, session["gate_ip"])
         found = self.probe(name, ips=[ip for ip in self.everything_else() if ip != address(name, session["name"])],
                            ports=[PORT, *self.ports.values()], gate=session["gate_ip"])  # fmt: skip
-        self.assertEqual(found["worked"], [])
+        # On macOS the gate itself answers a ping to its second address. That is still the gate, and nothing listens there.
+        own = f"ping {address(session['gate'], session['name'] + '-outer')}:" if MAC else "none"
+        self.assertEqual([way for way in found["worked"] if not way.startswith(own)], [])
         self.assertEqual([line for line in self.left() if line not in before], [])
         with self.assertRaisesRegex(AssertionError, "PermissionError"):
             python(session["name"], ROUTE, session["gate_ip"])

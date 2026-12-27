@@ -6,7 +6,6 @@ import logging
 import os
 import subprocess
 import threading
-import time
 from secrets import token_hex
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -28,7 +27,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_QUIET_S = 20.0  # look whether the container still runs before a command that comes after a pause
 _CAMOFOX = f"http://{GATE}:8080/camofox"  # the broker's own way to the agent's browser, which takes the pass as its key
 _WORDS = (PASS_ENV, COMMAND_ENV, "CAMOFOX_URL", "CAMOFOX_API_KEY")
 _PART = 100_000  # Linux takes at most 128 KiB in one argument
@@ -74,7 +72,7 @@ class Command:
     def _report(self, code: int | None) -> int | None:
         if code is not None and not self._reported:
             self._reported = True
-            self._backend.ended(code)
+            self._backend.ended()
         return code
 
 
@@ -83,11 +81,12 @@ class SessionBackend(ScriptBackend):
         self._launcher, self._origin, self._kind = launcher, origin, kind
         self._fixed_origin = fixed_origin
         self._lock = threading.RLock()
-        self._closed = self._ready = self._doubt = False
+        self._closed = self._ready = False
+        self._stale_gate = False  # it has the web token of a session that ended
         self._outdated = False  # the container has folders the agent may no longer have
         self._visited: set[str] = set()  # where commands of this container left their shell
         self.recreated = False  # the next command has to say that this is a new container
-        self._slot = launcher.slot()
+        self._slot = launcher.slot(card=origin.task_id is not None)
         try:
             self._opened: Opened = launcher.open(origin, kind)
             try:
@@ -98,7 +97,6 @@ class SessionBackend(ScriptBackend):
         except BaseException:
             self._slot.release()
             raise
-        self._used = time.monotonic()
         self._keeper = self._new_keeper()
 
     # --- what the environment needs to know
@@ -145,7 +143,6 @@ class SessionBackend(ScriptBackend):
             self._need_container()
             granted = self._pass()
             box = self._box
-            self._used = time.monotonic()
             values = {COMMAND_ENV: command}
             if granted is not None:
                 values[PASS_ENV] = granted.token
@@ -198,10 +195,7 @@ class SessionBackend(ScriptBackend):
         except (OSError, SandboxError) as error:
             logger.warning("A command in %s could not be stopped: %s", self._box.session, error)
 
-    def ended(self, code: int) -> None:
-        self._used = time.monotonic()
-        if code:  # any failure could be the container's end, and a look costs little
-            self._doubt = True
+    def ended(self) -> None:
         self._keeper.look()
 
     def _pass(self) -> Pass | None:
@@ -264,26 +258,23 @@ class SessionBackend(ScriptBackend):
         if self._outdated:
             self._replace()
             return
-        if not self._doubt and time.monotonic() - self._used < _QUIET_S:
-            return
-        session, gate = self._launcher.builder.running(self._box)
+        session, gate = self._launcher.builder.running(self._box)  # before every command: a look is cheaper than a lost one
         if not session:
             self._replace()
-        elif not gate:
+        elif not gate or self._stale_gate:
             self._renew_gate(self._box)
-        self._doubt, self._used = False, time.monotonic()
 
     def _renew_gate(self, box: Box) -> None:
-        self._box, self._doubt = box, True  # until the new one works
+        self._box, self._stale_gate = box, True  # until the new one works
         self._launcher.builder.renew_gate(box, self._origin)
-        self._doubt = False
+        self._stale_gate = False
 
     def _replace(self) -> None:
         self._keeper.close()
         old = self._box
         self._box = self._launcher.build(self._opened, self._origin)
         self._keeper = self._new_keeper()
-        self._outdated = False
+        self._outdated = self._stale_gate = False
         self._visited.clear()
         self.recreated = True
         try:

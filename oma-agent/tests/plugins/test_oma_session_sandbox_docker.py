@@ -166,7 +166,6 @@ def test_a_container_removed_by_someone_else_is_replaced(world):
     env = world.open()
     docker = world.launcher.docker
     docker.run("rm", "-f", *docker.run("ps", "-q", "--filter", f"label=oma.install={world.settings.install}").split())
-    env.execute("true")
     result = env.execute("pwd", bounded_capture=True)
     assert result["output"].strip() == str(world.work) and result["environment_recreated"] is True
 

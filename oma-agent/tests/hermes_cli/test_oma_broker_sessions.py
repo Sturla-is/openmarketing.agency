@@ -155,6 +155,14 @@ def test_maintenance_writes_only_its_own_work(store):
     assert "oma/brand" in mounts and "profiles/maintenance/skills" in mounts
 
 
+def test_an_agent_reads_the_captcha_pictures_of_its_own_browser_only(store, root):
+    for home in (root, root / "profiles/maintenance", *(root / "profiles" / name for name in ("seo__writer", "seo__publisher"))):
+        _write(home / "cache/captcha/20261226-101112/01-start.png", home.name)
+    for profile, own in (("default", "cache/captcha"), ("maintenance", "profiles/maintenance/cache/captcha"),
+                         ("seo__writer", "profiles/seo__writer/cache/captcha"), ("social__publisher", "profiles/social__publisher/cache/captcha")):
+        assert {path: write for path, write in _mounts(store, profile).items() if "captcha" in path} == {own: False}
+
+
 def test_a_collector_gets_nothing(store):
     opened = store.open("seo__writer", "chat", "collector")
     assert opened.mounts == () and opened.session.web == "none" and opened.session.campaign_id == "seo"

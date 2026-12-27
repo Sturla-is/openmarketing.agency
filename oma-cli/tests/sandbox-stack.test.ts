@@ -55,13 +55,20 @@ cd "$(dirname "$0")"
 echo "$*" >> docker.log
 case "$1 $2" in
   "version "*) [ -f down ] && { echo 'Cannot connect to the Docker daemon' >&2; exit 1; }; cat version ;;
-  "run "*) [ -f unshared ] || echo shared; echo "overlay 1 1 $(cat free) 1% /" ;;
+  "run "*) for last; do :; done
+    case "$*" in
+      *rp_filter*) cat rp_filter ;;
+      *"--network oma-check-"*) [ -f no-macvlan ] && { echo 'failed to create the macvlan port: operation not supported' >&2; exit 125; } ;;
+      *sandbox-check-*) if [ -f closed ]; then echo "closed /root"; else [ -f lost ] || echo ok > "$last/file"; fi ;;
+      *) [ -f unshared ] || echo shared; echo "overlay 1 1 $(cat free) 1% /" ;;
+    esac ;;
+  "image ls") cat tags 2>/dev/null ;;
   "image inspect") if echo "$*" | grep -q oma-session && [ ! -f image ]; then echo 'No such image' >&2; exit 1; fi; echo sha256:1 ;;
   "pull "*) [ -f offline ] && exit 1; touch image ;;
   "ps "*) cat containers 2>/dev/null ;;
   "network ls") cat networks 2>/dev/null ;;
   "rm "*) rm -f containers ;;
-  "network rm") rm -f networks ;;
+  "network rm") case "$3" in oma-check-*) ;; *) rm -f networks ;; esac ;;
   "compose "*) echo "$*" | grep -q ' ps ' && cat compose-ps 2>/dev/null ;;
 esac
 exit 0
@@ -230,14 +237,32 @@ test('enable checks everything first and changes nothing when a check fails', as
   put('free', String(2 * 1024 ** 2));
   await refused(/3 GB of free disk space/); // Enough to run, too little for the download.
   put('free', String(9 * 1024 ** 2));
+  put('no-macvlan', '');
+  put('rp_filter', '0\n0\n');
+  await refused("echo 'net.ipv4.conf.all.rp_filter = 2' | sudo tee /etc/sysctl.d/90-oma.conf");
+  fs.rmSync('no-macvlan');
 
   put('offline', '');
   await expect(runSandbox('enable', dir)).rejects.toThrow('pull');
   expect(readSandboxSetting(oma)).toEqual({ enabled: false });
   fs.rmSync('offline');
 
+  put('image', '');
+  put('closed', '');
+  await expect(runSandbox('enable', dir)).rejects.toThrow("can't get through /root, and OMA's folders are below it");
+  fs.rmSync('closed');
+  put('lost', '');
+  await expect(runSandbox('enable', dir)).rejects.toThrow("doesn't arrive there");
+  fs.rmSync('lost');
+  fs.rmSync('image');
+  expect(readSandboxSetting(oma)).toEqual({ enabled: false });
+  expect(fs.readdirSync(oma).filter(name => name.startsWith('sandbox-check'))).toEqual([]);
+
   const { result, text } = await runSandbox('enable', dir);
   expect(dockerCalls()).toContain(`pull ${image}`);
+  const [tried] = dockerCalls().filter(call => call.includes('sandbox-check-')).slice(-1);
+  expect(tried).toContain(`--user ${process.getuid!()}:${process.getgid!()} `);
+  expect(tried).toContain(`,dst=${fs.realpathSync(oma)}/sandbox-check-`);
   expect(readSandboxSetting(oma)).toEqual({ enabled: true });
   expect(result).toEqual({ enabled: true, active: false, restart_needed: false });
   expect(text).toBe('Session sandbox: on. Agent commands run in containers once OMA starts.');
@@ -248,6 +273,48 @@ test('enable checks everything first and changes nothing when a check fails', as
   expect((await runSandbox('disable', dir)).text).toBe('Session sandbox: off. Agent commands run directly on this computer.');
   expect(readSandboxSetting(oma)).toEqual({ enabled: false });
 }, 30_000);
+
+test('without macvlan OMA starts only when the computer drops what a session sends to it, and doctor says how to change that', async () => {
+  await setSandboxEnabled(oma, true);
+  put('no-macvlan', '');
+  put('rp_filter', '0\n0\n');
+  await expect(start()).rejects.toThrow('rp_filter');
+  supervisor = undefined;
+  expect(order()).toEqual([]);
+  const manifest = JSON.parse(read('.oma/oma-native-stack.json')), look = (doctor?: boolean) => nativeStack(dir, install).status(manifest, doctor);
+  expect((await look(true)).sandbox?.problem).toContain('sudo sysctl -p');
+  expect((await look()).sandbox?.problem).toBeUndefined(); // `oma status` starts no container.
+
+  put('rp_filter', '2\n0\n');
+  await start();
+  expect((await look(true)).sandbox).toEqual({ enabled: true, active: true, sessions: 0 });
+  expect(dockerCalls().filter(call => /^network (create|rm) .*oma-check/.test(call)).length % 2).toBe(0);
+}, 30_000);
+
+test('uninstall lets go of the session images of this installation, and asks Docker for none when the sandbox was never used', async () => {
+  const manifest = JSON.parse(read('.oma/oma-native-stack.json')), removed = () => dockerCalls().filter(call => call.startsWith('image '));
+  const own = [version, '1.2.2'].map(each => release.sessionImageTag(oma, each)), other = release.sessionImageTag(join(oma, 'other/.oma'), version);
+  put('tags', [...own, other, 'oma-session:dev'].join('\n'));
+  put('.oma/compose.native.yaml', '{}');
+  await nativeStack(dir, install).uninstall(manifest);
+  expect(removed()).toEqual([]);
+
+  fs.renameSync(join(oma, 'oma-native-stack.uninstalled.json'), join(oma, 'oma-native-stack.json'));
+  await setSandboxEnabled(oma, true);
+  await nativeStack(dir, install).uninstall(manifest);
+  expect(removed().slice(1)).toEqual(own.map(tag => `image rm ${tag}`));
+}, 20_000);
+
+test('enable names the webhook routes that would drop every event, and only those', async () => {
+  const warned = () => (console.warn as unknown as { mock: { calls: string[][] } }).mock.calls.flat().join('\n');
+  put('.oma/agent/config.yaml', 'platforms: {webhook: {extra: {routes: {plain: {prompt: x}, stripe: {script: filter.py}, off: {script: a.py, enabled: false}}}}}');
+  put('.oma/agent/profiles/news__writer/config.yaml', 'platforms: {webhook: {enabled: false, extra: {routes: {unused: {script: a.py}}}}}');
+  put('.oma/agent/profiles/broken/config.yaml', '{');
+  put('.oma/agent/webhook_subscriptions.json', JSON.stringify({ github: { script: 'b.sh' }, other: { script: '' } }));
+  await runSandbox('enable', dir);
+  expect(warned()).toContain('these routes drop every event: github, stripe.');
+  expect(readSandboxSetting(oma)).toEqual({ enabled: true });
+}, 20_000);
 
 test('with the sandbox on, an upgrade without a usable session image stops before it touches the running release', async () => {
   await setSandboxEnabled(oma, true);

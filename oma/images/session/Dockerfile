@@ -80,13 +80,15 @@ COPY --chmod=755 lib /opt/oma/lib/
 COPY --chmod=755 bin /opt/oma/bin/
 
 # Links in /usr/local/bin, because a login shell sets PATH anew. The home folder is open to any user ID: the
-# container runs as the agent's own, which isn't known here.
+# container runs as the agent's own, which isn't known here. OMA's folders have the same path as on the host, and OMA can
+# be installed below root's home, so that user may pass through /root, but not look into it.
 RUN ln -s /opt/python/bin/python3 /opt/python/bin/pip3 /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx \
       /opt/pnpm/pnpm /opt/oma/bin/* /usr/local/bin/ \
     && ln -s python3 /usr/local/bin/python && ln -s pip3 /usr/local/bin/pip \
     && ln -s chromium /usr/local/bin/google-chrome \
     && echo 'PATH="$HOME/.local/bin:$PATH"' > /etc/profile.d/oma.sh \
-    && install -d -m 1777 /home/agent
+    && install -d -m 1777 /home/agent \
+    && chmod 711 /root
 
 ENV HOME=/home/agent LANG=C.UTF-8 \
     PATH=/home/agent/.local/bin:/usr/local/bin:/usr/bin:/bin \

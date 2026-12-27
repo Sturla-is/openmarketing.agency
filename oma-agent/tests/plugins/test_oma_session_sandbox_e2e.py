@@ -8,6 +8,7 @@ the public web.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.request
 
 import pytest
 
@@ -275,6 +277,16 @@ def test_work_starts_in_the_agents_own_folder_and_a_card_in_its_workspace(world)
 
 # --- the agent's browser and the installed apps
 
+def test_an_agent_reads_the_captcha_pictures_of_its_own_browser_only(world, owner):
+    pictures = {name: home / "cache/captcha/20261226-101112/01-start.png" for name, home in (
+        ("default", world.root), (LEAD, world.root / "profiles" / LEAD), (WRITER, world.root / "profiles" / WRITER))}
+    for name, path in pictures.items():
+        _write(path, f"seen by {name}")
+    for name, env in (("default", owner), (LEAD, world.open(LEAD, turn="oma")), (WRITER, world.open(WRITER, turn="oma"))):
+        assert run(env, f"cat {' '.join(map(str, pictures.values()))} 2>/dev/null", None) == f"seen by {name}"
+        assert "Read-only" in run(env, f"touch {pictures[name].parent}/x 2>&1", None)
+
+
 def test_a_shipped_script_uses_the_agents_browser_in_camofox(world, owner):
     shipped = world.root / "oma-bundle/skills/oma/oma-creatives/scripts/oma_collect"
     _write(shipped / "browser.py", (SCRIPTS / "oma-creatives/scripts/oma_collect/browser.py").read_text(encoding="utf-8"))
@@ -483,12 +495,138 @@ def test_a_broker_that_goes_away_during_a_command(world):
     assert run(env, "hermes config path")
 
 
-def test_a_gate_that_stops_comes_back(world):
+def test_the_next_command_has_a_gate_and_a_container_again(world):
     env = world.open()
     for command in ("kill", "rm --force"):
+        assert run(env, "hermes config path; echo kept > /tmp/kept")
         world.launcher.docker.run(*command.split(), env._backend._box.gate)
-        assert "OMA can't be reached" in run(env, "hermes config path", 69)
-        assert run(env, "hermes config path; curl -sS -o /dev/null -w '%{http_code}' https://example.com").split()[1] == "200"
+        assert run(env, "cat /tmp/kept; hermes config path; curl -sS -o /dev/null -w '%{http_code}' https://example.com"
+                   ).split() == ["kept", str(world.root / "config.yaml"), "200"]
+        world.launcher.docker.run(*command.split(), env._backend._box.session)
+        assert run(env, "ls /tmp/kept 2>/dev/null; hermes config path", bounded_capture=True) == str(world.root / "config.yaml")
+
+
+# --- a real gateway
+
+CHAT_KEY = "k" * 40
+
+
+def _agent(record: dict):
+    """The model: a file by its relative name, a command that looks for it, then the end of the card or of the turn."""
+    from tests.fakes.fake_llm_provider import Text, ToolCall
+
+    body = record["body"]
+    after = body["messages"][max(at for at, message in enumerate(body["messages"]) if message["role"] == "user"):]
+    step = sum(message["role"] == "tool" for message in after)
+    if step < 2:
+        return (ToolCall("write_file", {"path": "file.txt", "content": "kept"}),
+                ToolCall("terminal", {"command": "pwd; cat file.txt; sleep 3"}))[step]
+    if step == 2 and any(tool["function"]["name"] == "kanban_complete" for tool in body["tools"]):
+        return ToolCall("kanban_complete", {"summary": "The files are there."})
+    return Text("done")
+
+
+@pytest.mark.spawns_gateway_lookalike
+def test_a_real_gateway_starts_cards_and_chats_in_their_own_folder(world, tmp_path):
+    """The gateway as OMA's supervisor starts it: its dispatcher starts the cards' workers, no more than there are
+    containers for, and the Console's chats arrive at its API. The model is a stand-in."""
+    from tests.fakes.fake_llm_provider import MODEL_ID, FakeLLMServer
+    from hermes_cli.kanban_db_dispatch import _pid_alive as alive
+    from tests.gateway.test_multiplex_hot_serve_live import start_daemon, stop, tail
+
+    managed, [port] = world.folder / "managed-gateway", _free_ports(1)
+    _write(managed / "config.yaml", json.dumps({"terminal": {"backend": "oma_session", "container_persistent": False}}))
+    env = {"PATH": os.environ["PATH"], "HOME": str(world.root), "HERMES_HOME": str(world.root), "LANG": "C.UTF-8",
+           "HERMES_MANAGED_DIR": str(managed), "OMA_SESSION_SANDBOX": "required", "OMA_BROKER_DIR": str(world.run),
+           "OMA_SESSION_IMAGE": IMAGE, "OMA_INSTALL_ID": world.settings.install, "PYTHONUNBUFFERED": "1",
+           "API_SERVER_ENABLED": "true", "API_SERVER_HOST": "127.0.0.1", "API_SERVER_PORT": str(port), "API_SERVER_KEY": CHAT_KEY,
+           "HERMES_DISABLE_LAZY_INSTALLS": "1",
+           "DOCKER_HOST": world.launcher.docker.run("context", "inspect", "--format", "{{.Endpoints.docker.Host}}").strip()}
+    if world.settings.gate_port:
+        env |= {"OMA_BROKER_GATE_PORT": str(world.settings.gate_port), "OMA_BROKER_PROXY_PORT": str(world.settings.proxy_port)}
+    agents = {LEAD: "campaign-spring", WRITER: "campaign-spring", "autumn__orchestrator": "campaign-autumn"}
+    kept = {path: path.read_text(encoding="utf-8")
+            for path in (world.root / "config.yaml", *(world.root / "profiles" / agent / "config.yaml" for agent in agents))}
+    gateway, process = {"root": world.root, "env": env, "log": tmp_path / "gateway.log"}, None
+    _write(world.root / ".oma" / "supervised-gateway", "")  # as OMA does: a worker never starts a gateway of its own
+    workers: set[int] = set()
+
+    def ask(path: str, body: dict) -> dict:
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", json.dumps(body).encode(),
+                                         {"Authorization": f"Bearer {CHAT_KEY}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=120) as answer:
+            return json.loads(answer.read())
+
+    boards = {name: world.root / "kanban/boards" / name for name in set(agents.values())}
+
+    def on_the_boards() -> list:
+        found = []
+        for path in boards.values():
+            with connect_closing(path / "kanban.db") as conn:
+                found += kb.list_tasks(conn)
+        workers.update(card.worker_pid for card in found if card.worker_pid)
+        return found
+
+    def answers() -> set[str]:
+        return {message["content"] for body in model.main_requests() for message in body["messages"] if message["role"] == "tool"}
+
+    def outputs() -> set[str]:
+        return {str(json.loads(answer).get("output")).strip() for answer in answers() if answer.startswith("{")}
+
+    def told() -> str:
+        """For a failure."""
+        return "\n".join([*(answer[:600] for answer in sorted(answers())), tail(gateway)])
+
+    with FakeLLMServer(_agent) as model:
+        for path in kept:
+            _write(path, json.dumps({
+                "model": {"provider": "custom", "default": MODEL_ID, "base_url": model.base_url, "api_key": "x"},
+                "auxiliary": {"title_generation": {"enabled": False}}, "approvals": {"mode": "off"},
+                "kanban": {"dispatch_in_gateway": True, "dispatch_interval_seconds": 1, "auto_decompose": False}}))
+        try:
+            process, _ = start_daemon(gateway)
+            session = ask("/api/sessions", {})
+            ask(f"/api/sessions/{(session.get('session') or session)['id']}/chat", {"message": "Write two files."})
+            work = world.root / "oma/agents/default/tmp"
+            assert (work / "file.txt").exists(), told()
+            assert f"{work}\nkept" in outputs(), told()
+
+            while world.launcher.card_places() > 2:  # other chats have a container too
+                world.open()
+            places = world.launcher.card_places()
+            cards, most = [], 0
+            for agent, name in agents.items():  # one agent works on one card at a time
+                with connect_closing(boards[name] / "kanban.db") as conn:
+                    cards += [(name, kb.create_task(conn, title=f"Card {number}", assignee=agent)) for number in range(2)]
+            named = world.root / "oma/agents" / WRITER / "saves" / "site"
+            named.mkdir(parents=True)
+            with connect_closing(boards["campaign-spring"] / "kanban.db") as conn:  # a card that names a folder of its agent
+                cards.append(("campaign-spring", kb.create_task(conn, title="Site", assignee=WRITER, workspace_kind="dir",
+                                                                workspace_path=str(named))))
+
+            def done() -> bool:
+                nonlocal most
+                found = on_the_boards()
+                most = max(most, sum(card.status == "running" for card in found))
+                return {card.status for card in found if card.id in {card for _, card in cards}} == {"done"}
+
+            try:
+                wait_until(done, timeout=180)
+            except AssertionError:
+                pytest.fail(told())
+            assert most == places and "already have a container" not in told()
+            # A card's workspace is deleted when the card is done, so what the command said has to do.
+            places = {str(boards[name] / "workspaces" / card) for name, card in cards[:-1]} | {str(named)}
+            assert {f"{place}\nkept" for place in places} <= outputs(), (places, outputs())
+        finally:
+            if process is not None:
+                # OMA adds a card of its own after some. A worker without a gateway would wait for the next one.
+                with suppress(AssertionError):
+                    wait_until(lambda: not {card.status for card in on_the_boards()} & {"ready", "running"}
+                               and not any(map(alive, workers)), timeout=90)
+                stop(process, expect=None)
+            for path, text in kept.items():
+                _write(path, text)
 
 
 # --- Hermes' own tools in an agent process of its own, which then crashes

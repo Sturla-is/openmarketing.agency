@@ -13,9 +13,9 @@ so a script that sends its key as ``Authorization: Bearer`` works unchanged. The
 
 Addresses inside the owner's network. An address in a request is looked up and refused before Camofox sees it. The tab's
 own address is checked before and after every request, so an answer from a page that a redirect, a click or a script
-led there is never given out, and the tab is closed. What this can't stop, because the browser makes its own connections:
-the request that such a redirect or script sends, a private page in a frame of a public one, and a name that changes its
-address in between. Only a network rule on the Camofox container can.
+led there is never given out, and the tab is closed. The connections the browser itself makes, for frames, scripts,
+redirects and names that change their address, don't pass here. While the sandbox is on, Camofox has no network but the way
+to the broker's web proxy, which refuses private addresses (``oma-cli/src/camofox-gate.ts``, ``webproxy.py``).
 """
 
 from __future__ import annotations

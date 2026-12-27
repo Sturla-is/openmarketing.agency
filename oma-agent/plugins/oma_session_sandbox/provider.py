@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import time
 from pathlib import Path
@@ -19,6 +20,8 @@ from terminal_backends.session_origin import current_origin
 
 if TYPE_CHECKING:
     from terminal_backends.session_origin import Origin
+
+logger = logging.getLogger(__name__)
 
 _SCRATCH = "/tmp"  # no-tmp: ok — the container's own
 _SHARED_KEY = re.compile(r"(?:.*:)?default|shared:.*|(?:profile|home):[^:]*", re.DOTALL)
@@ -66,6 +69,14 @@ class SessionProvider(TerminalEnvironmentProvider):
         except SandboxError as error:
             return "needs_setup", error.reason
         return "ready", ""
+
+    def card_places(self) -> int:
+        """How many Kanban cards may run at once. The dispatcher asks before it starts one; the rest wait on the board."""
+        try:
+            return launcher().card_places()
+        except SandboxError as error:
+            logger.warning("Cards wait: %s", error.reason)
+            return 0
 
     def create_environment(self, *, cwd: str, timeout: int, task_id: str = "default", image: str | None = None,
                            container_config: dict[str, object] | None = None, kind: str | None = None,

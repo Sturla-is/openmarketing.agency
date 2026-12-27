@@ -363,3 +363,43 @@ def test_review_budget_still_bounded_by_shared_cap(
 
     # Budget 2 total across both lanes, reservation notwithstanding.
     assert len(res.spawned) == 2
+
+
+# ---------------------------------------------------------------------------
+# 4. Session containers are a cap too, and waiting cards just wait
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("configured", [None, 5, 1])
+def test_cards_never_outnumber_the_session_containers(kanban_home, all_assignees_spawnable, monkeypatch, configured):
+    from types import SimpleNamespace
+
+    from terminal_backends import config, sandbox_required
+
+    places, spawns = [2], []
+    kb.create_board("second")
+    with kbc.connect(board="second") as conn:
+        assert kb.claim_task(conn, kb.create_task(conn, title="busy", assignee="alice")) is not None
+    with kbc.connect() as conn:
+        cards = [kb.create_task(conn, title=f"card {number}", assignee="bob") for number in range(4)]
+
+        def tick():
+            return kbd.dispatch_once(conn, spawn_fn=_fake_spawn_factory(spawns), max_in_progress=configured, dry_run=False)
+
+        monkeypatch.setattr(sandbox_required, "required", lambda: True)
+        monkeypatch.setattr(config, "_get_plugin_env_provider", lambda _: SimpleNamespace(card_places=lambda: places[0]))
+        result = tick()
+        assert len(spawns) == (0 if configured == 1 else 1)
+        result = tick()
+        assert len(spawns) == (0 if configured == 1 else 1) and result.no_container is (configured != 1)
+        waiting = [kb.get_task(conn, card) for card in cards if card not in spawns]
+        assert {card.status for card in waiting} == {"ready"} and not any(card.consecutive_failures for card in waiting)
+        if configured != 1:
+            assert kbd.describe_suppression([result]) == "waits_for_a_container=1"
+        places[0] = 0  # the owner's chats have them all
+        assert not tick().spawned
+        monkeypatch.setattr(config, "_get_plugin_env_provider", lambda _: None)  # no launcher: no command could run
+        assert not tick().spawned
+        monkeypatch.setattr(sandbox_required, "required", lambda: False)
+        tick()
+        assert len(spawns) == {None: 4, 5: 4, 1: 0}[configured]

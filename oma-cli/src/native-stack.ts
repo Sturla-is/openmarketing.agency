@@ -9,7 +9,7 @@ import { bootServiceId, removeBootService } from './boot-service';
 import { createForegroundSupervisor } from './foreground-supervisor';
 import { agentSocket, queryAgentSupervisor, serveAgentSupervisor, startAgentSupervisor, stopAgentSupervisor, type AgentSupervisorStatus, type StartupScope } from './native-supervisor';
 import { addToSnapshot, discardLiveCopy, discardStagedBackup, finishLiveCopy, nativeBackup, pruneNativeSnapshots, restoreNativeState, snapshotNativeState, stageBackup, startLiveCopy, useStagedBackup, type LiveCopy, type StagedBackup } from './native-backup';
-import { removeInterruptedDownloads, removeOldReleases, removeOldSessionImages } from './old-releases';
+import { removeInterruptedDownloads, removeOldReleases, removeOldSessionImages, removeSessionImages } from './old-releases';
 import { nativeComposeSpec, nativeDeploymentSettings, defaultAppManagerPort, camofoxScreenPort, dockerMemoryQuery, type NativeSettings } from './native-compose';
 import { startNativeAppManager } from './native-app-manager';
 import { CatalogDockerUnavailable, catalogConfigured, prepareConsoleBackend, probeConsoleIngress, stageCatalogUrlMigration, syncCatalogRuntime, validateCatalogIngress, withCatalogUpgradeLock } from './catalog-runtime';
@@ -29,7 +29,7 @@ import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './i
 import { hasSandboxSetting, readSandboxSetting } from './sandbox-setting';
 import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, type SandboxRuntime } from './sandbox-runtime';
 import { camofoxGate, closedNetwork, isCamofoxClosed, outerNetwork, prepareCamofoxFolder } from './camofox-gate';
-import { countSessions, removeSessionContainers, sandboxProblem } from './sandbox-docker';
+import { countSessions, openNetwork, removeSessionContainers, sandboxProblem } from './sandbox-docker';
 import { maintenanceEnabled, readMaintenanceSetting, setMaintenanceEnabled } from './maintenance-setting';
 import { bundledCatalogApps } from './app-manager/catalog/bundled';
 import { appEvent, ensureAnalyticsSetting, firstStart, incidentEvent, readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, type UsageEvent } from './product-analytics';
@@ -733,6 +733,10 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     if (enabled) {
       const { image } = sandboxRelease(oma, version, checkout, pin), docker = hostDocker();
       await removeSessionContainers(docker, project);
+      let open: string | undefined;
+      try { open = await openNetwork(docker, image); }
+      catch (error) { warning(`The network of agent commands was not checked. (${error instanceof Error ? error.message : String(error)})`); } // The launcher refuses it by itself.
+      if (open) throw new Error(open);
       return prepareSandbox({ oma, install: project, image, identity: pin.identity, callerOwned, dockerHost: docker.pin.host,
         dockerFolder: dirname(docker.pin.binary), takenPorts: Object.values(pin.settings.ports) });
     }
@@ -1109,8 +1113,12 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       if (!isDeepStrictEqual(installedNative(oma), manifest)) throw new Error('The native release changed; retry the command.');
       progress('Stopping OMA and removing its core containers');
       await stop(manifest, pin, ['console', 'agent', 'camofox']);
-      // Keep volumes and images, and leave catalog data at its pinned paths.
+      // Keep volumes and the other images, and leave catalog data at its pinned paths.
       compose(['down']);
+      if (hasSandboxSetting(oma)) {
+        try { removeSessionImages(oma, docker); }
+        catch (error) { warning(`Could not remove the session image: ${error instanceof Error ? error.message : String(error)}`); }
+      }
       // An uninstalled stack's service would fail at every boot, and `oma service disable` needs an installed stack.
       try { if (removeBootService(dir)) progress('Removed the boot service'); }
       catch (error) { warning(`Could not remove the boot service ${bootServiceId(dir)}: ${error instanceof Error ? error.message : String(error)}`); }
@@ -1221,13 +1229,13 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       docker: catalogDocker,
     });
   }
-  async function sandboxStatus(version: string, pin: NativePin, active: boolean): Promise<SandboxStatus> {
+  async function sandboxStatus(version: string, pin: NativePin, active: boolean, doctor: boolean): Promise<SandboxStatus> {
     let enabled = true, problem: string | undefined;
     // Commands stay refused while the setting is damaged, so it counts as on.
     try { ({ enabled } = readSandboxSetting(oma)); }
     catch (error) { problem = error instanceof Error ? error.message : String(error); }
     if (enabled && !problem) {
-      try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image); }
+      try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image, doctor); }
       catch (error) { problem = error instanceof Error ? error.message : String(error); }
     }
     const sessions = active ? await countSessions(hostDocker(), project).catch(() => undefined) : undefined;
@@ -1242,7 +1250,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       ...nativeAgentServices.map(name => ({ name, state: workers[name], health: probes.services[name] ? 'healthy' : 'not ready' }))];
     const broker = (await supervisorStatus(manifest.version))?.broker;
     if (broker) services.push({ name: 'broker', state: broker, health: await brokerReady(controlSocket(oma, project)) ? 'healthy' : 'not ready' });
-    const sandbox = await sandboxStatus(manifest.version, pin, broker !== undefined);
+    const sandbox = await sandboxStatus(manifest.version, pin, broker !== undefined, doctor);
     let items: Container[] | undefined;
     try { items = containers(); } catch (error) { if (!doctor) throw error; }
     for (const name of ['console', ...(browser() ? ['camofox'] : [])]) {

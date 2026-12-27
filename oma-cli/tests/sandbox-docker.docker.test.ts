@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { randomInt, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HELPER_IMAGE } from '../src/app-manager/docker/images';
-import { checkSandboxDocker, countSessions, removeSessionContainers, sandboxProblem } from '../src/sandbox-docker';
+import { checkSandboxDocker, checkSandboxMount, countSessions, openNetwork, removeSessionContainers, sandboxProblem } from '../src/sandbox-docker';
 
 const docker = { binary: Bun.which('docker') ?? 'docker', env: process.env };
 const run = (...args: string[]) => {
@@ -48,7 +48,21 @@ test.skipIf(process.env.OMA_TEST_DOCKER !== '1')('the check before enabling sees
     writeFileSync(join(folder, 'file'), '');
     await checkSandboxDocker(docker, folder);
     expect(await sandboxProblem(docker, HELPER_IMAGE)).toBeUndefined();
+    expect(await sandboxProblem(docker, HELPER_IMAGE, true)).toBeUndefined();
     expect(await sandboxProblem(docker, 'oma-session:t13-missing')).toContain('is not on this computer');
     expect(await sandboxProblem({ ...docker, env: { ...process.env, DOCKER_HOST: 'unix:///nonexistent.sock' } }, HELPER_IMAGE)).toContain("Docker can't be reached");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}, 180_000);
+
+test.skipIf(process.env.OMA_TEST_DOCKER !== '1')('a real folder is tried as the agent account, and a real network is closed; neither leaves anything', async () => {
+  const root = mkdtempSync(join(homedir(), '.oma-sandbox-test-')), me = { uid: process.getuid!(), gid: process.getgid!() };
+  const networks = () => run('network', 'ls', '--quiet', '--filter', 'name=oma-check-');
+  try {
+    await checkSandboxMount(docker, HELPER_IMAGE, root, me);
+    await expect(checkSandboxMount(docker, 'oma-session:f2-missing', root, me)).rejects.toThrow("can't write to OMA's folders");
+    expect(await openNetwork(docker, HELPER_IMAGE)).toBeUndefined();
+    await expect(openNetwork(docker, 'oma-session:f2-missing')).rejects.toThrow('could not make a network');
+    expect(readdirSync(root)).toEqual([]);
+    expect(networks()).toBe('');
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 180_000);

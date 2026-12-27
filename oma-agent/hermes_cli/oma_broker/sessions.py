@@ -8,7 +8,8 @@ What each agent gets, all at the same path as on the host (``w``: can write)::
 
     every agent       w  oma/agents/<id>/{tmp,saves}, the workspace of the card this session works on
                          its skills, skills.external_dirs, oma-bundle/skills, oma/plays, oma/brand, oma/playbook,
-                         files the owner gave OMA to keep, its own cache/media folders, its other running cards
+                         files the owner gave OMA to keep, its own cache/media folders and CAPTCHA pictures, its other
+                         running cards
     default           w  oma/brand, oma/playbook, oma/staging, oma/plays, cache/oma-brand; reads chat uploads
     campaign agents   w  oma/campaigns/<id>/learnings.md, and the notes and folders its play keeps there (``_PLAYS``)
                          the campaign's skipped drafts, teammates' {tmp,saves}, the campaign's previews, card workspaces and attachments
@@ -290,6 +291,7 @@ def _wanted(root: Path, who: Who, task_id: str | None) -> Iterator[tuple[Callabl
     for new, old in _CACHE_DIRS:
         yield folder(*get_hermes_dir(new, old, home=who.home).relative_to(root).parts)
     yield folder(*home, *CONNECTOR_DOWNLOADS_SUBDIR.parts)
+    yield folder(*home, "cache", "captcha")  # the pictures the CAPTCHA solver names in its answers
     if default:
         yield folder("oma", "staging", write=True)
         yield folder("cache", "oma-brand", write=True)
