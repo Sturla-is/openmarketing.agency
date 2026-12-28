@@ -9,7 +9,8 @@ Usage (run with the Hermes environment's Python):
   collect.py labels apply <brand_dir> <target> <file>    write labels from a JSON list
 
 Inside ``browser_exec`` (no Camofox), load this file with ``runpy.run_path`` and call
-``harness_main([...same arguments...], cdp=cdp)`` to run on the Hermes browser.
+``harness_main([...same arguments...], cdp=cdp)`` to run on the Hermes browser. In a session container that Python has no
+packages, so the first run installs them once in the agent's ``saves`` folder.
 """
 
 import argparse
@@ -18,6 +19,10 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the oma_collect package sits beside this script
+
+import oma_session
+
+oma_session.packages({"requests": "requests>=2.34,<3", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20", "PIL": "pillow>=12,<14"})
 
 from oma_collect import run
 import validate_creatives

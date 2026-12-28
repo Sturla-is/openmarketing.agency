@@ -50,7 +50,7 @@ Post and ad IDs are the platform's own IDs, case kept. Never renumber. `posts`/`
 
 ## How to Run
 
-From the default OMA profile, use `hermes --run-module hermes_cli.oma_workspace.skill_script` in `terminal`, followed by the arguments below. Keep `--run-module` first; do not prepend `-p default`. Onboarding workers use the exact helper paths and Python from their cards. A posts-only request does not authorize ads collection.
+From the default OMA profile, use `hermes --run-module hermes_cli.oma_workspace.skill_script` in `terminal`, followed by the arguments below. Keep `--run-module` first; do not prepend `-p default`. Onboarding workers use the exact commands from their cards. A posts-only request does not authorize ads collection.
 
 1. **Plan.** For `own`, use `collect sources "<home>/oma/brand" own` to derive profiles and ad identifiers from `config.yaml`. For a competitor, use its `profile.md` and `gtm.md`; for a reference brand, use verified first-party evidence directly. Follow the [sources template](references/sources.md). Use verified profiles only; list unsupported platforms in `unsupported` and in the summary's Coverage table.
 2. **Organic.** Use `collect organic "<home>/oma/brand" <target>` for posts. Per platform it stores the latest 25 plus the top 10 by engagement from the last 90 days, deduplicated and limited to what's publicly visible. See the [socials procedure](references/socials.md).
@@ -70,7 +70,7 @@ collect = runpy.run_path(SKILL_DIR + "/scripts/collect.py", run_name="oma_creati
 collect["harness_main"](["organic", BRAND_DIR, TARGET], cdp=cdp)
 ```
 
-Replace the uppercase values with the literal `skill_dir`, brand path and target; use `"ads"` for ads. Do not use another scraping tool.
+Replace the uppercase values with the literal `skill_dir`, brand path and target; use `"ads"` for ads. Do not use another scraping tool. In a session container the first run installs its Python packages once, which takes up to a minute: use a `timeout_s` of at least 600.
 
 ## Coverage
 

@@ -27,6 +27,7 @@ import { approvalPath, approvalsPath, blockedTaskPath, boardApprovalPath } from 
 import { draftPlace, shapeLabel } from "@/lib/draft-identity";
 import type { OpenStep } from "@/lib/first-session";
 import { platformName } from "@/lib/publication-labels";
+import { noSandboxApprovals, type SandboxApprovals } from "@/lib/sandbox-approvals";
 import type { CampaignPublicationGroup } from "@/lib/server/agent-publications";
 import type { BlockedTasks } from "@/lib/server/blocked-tasks";
 import type { CampaignAppLogin } from "@/lib/server/agent-workspace";
@@ -46,6 +47,7 @@ import {
   rowSummary, rowText, rowTimes, type Row,
 } from "./queue";
 import { ReplyPost, ReplyRow } from "./replies";
+import { SandboxRequests, useSandboxRequests } from "./sandbox-requests";
 
 type Section = "posts" | "replies";
 type PostTab = "all" | "approval" | "blocked";
@@ -84,7 +86,7 @@ function ChannelMark({ channel, platform }: { channel: string; platform: string 
   return <PlatformMark platform={channel === "web" || channel === "email" ? platform : channel} size={14} />;
 }
 
-export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLogins = {}, focusTask, chat, step }: {
+export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLogins = {}, focusTask, chat, step, sandbox = noSandboxApprovals }: {
   groups: CampaignPublicationGroup[];
   /** The campaign the page's address names: chosen in the campaign filter. */
   campaign?: string;
@@ -101,7 +103,10 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
   chat?: boolean;
   /** The first-session step still open, which the page passes only when nothing waits: "All caught up" names it. */
   step?: OpenStep | null;
+  /** What agents ask from inside the session sandbox. */
+  sandbox?: SandboxApprovals;
 }) {
+  const { open: asking, ...requests } = useSandboxRequests(sandbox);
   const now = useNow();
   const asked = useAsked();
   const router = useRouter();
@@ -330,6 +335,8 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       {groups.filter((group) => group.error || group.skipped > 0).map((group) => <p key={group.id} role="alert" className="ds-problem">
         {group.name}: {group.error ?? `${group.skipped} ${group.skipped === 1 ? "draft has" : "drafts have"} data OMA couldn’t read.`}</p>)}
 
+      <SandboxRequests {...requests} campaigns={campaigns} />
+
       {hasAny ? <>
         {twoSections && <div className="apx-switch" role="tablist" aria-label="Posts or replies">
           {([["posts", "Posts", board.all.length + moreTasks], ["replies", "Replies", board.replies.length]] as const).map(([id, label, count]) =>
@@ -397,7 +404,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
         {section === "posts" && tab !== "approval" && moreTasks > 0 && <p className="apx-hint">
           {moreTasks} more {moreTasks === 1 ? "task needs" : "tasks need"} you. Answer these first and the rest show up here.</p>}
         {older && <Link className="apx-soft apx-older" href={`/approvals?campaign=${encodeURIComponent(chosen)}&before=${older}`}>Older drafts</Link>}
-      </> : !error && <CaughtUp groups={groups} step={step} />}
+      </> : !error && !asking && <CaughtUp groups={groups} step={step} />}
 
       {/* The open item, centred over the board: the scrim behind it closes it, as Escape and the close button do. */}
       {current && <div className="apx-scrim" aria-hidden="true" onClick={closeDrawer} />}

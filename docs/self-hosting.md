@@ -51,6 +51,7 @@ Then open `http://localhost:3000` and create the owner. Anyone who can reach the
 
 - **`--privileged` is required**, because OMA runs the Console, Traefik and catalog apps in the container's own Docker Engine. It is root-equivalent on the host. The container doesn't use the host's Docker socket.
 - **Everything is in the `/var/lib/oma` volume:** the installation, its keys, and the inner engine's images. `oma install` runs on the first start and not in the build, so the image has no keys and each volume gets its own. Allow about 15 GB for the image and the volume.
+- **The session sandbox** needs an image of about 500 MB, which the first start downloads. To run agents' commands without it, add `-e OMA_SANDBOX=off` to the first start.
 - **Another port:** the Console's address includes its port, so change both sides: `-e OMA_CONSOLE_PORT=3900 -p 127.0.0.1:3900:3900`. It is set on the first start; keep the same value afterwards.
 - **Upgrades:** start a newer image with the same volume and it upgrades the stack, with the usual snapshot. `docker exec oma oma upgrade` and the Console's **Updates** also work, and an older image doesn't downgrade the volume.
 - **Public hosting:** publish the ports the [hosting mode](hosting-modes.md) uses, for example `-p 80:80 -p 443:443` for Direct HTTPS. Don't use `OMA_CONSOLE_PORT` as the Public HTTP port.
@@ -94,7 +95,7 @@ Use `oma-dev` from the repository root. `make oma-alias` only prints the alias; 
 
 On both macOS and Linux, checkout and release installations use the same native supervisor, readiness checks, incident monitoring, and manual start and stop commands. The checkout builds its artifacts locally and adds Console source Watch. Both use local Docker. On macOS, Docker reaches the host Agent through `host.docker.internal`; on Linux, the Console uses host networking. Use separate directories, ports, and credentials for concurrent installations. See the [checkout Docker and migration requirements](../oma-cli/README.md#development-and-publishing).
 
-On a Mac the Agent is a macOS process; only Docker's Linux containers run in the Docker VM. Agent profiles are not OS sandboxes.
+On a Mac the Agent is a macOS process; only Docker's Linux containers run in the Docker VM. Agent profiles are not OS sandboxes. The [session sandbox](https://docs.openmarketing.agency/docs/user/session-sandbox) (`oma sandbox`, on by default) runs agents' commands in containers on macOS and Linux; it needs Docker Engine 28 or later.
 
 After pulling Agent changes, stop `make dev`, run `make dev-install`, then start `make dev` again. `make dev-install` builds a fresh runtime without deleting the workspace, Console data, settings, or credentials. An ordinary `make dev` restart reuses the prepared runtime.
 

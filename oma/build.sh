@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mode=${1:?Use oma/build.sh console|console-dev|oma|openscreen|check [tag]}
+mode=${1:?Use oma/build.sh console|console-dev|oma|openscreen|session|check [tag]}
 shift
 if [[ "$mode" == openscreen ]]; then
     # The openscreen catalog app's image: linux/amd64 only, because OpenScreen ships no arm64 Linux build.
@@ -20,6 +20,13 @@ if [[ "$mode" == openscreen ]]; then
         --label "org.opencontainers.image.source=https://github.com/useoma/openmarketing.agency" \
         --tag "$image" --output "${OMA_IMAGE_OUTPUT:-type=docker}" "$context"
     exit
+fi
+if [[ "$mode" == session ]]; then
+    # The container agents' commands run in, as oma-session:dev; takes build.py's options, such as --tag.
+    exec python3 oma/images/session/build.py \
+        --label "org.opencontainers.image.version=$(bun -p 'Bun.YAML.parse(await Bun.file("oma/versions.yaml").text()).version')" \
+        --label "org.opencontainers.image.revision=${OMA_SOURCE_REVISION:-$(git rev-parse HEAD)}" \
+        --label "org.opencontainers.image.source=https://github.com/useoma/openmarketing.agency" "$@"
 fi
 if [[ "$mode" == oma ]]; then
     # The all-in-one image packs a published release, so oma/versions.yaml must name versions that are out.
@@ -46,7 +53,7 @@ if [[ "$mode" == console || "$mode" == console-dev ]]; then
 elif [[ "$mode" == check ]]; then
     exec bun oma/manifest.ts "$@"
 else
-    printf '%s\n' 'Use oma/build.sh console|console-dev|oma|openscreen|check [tag]' >&2
+    printf '%s\n' 'Use oma/build.sh console|console-dev|oma|openscreen|session|check [tag]' >&2
     exit 2
 fi
 if ! docker buildx version >/dev/null 2>&1; then

@@ -5,7 +5,8 @@ This module deliberately uses only the Python standard library. It is launched
 by the sibling ``seo-tools`` launcher under a base Python, then
 dispatches work through the managed virtual environment created by ``setup``.
 The OMA bundle uses the launcher to pass the active Hermes profile's storage
-and credential locations to these scripts.
+and credential locations to these scripts. In one of OMA's session containers,
+which has no HERMES_HOME, they are in the agent's ``saves`` folder.
 """
 
 from __future__ import annotations
@@ -21,6 +22,9 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import oma_session  # noqa: E402
 
 RUNTIME_SCHEMA = 1
 # The launcher repeats these interpreter bounds. google-ads requires Python
@@ -103,6 +107,16 @@ def _data_dir(root: Path) -> tuple[Path, str]:
     if override:
         return _configured_data_dir(override), "override"
     return root, "manual"
+
+
+def _use_session_folders() -> None:
+    """Without a Hermes home, a session keeps everything in the agent's own folder that outlives it."""
+    saves = None if os.environ.get("HERMES_HOME") else oma_session.saves()
+    if saves is None:
+        return
+    home = Path(os.environ.setdefault("SEO_HOME", str(saves / "seo")))
+    for name, folder in (("SEO_DATA_DIR", "runtime"), ("SEO_PROFILE_DIR", "credentials"), ("SEO_CONFIG_DIR", "dataforseo")):
+        os.environ.setdefault(name, str(home / folder))
 
 
 def _venv_python(venv: Path) -> Path:
@@ -466,6 +480,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8()
+    _use_session_folders()
     args = build_parser().parse_args(argv)
     try:
         return int(args.func(args))

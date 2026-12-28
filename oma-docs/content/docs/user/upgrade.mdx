@@ -70,6 +70,7 @@ What else to expect:
 - Agents, chat and app management pause from step 2 until the new Agent is ready. Work an agent has in progress stops.
 - Console pages stay open while the Agent switches, but can't load agent data until it is back.
 - Camofox keeps running, unless the new release changes it.
+- After an upgrade from 0.3.1 or older, a campaign's agents can't take down files they put online before the upgrade, such as pictures at a public link. OMA didn't record then which campaign published a file. The files stay online. To take one down, give its link to your main agent in **Chat** and ask it to delete the file. Files published after the upgrade are not affected.
 - A stack that was stopped stays stopped. Run `oma start` afterwards.
 - Catalog apps, their data, Traefik and existing tunnels keep running. A rollback does not touch them either.
 - The upgrade keeps your applied hosting settings. Apply pending hosting changes separately.
@@ -95,6 +96,8 @@ Each release takes about 2 GiB in `.oma/agent-runtime/releases/`. After a succes
 An older release stays while something still uses it, such as an unfinished onboarding task or a Python environment that a skill made with it. The upgrade prints what that is, and the next upgrade checks again. If OMA can't check, it removes nothing and prints a warning.
 
 ## Upgrade offline
+
+While the [session sandbox](/docs/user/session-sandbox) is on, pull the new release's session image into Docker first. The bundle doesn't contain it, and the error message has the exact command.
 
 Get the new bundle and its `.sha256` file as described in [Install offline](/docs/user/install#install-offline). If Camofox is on, its pinned image must already be in Docker. Then run, from the project folder:
 

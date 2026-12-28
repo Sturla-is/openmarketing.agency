@@ -37,7 +37,7 @@ An unknown command or argument fails with `Unknown command or arguments. Run oma
 ### oma install
 
 ```sh
-oma install [X.Y.Z | --bundle FILE] [--output text|json]
+oma install [--no-sandbox] [X.Y.Z | --bundle FILE] [--output text|json]
 ```
 
 Downloads and verifies a stack release for this host, loads the Console image into Docker, and prepares stopped services in the current directory. It does not start OMA; run `oma start` next.
@@ -46,6 +46,8 @@ Downloads and verifies a stack release for this host, loads the Console image in
 | --- | --- | --- |
 | `X.Y.Z` | Newest compatible stable release | Install this version. Use the plain version, without a `v` prefix. |
 | `--bundle FILE` | None | Install from an offline stack bundle instead of downloading. Can't be combined with a version. |
+
+`--no-sandbox` installs OMA with the [session sandbox](/docs/user/session-sandbox) off. Use it when this computer can't run the sandbox, for example with an older Docker.
 
 If OMA is already installed, `oma install` with no version reports `unchanged`. Asking for a different version fails with `Use oma upgrade.`
 
@@ -141,7 +143,7 @@ oma status [--output text|json]
 oma doctor [--output text|json]
 ```
 
-`oma status` prints the installed version, whether the stack is ready, and the state of each service. `oma doctor` prints the same plus incident counts and whether the Maintenance agent is on. `oma doctor` exits with code 1 when the stack is not ready. If nothing is installed, both print `OMA is not installed. Run oma install.`
+`oma status` prints the installed version, whether the stack is ready, and the state of each service. `oma doctor` prints the same plus incident counts and whether the Maintenance agent is on. Both show the [session sandbox](/docs/user/session-sandbox): `oma status` while it is on, `oma doctor` always. `oma doctor` exits with code 1 when the stack is not ready, or when the sandbox is on and has a problem. If nothing is installed, both print `OMA is not installed. Run oma install.`
 
 See [Troubleshooting](/docs/user/troubleshooting).
 
@@ -157,8 +159,23 @@ Prints the last 100 log lines for one part of the stack. Add `--follow` or `-f` 
 | --- | --- |
 | `agent` | Supervisor log plus the Gateway, Kanban and Workspace logs. |
 | `gateway`, `kanban`, `workspace` | One Agent worker. |
+| `broker` | The broker, while the [session sandbox](/docs/user/session-sandbox) is on. |
 | `console` | The Console container. |
 | `camofox` | The Camofox container. |
+
+### oma sandbox
+
+```sh
+oma sandbox enable [--output text|json]
+oma sandbox disable [--output text|json]
+oma sandbox status [--output text|json]
+```
+
+Runs agents' commands in containers of their own, or directly on this computer again. It is on by default. You can also switch it in **Settings → Agents**. A change applies when OMA starts the next time: run `oma restart agent`.
+
+`enable` checks Docker, disk space and the session image, and downloads the image if needed. If a check fails, the setting stays as it was.
+
+The JSON has `enabled` (whether it is set to on), `active` (what runs now), `restart_needed`, and, when known, `sessions` and `problem`. The setting is stored in `.oma/session-sandbox.json`. See [Session sandbox](/docs/user/session-sandbox).
 
 ### oma camofox
 
@@ -273,7 +290,7 @@ oma console domain set URL [--output text|json]
 ### oma console set
 
 ```sh
-oma console set settings.hosting|settings.updates|settings.backups|apps.domains true|false [--output text|json]
+oma console set settings.hosting|settings.updates|settings.backups|settings.sandbox|apps.domains true|false [--output text|json]
 ```
 
 Allows (`true`) or blocks (`false`) editing in the Console for one area. Every area is editable until you set it to `false`. Live routes are not changed.
@@ -283,6 +300,7 @@ Allows (`true`) or blocks (`false`) editing in the Console for one area. Every a
 | `settings.hosting` | **Settings → Hosting** |
 | `settings.updates` | Starting an update in **Settings → Updates & backups** |
 | `settings.backups` | Making, deleting and going back to backups in **Settings → Updates & backups** |
+| `settings.sandbox` | Turning the session sandbox on or off in **Settings → Agents** |
 | `apps.domains` | App domain settings |
 
 The setting is stored in `.oma/console-edit-policy.json`, not in `config.yaml`.

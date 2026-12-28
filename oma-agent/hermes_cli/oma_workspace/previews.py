@@ -9,6 +9,7 @@ the whole asset.
 The Console serves them from a sandboxed origin of their own, with scripts allowed.
 
 Agents publish with ``hermes --run-module hermes_cli.oma_workspace.previews publish <campaign> <name> <folder>``.
+A campaign's agent publishes only for its own campaign.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ from typing import BinaryIO
 
 from hermes_constants import get_default_hermes_root, get_hermes_home
 from utils.files import atomic_write_text
+
+from .public_files import caller_campaign
 
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 MAX_FILES = 500
@@ -323,6 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "publish":
+            own = caller_campaign()
+            if own is not None and args.campaign != own:
+                raise PreviewError(403, f"You can only publish previews of your own campaign, {own}.")
             meta = publish(args.campaign, args.name, Path(args.source), title=args.title, entry=args.entry)
             print(json.dumps({"campaign": meta["campaign"], "name": meta["name"], "version": meta["version"],
                               "title": meta["title"], "files": len(meta["files"]),

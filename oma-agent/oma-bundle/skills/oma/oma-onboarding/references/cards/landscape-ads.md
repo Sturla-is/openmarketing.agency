@@ -6,4 +6,4 @@ The brand's ads and the five competitors' ads are collected. Load `oma-competito
 2. Update `research/competitors.md`: paid angles, formats, and offers counted from every competitor's ads, compared with the brand's own ads in `research/own/creatives.md`.
 3. Add the update to `research/competitors/changes.md`.
 
-**Check:** `{python} {validate_competitors} {brand} --full 5 --light 0` passes. A creatives failure there means that target's ads card must be rerun, so block this card naming it.
+**Check:** `{validate_competitors} {brand} --full 5 --light 0` passes. A creatives failure there means that target's ads card must be rerun, so block this card naming it.

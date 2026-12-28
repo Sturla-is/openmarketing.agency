@@ -44,7 +44,9 @@ MOZ_BASE = "https://api.moz.com"
 
 # Conservative default delay; verify current Moz plan limits.
 RATE_LIMIT_DELAY = 10
-RATE_LIMIT_FILE = os.path.expanduser("~/.cache/seo/moz_last_request.lock")
+RATE_LIMIT_FILE = os.path.join(
+    os.environ.get("SEO_HOME") or os.path.expanduser("~/.cache/seo"), "moz_last_request.lock"
+)
 
 
 def _moz_basic_auth_header(api_key: str) -> str | None:

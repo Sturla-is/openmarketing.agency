@@ -50,6 +50,8 @@ flowchart TB
     Runtime -->|"Inference"| Provider["Model provider"]
 ```
 
+The session sandbox (`oma sandbox`, on by default) is not in the diagram. While it is on, a broker runs beside the native workers, and each agent session runs its commands in a container that reaches only the broker and its web proxy. See [Session sandbox](https://docs.openmarketing.agency/docs/developer/session-sandbox).
+
 The browser reaches the Console or a public catalog app through the shared Traefik ingress. Next.js authenticates server-side to the Workspace API with a dedicated bearer token. Workspace port `18643` and the headless Kanban port `19119` stay on host loopback by default. The operator manages routes and catalog apps through OMA's CLI or authenticated Console operations. [Ingress](ingress.md) · [Generated Compose](../oma-cli/src/native-compose.ts) · [CLI lifecycle](../oma-cli/src/native-stack.ts)
 
 ## 2. Sign-in and agent setup

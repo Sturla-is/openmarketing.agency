@@ -2,7 +2,8 @@
 
 Ink sends its launch folder as every session's ``cwd``; that path exists on this host only. ssh and
 the sandboxes keep their own configured cwd (or their default) unless the user picked the folder, and
-docker with ``docker_mount_cwd_to_workspace`` still mounts it at ``/workspace``.
+docker with ``docker_mount_cwd_to_workspace`` still mounts it at ``/workspace``. OMA's session container has the agent's
+folders at their host paths.
 """
 import json
 from dataclasses import asdict
@@ -18,6 +19,7 @@ LAUNCH = object()  # the client's host launch folder
     ({"backend": "docker", "cwd": "/workspace/app"}, {}, ("/workspace/app", None)),
     ({"backend": "docker", "docker_mount_cwd_to_workspace": True}, {}, ("/workspace", LAUNCH)),
     ({"backend": "local"}, {}, (LAUNCH, None)),
+    ({"backend": "oma_session"}, {}, (LAUNCH, None)),  # its launcher replaces a folder the container doesn't have
     ({"backend": "ssh", "cwd": "/srv/app"}, {"cwd_explicit": True}, (LAUNCH, None)),
 ])
 def test_terminal_cwd_follows_the_backend(tmp_path, monkeypatch, terminal, params, expected):

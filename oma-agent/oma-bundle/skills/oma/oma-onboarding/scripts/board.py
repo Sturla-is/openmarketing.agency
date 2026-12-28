@@ -57,7 +57,7 @@ import time
 
 from hermes_cli._startup_fast import project_root_str
 from hermes_platform.resolver import locate_command
-from pm.environments import payload_command_dir, project_python
+from pm.environments import payload_command_dir
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from tools.skill_usage import skill_file_lock
@@ -87,12 +87,19 @@ SEO_WORKSTREAMS = {
     "local": (("profile-audit", "nap-consistency", "location-pages", "reviews", "map-sampling"), ("multi-location",)),
 }
 WORKSTREAM_DECISIONS = ("selected", "deferred", "not_applicable")
-CAMPAIGN_HELPER = SKILLS / "oma-campaigns" / "scripts" / "campaign.py"
 CRON_NAME, CRON_SCRIPT = "OMA onboarding: install campaigns", "oma-onboarding-provision.py"
+# The commands cards run. Inside a session container only `hermes` reaches OMA, and outside it finds the same helper.
+HELPER = "hermes --run-module hermes_cli.oma_workspace.skill_script"
+CAMPAIGNS = "hermes --run-module hermes_cli.oma_campaigns"
 CRON_WRAPPER = '''"""Written by oma-onboarding board.py confirm: install the designed campaigns once their cards are done."""
+import os
 import runpy
+import subprocess
 import sys
 
+if os.environ.get("OMA_PASS"):  # in a session container, where `hermes` hands the work to OMA
+    sys.exit(subprocess.run(["hermes", "--run-module", "hermes_cli.oma_workspace.skill_script", "board", "provision",
+                             {home!r}, "--when-ready"], check=False).returncode)
 sys.exit(runpy.run_path({board!r})["main"](["provision", {home!r}, "--when-ready"]))
 '''
 
@@ -132,17 +139,14 @@ class Graph:
 
     @property
     def values(self) -> dict:
-        # A bundled launcher can run this process on store Python with injected site-packages.
-        # Card terminals strip that environment, so render the dependency interpreter instead.
-        interpreter = project_python(Path(project_root_str()))
         return {"home": str(self.home), "brand": str(self.brand),
-                "board": str(Path(__file__).resolve()), "python": str(interpreter) if interpreter.is_file() else sys.executable,
-                "collect": str(SKILLS / "oma-creatives" / "scripts" / "collect.py"),
+                "board": f"{HELPER} board",
+                "collect": f"{HELPER} collect",
                 "sources_template": str(SKILLS / "oma-creatives" / "references" / "sources.md"),
-                "validate_creatives": str(SKILLS / "oma-creatives" / "scripts" / "validate_creatives.py"),
-                "validate_competitors": str(SKILLS / "oma-competitors" / "scripts" / "validate_competitors.py"),
-                "validate_search": str(SKILLS / "oma-brand" / "scripts" / "validate_search.py"),
-                "campaign": str(CAMPAIGN_HELPER), "campaign_helper": str(CAMPAIGN_HELPER)}
+                "validate_creatives": f"{HELPER} validate-creatives",
+                "validate_competitors": f"{HELPER} validate-competitors",
+                "validate_search": f"{HELPER} validate-search",
+                "campaign": CAMPAIGNS, "campaign_helper": CAMPAIGNS, "records": f"{CAMPAIGNS}.records"}
 
 
 def _yaml() -> YAML:

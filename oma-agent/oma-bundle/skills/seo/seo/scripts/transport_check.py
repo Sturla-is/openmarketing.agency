@@ -92,7 +92,9 @@ one more handshake without verification reads the certificate so the report
 can say why (expired, wrong host); no data is sent on it either. Header and
 redirect checks go through ``url_safety.safe_requests_get`` only. When a proxy
 environment variable is set, the raw socket would bypass the proxy, so the
-TLS section is skipped.
+TLS section is skipped. In one of OMA's session containers the handshake goes
+through a tunnel of the session's web proxy, which checks the address, and
+``connected_ip`` stays null.
 
 Trusted roots: the certificate is verified against Python's default context
 (the system trust store) plus certifi's CA bundle when certifi is importable.
@@ -125,7 +127,9 @@ from requests.exceptions import SSLError as RequestsSSLError
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+import oma_session
 from url_safety import (
+    BY_SESSION_PROXY,
     URLSafetyError,
     normalize_hostname,
     safe_requests_get,
@@ -398,8 +402,10 @@ def _load_certifi_roots(context: ssl.SSLContext) -> bool:
     return True
 
 
-def _handshake(ip: str, port: int, server_hostname: str, timeout: float, *, verify: bool) -> dict:
+def _handshake(ip: Optional[str], port: int, server_hostname: str, timeout: float, *, verify: bool) -> dict:
     """One TLS handshake to ``ip``. Sends and reads nothing after it.
+
+    Without an ``ip`` it goes through a tunnel of the session's web proxy.
 
     ``timeout`` bounds the TCP connect and the handshake together. With
     ``verify=False`` the certificate is not checked: that mode exists only to
@@ -422,7 +428,10 @@ def _handshake(ip: str, port: int, server_hostname: str, timeout: float, *, veri
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
     deadline = time.monotonic() + timeout
-    raw = socket.create_connection((ip, port), timeout=timeout)
+    if ip is None:
+        raw = oma_session.tunnel(server_hostname, port, timeout)
+    else:
+        raw = socket.create_connection((ip, port), timeout=timeout)
     tls = None
     try:
         # Never above the requested timeout: (now + timeout) - now can come
@@ -454,7 +463,7 @@ def check_tls(url: str, timeout: float = 10.0, *, now: Optional[float] = None) -
     if parsed.scheme != "https":
         return {"skipped": "not an https URL, so there is no certificate to read; "
                            "pass the https:// address to check TLS"}
-    if proxy_configured():
+    if proxy_configured() and oma_session.proxy() is None:
         return {"skipped": "proxy configured"}
 
     _validated_url, pinned = validate_url_strict(url)
@@ -472,7 +481,7 @@ def check_tls(url: str, timeout: float = 10.0, *, now: Optional[float] = None) -
         "protocol": None, "cipher": None, "cipher_bits": None,
     }
     try:
-        ip = _pinned_address(pinned)
+        ip = None if pinned == BY_SESSION_PROXY else _pinned_address(pinned)
     except ValueError:
         result["error"] = "the validated address is not an IP literal, so no connection was made"
         return result

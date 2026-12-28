@@ -276,7 +276,8 @@ Search for a phrase the agent used, and change the text where it lives. Don't ad
 
 1. **Change the skill,** then search `oma-agent/tests/skills/` for the words you changed. Some tests check that a rule is still there.
 2. **If you add a new `oma-*` skill,** also name it in `agent/skill_selection.py`, which decides who gets it: the default agent, a campaign's team lead or the Maintenance agent.
-3. **If the owner will notice,** update the user page.
+3. **If the skill runs a `hermes` or `oma` command,** the session sandbox needs a rule for it. See [Add a broker command](/docs/developer/session-sandbox#add-a-broker-command).
+4. **If the owner will notice,** update the user page.
 
 An upgrade replaces the skills in `skills/oma/` and updates the ones in `skills/functions/`. It never replaces the other collections, such as `marketingskills`, so your edit there reaches new installs, not existing ones.
 

@@ -35,6 +35,19 @@ test('restores stopped writers, keys and exact manifest without rewriting snapsh
   expect(statSync(join(home, 'app-provision-private')).mode & 0o777).toBe(0o700);
 }));
 
+test('a backup holds nothing of the session sandbox, and a rollback leaves the owner\'s choice alone', () => fixture(home => {
+  mkdirSync(join(home, 'agent'));
+  mkdirSync(join(home, 'sandbox/run'), { recursive: true });
+  writeFileSync(join(home, 'sandbox/host.key'), 'fixture broker key');
+  writeFileSync(join(home, 'sandbox/run/approvals.json'), 'fixture waiting approval');
+  writeFileSync(join(home, 'session-sandbox.json'), '{"enabled":false}');
+  const live = finishLiveCopy(home, startLiveCopy(home, '1.0.0'), [], 'manual'), snapshot = snapshotNativeState(home, '1.0.0');
+  for (const backup of [live, snapshot]) expect(readdirSync(backup)).toEqual(['agent']);
+  writeFileSync(join(home, 'session-sandbox.json'), '{"enabled":true}');
+  restoreNativeState(home, snapshot);
+  expect(readFileSync(join(home, 'session-sandbox.json'), 'utf8')).toBe('{"enabled":true}');
+}));
+
 test('fresh rollback parks candidate files without creating a previous manifest', () => fixture(home => {
   const snapshot = snapshotNativeState(home, 'fresh');
   mkdirSync(join(home, 'agent'));

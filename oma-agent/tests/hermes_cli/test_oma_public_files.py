@@ -56,6 +56,135 @@ def test_each_publish_gets_its_own_id_and_delete_takes_it_offline(static_dir, tm
         public_files.delete("../static")
 
 
+@pytest.fixture
+def act_as(tmp_path, monkeypatch):
+    """Run the next commands as this agent, in one OMA home."""
+    root = tmp_path / "agent-home"
+
+    def become(name="default"):
+        home = root if name == "default" else root / "profiles" / name
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        return home
+    return become
+
+
+@pytest.fixture
+def image(tmp_path):
+    path = tmp_path / "card.png"
+    path.write_bytes(b"png")
+    return path
+
+
+def _publish(image, capsys):
+    assert public_files.main(["publish", str(image)]) == 0
+    return json.loads(capsys.readouterr().out)["id"]
+
+
+def test_only_the_campaign_that_published_a_file_or_the_default_agent_deletes_it(static_dir, act_as, image, capsys):
+    writer = act_as("spring__writer")
+    first, second = _publish(image, capsys), _publish(image, capsys)
+    root = act_as()
+    for home in (root, writer):
+        assert public_files.owned_by(home, first, "spring")
+        assert not public_files.owned_by(home, first, "autumn") and not public_files.owned_by(home, first, None)
+    for stranger in ("autumn__writer", "maintenance", "spring"):
+        act_as(stranger)
+        assert public_files.main(["delete", first]) == 2
+        assert "no record of publishing" in capsys.readouterr().err
+    assert sorted(os.listdir(static_dir)) == sorted([first, second])
+    act_as("spring__designer")
+    assert public_files.main(["delete", first]) == 0
+    act_as()
+    assert public_files.main(["delete", second]) == 0
+    assert os.listdir(static_dir) == [] and os.listdir(root / "oma" / "public-files") == []
+
+
+def test_files_from_before_the_records_are_the_default_agents_to_delete(static_dir, act_as, capsys):
+    old = "0" * 32
+    (static_dir / old).mkdir()
+    home = act_as("spring__writer")
+    assert public_files.main(["delete", old]) == 2 and (static_dir / old).is_dir()
+    assert not public_files.owned_by(home, old, "spring")
+    act_as()
+    assert public_files.main(["delete", old]) == 0 and not (static_dir / old).exists()
+
+
+def test_a_standalone_agent_deletes_what_it_published(static_dir, act_as, image, capsys):
+    act_as("maintenance")
+    published = _publish(image, capsys)
+    act_as("helper")
+    assert public_files.main(["delete", published]) == 2
+    act_as("maintenance")
+    assert public_files.main(["delete", published]) == 0
+
+
+def test_a_campaign_lists_its_own_files_and_the_owner_all(static_dir, act_as, image, capsys):
+    act_as("spring__writer")
+    own = _publish(image, capsys)
+    act_as("autumn__writer")
+    other = _publish(image, capsys)
+    old = static_dir / ("0" * 32)
+    old.mkdir()
+    (static_dir / ".stage-x").mkdir()
+    home = act_as()
+    [listed] = public_files.published(home, "spring")
+    assert (listed["id"], listed["campaign"], listed["agent"]) == (own, "spring", "spring__writer")
+    assert listed["files"] == [f"/static/{own}/card.png"]
+    assert {item["id"]: item["campaign"] for item in public_files.published(home)} == {
+        own: "spring", other: "autumn", old.name: None}
+
+
+def test_the_list_command_shows_each_agent_only_its_own(static_dir, act_as, image, capsys, monkeypatch):
+    def listed(name="default"):
+        act_as(name)
+        assert public_files.main(["list"]) == 0
+        return {item["id"]: item for item in json.loads(capsys.readouterr().out)}
+
+    act_as("spring__writer")
+    spring = _publish(image, capsys)
+    act_as("autumn__writer")
+    autumn = _publish(image, capsys)
+    act_as("maintenance")
+    helper = _publish(image, capsys)
+    assert set(listed("spring__designer")) == {spring} and set(listed("autumn__writer")) == {autumn}
+    assert set(listed("maintenance")) == {helper} and set(listed("helper")) == set(listed("winter__writer")) == set()
+    assert set(listed()) == {spring, autumn, helper}
+    base = public_files.public_base()
+    assert base and listed("spring__writer")[spring]["urls"] == [f"{base}/static/{spring}/card.png"]
+    monkeypatch.setattr(public_files, "public_base", lambda: "")
+    assert listed("spring__writer")[spring]["urls"] == []
+
+
+def test_content_is_recorded_once_for_the_agent_that_delivers_it(static_dir, act_as):
+    file_id, home = "1" * 32, act_as("spring__publisher")
+    public_files.publish_content("a.png", b"png", file_id)
+    act_as("autumn__publisher")
+    assert public_files.publish_content("a.png", b"png", file_id) == f"/static/{file_id}/a.png"
+    assert public_files.owned_by(home, file_id, "spring") and not public_files.owned_by(home, file_id, "autumn")
+
+
+def test_nothing_goes_online_when_its_owner_cant_be_saved(static_dir, act_as, image, tmp_path, capsys):
+    home = act_as()
+    (home / "oma").symlink_to(tmp_path)
+    assert public_files.main(["publish", str(image)]) == 2
+    with pytest.raises(public_files.PublicFileError):
+        public_files.publish_content("a.png", b"png", "1" * 32)
+    assert "Nothing was put online" in capsys.readouterr().err and os.listdir(static_dir) == []
+
+
+def test_a_failed_publish_leaves_no_record(static_dir, act_as, image, monkeypatch):
+    home = act_as()
+
+    def full(*_args, **_options):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(public_files.shutil, "copyfile", full)
+    with pytest.raises(OSError):
+        public_files.publish(image)
+    assert os.listdir(home / "oma" / "public-files") == [] and os.listdir(static_dir) == []
+
+
 def _sandbox(uploads):
     """A Composio sandbox that stores each file and answers with its short link."""
     def run(_home, batch):

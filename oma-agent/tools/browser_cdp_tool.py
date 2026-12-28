@@ -378,6 +378,10 @@ def browser_cdp(method: str, params: Optional[dict[str, Any]] = None, target_id:
     WebSocket instead — the only reliable way to evaluate inside an iframe where fresh per-call connections
     hit signed-URL expiry (Browserbase). Both paths share the same private-page/SSRF guard. Returns JSON
     ``{"success": True, "method", "result"}`` or ``{"error": ...}``."""
+    from terminal_backends import sandbox_required
+    if sandbox_required.required():
+        return tool_error("Raw browser commands can reach files on the host, so they are off while session sandboxing is on. "
+                          "Use the Camofox tools or browser_exec.")
     effective_task_id = task_id or "default"
 
     if frame_id:
@@ -502,8 +506,9 @@ def _browser_cdp_check() -> bool:
     gate: check_fns run at every startup, and resolving the endpoint over HTTP here would block launch on
     a stale endpoint."""
     from browser.session_cdp import get_cdp_override_raw
+    from terminal_backends import sandbox_required
     from tools.browser_use_cli import browser_exec_available
-    return bool(browser_exec_available() and get_cdp_override_raw())
+    return not sandbox_required.required() and bool(browser_exec_available() and get_cdp_override_raw())
 
 
 registry.register(

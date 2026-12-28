@@ -32,6 +32,10 @@ The CLI and the stack have separate versions and separate upgrade commands. See 
 - These are not supported: snap-packaged Docker, Docker Desktop for Linux, rootless Docker, and Podman. If the Docker check fails, OMA names the one it finds and what to change.
 - Python 3.12 or later. OMA looks for `python3.14`, `python3.13`, `python3.12` and then `python3` on your `PATH`, and uses the first one that is 3.12 or later. On Debian 12, for example, plain `python3` is 3.11, so install `python3.12` next to it.
 
+### Session sandbox (optional)
+
+OMA runs agents' commands in containers by default. That needs Docker Engine 28 or later, also on Linux, and 3 GB more disk space. If this computer can't do that, the install stops and says why; `oma install --no-sandbox` installs OMA without it. See [Session sandbox](/docs/user/session-sandbox#what-you-need).
+
 ### macOS
 
 macOS needs Docker Desktop or a local Docker VM such as Colima, with Docker Engine 28 or later. See [macOS](/docs/user/macos) for the full list.

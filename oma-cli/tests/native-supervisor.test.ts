@@ -121,4 +121,10 @@ test('only the development supervisor lets single-arch apps run under emulation'
   expect(supervisorEnv('dev').OMA_APPS_ALLOW_EMULATION).toBe('1');
   expect(supervisorEnv('1.4.0').OMA_APPS_ALLOW_EMULATION).toBeUndefined();
   expect(Object.keys(supervisorEnv('1.4.0')).sort()).toEqual(['HOME', 'LC_ALL', 'PATH']);
+  const saved = process.env.OMA_SESSION_IMAGE;
+  process.env.OMA_SESSION_IMAGE = 'my-session:test';
+  try {
+    expect(supervisorEnv('dev').OMA_SESSION_IMAGE).toBe('my-session:test');
+    expect(supervisorEnv('1.4.0')).not.toHaveProperty('OMA_SESSION_IMAGE');
+  } finally { if (saved === undefined) delete process.env.OMA_SESSION_IMAGE; else process.env.OMA_SESSION_IMAGE = saved; }
 });

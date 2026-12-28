@@ -12,7 +12,8 @@ Approach
 ========
 1. WHOIS lookup via the system ``whois`` binary.
    Falls back to a ``socket``-based query against IANA referral chain
-   if ``whois`` is unavailable.
+   if ``whois`` is unavailable. In one of OMA's session containers, which
+   reach the web's ports only, the same facts come from RDAP (rdap.org).
 2. Parse the creation date from the WHOIS response.
 3. Compute heritage signals:
      - ``years_registered``
@@ -36,7 +37,7 @@ Output (JSON)::
 
     {
       "domain": "example.com",
-      "whois_source": "whois-binary|fallback",
+      "whois_source": "whois-binary|fallback|rdap",
       "created":           "ISO-8601 date or null",
       "updated":           "ISO-8601 date or null",
       "expires":           "ISO-8601 date or null",
@@ -60,15 +61,18 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone, UTC
 from typing import Optional
 
 import idna
+from requests import RequestException
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
-from url_safety import URLSafetyError, validate_url_strict
+import oma_session
+from url_safety import URLSafetyError, safe_requests_get, validate_url_strict
 
 _DATE_LABELS = {
     "created": (
@@ -161,6 +165,35 @@ def _socket_whois(domain: str) -> Optional[str]:
     return buf.decode("utf-8", errors="replace")
 
 
+def _rdap(domain: str) -> Optional[str]:
+    """The registry's RDAP answer, as the WHOIS lines the parser reads."""
+    record = None
+    for wait in (0, 3):  # rdap.org turns a burst of questions away for a moment
+        time.sleep(wait)
+        try:
+            response = safe_requests_get(
+                f"https://rdap.org/domain/{domain}", timeout=20, headers={"Accept": "application/rdap+json"}
+            )
+            record = response.json() if response.status_code == 200 else None
+        except (URLSafetyError, RequestException, ValueError):
+            continue
+        if record or response.status_code == 404:
+            break
+    if not isinstance(record, dict):
+        return None
+    labels = {"registration": "creation date", "last changed": "updated date", "expiration": "expiration date"}
+    lines = [
+        f"{labels[event['eventAction']]}: {event.get('eventDate', '')}"
+        for event in record.get("events") or []
+        if isinstance(event, dict) and event.get("eventAction") in labels
+    ]
+    for entity in record.get("entities") or []:
+        if "registrar" in (entity.get("roles") or []):
+            card = (entity.get("vcardArray") or [None, []])[1]
+            lines += [f"registrar: {item[3]}" for item in card if item[0] == "fn"]
+    return "\n".join(lines)
+
+
 def _parse_date(value: str) -> Optional[str]:
     """Best-effort ISO-8601 normalisation."""
     for fmt in (
@@ -203,9 +236,10 @@ def lookup(domain: str) -> dict:
     except idna.IDNAError as exc:
         raise ValueError(f"Invalid domain: {exc}") from exc
 
-    raw = _shell_whois(domain)
-    source = "whois-binary"
-    if raw is None:
+    session = oma_session.proxy() is not None
+    raw = _rdap(domain) if session else _shell_whois(domain)
+    source = "rdap" if session else "whois-binary"
+    if raw is None and not session:
         raw = _socket_whois(domain)
         source = "fallback"
     if raw is None:
@@ -217,7 +251,8 @@ def lookup(domain: str) -> dict:
             "expires": None,
             "registrar": None,
             "years_registered": None,
-            "notes": ["whois unavailable: install the 'whois' system package "
+            "notes": ["the registry did not answer: many country domains have no RDAP" if session
+                      else "whois unavailable: install the 'whois' system package "
                       "or check egress on TCP/43"],
         }
 

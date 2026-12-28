@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 
 _IS_WINDOWS = platform.system() == "Windows"
+from terminal_backends import sandbox_required
 from terminal_backends.hosted_scope import hosted_scope, producer_fields
 from terminal_backends.local import _append_dropped_path_entries, _find_shell, _resolve_safe_cwd, _sanitize_subprocess_env, _terminal_env, routed_terminal_base
 from hermes_cli._subprocess_compat import windows_hide_flags
@@ -779,10 +780,9 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         """Spawn a background process locally (TERMINAL_ENV=local; other backends: spawn_via_env()).
         ``use_pty`` asks ptyprocess/pywinpty for a pseudo-terminal; on failure: pipe + ``pty_fallback``.
         ``persist_on_release``: no agent kill sweeps (#41225); ``restore_login_path``: re-add reset PATH dirs (#56634)."""
-        # Bash runs ``A && B &`` as a subshell holding our stdout pipe open while a server B lives;
-        # the rewriter makes it ``A && { B & }`` (#68915). Lazy: terminal_tool imports this module.
+        sandbox_required.refuse_if_required("a background process on the host")
+        # ``A && B &`` would hold our stdout pipe open while B lives: ``A && { B & }`` (#68915). Lazy: import cycle.
         from terminal_backends.sudo import _rewrite_compound_background as _rewrite_bg
-
         safe_command = _append_dropped_path_entries(_rewrite_bg(command), self._spawn_env(env_vars).get("PATH", "") if restore_login_path else "")
         session = self._new_session(command, task_id, owner_task_id, session_key, _resolve_safe_cwd(cwd or os.getcwd()),
                                     persist_on_release=persist_on_release)

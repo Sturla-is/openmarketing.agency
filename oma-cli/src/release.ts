@@ -1,16 +1,19 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, constants, createReadStream, createWriteStream, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-
+import { chmodSync, closeSync, constants, createReadStream, createWriteStream, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statfsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import { HELPER_IMAGE } from './app-manager/docker/images';
 import { selectExtractorPython } from './host-python';
 import { progress, trackProgress } from './progress';
 // @ts-ignore Bun text asset, embedded in the compiled binary.
 import extractor from '../runtime/extract_agent.py' with { type: 'text' };
 
 export const imageRepository = 'ghcr.io/openmarketing-agency';
+/** Where the release workflow can publish: the packages of the account that owns the repository. */
+export const sessionImageRepository = 'ghcr.io/useoma/oma-session';
 declare const OMA_BUILD_R2_PUBLIC_URL: string;
 const hash = /^sha256:[a-f0-9]{64}$/;
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -113,6 +116,8 @@ export type NativeManifest = {
   agent: Partial<Record<NativePlatform, NativeAgentArtifact>>;
   // Registry extension: old Linux readers require exactly two keys in agent.
   darwinAgent?: Record<DarwinPlatform, NativeAgentArtifact>;
+  // Beside images, not in it: older CLIs require exactly two images and ignore this. Releases before the sandbox have none.
+  session?: string;
 };
 
 const nativeMetadata = 'oma-native-stack.json';
@@ -185,7 +190,57 @@ export function parseNativeManifest(text: string, source: 'registry' | 'bundle' 
   if (typeof value.images.camofox !== 'string' || !/^ghcr\.io\/jo-inc\/camofox-browser@sha256:[a-f0-9]{64}$/.test(value.images.camofox)) {
     throw new Error('Invalid Camofox image in OMA native release manifest.');
   }
+  if (value.session !== undefined && !pinnedSessionImage(value.session)) throw new Error('Invalid session image in OMA native release manifest.');
   return value;
+}
+
+export const pinnedSessionImage = (value: unknown): value is string => typeof value === 'string'
+  && value.startsWith(`${sessionImageRepository}@`) && hash.test(value.slice(sessionImageRepository.length + 1));
+
+/** The image agents' commands run in while the session sandbox is on, pinned by digest. */
+export const sessionImage = (release: Pick<NativeManifest, 'session'>) => release.session;
+
+/**
+ * This installation's own tag on a release's session image. Docker deletes an image with its last tag, so an image that
+ * another installation on this host still needs stays, even while none of its sessions run.
+ */
+export function sessionImageTag(oma: string, version: string) {
+  const installation = createHash('sha256').update(dirname(resolve(oma))).digest('hex').slice(0, 16);
+  return `${sessionImageRepository}:${installation}-v${versionArg(version)}`;
+}
+
+type DockerCommand = (args: string[]) => string;
+// About 0.5 GB to download and 1.3 GB unpacked, and Docker keeps both; the rest is room to run in.
+const sessionImageSpace = 3e9;
+
+/** Free bytes where Docker keeps images. On macOS that is a VM, whose disk file also has to fit on the Mac. */
+function freeImageSpace(docker: DockerCommand) {
+  const free = Number(docker(['run', '--rm', '--network', 'none', HELPER_IMAGE, 'df', '-Pk', '/']).trim().split('\n').at(-1)?.split(/\s+/)[3]) * 1024;
+  if (!Number.isSafeInteger(free)) throw new Error('Could not measure the free disk space Docker has for the session image.');
+  if (process.platform !== 'darwin') return free;
+  const { bavail, bsize } = statfsSync(homedir());
+  return Math.min(free, bavail * bsize);
+}
+
+/** Get a release's session image, and tag it for this installation. Only for an installation whose sandbox is on. */
+export async function pullSessionImage(release: Pick<NativeManifest, 'version' | 'session'>, oma: string, { docker, pull, offline = false, freeSpace = freeImageSpace }: {
+  docker: DockerCommand; pull(image: string): Promise<unknown>; offline?: boolean; freeSpace?: (docker: DockerCommand) => number }) {
+  const image = sessionImage(release);
+  // Its Agent would run commands on the host without a word.
+  if (!image) throw new Error(`OMA ${release.version} can't run agent commands in session containers. To use it, first run oma sandbox disable.`);
+  let local = true;
+  try { docker(['image', 'inspect', '--format', '{{.Id}}', image]); } catch { local = false; }
+  if (!local) {
+    if (offline) throw new Error(`The session sandbox is on, but its image is not local. Run docker pull ${image} before installing offline, or run oma sandbox disable.`);
+    const free = freeSpace(docker);
+    if (free < sessionImageSpace) {
+      throw new Error(`The session image needs ${sessionImageSpace / 1e9} GB of free disk space for Docker, and ${(free / 1e9).toFixed(1)} GB is free. Free some space and try again.`);
+    }
+    progress('Pulling the session image into Docker');
+    await pull(image);
+  }
+  docker(['tag', image, sessionImageTag(oma, release.version)]);
+  return image;
 }
 
 export async function nativeRegistryManifest(version: string, request: typeof fetch = fetch, base?: string) {

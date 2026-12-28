@@ -13,7 +13,7 @@ import { NextRequest } from "next/server";
 import { routeShape, scrubEvent } from "../lib/product-analytics";
 import { analyticsResponse, readAnalytics } from "../lib/server/apps-http";
 import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/product-analytics";
-import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched } from "../lib/server/settings-events";
+import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched, sandboxSwitched } from "../lib/server/settings-events";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
 const require = createRequire(import.meta.url);
@@ -200,6 +200,7 @@ test("a settings change is counted once it worked, by kind, and its handler stil
   assert.deepEqual(await change(hostingChanged, { action: "apply", mode: "acme" }), [["hosting_changed", { action: "apply", mode: null }]]);
   assert.deepEqual(await change(consoleUrlChanged, { url: "https://acme.example" }), [["console_url_changed"]]);
   assert.deepEqual(await change(maintenanceSwitched, { enabled: false }), [["maintenance_switched", { enabled: false }]]);
+  assert.deepEqual(await change(sandboxSwitched, { enabled: true }), [["sandbox_switched", { enabled: true }]]);
   assert.deepEqual(await change(aiClientsChanged, { name: "Acme laptop" }), [["mcp_key_created", { can_write: true, expires: false }]]);
   assert.deepEqual(await change(aiClientsChanged, { name: "Acme", scopes: ["oma:read"], expiresInDays: 30 }),
     [["mcp_key_created", { can_write: false, expires: true }]]);

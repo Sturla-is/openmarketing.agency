@@ -856,6 +856,10 @@ def discover_sitemaps(
         if expansion is not None:
             expansion.add_top_level(candidate, entry, fetched, body)
 
+    if robots["status_code"] is None and not any(item["status_code"] for item in result["checked"]):
+        # Not a site without a sitemap: nothing was read at all.
+        result["error"] = f"Nothing at {origin} answered ({robots['error']}), so this says nothing about its sitemaps"
+
     if expansion is not None:
         # Release the last parsed tree before the child sitemaps are read.
         fetched = body = None

@@ -2,7 +2,7 @@ import { chmodSync, lstatSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeTree } from './native-backup';
 import { progress } from './progress';
-import { bundledConsoleRef, imageRepository } from './release';
+import { bundledConsoleRef, imageRepository, sessionImageTag } from './release';
 
 const removing = '.removing-';
 
@@ -42,4 +42,23 @@ export async function removeOldReleases(oma: string, keep: readonly string[], {
     removeTree(leftover);
   }
   return unused;
+}
+
+/**
+ * Let go of the session images of releases that are gone; run it after removeOldReleases. Only this installation's own
+ * tags go: Docker deletes an image with its last tag, so one that another installation uses stays.
+ */
+export function removeOldSessionImages(oma: string, keep: readonly string[], docker: (args: string[]) => string) {
+  return removeSessionImages(oma, docker, [...keep, ...readdirSync(join(oma, 'agent-runtime', 'releases'))]);
+}
+
+/** Let go of every session image of this installation but those of the releases to *keep*. */
+export function removeSessionImages(oma: string, docker: (args: string[]) => string, keep: readonly string[] = []) {
+  const kept = new Set(keep);
+  const prefix = sessionImageTag(oma, '0.0.0').slice(0, -'0.0.0'.length);
+  const old = docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', '--filter', `reference=${prefix}*`])
+    .split('\n').filter(tag => tag.startsWith(prefix) && !kept.has(tag.slice(prefix.length)));
+  return old.filter(tag => {
+    try { docker(['image', 'rm', tag]); return true; } catch { return false; /* A session still runs in it; the next upgrade tries again. */ }
+  });
 }

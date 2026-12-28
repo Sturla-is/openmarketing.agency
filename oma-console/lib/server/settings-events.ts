@@ -33,6 +33,8 @@ export const consoleUrlChanged = (): Counted => ["console_url_changed"];
 
 export const maintenanceSwitched = ({ enabled }: Body): Counted => ["maintenance_switched", { enabled: enabled === true }];
 
+export const sandboxSwitched = ({ enabled }: Body): Counted => ["sandbox_switched", { enabled: enabled === true }];
+
 /** The keys and OAuth connections AI clients use, and the switch for OMA's MCP server. */
 export function aiClientsChanged({ enabled, scopes, expiresInDays }: Body, method: string, connection = false): Counted {
   if (method === "PUT") return ["mcp_server_switched", { enabled: enabled === true }];

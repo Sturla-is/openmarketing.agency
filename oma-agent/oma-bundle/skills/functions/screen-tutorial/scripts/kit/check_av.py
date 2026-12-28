@@ -18,6 +18,9 @@ if out["lufs"] is None or not (-18 <= out["lufs"] <= -13): out["fails"].append(f
 long = [(a, d) for a, d in sil if float(d) > 4.0]
 if long: out["fails"].append(f"silence over 4 s at {long}")
 if dur > tl[-1]["end"] + 4: out["fails"].append(f"video runs {round(dur - tl[-1]['end'],1)} s past the last line")
+import os
+_models = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".models")
+if os.path.isdir(_models): os.environ.setdefault("HF_HOME", _models)  # setup.sh makes it where the home folder isn't kept
 from faster_whisper import WhisperModel
 run(["ffmpeg","-loglevel","error","-y","-i",video,"-ar","16000","-ac","1",pre + ".wav"])
 segs, _ = WhisperModel("small", device="cpu", compute_type="int8").transcribe(pre + ".wav", word_timestamps=True, initial_prompt=" ".join((sc.get("say") or {}).keys()) or None)

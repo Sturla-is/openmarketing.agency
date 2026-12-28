@@ -4,4 +4,4 @@ The user asked for competitor research. Load `oma-competitors` with `skill_view`
 
 Set `depth: full` on the top five direct competitors by the skill's sort order and `index_only` on every other candidate, direct or indirect. Do not add references. The board's five profile cards take the `full` entries in index order, and its creatives cards take the same five. Do not write profiles, teardowns, or creatives here, and do not merge config keys: the landscape card merges `research.competitors`.
 
-**Check:** `{python} {board} slots {home}` prints the assignment without an error; it also records which competitor each profile and creatives card takes.
+**Check:** `{board} slots {home}` prints the assignment without an error; it also records which competitor each profile and creatives card takes.

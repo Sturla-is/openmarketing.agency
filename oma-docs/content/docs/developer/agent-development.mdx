@@ -9,7 +9,7 @@ For how the Agent fits with the CLI and Console, see [Architecture](/docs/develo
 
 ## How the Agent runs in OMA
 
-The Agent runs natively on the host, not in Docker. The `oma` supervisor starts three services from the prepared runtime and checks their health:
+The Agent runs natively on the host, not in Docker. While the [session sandbox](/docs/developer/session-sandbox) is on, its commands run in containers and a fourth service, the broker, runs beside it. The `oma` supervisor starts three services from the prepared runtime and checks their health:
 
 | Service | Command | Default port | Log |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ Most of `oma-agent/` is upstream Hermes. OMA's own work is concentrated in a few
 | `hermes_cli/oma_workspace/` | The private Workspace API the Console calls (`server.py`), plus brands, channels, apps, external MCP servers, previews, schedules and other workspace records. |
 | `hermes_cli/oma_campaigns/` | Campaigns: install and sync, lifecycle, admission, publications, analytics, directory listings, launches, blockers and the CAPTCHA bridge (`captcha.py`). |
 | `hermes_cli/oma_maintenance.py`, `hermes_cli/oma_maintenance_slot.py`, `hermes_cli/data/profiles/maintenance/` | The Maintenance agent and its starter profile. |
+| `hermes_cli/oma_broker/`, `plugins/oma_session_sandbox/`, `terminal_backends/sandbox_required.py` | The [session sandbox](/docs/developer/session-sandbox). |
 | `gateway/oma_*.py` | OMA alerts and actions in chat channels (`oma_notifications.py`, `oma_alert_actions.py`), and the Console chat's delivery, notes and desk (`oma_chat_*.py`). |
 | `oma-bundle/skills/` | The skills OMA ships. `skills/oma/` holds the default agent's `oma-*` skills; other folders hold analytics, SEO, marketing, social media, writing, video and UI skills. See `oma-bundle/README.md` for sources and licenses. |
 | `oma-bundle/skills/oma/oma-campaigns/plays/` | The reference plays. See [Writing plays](/docs/developer/writing-plays). |
@@ -147,6 +148,7 @@ CI runs the OMA alert and channel tests on every pull request. See [Testing](/do
 From `oma-agent/AGENTS.md` and the root `AGENTS.md`. Read both in full.
 
 - **Keep built behaviour.** The CAPTCHA solver, browser automation that signs in and fills forms for the owner, and the publishing and approval flows were built on purpose. Don't remove, turn off or weaken them. Raise concerns in the PR instead.
+- **Start nothing on the host for an agent** without the sandbox check. See [Session sandbox](/docs/developer/session-sandbox#how-it-works).
 - **Prompt caching is sacred.** Don't change past context, toolsets, memories or the system prompt in the middle of a conversation. Context compression is the one exception.
 - **Keep the core small.** Prefer, in order: extend existing code, a CLI command plus a skill, a service-gated tool, a plugin, an MCP server. Add a new core tool only when nothing else works.
 - **Plugins never touch core files**, and core never imports a specific bundled plugin.

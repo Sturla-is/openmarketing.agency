@@ -172,6 +172,10 @@ class WebhookRouteProcessor:
         Non-zero exit, empty/``[SILENT]`` stdout, or a ``[SILENT]``/``__hermes_ignore__`` flag drops the
         webhook; JSON-object stdout replaces the payload, other text is attached as ``script_output``.
         """
+        from terminal_backends import sandbox_required
+        if sandbox_required.required():
+            logger.warning("[webhook] scripts do not run while session sandboxing is on: %s", script_value)
+            return False, None
         path, error = _resolve_script_path(script_value)
         if error or path is None:
             logger.warning("[webhook] script ignored webhook: %s", error)

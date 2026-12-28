@@ -35,6 +35,7 @@ The script finds and counts. You find the hosts, explain the causes and decide n
 3. Give `--inspect` the URL Inspection rows. Before a full crawl, `inspect-list SITE.json --issues ISSUES.json` prints the pages to ask Google about, one on each line: the key pages, the pages whose fix waits for Google, and a few of each kind of page. Before a watch, the key pages are enough.
 4. `merge` the snapshot into `ISSUES.json`. Its answer says what is new, back and gone, and which are an `alert` (P0). A watch reads only a sample of the pages: it never makes an issue smaller (fewer pages, lower rank). Only a full crawl can do that.
 5. Before you report an `alert`, run `check` for it once more. Report it only when it still fails. A site can be down for a minute.
+   When `crawl` stops because nothing answered, or because the session can't reach the web, it saved nothing: do not merge, close or report anything from it. Open the home page another way (`web_extract`, the browser). Tell the owner the site is down only when that fails too.
 6. `numbers ISSUES.json --account <campaign id>` gives the day's counts for the dashboard: urgent problems open, problems open, fixes that work, fixes Google confirmed. Run it again on the same day and the new counts replace the old ones.
 
 ### The cause

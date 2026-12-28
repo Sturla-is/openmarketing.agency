@@ -18,19 +18,15 @@ from functools import lru_cache
 from hashlib import sha256
 from importlib.resources import files
 import json
-import os
 import re
 from pathlib import Path
-import subprocess
-import sys
-from tempfile import TemporaryDirectory
 
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.active_sessions import _FileLock
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns import launch_campaign
-from hermes_cli.oma_campaigns.collectors import CollectorError, _accounts, _child_pythonpath, _servers, check_code
+from hermes_cli.oma_campaigns.collectors import CollectorError, Run, check_code, child_runner
 from hermes_cli.oma_campaigns.connection_state import effective_sources, saved_bindings
 from hermes_cli.oma_campaigns.integrations import integration_catalog
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _status as _install_status
@@ -323,34 +319,31 @@ def validate_result(result) -> tuple[list[dict], object]:
 
 
 def _execute(profile: Path, campaign_id: str, code: str, checkpoint, since: datetime | None = None,
-             *, rename_fields: bool = False) -> dict:
-    payload = json.dumps({"code": code, "campaign_id": campaign_id, "checkpoint": checkpoint,
-                          "since": _stamp(since) if since else None, "servers": _servers(profile),
-                          "accounts": _accounts(profile), "rename_fields": rename_fields})
-    with TemporaryDirectory(prefix="oma-watcher-") as scratch:
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": scratch, "TMPDIR": scratch, "PYTHONDONTWRITEBYTECODE": "1",
-               "PYTHONPATH": _child_pythonpath()}
-        try:
-            done = subprocess.run([sys.executable, "-m", "hermes_cli.oma_campaigns.watcher_child"], input=payload,
-                                  capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT, cwd=scratch,
-                                  env=env, check=False)
-        except subprocess.TimeoutExpired:
-            raise WatcherError(f"The watcher didn't finish within {TIMEOUT} seconds.") from None
-    if len(done.stdout) > MAX_OUTPUT:
+             *, rename_fields: bool = False, run: Run | None = None) -> dict:
+    if run is None:
+        with child_runner("watcher", profile) as run:
+            return _execute(profile, campaign_id, code, checkpoint, since, rename_fields=rename_fields, run=run)
+    request = {"code": code, "campaign_id": campaign_id, "checkpoint": checkpoint,
+               "since": _stamp(since) if since else None, "rename_fields": rename_fields}
+    try:
+        stdout, stderr = run(request, TIMEOUT)
+    except TimeoutError:
+        raise WatcherError(f"The watcher didn't finish within {TIMEOUT} seconds.") from None
+    if len(stdout) > MAX_OUTPUT:
         raise WatcherError("The watcher's output is too large.")
     try:
-        out = json.loads(done.stdout.strip().splitlines()[-1])
+        out = json.loads(stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise WatcherError("The watcher crashed: " + (done.stderr.strip().splitlines() or ["no output"])[-1][:300]) from None
+        raise WatcherError("The watcher crashed: " + (stderr.strip().splitlines() or ["no output"])[-1][:300]) from None
     if out.get("error"):
         raise WatcherError(str(out["error"])[:600])
     items, new_checkpoint = validate_result(out.get("result"))
     return {"items": items, "checkpoint": new_checkpoint, "provider_calls": out.get("provider_calls", 0)}
 
 
-def _replay(profile: Path, campaign_id: str, code: str) -> tuple[object, list[dict], int]:
+def _replay(profile: Path, campaign_id: str, code: str, runner: Run) -> tuple[object, list[dict], int]:
     """Run from a day ago until a run reports nothing; every item must appear exactly once."""
-    run = _execute(profile, campaign_id, code, None, _now() - timedelta(hours=REPLAY_HOURS))
+    run = _execute(profile, campaign_id, code, None, _now() - timedelta(hours=REPLAY_HOURS), run=runner)
     seen, replayed = set(), []
     for number in range(1, REPLAY_RUNS + 1):
         again = [item["id"] for item in run["items"] if item["id"] in seen]
@@ -361,15 +354,15 @@ def _replay(profile: Path, campaign_id: str, code: str) -> tuple[object, list[di
         replayed += run["items"]
         if not run["items"]:
             return run["checkpoint"], replayed, number
-        run = _execute(profile, campaign_id, code, run["checkpoint"])
+        run = _execute(profile, campaign_id, code, run["checkpoint"], run=runner)
     raise WatcherError(f"Replaying the last {REPLAY_HOURS} hours never settled: run {REPLAY_RUNS} still returned items. "
                         "Make sure the checkpoint moves forward past what each run returned.")
 
 
-def _quiet_and_renamed(profile: Path, campaign_id: str, code: str, checkpoint) -> tuple[object, list[int]]:
+def _quiet_and_renamed(profile: Path, campaign_id: str, code: str, checkpoint, runner: Run) -> tuple[object, list[int]]:
     calls = []
     for number in range(1, QUIET_RUNS + 1):
-        run = _execute(profile, campaign_id, code, checkpoint)
+        run = _execute(profile, campaign_id, code, checkpoint, run=runner)
         if run["items"]:
             raise WatcherError(f"Quiet run {number}: nothing changed, but it returned {len(run['items'])} items "
                                 f"({[item['id'] for item in run['items'][:3]]}). Return only activity newer than "
@@ -380,7 +373,7 @@ def _quiet_and_renamed(profile: Path, campaign_id: str, code: str, checkpoint) -
         calls.append(run["provider_calls"])
         checkpoint = run["checkpoint"]
     try:
-        changed = _execute(profile, campaign_id, code, checkpoint, rename_fields=True)
+        changed = _execute(profile, campaign_id, code, checkpoint, rename_fields=True, run=runner)
     except WatcherError:
         return checkpoint, calls  # It raised on a format it didn't recognise, as it must.
     raise WatcherError(f"Changed-format run: every field of the tool's responses was renamed, and the watcher returned "
@@ -395,8 +388,9 @@ def try_watcher(home: Path, campaign_id: str, tool: str, profile: Path | None = 
     code = _code(directory, tool)
     try:
         check_code(code, "check")
-        checkpoint, replayed, runs = _replay(profile, campaign_id, code)
-        checkpoint, quiet_calls = _quiet_and_renamed(profile, campaign_id, code, checkpoint)
+        with child_runner("watcher", profile) as runner:
+            checkpoint, replayed, runs = _replay(profile, campaign_id, code, runner)
+            checkpoint, quiet_calls = _quiet_and_renamed(profile, campaign_id, code, checkpoint, runner)
     except (WatcherError, CollectorError) as error:
         with _locked(directory):
             status = _read_status(directory)
@@ -506,12 +500,14 @@ def run_due(home: Path, campaign_id: str, profile: Path | None = None, *, force:
     def run(entry):
         _tool, code, state = entry
         try:
-            return _execute(profile, campaign_id, code, state.get("checkpoint"), now if state.get("checkpoint") is None else None)
+            return _execute(profile, campaign_id, code, state.get("checkpoint"),
+                            now if state.get("checkpoint") is None else None, run=runner)
         except WatcherError as error:
             return error
 
     # Each watcher waits on its provider, so they run side by side; recording stays on this thread.
-    with ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix="oma-watcher") as pool:
+    with (child_runner("watcher", profile) as runner,
+          ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix="oma-watcher") as pool):
         outcomes = list(pool.map(run, due))
     fresh, failures = _settle(directory, list(zip(due, outcomes, strict=True)), now)
     result = {"campaign_id": campaign_id, "ran": [tool for tool, _, _ in due],

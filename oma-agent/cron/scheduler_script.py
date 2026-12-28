@@ -449,6 +449,65 @@ def _script_argv(
     return [python_exe, str(path)], env_overlay, None
 
 
+# Scripts OMA itself puts in a profile's scripts folder. An agent could change the file, so while sandboxing is on its
+# contents are never used: this command runs instead, and the broker runs the copy that ships with the release.
+_OMA_SCRIPTS = {
+    "oma-onboarding-provision.py":
+        'exec hermes --run-module hermes_cli.oma_workspace.skill_script board provision "$1" --when-ready\n',
+}
+
+
+def _run_script_in_container(
+    path: Path, script_timeout: int, workdir: Optional[str], cancel_event: Optional[_CancelEventLike],
+    interpreter: Optional[str]) -> tuple[bool, str]:
+    """``_run_job_script`` while session sandboxing is on: a container of its own, for the job's own profile. Nothing of
+    the script runs on the host. An OMA script is known by its name alone, whatever is in the file."""
+    from hermes_cli.oma_broker import jobs
+    from hermes_constants import profile_name_for_home
+
+    home = _sched._get_hermes_home().resolve()
+    profile = profile_name_for_home(home) or ""
+    own = _OMA_SCRIPTS.get(path.name) if profile == "default" and path.parent == home / "scripts" else None
+    if own is None and isinstance(interpreter, str) and interpreter.strip() and path.suffix.lower() not in {".sh", ".bash"}:
+        return False, (f"Script execution failed: scripts run in a session container, which doesn't have {interpreter}. "
+                       "Remove the interpreter from this job.")
+    try:
+        name, source, args = (("oma.sh", own, [str(home)]) if own is not None
+                              else (path.name, path.read_bytes().decode("utf-8", "surrogateescape"), []))
+        ran = jobs.run_script(profile, home, name, source, seconds=script_timeout, cwd=workdir, args=args,
+                              cancelled=lambda: cancel_event is not None and cancel_event.is_set())
+    except jobs.Cancelled:
+        from cron.cancellation import cancel_reason
+        return False, f"Script cancelled: {cancel_reason(cancel_event)}"
+    except Exception as exc:
+        return False, f"Script execution failed: {exc}"
+    if ran.late:
+        return False, f"Script timed out after {script_timeout}s: {path}"
+    return _script_result(ran.code, ran.stdout, ran.stderr)
+
+
+def _script_result(returncode: int, stdout: str, stderr: str) -> tuple[bool, str]:
+    """``(success, output)`` of a script that ended by itself, without the secrets it printed."""
+    stdout, stderr = stdout.strip(), stderr.strip()
+    # Redact secrets before ANY return path.
+    try:
+        from agent.redact import redact_sensitive_text
+        stdout = redact_sensitive_text(stdout)
+        stderr = redact_sensitive_text(stderr)
+    except Exception as e:
+        logger.warning("Failed to redact sensitive text from output: %s", e)
+        stdout = stderr = "[REDACTED - redaction failed]"
+
+    if returncode != 0:
+        parts = [f"Script exited with code {returncode}"]
+        if stderr:
+            parts.append(f"stderr:\n{stderr}")
+        if stdout:
+            parts.append(f"stdout:\n{stdout}")
+        return False, "\n".join(parts)
+    return True, stdout
+
+
 def _run_job_script(
     script_path: str, workdir: Optional[str] = None,
     cancel_event: Optional[_CancelEventLike] = None, interpreter: Optional[str] = None,
@@ -471,6 +530,9 @@ def _run_job_script(
     if path is None:
         return False, err or "invalid script path"
     script_timeout = _get_script_timeout()
+    from terminal_backends import sandbox_required
+    if sandbox_required.required():
+        return _run_script_in_container(path, script_timeout, workdir, cancel_event, interpreter)
     try:
         argv, env_overlay, err = _script_argv(path, interpreter)
         if argv is None:
@@ -537,26 +599,7 @@ def _run_job_script(
             except subprocess.TimeoutExpired:
                 continue
 
-        stdout = (stdout_raw or "").strip()
-        stderr = (stderr_raw or "").strip()
-
-        # Redact secrets before ANY return path.
-        try:
-            from agent.redact import redact_sensitive_text
-            stdout = redact_sensitive_text(stdout)
-            stderr = redact_sensitive_text(stderr)
-        except Exception as e:
-            logger.warning("Failed to redact sensitive text from output: %s", e)
-            stdout = stderr = "[REDACTED - redaction failed]"
-
-        if proc.returncode != 0:
-            parts = [f"Script exited with code {proc.returncode}"]
-            if stderr:
-                parts.append(f"stderr:\n{stderr}")
-            if stdout:
-                parts.append(f"stdout:\n{stdout}")
-            return False, "\n".join(parts)
-        return True, stdout
+        return _script_result(proc.returncode, stdout_raw or "", stderr_raw or "")
     except Exception as exc:
         return False, f"Script execution failed: {exc}"
 

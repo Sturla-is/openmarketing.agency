@@ -50,7 +50,7 @@ On start, ask for a URL or a few sentences about the business only if neither wa
 ## Pitfalls
 
 - Setting a campaign up is not campaign activation, account connection, or permission to write externally. On a separate request to start a campaign, follow `oma-campaigns` and verify access first.
-- If cards remain `ready` with none `running`, run `hermes -p default gateway status`: the gateway's embedded dispatcher starts ready cards. A slow start alone does not prove the dispatcher stopped. If authorized to recover the board, run one dispatch pass with `hermes -p default kanban --board oma-onboarding dispatch`, or unblock a card with `hermes -p default kanban --board oma-onboarding unblock <id>` only after its cause is fixed. Never complete a blocked card by hand.
+- If cards remain `ready` with none `running`, run `hermes -p default gateway status`: the gateway's embedded dispatcher starts ready cards. A slow start alone does not prove the dispatcher stopped. To see which cards would start now, run `hermes -p default kanban --board oma-onboarding dispatch --dry-run`. The gateway starts them itself, every minute; when it isn't running, ask the user to restart OMA. If authorized to recover the board, unblock a card with `hermes -p default kanban --board oma-onboarding unblock <id>` only after its cause is fixed. Never complete a blocked card by hand.
 
 ## Verification
 

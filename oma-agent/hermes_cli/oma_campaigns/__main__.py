@@ -1,6 +1,7 @@
 """Provision and inspect OMA campaigns from local records."""
 
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import sys
@@ -202,6 +203,15 @@ def _instructions(args) -> dict:
     if args.command == "instructions":
         return instructions.lead_view(home, campaign_id)
     return instructions.mark_applied(home, campaign_id, args.version, args.summary)
+
+
+def _own_board(home: Path, campaign_id: str):
+    """A team lead's saved plan may need cards on its campaign's board (new first tasks, a card for the missing flow). The
+    lead works in cards, whose terminal is kept from every board, so its own plan-save opens that for this one save."""
+    from agent.delegation_context import team_messages_context
+
+    lead = get_hermes_home().resolve() == home.resolve() / "profiles" / campaign_role_id(campaign_id, "orchestrator")
+    return team_messages_context() if lead else nullcontext()
 
 
 def _add_plan_commands(commands) -> None:
@@ -896,8 +906,9 @@ def main(argv=None) -> int:
                     payload = json.loads(sys.stdin.read(128 * 1024))
                 except ValueError:
                     raise ValueError('Supply {"goals": [...], "plans": [...], "flow": {...}} or {} as JSON on stdin.') from None
-                result = save_plan(home, campaign_id, args.reviewed, args.revision, payload, args.reason,
-                                   args.results_through)
+                with _own_board(home, campaign_id):
+                    result = save_plan(home, campaign_id, args.reviewed, args.revision, payload, args.reason,
+                                       args.results_through)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         if args.command.startswith("activity-"):

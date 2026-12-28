@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from agent.runtime_cwd import process_cwd
 from agent.runtime_self_protection import split_entry
+from terminal_backends import sandbox_required
 from terminal_backends.config import _is_container_backend
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,8 @@ def _expand_tilde(path: str, task_id: str = "default") -> str:
     from terminal_backends.hosted_scope import hosted_scope
     if hosted_scope() is not None:
         return _expand_sandbox_tilde(path, task_id)
+    if sandbox_required.required():  # the session container's home, as its shell expands it; ``~user`` stays as given
+        return sandbox_required.HOME + path[1:] if path == "~" or path.startswith("~/") else path
     try:
         from hermes_constants import get_subprocess_home
 
@@ -92,6 +95,8 @@ def _terminal_env_type_for_task(task_id: str = "default") -> str:
     """Best-effort terminal backend type for path-resolution decisions. A cached env counts only
     when the task's calls may run in it (``_cached_env_on_backend``): one another terminal policy
     left under the key must not make an ssh task's paths resolve, or be read, on this host."""
+    if sandbox_required.required():
+        return sandbox_required.BACKEND
     if bound := _bound_env_type(task_id):
         return bound  # another machine's backend (``device``), whatever this host's config says
     try:
@@ -126,6 +131,8 @@ def _uses_container_paths(task_id: str = "default") -> bool:
     from terminal_backends.hosted_scope import hosted_scope
     if hosted_scope() is not None:
         return True  # a hosted agent's paths name its sandbox: never anchored or dereferenced on this host
+    if sandbox_required.required():
+        return True  # also while the launcher plugin is missing, so no file tool reads the host instead
     # Another machine's paths (``device``) are never anchored or dereferenced here either.
     return _bound_env_type(task_id) is not None or _is_container_backend(_terminal_env_type_for_task(task_id))
 
@@ -336,6 +343,8 @@ def _resolve_base_dir(
         if _terminal_env_type_for_task(task_id) == "ssh":
             return _resolve_ssh_path(".", task_id)
         container_paths = _uses_container_paths(task_id)
+    if sandbox_required.required():
+        return PurePosixPath(_session_folder(task_id))
     root = _authoritative_workspace_root(task_id) or (_container_default_cwd(task_id) if container_paths else None)
     from terminal_backends.hosted_scope import hosted_scope
     if hosted_scope() is not None:
@@ -351,6 +360,15 @@ def _resolve_base_dir(
     def _cwd() -> str:
         return process_cwd() or os.path.expanduser("~")
     return _anchor(_host_text(root or _cwd(), container_paths, task_id), _cwd, container_paths)
+
+
+def _session_folder(task_id: str) -> str:
+    """The folder the session's next command starts in, while sandboxing is required. A configured folder the container
+    doesn't have, such as the user's home, is replaced there, and only the container knows its folders. So it is started
+    here when there is none yet, and why it can't is raised as it is: a guess would put a file where nobody looks."""
+    from tools.builtin.files.tool import _get_file_ops
+
+    return _get_file_ops(task_id).env.start_folder(_authoritative_workspace_root(task_id) or "")
 
 
 def _container_default_cwd(task_id: str = "default") -> str | None:
@@ -419,7 +437,8 @@ def _path_resolution_warning(filepath: str, resolved: Path | PurePosixPath, task
         else:
             if Path(_expand_tilde(filepath, task_id)).is_absolute():
                 return None
-            workspace_root = _authoritative_workspace_root(task_id)
+            workspace_root = (_session_folder(task_id) if sandbox_required.required()
+                              else _authoritative_workspace_root(task_id))
             if not workspace_root:
                 return None
             if _uses_container_paths(task_id):

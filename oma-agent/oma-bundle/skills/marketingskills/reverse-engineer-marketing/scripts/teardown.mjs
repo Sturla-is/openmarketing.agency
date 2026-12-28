@@ -659,9 +659,33 @@ async function cmdHero(url, opts) {
   return { url, pulled: new Date().toISOString().slice(0, 10), snapshots: snaps.length, note: 'Rows are months where the headline, title, or meta description changed. Open the capture to read the full hero and the logo wall.', changes };
 }
 
+// OMA's session containers have no DNS, only a web proxy that they name in NO_PROXY. There the records come over HTTPS.
+const inSession = (env = process.env) => (env.NO_PROXY || '').split(',').includes('oma-gate');
+
+function httpsResolver(ask = fetch) {
+  const records = async (name, type, code) => {
+    let answer;
+    try {
+      const res = await ask(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`, { signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      answer = await res.json();
+    } catch (e) {
+      throw Object.assign(new Error(`${type} records of ${name} could not be read: ${e.message}`), { unread: true });
+    }
+    return (answer.Answer || []).filter(a => a.type === code).map(a => a.data);
+  };
+  const host = name => name.replace(/\.$/, '');
+  return {
+    resolveTxt: async name => (await records(name, 'TXT', 16)).map(t => (t.startsWith('"') ? [...t.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]) : [t])),
+    resolveMx: async name => (await records(name, 'MX', 15)).map(t => ({ exchange: host(t.split(' ').pop()) })),
+    resolveCname: async name => (await records(name, 'CNAME', 5)).map(host),
+  };
+}
+
 async function cmdDns(domain, { resolver } = {}) {
-  const dns = resolver || (await import('node:dns')).promises;
-  const safe = async fn => { try { return await fn(); } catch { return []; } };
+  const dns = resolver || (inSession() ? httpsResolver() : (await import('node:dns')).promises);
+  let unread = 0;
+  const safe = async fn => { try { return await fn(); } catch (e) { if (e.unread) unread++; return []; } };
   const txt = (await safe(() => dns.resolveTxt(domain))).map(parts => parts.join(''));
   const dmarc = (await safe(() => dns.resolveTxt(`_dmarc.${domain}`))).map(parts => parts.join(''));
   const mx = (await safe(() => dns.resolveMx(domain))).map(r => r.exchange);
@@ -675,6 +699,7 @@ async function cmdDns(domain, { resolver } = {}) {
     pulled: new Date().toISOString().slice(0, 10),
     ...detectDns({ txt, mx, cnames }),
     dmarc: dmarc[0] || null,
+    ...(unread ? { unread, incomplete: 'Some records could not be read, so a tool that is missing here proves nothing.' } : {}),
     note: 'Mail tools come from SPF and MX records, verifications from TXT records, platforms from CNAMEs on common marketing subdomains. A record shows a tool was connected, not how it is used.',
   };
 }

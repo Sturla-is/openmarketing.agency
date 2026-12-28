@@ -47,9 +47,13 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # small matrices: threads on
 
 try:
     import numpy as np
-except ImportError:
-    print("check_video.py needs numpy: run it with OMA's own python3.", file=sys.stderr)
-    sys.exit(2)
+except ImportError:  # one of OMA's session containers has a bare Python, and installs them once
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import oma_session
+    if not oma_session.packages({"numpy": "numpy>=1.26,<3", "PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"}):
+        print("check_video.py needs numpy: run it with OMA's own python3.", file=sys.stderr)
+        sys.exit(2)
+    import numpy as np
 
 # --------------------------------------------------------------------------------------------- the bar
 

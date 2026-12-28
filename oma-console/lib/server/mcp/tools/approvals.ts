@@ -1080,6 +1080,14 @@ export const area: ToolArea = {
       "Keeps a file the owner chose in the browser as a campaign asset for the edit page; it needs that browser upload.",
     "action:app/actions/post-media.ts#linkPostFileAction":
       "Puts a picture the owner picked on the edit page online for a launch form, which takes only links; an agent publishes its own pictures.",
+    "route:app/api/approvals/sandbox/route.ts#GET":
+      "Requests from the session sandbox are for the signed-in owner in Console only; an agent holding an MCP key must not answer its own request.",
+    "route:app/api/approvals/sandbox/[source]/[id]/route.ts#POST":
+      "Answering a sandbox request is the owner's own click in Console; an agent holding an MCP key could otherwise approve itself.",
+    "route:app/api/settings/sandbox/route.ts#GET":
+      "The session sandbox's switch is for the signed-in owner in Console only, so its state is shown there.",
+    "route:app/api/settings/sandbox/route.ts#POST":
+      "Switching the session sandbox is the owner's own click in Console; an agent holding an MCP key could otherwise take its own protection away.",
     "route:app/api/approvals/waiting/route.ts#GET":
       "Tells the rail whether to draw its red dot on Approvals; list_approvals returns the same rows with everything in them.",
     "route:app/api/campaigns/[id]/publications/[publicationId]/browser/screen/route.ts#GET":

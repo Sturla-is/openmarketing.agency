@@ -6,11 +6,14 @@
 # packages into that folder, starts the browser once, and checks the tools the kit needs on this machine.
 # It never changes the system. It writes kit.env.json: the tool paths it found, which every kit command uses
 # (lib/env.mjs, qa.py), so a later command does not depend on the terminal's PATH.
+# Safe to run again: it puts back only what is missing, changed, or doesn't run on this machine any more.
 # Exit 3: a tool is missing; the line that starts with MISSING says which one.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dest="${1:?usage: setup.sh <work folder>/tutorial-kit [--motion]}"
 motion="${2:-}"
+# In one of OMA's session containers the home folder ends with the session, so the kit's own folder keeps everything.
+session=""; case ",${NO_PROXY:-}," in *,oma-gate,*) session=1 ;; esac
 
 # ---------- OMA's own tools first: an agent's PATH can put an old system node before OMA's npm
 # (npm 12 refuses node 22), and OMA ships a pinned node, npm, ffmpeg and uv in its runtime tools folder.
@@ -91,13 +94,19 @@ sum() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 
 # Node packages (Argo records, Kokoro is the local voice). Reinstall only when the lock file changed.
 # package.json "allowScripts" lets npm 12 run the install scripts of onnxruntime-node and sharp (Kokoro needs them).
-if [ "$(cat node_modules/.oma-lock 2>/dev/null)" != "$(sum package-lock.json)" ]; then
+# Those two are built for one system: a kit made on the host doesn't load in a session container, and the other way round.
+if [ "$(cat node_modules/.oma-lock 2>/dev/null)" != "$(sum package-lock.json)" ] ||
+   ! node -e 'require("onnxruntime-node"); require("sharp")' >/dev/null 2>&1; then
   npm ci --no-audit --no-fund
   sum package-lock.json > node_modules/.oma-lock
 fi
 
 # Playwright's own Chromium, in Playwright's own cache (never in OMA's tools folder: OMA's clean-up owns that one).
 case "$(uname -s)" in Darwin) browsers="$HOME/Library/Caches/ms-playwright" ;; *) browsers="${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright" ;; esac
+if [ -n "$session" ]; then
+  browsers="$PWD/.browsers"; export UV_PYTHON_INSTALL_DIR="$PWD/.python"
+  mkdir -p .models  # the kit's Python programs keep the Whisper model here when the folder is there
+fi
 export PLAYWRIGHT_BROWSERS_PATH="$browsers"
 node_modules/.bin/playwright install chromium
 # Start it once: a browser that cannot start fails every take later. On a server without the NSS libraries,
@@ -128,7 +137,7 @@ require("fs").writeFileSync(file, JSON.stringify({ path: p.filter(Boolean), brow
 ' kit.env.json "$browsers" "$ld_extra" ${kit_path[@]+"${kit_path[@]}"} ${uv_at:+"$(dirname "$uv_at")"}
 
 # Python packages (word times, the QA gate, the face check).
-if [ "$(cat .venv/.oma-lock 2>/dev/null)" != "$(sum requirements.txt)" ]; then
+if [ "$(cat .venv/.oma-lock 2>/dev/null)" != "$(sum requirements.txt)" ] || ! .venv/bin/python -I -c "" >/dev/null 2>&1; then
   rm -rf .venv
   if [ -n "$uv_at" ]; then
     uv venv --quiet --python 3.11 .venv
@@ -143,7 +152,8 @@ fi
 if [ "$motion" = "--motion" ]; then
   (
     cd motion
-    if [ "$(cat node_modules/.oma-lock 2>/dev/null)" != "$(sum package-lock.json)" ]; then
+    if [ "$(cat node_modules/.oma-lock 2>/dev/null)" != "$(sum package-lock.json)" ] ||
+       ! node -e 'require("esbuild").transformSync("1")' >/dev/null 2>&1; then
       npm ci --no-audit --no-fund
       sum package-lock.json > node_modules/.oma-lock
     fi

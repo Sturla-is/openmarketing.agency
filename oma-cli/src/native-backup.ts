@@ -4,6 +4,7 @@ import { run } from './docker';
 import { operatorConfigName } from './operator-config';
 
 const state = ['agent', 'console', 'keys', 'connector-private', 'app-inventory-private', 'app-provision-private', 'camofox.key', 'oma-native-stack.json', 'native-install.json', 'compose.native.yaml', operatorConfigName] as const;
+// .oma/sandbox is left out on purpose: the broker's key, sockets and waiting approvals belong to one run and never go into a backup.
 const directories = new Set(['agent', 'console', 'keys', 'connector-private', 'app-inventory-private', 'app-provision-private']);
 const regular = (path: string, directory: boolean) => {
   try {

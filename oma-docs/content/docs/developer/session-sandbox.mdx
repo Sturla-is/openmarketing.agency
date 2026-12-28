@@ -1,0 +1,174 @@
+---
+title: Session sandbox
+description: How agent commands run in containers, how hermes and oma behave there, and how to add a command to the broker.
+---
+
+While the [session sandbox](/docs/user/session-sandbox) is on, every command of an agent runs in a container that belongs to its session. It is on by default, but owners can turn it off, and a source checkout starts without it. So code and skills must work both ways.
+
+## Write skills for the sandbox
+
+A skill is the same text in both cases. Write it so that it works inside a container too.
+
+### What a command finds there
+
+- Debian, with Python, Node.js, npm, pnpm, uv, git, curl, jq, ffmpeg, ripgrep and Chromium. There is no `sudo` and no Docker. The versions come from [`oma-agent/pm/lock.json`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/pm/lock.json).
+- The agent's work folders at the same paths as on the host. `oma/agents/<id>/tmp` and `oma/agents/<id>/saves` can be written, and so can the workspace of the card the session works on. Skills, plays, the brand and the playbook can be read; only the default agent can change the last three.
+- No `.env`, `config.yaml`, campaign database or Kanban database. Ask with a command instead of opening the file.
+- `~` is `/home/agent`. It goes away with the container, and so do programs from `pip install` or `npm install -g`. Save results in a work folder.
+- A tool kit in a work folder can come from the other side: made on a Mac and used in the container, or the reverse. Let its setup script start what it installed, and install it again if that fails. If the kit uses uv's Python, keep that in the kit too, with `UV_PYTHON_INSTALL_DIR`.
+- The public web, through `HTTP_PROXY` and `HTTPS_PROXY`. A program that ignores them has no web access, and there is no DNS: leave the name lookup to the proxy. Only web ports work.
+- A campaign's own app copy, at the address that `oma app-copy start` prints. The host service looks at the container and says the address, so no name or port from an agent counts. `localhost` in the container is the container itself.
+- Fonts for Latin, Greek, Cyrillic and emoji. There is no Chinese, Japanese, Korean or Indic font.
+
+### hermes and oma
+
+In the container, `hermes` and `oma` are small stand-ins. They send the command to the broker, which runs the real one on the host and sends back its output, files and exit code.
+
+```sh
+oma commands            # every command this agent may run
+oma commands kanban     # one area: campaigns, publications, workspace, kanban, schedules, settings
+oma approval show ID    # what the owner answered, and the result
+```
+
+`oma commands` and `oma approval` exist only in a session container, so a skill can't depend on them while the sandbox is off.
+
+- **Only listed commands run,** and only with listed options. Other commands are refused with a reason.
+- **An agent speaks for itself.** It can't name another profile or, for most commands, another campaign.
+- **Files are sent as copies.** Name a file or folder the container can see. A link that leads out of its folder is refused, and links inside a folder are left out. A request can hold up to 10,000 files and about 192 MB.
+- **Input** piped into a command is read only if that command reads its input. So `... | while read id; do hermes ... "$id"; done` works.
+- **Some commands need the owner:** either a turn that the owner started in a chat, or a click in Approvals. `oma commands` says which.
+
+| Exit code | Meaning | What the agent should do |
+| --- | --- | --- |
+| `2` | The command was refused, or a file can't be sent | Read the reason. The same command fails again. |
+| `69` | The broker can't be reached, or went away before the command ended | Check whether it was done, then try again. |
+| `70` | The stand-in didn't understand the answer | Report it. The image and the release may not match. |
+| `75` | The command waits for the owner's yes, or OMA is busy | Read the message. If it waits for the owner, don't ask again; look with `oma approval show`. |
+| `77` | The command has no valid pass | Run it as a normal command in the session, not from a program left over from an earlier one. |
+
+Any other code comes from the command itself.
+
+### Scripts that use the browser or an account
+
+- If the agent browser is on, `CAMOFOX_URL` and `CAMOFOX_API_KEY` are set and work unchanged. The key is only a pass for this command. A script reaches only its own agent's browser. Cookies and storage can't be read.
+- Chromium can't use its own sandbox in the container. Start it as `chromium` or with `$CHROME_PATH`, which add the needed flags.
+- `app-login run` gives the test account's password to one program and hides it in the output.
+- Collectors and activity watchers get no web, no folders and no keys. Their tool calls go through the broker, which allows only tools that read.
+
+## How it works
+
+```text
+ host                                             Docker, one pair for each session
+┌───────────────────────────────────────┐        ┌──────────────────────────────────┐
+│ Gateway: agents, connector tools      │        │ session container                │
+│   └─ oma_session_sandbox (launcher) ──┼─exec──►│   the agent's commands           │
+│            │ control.sock             │        │   hermes, oma (stand-ins)        │
+│            ▼                          │        │            │ private network     │
+│ Broker: passes, command list,         │        │            ▼                     │
+│   approvals, web proxy        ◄───────┼────────┤ gate container (oma-gate)        │
+│            │ its own key              │        │   :8080 broker  :3128 web proxy  │
+│            ▼                          │        └──────────────────────────────────┘
+│ Host service in the oma supervisor    │
+└───────────────────────────────────────┘
+```
+
+| Part | Where | Job |
+| --- | --- | --- |
+| Switch | `oma-cli/src/sandbox-*.ts` | `oma sandbox`, the Docker checks, and the files and settings each start needs. The choice is in `.oma/session-sandbox.json`; without that file, a release with a session image has the sandbox on. For the Console's switch, `sandbox-switch.ts` starts a separate process that checks, saves and restarts the agents. |
+| Refusals | `oma-agent/terminal_backends/sandbox_required.py` | Reads `OMA_SESSION_SANDBOX=required` once, at launch. Code that would start something on the host calls `refuse_if_required()`. |
+| Launcher | `oma-agent/plugins/oma_session_sandbox/` | A terminal backend named `oma_session`. Makes, uses and removes the two containers and their networks. |
+| Broker | `oma-agent/hermes_cli/oma_broker/` | A process under the supervisor. Decides what a session may see and run. Also holds the web proxy, the approvals and the audit log. |
+| Host service | `oma-cli/src/broker-host-*.ts` | Does the work on apps, tunnels and hosting. It has its own list and checks the owner's yes itself. The broker can only ask. |
+| Image | `oma/images/session/` | The image of both containers, with the stand-ins and the gate. |
+
+How one command runs:
+
+1. The launcher opens a session at the broker. The broker works out the agent's role, campaign and folders from OMA's own records, never from what the caller says.
+2. For each command the launcher gets a **pass**, valid until the command ends. The command finds it in `OMA_PASS`.
+3. `hermes` or `oma` sends the command and the pass through the gate to the broker.
+4. The broker finds a rule, checks who asks and with which arguments, and runs the release's own `hermes` with a clean environment.
+
+The session's network has no way out except the gate. It is an internal macvlan network, so the host never gets a packet from it. Where the kernel has no macvlan, it is an internal bridge with an isolated gateway, and the launcher checks first that `rp_filter` on the Docker host isn't `0`: with `0`, a session could send UDP to the host. On Linux the gate reaches the broker through mounted sockets. On macOS it uses two loopback ports, because Docker's virtual machine can't use the host's sockets.
+
+<Callout type="warn">
+
+When you add code that starts a program for an agent, use the terminal backend. If it has to start on the host, call `sandbox_required.refuse_if_required()` first. Never fall back to the host when the container fails.
+
+</Callout>
+
+## Use it in a checkout
+
+You need Docker Engine 28 or later, also on Linux, and about 5 GB of free disk for the image build.
+
+```sh
+bash oma/build.sh session          # builds oma-session:dev for this machine
+make dev-install                   # the Agent with your changes
+./oma-cli/dist/oma sandbox enable
+make dev
+```
+
+If the stack runs already, stop it and start it again after `enable`. Read the broker's log with `./oma-cli/dist/oma logs broker`.
+
+- After a change in `oma/images/session/` or to a tool pin in `oma-agent/pm/lock.json`, build the image again.
+- After a change in the broker or the launcher, stop the stack and run `make dev-install`.
+- To try another image, set `OMA_SESSION_IMAGE` for `oma sandbox enable` and for `make dev`.
+
+The [image's README](https://github.com/useoma/openmarketing.agency/blob/main/oma/images/session/README.md) covers its tools, the gate and multi-platform builds.
+
+## Add a broker command
+
+When a shipped skill tells an agent to run a new `hermes` or `oma` command, the broker needs a rule for it.
+
+1. **Add a `Rule`** to the module for its area in `oma-agent/hermes_cli/oma_broker/commands/`. A new module is found by itself if it has a `rules()` function.
+2. **Say who may run it** with `allow`: `everyone`, `roles(...)` or `agent_roles(...)`.
+3. **List every option,** and in `values` the ones that take a value. Anything not listed is refused. Name arguments that are files in `files`, and files the command writes in `outputs`, so their contents are sent.
+4. **Check the arguments** with `check`, which raises `Refused` with a reason the agent can act on. A campaign agent must not reach another campaign.
+5. **Decide if the owner is needed.** Use `owner_turn=True` for something the owner asks for in chat. Use `approval=True` for something they must confirm in the Console, and add its text to the module's `summaries()`.
+6. **If the command reads its input,** add it to `stdin_use.py`.
+7. **Set `secret_output=True`** if the output holds a secret the caller may have.
+
+A command that works on apps, tunnels or hosting also needs an entry in `oma-cli/src/broker-host-commands.ts`, because the host service keeps its own list.
+
+This is a rule from `commands/campaigns.py`, made with that module's helper:
+
+```python
+_rule("lifecycle", DEFAULT, "Pause or resume a campaign", positionals=2, check=one, owner_turn=True)
+```
+
+`tests/hermes_cli/test_oma_broker_coverage.py` reads every shipped skill and fails when a command or option in it has no rule. If agents must not run the command, add it to `REFUSED` in that test, with the reason.
+
+## Test it
+
+```sh
+cd oma-agent
+scripts/run_tests.sh tests/hermes_cli/test_oma_broker_coverage.py
+scripts/run_tests.sh tests/hermes_cli/test_oma_broker_table.py   # or the test of your area
+```
+
+These need no Docker. The next ones run real containers, and need `oma-session:dev`:
+
+```sh
+cd oma-agent
+HERMES_TEST_DOCKER_IMAGE=oma-session:dev scripts/run_tests.sh \
+  tests/plugins/test_oma_session_sandbox_docker.py tests/plugins/test_oma_session_sandbox_e2e.py \
+  tests/plugins/test_oma_app_copy_docker.py tests/hermes_cli/test_oma_broker_jobs.py \
+  tests/tools/test_oma_browser_sandbox_docker.py
+```
+
+For the CLI and the image:
+
+```sh
+cd oma-cli && bun test tests/sandbox-setting.test.ts tests/sandbox-runtime.test.ts tests/sandbox-stack.test.ts
+OMA_TEST_DOCKER=1 bun test tests/sandbox-docker.docker.test.ts tests/broker-host-app-copy.docker.test.ts
+cd .. && python3 -B -m unittest discover -s oma/images/session/tests -p 'test_*.py'
+python3 -B oma/images/session/tests/image_check.py
+OMA_TEST_DOCKER=1 python3 -B oma/images/session/tests/network_docker_test.py
+```
+
+In CI:
+
+- `oma-ci.yml` runs the tests that need no Docker on every pull request, in the job `agent-sandbox`.
+- `session-sandbox.yml` builds the image and runs the real-container tests on Linux when the broker, the launcher, the image or the host service changes. It needs a runner with Docker 28 or later, and says so if it finds an older one.
+- `session-image.yml` builds and checks the image on both architectures when its files or the tool pins change.
+
+No CI job runs the sandbox on macOS, so run the container tests on a Mac yourself when you change the gate or the networks.

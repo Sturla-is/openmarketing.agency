@@ -48,6 +48,26 @@ test('foreground supervisor reports exhaustion instead of restarting forever', a
   } finally { await supervisor.shutdown(); }
 });
 
+test('a worker that must stay up is started again past the limit, without ending the others', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oma-supervisor-'));
+  const supervisor = createForegroundSupervisor<'broker'>({ retries: 1, retryDelayMs: 5 });
+  let failed = false;
+  void supervisor.failure.then(() => { failed = true; });
+  try {
+    supervisor.start('broker', { cwd: dir, env: {}, keepTrying: true, argv: ['/bin/sh', '-c', 'printf x >> starts; exit 78'] });
+    await until(() => contents(join(dir, 'starts')).length >= 4);
+    expect(failed).toBe(false);
+    expect(supervisor.state('broker')).not.toBe('failed');
+    await supervisor.shutdown();
+    const count = contents(join(dir, 'starts')).length;
+    await Bun.sleep(100);
+    expect(contents(join(dir, 'starts'))).toHaveLength(count);
+  } finally {
+    await supervisor.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('foreground supervisor attaches only the checked private input as a regular descriptor', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'oma-supervisor-'));
   const path = join(dir, 'private-input');

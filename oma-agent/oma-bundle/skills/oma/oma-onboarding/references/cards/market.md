@@ -4,4 +4,4 @@ Load `oma-brand` and do its **Market** row: dated sources for segments, demand, 
 
 Merge `research: {market_report: research/market.md}` into the config.
 
-**Check:** `research/market.md` cites a dated source for every claim; `{python} {campaign} validate brand {brand}/config.yaml` passes.
+**Check:** `research/market.md` cites a dated source for every claim; `{campaign} validate brand {brand}/config.yaml` passes.
