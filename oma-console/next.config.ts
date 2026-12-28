@@ -40,8 +40,13 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  // A persisted Turbopack dev cache can replay restart updates after the Console restarts.
-  experimental: { turbopackFileSystemCacheForDev: false },
+  experimental: {
+    // Keeps compiled pages when `next dev` restarts, and lets Turbopack free the memory they took once compiling
+    // pauses. On Next 16.4 a cache from an earlier run reloaded an open tab over and over, so it was off until 16.5.
+    turbopackFileSystemCacheForDev: true,
+    // No reminders to upgrade Next: they stop a dev server or a build that a coding agent started.
+    agentUpgrade: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
