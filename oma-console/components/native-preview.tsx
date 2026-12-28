@@ -91,12 +91,6 @@ export function previewKind({ platform, kind }: Pick<Item, "platform" | "kind">)
   return looks[platform] ? platform : "generic";
 }
 
-/** Whether the draft editor can change this draft's words in place, inside its platform's look. */
-export function editsInPlace(item: Pick<Item, "platform" | "kind">) {
-  const kind = previewKind(item);
-  return kind !== "listing" && kind !== "pull-request" && kind !== "profile";
-}
-
 /** The looks that show no picture of the draft's own, whatever it carries. */
 const pictureless = new Set(["listing", "pull-request", "profile", "email", "google-business-profile", "hacker-news", "hackernews", "hn"]);
 /** The looks that draw only the words of a comment or a reply, though a post of its own shows its pictures. */

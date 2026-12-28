@@ -141,9 +141,6 @@ const stepCopy: Record<StepId, StepCopy> = {
 
 export const stepOrder: StepId[] = ["brand", "market", "search", "posts", "playbook", "campaigns"];
 
-/** The board card behind each step, which the research workers' activity is filed under. */
-export const stepCard = Object.fromEntries(stepOrder.map((id) => [id, stepCopy[id].card])) as Record<StepId, string>;
-
 /** Cards of the brand's look, which every campaign's own plan waits for. */
 const launchCopy: Record<string, string> = {
   visuals: "Capturing your site’s pages and visual assets",

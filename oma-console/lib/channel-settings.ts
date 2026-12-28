@@ -109,7 +109,6 @@ export const channelUpdate = z.union([
 ]);
 
 export type ChannelSettings = z.infer<typeof channelSettings>;
-export type Channel = keyof ChannelSettings["connections"];
 export type ChannelUpdate = z.infer<typeof channelUpdate>;
 export type PersonalChannel = "telegram" | "discord" | "whatsapp";
 

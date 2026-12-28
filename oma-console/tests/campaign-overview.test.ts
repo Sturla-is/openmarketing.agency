@@ -12,8 +12,8 @@ import type { ToolSyncNotice } from "../lib/campaign-tools-view";
 import { CampaignToolsContext, type CampaignToolsState } from "../lib/use-campaign-tools-state";
 import type { CampaignKanbanStatus } from "../lib/server/agent-workspace";
 import {
-  activityDays, comingUp, draftLabels, goesOutAt, justStarted, listingAsk, publicationIssues, shortWhen, teamStateDetails, unseenBlockers,
-  waitedFor, waitingForYou, wentOutToday,
+  activityDays, comingUp, draftLabels, goesOutAt, justStarted, listingAsk, publicationIssues, shortWhen, unseenBlockers,
+  waitingForYou, wentOutToday,
   type CampaignBlocker,
 } from "../lib/campaign-overview";
 import type { CampaignPublication } from "../lib/server/agent-publications";
@@ -34,7 +34,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   stub.loaded = true;
   require.cache[resolved] = stub;
 }
-const { CampaignOverviewPanel, FirstRun, TeamState, draftAbout } = require("../components/campaign-overview.tsx") as
+const { CampaignOverviewPanel, FirstRun, draftAbout } = require("../components/campaign-overview.tsx") as
   typeof import("../components/campaign-overview");
 
 const base = {
@@ -379,15 +379,6 @@ test("lists the publications held on the reviewer, newest first, and leaves out 
     ["t2", "t3"], "nor does it repeat a listing whose details it asks for itself; one that only waits for a yes doesn't hide its card");
 });
 
-test("says how long something has waited", () => {
-  const start = now.getTime() / 1000;
-  assert.equal(waitedFor(start - 20, now), "1 min");
-  assert.equal(waitedFor(start - 40 * 60, now), "40 min");
-  assert.equal(waitedFor(start - 3 * 3600 - 59 * 60, now), "3 h");
-  assert.equal(waitedFor(start - 26 * 3600, now), "1 day");
-  assert.equal(waitedFor(start - 50 * 3600, now), "2 days");
-});
-
 test("puts what waits on the reviewer first in the deck, each on the same card as in Approvals, answered right there", () => {
   const reason = "I need the brand's pricing page URL before I can write the comparison.";
   const blocker: CampaignBlocker = { board: "campaign-launch", id: "t_8f2a", title: "Write the comparison page", assignee: "launch__publisher",
@@ -433,66 +424,4 @@ test("a draft about to be talked over names itself to the chat; its card has no 
   assert.equal(about.label, "Reply in r/selfhosted");
   assert.equal(about.key, 3);
   assert.match(about.prefix, /^\[About the draft "Reply in r\/selfhosted" waiting for my approval in this campaign \(publication p-reddit, revision 3\)\. It reads:\nPresenton does this\.\nWhat should change:\]$/);
-});
-
-test("shows what the team did, is doing and will do next, each column counted, with who, where and when", () => {
-  const now = new Date(2035, 0, 1, 8, 0);
-  const html = renderToStaticMarkup(createElement(TeamState, {
-    now,
-    state: {
-      done: [{ source: "publication", id: "p-1", summary: "Notion page went live.", status: "published",
-        at: new Date(2034, 11, 30, 9, 0).toISOString(), kind: "post", platform: "x", account: "@acme",
-        url: "https://x.com/acme/status/1" }],
-      doing: [
-        { source: "card", id: "t_1", summary: "Write the launch thread.", status: "running", at: now.toISOString(), role: "writer" },
-        { source: "card", id: "t_2", summary: "Post the Reddit answer.", status: "blocked", at: null, role: "publisher",
-          reason: "Needs the Reddit password." },
-      ],
-      next: [],
-      awaitingApproval: 0, asOf: now.toISOString(),
-    },
-  }));
-  assert.match(html, /<h2 id="cmp-state-h" class="cmp-h2">What the team is up to<\/h2>/);
-  for (const label of ["Done", "Doing", "Next"]) assert.match(html, new RegExp(`aria-label="${label}"`));
-  // The server doesn't know the reader's time zone: each time is its own element, in UTC until the browser has its clock.
-  const went = new Date(2034, 11, 30, 9, 0).toISOString();
-  assert.match(html, new RegExp(`<a href="https://x\\.com/acme/status/1"[^>]*>Notion page went live\\.</a><span class="cmp-state-meta">X @acme · <time dateTime="${went}">[^<]+ UTC</time></span>`, "i"));
-  assert.match(html, new RegExp(`Write the launch thread\\.<span class="cmp-state-meta">Writer · Running · <time dateTime="${now.toISOString()}">[^<]+ UTC</time></span>`, "i"));
-  assert.match(html, /Post the Reddit answer\.<span class="cmp-state-meta">Publisher · Blocked · Needs the Reddit password\.<\/span>/);
-  assert.match(html, /data-col="next"[^]*Nothing yet\./);
-  assert.ok(html.indexOf('data-col="done"') < html.indexOf('data-col="doing"'));
-});
-
-test("a team-state line keeps its time in its own element, so the server's page and the reader's browser agree", () => {
-  const at = "2035-01-01T08:58:00.000Z";
-  const html = renderToStaticMarkup(createElement(TeamState, {
-    state: { done: [], doing: [{ source: "card", id: "t_9", summary: "Fix the sitemap.", status: "done", at, role: "engineer" }], next: [],
-      awaitingApproval: 0, asOf: at },
-  }));
-  // The words around the time are plain text; the time is a <time> with the instant, filled in the reader's zone.
-  assert.match(html, /Fix the sitemap\.<span class="cmp-state-meta">Engineer · <time dateTime="2035-01-01T08:58:00\.000Z">Jan 1, 8:58\sAM UTC<\/time><\/span>/i);
-  // The words the browser shows once it has its clock: the reader's own day and time.
-  assert.deepEqual(teamStateDetails({ source: "card", id: "t_9", summary: "s", status: "done", at, role: "engineer" }, new Date(at)),
-    [shortWhen(new Date(at), new Date(at))]);
-});
-
-test("each team-state column's badge counts the whole column, not only the items the server sent", () => {
-  const now = new Date(2035, 0, 1, 8, 0);
-  const item = (id: string) => ({ source: "card" as const, id, summary: `Card ${id}.`, status: "done", at: null });
-  const html = renderToStaticMarkup(createElement(TeamState, {
-    now,
-    state: { done: [item("a"), item("b")], doing: [item("c")], next: [], counts: { done: 9, doing: 1, next: 4 },
-      awaitingApproval: 0, asOf: now.toISOString() },
-  }));
-  for (const [column, count] of [["done", 9], ["doing", 1], ["next", 4]] as const) {
-    assert.match(html, new RegExp(`data-col="${column}"[^>]*><h3[^>]*>.*?<span class="cmp-glance-n">${count}</span>`));
-  }
-  assert.equal(html.match(/<li /g)?.length, 3);
-});
-
-test("a publication on the team's state names its platform and account, and how it stands", () => {
-  assert.deepEqual(teamStateDetails({ source: "publication", id: "p", summary: "s", status: "held", at: null,
-    platform: "linkedin", account: null }), ["Held", "LinkedIn"]);
-  assert.deepEqual(teamStateDetails({ source: "job", id: "review", summary: "Campaign review", status: "scheduled",
-    at: null, role: "orchestrator" }), []);
 });

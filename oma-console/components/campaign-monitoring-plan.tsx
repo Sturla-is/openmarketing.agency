@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-import type { MonitoringPlan, MonitoringPlanView } from "@/lib/server/campaign-monitoring";
+import type { MonitoringPlanView } from "@/lib/server/campaign-monitoring";
 import { campaignPath } from "@/lib/console-links";
 
 const windows: Record<string, string> = {
@@ -18,11 +18,6 @@ async function request(path: string, options?: RequestInit): Promise<MonitoringP
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "Couldn’t load the monitoring plan.");
   return { plan: null, planning: false, ...result };
-}
-
-/** Headline measures first, keeping the plan's order within each group. */
-export function orderedMeasures(plan: MonitoringPlan) {
-  return [...plan.measures.filter((measure) => measure.headline), ...plan.measures.filter((measure) => !measure.headline)];
 }
 
 export function CampaignMonitoringPlan({ id, dashboardGeneratedAt, onPlan }: {

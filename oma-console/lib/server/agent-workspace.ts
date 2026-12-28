@@ -188,7 +188,6 @@ const teamStateItem = z.object({
   /** Why a blocked card is blocked. */
   reason: z.string().optional(),
 });
-export type TeamStateItem = z.infer<typeof teamStateItem>;
 
 const campaign = record.extend({
   playbookId: z.string(), version: z.string(), orchestrator: z.string(), agentIds: strings,
@@ -1146,7 +1145,6 @@ export async function addCampaignToolWithConnection(id: string, input: unknown):
     return { staged: true };
   });
 }
-
 
 async function syncStoppedCampaign(id: string, campaignRevision: string) {
   return campaignConfiguration.parse(await workspaceRequest(

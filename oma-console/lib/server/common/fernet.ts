@@ -54,16 +54,6 @@ export function isValidFernetKey(encoded: string): boolean {
   }
 }
 
-/**
- * A fresh 32-byte urlsafe-base64 key, equivalent to Python's
- * `Fernet.generate_key().decode()`:
- *
- *   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
- */
-export function generateFernetKey(): string {
-  return randomBytes(KEY_LENGTH).toString("base64url");
-}
-
 function base64UrlEncode(buffer: Buffer): string {
   return buffer.toString("base64url");
 }

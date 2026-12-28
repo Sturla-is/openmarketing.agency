@@ -19,7 +19,6 @@ const snapshot = z.object({
     deployments: z.array(z.object({ state: z.string() })),
   })),
 });
-export type DefaultAgentTools = z.infer<typeof snapshot>;
 
 function requestWorkspace(body?: z.infer<typeof command>) {
   return body ? workspaceRequest(PATH, body, "POST") : workspaceRequest(PATH);

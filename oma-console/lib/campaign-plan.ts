@@ -67,8 +67,6 @@ export function planStep(text: string, agentIds: string[], orchestrator?: string
   return { title: title.trim(), body: sentence(body), times, who };
 }
 
-const numbers = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
-
 /**
  * The campaign's agents by the role names a plan flow uses: "technical-auditor" for `technical-seo__technical-auditor`,
  * and "orchestrator", "team-lead" or "lead" for the coordinator. Each carries the mascot the Agents tab gives it.
@@ -85,11 +83,6 @@ export function flowAgents(agentIds: string[], orchestrator?: string) {
     for (const name of id === orchestrator ? [role, "orchestrator", "team-lead", "lead"] : [role]) agents[name] = agent;
   }
   return agents;
-}
-
-/** "Seven steps", or "18 steps" past twelve. */
-export function stepCount(count: number) {
-  return `${numbers[count] ?? count} step${count === 1 ? "" : "s"}`;
 }
 
 /** A sentence that opens with a short label, such as "Output: the decision…" or "Fallback: a patch…". */

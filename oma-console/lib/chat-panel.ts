@@ -9,7 +9,6 @@ export function chatMinimizedCookieValue(minimized: boolean) {
 
 /** The workspace chat on its own page: Home, where the person lands. */
 export const chatPagePath = "/home";
-const origin = "http://console.invalid";
 
 /**
  * Where "Expand chat" goes: the chat page, with the same chat open and the page it left to go back to. The page's
@@ -20,13 +19,4 @@ export function chatPageHref(pathname: string, search: string, chat: string | nu
   back.delete("chat");
   const query = new URLSearchParams({ ...(chat && { chat }), from: pathname + (back.size ? `?${back}` : "") });
   return `${chatPagePath}?${query}`;
-}
-
-/** Where the chat page goes back to: the console page it came from, or Campaigns, with the open chat beside it. */
-export function chatReturnHref(from: string | null, chat: string | null) {
-  const parsed = from?.startsWith("/") && !from.startsWith("//") && !from.startsWith("/\\") ? URL.parse(from, origin) : null;
-  const url = parsed?.origin === origin && parsed.pathname !== chatPagePath ? parsed : new URL("/campaigns", origin);
-  if (chat) url.searchParams.set("chat", chat);
-  else url.searchParams.delete("chat");
-  return url.pathname + url.search;
 }

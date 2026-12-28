@@ -6,7 +6,7 @@ import type { List } from "mdast";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MarkdownContent, WorkspaceDocument, WorkspaceDocumentContents } from "../components/workspace-document";
+import { MarkdownContent, WorkspaceDocument } from "../components/workspace-document";
 import { DocumentReader } from "../components/document-reader";
 import { extractPalette, listLayout, markdownText, parseWorkspaceDocument, phaseLabel } from "../lib/workspace-document";
 
@@ -185,12 +185,6 @@ test("renders reference links with the first matching definition and the same UR
   assert.match(markup, /<a href="https:\/\/example.com\/first" title="Guide title"[^>]*>Read the guide<\/a>/);
   assert.doesNotMatch(markup, /example\.com\/second|javascript:/);
   assert.match(markup, /Unsafe reference/);
-});
-
-test("lists contents only when there are at least two sections", () => {
-  const toc = (text: string) => renderToStaticMarkup(createElement(WorkspaceDocumentContents, { document: parseWorkspaceDocument(text) }));
-  assert.equal(toc("## Only\nOne"), "");
-  assert.match(toc(brand), /href="#doc-voice-and-tone"/);
 });
 
 test("lists sections above documents shown without a side column", () => {

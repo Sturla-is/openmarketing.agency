@@ -26,9 +26,6 @@ export function cleanTag(typed: string) {
   return word ? "#" + word : "";
 }
 
-/** How many hashtags the whole caption holds. */
-export const hashtagCount = (text: string) => text.match(tag)?.length ?? 0;
-
 /** How many hashtags a post may carry, where its platform caps them. */
 export const hashtagLimits: Partial<Record<string, number>> = { instagram: 30 };
 

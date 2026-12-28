@@ -45,7 +45,6 @@ export const incidentList = z.object({
   next_cursor: incidentCursor.nullable(),
 });
 export type Incident = z.infer<typeof incidentRecord>;
-export type IncidentState = z.infer<typeof incidentState>;
 
 export function incidentCard(incident: Pick<Incident, "task_id">) {
   // The journal's task IDs belong only to the managed board. Never infer a link by title or assignee.

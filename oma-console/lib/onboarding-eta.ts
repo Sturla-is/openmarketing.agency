@@ -41,11 +41,3 @@ export function waitText(ms: number | null) {
   const minutes = minutesLeft(ms);
   return `Your plan should be ready in about ${minutes === 1 ? "a minute" : `${minutes} min`}.`;
 }
-
-/** "About 6 min left", "About a minute left", or "Almost done". */
-export function remainingLabel(ms: number | null) {
-  if (ms === null) return "";
-  const minutes = Math.round(ms / minute);
-  if (ms < 45_000) return "Almost done";
-  return minutes <= 1 ? "About a minute left" : `About ${minutes} min left`;
-}

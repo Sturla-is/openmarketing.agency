@@ -8,7 +8,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  approveLabel, approvedLine, approvesOnCard, boardTabs, cardWhen, headLine, heldOnReviewer, missedTimeLine, openRow, plainWords, queueRows,
+  approveLabel, approvedLine, approvesOnCard, boardTabs, cardWhen, heldOnReviewer, missedTimeLine, openRow, plainWords, queueRows,
   replyItems, rowSummary, rowTimes, sameTimeAhead, taskKey, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
 import { AskOmaContext, StartChatContext } from "../components/ask-oma";
@@ -45,7 +45,7 @@ const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approv
 const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
 const { CampaignOverviewPanel } = require("../components/campaign-overview.tsx") as typeof import("../components/campaign-overview");
 const { videoShape } = require("../components/native/parts.tsx") as typeof import("../components/native/parts");
-const { hiddenParts, kitText, previewTexts } = require("../app/(console)/(workspace)/approvals/task-previews.tsx") as
+const { hiddenParts, kitText } = require("../app/(console)/(workspace)/approvals/task-previews.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-previews");
 const { wantsAnswer } = require("../app/(console)/(workspace)/approvals/task-answer.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-answer");
@@ -144,9 +144,6 @@ test("a task's card shows the start of long words and one row for its files, and
       avatar: { name: "logo-512.png", url: "/api/previews/launch/product-hunt-profile/1/logo-512.png" } }] };
   assert.equal(kitText(kit), "Profile kit\n\nProduct Hunt · useadlume\n\nYour profile → Edit\n\nhttps://www.producthunt.com/@useadlume"
     + "\n\nHeadline:\nBuilding Adlume\n\nAbout:\nI build Adlume, & more.\n");
-  const [text] = previewTexts([kit]);
-  assert.equal(text.name, "product-hunt-profile.txt");
-  assert.equal(decodeURIComponent(text.url.replace("data:text/plain;charset=utf-8,", "")), kitText(kit));
 
   const long = "Set up your Product Hunt profile with the images in the kit, then reply here so OMA closes this card.\n\n"
     + "1. Open your profile.\n2. Upload the logo.\n3. Paste the headline.\n4. Paste the about text.";
@@ -595,10 +592,6 @@ test("orders the queue and says what Approve does and when", () => {
     "the linked draft first, then what goes out on approval (oldest first), then by when it goes out");
   assert.deepEqual(keys(blockers), ["c/f1", "task:campaign-launch/t1"], "blockers oldest first; a skipped one waits on nobody");
   assert.equal(heldOnReviewer(skipped), false);
-
-  assert.equal(headLine(0, 0), "Nothing waiting for you.");
-  assert.equal(headLine(1, 0), "1 draft to approve. Nothing goes out without you.");
-  assert.equal(headLine(3, 1), "3 drafts to approve and 1 thing that needs you. Nothing goes out without you.");
 
   assert.equal(approveLabel(xReply, now), "Approve");
   assert.match(approveLabel(later, now), /^Approve and post /);

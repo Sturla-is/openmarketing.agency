@@ -322,21 +322,6 @@ export function WorkspaceDocument({ document, name, empty, contents = false }: {
   );
 }
 
-/** Lists the document's sections for the page's side column. */
-export function WorkspaceDocumentContents({ document }: { document: ParsedDocument }) {
-  if (document.sections.length < 2) return null;
-  return (
-    <nav className="record-links doc-contents" aria-label="On this page">
-      <h2>On this page</h2>
-      <ul>
-        {document.sections.map(({ id, title }) => (
-          <li key={id}><a href={"#" + id}>{title}</a></li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 /** Renders short Markdown, such as a chat reply, as plain prose without section cards. */
 export function MarkdownContent({ text, id, className, plain }: { text: string; id?: string; className?: string; plain?: boolean }) {
   return <div id={id} className={"doc-prose" + (className ? " " + className : "")}>{blocks(parseMarkdown(text).children, 0, plain)}</div>;

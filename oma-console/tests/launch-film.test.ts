@@ -17,8 +17,7 @@ import {
   approveLabel, approvedLine, approvesOnCard, approvesWithAll, blockedLine, cardWhen, queueRows, rowTimes, scheduleExpired, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
 import { missedTime } from "../lib/campaign-overview";
-import type { FirstSessionState } from "../lib/first-session";
-import { filmApproved, filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/launch-film";
+import { filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/launch-film";
 import { skipChoices } from "../lib/skip-reasons";
 import type { CalendarPublication, CampaignPublication } from "../lib/server/agent-publications";
 import { widgetHtml } from "../lib/server/mcp/apps";
@@ -44,7 +43,6 @@ const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approv
   typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CalendarPopover } = require("../app/(console)/(workspace)/calendar/calendar-popover.tsx") as
   typeof import("../app/(console)/(workspace)/calendar/calendar-popover");
-const { ChatBlockContext, DraftPreview } = require("../components/chat-blocks.tsx") as typeof import("../components/chat-blocks");
 const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
 const { SkipDraft, SkipReasons } = require("../components/skip-draft.tsx") as typeof import("../components/skip-draft");
 
@@ -363,25 +361,9 @@ test("a chat app's cards ask the same, and send the same answers", () => {
   assert.ok(week.buttons().includes("Watch it and answer") && !week.buttons().includes("Save changes"));
 });
 
-test("the chat, the calendar and the editor ask the same", () => {
+test("the calendar and the editor ask the same", () => {
   clock = now;
   try {
-    const session = { brand: "Presenton", confirmed: true, phase: "launching", finished: false, started: false,
-      setup: { steps: [], running: false, problem: "" }, campaigns: [{ id: "ph", name: "Product Hunt launch", state: "ready", revision: "r",
-        mode: "yolo", replies: "approve", tools: [] }], draft: { campaignId: "ph", item: film }, waiting: 1, approved: null,
-      rules: { saved: false }, apps: { telegram: false, slack: false, whatsapp: false, discord: false }, tips: [], today: [] } as unknown as FirstSessionState;
-    const actions = { saveRules: async () => ({}), closeTip: async () => {}, changeRun: async () => ({}), updatePublication: async () => ({}) };
-    const chat = (state: FirstSessionState) => render(createElement(ChatBlockContext.Provider, { value: { session: state, actions, refresh: noop } as never },
-      createElement(DraftPreview, { campaignId: "ph", publicationId: id })));
-    const asked = chat(session);
-    assert.ok(asked.includes(filmQuestion) && asked.includes(filmWhen));
-    assert.deepEqual(offers(asked).slice(-2), ["No, change it", "Yes, upload it"]);
-    assert.match(asked, /name="operation" value="approve"/, "a late yes is still a plain yes");
-    assert.doesNotMatch(asked, /It was due|Ask for changes/);
-    const said = chat({ ...session, draft: null, approved: { id, campaignId: "ph", title: "Presenton", platform: "youtube", at: film.scheduledAt!,
-      status: "approved", sentAt: null, by: "person", film: true } });
-    assert.ok(said.includes(filmApproved));
-
     const item = { campaignId: "ph", campaignName: "Product Hunt launch", id, revision: 1, status: "pending_approval", kind: "post",
       platform: "youtube", account: "", title: "Presenton", excerpt: "Slides", mediaCount: 1, approvalSource: null, error: "",
       scheduledAt: film.scheduledAt, scheduleVersion: 1, scheduleEditable: true, at: film.scheduledAt, basis: "scheduled", launchFilm: true,

@@ -1,36 +1,10 @@
 /** Displays linked brands, playbooks, and agent records from the mounted workspace. */
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Tag } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import type { AgentWorkspace, SavedCampaign } from "@/lib/server/agent-workspace";
 import { MarkdownInline } from "@/components/workspace-document";
-
-export function WorkspaceIndex({ workspace }: { workspace: AgentWorkspace }) {
-  return (
-    <div className="workspace-index">
-      {(["brands", "playbooks"] as const).map((collection) => (
-        <section key={collection} aria-labelledby={"workspace-" + collection}>
-          <h2 id={"workspace-" + collection}>{collection === "brands" ? <><Tag size={16} aria-hidden="true" />Brands</> : <><BookOpen size={16} aria-hidden="true" />Playbooks</>}</h2>
-          {workspace[collection].length ? (
-            <ul className="workspace-link-list">
-              {workspace[collection].map((item) => (
-                <li key={item.id}>
-                  <Link href={collection === "brands" ? "/brand" : "/brand/playbook"}>
-                    {item.name}<ArrowRight size={15} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : <p>No {collection} saved yet.</p>}
-        </section>
-      ))}
-      {workspace.skipped > 0 && (
-        <p role="status">{workspace.skipped} workspace {workspace.skipped === 1 ? "record could" : "records could"} not be read.</p>
-      )}
-    </div>
-  );
-}
 
 /** Includes both the campaign's declared agents and any additional agent records saved for it. */
 export function campaignAgentIds(workspace: AgentWorkspace, campaign: SavedCampaign) {

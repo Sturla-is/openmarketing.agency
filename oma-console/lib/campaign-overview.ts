@@ -10,7 +10,6 @@ import { agentRole } from "./onboarding-progress";
 import { isLaunchFilm, type Film } from "./launch-film";
 import { platformName, sentListing, sentListingLine } from "./publication-labels";
 import type { CampaignPublication } from "./server/agent-publications";
-import type { TeamStateItem } from "./server/agent-workspace";
 import type { CampaignActivityEntry } from "./server/campaign-activity";
 import type { TaskThread } from "./tasks";
 import { personPosts, readyToPost, youPostApproved } from "./you-post";
@@ -407,39 +406,4 @@ export function taskFailureLine(task: { failure: string; waiting?: boolean; stat
 /** Words a person can read as they are: no task ids, machine timestamps or exit records. */
 export function isPlain(text: string) {
   return Boolean(text.trim()) && !/\bt_[0-9a-f]{6,}\b|\b\d{4}-\d\d-\d\dT\d\d:\d\d|\bpid \d+\b|exited with code/i.test(text);
-}
-
-/** How long something has waited, from its start in seconds: "5 min", "3 h", "2 days". */
-export function waitedFor(since: number, now = new Date()) {
-  const minutes = Math.max(1, Math.floor((now.getTime() / 1000 - since) / 60));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? "day" : "days"}`;
-}
-
-/** Where a publication on the team's Done, Doing or Next goes out: "X @acme"; null for cards and jobs. */
-export function teamStateWhere(item: Pick<TeamStateItem, "source" | "platform" | "account">) {
-  if (item.source !== "publication" || !item.platform) return null;
-  return item.account ? `${platformName(item.platform)} ${item.account}` : platformName(item.platform);
-}
-
-const stateWords: Record<string, string> = {
-  blocked: "Blocked", held: "Held", publishing: "Going out", running: "Running", ready: "Ready", todo: "To do",
-};
-
-/**
- * The parts of an item's line on the team's Done, Doing or Next: the words before its time, the time, and the words
- * after it. A page shows the time in the reader's own time zone, so it stays apart from the words.
- */
-export function teamStateParts(item: TeamStateItem) {
-  const before = [stateWords[item.status] ?? null, teamStateWhere(item)].filter((part): part is string => Boolean(part));
-  return { before, at: validDate(item.at), after: item.reason ? [item.reason] : [] };
-}
-
-/** What a person reads beside an item on the team's Done, Doing or Next, after its role: where, when and how it stands. */
-export function teamStateDetails(item: TeamStateItem, now = new Date()) {
-  const { before, at, after } = teamStateParts(item);
-  return [...before, ...(at ? [shortWhen(at, now)] : []), ...after];
 }

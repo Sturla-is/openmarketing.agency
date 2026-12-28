@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { boardStatus } from "../app/(console)/(workspace)/calendar/calendar-board";
 import {
-  miniMonth, modeParam, monthGrid, monthParam, shiftMonth, shiftWeek, weekGrid, weekOfMonth, weekParam,
+  miniMonth, modeParam, monthGrid, monthParam, shiftMonth, weekGrid, weekOfMonth, weekParam,
 } from "../app/(console)/(workspace)/calendar/calendar-range";
 import { changeCampaignPublicationSchedule, loadPublicationCalendar, updatePlannedPost } from "../lib/server/agent-publications";
 
@@ -21,8 +21,6 @@ test("the week view shows seven days from the picked day and reads a day either 
   // A day that doesn't exist falls back to today's week; 2035-03-04 is a Sunday.
   assert.equal(weekParam("2035-02-31", undefined, "2035-03-04"), "2035-02-26");
   assert.equal(weekParam(undefined, undefined, "2035-03-04"), "2035-02-26");
-  assert.equal(shiftWeek("2035-01-08", 1), "2035-01-15");
-  assert.equal(shiftWeek("2035-01-01", -1), "2034-12-25");
   const grid = weekGrid("2035-01-08");
   assert.deepEqual([grid.days[0], grid.days[6]], ["2035-01-08", "2035-01-14"]);
   assert.equal(grid.start, "2035-01-07T00:00:00.000Z");

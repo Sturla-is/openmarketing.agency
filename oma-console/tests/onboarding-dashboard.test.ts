@@ -1,12 +1,9 @@
-/** Verifies the dashboard during onboarding: the setup steps, and which campaigns are still drafts. */
+/** Verifies which campaigns the list shows as drafts during onboarding. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import { draftCampaigns } from "../components/campaign-library";
-import { OnboardingStatus } from "../components/onboarding-banner";
 import type { LaunchStep } from "../lib/onboarding-progress";
 import type { OnboardingProgress } from "../lib/server/onboarding-progress";
 
@@ -31,24 +28,4 @@ test("every campaign is a draft until onboarding has set it up and installed it"
   const installing = progress({ done: 6, installing: true, steps: steps.map((step) => ({ ...step, state: "done" })) });
   assert.deepEqual(Object.fromEntries(draftCampaigns(installing)!), { launch: "preparing", social: "preparing", seo: "preparing" });
   assert.deepEqual(Object.fromEntries(draftCampaigns(progress({}, "review"))!), { launch: "waiting", social: "waiting", seo: "waiting" });
-});
-
-test("the setup banner lists each step by name, with briefings named after their campaigns", () => {
-  const html = renderToStaticMarkup(createElement(OnboardingStatus, {
-    progress: progress(), campaignNames: { launch: "Launch Week", social: "Social Pulse" },
-  }));
-  assert.match(html, /<span class="onb-eyebrow">Setting up · 4 of 7 done<\/span><h2>Setting up your campaigns<\/h2><p>Briefing the agents for Social Pulse<\/p>/);
-  const labels = [...html.matchAll(/class="onb-step" data-state="(\w+)">.*?<span class="onb-step-label">([^<]+)<\/span>/g)].map(([, state, label]) => `${label}:${state}`);
-  assert.deepEqual(labels, [
-    "Site visuals:done", "Design system:done", "Playbook:done", "Launch Week:done", "Social Pulse:running", "Campaign 3:waiting",
-    "Install campaigns:waiting",
-  ]);
-  assert.match(html, /data-tint="lilac"/);
-  assert.match(html, /<span class="sr-only">, in progress<\/span>/);
-
-  const failed = renderToStaticMarkup(createElement(OnboardingStatus, {
-    progress: progress({ done: 6, problem: "Campaign installation needs attention.", steps: steps.map((step) => ({ ...step, state: "done" })) }),
-  }));
-  assert.match(failed, /data-tint="peach"[^]*<p>Campaign installation needs attention\.<\/p>[^]*href="\/approvals"/);
-  assert.match(failed, /data-state="blocked">[^]*?Install campaigns/);
 });

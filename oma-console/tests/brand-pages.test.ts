@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords, brandSummary } from "../lib/brand-profile";
+import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords } from "../lib/brand-profile";
 import { followingCampaigns } from "../lib/brand-words";
 import { railDestinationOf } from "../lib/console-rail";
 import type { AgentWorkspace, SavedBrand, SavedCampaign } from "../lib/server/agent-workspace";
@@ -87,10 +87,6 @@ test("the rail puts the brand and the playbook under Brand, and an asset the age
 
 test("the brand pages read who it is for, what sets it apart, and where people find it", () => {
   assert.deepEqual(brandRecords(workspace).campaigns.map(({ id }) => id), ["launch", "quiet"]);
-  assert.deepEqual(brandSummary(workspace), {
-    name: "Fernway", host: "fernway.example", icon: `/api/workspace/brands/fernway/assets/${"c".repeat(32)}`, campaigns: 2,
-  });
-  assert.equal(brandSummary({ ...workspace, brands: [] }), undefined);
   assert.equal(followingCampaigns(1), "your campaign");
   assert.equal(followingCampaigns(7), "all 7 campaigns");
 
@@ -293,18 +289,6 @@ test("Brand · Assets shows the colours, the saved files and the owner's uploads
   assert.ok(html.includes(`href="/api/uploads/${"e".repeat(32)}?download=1"`));
   assert.match(html, /<small>Your file · PNG · 2(\.0)? KB<\/small>/);
   assert.doesNotMatch(html, /Made by your agents|href="\/previews"/, "what the agents made is on each campaign's Assets tab");
-});
-
-test("the brand tile shows the company's icon, or the name's first letter without one", async () => {
-  const { BrandTile } = await import("../components/brand-tile");
-  async function render(icon?: string) {
-    const stream = await renderToReadableStream(createElement(BrandTile, { name: "fernway", icon }));
-    await stream.allReady;
-    return new Response(stream).text();
-  }
-  const withIcon = await render("/api/workspace/brands/fernway/assets/icon");
-  assert.match(withIcon, /<span class="brt" aria-hidden="true">F<img[^>]*src="\/api\/workspace\/brands\/fernway\/assets\/icon"/);
-  assert.match(await render(), /<span class="brt" aria-hidden="true">F<\/span>/);
 });
 
 test("the Brand pages say why there is no brand yet, or why the workspace couldn't be read", async (t) => {

@@ -35,14 +35,3 @@ export function taskGroupCounts(counts: Record<string, number>) {
   }
   return totals;
 }
-
-/** The Overview's tally: done first, then what's moving and what's left; empty groups say nothing. */
-export function taskTally(counts: Record<string, number>) {
-  const totals = taskGroupCounts(counts);
-  const order: TaskGroup[] = ["done", "running", "todo", "attention"];
-  return {
-    total: totals.all,
-    groups: order.filter((id) => totals[id] > 0)
-      .map((id) => ({ id, value: totals[id], label: `${totals[id]} ${taskGroups.find((group) => group.id === id)!.count}` })),
-  };
-}

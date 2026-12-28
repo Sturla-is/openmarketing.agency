@@ -10,7 +10,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 
 import { PlatformMark, characterBudget } from "@/components/native-preview";
 import { OmaIcon } from "@/components/oma-icons";
-import { canEditCopy } from "@/components/publication-editor";
+import { canEditCopy } from "@/lib/can-edit-copy";
 import { draftEditorPath } from "@/lib/console-links";
 import { draftPlace, personName } from "@/lib/draft-identity";
 import { platformName } from "@/lib/publication-labels";

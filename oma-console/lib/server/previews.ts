@@ -22,7 +22,6 @@ const listResponse = z.object({ previews: z.array(preview) });
 const fileResponse = z.object({ mediaType: z.string().max(200), size: z.number().int().nonnegative(), content: z.base64() });
 
 export type Preview = z.infer<typeof preview>;
-export type PreviewVersion = z.infer<typeof version>;
 
 /** The sandbox shared by the file responses and the Console's iframe: scripts yes, the Console's origin no. */
 export const previewSandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads";
@@ -162,7 +161,6 @@ const versionDetail = z.object({
   createdAt: z.string().max(64), editedBy: z.string().max(254), basedOn: z.number().int().positive().nullable().optional(),
   files: z.array(z.object({ path: z.string().max(512), size: z.number().int().nonnegative(), editable: z.boolean() })).max(500),
 });
-export type AssetVersion = z.infer<typeof versionDetail>;
 
 /** One version of a generated asset with its files, each marked editable or not. */
 export async function readAssetVersion(campaign: string, name: string, versionNumber: number) {

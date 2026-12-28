@@ -32,6 +32,3 @@ export function passwordPolicyError(password: string): string | null {
   if (!missing.length) return null;
   return `Password needs ${missing.map((requirement) => requirement.phrase).join(", ")}`;
 }
-
-export const passwordPolicySummary =
-  `Use at least ${PASSWORD_MIN_LENGTH} characters with an uppercase letter, a lowercase letter, a number and a symbol.`;

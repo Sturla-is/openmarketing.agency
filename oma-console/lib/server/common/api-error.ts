@@ -25,8 +25,6 @@ export const ErrorCode = {
   INTEGRATION_AUTH_REQUIRES_HTTPS: "INTEGRATION_AUTH_REQUIRES_HTTPS",
 } as const;
 
-export type ErrorCodeName = (typeof ErrorCode)[keyof typeof ErrorCode];
-
 /** An error carrying a machine-readable `detail`, as the API has always returned. */
 export function apiError(status: number, detail: unknown): ApiError {
   return new ApiError(status, detail);

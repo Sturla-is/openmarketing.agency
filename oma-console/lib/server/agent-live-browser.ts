@@ -67,7 +67,6 @@ export async function actInLiveBrowser(campaignId: string, id: string, input: un
 const screen = z.object({
   port: z.number().int().min(1).max(65_535), password: z.string().regex(/^[0-9a-f]{8}$/), url: z.string(), reason: z.string(),
 });
-export type LiveBrowserScreen = z.infer<typeof screen>;
 
 export async function readLiveScreen(campaignId: string, id: string) {
   const result = screen.safeParse(await workspaceRequest(`${browserPath(campaignId, id)}/screen`));

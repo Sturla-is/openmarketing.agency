@@ -44,11 +44,6 @@ export function weekParam(week: string | undefined, month: string | undefined, t
   return mondayOf(today);
 }
 
-/** The seven days before or after, as their first day. */
-export function shiftWeek(week: string, by: number) {
-  return isoDay(Date.parse(`${week}T00:00:00Z`) + by * 7 * DAY);
-}
-
 /** The seven days from a first day, and the range to read for them. */
 export function weekGrid(week: string) {
   const start = Date.parse(`${week}T00:00:00Z`);

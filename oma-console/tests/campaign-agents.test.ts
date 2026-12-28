@@ -9,7 +9,7 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { crewFace } from "../components/design-system/crew";
-import { agentFlow, agentLabel, agentNow, agentRuns, agentTools, type TeamAgent } from "../lib/campaign-agents";
+import { agentLabel, agentNow, agentRuns, agentTools, type TeamAgent } from "../lib/campaign-agents";
 import type { CampaignProgressSnapshot } from "../lib/server/campaign-progress";
 
 // The campaign page draws the Approvals cards, whose server actions need a request; these tests render without one.
@@ -36,7 +36,6 @@ const scout = agent("researcher");
 const writer = agent("writer");
 const publisher = agent("publisher");
 const analyst = agent("analyst");
-const team = [lead, scout, writer, publisher, analyst];
 const orchestrator = lead.id;
 
 const task = (assignee: string, status: string, title: string) => ({ id: `t-${assignee}-${status}`, title, status, assignee,
@@ -60,14 +59,6 @@ test("gives each role its mascot by whole words, so a researcher isn't taken for
   assert.equal(crewFace("Art director"), "flower");
   assert.equal(crewFace("Founder Posts Orchestrator"), "blob");
   assert.equal(crewFace("Founder Posts Writer"), "cloud");
-});
-
-test("orders the team the way work passes through it, with approval before publishing", () => {
-  const flow = agentFlow([publisher, writer, lead, analyst, scout], orchestrator, true);
-  assert.deepEqual(flow.steps.map((step) => step.kind === "approve" ? "you" : step.agent.id.split("__")[1]),
-    ["researcher", "orchestrator", "writer", "you", "publisher"]);
-  assert.deepEqual(flow.aside.map(({ id }) => id), [analyst.id], "an analyst reports on the work rather than doing a step of it");
-  assert.ok(!agentFlow(team, orchestrator, false).steps.some(({ kind }) => kind === "approve"), "no approval step on autopilot");
 });
 
 test("says what each agent is doing from its tasks, schedule and the drafts waiting", () => {

@@ -12,7 +12,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { approveLabel, approvedLine, headLine, queueRows, readyToPost, rowTimes } from "../app/(console)/(workspace)/approvals/queue";
+import { approveLabel, approvedLine, queueRows, readyToPost, rowTimes } from "../app/(console)/(workspace)/approvals/queue";
 import { postByLine } from "../app/(console)/(workspace)/approvals/you-post";
 import { comingUp, missedTime, publicationIssues } from "../lib/campaign-overview";
 import { comingUp as comingUpInChat, type ReplyData } from "../lib/reply-blocks";
@@ -108,8 +108,6 @@ test("a late one says so, and a posted one leaves the queue", () => {
     "It’s late: the thread may have gone cold. Post it anyway, or skip it.");
   const posted = answer("published", { result: { providerId: "", url: "", publishedAt: "2035-01-01T11:00:00+00:00", postedByPerson: true } });
   assert.equal(queueRows(groups(posted), []).drafts.length, 0);
-  assert.equal(headLine(0, 0, 2), "2 to post yourself. Nothing goes out without you.");
-  assert.equal(headLine(3, 1, 2), "3 drafts to approve, 2 to post yourself and 1 thing that needs you. Nothing goes out without you.");
 });
 
 test("reads \"you post\" drafts with no account, sends I posted it with its link, and a skip with its reason", async (t) => {

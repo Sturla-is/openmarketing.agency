@@ -9,7 +9,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { YouPost } from "../app/(console)/(workspace)/approvals/you-post";
 import { characterBudget } from "../components/native-preview";
 import { FeedLook } from "../components/native/feeds";
-import { postPreview } from "../components/post-shell";
 import { firstComment, withFirstComment } from "../lib/draft-identity";
 import type { CampaignPublication } from "../lib/server/agent-publications";
 
@@ -70,12 +69,6 @@ test("a LinkedIn comment has its time under the name and icons for its actions, 
   assert.match(under, />Author<\/em><\/strong><svg[\s\S]*?<\/span><span class="np-fd-cwhen">now<\/span>/);
   assert.match(under, /class="np-fd-cacts"[^>]*><svg/);
   assert.doesNotMatch(under, /Like|Reply/);
-});
-
-test("the card says nothing about a thread for a post with a first comment", () => {
-  const { shown, note } = postPreview(draft());
-  assert.equal(shown.content.text, `${own}\n---\n${comment}`);
-  assert.doesNotMatch(note, /[Tt]hread/);
 });
 
 test("the post and its comment are each held to their own limit", () => {

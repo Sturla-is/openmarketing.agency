@@ -12,7 +12,6 @@ import { requireUser } from "@/lib/dal";
 
 import { Conversation, type ConversationParams } from "../conversation";
 import "@/components/native-preview.css";
-import "@/components/publication-editor.css";
 import "@/app/(console)/(workspace)/home/home.css";
 import { ChatSkeleton } from "@/components/skeleton-parts";
 

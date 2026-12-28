@@ -12,7 +12,6 @@ import { loadApprovalQueue } from "./load-queue";
 import { queueRows } from "./queue";
 import "@/components/app-login.css";
 import "@/components/workspace-document.css";
-import "@/components/publication-editor.css";
 import "@/components/native-preview.css";
 import "@/components/apps-manager.css";
 import "@/components/block-questions-form.css";

@@ -129,8 +129,3 @@ export function linkedinCollage(ratios: number[]): Collage {
     ...rest.map((_, index) => ({ x: leftColumn + gap, y: index * (each + gap), width: 1 - leftColumn - gap, height: each })),
   ] };
 }
-
-/** Whether a picture of shape `ratio` is cut to fit `tile`. */
-export function tileCrops(tile: Tile, ratio: number) {
-  return Math.abs(tile.width / tile.height - ratio) / ratio > 0.01;
-}

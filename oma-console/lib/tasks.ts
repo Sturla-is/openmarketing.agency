@@ -90,15 +90,6 @@ export function stoppedSummary(reason: string) {
     : "Its runs kept failing, so OMA paused the task.";
 }
 
-/**
- * What a blocked task tells its owner: the agent's own words for why it waits, else why OMA stopped it, in plain
- * words. The last run's error never shows here; the task's runs keep it.
- */
-export function ownerBlockText({ blockReason, failure, stopSummary }: { blockReason: string; failure: string; stopSummary?: string | null }) {
-  const error = blockedReason({ blockReason, failure });
-  return agentBlockReason(blockReason) || stopSummary?.trim() || (error && stoppedSummary(error));
-}
-
 export function selectTaskBoard(boards: TaskBoard[], slug: unknown) {
   return taskKey.safeParse(slug).success ? boards.find((board) => board.slug === slug) : undefined;
 }

@@ -7,18 +7,17 @@
 
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 
 import type { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginAlert } from "@/components/app-login";
-import { CrewAvatar, Cushion, objects, roleLabel, type HarborTone } from "@/components/design-system";
+import { CrewAvatar, Cushion, objects, type HarborTone } from "@/components/design-system";
 import { useAskOma } from "@/components/ask-oma";
 import { Glance, Routine, YourAgents } from "@/components/campaign-glance";
 import type { ChatAbout } from "@/components/campaign-chat-context";
-import { LocalWhen } from "@/components/local-time";
 import { PublicationNote } from "@/components/publication-note";
 import { RunView } from "@/components/campaign-run-view";
 import { ToolSyncFailed } from "@/components/campaign-tool-sync";
@@ -29,7 +28,7 @@ import { useCampaignFeed } from "@/components/use-campaign-feed";
 import { useNow } from "@/components/use-now";
 import {
   activityDays, comingUp, draftLabels, justStarted, listingAsk,
-  publicationIssues, shortWhen, teamStateParts, waitingForYou, wentOutToday,
+  publicationIssues, waitingForYou, wentOutToday,
   type ActivityRow, type ListingAsk, type PublicationIssue, type ScheduledRun,
 } from "@/lib/campaign-overview";
 import { approvalPath, approvalsPath, blockedTaskPath, campaignPath } from "@/lib/console-links";
@@ -40,7 +39,7 @@ import { platformName } from "@/lib/publication-labels";
 import { useCampaignToolsContext, type CampaignToolsState } from "@/lib/use-campaign-tools-state";
 import type { CampaignPublication } from "@/lib/server/agent-publications";
 import type { BlockedTask, BlockedTasks } from "@/lib/server/blocked-tasks";
-import type { CampaignAppLogin, CampaignKanbanStatus, SavedCampaign, TeamStateItem } from "@/lib/server/agent-workspace";
+import type { CampaignAppLogin, CampaignKanbanStatus } from "@/lib/server/agent-workspace";
 import type { CampaignActivityIndex } from "@/lib/server/campaign-activity";
 import type { CampaignProgressSnapshot, ModelBudget } from "@/lib/server/campaign-progress";
 import { SectionSkeleton } from "@/components/skeleton-parts";
@@ -509,52 +508,6 @@ export function FirstRun({ campaignId, activity, agents, runs, approves, connect
 /** Names as a sentence: "Reddit, X and WordPress". */
 function listed(names: string[]) {
   return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/**
- * What the team did recently, is doing now and will do next, read live from the campaign's board, publications and
- * schedules: each card, post or scheduled run with who does it, where it goes out and when. The server sends the
- * latest two done, everything in progress and the soonest two next; each badge counts the whole column.
- */
-export function TeamState({ state, now }: { state: NonNullable<SavedCampaign["state"]>; now?: Date }) {
-  const columns = [
-    { id: "done", label: "Done", items: state.done },
-    { id: "doing", label: "Doing", items: state.doing },
-    { id: "next", label: "Next", items: state.next },
-  ] as const;
-  return (
-    <section className="cmp-state" aria-labelledby="cmp-state-h">
-      <div className="cmp-section-head">
-        <h2 id="cmp-state-h" className="cmp-h2">What the team is up to</h2>
-        <span className="cmp-state-note">From the board, posts and schedules</span>
-      </div>
-      <div className="cmp-state-cols">
-        {columns.map(({ id, label, items }) => (
-          <section key={id} className="cmp-state-col" data-col={id} aria-label={label}>
-            <h3 className="cmp-state-h"><i aria-hidden="true" />{label}<span className="cmp-glance-n">{state.counts?.[id] ?? items.length}</span></h3>
-            {items.length ? <ul>{items.map((item) => <TeamStateLine key={`${item.source}:${item.id}`} item={item} now={now} />)}</ul>
-              : <p className="cmp-state-none">Nothing yet.</p>}
-          </section>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function TeamStateLine({ item, now }: { item: TeamStateItem; now?: Date }) {
-  const who = item.role ? (item.role === "orchestrator" ? "Team lead" : roleLabel(agentRole(item.role))) : null;
-  const { before, at, after } = teamStateParts(item);
-  // The time is in the reader's own time zone, which the server doesn't know, so it is its own element.
-  const details: ReactNode[] = [...(who ? [who] : []), ...before,
-    ...(at ? [<LocalWhen key="at" at={at} words={(time, clock) => shortWhen(time, now ?? clock)} />] : []), ...after];
-  return (
-    <li data-source={item.source}>
-      {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.summary}</a> : item.summary}
-      {details.length > 0 && <span className="cmp-state-meta">
-        {details.map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
-      </span>}
-    </li>
-  );
 }
 
 /** The agents' recent work, newest first and grouped by day; older days fold away. */

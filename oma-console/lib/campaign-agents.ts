@@ -40,23 +40,6 @@ function stage(id: string, orchestrator: string | undefined): Stage {
   return "make";
 }
 
-const order: Stage[] = ["find", "lead", "make", "publish"];
-
-/**
- * The team in the order work passes through it: finding, leading, making, then publishing, with the reviewer's
- * approval before publishing when the campaign asks for it. Agents outside that chain, such as an analyst, stand aside.
- */
-export function agentFlow(agents: TeamAgent[], orchestrator: string | undefined, approves: boolean) {
-  const steps: ({ kind: "agent"; agent: TeamAgent } | { kind: "approve" })[] = [];
-  for (const at of order) {
-    if (at === "publish" && approves) steps.push({ kind: "approve" });
-    for (const agent of agents) if (stage(agent.id, orchestrator) === at) steps.push({ kind: "agent", agent });
-  }
-  // With no publisher, the approval still comes last.
-  if (approves && !steps.some(({ kind }) => kind === "approve")) steps.push({ kind: "approve" });
-  return { steps, aside: agents.filter(({ id }) => stage(id, orchestrator) === "aside") };
-}
-
 export type AgentStatus = "working" | "waiting" | "stuck" | "idle" | "paused";
 export const statusLabels: Record<AgentStatus, string> = {
   working: "Working", waiting: "Waiting for you", stuck: "Stuck", idle: "Idle", paused: "Paused",

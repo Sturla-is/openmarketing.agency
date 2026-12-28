@@ -9,7 +9,6 @@ import { ApprovalQueue } from "../../approval-queue";
 import { loadApprovalQueue } from "../../load-queue";
 import { BrandMarks } from "@/components/brand-mark";
 import "@/components/workspace-document.css";
-import "@/components/publication-editor.css";
 import "@/components/native-preview.css";
 import "@/components/task-thread.css";
 import { ApprovalsSkeleton } from "@/components/page-skeletons";

@@ -1,22 +1,6 @@
 /** How a drafted campaign looks on the onboarding screens: its colour, its object, and a short word for its tile. */
 
-import type { HarborTone, ObjectName } from "@/components/design-system";
-
-const looks: { tone: HarborTone; object: ObjectName }[] = [
-  { tone: "peach", object: "boat" }, { tone: "lilac", object: "wheel" }, { tone: "sky", object: "posts" },
-  { tone: "lemon", object: "lighthouse" }, { tone: "mint", object: "beacon" },
-];
-
-/** Campaigns take the looks in turn, so neighbours never match. */
-export function campaignLook(index: number) {
-  return looks[index % looks.length];
-}
-
-/** A saved campaign's colour, from its place in the workspace's list: its dashboard card and page share it. */
-const savedTones: HarborTone[] = ["lilac", "sky", "lemon", "peach", "mint"];
-export function campaignTone(index: number) {
-  return savedTones[Math.max(0, index) % savedTones.length];
-}
+import type { HarborTone } from "@/components/design-system";
 
 // The first pattern that matches a campaign's name gives its word. Order matters: "AI search" is AEO, not SEO.
 const words: [RegExp, string][] = [

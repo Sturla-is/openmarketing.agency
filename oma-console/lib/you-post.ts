@@ -22,9 +22,6 @@ type Why = { platform: string; kind?: string; personReason?: "platform" | "not_c
 /** A change to the owner's own profile: they make it, so its button says so. */
 export const profileChange = (item: { kind?: string }) => item.kind === "profile-update";
 
-/** The approve button of a draft the owner acts on themselves. */
-export const approveWord = (item: { kind?: string }) => profileChange(item) ? "I’ll update it" : "Approve";
-
 /** Before approval: why the owner posts this one, so it never reads as OMA being careful. */
 export function youPostWhy(item: Why) {
   const name = platformName(item.platform);

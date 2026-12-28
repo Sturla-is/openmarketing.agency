@@ -59,15 +59,6 @@ function TextAlertReplies() {
   );
 }
 
-export function ChannelSetupGuide({ platform }: { platform: PersonalChannel | "slack" }) {
-  return (
-    <details className="channel-setup-guide">
-      <summary>Setup guide</summary>
-      <ChannelGuidePanel platform={platform} />
-    </details>
-  );
-}
-
 /** Every step of a channel's setup, with its commands and troubleshooting: the dialog's "Full setup guide". */
 export function ChannelGuidePanel({ platform }: { platform: PersonalChannel | "slack" }) {
   return (

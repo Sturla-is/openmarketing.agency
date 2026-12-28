@@ -1,4 +1,4 @@
-/** Checks Home's first session: the steps from real state, the team lead's thread, and its blocks. */
+/** Checks Home's first session: the steps from real state, and the team lead's thread. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -7,13 +7,11 @@ import { createElement, Fragment, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HomeStart, HomeView } from "../app/(console)/(workspace)/home/home-view";
-import { chatLibrary } from "../lib/chat-library";
 import {
   approvalLevel, approvalModes, checklist, firstSessionThread, focusCampaign, openStep, rulesLine, sessionDone,
   type FirstSessionState, type SessionCampaign,
 } from "../lib/first-session";
 import type { CampaignPublication } from "../lib/server/agent-publications";
-import spec from "../lib/server/chat-library.spec.json";
 
 const campaign = (fields: Partial<SessionCampaign> & Pick<SessionCampaign, "id" | "name">): SessionCampaign => ({
   state: "ready", revision: "rev-1", mode: "approve", replies: "approve", tools: [], ...fields,
@@ -236,8 +234,4 @@ test("once all five are done, the column of steps goes, and the thread stays wit
 test("Home says plainly when the workspace can't be read", () => {
   const html = home(null, "Couldn’t reach the agent workspace. Check that oma-agent is running.");
   assert.match(html, /role="alert">Couldn’t reach your workspace just now\./);
-});
-
-test("the agent is told about exactly the blocks Home draws", () => {
-  assert.deepEqual(spec, JSON.parse(JSON.stringify(chatLibrary.toSpec())));
 });

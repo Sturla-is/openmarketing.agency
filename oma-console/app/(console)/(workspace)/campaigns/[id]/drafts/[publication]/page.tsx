@@ -17,7 +17,6 @@ import { listCampaignPublications, readCampaignPublication } from "@/lib/server/
 import { requireAgentSetup } from "@/lib/server/agent-setup";
 import { loadAgentWorkspace, workspaceId } from "@/lib/server/agent-workspace";
 import "@/components/campaign-pages.css";
-import "@/components/publication-editor.css";
 import "@/components/native-preview.css";
 import "@/components/workspace-document.css";
 import "@/app/(console)/(workspace)/approvals/approvals.css";

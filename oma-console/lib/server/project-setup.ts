@@ -39,7 +39,6 @@ const envelopeSchema = z.object({
   delivery: deliverySchema.optional(),
 });
 
-export type ProjectLinks = z.infer<typeof projectLinks>;
 type CompletedAnswers = Extract<z.infer<typeof setupSchema>, { status: "done" }>;
 export type ProjectSetupAnswers = CompletedAnswers;
 export type ProjectSetupEnvelope = z.infer<typeof envelopeSchema>;

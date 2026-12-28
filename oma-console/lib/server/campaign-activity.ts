@@ -52,10 +52,8 @@ const detailQuery = z.strictObject({ kind, profile, ref: reference, offset, view
 }).refine((query) => query.view === "message" ? query.kind === "session" && query.message !== undefined : query.message === undefined)
   .refine((query) => query.view !== "run" || query.kind === "session");
 export const campaignActivityQuery = z.union([listQuery, detailQuery]);
-export type CampaignActivityCategory = z.infer<typeof category>;
 export type CampaignActivityEntry = z.infer<typeof entry>;
 export type CampaignActivityIndex = z.infer<typeof index>;
-export type CampaignActivityTranscript = z.infer<typeof transcript>;
 export type CampaignActivityText = z.infer<typeof textPage>;
 export type CampaignActivityRun = z.infer<typeof campaignActivityRun>;
 export type CampaignActivityRunItem = z.infer<typeof runItem>;

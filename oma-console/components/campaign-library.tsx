@@ -10,12 +10,12 @@ import type { changeCampaignRunAction } from "@/app/actions/workspace";
 import { campaignWord } from "@/app/onboarding/campaign-look";
 import { Cushion, agents as mascots, teamAgents } from "@/components/design-system";
 import { OmaIcon } from "@/components/oma-icons";
-import { useOnboardingProgress } from "@/components/onboarding-banner";
 import { SearchField } from "@/components/search-field";
 import { campaignTone } from "@/lib/campaign-tone";
 import { campaignSetupPath } from "@/lib/console-links";
 import { platformName, platformTile } from "@/lib/platform-look";
 import { ToolLogo } from "@/components/tool-logo";
+import { useOnboardingProgress } from "@/components/use-onboarding-progress";
 import type { CampaignKanbanStatus, SavedCampaign, ToolIntegration } from "@/lib/server/agent-workspace";
 import type { OnboardingProgress } from "@/lib/server/onboarding-progress";
 
@@ -68,7 +68,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const { progress } = useOnboardingProgress(Boolean(onboarding));
+  const progress = useOnboardingProgress(Boolean(onboarding));
   const drafts = draftCampaigns(progress);
   const running = saved?.filter(({ status }) => status === "Running") ?? [];
   const words = query.trim().toLowerCase();

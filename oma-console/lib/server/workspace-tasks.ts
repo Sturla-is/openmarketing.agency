@@ -64,8 +64,6 @@ const taskTrace = z.object({
     startedAt: z.number().nullable(), endedAt: z.number().nullable(), found: z.boolean(), steps: z.array(traceStep).max(300),
   })).max(10),
 });
-export type TaskTrace = z.infer<typeof taskTrace>;
-export type TaskRun = TaskTrace["runs"][number];
 
 /** A task's runs, newest first, without their steps. */
 export async function readTaskRuns(board: string, id: string) {

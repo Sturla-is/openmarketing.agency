@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ChannelSetupGuide } from "../components/channel-setup-guide";
+import { ChannelGuidePanel } from "../components/channel-setup-guide";
 import { channelSettings, channelUpdate, whatsappLinkRequest, whatsappLinkStatus } from "../lib/channel-settings";
 
 const unconfigured = {
@@ -61,8 +61,8 @@ test("missing required connections and invalid Slack data still fail validation"
   }
 });
 
-function renderGuide(platform: ComponentProps<typeof ChannelSetupGuide>["platform"]): string {
-  return renderToStaticMarkup(createElement(ChannelSetupGuide, { platform }));
+function renderGuide(platform: ComponentProps<typeof ChannelGuidePanel>["platform"]): string {
+  return renderToStaticMarkup(createElement(ChannelGuidePanel, { platform }));
 }
 
 function guideText(html: string): string {
@@ -75,7 +75,7 @@ test("every personal channel uses the shared two-stage guide and explains its co
     whatsapp: ["Connect WhatsApp", "Relink WhatsApp", "Linked devices", "scan", "Save connection", "Show a new code", "Message yourself"],
     discord: ["Privileged Gateway Intents", "Guild Install", "applications.commands", "Copy User ID", "Connect Discord"],
     slack: ["Create and Install", "Allowed Slack member IDs", "Connect Slack"],
-  } satisfies Record<ComponentProps<typeof ChannelSetupGuide>["platform"], string[]>;
+  } satisfies Record<ComponentProps<typeof ChannelGuidePanel>["platform"], string[]>;
 
   for (const [platform, steps] of Object.entries(connectionSteps)) {
     const html = renderGuide(platform as keyof typeof connectionSteps);

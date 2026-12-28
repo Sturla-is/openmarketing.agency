@@ -62,13 +62,6 @@ export function brandIcon(brand: SavedBrand) {
   if (/\.(?:png|jpe?g|webp|gif)$/i.test(brand.logos.mark ?? "")) return `/api/workspace/brands/${brand.id}/logos/mark`;
 }
 
-/** What the rail's brand button needs. */
-export function brandSummary(workspace: AgentWorkspace) {
-  const { brand, campaigns } = brandRecords(workspace);
-  if (!brand) return;
-  return { name: brand.name, host: brandWebsite(brand)?.host, icon: brandIcon(brand), campaigns: campaigns.length };
-}
-
 export type BrandLink = { label: string; href: string; detail: string };
 
 /** Where people find the brand: the channels its research verified, then its code, each address once. */

@@ -9,6 +9,7 @@
 
 "use client";
 
+import { canEditCopy } from "@/lib/can-edit-copy";
 import { livePageEdit } from "@/lib/page-edit";
 import Link from "next/link";
 import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
@@ -18,7 +19,6 @@ import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { characterBudget, titleBudget } from "@/components/native-preview";
 import { SkipDraft } from "@/components/skip-draft";
 import { remadeLine } from "@/lib/skip-reasons";
-import { canEditCopy } from "@/components/publication-editor";
 import { PostNote } from "@/components/post-shell";
 import { PublicationNote } from "@/components/publication-note";
 import { useNow } from "@/components/use-now";

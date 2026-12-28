@@ -36,8 +36,3 @@ export function isExpiring(token: string, skewSeconds = 20): boolean {
   if (!payload?.exp) return true;
   return payload.exp * 1000 - skewSeconds * 1000 <= Date.now();
 }
-
-export function expiresAt(token: string): Date | null {
-  const payload = decodeJwtPayload(token);
-  return payload?.exp ? new Date(payload.exp * 1000) : null;
-}

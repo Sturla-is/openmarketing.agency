@@ -112,11 +112,6 @@ export function kitText(preview: TaskPreview) {
   return `${heading}\n\n${items.join("\n\n---\n\n")}\n`;
 }
 
-/** A text file per kit a task hands over, so its words download beside its pictures. */
-export function previewTexts(previews: TaskPreview[]): PreviewFile[] {
-  return previews.filter((preview) => preview.kit?.length).map(textFile);
-}
-
 const textFile = (preview: TaskPreview): PreviewFile => ({
   name: `${preview.name}.txt`,
   url: `data:text/plain;charset=utf-8,${encodeURIComponent(kitText(preview))}`,

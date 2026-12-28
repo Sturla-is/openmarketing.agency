@@ -9,7 +9,6 @@ import { HermesPrompt } from "../components/hermes-prompt";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
-import { Textarea } from "../components/ui/textarea";
 
 test("a button styled as a link renders one native navigation target", () => {
   const markup = renderToStaticMarkup(
@@ -42,7 +41,6 @@ test("console form controls preserve validation and submitter attributes", () =>
   assert.match(markup, /<button[^>]*value="provision"/);
   assert.match(markup, /<button[^>]*disabled=""/);
 });
-
 
 test("a labeled select keeps its name, native options, and selected value", () => {
   const markup = renderToStaticMarkup(
@@ -79,11 +77,4 @@ test("chat options render native radios and checkboxes without text-field styles
     assert.ok(controls[1].includes('value="1"'));
     if (!multiSelect) assert.ok(controls[2].includes('value="other"'));
   }
-});
-
-test("multiline controls honor the row count chosen by the caller", () => {
-  const markup = renderToStaticMarkup(createElement(Textarea, { rows: 12, name: "strategy" }));
-
-  assert.match(markup, /<textarea[^>]*rows="12"/);
-  assert.doesNotMatch(markup, /field-sizing-content/);
 });

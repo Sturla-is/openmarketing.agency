@@ -231,10 +231,9 @@ test("a profile change maps its fields and pictures, and the owner's button says
     { label: "Bio", value: "Open-source AI decks you can self-host.", current: "AI decks" },
     { label: "Website", value: "https://presenton.ai/", current: null }]);
   assert.equal(item.content.media[0].role, "avatar");
-  const { approveWord, youPostWhy } = await import("../lib/you-post");
+  const { youPostWhy } = await import("../lib/you-post");
   const { approveLabel } = await import("../app/(console)/(workspace)/approvals/queue");
   const { draftHeadline } = await import("../lib/draft-identity");
-  assert.equal(approveWord(item), "I’ll update it");
   assert.equal(approveLabel(item, Date.now()), "I’ll update it");
   assert.match(youPostWhy(item), /doesn’t let apps change a profile/);
   assert.equal(draftHeadline(item), "Update your X profile");

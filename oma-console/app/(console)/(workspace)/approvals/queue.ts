@@ -20,7 +20,6 @@ import { readyToPost, youPostApproved } from "@/lib/you-post";
 export { readyToPost };
 
 export type Entry = { campaignId: string; campaignName: string; publication: CampaignPublication };
-export type Tab = "approve" | "blockers";
 
 /**
  * One row of the list. A draft waits for approval; an issue is a publication held on the reviewer; a task stopped
@@ -139,15 +138,6 @@ export const rowChannel = (row: Row) => row.type === "task" ? "none" : draftChan
 
 const channelNames: Record<string, string> = { email: "Email", web: "Website", directories: "Directories" };
 export const channelName = (channel: string) => channelNames[channel] ?? platformName(channel);
-
-/** The page's one line: "3 drafts to approve, 2 to post yourself and 1 thing that needs you. Nothing goes out without you." */
-export function headLine(drafts: number, blockers: number, toPost = 0) {
-  if (!drafts && !blockers && !toPost) return "Nothing waiting for you.";
-  const parts = [drafts && `${drafts} ${drafts === 1 ? "draft" : "drafts"} to approve`, toPost && `${toPost} to post yourself`,
-    blockers && `${blockers} ${blockers === 1 ? "thing that needs you" : "things that need you"}`].filter(Boolean);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
-  return `${list}. Nothing goes out without you.`;
-}
 
 /** "5 minutes", "3 hours", "2 days". */
 export function spelledWait(since: number, now: number) {

@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orderedMeasures } from "../components/campaign-monitoring-plan";
 import { dashboardSystemPrompt } from "../lib/server/analytics-program";
 import { monitoringPlan, planScope, type MonitoringPlan } from "../lib/server/campaign-monitoring";
 
@@ -24,10 +23,6 @@ test("the dashboard is offered only the measurements the plan names", () => {
     { source: "google-analytics", metric: "open_rate" },
   ];
   assert.deepEqual(planScope(plan, rows), [{ source: "listmonk", metric: "open_rate" }, { source: "oma-publications", metric: "published" }]);
-});
-
-test("headline measures lead, in the plan's order", () => {
-  assert.deepEqual(orderedMeasures(plan).map(({ id }) => id), ["open-rate", "click-rate", "unsubscribes", "sent"]);
 });
 
 test("a saved plan reads without its storage fields, and the prompt says how to use it", () => {

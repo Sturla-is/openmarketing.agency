@@ -33,9 +33,6 @@ export const campaignToolsPath = (campaignId: string, tools: string[] = []) =>
 /** A campaign's task list, opened on one group (such as done) when given. */
 export const campaignTasksPath = (campaignId: string, status?: string) =>
   `/campaigns/${part(campaignId)}?` + new URLSearchParams(status ? { view: "tasks", status } : { view: "tasks" });
-/** A campaign's Overview with its chat opened on one draft, for "Ask for changes" from elsewhere. */
-export const askAboutDraftPath = (campaignId: string, publicationId: string) =>
-  `/campaigns/${part(campaignId)}?` + new URLSearchParams({ ask: publicationId }) + "#ask-the-agents";
 /** A draft's own editor page; `from` says where its back button returns to. */
 export const draftEditorPath = (campaignId: string, publicationId: string, from?: "approvals") =>
   `/campaigns/${part(campaignId)}/drafts/${part(publicationId)}` + (from ? "?" + new URLSearchParams({ from }) : "");
