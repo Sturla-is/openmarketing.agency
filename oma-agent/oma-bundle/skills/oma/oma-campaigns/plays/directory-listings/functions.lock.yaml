@@ -8,7 +8,7 @@ functions:
   listing-copy: 2       # contract 8, gates_listing.py, claim check; v2: form questions answered from items only
   listing-kit: 1        # contract 8, listing_kit.py
   product-capture: 5    # contract 7, launch_assets.py capture
-  listing-desk: 3       # shortlist.py, linkcheck.py, report.py; v2: follows the owner's badge choice; v3: one name per directory, every badge in one batch, done only after the reviews and an empty refill
+  listing-desk: 4       # shortlist.py, linkcheck.py, report.py; v2: follows the owner's badge choice; v3: one name per directory, every badge in one batch, done only after the reviews and an empty refill; v4: what linkcheck.py found is saved, so a listing shows as live
 programs:
   gates: functions/listing-copy/scripts/gates_listing.py
   claims: functions/listing-copy/scripts/claimcheck.py
