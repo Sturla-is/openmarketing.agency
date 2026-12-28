@@ -1964,13 +1964,13 @@ def test_a_campaign_role_with_camofox_keeps_no_cdp_browser_through_a_sync():
         assert {"browser", "camofox"} & set(toolsets({**installed, **change})) == {"browser"}
 
 
-def test_a_publisher_resets_a_directory_password_through_the_inbox_before_asking():
+def test_a_publisher_asks_the_owner_before_it_resets_a_directory_password():
     from hermes_cli.oma_campaigns.publication_tasks import _web_launch_body, _web_listing_body
 
     for body in (_web_listing_body("p1", 1), _web_launch_body("p1", 1, "peerlist")):
-        assert "reset the password yourself" in body and "--mark reset" in body
-        # The person is asked only when the reset itself can't be done.
-        assert body.index("reset the password yourself") < body.index("`account_password`")
+        assert "never ask the site for a password reset on your own" in body
+        # The owner is asked first; the reset itself comes only with their yes.
+        assert body.index("`account_password`") < body.index("the owner said yes") < body.index("--mark reset")
 
 
 def test_a_publisher_leaves_mail_from_an_untrusted_sender_to_the_owner():

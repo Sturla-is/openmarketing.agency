@@ -37,7 +37,7 @@ _WORDS = {FAKE: "This mail looks fake. OMA did not open it. If you look at it, d
           NO_LINK: "OMA found no safe link in this mail. Open the mail and confirm the account yourself."}
 
 
-def _name(directory_id: str) -> str:
+def directory_name(directory_id: str) -> str:
     from .directory_catalog import get_directory
 
     entry = get_directory(directory_id) or get_launch(directory_id) or {}
@@ -58,24 +58,32 @@ def _find(mail: dict) -> str:
     return f"\n\nLook for it in {mail['inbox']}. Look in Spam too." if mail.get("inbox") else ""
 
 
-def ask_about_mail(conn: sqlite3.Connection, task_id: str, value: object) -> dict:
-    """The question for the mail ``directory-inbox`` left closed: ``reason``, ``options`` and the ``mail`` its answer
-    settles. Raises ``ValueError`` for the worker when this card can't ask it."""
+def publisher_question(conn: sqlite3.Connection, task_id: str, value: object, *, field: str, about: str,
+                       step: str) -> tuple[Path, str, str]:
+    """The home, directory and inbox a publisher's card asks the owner about, in OMA's own words. ``step`` is how a
+    listing's own card asks the same thing instead."""
     from .publications import _publisher
 
     if (not isinstance(value, dict) or set(value) != {"directory_id", "email"}
             or not all(isinstance(item, str) and item.strip() for item in value.values())):
-        raise ValueError("mail takes exactly {directory_id, email}, as you gave them to directory-inbox")
+        raise ValueError(f"{field} takes exactly {{directory_id, email}}, as you gave them to directory-inbox")
     home, team, task = get_default_hermes_root().resolve(), board_team(conn), kanban_db.get_task(conn, task_id)
     if team is None or task is None or task.assignee != _publisher(home, team.record)[0]:
-        raise ValueError("only the campaign publisher's own card asks about a directory's mail")
-    if task.created_by == "oma-publications":
-        raise ValueError("this card delivers a listing: finish it with next_step sender_mismatch instead")
-    directory, email = value["directory_id"].strip(), value["email"].strip().lower()
+        raise ValueError(f"only the campaign publisher's own card asks about {about}")
+    if task.created_by == AUTHOR:
+        raise ValueError(f"this card delivers a listing: finish it with next_step {step} instead")
+    return home, value["directory_id"].strip(), value["email"].strip().lower()
+
+
+def ask_about_mail(conn: sqlite3.Connection, task_id: str, value: object) -> dict:
+    """The question for the mail ``directory-inbox`` left closed: ``reason``, ``options`` and the ``mail`` its answer
+    settles. Raises ``ValueError`` for the worker when this card can't ask it."""
+    home, directory, email = publisher_question(conn, task_id, value, field="mail", about="a directory's mail",
+                                                step="sender_mismatch")
     mail = mail_question(home, directory, email)
     if mail is None:
         raise ValueError(f"directory-inbox left no mail closed for {directory} on {email}, so there is nothing to ask")
-    name = _name(directory)
+    name = directory_name(directory)
     answers = _ORDER.get(mail["why"], ("open", "stop", "confirmed"))
     labels = {"open": "Yes, open it", "stop": f"No, skip {name}", "confirmed": "I confirmed it myself"}
     title = f"Please confirm your {name} account." if mail["why"] == NO_LINK else f"Is this mail really from {name}?"

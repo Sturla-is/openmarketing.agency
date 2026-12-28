@@ -63,11 +63,14 @@ CAMOFOX_BROWSER_GUIDANCE = (
     "browser; if the Camofox tools are missing or Camofox is down, say so on the task and hold it with `retry`. ")
 
 ACCOUNT_RESET_GUIDANCE = (
-    "When sign-in with that password fails, or sign-up says the email is already registered, never register again: "
-    "reset the password yourself with the site's \"Forgot password\" link, the reset mail or code from "
-    "`directory-inbox`, and exactly the password `directory-account` returned, then run `directory-account` again "
-    "with `--mark reset`. Only when the site offers no reset, no reset mail arrives after one resend, or the reset "
-    "needs a phone, finish with `error` saying so and `next_step` `account_password`. ")
+    "When sign-in with that password fails, or sign-up says the email is already registered, never register again and "
+    "never ask the site for a password reset on your own, not even to see whether an account exists: only the owner "
+    "says yes to a new password. Finish with `error`, one short sentence (\"OMA can't sign in to Toolhub.\"), and "
+    "`next_step` `account_password`: the card itself lets the owner enter the password or have OMA reset it. When "
+    "`directory-account` returns `reset_password: true`, the owner said yes: reset it with the site's \"Forgot "
+    "password\" link, the reset mail or code from `directory-inbox`, and exactly the password `directory-account` "
+    "returned, then run `directory-account` again with `--mark reset`. When the site offers no reset, no reset mail "
+    "arrives after one resend, or the reset needs a phone, finish with `error` saying so and the same `next_step`. ")
 
 # A venue's terms are the owner's risk to take, and approving the campaign's listings takes it. Without this a careful
 # model reads "no bots" in the terms, stops before the sign-up and hands the work back to the owner.
@@ -277,10 +280,23 @@ def _campaign_files_guidance(publication_id: str, revision: int) -> str:
             "platform's tool takes a file. ")
 
 
+def _message_guidance(message: str) -> str:
+    """How the publisher sends an approved message to one person or site, by mail or through its contact form."""
+    if message == "form":
+        return ("This publication is one message for the contact form at `target.url`, so no account has to be "
+                f"connected. {CAMOFOX_BROWSER_GUIDANCE}Fill the form with the approved text and the brand's name and "
+                "address from `account`, submit it once, and clear a CAPTCHA as channels/README.md says. Give finish "
+                "`provider_id` \"contact-form\", or the reference the site shows. When the form is gone, finish with "
+                "`error` and never send the text another way. ")
+    return ("This publication is one email to one person: send it once with the connected mailbox's own send tool, "
+            "such as GMAIL_SEND_EMAIL, to exactly `target.id`, with `content.title` as the subject and no copy to "
+            "anyone. `provider_id` is the sent message's ID. ")
+
+
 def _task_body(publication_id: str, revision: int, *, directory_listing: bool = False, web_listing: bool = False,
                launch_platform: str | None = None, listing_platform: str | None = None, captcha: str = "ask",
                pull_request: bool = False, badges: str = "wait", film_upload: bool = False,
-               film_cover: bool = True, campaign_files: bool = False) -> str:
+               film_cover: bool = True, campaign_files: bool = False, message: str | None = None) -> str:
     command = "hermes --run-module hermes_cli.oma_campaigns.publications"
     intro = f"Publication ID: {publication_id}; revision: {revision}. {PUBLICATION_APPROVAL_GUIDANCE} "
     if pull_request:
@@ -306,6 +322,7 @@ def _task_body(publication_id: str, revision: int, *, directory_listing: bool = 
             "When claim returns a `first_comment`, the approved post has one: publish `content.text` alone, add "
             "`first_comment` under the live post as the channel's rules say, and give finish its `first_comment_id`, or "
             "`first_comment_error` when the platform refuses it. "
+            f"{_message_guidance(message) if message else ''}"
             f"{_film_upload_guidance(publication_id, revision, film_cover) if film_upload else ''}"
             f"{_campaign_files_guidance(publication_id, revision) if campaign_files and not film_upload else ''}Before completing this task, run `{command} finish {publication_id} {revision}`. "
             "Pass JSON on stdin with `claim_token` from claim and `result` containing the verified `provider_id` "

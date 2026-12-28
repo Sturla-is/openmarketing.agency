@@ -4,7 +4,8 @@
 A person either picks one (``choose``: the comment ``Chose: "<label>"``) or writes their own instructions
 (``answer``: their text as the comment). The resumed worker reads comments in its context. The comment and
 the unblock share one transaction, so a refused unblock leaves no answer behind. A pick about a directory's mail
-(``oma_campaigns.directory_mail_card``) is also saved for ``directory-inbox``, last, so it too needs the unblock.
+(``oma_campaigns.directory_mail_card``) or a new password there (``oma_campaigns.directory_reset_card``) is also saved
+for ``directory-inbox``, last, so it too needs the unblock.
 """
 
 import json
@@ -107,6 +108,25 @@ def block_mail(event) -> dict | None:
     return asked_mail(_open_payload(event))
 
 
+def block_reset(event) -> dict | None:
+    """The directory account the task's open blocker asks the owner to let OMA reset."""
+    from hermes_cli.oma_campaigns.directory_reset_card import asked_reset
+
+    return asked_reset(_open_payload(event))
+
+
+def _settle(event, option: int) -> str | None:
+    """Save a pick that only the owner's own click may give, and say what the publisher does next."""
+    from hermes_cli.oma_campaigns.directory_mail_card import settle_mail
+    from hermes_cli.oma_campaigns.directory_reset_card import settle_reset
+
+    if mail := block_mail(event):
+        return settle_mail(mail, option)
+    if asked := block_reset(event):
+        return settle_reset(asked, option)
+    return None
+
+
 def block_options(event) -> list[str]:
     """The answers the task's open blocker offers; none once it was unblocked or gave up."""
     options = _open_payload(event).get("options")
@@ -145,9 +165,9 @@ def answer_blocked_task(conn, task_id: str, request: dict) -> dict:
         kanban_db.add_comment(conn, task_id, author, answer)
         if not kanban_db.unblock_task(conn, task_id, expected_block_event_id=event_id):
             raise WorkspaceError(409, "OMA couldn't continue this task. Its campaign may be paused.")
-        if request["action"] == "choose" and (mail := block_mail(event)):
-            from hermes_cli.oma_campaigns.directory_mail_card import AUTHOR, settle_mail
+        if request["action"] == "choose" and (settled := _settle(event, request["option"])):
+            from hermes_cli.oma_campaigns.directory_mail_card import AUTHOR
 
-            kanban_db.add_comment(conn, task_id, AUTHOR, settle_mail(mail, request["option"]))
+            kanban_db.add_comment(conn, task_id, AUTHOR, settled)
         resumed = kanban_db.get_task(conn, task_id)
         return {"status": resumed.status if resumed else "", "answer": answer}

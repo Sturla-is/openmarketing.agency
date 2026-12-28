@@ -1,8 +1,10 @@
 """The directory accounts behind listings: show the person the sign-in OMA uses, and take theirs.
 
 OMA creates a directory account with a password it generates. The person can always see that password in
-Approvals and save it. When a directory already has an account OMA did not create, the person either enters its
-password or lets OMA reset it through the listing inbox; OMA then uses, and shows, the new password.
+Approvals and save it. When OMA can't sign in to an account that exists, the person either enters its password or lets
+OMA reset it through the listing inbox; OMA then uses, and shows, the new password. OMA never resets one without that
+yes: ``save_password(reset=True)`` is what lets ``directory-inbox`` return a reset mail, and only the person's own answer
+in Approvals calls it.
 """
 
 from __future__ import annotations

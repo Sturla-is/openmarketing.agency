@@ -22,7 +22,7 @@ from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.oma_campaigns import (
-    account_choice, directory_ledger, launch_campaign, launch_film, platform_rules, product_analytics,
+    account_choice, directory_ledger, launch_campaign, launch_film, mail_guard, platform_rules, product_analytics,
     reply_targets, website_changes,
 )
 from hermes_cli.oma_campaigns.directory_catalog import directory_names, get_directory, has_captcha
@@ -138,10 +138,11 @@ _NO_RELEASE_TIME = SUBMISSION_KINDS | {PULL_REQUEST_KIND}
 
 
 def has_release_time(draft: dict) -> bool:
-    """Whether the draft can miss its time. A pull request, a directory listing, a launch and the launch film can't:
-    approved after its time, it goes out at once. The Console's missedTime and scheduleExpired say the same, so its
-    Approve is never refused for the time."""
-    return draft.get("kind") not in _NO_RELEASE_TIME and launch_film.film_item(draft) is None
+    """Whether the draft can miss its time. A pull request, a directory listing, a launch, the launch film and a message
+    to one person can't: approved after its time, it goes out at once. The Console's missedTime and scheduleExpired say
+    the same, so its Approve is never refused for the time."""
+    return (draft.get("kind") not in _NO_RELEASE_TIME and launch_film.film_item(draft) is None
+            and not mail_guard.is_message(draft))
 
 
 def _check_not_expired(scheduled_at: str | None) -> None:
@@ -691,6 +692,7 @@ def _prepare_draft(draft: dict, *, reviewer: bool = False) -> tuple[str, bool, l
 
         listing_destination(draft)
     errors, warnings = platform_rules.check(draft, reviewer=reviewer)
+    errors += mail_guard.problems(draft)
     if errors:
         raise PublicationError(422, " ".join(errors))
     # A person posts from their own account, so no connected account is needed.
@@ -834,10 +836,11 @@ def _check_repeat(directory: Path, draft: dict, publication_id: str | None) -> N
     """A post never repeats another post of the campaign from the last 90 days, on its platform or another one:
     two shared long lines, or long text that is mostly the same, are refused. The same post sent to two chosen
     accounts of one platform is one post. Two pages of a blog may share lines (the brand's own row in every price
-    table is one fact), but not most of their text; a change to a live page is no new post at all."""
+    table is one fact), but not most of their text; a change to a live page is no new post at all. Nor is a message to
+    one person: the same correction goes to each site with the same fault."""
     if draft.get("kind") != "post" or not isinstance((draft.get("content") or {}).get("text"), str):
         return
-    if _changes_a_live_page(draft):
+    if _changes_a_live_page(draft) or mail_guard.is_message(draft):
         return
     from difflib import SequenceMatcher
 
@@ -856,7 +859,7 @@ def _check_repeat(directory: Path, draft: dict, publication_id: str | None) -> N
         other = json.loads(row["revision_draft"])
         if other.get("kind") != "post" or not isinstance((other.get("content") or {}).get("text"), str):
             continue
-        if _changes_a_live_page(other):
+        if _changes_a_live_page(other) or mail_guard.is_message(other):
             continue
         accounts = ((other.get("account") or {}).get("id"), (draft.get("account") or {}).get("id"))
         if other.get("platform") == draft.get("platform") and None not in accounts and accounts[0] != accounts[1]:
@@ -1474,6 +1477,9 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
         elif directory_listing:
             title, summary = (f"Submit directory listing {publication_id}",
                               "Submit the approved directory listing and record the result.")
+        elif mail_guard.is_message(view):
+            title, summary = (f"Send message {publication_id}",
+                              "Send the approved message to the one address or contact form it names.")
         elif view["kind"] == PULL_REQUEST_KIND:
             title, summary = (f"Open pull request {publication_id}",
                               "Open the approved pull request on its repository and record its link.")
@@ -1488,6 +1494,7 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
                                 launch_platform=launch, listing_platform=view["platform"],
                                 captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
                                 pull_request=view["kind"] == PULL_REQUEST_KIND,
+                                message=mail_guard.route(view),
                                 film_upload=launch_film.film_item(view) is not None,
                                 film_cover=any(item.get("role") == "cover" for item in view["content"].get("media") or []),
                                 campaign_files=any(item.get("preview") for item in view["content"].get("media") or [])),
@@ -1568,6 +1575,14 @@ def _missing_comment(draft: dict, result: dict) -> dict:
     note = f"The post is live, but {name} did not take its first comment. Copy that comment from here and add it yourself."
     return {**{key: value for key, value in result.items() if key != "first_comment_error"},
             "note": " ".join(filter(None, (result.get("note"), note)))}
+
+
+def claimed_draft(home: Path, campaign_id: str, task_id: str) -> dict | None:
+    """The approved draft that this delivery card has claimed and not finished yet."""
+    with connect_campaign_data(_campaign(home, campaign_id)[0]) as conn:
+        row = conn.execute(_SELECT + " WHERE p.task_id = ? AND p.status = 'publishing' AND p.approved_at IS NOT NULL",
+                           (task_id,)).fetchone() if conn else None
+        return _view(row) if row else None
 
 
 def linked_publication_task(directory: Path, task_id: str, *, require_human: bool = False,

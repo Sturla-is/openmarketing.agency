@@ -304,12 +304,12 @@ export function wasDueAt(at: Date, now = new Date()) {
   return `on ${monthDay.format(at)} at ${time}`;
 }
 
-/** A pull request, a directory listing, a launch or the launch film has no release time to miss: approved after its
- * time, it goes out at once, and oma-agent approves it as it is (`has_release_time`). Any other draft's time can pass
+/** A pull request, a directory listing, a launch, an email to one person or the launch film has no release time to
+ * miss: approved after its time, it goes out at once, and oma-agent approves it as it is (`has_release_time`). Any other draft's time can pass
  * while it waits. */
 export function hasReleaseTime(item: Parameters<typeof draftShape>[0] & Film) {
   const shape = draftShape(item);
-  return shape !== "listing" && shape !== "launch" && shape !== "pull-request" && !isLaunchFilm(item);
+  return shape !== "listing" && shape !== "launch" && shape !== "pull-request" && shape !== "email" && !isLaunchFilm(item);
 }
 
 /**

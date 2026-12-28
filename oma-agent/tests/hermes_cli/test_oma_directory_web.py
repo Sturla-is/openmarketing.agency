@@ -118,6 +118,36 @@ def test_mail_naming_the_directory_from_another_domain_is_reported_not_opened(tm
         == [{"from": "hi@saasaitools-mail.com", "received_at": at, "why": web.FAKE}]
 
 
+def test_a_reset_mail_stays_closed_until_the_owner_says_yes(tmp_path):
+    from hermes_cli.oma_campaigns.directory_accounts import save_password
+
+    site, since = "saasaitools-com", int(time()) - 60
+    own = {"sender": "SaaS AI Tools <hi@saasaitools.com>", "dmarc": "saasaitools.com"}
+    reset = _message('SaaS AI Tools <a href="https://saasaitools.com/new?k=7">Set a new password</a> Your code is 551122',
+                     subject="Reset your password", **own)
+    hidden = _message('SaaS AI Tools <a href="https://saasaitools.com/auth/action?mode=resetPassword&k=8">Continue</a>',
+                      **own)
+    read = lambda *mails: web.directory_inbox(tmp_path, site, EMAIL, since, gmail=Gmail(list(mails)))
+    web.directory_account(tmp_path, site, EMAIL, gmail=Gmail([]))
+
+    closed = read(reset)
+    assert closed["found"] is False and closed["password_reset"]
+    assert "551122" not in str(closed) and "k=7" not in str(closed), "never its link or code"
+    assert "`account_password`" in closed["hint"] and "password_reset" in closed["hint"]
+    assert read(hidden)["password_reset"], "a link that resets is closed whatever the subject says"
+    with pytest.raises(ValueError, match="owner didn't say yes"):
+        web.record_account(tmp_path, site, EMAIL, "reset")
+    # A new account's own mail still opens, also next to a reset mail.
+    confirm = _message('SaaS AI Tools <a href="https://saasaitools.com/verify?k=9">Set your password</a>', **own)
+    assert read(reset, confirm)["links"] == ["https://saasaitools.com/verify?k=9"]
+
+    save_password(tmp_path, site, EMAIL, None, reset=True)
+    assert web.directory_account(tmp_path, site, EMAIL, gmail=Gmail([]))["reset_password"]
+    assert read(reset)["code"] == "551122" and "resetPassword" in read(hidden)["links"][0]
+    web.record_account(tmp_path, site, EMAIL, "reset")
+    assert not read(reset)["found"], "one yes is one reset"
+
+
 CONFIRM = ('Welcome to SaaS AI Tools. <a href="https://saasaitools.com/confirm?k=4">Confirm email</a> Your code is 551122 '
            '<a href="https://saasaitools.com/reset?k=5">Reset password</a>')
 OWN = "SaaS AI Tools <hi@saasaitools.com>"

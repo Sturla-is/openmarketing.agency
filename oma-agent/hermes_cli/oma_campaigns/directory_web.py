@@ -152,21 +152,38 @@ def directory_account(home: Path, directory_id: str, email: str, *, gmail: Direc
         "use": f"Type this email and password yourself into {entry['name']}'s own sign-up, sign-in or reset form "
                "only. It is OMA's account for this directory, not a saved login: do not use browser_vault for it.",
     }
-    if account.get("reset_requested_at") and not account.get("reset_at"):
+    if _may_reset(account):
         # The person chose a reset: use the directory's "Forgot password" link with the inbox command, set exactly
         # this password, then run directory-account again with --mark reset.
         result["reset_password"] = True
     return result
 
 
+def _may_reset(account: dict) -> bool:
+    """Whether the owner said yes to a new password for this account, and it isn't set yet."""
+    return bool(account.get("reset_requested_at")) and not account.get("reset_at")
+
+
+def reset_needs_a_yes(directory_id: str, email: str) -> str:
+    """What a run does when only a new password opens the account: it asks the owner, and never resets by itself."""
+    return ("Only the owner says yes to a new password. On a card that delivers this listing or launch, finish with "
+            "`next_step` `account_password`. On any other card call `kanban_block` with kind `needs_input` and "
+            f"password_reset {json.dumps({'directory_id': directory_id, 'email': email})}, then end the run: OMA "
+            "writes the question and its answers.")
+
+
 def record_account(home: Path, directory_id: str, email: str, state: str) -> dict:
-    """Remember whether the account was registered or confirmed, so later runs sign in instead."""
+    """Remember whether the account was registered or confirmed, so later runs sign in instead. ``reset`` needs the
+    owner's yes to a new password first (``directory_accounts.save_password``)."""
     if state not in {"registered", "confirmed", "reset"}:
         raise ValueError("Account state must be registered, confirmed or reset.")
     key = f"{directory_id}:{email.strip().lower()}"
     with _locked_accounts(home) as accounts:
         if key not in accounts:
             raise ValueError("Create the directory account first.")
+        if state == "reset" and not accounts[key].get("reset_requested_at"):
+            raise ValueError("The owner didn't say yes to a new password here. "
+                             + reset_needs_a_yes(directory_id, email.strip().lower()))
         accounts[key][state + "_at"] = int(time())
         if state == "confirmed":
             accounts.pop(_MAIL + key, None)  # The question about its confirmation mail is settled.
@@ -199,6 +216,9 @@ _SIGN_UP_WINDOW = 15 * 60
 _CODE_LIFE = 15 * 60
 _CONFIRM = re.compile(r"\b(?:verif(?:y|ication)|confirm(?:ation)?|activat(?:e|ion)|validat(?:e|ion))\b", re.IGNORECASE)
 _RESET = re.compile(r"reset|forgot|password|recover", re.IGNORECASE)
+# A mail or link that sets a new password on an account which exists already. A sign-up's own "Set your password" is
+# not one: that account is new.
+_NEW_PASSWORD = re.compile(r"(?<!p)reset|forgot|recover|\bchange\b.{0,20}\bpassword", re.IGNORECASE)
 _MAIL = "mail:"
 # Why OMA left a mail closed. The owner can have it opened for the first two; `fake` and `no_link` it never opens.
 UNSURE, OTHER_SENDER, FAKE, NO_LINK = "unsure", "other_sender", "fake", "no_link"
@@ -371,7 +391,8 @@ _ANCHOR_STEP = re.compile(r"confirm|verif|activat|sign ?in|log ?in|get started|c
                           re.IGNORECASE)
 
 
-def _links(body: str, domains: set[str], *, resolve=resolve_tracking_link, confirm_only=False) -> list[str]:
+def _links(body: str, domains: set[str], *, resolve=resolve_tracking_link, confirm_only=False,
+           may_reset=True) -> list[str]:
     candidates = [(url, "") for url in re.findall(r"https://[^\s<>\"']+", body)]
     candidates += [(url, re.sub(r"<[^>]*>", " ", text)) for url, text in _ANCHOR.findall(body)]
     links, resolved = [], 0
@@ -389,6 +410,8 @@ def _links(body: str, domains: set[str], *, resolve=resolve_tracking_link, confi
             parsed = _public_url(url) if url else None
             if not parsed:
                 continue
+        if not may_reset and (_NEW_PASSWORD.search(url) or _NEW_PASSWORD.search(label)):
+            continue
         if confirm_only and (_RESET.search(url) or _RESET.search(label)
                              or not (_CONFIRM.search(label) or _LINK_CONFIRM.search(parsed.path + "?" + parsed.query))):
             continue
@@ -471,7 +494,8 @@ def read_venue_mail(home: Path, directory_id: str, entry: dict, email: str, sinc
     """Read the newest trusted email from a venue (``entry`` names it and its website) for its link or code. With
     none, it lists in ``mismatch`` who sent mail that names the venue but isn't trusted, and keeps the newest one so
     the owner can decide. A mail the owner said is real is read whatever ``since`` is, but not for an old code: a site
-    takes a code for minutes only, and the owner may answer hours later."""
+    takes a code for minutes only, and the owner may answer hours later. A mail that sets a new password on the account
+    stays closed until the owner said yes to that."""
     now = time()
     if type(since) is not int or not now - _MAX_LOOKBACK <= since <= now + 60:
         raise ValueError("Pass --since as the Unix time the directory step started, within the last 7 days.")
@@ -497,11 +521,16 @@ def read_venue_mail(home: Path, directory_id: str, entry: dict, email: str, sinc
         query = "{" + " ".join(f"from:{domain}" for domain in senders) + "}"
         messages = gmail.fetch_messages(account_id, email, f'{query} to:"{email}" after:{since}')
         named = None
-    old_code = False
+    old_code, may_reset = False, _may_reset(account)
+
+    def new_password(message: dict) -> bool:
+        return not may_reset and bool(_NEW_PASSWORD.search(_headers(message).get("subject", "")))
 
     def read(message: dict, *, hosts: set[str] = frozenset(), confirm_only: bool = False) -> dict | None:
+        if new_password(message):
+            return None
         headers, body = _headers(message), _message_body(message)
-        links = _links(body, domains | hosts, resolve=resolve, confirm_only=confirm_only)
+        links = _links(body, domains | hosts, resolve=resolve, confirm_only=confirm_only, may_reset=may_reset)
         code = None if confirm_only else _code(headers.get("subject", "") + "\n" + body)
         return {"directory": directory_id, "found": True, "subject": headers.get("subject", "")[:200],
                 "received_at": int(_message_time(message, headers)), "links": links[:3], "code": code} \
@@ -516,6 +545,8 @@ def read_venue_mail(home: Path, directory_id: str, entry: dict, email: str, sinc
         if result := read(message, hosts={auth_host} if auth_host else set()):
             return result
     for message in trusted:
+        if new_password(message):
+            continue
         images = _images(home, message, gmail, account_id)
         if images:
             headers = _headers(message)
@@ -540,7 +571,7 @@ def read_venue_mail(home: Path, directory_id: str, entry: dict, email: str, sinc
                     if kept := (accounts.get(_MAIL + key) or {}).get("real"):
                         kept.setdefault("used_at", int(time()))
                 return {**result, "owner_approved": True}
-        if approved and not old_code:
+        if approved and not old_code and not any(map(new_password, approved)):
             asked = {"from": real["from"], "received_at": real["received_at"], "why": NO_LINK}
             first = min(approved, key=lambda message: _message_time(message, _headers(message)))
             _keep_question(home, key, {**asked, **_where(first, email)})
@@ -572,6 +603,12 @@ def read_venue_mail(home: Path, directory_id: str, entry: dict, email: str, sinc
         return {"directory": directory_id, "found": False, "checked": len(messages),
                 "hint": f"The owner says the mail from {real['from']} is real, but its code is too old to work. Ask the "
                         "site for a new code, then run this again with --since that moment."}
+    # Nothing above took a link from these, so a link that is still in one sets a new password.
+    if not may_reset and any(new_password(message) or _links(_message_body(message), domains, resolve=lambda *_: None)
+                             for message in trusted):
+        return {"directory": directory_id, "found": False, "checked": len(messages), "password_reset": True,
+                "hint": f"The mail from {entry['name']} sets a new password, so OMA left it closed. "
+                        + reset_needs_a_yes(directory_id, email)}
     return {"directory": directory_id, "found": False, "checked": len(messages),
             "hint": "Nothing yet. Wait 20–60 seconds and check again, or resend the email from the directory."}
 

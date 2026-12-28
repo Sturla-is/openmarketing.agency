@@ -138,8 +138,12 @@
       "else": {"not": {"required": ["account_options"]}}
     },
     {
-      "if": {"properties": {"kind": {"const": "post"}}},
-      "then": {"not": {"required": ["target"]}}
+      "if": {
+        "properties": {"kind": {"const": "post"}},
+        "not": {"required": ["platform"], "properties": {"platform": {"const": "email"}}}
+      },
+      "then": {"not": {"required": ["target"]}},
+      "else": {"description": "A post on platform email without a target is a newsletter. With one it is a message to one person or site: content.title is its subject and content.text the whole message. By mail, target.id is the one address it goes to; through a contact form, target.id is the site's domain and target.url the form's page. target.author_name names who gets it."}
     },
     {
       "if": {"properties": {"content": {"required": ["code"]}}, "required": ["content"]},
