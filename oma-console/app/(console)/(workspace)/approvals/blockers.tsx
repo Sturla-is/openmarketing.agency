@@ -74,7 +74,6 @@ function answerIcon(text: string) {
   if (/^(yes|ok|approve|go ahead|continue|do it)\b/i.test(text)) return <Check size={size} aria-hidden="true" />;
   return <ArrowRight size={size} aria-hidden="true" />;
 }
-const answerTones = ["lemon", "mint", "sand"] as const;
 
 /**
  * A task that stopped until someone answers it. The card says in plain words what the agent asks, or why OMA paused
@@ -152,10 +151,10 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
     </>}>
     {by}
     <h2 className="q-h">{title}</h2>
-    {/* What it waits on, in the warm box the design gives a blocker. Agents write Markdown: links, bold and numbered
-        steps read as such, not as raw syntax. */}
+    {/* What it waits on, in plain words: the pill in the head says that it waits. Agents write Markdown: links, bold and
+        numbered steps read as such, not as raw syntax. */}
     <div className="ap-waiting">
-      <b>{stopped ? "WHY IT STOPPED" : "WAITING ON YOU"}</b>
+      {stopped && <b>Why it stopped</b>}
       <MarkdownContent className="q-p" text={summary} />
       {details && <MarkdownContent className="q-details" text={details} />}
     </div>
@@ -174,7 +173,7 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
     {options.length > 0 && <div className="q-c" role="group" aria-label="Answers the agent offered">
       {options.map((option, index) => <button key={option} type="button" className="q-o" disabled={Boolean(busy)}
         onClick={() => void answer(`option-${index}`, { option: index }, `Answered “${option}”. ${agent} carries on.`)}>
-        <span className="qi" data-tone={answerTones[index % answerTones.length]}>{answerIcon(option)}</span>
+        <span className="qi">{answerIcon(option)}</span>
         <strong>{option}</strong>
         <em>{busy === `option-${index}` ? "Sending…" : "Choose this →"}</em>
       </button>)}
@@ -239,7 +238,7 @@ export function PublicationBlocker({ entry, head, by, onDone }: {
     {by}
     <h2 className="q-h">{issueTitle(publication)}</h2>
     {/* A blocked card's words are its agent's own, in Markdown: they read as such, not as raw syntax. */}
-    {explain && <div className="ap-waiting"><b>WAITING ON YOU</b>
+    {explain && <div className="ap-waiting">
       {!blocked ? <p className="q-p">{explain}</p> : aboutMail ? <MailFacts blocked={blocked} inbox={publication.account.id} />
         : <MarkdownContent className="q-p" text={explain} />}</div>}
     {/* Siblings need keys of their own: with one key for two of them, React adds a second form on each redraw. */}

@@ -15,18 +15,13 @@ import { ApiError } from "../common/api-error";
 import { consoleOrigin, UI_EXTENSION, UI_MIME_TYPE, widgetHtml, widgetResourceMeta, widgetSource, widgetUri, type WidgetName } from "./apps";
 import { captureServerEvent } from "../product-analytics";
 import { verifyMcpCredential } from "./credentials";
+import { mcpInstructions } from "./instructions";
 import { MCP_SCOPES, mcpServerEnabled, type McpPrincipal } from "./keys";
 import { mcpEndpointUrl, requestConsoleOrigin } from "./keys-http";
 import { oauthAvailable } from "./oauth/authorize";
 import { RESOURCE_METADATA_PATH } from "./oauth/http";
-import { McpToolError, ToolResultWithImages, type ConsoleTool, type ToolContext } from "./registry";
+import { McpToolError, ShownCard, ToolResultWithImages, type ConsoleTool, type ToolContext } from "./registry";
 import { allTools } from "./tools";
-
-const INSTRUCTIONS = `Open Marketing Agency (OMA) runs marketing campaigns with a team of AI agents.
-These tools do everything the OMA Console does: read and steer campaigns, chat with OMA's agent, review and
-approve publications, answer blocked tasks, and edit brand, plan and settings. Start with list_campaigns or
-read_home; ids come from those results. Writes are checked exactly as in Console, including revisions:
-read the record first and pass the revision you read.`;
 
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" };
 
@@ -159,12 +154,16 @@ function registerWidgets(server: McpServer, principal: McpPrincipal, tools: Cons
   }
 }
 
+/** Said with every card. The server can't tell whether this client draws cards, so it says what to do when it doesn't. */
+const cardShown = "The owner sees this as a card. Add one short line at most and don't repeat the card. If your client shows no cards, "
+  + "answer in words from the read_ tools instead.";
+
 /** `gone` aborts when the client leaves: a tool that only reads then stops, while one that changes something finishes. */
 export function buildMcpServer(principal: McpPrincipal, tools: ConsoleTool[] = allTools(), origin?: string, gone?: AbortSignal): McpServer {
   // The server is stateless, so it can't tailor tools/list to the client's MCP Apps capability: `_meta.ui` and
   // `structuredContent` are always sent, and clients without MCP Apps ignore them and read the text content.
   const server = new McpServer({ name: "oma", title: "Open Marketing Agency", version: mcpServerVersion() },
-    { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false }, extensions: { [UI_EXTENSION]: { mimeTypes: [UI_MIME_TYPE] } } } });
+    { instructions: mcpInstructions(principal), capabilities: { tools: { listChanged: false }, extensions: { [UI_EXTENSION]: { mimeTypes: [UI_MIME_TYPE] } } } });
   const visible = toolsFor(principal, tools);
   registerWidgets(server, principal, visible, origin);
   for (const tool of visible) {
@@ -190,13 +189,14 @@ export function buildMcpServer(principal: McpPrincipal, tools: ConsoleTool[] = a
       try {
         const result = await tool.run(input as never, context);
         count("success");
-        const structured = tool.app ? structuredResult(result instanceof ToolResultWithImages ? result.value : result) : undefined;
+        const structured = tool.app
+          ? structuredResult(result instanceof ToolResultWithImages || result instanceof ShownCard ? result.value : result) : undefined;
         const extra = structured ? { structuredContent: structured } : {};
         if (result instanceof ToolResultWithImages) {
           return { content: [{ type: "text", text: text(result.value) },
             ...result.images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType }))], ...extra };
         }
-        return { content: [{ type: "text", text: text(result) }], ...extra };
+        return { content: [{ type: "text", text: text(result instanceof ShownCard ? { shown: cardShown, ...result.summary } : result) }], ...extra };
       } catch (error) {
         count("failure");
         return toolFailure(error);

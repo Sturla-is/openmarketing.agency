@@ -189,7 +189,7 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
       connect: ready ? {
         label: starting ? "Starting…" : startLabel, busy: starting, disabled: held,
         press: () => move(() => startCampaignAction(campaign.id, sent), undefined, startStart),
-      } : { label: "Do this later", press: () => router.push("/home") },
+      } : { label: "Do this later", quiet: true, press: () => router.push("/home") },
     };
     return <StepFoot step={step} next={next[step]} back={{ disabled: held, press: () => goBack(step, sent) }} />;
   }

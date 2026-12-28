@@ -472,7 +472,7 @@ CONSOLE_LINK_GUIDANCE = (
 
 def _play_soul_line(config_path: Path) -> str:
     """Point the role at the live rules of the play the campaign runs, which win over older copies but not over the
-    owner's instructions in the soul."""
+    owner's instructions in the soul or the tools the owner chose."""
     try:
         config = read_mapping(config_path) if config_path.is_file() else {}
     except (OSError, ValueError):
@@ -486,9 +486,12 @@ def _play_soul_line(config_path: Path) -> str:
     return (f"- Play: this campaign runs the `{play}` play. Its current rules are in `{folder / 'rules.md'}`, and its "
             "functions are in your skills. OMA updates both with each release. Where this soul, the campaign's goals, "
             "plans or flow, a card or a saved note says something else about how to do the work (what to write, what "
-            "to say about the product, limits, who posts), follow the play's rules and the function's skill. The one "
-            "exception is the owner's instructions: the team lead's `<UserInstructions>` and, in a teammate's soul, "
-            "the \"Owner's instructions\" section the team lead keeps from them. They win over the play. No "
+            "to say about the product, limits, who posts), follow the play's rules and the function's skill. Two "
+            "things win over the play. One is the owner's instructions: the team lead's `<UserInstructions>` and, in "
+            "a teammate's soul, the \"Owner's instructions\" section the team lead keeps from them. The other is the "
+            "campaign's tools, which the owner chooses and which decide its channels: when the play calls for a "
+            "channel or tool that the owner removed or the saved plan leaves out, skip that part, even if the play "
+            "requires it, and don't hand it to a person. No "
             "instruction lifts OMA's own gates: publication approval, the campaign's mode and your permissions stay "
             "as they are.\n")
 

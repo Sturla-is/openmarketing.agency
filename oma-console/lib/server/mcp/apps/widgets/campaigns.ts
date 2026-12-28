@@ -441,7 +441,7 @@ const SCRIPT = String.raw`
             ]),
             h("div", { class: "cmp-bq" }, [
               h("h3", { class: "cmp-bq-h", text: str(blocker.title) }),
-              blocker.summary ? h("div", { class: "cmp-bq-wait" }, [h("b", { text: "WAITING ON YOU" }), h("p", { class: "cmp-bq-p", text: str(blocker.summary) })]) : null
+              blocker.summary ? h("p", { class: "cmp-bq-p", text: str(blocker.summary) }) : null
             ])
           ]);
         }),
@@ -861,13 +861,11 @@ const CSS = String.raw`
   font-size: 11px; font-style: normal; font-weight: 600; line-height: normal;
 }
 .cmp-bq-status::before { width: 6px; height: 6px; border-radius: 999px; background: currentColor; content: ""; }
-.cmp-bq { display: flex; flex-direction: column; gap: 10px; }
+.cmp-bq { display: flex; flex-direction: column; gap: 4px; }
 .cmp-bq-h {
   display: -webkit-box; margin: 0; overflow: hidden; color: #1a1a1a; font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.35;
   overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.cmp-bq-wait { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid #f6d9ce; border-radius: 10px; background: #fff7f4; }
-.cmp-bq-wait > b { color: #9a4a2a; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: normal; }
 .cmp-bq-p {
   display: -webkit-box; margin: 0; overflow: hidden; color: #3d3d42; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap;
   -webkit-box-orient: vertical; -webkit-line-clamp: 3;

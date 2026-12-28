@@ -170,10 +170,9 @@ test("widgets may load pictures from the Console's own address, and nothing else
 });
 
 const expected: Record<string, WidgetName> = {
-  read_publication: "publication", list_approvals: "publication", read_reply_publication: "publication",
-  list_campaigns: "campaigns", read_campaign_analytics: "analytics", read_campaign_progress: "analytics",
-  read_publication_calendar: "calendar", list_kanban_tasks: "tasks", read_kanban_task: "tasks", list_asset_library: "assets",
-  read_campaign_tools: "tool-connections", refresh_campaign_tools: "tool-connections",
+  show_today: "today", show_dashboard: "dashboard", show_publication: "publication", show_approvals: "publication",
+  show_campaigns: "campaigns", show_campaign_progress: "progress", show_calendar: "calendar", show_tasks: "tasks", show_task: "tasks",
+  show_assets: "assets", show_campaign_tools: "tool-connections",
   save_agent_model: "secret", request_agent_keys: "secret", save_channel_connection: "secret", register_external_mcp: "secret",
   add_mcp_integration: "secret", update_mcp_integration: "secret", save_app_settings: "secret", plan_app_change: "secret",
   save_campaign_settings: "secret", deploy_campaign: "secret", update_campaign_app_login: "secret", answer_listing_account: "secret",
@@ -324,4 +323,11 @@ test("a widget's functions have one definition each: a second one silently repla
     const named = [...widgetSource(name).script.matchAll(/^  function (\w+)\(/gm)].map((match) => match[1]);
     assert.deepEqual(named.filter((fn, index) => named.indexOf(fn) !== index), [], name);
   }
+});
+
+test("what waits on the owner reads as in Approvals: plain words, in no coloured box", () => {
+  for (const name of ["publication", "tasks", "calendar", "campaigns"] as const) {
+    assert.doesNotMatch(widgetHtml(name, { canWrite: true }), /WAITING ON YOU|WHY IT STOPPED|background: #(?:fdeeee|fff7f4)/, name);
+  }
+  assert.match(widgetSource("publication").script, /\["blocked", "Waiting for you"\]/);
 });

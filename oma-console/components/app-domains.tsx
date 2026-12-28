@@ -64,10 +64,15 @@ function DomainHelpBox({ host, help }: { host: string; help: DomainHelp }) {
 }
 
 type Row = { route: string; host: string; status?: AppDomainStatus };
-/** What the host last said about each domain, and any it hasn't looked at yet. */
-function rowsOf(domains: AppDomains, status?: AppDomainsStatus): Row[] {
+/**
+ * What the host last said about each domain, which names them all. Only before it has looked, or when it couldn't, the
+ * machine's own list adds the rest: that list still has a removed domain for a while.
+ */
+function rowsOf(domains: AppDomains, status: AppDomainsStatus | undefined, failed: boolean): Row[] {
   const known = status?.domains ?? [];
-  return [...known.map((item) => ({ route: item.route, host: item.host, status: item })),
+  const said = known.map((item) => ({ route: item.route, host: item.host, status: item }));
+  if (status && !failed) return said;
+  return [...said,
     ...domains.routes.flatMap(({ name, domains: hosts }) => hosts.filter((host) => !known.some((item) => item.host === host)).map((host) => ({ route: name, host })))];
 }
 
@@ -99,7 +104,7 @@ function DomainCard({ row, status, app, failed, editable, disabled, onCheck, onC
       <p>{live ? `Remove it? ${host} stops opening ${app}.` : `Remove ${host}?`}</p>
       <Cushion type="button" size="xs" disabled={disabled} onClick={() => setLeaving(false)}>Keep</Cushion>
       <Cushion type="button" size="xs" tone="coral" disabled={disabled}
-        onClick={() => void onChange({ action: "remove", route, host }).then((done) => { if (!done) setLeaving(false); })}>Remove</Cushion>
+        onClick={() => void onChange({ action: "remove", route, host }).then(() => setLeaving(false))}>Remove</Cushion>
     </div>}
     {!leaving && !settled && <div className="domain-actions">
       <button type="button" className="ds-quiet" data-tone="link" disabled={disabled} onClick={() => onCheck(row)}>Check now</button>
@@ -143,7 +148,7 @@ function Notice({ children }: { children: ReactNode }) {
 
 export function AppDomainsView({ app, stopped = false, domains, status, failed = false, disabled = false, onCheck, onChange }: {
   app: string; stopped?: boolean; domains: AppDomains; status?: AppDomainsStatus;
-  /** The host couldn't look at the domains. */
+  /** The host couldn't look at the domains just now. What it said before still stands. */
   failed?: boolean;
   disabled?: boolean;
   onCheck: (row: { route: string; host: string }) => void;
@@ -151,7 +156,7 @@ export function AppDomainsView({ app, stopped = false, domains, status, failed =
 }) {
   const { routes, editable = true } = domains;
   if (!routes.length) return <p className="ds-note">This app is only for your agents, so it has no web address.</p>;
-  const rows = rowsOf(domains, status);
+  const rows = rowsOf(domains, status, failed);
   const cloud = status?.mode === "cloud";
   const own = status?.own;
   const full = own !== undefined && own.used >= own.limit;
@@ -259,7 +264,7 @@ export function AppDomainsDialog({ app, onClose, restoreFocus }: {
     onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
     description={`The web addresses that open ${name}.`}>
     {!domains && !error && <SectionSkeleton label="Loading domains…" count={2} bare />}
-    {domains && <AppDomainsView app={name} stopped={app.deployment?.state === "stopped"} domains={domains} status={status} failed={failed && !status}
+    {domains && <AppDomainsView app={name} stopped={app.deployment?.state === "stopped"} domains={domains} status={status} failed={failed}
       disabled={saving} onCheck={(row) => void check(row)} onChange={change} />}
     {error && <p className="ds-problem" role="alert">{error}</p>}
     <div className="ds-dialog-foot">

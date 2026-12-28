@@ -1,7 +1,7 @@
 /**
- * What OMA needs from the reviewer, as the warm box on a task's card: whether it needs an answer or a hand, the task, the
- * start of its words, the one page it is about, what finished work it hands over, and the answers to pick or type.
- * Whatever the box leaves out is in the task's open view, one click away.
+ * What OMA needs from the reviewer, as the body of a task's card: the task, the start of its words, the one page it is
+ * about, what finished work it hands over, and the answers to pick or type. It sits straight on the card, whose dashed
+ * edge and pill say that it waits. Whatever it leaves out is in the task's open view, one click away.
  */
 
 "use client";
@@ -17,7 +17,7 @@ import { OmaIcon } from "@/components/oma-icons";
 import { MarkdownContent } from "@/components/workspace-document";
 import type { BlockedTask } from "@/lib/server/blocked-tasks";
 
-import { askHeading, TaskAnswer, type TaskAnswerState } from "./task-answer";
+import { TaskAnswer, type TaskAnswerState } from "./task-answer";
 import { hiddenParts } from "./task-previews";
 
 /** Whether a task's words are long enough that its card shows their start and leaves the rest to its open view. */
@@ -48,7 +48,6 @@ export function TaskPanel({ task, answer, onOpen, onDone }: {
   const link = taskLink(task);
   return (
     <section className="apx-need">
-      <p className="apx-need-tag"><i aria-hidden="true" />{askHeading(task)}</p>
       <h3>{task.title}</h3>
       {/* The words are the agent's Markdown: steps, links and bold read as they do in its review, not as raw marks. */}
       {words && words !== task.title && <div className="apx-brief" data-clip={long || undefined}><MarkdownContent text={words} /></div>}

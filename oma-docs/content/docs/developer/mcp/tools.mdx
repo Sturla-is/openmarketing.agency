@@ -3,23 +3,25 @@ title: MCP tool reference
 description: Every tool OMA's MCP server offers, grouped by Console area, with its access level, inputs and widget.
 ---
 
-OMA's MCP server offers 184 tools: 79 read tools that every key can call, and 105 write tools that need a full-access key (`oma:write`). A read-only key never sees the write tools, because the server registers only the tools a key's scopes allow.
+OMA's MCP server offers 205 tools: 95 read tools that every key can call, and 110 write tools that need a full-access key (`oma:write`). A read-only key never sees the write tools, because the server registers only the tools a key's scopes allow.
 
 The descriptions below are the first sentence of each tool's `description` in `oma-console/lib/server/mcp/tools/`. The full description is what MCP clients see, and it also says which ids the tool needs and where to find them. `tests/mcp-docs.test.ts` fails when a tool is added, renamed or removed without updating this page.
 
 - **Access**: **Read** or **Write**. **Destructive** marks a tool that publishes, deletes or changes something that isn't easily undone. **Open world** marks one that reaches beyond OMA, such as a social network, a vendor sign-in or the public web.
 - **Inputs**: the input fields. A field ending in `?` is optional.
-- **Widget**: the [MCP Apps widget](/docs/developer/mcp/apps) an MCP Apps host shows for the result, when the tool has one.
+- **Widget**: the [MCP Apps widget](/docs/developer/mcp/apps) an MCP Apps host shows for the result, when the tool has one. Only the `show_` tools under [Cards](#cards) and the tools that can need a secret have one.
 
 No tool takes or returns an API key, token or password. `open_secret_form` gives OMA's [secret form](/docs/developer/mcp/apps#secret-form) a one-time token that can only submit that form. See [Secrets stay out of MCP](/docs/developer/mcp#secrets-stay-out-of-mcp).
 
 
 ## Chat
 
-The workspace and campaign chats, Home, history and agent activity, chat file uploads, incidents, and the maintenance agent and its chat. 27 tools, in `tools/chat.ts`.
+The workspace and campaign chats, Home, history and agent activity, chat file uploads, incidents, the short answers about today and about results, and the maintenance agent and its chat. 29 tools, in `tools/chat.ts`.
 
 | Tool | Access | What it does |
 | --- | --- | --- |
+| `read_today` | Read | What's new and what needs the owner right now, across every campaign, in one short answer. No inputs. |
+| `read_results` | Read | How every campaign is doing, in one call: the numbers the owner checks first with the value `before`, and what OMA did. Inputs: `campaigns?`, `dateRange?`. |
 | `list_chats` | Read | List the saved conversations with OMA's agent, newest first, as Console's chat list shows them: the workspace chat with the team lead, or one campaign's chat when campaign_id is given. Inputs: `campaign_id?`. |
 | `read_chat_messages` | Read | Read a conversation's messages (oldest first within the page). Inputs: `thread_id?`, `campaign_id?`, `offset?`. |
 | `send_chat_message` | Write | Send a message to OMA's agent and, by default, wait for its reply, exactly as typing in Console's chat. Inputs: `message`, `thread_id?`, `campaign_id?`, `turn_id?`, `attachments?`, `wait_seconds?`. |
@@ -29,7 +31,7 @@ The workspace and campaign chats, Home, history and agent activity, chat file up
 | `sync_campaign_chat_changes` | Write | After a campaign chat turn completed, apply the campaign records the agent changed in it (Console does this when the reply lands). send_chat_message already does it when it waits for the reply; call this only when its result had campaign_snapshot and the turn completed later. Inputs: `campaign_id`, `handle`, `campaign_snapshot`. |
 | `read_reply_blocks` | Read | What the team lead's OMA blocks in chat replies show: the campaigns with their state, publications from a week before to a week after now, and the tasks waiting for the owner (board and id for read_reply_task). No inputs. |
 | `read_reply_task` | Read | One task that waits for the owner, as a chat reply's task card and Approvals show it, with the answers its agent offered. board and id come from read_reply_blocks `tasks`. Inputs: `board`, `id`. |
-| `read_reply_publication` | Read | One publication as a chat reply's Publication block shows it, with what Approvals shows of it. campaign and id come from read_reply_blocks `publications` (campaignId and id). Inputs: `campaign`, `id`. Widget: [publication](/docs/developer/mcp/apps#publication). |
+| `read_reply_publication` | Read | One publication as a chat reply's Publication block shows it, with what Approvals shows of it. campaign and id come from read_reply_blocks `publications` (campaignId and id). Inputs: `campaign`, `id`. |
 | `read_home` | Read | What Console's Home shows beside the workspace chat: while the first session runs, its state (plan, checklist, ground rules, closed tips); afterwards what each campaign is doing and the most active one. mode is "session", "chat" (setup was skipped or is over) or "onboarding" (no confirmed plan yet: use the onboarding tools). No inputs. |
 | `save_ground_rules` | Write | Save Home's ground rules: what needs the owner's OK on every campaign of the plan. approvals: "all" (nothing goes out until approved), "big" (replies go out on their own; posts, emails and pages wait) or "none" (agents post on their own). Inputs: `approvals?`. |
 | `close_tip` | Write | Close one of the tips Home's chat shows, so it doesn't show again. Inputs: `tip`. |
@@ -50,11 +52,11 @@ The workspace and campaign chats, Home, history and agent activity, chat file up
 
 ## Campaigns
 
-Create, read, plan, configure, deploy and run campaigns, their tools, their test account and their analytics. 36 tools, in `tools/campaigns.ts`.
+Create, read, plan, configure, deploy and run campaigns, their tools, their test account and their analytics. 35 tools, in `tools/campaigns.ts`.
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `list_campaigns` | Read | List every saved campaign as the Console's Campaigns page shows it: id, name, status (Draft, Running, Paused, Pausing…, Setup incomplete), revision, its team, tools, channels, task counts, playbook and brand. No inputs. Widget: [campaigns](/docs/developer/mcp/apps#campaigns). |
+| `list_campaigns` | Read | List every saved campaign as the Console's Campaigns page shows it: id, name, status (Draft, Running, Paused, Pausing…, Setup incomplete), revision, its team, tools, channels, task counts, playbook and brand. No inputs. |
 | `read_campaign` | Read | Read one campaign as its Console page shows it: plan (goals, steps, revisions, learnings), status, mode and model settings (with `configuration.revision`, the revision every campaign write needs), team and their scheduled jobs, Done/Doing/Next, task counts, tasks blocked on the owner, drafts waiting for approval, tools still to connect, the product sign-in and the badge choice. Inputs: `id`. |
 | `read_campaign_agent` | Read | Read one campaign agent's record (role, model, toolsets, skills, scheduled jobs and revision) and its saved profile document, as Console's agent profile page shows it. Inputs: `agentId`. |
 | `set_campaign_run_state` | Write, open world | Start (`resumed`) or pause (`paused`) a campaign, as the Console's Start/Pause button does. Inputs: `id`, `revision`, `state`. |
@@ -69,8 +71,8 @@ Create, read, plan, configure, deploy and run campaigns, their tools, their test
 | `read_campaign_instructions_version` | Read | What one instructions version changed: the instructions before and after, and each affected agent's instructions before and after, with diff hunks. Inputs: `id`, `version`. |
 | `undo_campaign_instructions` | Write | Undo the instructions version in effect: the text and the agents' instructions go back to the version before it. Inputs: `id`, `version`. |
 | `apply_campaign_instructions_version` | Write | Apply an earlier or undone instructions version again: replayed exactly when possible (`applyMode: redo`), otherwise its text is saved again as a new version for the team lead (`restore`). Inputs: `id`, `version`. |
-| `read_campaign_tools` | Read | Read a campaign's tools and how each connects: saved source (`binding`), Composio connection state, local app deployments, approved external MCP endpoints and connections other campaigns or OMA have that can be reused (`elsewhere`). While the campaign's own plan is being written (`early`), it lists the apps the campaign always uses, which you can already sign in to. Inputs: `id`. Widget: [tool-connections](/docs/developer/mcp/apps#tool-connections). |
-| `refresh_campaign_tools` | Write, open world | Check a campaign's tool connections again (Check again in Console) and let the agent save the eligible defaults, such as a Composio toolkit that already works. Inputs: `id`, `fresh?`. Widget: [tool-connections](/docs/developer/mcp/apps#tool-connections). |
+| `read_campaign_tools` | Read | Read a campaign's tools and how each connects: saved source (`binding`), Composio connection state, local app deployments, approved external MCP endpoints and connections other campaigns or OMA have that can be reused (`elsewhere`). While the campaign's own plan is being written (`early`), it lists the apps the campaign always uses, which you can already sign in to. Inputs: `id`. |
+| `refresh_campaign_tools` | Write, open world | Check a campaign's tool connections again (Check again in Console) and let the agent save the eligible defaults, such as a Composio toolkit that already works. Inputs: `id`, `fresh?`. |
 | `search_campaign_integrations` | Read | Search the catalog of tools a campaign can add (Composio toolkits and OMA's local apps). Inputs: `query`, `instantOnly?`. |
 | `update_campaign_tool` | Write, destructive | Add a tool to a campaign (an id from search_campaign_integrations) or remove one and its saved source. Inputs: `id`, `revision`, `integrationId`, `action`. |
 | `save_campaign_tool_connection` | Write | Choose how one of a campaign's tools connects: a local app deployment, its Composio connection, or an approved external MCP endpoint (`binding`), or `null` to clear the choice. Inputs: `id`, `revision`, `integrationId`, `binding`. |
@@ -80,14 +82,14 @@ Create, read, plan, configure, deploy and run campaigns, their tools, their test
 | `update_campaign_job_schedule` | Write | Change when one of a campaign agent's scheduled jobs runs. Inputs: `id`, `agentId`, `jobId`, `revision`, `schedule`, `timezone`, `repeat`. |
 | `read_campaign_activity` | Read | Read what a campaign's agents did. Inputs: `id`, `category?`, `agent?`, `sessions?`, `kind?`, `profile?`, `ref?`, `view?`, `message?`, `raw?`, `offset?`. |
 | `read_campaign_lifecycle` | Read | Read whether a campaign is `resumed` (running), `pausing` or `paused`, straight from the workspace. Inputs: `id`. |
-| `read_campaign_progress` | Read | Read a campaign's live progress: its Kanban tasks by status, model budget and recent publications. Inputs: `id`, `task?`. Widget: [analytics](/docs/developer/mcp/apps#analytics). |
+| `read_campaign_progress` | Read | Read a campaign's live progress: its Kanban tasks by status, model budget and recent publications. Inputs: `id`, `task?`. |
 | `read_campaign_work` | Read | Read the Results tab's "What OMA did" summary for a campaign: sections of work with stages, counts, facts and records. Inputs: `id`. |
 | `read_campaign_monitoring_plan` | Read | Read a campaign's monitoring plan: what its analyst measures (each measure's question, source, metric and window), the gaps it can't measure yet, and whether a new plan is being written. Inputs: `id`. |
 | `plan_campaign_monitoring` | Write | Ask oma-agent to write the campaign's monitoring plan again and queue the analyst's task; the Results dashboard is redesigned from the new plan by itself. Inputs: `id`. |
 | `read_campaign_observations` | Read | Read the raw measurements a campaign's collector saved (source, account, metric, period, value), newest first, 100 per page; page back with `before` = `next_cursor`. Inputs: `id`, `start?`, `end?`, `limit?`, `before?`. |
 | `read_campaign_collector_status` | Read | Read the state of a campaign's measurement collector: queued, running, idle or unavailable, the last run's outcome and the last successful refresh. Inputs: `id`. |
 | `refresh_campaign_measurements` | Write, open world | Ask a campaign's collector to gather its measurements now (Refresh on the Results tab). Inputs: `id`. |
-| `read_campaign_analytics` | Read | Read a campaign's Results dashboard. Inputs: `id`, `dateRange?`, `legacy?`. Widget: [analytics](/docs/developer/mcp/apps#analytics). |
+| `read_campaign_analytics` | Read | Read a campaign's Results dashboard. Inputs: `id`, `dateRange?`, `legacy?`. |
 | `generate_campaign_analytics` | Write | Design (or with `regenerate`, redesign) a campaign's Results dashboard from its monitoring plan and saved measurements. Inputs: `id`, `regenerate?`. |
 
 ## Approvals, publications and tasks
@@ -96,11 +98,11 @@ The approval queue, publications and their schedule, Kanban tasks, the asset lib
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `list_approvals` | Read | What waits on the owner, as Console's Approvals page shows it, across every campaign. Inputs: `campaign?`, `before?`, `publication_id?`. Widget: [publication](/docs/developer/mcp/apps#publication). |
-| `read_publication` | Read | One publication in full, as its approval link and its draft editor show it: the exact words, media, target, account options, schedule, delivery state and what it waits on, plus the agent that wrote it. Inputs: `campaign_id`, `publication_id`. Widget: [publication](/docs/developer/mcp/apps#publication). |
+| `list_approvals` | Read | What waits on the owner, as Console's Approvals page shows it, across every campaign. Inputs: `campaign?`, `before?`, `publication_id?`. |
+| `read_publication` | Read | One publication in full, as its approval link and its draft editor show it: the exact words, media, target, account options, schedule, delivery state and what it waits on, plus the agent that wrote it. Inputs: `campaign_id`, `publication_id`. |
 | `read_blocked_task` | Read | One Kanban task that is blocked on the owner, as its Approvals card shows it: the question in plain words, the options and form questions it offers, the open `block.event` an answer must match, its thread and linked previews. Inputs: `board`, `task_id`. |
 | `list_saved_publications` | Read | A campaign's saved publications as oma-agent stores them (every status, newest first), one page at a time. Inputs: `campaign_id`, `before?`. |
-| `read_publication_calendar` | Read | Every campaign's saved publications by when each goes (or went) live, as Console's Calendar shows them, plus open ones with no time yet (`basis`: scheduled, published, unscheduled or blocked), and the planned posts with no content yet (`planned`). Inputs: `start?`, `end?`, `week?`, `campaign?`. Widget: [calendar](/docs/developer/mcp/apps#calendar). |
+| `read_publication_calendar` | Read | Every campaign's saved publications by when each goes (or went) live, as Console's Calendar shows them, plus open ones with no time yet (`basis`: scheduled, published, unscheduled or blocked), and the planned posts with no content yet (`planned`). Inputs: `start?`, `end?`, `week?`, `campaign?`. |
 | `approve_publication` | Write, destructive, open world | Approve a draft waiting for approval at the exact revision you reviewed; OMA's publisher then sends it to the network at its release time (or at once when it has none). Inputs: `campaign_id`, `publication_id`, `revision`, `schedule_version?`, `account_id?`. |
 | `post_publication_now` | Write, destructive, open world | Approve (if pending) and send a publication to its network right away instead of at its release time. Inputs: `campaign_id`, `publication_id`, `revision`, `schedule_version`, `status`. |
 | `edit_publication` | Write | Change a draft's words (and title, where the platform has one) without approving it. Inputs: `campaign_id`, `publication_id`, `revision`, `text`, `title?`. |
@@ -122,15 +124,15 @@ The approval queue, publications and their schedule, Kanban tasks, the asset lib
 | `unapprove_publication` | Write | Undo a person's approval while nothing has gone out yet; the publication waits for approval again. Inputs: `campaign_id`, `publication_id`, `revision`, `schedule_version`. |
 | `read_publisher_browser` | Read, open world | The publisher's open browser tab while it waits on a person's step (a CAPTCHA or sign-in): its page URL, the reason, the picture size and, with include_image, a screenshot as a data: URL. Inputs: `campaign_id`, `target_id`, `include_image?`. |
 | `act_in_publisher_browser` | Write, open world | Click, drag, type, press a key or scroll in the publisher's open tab during a person's step, then get the new picture back. Inputs: `campaign_id`, `target_id`, `action`, `include_image?`. |
-| `list_kanban_tasks` | Read | Kanban tasks across every workspace board (or one board), grouped by status. Inputs: `board?`. Widget: [tasks](/docs/developer/mcp/apps#tasks). |
-| `read_kanban_task` | Read | One Kanban task: description, latest update, why it is blocked, its comments and its runs (newest first; read one with read_task_run). Inputs: `board`, `task_id`. Widget: [tasks](/docs/developer/mcp/apps#tasks). |
+| `list_kanban_tasks` | Read | Kanban tasks across every workspace board (or one board), grouped by status. Inputs: `board?`. |
+| `read_kanban_task` | Read | One Kanban task: description, latest update, why it is blocked, its comments and its runs (newest first; read one with read_task_run). Inputs: `board`, `task_id`. |
 | `read_task_run` | Read | One run of a Kanban task with its thinking trace: what the agent thought, said, and which tools it called, step by step. Inputs: `board`, `task_id`, `run`, `full_steps?`. |
 | `comment_on_task` | Write | Post a comment on a Kanban task as the owner (1–4,000 characters); the task's agent reads it. Inputs: `board`, `task_id`, `comment`. |
 | `answer_blocked_task` | Write | Answer a Kanban task that is blocked on the owner, with one of its offered options (index into `block.options`) or the owner's own instructions; the task then continues. Inputs: `board`, `task_id`, `block_event`, `option?`, `instructions?`. |
 | `stop_kanban_task` | Write | Stop a running or queued Kanban task; it then waits in Approvals until the owner says how to continue. Inputs: `board`, `task_id`. |
 | `complete_kanban_task` | Write | Mark a Kanban task done. Inputs: `board`, `task_id`. |
 | `archive_kanban_task` | Write, destructive | Archive a Kanban task so it leaves the boards. Inputs: `board`, `task_id`. |
-| `list_asset_library` | Read | Everything agents made for the owner to review (pages, images, videos, documents), by campaign, newest first, as each campaign's Assets tab in Console lists them, with signed links to view each (valid 12 hours, relative to Console). Inputs: `campaign?`. Widget: [assets](/docs/developer/mcp/apps#assets). |
+| `list_asset_library` | Read | Everything agents made for the owner to review (pages, images, videos, documents), by campaign, newest first, as each campaign's Assets tab in Console lists them, with signed links to view each (valid 12 hours, relative to Console). Inputs: `campaign?`. |
 | `read_library_asset` | Read | One asset at its newest version (or `version`): its type, files with signed links, the publications that use it and their status, and its versions. Inputs: `campaign`, `name`, `version?`. |
 | `get_asset_preview_link` | Read | A fresh signed link to view one asset version in a browser (valid 12 hours, no sign-in needed), as Console's preview modal uses, with the asset's versions. Inputs: `campaign`, `name`, `version?`. |
 | `read_preview_file` | Read | The contents of one file of an asset version (its page's HTML, a script, an image…), as the signed preview link serves it. Inputs: `campaign`, `name`, `version?`, `path?`, `include_binary?`. |
@@ -156,7 +158,7 @@ The brand, its knowledge and assets, the playbook, generated assets and page des
 
 ## Settings
 
-Agents and their model, providers, channels, external MCP servers, apps, hosting, the Console address and MCP integrations, and product analytics. 51 tools, in `tools/settings.ts`.
+Agents and their model, providers, channels, external MCP servers, apps, hosting, the Console address and MCP integrations, and product analytics. 57 tools, in `tools/settings.ts`.
 
 | Tool | Access | What it does |
 | --- | --- | --- |
@@ -247,3 +249,21 @@ Project setup, the first session and its plan, onboarding file uploads, and the 
 | `answer_legacy_onboarding_question` | Write | Answer the agent onboarding backup's current question (step.question in read_legacy_onboarding). Inputs: `id`, `generation`, `answer`. |
 | `finish_legacy_onboarding` | Write | Close the agent onboarding backup once its step is ready, and open Campaigns. No inputs. |
 | `skip_legacy_onboarding` | Write | Skip the agent onboarding backup's conversation (its Skip setup button) and open Campaigns. No inputs. |
+
+## Cards
+
+The tools that show the owner a widget. A client draws a tool's widget on every call, so the tools above only return data, and a client calls one of these when the owner should see something. Each takes the inputs of the tool it is named after and gives the model one line instead of the data. 11 tools, in `tools/show.ts`.
+
+| Tool | Access | What it does |
+| --- | --- | --- |
+| `show_today` | Read | Show the owner one short card with what needs them, with buttons to approve and answer, and what went out and goes out next. No inputs. Widget: [today](/docs/developer/mcp/apps#today). |
+| `show_dashboard` | Read | Show the owner one small dashboard made for their question. Inputs: `title`, `charts`, `dateRange?`. Widget: [dashboard](/docs/developer/mcp/apps#dashboard). |
+| `show_approvals` | Read | Show the owner the whole approvals queue as cards: each draft as its platform shows it, with Edit and Approve, and each blocked task with its answers. Inputs: `campaign?`, `before?`, `publication_id?`. Widget: [publication](/docs/developer/mcp/apps#publication). |
+| `show_publication` | Read | Show the owner one draft as its platform shows it, to edit, approve, skip or move. Inputs: `campaign_id`, `publication_id`. Widget: [publication](/docs/developer/mcp/apps#publication). |
+| `show_calendar` | Read | Show the owner a week of the publication calendar, where they can move a post. Inputs: `start?`, `end?`, `week?`, `campaign?`. Widget: [calendar](/docs/developer/mcp/apps#calendar). |
+| `show_campaigns` | Read | Show the owner their campaigns as cards, each with its tools, agents and progress; a card opens the campaign's overview. No inputs. Widget: [campaigns](/docs/developer/mcp/apps#campaigns). |
+| `show_campaign_progress` | Read | Show the owner one campaign's tasks by status, its model budget and its recent publications. Inputs: `id`, `task?`. Widget: [progress](/docs/developer/mcp/apps#progress). |
+| `show_campaign_tools` | Read | Show the owner the tools one campaign needs, with buttons to connect them. Inputs: `id`. Widget: [tool-connections](/docs/developer/mcp/apps#tool-connections). |
+| `show_tasks` | Read | Show the owner the agents' tasks as a list with their status. Inputs: `board?`. Widget: [tasks](/docs/developer/mcp/apps#tasks). |
+| `show_task` | Read | Show the owner one task, with its answers when it waits for them. Inputs: `board`, `task_id`. Widget: [tasks](/docs/developer/mcp/apps#tasks). |
+| `show_assets` | Read | Show the owner the pictures, videos and files the campaigns made. Inputs: `campaign?`. Widget: [assets](/docs/developer/mcp/apps#assets). |

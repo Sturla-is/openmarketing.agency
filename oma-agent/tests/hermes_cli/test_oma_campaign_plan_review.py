@@ -62,6 +62,8 @@ def test_changed_tools_queue_one_review_card_for_the_orchestrator(campaign, caps
     [card] = review_cards()
     assert card.assignee == "demo__orchestrator"
     assert "Added: Slack" in card.body and "Removed: Gmail" in card.body and "plan-save" in card.body
+    # A play that requires the removed tool doesn't keep it in the plan, by hand or otherwise.
+    assert "they win over the play" in card.body and "fallback, or" not in card.body
 
     # More edits and resumes while the card is open reuse it; it reads the current tools when it runs.
     set_tools(path, ["slack", "reddit"])

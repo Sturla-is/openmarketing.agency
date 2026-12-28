@@ -9,13 +9,15 @@
  */
 
 import { BASE_CSS, RUNTIME_JS } from "./runtime";
-import { analyticsWidget } from "./widgets/analytics";
 import { assetsWidget } from "./widgets/assets";
 import { calendarWidget } from "./widgets/calendar";
 import { campaignsWidget } from "./widgets/campaigns";
+import { dashboardWidget } from "./widgets/dashboard";
+import { progressWidget } from "./widgets/progress";
 import { publicationWidget } from "./widgets/publication";
 import { secretWidget } from "./widgets/secret";
 import { tasksWidget } from "./widgets/tasks";
+import { todayWidget } from "./widgets/today";
 import { toolConnectionsWidget } from "./widgets/tool-connections";
 import type { WidgetSource } from "./widgets/types";
 
@@ -25,9 +27,11 @@ export const UI_EXTENSION = "io.modelcontextprotocol/ui";
 export const UI_MIME_TYPE = "text/html;profile=mcp-app";
 
 const widgets = {
+  today: todayWidget,
   publication: publicationWidget,
   campaigns: campaignsWidget,
-  analytics: analyticsWidget,
+  dashboard: dashboardWidget,
+  progress: progressWidget,
   calendar: calendarWidget,
   tasks: tasksWidget,
   assets: assetsWidget,
