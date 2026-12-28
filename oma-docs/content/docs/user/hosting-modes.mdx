@@ -96,7 +96,12 @@ oma hosting setup --mode external --console https://console.example.com \
 
 Cloudflare ends TLS and reaches OMA through an outbound `cloudflared` connector that OMA runs. You own the Cloudflare tunnel and choose which hostnames to publish. The server needs no public IP and no open ports.
 
-The connector sends traffic to OMA's private origin, `http://oma-tunnel-origin:8093`.
+There are two ways to set it up. From Private only or Public HTTP, **Settings → Hosting → Your Cloudflare tunnel** lets you choose:
+
+- **Automatic (terminal):** run `oma tunnel setup` on the server. It uses a Cloudflare API token to create the tunnel, the routes and the DNS records, and gives each running app an address. See [Run a tunnel with your own Cloudflare API token](/docs/user/managed-tunnel#run-a-tunnel-with-your-own-cloudflare-api-token).
+- **Manual (connector token):** create the tunnel in Cloudflare and add each address there yourself, with the steps below. From Direct HTTPS or your own proxy, this is the only way.
+
+In the manual way, the connector sends traffic to OMA's private origin, `http://oma-tunnel-origin:8093`.
 
 <Steps>
 <Step>
@@ -138,7 +143,7 @@ The connector token only runs the connector. It cannot manage Cloudflare routes 
 
 To publish an app through the same tunnel, see [Ingress and domains](/docs/user/ingress-and-domains#publish-the-hostname).
 
-**To leave the tunnel,** choose another mode and apply. OMA stops its connector once the new mode is ready. There is no separate disable step. Your Cloudflare tunnel, routes and DNS records stay in Cloudflare until you remove them.
+**To leave the tunnel,** choose another mode and apply. OMA stops its connector once the new mode is ready. There is no separate disable step, unless you used `oma tunnel setup`: then run `oma tunnel disable --apply` on the server first. Your Cloudflare tunnel, routes and DNS records stay in Cloudflare until you remove them.
 
 ## Managed tunnel
 
