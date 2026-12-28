@@ -11,7 +11,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Earth, FileText, Maximize, Mess
 import { communityName, draftShape, firstComment, personName, threadBreak, withFirstComment } from "@/lib/draft-identity";
 import { documentPost, pageCount, type DocumentPost } from "@/lib/document-pages";
 import { feedLayout } from "@/lib/picture-frame";
-import { Face, Folded, Icon, Media, OtherFace, Rich, Slides, Visual, Words, count, useAgo, visuals, who, type DraftEdit, type Item, type Target, type TheirPost } from "./parts";
+import { Face, Folded, Icon, Media, OtherFace, Rich, Slides, Visual, WithTray, Words, count, useAgo, useHeld, useMediaEdit, visuals, who, type DraftEdit, type Item, type Target,
+  type TheirPost } from "./parts";
 
 type App = "linkedin" | "facebook";
 
@@ -63,7 +64,7 @@ function Post({ app, post, platform, community }: {
  */
 function FacebookSlides({ item }: { item: Item }) {
   return <>
-    <Slides item={item} className="np-fd-slide" />
+    <WithTray><Slides item={item} className="np-fd-slide" /></WithTray>
     <p className="np-fd-note">In the feed, Facebook shows these as a grid. A tap opens them one by one, in this order.</p>
   </>;
 }
@@ -73,20 +74,24 @@ function FacebookSlides({ item }: { item: Item }) {
  * arrows, and "1 / 7" with a full-screen button under the page. Without pictures of its pages it shows as a file with
  * its title.
  */
-function DocumentPages({ post }: { post: DocumentPost<Item["content"]["media"][number]> }) {
-  const [at, setAt] = useState(0);
+function DocumentPages({ item, post }: { item: Item; post: DocumentPost<Item["content"]["media"][number]> }) {
+  const edit = useMediaEdit();
+  const [own, setOwn] = useState(0);
+  const [at, setAt] = edit ? [edit.at, edit.pick] : [own, setOwn];
   const viewer = useRef<HTMLDivElement>(null);
+  const { held, tools } = useHeld(item.content.media.find(({ kind }) => kind === "document"));
   const { title, pages, shown } = post;
   const index = Math.min(at, Math.max(0, shown.length - 1));
   const page = shown[index];
   if (!page) {
-    return <div className="np-doc np-doc-file"><FileText size={26} aria-hidden="true" />
-      <span><strong>{title}</strong>{pages.length > 0 ? pageCount(pages.length) : "PDF document"}</span></div>;
+    return <div className="np-doc np-doc-file" {...held}><FileText size={26} aria-hidden="true" />
+      <span><strong>{title}</strong>{pages.length > 0 ? pageCount(pages.length) : "PDF document"}</span>{tools}</div>;
   }
   return <div className="np-doc" ref={viewer}>
     <div className="np-doc-title"><strong>{title}</strong><span>{pageCount(pages.length)}</span></div>
-    <div className="np-doc-page">
+    <div className="np-doc-page" {...held}>
       <Visual key={page.assetId + page.url} media={page} className="np-doc-picture" />
+      {tools}
       {index > 0 && <button type="button" className="np-slides-step" data-side="left" aria-label="Previous page" onClick={() => setAt(index - 1)}>
         <ChevronLeft size={16} /></button>}
       {index < shown.length - 1 && <button type="button" className="np-slides-step" data-side="right" aria-label="Next page" onClick={() => setAt(index + 1)}>
@@ -103,7 +108,7 @@ function DocumentPages({ post }: { post: DocumentPost<Item["content"]["media"][n
 /** The post's pictures, a video or a document, the way the network's feed shows them. */
 function FeedMedia({ item, app }: { item: Item; app: App }) {
   const document = documentPost(item.platform, item.content.media);
-  if (document) return <DocumentPages post={document} />;
+  if (document) return <WithTray><DocumentPages item={item} post={document} /></WithTray>;
   if (feedLayout(app, visuals(item).length) === "slides") return <FacebookSlides item={item} />;
   return <Media item={item} className="np-fd-media" />;
 }

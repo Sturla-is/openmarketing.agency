@@ -22,7 +22,8 @@ import { emailDocument, isHtmlArticle, isHtmlEmail, plainWords } from "@/lib/ema
 import { listingCard } from "@/lib/listing-card";
 import { platformName } from "@/lib/publication-labels";
 import { PlatformMark } from "./mark";
-import { Face, Folded, Media, OtherFace, Rich, Slides, Visual, Words, address, host, images, useAgo, usePictureSize, who, type DraftEdit, type Item } from "./parts";
+import { Face, Folded, Held, Media, OtherFace, PicturePlace, Rich, Slides, Visual, WithTray, Words, address, host, images, useAgo, usePictureSize, visuals, who, type DraftEdit,
+  type Item } from "./parts";
 
 const markdown = (text: string) => <MarkdownContent className="np-prose" text={text} />;
 /** An article body as its site draws it: HTML from the CMS as formatted prose, or Markdown. */
@@ -172,14 +173,18 @@ function PageDetails({ fields }: { fields: PageField[] }) {
   </dl>;
 }
 
+/** The picture an article opens with: a thumbnail saved as its cover, else the first picture the text does not place
+ * itself, so no picture shows twice. */
+export function articleCover(item: Item, body = articlePage(item.content.text, item.content.title).body) {
+  const thumbnail = item.content.media.find(({ kind, url, role }) => kind === "image" && url && role === "cover");
+  const placed = picturesInText(body);
+  return thumbnail ?? images(item).find(({ assetId, url }) => !placed.has(filePath(assetId)) && !placed.has(url));
+}
+
 export function BlogLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
   const page = articlePage(item.content.text, item.content.title);
   const pictures = images(item);
-  const placed = picturesInText(page.body);
-  // The cover is the first picture the text does not place itself, so no picture shows twice.
-  // A thumbnail saved as the cover shows first; else the first picture the text does not place itself.
-  const thumbnail = item.content.media.find(({ kind, url, role }) => kind === "image" && url && role === "cover");
-  const cover = thumbnail ?? pictures.find(({ assetId, url }) => !placed.has(filePath(assetId)) && !placed.has(url));
+  const cover = articleCover(item, page.body);
   const findImage: FindImage = (src) => findPicture(pictures, src);
   const words = plainWords(page.body).split(" ").filter(Boolean).length;
   const site = address(item.result?.url) || address(item.target?.url) || platformName(item.platform);
@@ -198,8 +203,10 @@ export function BlogLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
         <span className="np-blog-byline"><Face item={item} size={32} /><span><b>{name}</b>
           {Math.max(1, Math.round(words / 230))} min read · {new Intl.NumberFormat("en").format(words)} words</span></span>
         <PageDetails fields={fields} />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {cover && <img className="np-blog-cover" src={cover.url} alt={cover.alt} referrerPolicy="no-referrer" />}
+        {cover ? <Held media={cover}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="np-blog-cover" src={cover.url} alt={cover.alt} referrerPolicy="no-referrer" /></Held>
+          : <PicturePlace className="np-blog-place" />}
         <Words className="np-blog-body" value={item.content.text} edit={edit} label="the article"
           show={(text) => edit ? body(text) : <Folded lines={9} label="Read the whole article">{body(text)}</Folded>} />
       </div>
@@ -236,8 +243,8 @@ export function PinterestLook({ item, edit }: { item: Item; edit?: DraftEdit }) 
   const size = usePictureSize(images(item)[0]?.url);
   const tall = size !== undefined && size[1] / size[0] > 1.5 * 1.01;
   return <article className="np np-pin" aria-label="Preview on Pinterest">
-    {images(item).length ? <Slides item={item} className="np-pin-image" />
-      : <div className="np-pin-image np-pin-empty">Pins need an image</div>}
+    {visuals(item).length ? <WithTray><Slides item={item} className="np-pin-image" /></WithTray>
+      : <PicturePlace className="np-pin-image np-pin-empty">Pins need an image</PicturePlace>}
     <div className="np-pin-side">
       <Words className="np-pin-title" field="title" single value={item.content.title ?? ""} edit={edit} label="the title"
         show={(title) => title} placeholder="Add a title" />

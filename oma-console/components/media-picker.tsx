@@ -10,7 +10,7 @@ import { Sparkles, Upload } from "lucide-react";
 
 import { addPostFileAction, postFilesAction } from "@/app/actions/post-media";
 import { HarborDialog } from "@/components/design-system/dialog";
-import { MediaThumb } from "@/components/media-strip";
+import { MediaThumb } from "@/components/media-tools";
 import { uploadChatFile } from "@/lib/chat-attachments";
 import { kindsLine, linkedFile, refKey, type LinkedFile, type MediaKind, type PostFile, type PostMedia } from "@/lib/post-media";
 

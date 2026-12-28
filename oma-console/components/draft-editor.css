@@ -44,15 +44,19 @@
 .de > .ds-problem, .de > .ap-note { margin: 4px 28px 0; }
 
 /* The canvas: the look at its board width, centered under the bar, with a white fade into the foot. */
-.de-canvas { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 18px; box-sizing: border-box; padding: 34px 28px 72px; }
+.de-canvas { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 18px; box-sizing: border-box; padding: 34px 28px 72px; container: de-canvas / inline-size; }
 .de-sheet { box-sizing: border-box; width: 100%; max-width: var(--de-width, 600px); animation: de-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.de-canvas > :not(.de-sheet) { width: 100%; max-width: var(--de-width, 600px); }
+/* What stands under the post starts and ends where the post itself does: a feed keeps it 16 in from the look's sides. */
+.de-canvas > :not(.de-sheet) { box-sizing: border-box; width: calc(100% - 2 * var(--de-inset, 0px)); max-width: calc(var(--de-width, 600px) - 2 * var(--de-inset, 0px)); }
+.de-canvas:is([data-look="x"], [data-look="twitter"], [data-look="threads"], [data-look="bluesky"], [data-look="mastodon"], [data-look="linkedin"], [data-look="facebook"],
+  [data-look="reddit"], [data-look="discord"], [data-look="slack"], [data-look="telegram"], [data-look="whatsapp"], [data-look="google-business-profile"]) { --de-inset: 16px; }
+.de-canvas[data-look="tiktok"] > :not(.de-sheet) { max-width: 300px; }
+.de-canvas[data-look="pinterest"] > :not(.de-sheet) { max-width: 640px; }
 /* The look sits flat on the page, as the boards draw it: no card of its own around it. */
 .de-sheet > .np { border-radius: 0; background: transparent; box-shadow: none; }
-.de-canvas[data-look="instagram"] .np-ig { max-width: none; }
+.de-canvas[data-look="instagram"] .np-ig, .de-canvas:is([data-look="linkedin"], [data-look="facebook"]) .np-fd { max-width: none; }
 .de-canvas[data-look="x"] .np, .de-canvas[data-look="twitter"] .np, .de-canvas[data-look="threads"] .np, .de-canvas[data-look="bluesky"] .np,
 .de-canvas[data-look="mastodon"] .np { max-width: none; }
-.de-canvas[data-picking] .np-slides { outline: 2px solid #3858e9; outline-offset: -2px; }
 
 /* Words changed in place: a thin blue box while open, a soft one on hover, the way the boards draw it. */
 .de .np-edit { outline: 1.5px solid transparent; outline-offset: 4px; transition: outline-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease; }
@@ -94,59 +98,121 @@
 .dt-input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid #ece9e4; border-radius: 8px; color: #14232e; font: inherit; font-size: 13px; }
 .dt-input:focus { outline: none; border-color: rgba(56, 88, 233, 0.5); }
 
-/* A photo's or a video's own actions: a dark scrim on hover, then Replace and Edit with OMA. */
-.de-photo-acts { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; gap: 8px; padding-bottom: 22px;
-  background: rgba(0, 0, 0, 0.28); opacity: 0; transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
-.np-slides:hover .de-photo-acts, .de-photo-acts:focus-within { opacity: 1; }
-.de-photo-acts button { padding: 8px 14px; border: 0; border-radius: 99px; font: 600 13px/16px var(--ds-sans, Figtree, system-ui, sans-serif); cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); transform: translateY(4px); transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease; }
-.np-slides:hover .de-photo-acts button, .de-photo-acts:focus-within button { transform: none; }
-.de-photo-replace { background: #14232e; color: #fff; }
-.de-photo-ask { background: #fff; color: #14232e; }
+/* What changes a picture or a video, in a white bar at its corner: shown while the pointer or the keyboard is on the
+   picture and while the chat works on it, and always where there is no pointer. */
+[data-held] { position: relative; }
+.de-tools { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; box-sizing: border-box; max-width: calc(100% - 20px);
+  padding: 3px; border-radius: 11px; background: #fff; box-shadow: 0 0 0 1px rgba(20, 35, 46, 0.08), 0 6px 18px -4px rgba(10, 23, 32, 0.34); }
+.de-tools button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 30px; height: 30px; padding: 0 10px; border: 0;
+  border-radius: 8px; background: none; color: #14232e; font: 600 12.5px/16px var(--ds-sans, Figtree, system-ui, sans-serif); white-space: nowrap; cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease; }
+.de-tools button[data-icon] { padding: 0; }
+.de-tools button:hover:not(:disabled) { background: #f1eee8; }
+.de-tools .de-tool-remove:hover { background: #fdecec; color: #a3262d; }
+.de-tools button:disabled { opacity: 0.32; cursor: default; }
+.de-tools button:focus-visible { outline: 2px solid #3858e9; outline-offset: -1px; }
+.de-tools[data-small] { top: 6px; right: 6px; max-width: calc(100% - 12px); padding: 2px; border-radius: 9px; }
+.de-tools[data-small] button { min-width: 26px; height: 26px; padding: 0; border-radius: 7px; }
+.de-tools[data-small] button > span { display: none; }
+/* On a narrow picture only Replace keeps its word, so the bar stays on one line. */
+.de-canvas:is([data-look="tiktok"], [data-look="pinterest"]) .de-sheet .de-tools button:not(.de-tool-replace) { padding: 0; }
+.de-canvas:is([data-look="tiktok"], [data-look="pinterest"]) .de-sheet .de-tools button:not(.de-tool-replace) > span { display: none; }
+@container de-canvas (max-width: 480px) {
+  .de-tools button:not(.de-tool-replace) { padding: 0; }
+  .de-tools button:not(.de-tool-replace) > span { display: none; }
+  /* A pin's picture is half as wide there: icons alone. */
+  .de-canvas[data-look="pinterest"] .de-sheet .de-tools button { min-width: 26px; padding: 0; }
+  .de-canvas[data-look="pinterest"] .de-sheet .de-tools button > span { display: none; }
+}
+.np-slides-count { transition: opacity 0.18s ease; }
+@media (hover: hover) {
+  .de-tools { opacity: 0; transform: translateY(-3px); transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1); }
+  [data-held]:is(:hover, :focus-within, [data-picked], [data-eg-hover]) > .de-tools { opacity: 1; transform: none; }
+  /* The bar takes the corner "2/5" is in. */
+  [data-held]:is(:hover, :focus-within, [data-picked], [data-eg-hover]) > .np-slides-count { opacity: 0; }
+}
+/* A tap on a picture of a grid opens it whole, with room for all its buttons. */
+@media (hover: none) {
+  [data-held] > .np-slides-count, .np-cell > .de-tools { display: none; }
+}
+/* The one the chat works on is ringed. */
+[data-held][data-picked]::after { content: ""; position: absolute; inset: 0; z-index: 2; border: 2px solid #3858e9; border-radius: inherit; pointer-events: none; }
+.np-cell-open { position: absolute; inset: 0; z-index: 1; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.np-cell-open:focus-visible { outline: 2px solid #3858e9; outline-offset: -2px; }
+.np-held { width: 100%; border-radius: 10px; }
+.np-held:has(> .np-pe-picture) { width: fit-content; max-width: 100%; }
 .np-slides :is(img, video) { animation: de-photo 0.45s ease both; }
+
+/* A look's empty place for a picture is the button that adds one. */
+.np-add { box-sizing: border-box; width: 100%; padding: 0; border: 0; font: inherit; cursor: pointer; }
+.np-add-word { display: inline-flex; order: 1; align-items: center; gap: 7px; height: 36px; padding: 0 16px 0 13px; border-radius: 99px; background: #14232e; color: #fff;
+  font: 600 13px/18px var(--ds-sans, Figtree, system-ui, sans-serif); transition: background 0.15s ease; }
+.np-add:hover .np-add-word { background: #2b3c48; }
+.np-add:focus-visible { outline: 2px solid #3858e9; outline-offset: 2px; }
+.np-add:is(.np-ig-empty, .np-pin-empty) { align-content: center; gap: 12px; }
+.np-add:is(.np-yt-player, .np-tt-empty) .np-add-word { background: #fff; color: #14232e; }
+.np-tt-empty { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 90px; background: none; }
+.np-blog-place { display: grid; place-items: center; height: 136px; border: 1px dashed #d7d3cb; border-radius: 10px; background: #fbfaf8; }
 
 /* The dashed adds a composer has under a post. */
 .de-adds { display: flex; flex-wrap: wrap; gap: 8px; }
 .de-add, .de-add-input { box-sizing: border-box; height: 30px; padding: 0 12px; border: 1px dashed #d7d3cb; border-radius: 99px; background: #fff; color: #6b7680; font: inherit;
   font-size: 12.5px; font-weight: 500; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.de-add { display: inline-flex; align-items: center; gap: 6px; }
 .de-add:hover { background: #f7f5f1; color: #14232e; }
+.de-add:focus-visible { outline: 2px solid #3858e9; outline-offset: 1px; }
 .de-add-tag { border-style: solid; border-color: transparent; background: #f0f3ff; color: #00376b; }
 .de-add-tag:hover { background: #e3e9ff; color: #00376b; }
 .de-add-input { width: 150px; border-style: solid; border-color: rgba(56, 88, 233, 0.5); color: #14232e; cursor: text; }
 .de-add-input:focus { outline: none; }
 
-/* The pictures and videos under a post: 64 square, the one shown ringed blue, a dashed tile adds one more, and under them
-   the buttons that change the one picked. */
-.de-media { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-/* On a tall post they would be off the screen, so they stay in view over the foot while the post scrolls behind them. */
-@media (min-width: 701px) and (min-height: 640px) {
-  .de-media { position: sticky; bottom: 46px; z-index: 6; align-self: center; box-sizing: border-box; max-width: 100%; padding: 12px 16px; border: 1px solid #ece9e4; border-radius: 16px;
-    background: #fff; box-shadow: 0 14px 30px -18px rgba(10, 37, 48, 0.45); }
+/* The post's pictures in their order, 60 square: the one shown ringed blue, each dragged to its place or taken out with
+   its ×, a video's cover, and a dashed tile that adds one more. They stand beside the picture, so a tall one has them in
+   view too; on a narrow page they are a row under it. */
+.np-with-tray { position: relative; display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.de-sheet > .np:has(.de-tray) { overflow: visible; }
+.de-tray { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; padding: 0; list-style: none; font-family: var(--ds-sans, Figtree, system-ui, sans-serif); }
+.np-fd .de-tray, .np-ig .de-tray, .np-yt .de-tray { margin-inline: 16px; }
+.np-pin > .np-with-tray { align-self: start; }
+.np-tt > .np-with-tray { width: 300px; }
+.np-mb-body > .np-with-tray { margin-top: 12px; }
+.np-mb-body > .np-with-tray > .np-mb-media { margin-top: 0; }
+@container de-canvas (min-width: 830px) {
+  .de-canvas:not([data-look="youtube"], [data-look="pinterest"]) .de-tray { position: absolute; top: -3px; left: calc(100% + 11px); flex-flow: column nowrap; max-height: max(100%, 300px); margin: 0;
+    padding: 3px; overflow-y: auto; scrollbar-width: none; }
+  /* Its pictures stand inside a bubble, so the row clears that. */
+  .de-canvas .np-telegram .de-tray { left: calc(100% + 21px); }
 }
-.de-media-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-.de-media-acts > span { margin-right: 4px; color: #6b757d; font-size: 12.5px; }
-.de-media-acts button { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 32px; padding: 0 12px; border: 1px solid #e3e2de;
-  border-radius: 9px; background: #fff; color: #14232e; font: 600 12.5px/16px var(--ds-sans, Figtree, system-ui, sans-serif); cursor: pointer; }
-.de-media-acts button[data-icon] { width: 32px; padding: 0; }
-.de-media-acts button:hover:not(:disabled) { background: #f6f5f2; }
-.de-media-acts button:disabled { opacity: 0.4; cursor: default; }
-.de-media-acts button:focus-visible { outline: 2px solid #3858e9; outline-offset: 1px; }
-.de-canvas > .de-add-media { display: inline-flex; align-items: center; justify-self: start; align-self: flex-start; gap: 6px; width: fit-content; }
-.de-play { position: absolute; display: inline-flex; padding: 6px; border-radius: 99px; background: rgba(10, 23, 32, 0.6); color: #fff; }
-.de-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.de-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: #8a9299; font: inherit; font-size: 11px;
-  font-weight: 500; cursor: pointer; }
+.de-tile { position: relative; flex: none; width: 60px; height: 60px; }
+/* YouTube's cover shows at the shape it has there. */
+.np-yt .de-tile { width: 107px; }
 .de-tile[data-new] { animation: de-grow 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.de-thumb { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 64px; height: 64px; overflow: hidden; border: 1px solid #ece9e4;
-  border-radius: 8px; background: #f4f2ee; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.de-tile[data-dragged] { opacity: 0.4; }
+.de-thumb { position: relative; display: flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 100%; padding: 0; overflow: hidden;
+  border: 1px solid #ece9e4; border-radius: 10px; background: #f4f2ee; color: #8a9299; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .de-thumb :is(img, video) { width: 100%; height: 100%; object-fit: cover; }
-.de-thumb { position: relative; flex: none; }
-.de-tile:hover .de-thumb { border-color: #d7d3cb; }
-.de-tile[aria-checked="true"] .de-thumb { border: 2px solid #3858e9; }
-.de-tile[aria-checked="true"] .de-num { color: #14232e; font-weight: 600; }
-.de-tile-add .de-thumb { border: 1px dashed #d7d3cb; background: #f7f5f1; color: #8a9299; }
-.de-tile:focus-visible { outline: none; }
-.de-tile:focus-visible .de-thumb { box-shadow: 0 0 0 3px rgba(56, 88, 233, 0.3); }
+button.de-thumb { cursor: pointer; }
+button.de-thumb:hover { border-color: #b9b4aa; }
+.de-thumb[aria-current] { border: 2px solid #3858e9; }
+button.de-thumb:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(56, 88, 233, 0.35); }
+.de-play { position: absolute; display: inline-flex; padding: 6px; border-radius: 99px; background: rgba(10, 23, 32, 0.6); color: #fff; }
+.de-num { position: absolute; bottom: 5px; left: 5px; box-sizing: border-box; min-width: 16px; padding: 0 4px; border-radius: 5px; background: rgba(10, 23, 32, 0.66); color: #fff;
+  font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; pointer-events: none; }
+.de-tile-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(10, 23, 32, 0.74);
+  color: #fff; cursor: pointer; opacity: 0; transition: opacity 0.15s ease, background 0.15s ease; }
+.de-tile:hover > .de-tile-x, .de-tile-x:focus-visible { opacity: 1; }
+.de-tile-x:hover { background: #a3262d; }
+.de-tile-x:focus-visible { outline: 2px solid #3858e9; outline-offset: 1px; }
+@media (hover: none) { .de-thumb[aria-current] ~ .de-tile-x, [aria-label="Change cover"] ~ .de-tile-x { opacity: 1; } }
+.de-tile-add { flex-direction: column; gap: 3px; border: 1px dashed #cfcac0; background: #fbfaf8; color: #6b7680; font: 500 11px/14px var(--ds-sans, Figtree, system-ui, sans-serif); }
+.de-tile-add:hover { background: #f4f2ee; color: #14232e; }
+
+/* What the look has no place for, under the post with the same buttons, always shown. */
+.de-loose { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.de-loose li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 7px 8px; border: 1px solid #ece9e4; border-radius: 14px; }
+.de-loose .de-thumb { width: 46px; height: 46px; border-radius: 8px; }
+.de-loose strong { flex: 1 1 120px; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.de-loose .de-tools { position: static; max-width: 100%; padding: 0; background: none; box-shadow: none; opacity: 1; transform: none; }
 
 .de-why { display: flex; align-items: center; gap: 7px; box-sizing: border-box; margin: 0; padding: 8px 10px; border-radius: 8px; background: #f7f5f1; color: #6b757d;
   font-size: 12px; }
@@ -223,10 +289,9 @@
 .eg-follow > span > i { color: var(--chat-faint, #9aa3aa); font-style: normal; }
 /* The photo that replaces the first and the slide added, fading in where they would go. */
 .eg-photo { position: fixed; z-index: 1; object-fit: cover; animation: ds-fade-in 0.45s ease-out both; }
-.eg-tile { position: fixed; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #fff; animation: eg-tile 0.45s ease-out both; }
-.eg-tile > span { box-sizing: border-box; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px; box-shadow: 0 0 0 1px var(--chat-edge, #ece9e4); }
+.eg-tile { position: fixed; z-index: 1; background: #fff; animation: eg-tile 0.45s ease-out both; }
+.eg-tile > span { display: block; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px var(--chat-edge, #ece9e4); }
 .eg-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.eg-tile > b { color: #8a9299; font-size: 11px; font-weight: 500; }
 @keyframes eg-tile { from { opacity: 0; transform: scale(0.92); } }
 .eg-approved { position: fixed; z-index: 5; top: 76px; transform: translateX(-50%); animation: eg-approved 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes eg-approved { from { opacity: 0; transform: translate(-50%, -10px); } }
@@ -245,10 +310,8 @@
   font-weight: 600; cursor: pointer; }
 .eg-skip:hover { background: var(--ds-well-deep, #ece8e1); }
 .eg-skip:focus-visible { outline: 2px solid var(--ds-focus, #3366f0); outline-offset: 2px; }
-/* While the demo points at them: a campaign hashtag takes the picked colour, and the photo shows its actions. */
+/* While the demo points at them: a campaign hashtag takes the picked colour. */
 .de-add-tag.eg-picked, .de-add.eg-picked, .dt-chip.eg-picked { background: #cdd7fa; }
-.np-slides[data-eg-hover] .de-photo-acts { opacity: 1; }
-.np-slides[data-eg-hover] .de-photo-acts button { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .eg-ring, .eg-version { transition: none; }
   .eg-say, .eg-bar, .eg-chip, .eg-type > i, .eg-thread, .eg-you, .eg-writing, .eg-writing > span > i, .eg-oma, .eg-follow, .eg-photo, .eg-tile,
@@ -260,6 +323,11 @@
 /* A notice that drops in at the top, as the demo's "Approved" one does: the design system's notice, placed here. */
 .de-toast { position: fixed; top: 76px; left: 50%; z-index: 30; max-width: min(520px, calc(100vw - 32px));
   transform: translateX(-50%); animation: de-toast 0.35s cubic-bezier(0.16, 1, 0.3, 1) both, de-toast-out 0.3s ease 3.9s forwards; }
+/* One that offers to undo stays longer. */
+.de-toast[data-undo] { animation-delay: 0s, 6.7s; }
+.de-toast button { flex: none; margin: -4px -4px -4px 6px; padding: 5px 10px; border: 0; border-radius: 8px; background: #f1eee8; color: #14232e; font: inherit; font-weight: 600; cursor: pointer; }
+.de-toast button:hover { background: #e7e2d9; }
+.de-toast button:focus-visible { outline: 2px solid #3858e9; outline-offset: 1px; }
 
 /* A reply: the post in a warm card, the comment, then the reply's open box. */
 .rc { display: flex; flex-direction: column; gap: 16px; color: #14232e; font-family: var(--ds-sans, Figtree, system-ui, sans-serif); }
@@ -354,9 +422,7 @@
 .sc-chips, .sc-chips li, .sc-facts dd { min-width: 0; }
 .sc-choice { max-width: 100%; }
 .sc-media-field ul { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.sc-media-field li { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.sc-media-field .de-thumb { width: 104px; height: 64px; }
-.sc-media-field .de-media-acts button { height: 26px; padding: 0 8px; font-size: 11.5px; }
+.sc-media-field .de-tile { width: 112px; height: 72px; }
 @media (max-width: 560px) { .sc-media-field { grid-template-columns: minmax(0, 1fr); } }
 
 /* The picker: two ways in on top, then the campaign's own files. */
@@ -408,6 +474,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .de *, .de *::before, .de-toast { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+  /* Without its delay the fade at the end would hide a notice as it arrives. */
+  .de .de-toast { animation: none !important; }
 }
 
 @media (max-width: 720px) {

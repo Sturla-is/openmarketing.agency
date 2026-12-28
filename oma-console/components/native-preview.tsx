@@ -10,21 +10,22 @@
 import type { ReactNode } from "react";
 
 import { LaunchPreview, ProductHuntTile } from "@/components/launch-preview";
-import { blogs, docsPage, draftShape, firstComment, newsletters, threadParts } from "@/lib/draft-identity";
+import { documentPost } from "@/lib/document-pages";
+import { answersSomeone, blogs, docsPage, draftShape, firstComment, newsletters, threadParts } from "@/lib/draft-identity";
 import { FeedLook } from "./native/feeds";
 import { InstagramLook } from "./native/instagram";
 import { MicroblogLook } from "./native/microblog";
-import { PageEditLook } from "./native/page-edit";
+import { PageEditLook, newThumbnail } from "./native/page-edit";
 import { livePageEdit } from "@/lib/page-edit";
-import { BlogLook, EmailLook, EmailTile, GenericLook, ListingLook, ListingTile, PinterestLook, ProfileLook, ReviewReplyLook } from "./native/pages";
+import { BlogLook, EmailLook, EmailTile, GenericLook, ListingLook, ListingTile, PinterestLook, ProfileLook, ReviewReplyLook, articleCover } from "./native/pages";
 import { PullRequestLook, PullRequestTile } from "./native/pull-request";
-import { Whole, linkPattern, type DraftEdit, type Item, type PickedSlide } from "./native/parts";
+import { EditsMedia, Whole, linkPattern, visuals, type DraftEdit, type Item, type MediaEdit } from "./native/parts";
 import { RedditLook } from "./native/reddit";
 import { ChatLook, HackerNewsLook } from "./native/talk";
 import { VideoLook } from "./native/video";
 
 export { PlatformMark } from "./native/mark";
-export type { DraftEdit, PickedSlide, WordsTools } from "./native/parts";
+export type { DraftEdit, MediaEdit, WordsTools } from "./native/parts";
 
 const submissions = new Set(["directory-listing", "product-launch"]);
 
@@ -70,7 +71,7 @@ export function titleBudget({ platform, kind, content }: Pick<Item, "platform" |
   return { used, limit, over: used > limit };
 }
 
-const looks: Record<string, (props: { item: Item; edit?: DraftEdit; full?: boolean; slide?: PickedSlide }) => ReactNode> = {
+const looks: Record<string, (props: { item: Item; edit?: DraftEdit; full?: boolean }) => ReactNode> = {
   x: MicroblogLook, twitter: MicroblogLook, threads: MicroblogLook, bluesky: MicroblogLook, mastodon: MicroblogLook,
   reddit: RedditLook,
   linkedin: (props) => <FeedLook {...props} app="linkedin" />, facebook: (props) => <FeedLook {...props} app="facebook" />,
@@ -96,19 +97,44 @@ export function editsInPlace(item: Pick<Item, "platform" | "kind">) {
   return kind !== "listing" && kind !== "pull-request" && kind !== "profile";
 }
 
+/** The looks that show no picture of the draft's own, whatever it carries. */
+const pictureless = new Set(["listing", "pull-request", "profile", "email", "google-business-profile", "hacker-news", "hackernews", "hn"]);
+/** The looks that draw only the words of a comment or a reply, though a post of its own shows its pictures. */
+const plainAnswers = new Set(["linkedin", "facebook", "instagram", "youtube", "tiktok"]);
+/** The looks that keep an empty place for a picture the post doesn't have yet. */
+const keepsPlace = new Set(["instagram", "youtube", "tiktok", "pinterest", "blog"]);
+
+/**
+ * Where a draft's look shows its pictures, videos and files: the ones it draws, each able to hold the editor's buttons,
+ * and whether it shows an empty place for the first one.
+ */
+export function mediaPlaces(item: Item): { drawn: Item["content"]["media"]; empty: boolean } {
+  const kind = previewKind(item);
+  const shape = draftShape(item);
+  const wordsOnly = shape === "review-reply" || (Boolean(item.target) && answersSomeone(shape) && plainAnswers.has(kind));
+  if (pictureless.has(kind) || wordsOnly) return { drawn: [], empty: false };
+  if (kind === "blog") {
+    const page = livePageEdit(item);
+    const cover = page ? newThumbnail(item) : articleCover(item);
+    return { drawn: cover ? [cover] : [], empty: !page && !cover };
+  }
+  const file = documentPost(item.platform, item.content.media) && item.content.media.filter(({ kind }) => kind === "document");
+  return { drawn: [...(file ?? []), ...visuals(item)], empty: keepsPlace.has(kind) && !item.content.media.length };
+}
+
 /**
  * The draft the way it will look where it goes out. With `edit`, its words can be clicked and changed; `full` draws
- * the platform's own bars around it, as the draft editor does; `slide` opens a carousel on the slide the editor picked.
+ * the platform's own bars around it, as the draft editor does; `media` puts the editor's buttons on its pictures.
  * `tile` is for a card on a board: a page of its own (a listing, an email, a pull request, a Product Hunt launch) is
  * drawn there as its short version, not whole. `whole` is for reading it in full: nothing of its own copy is folded.
  */
-export function NativePreview({ whole = false, ...look }: LookProps & { whole?: boolean }) {
-  return <Whole value={whole}><DraftLook {...look} /></Whole>;
+export function NativePreview({ whole = false, media, ...look }: LookProps & { whole?: boolean; media?: MediaEdit }) {
+  return <Whole value={whole}><EditsMedia value={media}><DraftLook {...look} /></EditsMedia></Whole>;
 }
 
-type LookProps = { item: Item; edit?: DraftEdit; full?: boolean; slide?: PickedSlide; tile?: boolean };
+type LookProps = { item: Item; edit?: DraftEdit; full?: boolean; tile?: boolean };
 
-function DraftLook({ item, edit, full, slide, tile }: LookProps) {
+function DraftLook({ item, edit, full, tile }: LookProps) {
   const kind = previewKind(item);
   if (tile) {
     if (item.kind === "product-launch" && item.platform === "product-hunt") return <ProductHuntTile item={item} />;
@@ -124,5 +150,5 @@ function DraftLook({ item, edit, full, slide, tile }: LookProps) {
   if (kind === "blog") return livePageEdit(item) ? <PageEditLook item={item} edit={edit} /> : <BlogLook item={item} edit={edit} />;
   if (draftShape(item) === "review-reply") return <ReviewReplyLook item={item} edit={edit} />;
   const Look = looks[kind] ?? GenericLook;
-  return <Look item={item} edit={edit} full={full} slide={slide} />;
+  return <Look item={item} edit={edit} full={full} />;
 }

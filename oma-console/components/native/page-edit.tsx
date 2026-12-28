@@ -15,7 +15,7 @@ import { isHtmlArticle, plainWords } from "@/lib/email-html";
 import {
   SEARCH_LIMITS, cutAt, editKind, editKindLabel, editRisks, fieldChanges, hidesFromSearch, searchAddress, type FieldChange,
 } from "@/lib/page-edit";
-import { Folded, Words, type DraftEdit, type Item } from "./parts";
+import { Folded, Held, Words, type DraftEdit, type Item } from "./parts";
 
 const prose = (text: string) => isHtmlArticle(text)
   ? <HtmlArticle className="np-prose" html={text} /> : <MarkdownContent className="np-prose" text={text} />;
@@ -61,11 +61,19 @@ function ChangeRow({ change }: { change: FieldChange }) {
   </div>;
 }
 
+/** The picture the change brings. A change that names it in a "Thumbnail" field shows that field's own link instead. */
+export function newThumbnail({ content }: Item) {
+  if ((content.fields ?? []).some(({ label }) => lower(label) === "thumbnail")) return undefined;
+  return newPicture(content.media);
+}
+const newPicture = (media: Item["content"]["media"]) => media.find(({ kind, url, role }) => kind === "image" && url && role === "cover")
+  ?? media.find(({ kind, url }) => kind === "image" && url);
+
 export function PageEditLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
   const changes = fieldChanges(item.content.fields ?? []);
   const field = (label: string) => changes.find((change) => lower(change.label) === label);
-  const newCover = item.content.media.find(({ kind, url, role }) => kind === "image" && url && role === "cover")
-    ?? item.content.media.find(({ kind, url }) => kind === "image" && url);
+  const newCover = newPicture(item.content.media);
+  const drawn = newThumbnail(item);
   const text = item.content.text ?? "";
   const kind = editKind(changes, text, Boolean(newCover));
   const risks = editRisks(changes);
@@ -125,9 +133,9 @@ export function PageEditLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
         <h4>On the page</h4>
         <dl className="np-pe-rows">
           {onPage.map((change) => <ChangeRow key={change.label} change={change} />)}
-          {newCover && !field("thumbnail") && <div className="np-pe-row">
+          {drawn && <div className="np-pe-row">
             <dt>Thumbnail</dt>
-            <dd><span className="np-pe-added">Added</span><ins className="np-pe-new"><Picture src={newCover.url} alt={newCover.alt || "New thumbnail"} /></ins></dd>
+            <dd><span className="np-pe-added">Added</span><ins className="np-pe-new"><Held media={drawn} small><Picture src={drawn.url} alt={drawn.alt || "New thumbnail"} /></Held></ins></dd>
           </div>}
         </dl>
       </section>}

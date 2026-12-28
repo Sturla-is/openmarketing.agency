@@ -102,12 +102,12 @@ export function replaceMedia(media: PostMedia[], assetId: string, file: PostFile
   return at < 0 ? media : [...ownMedia(left).slice(0, at), itemOf(file), ...ownMedia(left).slice(at), ...left.filter(({ role }) => role === "cover" || role === "page")];
 }
 
-/** One step earlier (`by` -1) or later (1) among the post's own items. */
-export function moveMedia(media: PostMedia[], assetId: string, by: -1 | 1) {
+/** So many places earlier (`by` below 0) or later among the post's own items; the ones it passes keep their order. */
+export function moveMedia(media: PostMedia[], assetId: string, by: number) {
   const own = ownMedia(media);
   const at = own.findIndex((item) => item.assetId === assetId);
   if (at < 0 || !own[at + by]) return media;
-  [own[at], own[at + by]] = [own[at + by], own[at]];
+  own.splice(at + by, 0, ...own.splice(at, 1));
   return [...own, ...media.filter((item) => !own.includes(item))];
 }
 

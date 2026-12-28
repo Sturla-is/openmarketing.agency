@@ -34,9 +34,9 @@ const steps: Step[] = [
   { find: ".de-sheet .np-edit, .de-sheet .np-edit-area, .de-sheet textarea, .de-sheet input[type=\"text\"]",
     say: "Click any words to change them", act: "type", edge: 80 },
   { find: ".chat-compose-box", say: "Or ask OMA, then pick the version you like", act: "ask", edge: 0 },
-  { find: ".de-add-tag, .de-adds .de-add, .de-sheet .dt-tool[aria-label=\"Add a hashtag\"]", say: "Add hashtags from your campaign", act: "pick", edge: 80 },
-  { find: ".de-canvas .np-slides", say: "Replace a photo, or have OMA make one", act: "photo", edge: 80 },
-  { find: ".de-tile-add", say: "Add another slide", act: "slide", edge: 80 },
+  { find: ".de-add-tag, .de-adds .de-add:not(.de-add-media), .de-sheet .dt-tool[aria-label=\"Add a hashtag\"]", say: "Add hashtags from your campaign", act: "pick", edge: 80 },
+  { find: ".de-canvas [data-held]:has(> img)", say: "Replace a photo, or have OMA make one", act: "photo", edge: 80 },
+  { find: ".de-tile-add:not([aria-label=\"Add a cover\"])", say: "Add another slide", act: "slide", edge: 80 },
   { find: ".de-approve", say: "Approve it when it reads right", act: "approve", edge: 0 },
 ];
 
@@ -317,7 +317,7 @@ export function EditGuide({ ready, demo }: { ready: boolean; demo?: Demo }) {
         lightUp(target);
         tell(step, line);
         await pause(400);
-        const replace = element(".de-photo-replace", target);
+        const replace = element(".de-tool-replace", target);
         if (replace) {
           await move(aim(replace));
           await click();
@@ -325,7 +325,7 @@ export function EditGuide({ ready, demo }: { ready: boolean; demo?: Demo }) {
         target.removeAttribute("data-eg-hover");
         // Another of the post's own pictures stands in as the new photo; a post with one picture keeps it.
         const picture = target.querySelector("img");
-        const other = [...document.querySelectorAll<HTMLImageElement>(".de-strip .de-tile img")].find((image) => image.src && image.src !== picture?.src);
+        const other = [...document.querySelectorAll<HTMLImageElement>(".de-tray .de-tile[draggable] img")].find((image) => image.src && image.src !== picture?.src);
         if (picture && other) {
           replaced = other.src;
           draw({ photo: { box: boxOf(picture), src: other.src } });
@@ -337,9 +337,9 @@ export function EditGuide({ ready, demo }: { ready: boolean; demo?: Demo }) {
         press(target);
         await click();
         tell(step, line);
-        const tiles = document.querySelectorAll(".de-strip .de-tile").length;
-        const src = replaced ?? document.querySelector<HTMLImageElement>(".de-strip .de-tile img")?.src;
-        if (src) draw({ tile: { box: boxOf(target), src, number: tiles + 1 } });
+        const tiles = document.querySelectorAll<HTMLElement>(".de-tray .de-tile[draggable]");
+        const src = replaced ?? document.querySelector<HTMLImageElement>(".de-tray .de-tile[draggable] img, .de-canvas [data-held] > img")?.src;
+        if (src) draw({ tile: { box: boxOf(target), src, number: Math.max(tiles.length, 1) + 1 } });
         await pause(1500);
       },
       async approve(target, step, line) {
@@ -415,7 +415,7 @@ export function EditGuide({ ready, demo }: { ready: boolean; demo?: Demo }) {
       {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, shown where the new one would go */}
       {photo && <img className="eg-photo" src={photo.src} alt="" style={photo.box} />}
       {/* eslint-disable-next-line @next/next/no-img-element -- the post's own picture, as the added slide's thumbnail */}
-      {tile && <span className="eg-tile" style={tile.box} aria-hidden="true"><span><img src={tile.src} alt="" /></span><b>{tile.number}</b></span>}
+      {tile && <span className="eg-tile" style={tile.box} aria-hidden="true"><span><img src={tile.src} alt="" /></span><b className="de-num">{tile.number}</b></span>}
       <div ref={ring} className="eg-ring" aria-hidden="true" />
       {thread && <div className="eg-thread" style={thread.box} aria-hidden="true">
         <p className="eg-thread-line"><i /><span>Example · nothing is sent</span><i /></p>
