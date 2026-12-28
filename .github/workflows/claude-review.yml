@@ -83,6 +83,17 @@ jobs:
             | "- \(.path):\(.line // .original_line // "file") \(.user.login): \(.body | gsub("<[^>]*>|\\s+"; " ") | .[0:400])"' \
             > "$RUNNER_TEMP/review/existing-comments.md"
 
+      - name: Set up the sandbox
+        if: steps.gate.outputs.skip != 'true'
+        # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB below runs commands in a sandbox, which needs these on Linux.
+        # Without them every command fails and nothing gets reviewed.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap socat
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Review
         id: review
         if: steps.gate.outputs.skip != 'true'
@@ -117,12 +128,18 @@ jobs:
           marker='<!-- claude-review -->'
           body=$RUNNER_TEMP/claude-review.md
           result=''
+          read_diff=false
           if [ -s "$LOG" ]; then
             result=$(jq -rs 'flatten | map(select(.type == "result")) | last | .result // ""' "$LOG" | head -c 50000)
+            # A review that never managed to read the diff must not pass as a clean one.
+            read_diff=$(jq -rs 'flatten | [.[].message?.content? | arrays | .[]] as $c
+              | [$c[] | select(.type == "tool_use" and ((.input.command? // "") | test("gh pr diff|git .*(diff|show)"))) | .id] as $ids
+              | any($c[]; .type == "tool_result" and (.is_error != true) and (.tool_use_id | IN($ids[])))' "$LOG")
           fi
           # shellcheck disable=SC2016
           again='Comment `@claude review` to run it again.'
-          if [ "$OUTCOME" != success ] || [ -z "$result" ]; then
+          if [ "$OUTCOME" != success ] || [ -z "$result" ] || [ "$read_diff" != true ]; then
+            failed=true
             title='Claude review did not finish'
             text=${result:-The log has the reason.}
           elif count=$(grep -oEm1 '^[0-9]+ findings?' <<< "$result"); then
@@ -139,4 +156,8 @@ jobs:
             gh api -X PATCH "repos/$REPO/issues/comments/$old" -F "body=@$body" --silent
           else
             gh pr comment "$PR" -R "$REPO" --body-file "$body"
+          fi
+          if [ "${failed:-}" = true ]; then
+            echo "::error::The review did not finish. The summary on the pull request has the reason."
+            exit 1
           fi
