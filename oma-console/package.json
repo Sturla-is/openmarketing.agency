@@ -34,6 +34,7 @@
     "mdast-util-to-string": "4.0.0",
     "micromark-extension-gfm": "3.0.0",
     "next": "16.5.3",
+    "openui-icons": "npm:lucide-react@0.562.0",
     "posthog-js": "1.467.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",

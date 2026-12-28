@@ -48,6 +48,10 @@ const nextConfig: NextConfig = {
     agentUpgrade: false,
   },
   turbopack: {
+    resolveAlias: {
+      "lucide-react/dynamicIconImports.mjs": "./lib/openui/icons.ts",
+      "@openuidev/react-components": "./lib/openui/dashboard-styles.ts",
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
