@@ -86,11 +86,27 @@ test("the time left is rounded down", () => {
   assert.equal(timeLeft("2026-12-29T08:00:00Z", now), "2 days");
 });
 
-test("Settings shows the sandbox's state and the command for the host, without a switch", () => {
+test("Settings shows the sandbox's state, with a switch only where the host allows it and the command otherwise", () => {
   const card = (status: Parameters<typeof SandboxSettings>[0]["status"]) => render(createElement(SandboxSettings, { status }));
   assert.match(card({ state: "off" }), />Off<[^]*oma sandbox enable/);
   assert.match(card({ state: "on" }), />On<[^]*oma sandbox disable/);
   assert.match(card({ state: "unavailable", reason: "Docker isn’t running." }), /Not available[^]*Docker isn’t running\.[^]*oma sandbox status/);
   assert.match(card({ state: "unknown" }), /oma sandbox status/);
-  assert.doesNotMatch(card({ state: "off" }), /role="switch"|type="submit"/);
+  assert.doesNotMatch(card({ state: "off" }), /role="switch"/);
+  const on = card({ state: "on", editable: true });
+  assert.match(on, /role="switch"[^>]*aria-checked="true"/);
+  assert.doesNotMatch(on, /oma sandbox disable/);
+  assert.match(card({ state: "off", editable: true }), /role="switch"[^>]*aria-checked="false"/);
+  assert.doesNotMatch(card({ state: "unknown", editable: true }), /role="switch"/);
+});
+
+test("the card follows a change until the agents are back, and says why one failed", () => {
+  const card = (status: Parameters<typeof SandboxSettings>[0]["status"]) => render(createElement(SandboxSettings, { status }));
+  const checking = card({ state: "off", editable: true, operation: { enabled: true, state: "running", stage: "checking" } });
+  assert.match(checking, /aria-checked="true"[^>]*disabled=""[^]*Your agents keep working/);
+  assert.match(card({ state: "on", editable: true, operation: { enabled: false, state: "queued", stage: "restarting" } }), /Restarting your agents with the sandbox off/);
+  const failed = { enabled: true, state: "failed", stage: "checking", message: "Docker 27.1 is too old for the sandbox." } as const;
+  assert.match(card({ state: "off", editable: true, operation: failed }), /Couldn’t turn it on\.[^]*Docker 27\.1 is too old/);
+  // It was turned on another way since.
+  assert.doesNotMatch(card({ state: "on", editable: true, operation: failed }), /too old/);
 });

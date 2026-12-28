@@ -134,7 +134,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
 | [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Settings → AI clients | `can_write`, `expires`, `enabled` |
-| [`hosting_changed`, `console_url_changed`, `maintenance_switched`](#ai-clients-and-settings) | console (server) | Hosting and Maintenance settings | `action`, `mode`, `enabled` |
+| [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
 | [`$exception`](#error-reports) | cli, agent, console | Something broke that OMA didn't expect, or a command stopped with an error | the error's class and place, `part`, `route`, `command`, `code` |
 | [`survey shown`, `survey sent`, `survey dismissed`](#the-survey) | console (server) | Home's one question about OMA | the survey's ID, a number from 1 to 5 |
 | [`$snapshot`](#recordings-of-the-websites) | docs, landing | A recorded visit | see the section |
@@ -505,6 +505,7 @@ The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-a
 | | `mode` | `local`, `direct`, `external`, `tunnel`, `managed-tunnel` or `public-http` |
 | `console_url_changed` | none | Not the address |
 | `maintenance_switched` | `enabled` | Whether the Maintenance agent gets incidents |
+| `sandbox_switched` | `enabled` | The session sandbox was asked to go on or off in Settings |
 
 ## Error reports
 

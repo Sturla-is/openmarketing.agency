@@ -10,7 +10,7 @@ import { test, type TestContext } from "node:test";
 
 import { sandboxApproval } from "../lib/sandbox-approvals";
 import { answerSandboxRequest, readSandboxRequests } from "../lib/sandbox-approvals-client";
-import { readSandbox } from "../lib/server/sandbox";
+import { readSandbox, sandboxResponse } from "../lib/server/sandbox";
 import { readSandboxApprovals, sandboxAnswerResponse, sandboxApprovalsResponse } from "../lib/server/sandbox-approvals";
 
 const origin = "http://console.test";
@@ -36,7 +36,10 @@ async function services(t: TestContext, { campaign = [], host = [], fail = {}, s
     const path = req.url ?? "";
     const from = path.startsWith("/workspace/") ? "campaign" : path.startsWith("/broker/") ? "host" : "sandbox";
     if (fail[from]) return reply(fail[from], { message: "secret detail", error: "secret detail" });
-    if (from === "sandbox") return sandbox ? reply(200, sandbox) : reply(404, {});
+    if (from === "sandbox") {
+      if (sandbox && req.method === "POST") answers.push({ path, body: JSON.parse(Buffer.concat(chunks).toString()), auth: req.headers.authorization });
+      return sandbox ? reply(req.method === "POST" ? 202 : 200, sandbox) : reply(404, {});
+    }
     const items = from === "campaign" ? campaign : host;
     if (req.method === "GET") return reply(200, { approvals: items });
     const body = JSON.parse(Buffer.concat(chunks).toString());
@@ -160,11 +163,37 @@ test("the sandbox's state comes from the host, with the reason when it doesn't r
   const cases: [Parameters<typeof services>[1], object][] = [
     [{ sandbox: { enabled: true } }, { state: "on" }], [{ sandbox: { enabled: false } }, { state: "off" }],
     [{ sandbox: { enabled: true, available: false, reason: "Restart OMA to start it." } }, { state: "unavailable", reason: "Restart OMA to start it." }],
+    [{ sandbox: { enabled: true, editable: true, operation: null } }, { state: "on", editable: true }],
+    [{ sandbox: { enabled: false, editable: false, operation: { enabled: true, state: "failed", stage: "checking", message: "Too old." } } },
+      { state: "off", operation: { enabled: true, state: "failed", stage: "checking", message: "Too old." } }],
     [{}, { state: "unknown" }], [{ fail: { sandbox: 503 } }, { state: "unknown" }],
   ];
   for (const [host, expected] of cases) await t.test(JSON.stringify([host, expected]), async (t) => {
     await services(t, host);
     assert.deepEqual(await readSandbox(), expected);
+  });
+});
+
+test("only the signed-in owner on the Console's own pages can switch the sandbox", async (t) => {
+  const change = (body: unknown, { session = owner as () => Promise<{ id: string } | null>, site = origin as string | null, type = "application/json" } = {}) =>
+    sandboxResponse(new Request(origin + "/api/settings/sandbox", { method: "POST", headers: { ...(site && { origin: site }), "content-type": type },
+      body: JSON.stringify(body) }), session);
+  const operation = { enabled: false, state: "queued", stage: "restarting" };
+  const sent = await services(t, { sandbox: { enabled: true, editable: true, operation } });
+  assert.equal((await change({ enabled: false }, { session: async () => null })).status, 401);
+  assert.equal((await change({ enabled: false }, { site: "https://evil.example" })).status, 403);
+  assert.equal((await change({ enabled: false }, { site: null })).status, 403);
+  assert.equal((await change({ enabled: false }, { type: "text/plain" })).status, 415);
+  assert.equal((await change({ enabled: "no" })).status, 422);
+  assert.deepEqual(sent, []);
+  const done = await change({ enabled: false });
+  assert.deepEqual([done.status, await done.json()], [200, { state: "on", editable: true, operation }]);
+  assert.deepEqual(sent.map(({ path, body }) => [path, body]), [["/sandbox", { enabled: false }]]);
+  for (const [status, words] of [[403, /host operator/], [429, /busy/]] as const) await t.test(String(status), async (t) => {
+    await services(t, { fail: { sandbox: status } });
+    const refused = await change({ enabled: true });
+    assert.equal(refused.status, status);
+    assert.match((await refused.json()).error, words);
   });
 });
 

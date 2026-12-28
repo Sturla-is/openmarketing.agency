@@ -3,9 +3,9 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
-import type { SandboxStatus } from "../sandbox";
+import { sandboxStatus, type SandboxStatus } from "../sandbox";
 import { ApiError } from "./common/api-error";
-import { readText } from "./http";
+import { json, readJson, readText, sameOriginPost } from "./http";
 
 /** The service doesn't have this, because there is no host app manager here or it is older. */
 export class Missing extends Error {}
@@ -33,15 +33,47 @@ export async function hostRequest(path: string, body?: object): Promise<unknown>
 }
 
 /** What `startNativeAppManager` in oma-cli answers: `available` is false when the switch is on but the sandbox doesn't run. */
-const hostStatus = z.object({ enabled: z.boolean(), available: z.boolean().optional(), reason: z.string().max(2000).nullish() });
+const hostStatus = z.object({ enabled: z.boolean(), available: z.boolean().optional(), reason: z.string().max(2000).nullish(),
+  editable: z.boolean().optional(), operation: sandboxStatus.shape.operation.nullable() });
 
-/** Whether agents' commands run in the sandbox. Read-only: the switch is `oma sandbox` on the host. */
+function shown(answer: unknown): SandboxStatus {
+  const { enabled, available, reason, editable, operation } = hostStatus.parse(answer);
+  const rest = { ...(editable && { editable }), ...(operation && { operation }) };
+  if (available === false) return { state: "unavailable", ...(reason && { reason }), ...rest };
+  return { state: enabled ? "on" : "off", ...rest };
+}
+
+/** Whether agents' commands run in the sandbox, and how a change made here is going. */
 export async function readSandbox(): Promise<SandboxStatus> {
   try {
-    const { enabled, available, reason } = hostStatus.parse(await hostRequest("/sandbox"));
-    if (available === false) return { state: "unavailable", ...(reason && { reason }) };
-    return { state: enabled ? "on" : "off" };
+    return shown(await hostRequest("/sandbox"));
   } catch {
     return { state: "unknown" };
+  }
+}
+
+const refusals: Record<number, string> = {
+  403: "The host operator turned off sandbox changes from the Console. Run oma sandbox on the host.",
+  404: "This host can’t switch the sandbox from here. Run oma sandbox enable or oma sandbox disable on it.",
+  429: "OMA is busy with another change. Try again in a minute.",
+};
+
+/** Settings → Agents: reads and switches the sandbox. Only the signed-in owner; no agent and no AI client can do this. */
+export async function sandboxResponse(request: Request, session: () => Promise<{ id: string } | null>) {
+  if (!await session()) return json({ error: "Sign in to manage the sandbox." }, 401);
+  if (new URL(request.url).search) return json({ error: "This endpoint doesn’t take query parameters." }, 422);
+  if (request.method === "GET" || request.method === "HEAD") return json(await readSandbox());
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!sameOriginPost(request)) return json({ error: "Change the sandbox from Settings." }, 403);
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return json({ error: "Send an application/json request." }, 415);
+  }
+  try {
+    const input = z.strictObject({ enabled: z.boolean() }).safeParse(await readJson(request, 256));
+    if (!input.success) return json({ error: "Choose whether the sandbox is on." }, 422);
+    return json(shown(await hostRequest("/sandbox", input.data)));
+  } catch (error) {
+    const status = error instanceof Missing ? 404 : error instanceof ApiError ? error.status : 503;
+    return json({ error: refusals[status] ?? "The host didn’t answer. Check that OMA is running, then try again." }, refusals[status] ? status : 503);
   }
 }
