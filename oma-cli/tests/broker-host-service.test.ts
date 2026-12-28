@@ -369,7 +369,7 @@ test('recovery needs the incident\'s own card, and keeps its one guarded try', (
     expect(await recover('t_card')).toEqual({ status: 'healthy' });
     expect(await starts()).toEqual([['start', containerId(1)]]);
     expect((await call('/broker/changes', { command: 'apps domain refresh', input: { app: 'wordpress' }, by: maintenance })).status).toBe(403);
-    expect((await call('/sandbox', undefined, operator)).data).toEqual({ enabled: true });
+    expect((await call('/sandbox', undefined, operator)).data).toEqual({ enabled: true, editable: false, operation: null });
   } finally { await server.close(); journal.close(); }
   expect(() => startNativeAppManager({ oma, ports: { appManager: 0, workspace: 18643 }, docker,
     credentials: { operatorKey: operator, inventoryKey: reader, workspaceKey: broker, brokerKey: broker } })).toThrow(/different keys/);
@@ -382,7 +382,7 @@ test('without a broker key there are no broker routes', () => catalogFixture(asy
   try {
     expect((await get('/broker/approvals', operator)).status).toBe(404);
     expect((await get('/broker/approvals', broker)).status).toBe(401);
-    expect(await (await get('/sandbox', operator)).json()).toEqual({ enabled: false });
+    expect(await (await get('/sandbox', operator)).json()).toEqual({ enabled: false, editable: false, operation: null });
   } finally { await server.close(); }
 }));
 

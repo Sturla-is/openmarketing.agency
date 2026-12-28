@@ -7,7 +7,7 @@ Agents run commands, scripts and small programs to do their work. Without the sa
 
 While the sandbox is on, each chat, task or scheduled run gets a private Linux container for its commands. OMA removes the container when the work ends, or after a few minutes without a command, and makes a new one when it is needed again. Work folders are kept.
 
-The sandbox is **off by default**. Everything else in this guide describes OMA with the sandbox off, unless a page says "while the sandbox is on".
+The sandbox is **on by default**, on new installations and after an upgrade from a version without it. If you turned it off, it stays off. Where other pages say "while the sandbox is on", that means the default.
 
 ## What it protects
 
@@ -55,23 +55,27 @@ On a Mac, the setting belongs to Docker's virtual machine, not to macOS.
 
 ## Turn it on or off
 
-Run this from your project folder. Agent work that is in progress stops when the agent restarts.
+In the Console, open **Settings → Agents** and use the switch under **Command sandbox**. Only you, signed in, can use it: agents and [AI clients](/docs/user/mcp-clients) can't.
+
+Before it turns the sandbox on, OMA checks Docker, its network, disk space and the image, and downloads the image if it is missing. It also lets a container write a test file in OMA's folder. If a check fails, nothing changes and the page says why. Then OMA restarts your agents, and work they have in progress stops. If they don't start again, OMA puts the old setting back.
+
+If you have chat webhooks with a script, OMA lists them, because they stop working while the sandbox is on.
+
+On the host, run this from your project folder instead:
 
 ```sh
-oma sandbox enable
+oma sandbox enable     # or: oma sandbox disable
 oma restart agent
 ```
 
-`enable` checks Docker, its network, disk space and the image first, and downloads the image if it is missing. It also lets a container write a test file in OMA's folder. If a check fails, nothing changes. If you have chat webhooks with a script, it lists them, because they stop working.
+To allow changes only on the host, run `oma console set settings.sandbox false`. The Console then shows the command instead of the switch.
 
-To turn it off:
+### Install or upgrade without it
 
-```sh
-oma sandbox disable
-oma restart agent
-```
+An install, and an upgrade from a version without the sandbox, make the same checks. If this computer can't run the sandbox, they stop before they change anything that runs, and say why. To go on without the sandbox:
 
-There is no switch in the Console, on purpose: only someone with access to the host can take the protection away. **Settings → Agents** shows the state under **Command sandbox**, with the command to run.
+- **New installation:** `oma install --no-sandbox`
+- **Upgrade:** `oma sandbox disable`, then `oma upgrade`
 
 ## Check it
 
@@ -146,6 +150,7 @@ docker create --name my-campaign-app --publish 127.0.0.1:5000:5000 your-app-imag
 ## Upgrades, backups and disk space
 
 - `oma upgrade` downloads the new release's session image before it stops anything, and removes images that no release uses any more.
-- **Offline:** the stack bundle doesn't contain the session image. Pull it into Docker before you upgrade, or turn the sandbox off. OMA prints the exact `docker pull` command.
+- **Offline:** the stack bundle doesn't contain the session image. Pull it into Docker before you install or upgrade, or go on [without the sandbox](#install-or-upgrade-without-it). OMA prints the exact `docker pull` command.
+- Going back to a backup from a version without the sandbox runs agents' commands directly on your computer again, as that version always did. If you turned the sandbox on yourself, OMA refuses that until you turn it off.
 - A backup leaves out `.oma/sandbox/`, so requests that wait for you are not in it.
 - After you turn the sandbox off and restart, OMA removes its containers, its files and the session image. The record in `audit.jsonl` stays. `oma uninstall` removes the session image too.

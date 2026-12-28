@@ -28,3 +28,9 @@ export function webhooksWithScripts(oma: string): string[] {
   return [...new Set([...routes, read(join(home, 'webhook_subscriptions.json'))].flatMap(found => Object.entries(found && typeof found === 'object' ? found : {}))
     .filter(([, route]) => at(route, 'script') && at(route, 'enabled') !== false).map(([name]) => name.replace(/[^\x20-\x7e]/g, '?').slice(0, 100)))].sort();
 }
+
+/** What the owner has to know about them when the sandbox comes on. */
+export function webhookNote(oma: string) {
+  const routes = webhooksWithScripts(oma);
+  return routes.length ? `Webhook scripts don't run while the sandbox is on, and these routes drop every event: ${routes.join(', ')}. Take the script out of each route, or turn the sandbox off again.` : undefined;
+}

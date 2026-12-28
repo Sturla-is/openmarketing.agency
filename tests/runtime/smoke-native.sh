@@ -64,6 +64,11 @@ check_ingress() {
     python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["status"] == data["database"] == "ok", data'
   test "$(curl --noproxy '*' -sS --max-time 10 -H 'Host: unconfigured.invalid' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/health/ready")" = 404
 }
+# A bundle names the session image but doesn't contain it, and an offline install doesn't download it.
+for bundle in "$first" ${second:+"$second"}; do
+  session=$(tar -xOzf "$bundle" oma-native-stack.json | python3 -c 'import sys,json; print(json.load(sys.stdin).get("session") or "")')
+  if [[ -n $session ]]; then "$docker" pull --quiet "$session"; fi
+done
 first_version=$(version "$first")
 
 "$oma" install --bundle "$first"

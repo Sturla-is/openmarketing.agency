@@ -34,7 +34,7 @@ The CLI and the stack have separate versions and separate upgrade commands. See 
 
 ### Session sandbox (optional)
 
-To run agents' commands in containers, you need Docker Engine 28 or later, also on Linux, and more disk space. See [Session sandbox](/docs/user/session-sandbox#what-you-need).
+OMA runs agents' commands in containers by default. That needs Docker Engine 28 or later, also on Linux, and 3 GB more disk space. If this computer can't do that, the install stops and says why; `oma install --no-sandbox` installs OMA without it. See [Session sandbox](/docs/user/session-sandbox#what-you-need).
 
 ### macOS
 

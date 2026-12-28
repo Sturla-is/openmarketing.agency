@@ -139,7 +139,31 @@ async function until(check: () => boolean | Promise<boolean>) {
 }
 const names = (env: Record<string, string>) => Object.keys(env).filter(name => /^OMA_(BROKER|SESSION|INSTALL)|^HERMES_MANAGED|^DOCKER/.test(name));
 
-test('off: no broker, no setting and no Docker call, and status says nothing new', async () => {
+/** As a release from before the sandbox. */
+function withoutSessionImage() {
+  for (const [path, key] of [['.oma/native-install.json', 'sessionImage'], ['.oma/oma-native-stack.json', 'session']]) {
+    const data = JSON.parse(read(path!));
+    delete data[key!];
+    put(path!, JSON.stringify(data));
+  }
+}
+
+test('without a choice the sandbox is on, and a release from before it starts as it always did', async () => {
+  await start();
+  expect(order()[0]).toBe('start broker');
+  const status = await nativeStack(dir, install).status(JSON.parse(read('.oma/oma-native-stack.json')));
+  expect(status.sandbox).toEqual({ enabled: true, active: true, sessions: 0 });
+  await stop();
+  fs.rmSync('.oma/agent/order');
+  withoutSessionImage();
+  await start();
+  expect(order()).toEqual(['start gateway', 'start kanban', 'start workspace']);
+  expect((await nativeStack(dir, install).status(JSON.parse(read('.oma/oma-native-stack.json')), true)).sandbox).toEqual({ enabled: false, active: false });
+  expect(fs.existsSync(join(oma, 'session-sandbox.json'))).toBe(false);
+}, 30_000);
+
+test.each(['turned off', 'an older release'])('off (%s): no broker and no Docker call, and status says nothing new', async why => {
+  if (why === 'turned off') await setSandboxEnabled(oma, false); else withoutSessionImage();
   await start();
   expect(order()).toEqual(['start gateway', 'start kanban', 'start workspace']);
   for (const service of agent.nativeAgentServices) expect(names(serviceEnv(service))).toEqual([]);
@@ -217,6 +241,7 @@ test('OMA does not start without the sandbox the owner asked for', async () => {
 }, 20_000);
 
 test('enable checks everything first and changes nothing when a check fails', async () => {
+  await setSandboxEnabled(oma, false);
   const refused = async (reason: string | RegExp) => {
     await expect(runSandbox('enable', dir)).rejects.toThrow(reason);
     expect(readSandboxSetting(oma)).toEqual({ enabled: false });
@@ -292,6 +317,7 @@ test('without macvlan OMA starts only when the computer drops what a session sen
 }, 30_000);
 
 test('uninstall lets go of the session images of this installation, and asks Docker for none when the sandbox was never used', async () => {
+  withoutSessionImage();
   const manifest = JSON.parse(read('.oma/oma-native-stack.json')), removed = () => dockerCalls().filter(call => call.startsWith('image '));
   const own = [version, '1.2.2'].map(each => release.sessionImageTag(oma, each)), other = release.sessionImageTag(join(oma, 'other/.oma'), version);
   put('tags', [...own, other, 'oma-session:dev'].join('\n'));
@@ -336,7 +362,37 @@ test('with the sandbox on, an upgrade without a usable session image stops befor
   } finally { manifests.mockRestore(); staged.mockRestore(); ingress.mockRestore(); }
 }, 30_000);
 
+test('an upgrade to the first release with the sandbox checks this computer first, says how to go without it, and then turns it on', async () => {
+  withoutSessionImage();
+  await start();
+  const current = JSON.parse(read('.oma/oma-native-stack.json'));
+  const next = { ...current, version: '1.2.4', session: image };
+  put('.oma/agent-runtime/releases/1.2.4/manifest.json', '{}');
+  const manifests = spyOn(release, 'withNativeBundle').mockImplementation(async (_file, _platform, _dir, use) =>
+    use(next as release.NativeManifest, { agent: 'agent.tar.gz', images: 'images.tar' }));
+  const staged = spyOn(release, 'stageNativeAgent').mockResolvedValue('/fixture');
+  const ingress = spyOn(catalog, 'validateCatalogIngress').mockResolvedValue(undefined as never);
+  const checked = spyOn(release, 'verifyNativeConsoleImage').mockRejectedValue(new Error('past the sandbox checks'));
+  const upgrade = () => nativeStack(dir, install).apply('upgrade', { bundle: 'fixture' });
+  try {
+    put('version', '27.5.1');
+    await expect(upgrade()).rejects.toThrow('Docker 27.5.1 is too old for the sandbox.');
+    await expect(upgrade()).rejects.toThrow('run oma sandbox disable and try again');
+    put('version', '29.1.0');
+    put('lost', '');
+    await expect(upgrade()).rejects.toThrow("doesn't arrive there");
+    fs.rmSync('lost');
+    await expect(upgrade()).rejects.toThrow('past the sandbox checks');
+    // The owner's no needs none of them.
+    await setSandboxEnabled(oma, false);
+    put('version', '27.5.1');
+    await expect(upgrade()).rejects.toThrow('past the sandbox checks');
+    expect(order().filter(line => line.startsWith('stop'))).toEqual([]);
+  } finally { for (const mock of [manifests, staged, ingress, checked]) mock.mockRestore(); }
+}, 40_000);
+
 test('a change on a running stack asks for a restart', async () => {
+  await setSandboxEnabled(oma, false);
   await start();
   expect((await runSandbox('enable', dir)).result.restart_needed).toBe(true);
   expect(sandboxText({ enabled: true, active: false }, true)).toContain('still run directly on this computer. Run oma restart agent.');
@@ -348,6 +404,7 @@ test('a change on a running stack asks for a restart', async () => {
 test('a running Camofox gets the closed network with `oma restart agent`, its usual one back when the sandbox is off, and nothing before', async () => {
   const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json')), compose = '.oma/compose.native.yaml';
   const image = manifest.images.camofox, console = manifest.images.console.ref;
+  await setSandboxEnabled(oma, false);
   put('.oma/camofox.key', '12'.repeat(32));
   put('compose-ps', JSON.stringify([{ Service: 'camofox', State: 'running' }]));
   put(compose, nativeComposeSpec({ consoleImage: console, camofox: image, ...pin.identity, settings: pin.settings }));
@@ -384,6 +441,7 @@ test('a running Camofox gets the closed network with `oma restart agent`, its us
 }, 20_000);
 
 test('Camofox follows the sandbox that runs, not a switch that waits for a restart', async () => {
+  await setSandboxEnabled(oma, false);
   await start();
   await setSandboxEnabled(oma, true);
   const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json')), compose = '.oma/compose.native.yaml';

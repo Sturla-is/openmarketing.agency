@@ -1,7 +1,7 @@
 // Host-owned switch: with it on, every command an agent runs gets a container of its session. The supervisor reads it when
 // it starts, so a change applies at the next restart. Unlike the Maintenance switch, a setting that can't be read is an
 // error and never "off": agents must not go back to running commands on the host because a file is damaged.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { writeJson } from './app-manager/core/fs';
@@ -19,13 +19,13 @@ function assertFolder(oma: string) {
 /** Whether the owner ever used the switch. */
 export const hasSandboxSetting = (oma: string) => Boolean(lstatSync(join(oma, name), { throwIfNoEntry: false }));
 
-/** Disabled by default. */
-export function readSandboxSetting(oma: string): { enabled: boolean } {
+/** Without `enabled` the owner never chose: the sandbox is then on in every release that has one (`sandboxOn` in native-stack.ts). */
+export function readSandboxSetting(oma: string): { enabled?: boolean } {
   assertFolder(oma);
   let fd: number;
   try { fd = openSync(join(oma, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { enabled: false };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw new Error('Cannot open the sandbox setting (.oma/session-sandbox.json).');
   }
   try {
@@ -38,9 +38,10 @@ export function readSandboxSetting(oma: string): { enabled: boolean } {
   } finally { closeSync(fd); }
 }
 
-/** Also replaces a damaged setting. */
-export async function setSandboxEnabled(oma: string, enabled: boolean) {
+/** Also replaces a damaged setting. Without *enabled* the choice is forgotten, so the default counts again. */
+export async function setSandboxEnabled(oma: string, enabled: boolean | undefined) {
   assertFolder(oma);
-  await writeJson(join(oma, name), { enabled }, 0o600);
+  if (enabled === undefined) rmSync(join(oma, name), { force: true });
+  else await writeJson(join(oma, name), { enabled }, 0o600);
   return { enabled };
 }

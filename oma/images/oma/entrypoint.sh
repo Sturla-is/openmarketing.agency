@@ -60,6 +60,18 @@ done
 [[ -d $stack ]] || install -d -m 0755 -o oma -g oma "$stack"
 bundle=$(echo "$image"/bundle/*.tar.gz)
 load_images() { local file; for file in "$image"/images/*.tar; do docker load --quiet -i "$file" >&2; done; }
+# Agents' commands run in containers of an image that would add about 1 GB here, so it is downloaded once instead.
+pull_session_image() {
+    local ref
+    ref=$(tar -xOzf "$bundle" oma-native-stack.json | python3 -c 'import json, sys; print(json.load(sys.stdin).get("session") or "")')
+    [[ -n $ref ]] || return 0
+    if grep -qs '"enabled": *false' "$stack/.oma/session-sandbox.json"; then return 0; fi
+    docker image inspect "$ref" >/dev/null 2>&1 && return 0
+    log 'Downloading the image that agent commands run in (about 500 MB)'
+    docker pull --quiet "$ref" >&2
+}
+sandbox=()
+[[ ${OMA_SANDBOX:-on} != off ]] || sandbox=(--no-sandbox)
 if [[ ! -f $manifest ]]; then
     log "Installing OMA $OMA_IMAGE_VERSION. This happens once and takes a few minutes"
     if [[ ! -e $stack/.oma/config.yaml ]]; then
@@ -67,13 +79,15 @@ if [[ ! -f $manifest ]]; then
         install -m 0600 -o oma -g oma <(printf 'ports:\n  console: %s\n' "$port") "$stack/.oma/config.yaml"
     fi
     run load_images
-    run oma install --bundle "$bundle"
+    if (( ! ${#sandbox[@]} )); then run pull_session_image; fi
+    run oma install ${sandbox[@]+"${sandbox[@]}"} --bundle "$bundle"
 else
     installed=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$manifest")
     # A newer image upgrades its volume. An older one leaves it alone: the Console can upgrade OMA by itself.
     if [[ $installed != "$OMA_IMAGE_VERSION" && $(printf '%s\n' "$installed" "$OMA_IMAGE_VERSION" | sort -V | tail -n 1) == "$OMA_IMAGE_VERSION" ]]; then
         log "Upgrading OMA $installed to $OMA_IMAGE_VERSION"
         run load_images
+        run pull_session_image || log 'The download failed.'
         run oma upgrade --bundle "$bundle" || log "The upgrade failed, so OMA $installed keeps running. Retry with: docker exec CONTAINER oma upgrade"
     fi
 fi

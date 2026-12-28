@@ -3,7 +3,7 @@ title: Session sandbox
 description: How agent commands run in containers, how hermes and oma behave there, and how to add a command to the broker.
 ---
 
-While the [session sandbox](/docs/user/session-sandbox) is on, every command of an agent runs in a container that belongs to its session. The sandbox is off by default, so code and skills must work both ways.
+While the [session sandbox](/docs/user/session-sandbox) is on, every command of an agent runs in a container that belongs to its session. It is on by default, but owners can turn it off, and a source checkout starts without it. So code and skills must work both ways.
 
 ## Write skills for the sandbox
 
@@ -74,7 +74,7 @@ Any other code comes from the command itself.
 
 | Part | Where | Job |
 | --- | --- | --- |
-| Switch | `oma-cli/src/sandbox-*.ts` | `oma sandbox`, the Docker checks, and the files and settings each start needs. The choice is in `.oma/session-sandbox.json`. |
+| Switch | `oma-cli/src/sandbox-*.ts` | `oma sandbox`, the Docker checks, and the files and settings each start needs. The choice is in `.oma/session-sandbox.json`; without that file, a release with a session image has the sandbox on. For the Console's switch, `sandbox-switch.ts` starts a separate process that checks, saves and restarts the agents. |
 | Refusals | `oma-agent/terminal_backends/sandbox_required.py` | Reads `OMA_SESSION_SANDBOX=required` once, at launch. Code that would start something on the host calls `refuse_if_required()`. |
 | Launcher | `oma-agent/plugins/oma_session_sandbox/` | A terminal backend named `oma_session`. Makes, uses and removes the two containers and their networks. |
 | Broker | `oma-agent/hermes_cli/oma_broker/` | A process under the supervisor. Decides what a session may see and run. Also holds the web proxy, the approvals and the audit log. |

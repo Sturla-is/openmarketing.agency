@@ -3,6 +3,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { chownSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { HELPER_IMAGE } from './app-manager/docker/images';
+import { nativeCallerIdentity, verifyInstallDockerAccess, type NativeAgentIdentity } from './native-agent';
+import type { NativeDockerPin } from './native-docker';
 import { warning } from './progress';
 
 export type SandboxDocker = { binary: string; env: NodeJS.ProcessEnv };
@@ -141,4 +143,13 @@ export async function removeSessionContainers(docker: SandboxDocker, install: st
     const networks = (await ask(docker, ['network', 'ls', '--quiet', ...ofInstall(install)])).split('\n').filter(Boolean);
     if (networks.length) await ask(docker, ['network', 'rm', ...networks], 60_000);
   } catch (error) { warning(`Some session containers could not be removed; the next start tries again. (${reason(error)})`); }
+}
+
+/** Everything a computer needs for sessions. *getImage* downloads the session image or finds it, once Docker is known to be fit for it. */
+export async function checkSandboxHost(docker: SandboxDocker & { pin: NativeDockerPin }, { oma, folder, identity, getImage }: {
+  oma: string; folder: string; identity?: NativeAgentIdentity; getImage(): Promise<string>;
+}) {
+  await checkSandboxDocker(docker, folder);
+  if (process.geteuid?.() === 0 && identity) await verifyInstallDockerAccess(identity, docker.pin);
+  await checkSandboxMount(docker, await getImage(), oma, identity ?? nativeCallerIdentity());
 }

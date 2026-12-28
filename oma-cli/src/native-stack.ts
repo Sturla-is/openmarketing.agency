@@ -27,10 +27,11 @@ import { runDomainCertificates } from './app-manager/apps/domain-status';
 import { readCatalogHealth, recoverCatalogContainers } from './catalog-health';
 import { incidentJournal, incidentSummary, type IncidentInput } from './incidents';
 import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './incident-monitor';
-import { hasSandboxSetting, readSandboxSetting } from './sandbox-setting';
+import { hasSandboxSetting, readSandboxSetting, setSandboxEnabled } from './sandbox-setting';
 import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, type SandboxRuntime } from './sandbox-runtime';
 import { camofoxGate, closedNetwork, isCamofoxClosed, outerNetwork, prepareCamofoxFolder } from './camofox-gate';
-import { countSessions, openNetwork, removeSessionContainers, sandboxProblem } from './sandbox-docker';
+import { checkSandboxHost, countSessions, openNetwork, removeSessionContainers, sandboxProblem } from './sandbox-docker';
+import { webhookNote } from './sandbox-webhooks';
 import { maintenanceEnabled, readMaintenanceSetting, setMaintenanceEnabled } from './maintenance-setting';
 import { bundledCatalogApps } from './app-manager/catalog/bundled';
 import { appEvent, ensureAnalyticsSetting, firstStart, incidentEvent, readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, type UsageEvent } from './product-analytics';
@@ -205,14 +206,25 @@ export function installedTunnelSettings(dir: string): NativeSettings {
   validateStackProjectDirectory(dir);
   return readPin(join(dir, '.oma')).settings;
 }
+/** The session image of an installed release. A pin from an older CLI doesn't name it, but an upgrade starts its release before the manifest does. */
+function installedSessionImage(oma: string, version: string, pin?: Pick<NativePin, 'sessionImage'>) {
+  const installed = pin?.sessionImage ? undefined : installedNative(oma);
+  return pin?.sessionImage ?? (installed?.version === version ? sessionImage(installed) : undefined);
+}
+/**
+ * Whether agents' commands run in containers. Until the owner chooses, they do in every release that has a session image.
+ * A release from before the sandbox keeps working as it did, also with a newer CLI. A checkout builds its own image, so
+ * there it waits for `oma sandbox enable`.
+ */
+function sandboxOn(oma: string, version: string, checkout: boolean, pin?: Pick<NativePin, 'sessionImage'>) {
+  return readSandboxSetting(oma).enabled ?? (!checkout && Boolean(installedSessionImage(oma, version, pin)));
+}
 /** The release and session image the sandbox would use. Throws when this installation can't have one. */
 function sandboxRelease(oma: string, version: string, checkout: boolean, pin?: Pick<NativePin, 'sessionImage'>) {
   assertNoOtherManagedSettings();
   const folder = checkout ? checkoutAgentDirectory(oma, checkoutArtifacts(oma).release) : join(oma, 'agent-runtime', 'releases', version);
   assertBrokerShipped(resolveRelease(oma, folder, process.geteuid!()).repoDir, version);
-  // An upgrade starts its release before the manifest says so, but after the pin does. A pin from an older CLI doesn't name the image.
-  const installed = checkout ? undefined : installedNative(oma);
-  const image = checkout ? checkoutSessionImage() : pin?.sessionImage ?? (installed?.version === version ? sessionImage(installed) : undefined);
+  const image = checkout ? checkoutSessionImage() : installedSessionImage(oma, version, pin);
   if (!image) throw new Error(`OMA ${version} has no session image. Run oma upgrade, or leave the sandbox off (oma sandbox disable).`);
   return { image, folder };
 }
@@ -355,7 +367,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   async function matchBrowserNetwork(manifest: RuntimeArtifacts, pin: NativePin) {
     if (!hasCompose()) return false;
     const state = await supervisorStatus(manifest.version);
-    const closed = state ? state.broker !== undefined : readSandboxSetting(oma).enabled;
+    const closed = state ? state.broker !== undefined : sandboxOn(oma, manifest.version, Boolean(checkout), pin);
     if (closed) prepareCamofoxFolder(oma, pin.identity, callerOwned);
     if (closed === browserClosed()) return false;
     const live = browser() && containers().some(row => row.Service === 'camofox' && active(row.State));
@@ -470,7 +482,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       } else {
         await assertNoUnmanagedAgent(manifest.version, pin);
         // Say it here: the supervisor can only write it to its log.
-        if (readSandboxSetting(oma).enabled) sandboxRelease(oma, manifest.version, checkout, pin);
+        if (sandboxOn(oma, manifest.version, Boolean(checkout), pin)) sandboxRelease(oma, manifest.version, checkout, pin);
         const logDir = join(oma, 'logs');
         protectedDir(logDir, { uid, gid: lstatSync(logDir, { throwIfNoEntry: false })?.gid ?? process.getegid!() }, 0o700, true);
         changed = await startAgentSupervisor(manifest.version, dir, join(logDir, 'oma-supervisor.log'), stackOperationIdentity(oma), scope);
@@ -638,6 +650,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         },
         // A checkout updates with git, not from a release.
         updates: checkout ? undefined : (await import('./stack-update')).createUpdateControl(dir, { installed: version, ready: () => phase === 'ready' }),
+        // `make dev` holds its terminal, so a checkout uses the command.
+        sandboxSwitch: checkout ? undefined : (await import('./sandbox-switch')).createSandboxControl(dir, { ready: () => phase === 'ready' }),
         backups: checkout ? undefined : (await import('./stack-backups')).createBackupControl(dir, { installed: version, ready: () => phase === 'ready' }),
         appChanged: change => { void count(apps => appEvent(change, apps)).catch(() => {}); },
         camofox: { status: () => browserStatus(), set: (enabled, expected, report) => setSupervisedBrowser(enabled, { expected, report }) },
@@ -733,8 +747,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   }
   /** Before the agents start: what the sandbox needs when it is on, and nothing of it when it is off. */
   async function startSandbox(version: string, pin: NativePin) {
-    const { enabled } = readSandboxSetting(oma);
-    if (enabled) {
+    if (sandboxOn(oma, version, Boolean(checkout), pin)) {
       const { image } = sandboxRelease(oma, version, checkout, pin), docker = hostDocker();
       await removeSessionContainers(docker, project);
       let open: string | undefined;
@@ -750,9 +763,26 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     try { await removeSandboxFiles(oma, project, withAgent(version, pin).runAsAgent); }
     catch (error) { warning(`Could not remove all files of the session sandbox: ${error instanceof Error ? error.message : String(error)}`); }
   }
-  /** With the sandbox on, a release needs its session image before anything stops for it. */
-  async function stageSessionImage(manifest: NativeManifest, offline: boolean, signal?: AbortSignal) {
-    if (readSandboxSetting(oma).enabled) await pullSessionImage(manifest, oma, { docker, offline, pull: image => dockerProgress(['pull', image], signal) });
+  /**
+   * With the sandbox on, a release needs its session image before anything stops for it. Where it comes on by itself, this
+   * computer is checked first, as `oma sandbox enable` does.
+   */
+  async function stageSessionImage(manifest: NativeManifest, identity: NativeAgentIdentity, offline: boolean, signal?: AbortSignal) {
+    const { enabled } = readSandboxSetting(oma);
+    const getImage = () => pullSessionImage(manifest, oma, { docker, offline, pull: image => dockerProgress(['pull', image], signal) });
+    if (enabled) { await getImage(); return; }
+    if (enabled === false || !sessionImage(manifest)) return;
+    progress('Checking that this computer can run agent commands in containers');
+    try {
+      assertNoOtherManagedSettings();
+      await checkSandboxHost(hostDocker(), { oma, folder: join(runtimeDir, 'releases', manifest.version), identity, getImage });
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new Error(`${error instanceof Error ? error.message : String(error)} OMA ${manifest.version} runs agent commands in containers by default. To run them directly on this computer instead, ${
+        installedNative(oma) ? 'run oma sandbox disable and try again' : 'run oma install --no-sandbox'}.`);
+    }
+    const note = webhookNote(oma);
+    if (note) warning(note);
   }
   // Public files: the Agent writes them, the Console (possibly another user) serves them read-only.
   function prepareStaticDir(pin: NativePin) {
@@ -788,14 +818,14 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         await dockerProgress(['pull', dependency], signal);
       }
     }
-    await stageSessionImage(manifest, offline, signal);
+    await stageSessionImage(manifest, identity, offline, signal);
     const inspect = docker(['image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', image.ref]);
     const verifiedId = await verifyNativeConsoleImage(inspect, dockerImagePlatform(platform), image.id, images);
     // The release's config digest can prove identity without being a usable Docker reference.
     // Keep the daemon's verified ID in the local pin, not in the release manifest.
     return { manifest, consoleImageId: image.id ? verifiedId : undefined };
   }
-  async function apply(command: 'install' | 'upgrade', args: { requested?: string; bundle?: string; dev?: boolean; createProject?: boolean; signal?: AbortSignal;
+  async function apply(command: 'install' | 'upgrade', args: { requested?: string; bundle?: string; dev?: boolean; createProject?: boolean; noSandbox?: boolean; signal?: AbortSignal;
     onStage?: (stage: UpgradeStage) => void }) {
     const { signal, onStage } = args;
     // Every release request sets its own deadline; an interrupt also ends it.
@@ -804,6 +834,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     if (callerOwned) validateStackProjectDirectory(dir);
     refuseRetiredState();
     const current = installedNative(oma);
+    if (args.noSandbox && current) throw new Error('OMA is installed already. Run oma sandbox disable, then oma restart agent.');
     if (args.dev && current) throw new Error('Use a new, separate directory for a development installation.');
     if (command === 'install' && current) {
       if (args.requested && current.version !== args.requested || args.bundle) {
@@ -840,6 +871,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       protectedDir(runtimeDir, { uid, gid: caller?.gid ?? 0 }, 0o755, true);
       try { removeInterruptedDownloads(oma); }
       catch (error) { warning(`Could not remove an interrupted download in .oma/agent-runtime: ${error instanceof Error ? error.message : String(error)}`); }
+      if (args.noSandbox) await setSandboxEnabled(oma, false);
       const settings = beforePin?.settings ?? nativeDeploymentSettings(dir, browser());
       await validateCatalogIngress(oma, settings);
       const pin: NativePin = { schema: 1, agentUser, identity, consoleIdentity, settings, dev: beforePin?.dev ?? args.dev,
@@ -856,7 +888,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
             // Another installation on this host can run the same Console version.
             removeImage: ref => { if (!docker(['container', 'ls', '-aq', '--filter', `ancestor=${ref}`]).trim()) docker(['image', 'rm', ref]); },
           });
-          if (hasSandboxSetting(oma)) removeOldSessionImages(oma, keep, docker);
+          if (hasSandboxSetting(oma) || pin.sessionImage) removeOldSessionImages(oma, keep, docker);
         } catch (error) { warning(`Could not remove old releases in .oma/agent-runtime: ${error instanceof Error ? error.message : String(error)}`); }
       };
       // A failed upgrade leaves its release behind too, so make room before the next one needs it.
@@ -1075,7 +1107,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       const missing = (ref: string) => { try { docker(['image', 'inspect', ref]); return false; } catch { return true; } };
       if (!missing(imageId ?? saved.images.console.id ?? saved.images.console.ref)) {
         if (browser() && missing(saved.images.camofox)) await dockerProgress(['pull', saved.images.camofox], signal);
-        await stageSessionImage(saved, false, signal);
+        await stageSessionImage(saved, identity, false, signal);
         return { manifest: saved, consoleImageId: imageId };
       }
     }
@@ -1119,7 +1151,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       await stop(manifest, pin, ['console', 'agent', 'camofox']);
       // Keep volumes and the other images, and leave catalog data at its pinned paths.
       compose(['down']);
-      if (hasSandboxSetting(oma)) {
+      if (hasSandboxSetting(oma) || pin.sessionImage) {
         try { removeSessionImages(oma, docker); }
         catch (error) { warning(`Could not remove the session image: ${error instanceof Error ? error.message : String(error)}`); }
       }
@@ -1236,7 +1268,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   async function sandboxStatus(version: string, pin: NativePin, active: boolean, doctor: boolean): Promise<SandboxStatus> {
     let enabled = true, problem: string | undefined;
     // Commands stay refused while the setting is damaged, so it counts as on.
-    try { ({ enabled } = readSandboxSetting(oma)); }
+    try { enabled = sandboxOn(oma, version, Boolean(checkout), pin); }
     catch (error) { problem = error instanceof Error ? error.message : String(error); }
     if (enabled && !problem) {
       try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image, doctor); }

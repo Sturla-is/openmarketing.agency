@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { runApps } from './app-manager/cli';
 import { cliVersions, compare, nativeVersions, versionArg, type Channel } from './release';
 import { cliHostPlatform, installCli, managedCliForUpgrade, uninstallCli, upgradeCli } from './self-update';
-import { applyQueuedBackup, applyQueuedHosting, applyQueuedUpdate, applyStack, backups, browserStatus, cleanDevStack, createBackup, deleteBackup, devStack, hasRuntime, installed, lifecycle, logs, reconfigureDev, rollBack, setBrowser, stackStatus, startForeground, superviseInstalledAgent, uninstallStack } from './stack';
+import { applyQueuedBackup, applyQueuedHosting, applyQueuedSandbox, applyQueuedUpdate, applyStack, backups, browserStatus, cleanDevStack, createBackup, deleteBackup, devStack, hasRuntime, installed, lifecycle, logs, reconfigureDev, rollBack, setBrowser, stackStatus, startForeground, superviseInstalledAgent, uninstallStack } from './stack';
 import { withGracefulInterrupt } from './graceful-interrupt';
 import { installedCatalogDocker, nativeHostPlatform } from './native-stack';
 import { isCheckout, checkoutVersion, validateCheckout } from './checkout-runtime';
@@ -22,7 +22,7 @@ import type { CommandOutcome } from './product-analytics';
 
 const help = `OMA CLI
 
-  oma install [--dev] [X.Y.Z | --bundle FILE]  Prepare stopped services in the current directory
+  oma install [--dev] [--no-sandbox] [X.Y.Z | --bundle FILE]  Prepare stopped services in the current directory
   oma versions                          List stable stack releases
   oma updates                          Check for a newer stack release
   oma upgrade [X.Y.Z | --bundle FILE]   Upgrade the stack
@@ -37,7 +37,7 @@ const help = `OMA CLI
   oma service enable|disable|status    Start this stack automatically at boot
   oma incidents list [CURSOR]          Read host incident history, even if Agent is down
   oma maintenance enable|disable|status Let the Maintenance agent work on incidents (default: disabled)
-  oma sandbox enable|disable|status    Run agent commands in containers of their own (default: disabled)
+  oma sandbox enable|disable|status    Run agent commands in containers of their own (default: enabled)
   oma analytics enable|disable|status  Send anonymous usage data to help improve OMA (default: enabled)
   oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, broker, console, camofox)
   oma camofox enable|disable|status    Manage the optional browser
@@ -47,7 +47,7 @@ const help = `OMA CLI
   oma dev-setup                       Build and prepare a local dev stack from the checkout
   oma dev-start                       Start only a local checkout's dev stack in the background
   oma console domain show|set [URL]    Read or stage the Console origin
-  oma console set KEY true|false       Set Console edit access (settings.hosting, settings.updates, settings.backups or apps.domains)
+  oma console set KEY true|false       Set Console edit access (settings.hosting, settings.updates, settings.backups, settings.sandbox or apps.domains)
   oma console provision                Publish the enrolled installation's fixed Console URL
   oma mcp [url|status|enable|disable]  Show, turn on or turn off the MCP server for AI clients
   oma mcp key create|list|revoke       Create, list or revoke MCP keys for AI clients
@@ -316,7 +316,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'console': {
       const [noun, verb, value] = positional;
       if (noun === 'set') {
-        const usage = 'Usage: oma console set settings.hosting|settings.updates|settings.backups|apps.domains true|false [--output text|json]';
+        const usage = 'Usage: oma console set settings.hosting|settings.updates|settings.backups|settings.sandbox|apps.domains true|false [--output text|json]';
         if (positional.length === 2 && ['--help', '-h'].includes(verb)) return console.log(usage);
         const { consoleEditKey, setConsoleEditPolicy } = await import('./console-edit-policy');
         const parsed = consoleEditKey.safeParse(verb);
@@ -402,6 +402,9 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case '_update-apply':
       if (output || positional.length) return invalid();
       return applyQueuedUpdate();
+    case '_sandbox-apply':
+      if (output || positional.length) return invalid();
+      return applyQueuedSandbox();
     case '_backup-apply':
       if (output || positional.length) return invalid();
       return applyQueuedBackup();
@@ -420,6 +423,8 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'install': case 'upgrade': {
       const dev = command === 'install' && positional[0] === '--dev';
       if (dev) positional.shift();
+      const noSandbox = command === 'install' && positional[0] === '--no-sandbox';
+      if (noSandbox) positional.shift();
       let requested: string | undefined, bundle: string | undefined;
       if (positional[0] === '--bundle') {
         if (positional.length !== 2 || !positional[1] || positional[1].startsWith('--')) return invalid();
@@ -429,7 +434,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         if (positional.length) requested = versionArg(positional[0]);
       }
       const apply = async (signal?: AbortSignal) => {
-        const result = await applyStack(command, requested, bundle, dev, signal);
+        const result = await applyStack(command, requested, bundle, dev, signal, undefined, noSandbox);
         emit(output, result, result.changed ? `OMA ${result.version} ${command === 'install' ? 'installed. Run oma start.' : 'upgraded.'}` : `OMA ${result.version} is unchanged.`);
       };
       if (command === 'install') return withProgressOutput(output, apply);

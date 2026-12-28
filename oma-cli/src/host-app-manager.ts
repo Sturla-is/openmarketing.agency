@@ -114,6 +114,7 @@ const errors = {
   updateStale: [409, 'This version is no longer on offer. Check for updates again.'],
   updateCheck: [503, 'OMA could not reach its release server. Check the connection of this host and try again.'],
   backupsReadOnly: [403, 'The host operator has disabled backup changes from the Console.'],
+  sandboxReadOnly: [403, 'The host operator has disabled sandbox changes from the Console.'],
   backupMissing: [404, 'This backup no longer exists.'],
   backupIncomplete: [422, 'This backup has no complete OMA data to go back to.'],
   backupSpace: [507, 'The host does not have enough free disk space for another copy of the OMA data.'],
@@ -216,7 +217,7 @@ const opaqueId = () => randomBytes(16).toString('hex');
 
 /** Capabilities are process-local and belong to this listener's single configured backend. */
 export function serveHostAppManager({ port, operatorKey, inventoryKey, provisionKey, adapter, camofox, consoleDomain, hosting, maintenance,
-  analytics, updates, backups, consolePolicy, incidentReader, incidentRecovery, broker, sandbox, afterInstall, appChanged, now = () => performance.now() }: {
+  analytics, updates, backups, consolePolicy, incidentReader, incidentRecovery, broker, sandbox, sandboxSwitch, afterInstall, appChanged, now = () => performance.now() }: {
   port: number; operatorKey: string; inventoryKey: string; provisionKey?: string; adapter: AppManagerBackend; now?: () => number;
   /** Runs after each install, before the operation reports success: it gives the app its public address. Never fails the install. */
   afterInstall?: (appId: string) => Promise<unknown>;
@@ -235,8 +236,10 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
   incidentRecovery?: { key: string; recover(id: string, ticket: string): Promise<CatalogRecoveryStatus> };
   /** The session sandbox's broker. Its key opens only the `/broker/*` routes, and never the answer to a plan. */
   broker?: { key: string; service: BrokerHostService };
-  /** Whether agents' commands run in the session sandbox. Read-only: `oma sandbox` on the host switches it. */
+  /** Whether agents' commands run in the session sandbox. */
   sandbox?: () => { enabled: boolean; available?: boolean; reason?: string };
+  /** Turns it on or off for the owner in the Console. No agent and no broker has the key for it. */
+  sandboxSwitch?: import('./sandbox-switch').SandboxControl;
 }) {
   const keys = [operatorKey, inventoryKey, ...(provisionKey === undefined ? [] : [provisionKey]),
     ...(incidentReader ? [incidentReader.key] : []), ...(incidentRecovery ? [incidentRecovery.key] : []),
@@ -582,7 +585,21 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
         }
         throw new AppBridgeError('missing');
       }
-      if (pathname === '/sandbox' && sandbox && canWrite && request.method === 'GET') return reply(sandbox());
+      if (pathname === '/sandbox' && sandbox && canWrite) {
+        const state = () => ({ ...sandbox(), editable: Boolean(sandboxSwitch) && !readOnly('settings.sandbox'), operation: sandboxSwitch?.operation() ?? null });
+        if (request.method === 'GET') return reply(state());
+        if (request.method === 'POST' && sandboxSwitch) {
+          const input = await parseJson(request, 256);
+          if (!only(input, ['enabled']) || typeof input.enabled !== 'boolean') throw new AppBridgeError('invalid');
+          if (closing) throw new AppBridgeError('unavailable');
+          if (readOnly('settings.sandbox')) throw new AppBridgeError('sandboxReadOnly');
+          // As for an update: restarting the agents stops this app manager, and an app change with it.
+          if (active || queue.length || updating || broker?.service.running()) throw new AppBridgeError('busy');
+          updating = true;
+          try { await sandboxSwitch.set(input.enabled); return reply(state(), 202); } finally { updating = false; }
+        }
+        throw new AppBridgeError('missing');
+      }
       if (pathname === '/analytics' && analytics && canWrite) {
         if (request.method === 'GET') return reply(await bounded(() => analytics.status()));
         if (request.method === 'POST') {

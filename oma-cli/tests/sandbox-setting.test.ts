@@ -9,13 +9,15 @@ async function withOma(use: (oma: string, file: string) => Promise<void>) {
   try { await use(oma, join(oma, 'session-sandbox.json')); } finally { rmSync(oma, { recursive: true, force: true }); }
 }
 
-test('the sandbox is off by default and the choice is kept in a private file', () => withOma(async (oma, file) => {
-  expect(readSandboxSetting(oma)).toEqual({ enabled: false });
+test('without a choice the release decides, and the choice is kept in a private file', () => withOma(async (oma, file) => {
+  expect(readSandboxSetting(oma)).toEqual({});
   expect(await setSandboxEnabled(oma, true)).toEqual({ enabled: true });
   expect(readSandboxSetting(oma)).toEqual({ enabled: true });
   expect(statSync(file).mode & 0o777).toBe(0o600);
   await setSandboxEnabled(oma, false);
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ enabled: false });
+  await setSandboxEnabled(oma, undefined);
+  expect(readSandboxSetting(oma)).toEqual({});
 }));
 
 test('a damaged or unsafe setting is an error, never "off", and the switch repairs it', () => withOma(async (oma, file) => {

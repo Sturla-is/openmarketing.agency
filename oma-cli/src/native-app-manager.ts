@@ -189,7 +189,7 @@ export function createNativeAppBackend(home: string, guard: (target: DeploymentT
   };
 }
 
-export function startNativeAppManager({ oma, ports, credentials, camofox, consoleDomain, hosting, maintenance, analytics, updates, backups, docker, incidents, recoverIncident, appChanged }: {
+export function startNativeAppManager({ oma, ports, credentials, camofox, consoleDomain, hosting, maintenance, analytics, updates, backups, sandboxSwitch, docker, incidents, recoverIncident, appChanged }: {
   oma: string; ports: { appManager: number; workspace: number };
   credentials: { operatorKey: string; inventoryKey: string; workspaceKey: string; provisionKey?: string; incidentKey?: string; recoveryKey?: string; brokerKey?: string };
   camofox?: CamofoxControl;
@@ -199,6 +199,7 @@ export function startNativeAppManager({ oma, ports, credentials, camofox, consol
   analytics?: Parameters<typeof serveHostAppManager>[0]['analytics'];
   updates?: Parameters<typeof serveHostAppManager>[0]['updates'];
   backups?: Parameters<typeof serveHostAppManager>[0]['backups'];
+  sandboxSwitch?: Parameters<typeof serveHostAppManager>[0]['sandboxSwitch'];
   appChanged?: Parameters<typeof serveHostAppManager>[0]['appChanged'];
   docker?: DockerOptions;
   incidents?: IncidentReader & Partial<Pick<ReturnType<typeof incidentJournal>, 'claimCatalogRecovery'>>;
@@ -221,7 +222,8 @@ export function startNativeAppManager({ oma, ports, credentials, camofox, consol
       authorize: async (incident, dispatch) => incident.task_id === task ? dispatch() : 'refused' }) : undefined;
   const service = brokerKey ? brokerHostService({ dir: dirname(oma), adapter, docker, consoleDomain, afterInstall, recover, stackBusy,
     policy: () => readConsoleEditPolicy(oma) }) : undefined;
-  // OMA reads the switch when it starts, so what counts is whether this run has a broker.
+  // OMA reads the switch when it starts, so what counts is whether this run has a broker. One without a broker and without a
+  // choice is a release from before the sandbox.
   const sandbox = () => {
     if (brokerKey) return { enabled: true };
     try { return readSandboxSetting(oma).enabled ? { enabled: true, available: false, reason: 'Restart OMA to start it.' } : { enabled: false }; }
@@ -229,7 +231,7 @@ export function startNativeAppManager({ oma, ports, credentials, camofox, consol
   };
   try { return serveHostAppManager({ port: ports.appManager, operatorKey, inventoryKey, provisionKey, adapter, camofox, consoleDomain, hosting, maintenance, analytics, updates, backups, afterInstall, appChanged,
     consolePolicy: () => readConsoleEditPolicy(oma),
-    broker: brokerKey && service ? { key: brokerKey, service } : undefined, sandbox,
+    broker: brokerKey && service ? { key: brokerKey, service } : undefined, sandbox, sandboxSwitch,
     incidentReader: incidents && incidentKey ? { key: incidentKey, journal: incidents } : undefined,
     incidentRecovery: recoverIncident && recoveryKey ? { key: recoveryKey, recover: recoverIncident } : undefined }); }
   catch { throw new Error(`Could not start the host app manager on loopback port ${ports.appManager}.`); }
