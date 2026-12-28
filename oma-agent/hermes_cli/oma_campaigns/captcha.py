@@ -43,12 +43,19 @@ def solver() -> tuple[Path, Path] | None:
     return None
 
 
+def _solver_env(models: Path) -> dict[str, str]:
+    """The solver runs on a Python of its own. The agents' launcher exports the runtime's packages in PYTHONPATH, built
+    for another Python: with it the solver loads those before its own and stops at import."""
+    env = build_subprocess_env(scrub_secrets=False, inherit_profile_home=False)
+    env = {name: value for name, value in env.items() if not name.startswith("PYTHON")}
+    env.setdefault("OMA_CAPTCHA_MODELS", str(models))
+    return env
+
+
 def run(args: list[str]) -> int:
     found = solver()
     if found is None:
         print(json.dumps({"status": "error", "error": NOT_INSTALLED}))
         return 1
     binary, models = found
-    env = build_subprocess_env(scrub_secrets=False, inherit_profile_home=False)
-    env.setdefault("OMA_CAPTCHA_MODELS", str(models))
-    return subprocess.run([str(binary), *args], env=env, check=False).returncode
+    return subprocess.run([str(binary), *args], env=_solver_env(models), check=False).returncode
