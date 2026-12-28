@@ -21,6 +21,7 @@ from typing import Any, Callable, Iterable, Optional
 
 from utils import env_var_enabled, is_truthy_value
 from agent.i18n import t
+from hermes_cli.config_effective import load_user_config_effective
 from approval import context as approval_context
 from approval.context import (
     _get_session_platform, _is_cron_approval_context,
@@ -779,6 +780,14 @@ class _Unattended:
     def block_message(self, subject: str, *, noun: str, advice: str) -> str:
         return (f"BLOCKED: {subject} but {self.clause}. {advice} To allow {noun} {self.scope}, set "
                 f"approvals.{self.cfg_key}: approve in config.yaml.")
+
+    def deny_is_chosen(self) -> bool:
+        """Whether somebody set this mode, so its deny is a decision and not the default. Unreadable counts as set."""
+        try:
+            return (load_user_config_effective(fail_closed=True).get("approvals") or {}).get(self.cfg_key) is not None
+        except Exception:
+            logger.warning("approvals.%s could not be read; its deny stays", self.cfg_key, exc_info=True)
+            return True
 
     @property
     def exec_tail(self) -> str:
@@ -1594,7 +1603,7 @@ def _is_local_viewer_turn() -> bool:
 
 
 def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_host_access: bool = False,
-                             tool: str = "execute_code") -> dict:
+                             tool: str = "execute_code", contained: bool = False) -> dict:
     """Approve an execute_code script before its child process is spawned.
 
     ``tool="browser_exec"`` applies the same gate to browser_exec's harness script, which runs
@@ -1603,6 +1612,10 @@ def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_h
     workspace files its harness loads); it is called only where someone is asked (a person or the
     smart approver), never under a configured decision or an earlier grant, and may raise to refuse the call
     (#157913).
+
+    ``contained=True``: the script runs in the session's own container, where the session's terminal already runs any
+    script file unasked. There the default deny of an unattended context protects nothing, so only a deny that
+    somebody configured blocks. Where a person can answer, they are asked as always.
 
     The script can call ``subprocess``/``os.system``/``ctypes`` directly, none of which pass
     through ``terminal()`` / ``DANGEROUS_PATTERNS``; in gateway/ask contexts we fail closed by
@@ -1633,6 +1646,8 @@ def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_h
     # from unattended_mode.
     contexts, denial = _unattended_scan(
         [ctx for ctx in _unattended_contexts() if not (ctx.name == "unattended" and is_ask)])
+    if denial is not None and contained and not any(ctx.mode() == "deny" and ctx.deny_is_chosen() for ctx in contexts):
+        denial = None
     if denial is not None:
         return _denied(
             f"BLOCKED: {tool} runs arbitrary local Python (including "

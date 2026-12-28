@@ -14,7 +14,10 @@ import psutil
 import pytest
 
 from agent.terminal_env_provider import ScriptBackend
+from approval import gate
+from approval.gate import check_all_command_guards
 from browser import launcher, lightpanda
+from hermes_constants import get_hermes_home
 from terminal_backends import sandbox_required
 from terminal_backends.session_origin import current_origin
 from tools import browser_use_cli, browser_use_sandbox
@@ -161,7 +164,8 @@ def asked(monkeypatch):
     """The approval gate: remembers what it was asked and answers with ``answer``."""
     seen = []
 
-    def guard(script, env_type, tool):
+    def guard(script, env_type, tool, contained):
+        assert contained
         seen.append((script(), env_type, tool))
         return guard.answer
 
@@ -189,6 +193,44 @@ def test_a_denied_call_starts_nothing(box, asked):
     before = box.backend.commands
     assert "said no" in go("print(1)")["error"]
     assert box.backend.commands == before and not (box.home / ".oma-browser/browsers").exists()
+
+
+@pytest.fixture
+def unattended(monkeypatch):
+    """A campaign's card: Hermes started it, and nobody is there to answer. Returns a function that writes config.yaml."""
+    monkeypatch.setenv("HERMES_SINGLE_QUERY_SESSION", "1")
+
+    def approvals(**settings):
+        (get_hermes_home() / "config.yaml").write_text(json.dumps({"approvals": settings}))
+    return approvals
+
+
+def test_a_card_nobody_watches_can_use_the_browser(box, unattended):
+    unattended(mode="manual")
+    # The same container runs any script file for the same card, so refusing browser code there protects nothing.
+    assert check_all_command_guards(f"python3 {box.work}/job.py", sandbox_required.BACKEND)["approved"]
+    assert go("print('ran')")["output"].strip() == "ran"
+
+
+@pytest.mark.parametrize("settings", [{"single_query_mode": "deny"}, {"single_query_mode": "sometimes"}])
+def test_an_owners_own_deny_still_counts(box, unattended, settings):
+    unattended(mode="manual", **settings)
+    before = box.backend.commands
+    assert "BLOCKED" in go("print('ran')")["error"] and box.backend.commands == before
+
+
+def test_a_config_nobody_can_read_is_a_deny(box, unattended, monkeypatch):
+    def broken(*_, **__):
+        raise OSError("unreadable")
+    unattended(mode="manual")
+    monkeypatch.setattr(gate, "load_user_config_effective", broken)
+    assert "BLOCKED" in go("print('ran')")["error"]
+
+
+def test_browser_code_on_the_host_is_still_refused(unattended):
+    unattended(mode="manual")
+    assert not gate.check_execute_code_guard("print(1)", "local", tool="browser_exec")["approved"]
+    assert not gate.check_execute_code_guard("print(1)", "local")["approved"]
 
 
 def test_a_broken_container_is_an_error(box, monkeypatch):

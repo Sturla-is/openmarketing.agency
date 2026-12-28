@@ -163,7 +163,7 @@ def _approve(env: Any, code: str, workspace: str) -> tuple[str | None, dict[str,
         return code + shown.listing()
 
     try:
-        guard = check_execute_code_guard(script, sandbox_required.BACKEND, tool="browser_exec")
+        guard = check_execute_code_guard(script, sandbox_required.BACKEND, tool="browser_exec", contained=True)
     except UnshowableWorkspaceFile as exc:
         return tool_error(f"browser_exec was not run: {exc}, so the approval could not show everything this call would "
                           "run. Remove or fix that file and retry."), None
