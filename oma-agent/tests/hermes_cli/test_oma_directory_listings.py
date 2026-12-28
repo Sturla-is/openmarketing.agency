@@ -879,6 +879,86 @@ def test_a_listing_is_only_sent_until_a_check_finds_it_live(directory_campaign):
     assert posted[sent]["url"] == "https://www.verifiedtools.info/preview/demo"
 
 
+def test_the_weekly_link_check_decides_whether_a_browser_listing_is_live(directory_campaign, tmp_path, monkeypatch, capsys):
+    """No route follows a listing that went out through a directory's own form, so nothing but the weekly check can say
+    the directory published it. Runs the check's own program on the campaign's own list, as the orchestrator does."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from hermes_cli.oma_campaigns import history, launches
+    from hermes_cli.oma_campaigns.__main__ import main
+
+    home, _ = directory_campaign
+    preview, page = "https://www.verifiedtools.info/preview/demo", "https://www.verifiedtools.info/tools/demo"
+    sent, token = _claimed_browser_listing(home, "verifiedtools-info")
+    publications.finish_publication(home, "demo", PUBLISHER, sent, 1, token, {
+        "provider_id": "verifiedtools-info:demo", "url": preview})
+    now = datetime.now(UTC)
+    program = Path(__file__).parents[2] / "oma-bundle/skills/functions/listing-desk/scripts/linkcheck.py"
+    listings, links, pages = tmp_path / "LISTINGS.json", tmp_path / "LINKS.json", tmp_path / "pages"
+    pages.mkdir()
+
+    def shown():
+        """State and link of the listing in every view the Console reads, and its stage and link in directory-list."""
+        [row] = publications.list_publications(home, "demo", id=sent)["publications"]
+        [day] = publications.calendar_publications(home, (now - timedelta(days=1)).isoformat(),
+                                                   (now + timedelta(days=1)).isoformat())["publications"]
+        [posted] = [item["publication"] for item in history.campaign_history(home)["items"] if item["event"] == "posted"]
+        [record] = launches.campaign_listings(home, "demo")
+        found = row["listing_state"], row["result"]["url"]
+        assert found == (day["listing_state"], day["url"]) == (posted["listing_state"], posted["url"])
+        return row["listing_state"], record["stage"], record["listing_url"], row["result"]["url"]
+
+    def command(*args):
+        with monkeypatch.context() as patch:
+            patch.setenv("HERMES_HOME", str(home / "profiles" / AUTHOR))
+            code = main(["directory-existing", "live", *args])
+        return code, capsys.readouterr()
+
+    def weekly_check(html=None):
+        listings.write_text(json.dumps({"listings": launches.campaign_listings(home, "demo")}), encoding="utf-8")
+        if html is not None:
+            (pages / "verifiedtools-info.html").write_text(html, encoding="utf-8")
+        run = subprocess.run([sys.executable, "-I", str(program), "--product", PRODUCT, "--listings", str(listings),
+                              "--html", str(pages)], capture_output=True, text=True, check=True)
+        links.write_text(run.stdout, encoding="utf-8")
+        code, out = command("--links", str(links))
+        assert code == 0, out.err
+        return json.loads(out.out)
+
+    in_review = ("sent", "submitted", preview, preview)
+    assert shown() == in_review
+    # Still in the directory's review: its page doesn't link to the product yet.
+    assert weekly_check("<p>Demo is waiting for review.</p>") == {"live": [], "no_longer_live": []}
+    assert shown() == in_review
+    # Published: every view says so.
+    linking = f'<a href="{PRODUCT}">Demo</a>'
+    assert weekly_check(linking) == {"live": ["Verified Tools"], "no_longer_live": []}
+    assert shown() == ("live", "live", preview, preview)
+    # A page the check can't read says nothing about the listing.
+    assert weekly_check("<title>Just a moment...</title> cf-challenge") == {"live": [], "no_longer_live": []}
+    assert shown()[0] == "live"
+    # The link is gone, so the listing no longer counts as live.
+    assert weekly_check("<p>Nothing here</p>") == {"live": [], "no_longer_live": ["Verified Tools"]}
+    assert shown() == in_review
+
+    # The form answered with a preview page, and the listing went live on another one: every view links that page, and
+    # the next weekly check reads it.
+    assert command("verifiedtools-info", "--url", page)[0] == 0
+    assert shown() == ("live", "live", page, page)
+    assert weekly_check(linking) == {"live": ["Verified Tools"], "no_longer_live": []}
+    assert json.loads(links.read_text(encoding="utf-8"))["results"][0]["url"] == page
+    # Recording the listing again keeps what is known about it; a directory without the product has none.
+    from hermes_cli.oma_campaigns import directory_existing
+    directory_existing.record(home, "demo", "verifiedtools-info", listed=True)
+    assert shown() == ("live", "live", page, page)
+    assert command("tracxn-com", "--url", "https://tracxn.com/d/demo")[0] != 0
+    links.write_text('["not the check\'s output"]', encoding="utf-8")
+    assert command("--links", str(links))[0] != 0
+    assert shown()[0] == "live"
+
+
 def test_a_browser_listings_claim_is_released_when_its_run_is_gone_and_its_card_is_open(directory_campaign):
     from hermes_cli.oma_campaigns import publication_retry
 
@@ -1225,6 +1305,103 @@ def test_directories_are_checked_for_an_existing_listing_before_anything_is_draf
     with pytest.raises(directory_existing.ExistingListingError, match="no listing link"):
         directory_existing.record(home, "demo", "shapeless-directory", listed=False, url="https://x.example/")
 
+
+
+def _form_read(conn, directory, *, title=None, creator="demo__orchestrator", also_after=()):
+    """A running form read by the publisher, and the listing card of the writer that waits for it."""
+    read = kanban_db.create_task(conn, title=f"Read {directory}'s submit form for Demo", assignee=PUBLISHER,
+                                 created_by="demo__orchestrator")
+    listing = kanban_db.create_task(conn, title=title or f"Draft Demo's listing for {directory}", assignee=AUTHOR,
+                                    created_by=creator, parents=(read, *also_after))
+    return read, listing
+
+
+def _end_read(conn, read):
+    claim = kanban_db.claim_task(conn, read, expect_assignee=PUBLISHER)
+    assert claim is not None
+    assert kanban_db.complete_task(conn, read, summary="Read the form.", expected_run_id=claim.current_run_id)
+
+
+def _started(conn):
+    return [task for task, *_ in dispatch_once(conn, board="campaign-demo", spawn_fn=lambda *_, **__: None).spawned]
+
+
+@pytest.mark.parametrize("found", ["listed", "skipped", "badge"])
+def test_a_form_read_that_rules_its_directory_out_closes_the_listing_card_behind_it(directory_campaign, found):
+    """The writer's card started as soon as the read was done and spent a run on saying there was nothing to write: an
+    agent may not archive another one's card, whatever the play told it."""
+    from hermes_cli.oma_campaigns import directory_existing
+
+    home, _ = directory_campaign
+    with connect_closing(board="campaign-demo") as conn:
+        read, listing = _form_read(conn, "Tracxn")
+        other_read, other = _form_read(conn, "Startup Tracker")
+        if found == "listed":
+            directory_existing.record(home, "demo", "tracxn-com", listed=True, url="https://tracxn.com/d/demo")
+        elif found == "skipped":
+            directory_existing.skip(home, "demo", "tracxn-com", "not_a_fit", detail="Funded companies only")
+        else:
+            badge = directory_existing.badge(home, "demo", "tracxn-com", rule="Free with its badge", route="wait")
+            assert "OMA closes" in badge["next"]
+        _end_read(conn, read)
+        closed = kanban_db.get_task(conn, listing)
+        assert closed is not None and closed.status == "archived"
+        assert "Tracxn" in kanban_db.list_comments(conn, listing)[-1].body
+        # The lead still hears about the read, so it fills the place; the writer has nothing to start.
+        started = [kanban_db.get_task(conn, task) for task in _started(conn)]
+        assert "demo__orchestrator" in [task.assignee for task in started]
+        assert listing not in [task.id for task in started]
+        # The other directory's card waits for its own read and is untouched.
+        waiting = kanban_db.get_task(conn, other)
+        assert waiting is not None and waiting.status == "todo" and other_read != read
+
+
+def test_a_form_read_leaves_every_card_that_still_has_work(directory_campaign):
+    from hermes_cli.oma_campaigns import directory_existing
+    from hermes_cli.oma_campaigns.directory_catalog import directory_named_in
+
+    # The longest name counts, and a name two directories share names neither.
+    assert directory_named_in("Draft Demo's listing for SaaS AI Tools") == "saasaitools-com"
+    assert directory_named_in("Draft Demo's listing for AI Tools") == "aitools-inc"
+    assert directory_named_in("Draft Demo's listing for curlship") == "curlship-com"
+    assert directory_named_in("Draft Demo's listing for PeerPush") is None
+    assert directory_named_in("Write the copy deck") is None
+
+    home, path = directory_campaign
+    kept = []
+    with connect_closing(board="campaign-demo") as conn:
+        def read(directory, then=lambda: None, **card):
+            card_read, listing = _form_read(conn, directory, **card)
+            then()
+            kept.append((directory, listing))
+            _end_read(conn, card_read)
+            return listing
+
+        # The directory passed, or the read ruled out another one than its card is for.
+        read("Tracxn", lambda: directory_existing.record(home, "demo", "tracxn-com", listed=False))
+        read("SaaS AI Tools", lambda: directory_existing.skip(home, "demo", "aitools-inc", "same_site"))
+        # Known when the card was queued: a badge directory's own work, or a correction of the listing.
+        directory_existing.badge(home, "demo", "launched-tools", rule="Free with its badge", route="github")
+        directory_existing.record(home, "demo", "uneed-best", listed=True)
+        saved = directory_existing.load(home, "demo")
+        for name in ("launched-tools", "uneed-best"):
+            saved[name]["found_at"] = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        directory_existing._save(home, "demo", saved)
+        read("Launched", lambda: directory_existing.badge(home, "demo", "launched-tools", rule="Its badge", route="github"),
+             title="Add the launched-tools badge to the site")
+        read("Uneed", lambda: directory_existing.record(home, "demo", "uneed-best", listed=True),
+             title="Correct Demo's listing on Uneed")
+        # What the read's own agent queued from its answer, and a card that also waits for other work.
+        read("Clutch", lambda: directory_existing.record(home, "demo", "clutch-co", listed=True), creator=PUBLISHER,
+             title="Compare Demo's listing on Clutch with the deck")
+        facts = kanban_db.create_task(conn, title="Collect the facts", assignee=AUTHOR, created_by="demo__orchestrator")
+        read("G2", lambda: directory_existing.skip(home, "demo", "g2-com", "paid"), also_after=(facts,))
+        # The owner adds badges themselves, so the badge goes on the draft the card writes.
+        atomic_config_write(path, {**read_mapping(path), "badge_directories": "owner"})
+        read("Startup Tracker", lambda: directory_existing.badge(home, "demo", "startuptracker-io", rule="Its badge",
+                                                                 route="owner"))
+        states = {name: kanban_db.get_task(conn, task).status for name, task in kept}
+        assert "archived" not in states.values(), states
 
 
 def test_paid_and_social_sign_in_directories_are_skipped_and_earlier_submissions_count_as_listed(directory_campaign):
@@ -1858,7 +2035,7 @@ def test_the_owner_chooses_once_how_badge_directories_go(directory_campaign):
     found = directory_existing.badge(home, "demo", "launched-tools", rule="Free once its badge is in the site's HTML",
                                      route="owner")
     assert found["badge"] and found["route"] == "owner" and "`content.code`" in found["next"]
-    assert directory_existing.badge(home, "demo", "launched-tools", rule="x", route="skip")["next"].startswith("Archive")
+    assert "OMA closes" in directory_existing.badge(home, "demo", "launched-tools", rule="x", route="skip")["next"]
     # A later existing-listing answer keeps the badge rule.
     directory_existing.record(home, "demo", "launched-tools", listed=False)
     assert directory_existing.load(home, "demo")["launched-tools"]["badge"] is True

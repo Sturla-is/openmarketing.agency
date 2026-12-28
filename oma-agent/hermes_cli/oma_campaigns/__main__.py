@@ -465,10 +465,11 @@ def main(argv=None) -> int:
                              help="Record that the account was registered, its email confirmed, or its password reset")
     existing = commands.add_parser("directory-existing",
                                    help="Check where the product is already listed, before drafting any directory")
-    existing.add_argument("action", choices=("check", "record", "skip", "badge", "reviewed", "list"))
+    existing.add_argument("action", choices=("check", "record", "skip", "badge", "reviewed", "list", "live"))
     existing.add_argument("directory_ids", nargs="*", help="Catalog directory IDs")
     existing.add_argument("--listed", choices=("yes", "no"), help="record: whether the directory lists the product")
-    existing.add_argument("--url", help="record: the existing listing's public link")
+    existing.add_argument("--url", help="record: the existing listing's public link; live: the page the listing is on, "
+                                        "when it is another one than its form answered with")
     existing.add_argument("--inbox", help="check: the listing inbox, for directories that look up by maker email")
     existing.add_argument("--outcome", choices=("accurate", "updated", "needs_person"),
                           help="reviewed: what the check of an existing listing found")
@@ -477,6 +478,7 @@ def main(argv=None) -> int:
                                "rules the product doesn't meet, or the same site as another directory; list: only these skips")
     existing.add_argument("--detail", help="skip: what the directory showed, such as its price; badge: the badge "
                                            "rule its free listing has, in one line")
+    existing.add_argument("--links", type=Path, help="live: the file with linkcheck.py's output (LINKS.json)")
     imap = commands.add_parser("directory-imap",
                                help="Save IMAP access for a listing inbox that is not on Gmail (JSON on stdin)")
     imap.add_argument("email")
@@ -787,6 +789,15 @@ def main(argv=None) -> int:
             home, campaign_id, _agent = _agent_campaign()
             if args.action == "check":
                 result = directory_existing.check(home, campaign_id, args.directory_ids, inbox=args.inbox)
+            elif args.action == "live":
+                if args.links is not None:
+                    result = directory_existing.save_links(home, campaign_id,
+                                                           json.loads(args.links.read_text(encoding="utf-8")))
+                elif len(args.directory_ids) == 1 and args.url:
+                    result = directory_existing.mark_live(home, campaign_id, args.directory_ids[0], url=args.url)
+                else:
+                    raise ValueError("Add --links with linkcheck.py's output, or name one directory and add --url with "
+                                     "the page its listing is on.")
             elif args.action == "list":
                 directory_existing.sync_submitted(home, campaign_id)
                 result = sorted((item for item in directory_existing.load(home, campaign_id).values()

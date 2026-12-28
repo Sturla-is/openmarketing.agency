@@ -5,8 +5,10 @@ import sqlite3
 from hermes_constants import get_default_hermes_root
 from hermes_cli import kanban_db
 from hermes_cli.oma_campaigns.block_triage import TRIAGE_AUTHOR
-from hermes_cli.oma_campaigns.board_team import board_team
+from hermes_cli.oma_campaigns.board_team import BoardTeam, board_team
+from hermes_cli.oma_campaigns.directory_existing import nothing_to_list
 from hermes_cli.oma_campaigns.plan_flow_card import queue_flow_card
+from hermes_cli.oma_campaigns.publications import badge_route
 from hermes_cli.oma_campaigns.storage import connect_campaign_data
 
 _FOLLOW_UP_AUTHOR = "oma-completion-follow-up"
@@ -50,10 +52,35 @@ def queue_completion_follow_up(conn: sqlite3.Connection, task_id: str) -> None:
             or task.assignee == team.orchestrator or task.assignee not in team.roster):
         return
 
+    _close_ruled_out_listings(conn, team, task)
     if not _join_waiting_follow_up(conn, task_id, team.orchestrator):
         _create_follow_up(conn, task_id, team.orchestrator)
     # Campaigns already running get their plan flow asked for on the next handoff, with no resume needed.
     queue_flow_card(conn, team.record, team.board)
+
+
+def _close_ruled_out_listings(conn: sqlite3.Connection, team: BoardTeam, task: kanban_db.Task) -> None:
+    """Archive the listing card that waited for this form read, when the read ruled its directory out.
+
+    The card would start as soon as the read is done and spend a run on saying that there is nothing to write, and an agent
+    can't archive another one's card. It closes together with the read's result, so it never starts in between."""
+    for key in kanban_db.child_ids(conn, task.id):
+        card = kanban_db.get_task(conn, key)
+        # A card that also waits for other work, or that the read's own agent made from what it found, is not that one.
+        if (card is None or card.status not in ("todo", "ready") or card.created_by == task.assignee
+                or kanban_db.parent_ids(conn, key) != [task.id]):
+            continue
+        try:
+            why = nothing_to_list(get_default_hermes_root(), team.record["id"], card.title, card.created_at,
+                                  badges=badge_route(team.record))
+        except (OSError, ValueError):
+            return  # listing checks OMA can't read right now never close a card
+        if why:
+            conn.execute("UPDATE tasks SET status = 'archived' WHERE id = ?", (key,))
+            kanban_db._append_event(conn, key, "archived", None)
+            kanban_db.add_comment(conn, key, _FOLLOW_UP_AUTHOR,
+                                  f"OMA closed this card before it started, so no run is spent on it: {why}. "
+                                  "shortlist.py gives its place to the next directory.")
 
 
 def _join_waiting_follow_up(conn: sqlite3.Connection, task_id: str, orchestrator: str) -> bool:

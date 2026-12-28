@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from . import directory_ledger
 from .directory_catalog import domain_rating, get_directory
+from .directory_existing import live_listings
 from .directory_routes import DIRECTORY_ROUTES
 from .launch_catalog import LAUNCH_KIND, LISTING_KIND, get_launch
 from .publications import _SELECT, _campaign, _publication_task_states, _view
@@ -97,13 +98,13 @@ _SKIPPED_STEPS = frozenset({"paid_only", "sign_in_only", "site_broken", "badge_o
 _CONFIRMING = frozenset({"awaiting-verification", "verifying", "ready-to-publish", "publishing-listing"})
 
 
-def _listing_stage(status: str, attempt: dict | None, result: dict | None, held: bool) -> str:
+def _listing_stage(status: str, attempt: dict | None, result: dict | None, held: bool, found: bool = False) -> str:
     step = result.get("next_step") if isinstance(result, dict) else None
     state = (attempt or {}).get("state")
     if status == "published":
         # A route confirms the listing live; a browser listing may still sit in the directory's review, so it is
-        # submitted until the link check finds it on the page.
-        return "live" if state == "live" else "submitted"
+        # submitted until the link check finds it on the page (``found``).
+        return "live" if found or state == "live" else "submitted"
     if status == "failed":
         if step == "already_listed":
             return "already_listed"
@@ -142,6 +143,7 @@ def campaign_listings(home: Path, campaign_id: str) -> list[dict]:
     tasks = [row["task_id"] for row, _ in listings if row["task_id"] and row["status"] in ("approved", "publishing")]
     board = config.get("kanban_board")
     states = (_publication_task_states(home, board, tasks) if tasks and board else None) or {}
+    live = live_listings(home, campaign_id)
     records = []
     for row, draft in listings:
         view = _view(row)
@@ -155,7 +157,7 @@ def campaign_listings(home: Path, campaign_id: str) -> list[dict]:
         platform = str(draft.get("platform") or "")
         name, rating = _directory_name(platform)
         step = result.get("next_step") if isinstance(result, dict) else None
-        stage = _listing_stage(row["status"], attempt, result, held)
+        stage = _listing_stage(row["status"], attempt, result, held, platform in live)
         if stage == "submitting" and task_state == "scheduled" and not retrying:
             stage = "scheduled"
         records.append({
@@ -163,7 +165,8 @@ def campaign_listings(home: Path, campaign_id: str) -> list[dict]:
             "status": row["status"], "stage": stage,
             **({"scheduled_at": view["scheduled_at"]} if stage == "scheduled" else {}),
             "created_at": row["created_at"], "updated_at": row["updated_at"],
-            "listing_url": _page_url(result, attempt), "product_url": (draft.get("target") or {}).get("url"),
+            "listing_url": (live.get(platform) if stage in ("live", "already_listed") else None)
+            or _page_url(result, attempt), "product_url": (draft.get("target") or {}).get("url"),
             **({"next_step": step} if step else {}),
             **({"error": result["error"]} if isinstance(result, dict) and result.get("error") else {}),
             **({"ledger_state": attempt["state"]} if attempt else {}),
