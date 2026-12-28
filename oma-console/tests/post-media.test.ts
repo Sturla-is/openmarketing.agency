@@ -86,6 +86,15 @@ test("a video's cover and a document's pages go with it, and stay out of what is
   assert.equal(replaceMedia(deck, "d", file("Deck", "document"))[0].title, "Deck");
 });
 
+test("an article's thumbnail is its own picture, and one put in its place stays the thumbnail", () => {
+  const article = [had("t", "image", { role: "cover" }), had("step")];
+  assert.deepEqual(ids(ownMedia(article)), ["t", "step"]);
+  assert.deepEqual(mediaRoom(mediaRules.ghost, [article[0]]), [], "it is the one an article takes");
+  assert.deepEqual(mediaToSave(replaceMedia(article, "t", file("new"))), [saved("new", "png", { role: "cover" }), { asset_id: "step" }]);
+  assert.deepEqual(mediaToSave(replaceMedia(article, "step", file("new"))), [{ asset_id: "t" }, saved("new")], "nothing is kept twice");
+  assert.deepEqual(mediaToSave(removeMedia(article, "t")), [{ asset_id: "step" }]);
+});
+
 test("TikTok takes a link to a file on the brand's own site, and nothing that isn't a full link", () => {
   assert.ok(mediaRules.tiktok.link);
   const link = linkedFile(" https://brand.example/media/cut.mp4?v=2 ", ["image", "video"])!;

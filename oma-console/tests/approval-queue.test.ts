@@ -811,6 +811,7 @@ test("the first picture is added in the row under a post, or in the empty place 
   const article = editor("wordpress", [picture]);
   assert.match(article, /<div class="np-held" data-held=""><img class="np-blog-cover"[^>]*><div class="de-tools" role="group" aria-label="Change the picture">/, "an article's picture is changed where it stands");
   assert.doesNotMatch(article, /de-tray|np-blog-place|Add a picture/, "it takes one");
+  assert.match(editor("ghost", [{ ...picture, role: "cover" }]), /<div class="np-held" data-held="">[^]*?aria-label="Replace the picture"[^]*?aria-label="Remove the picture"/, "saved as its thumbnail too");
   assert.match(editor("google-business-profile", [picture]), /<ul class="de-loose"[^>]*>[^]*?<strong>The board<\/strong>[^]*?aria-label="Replace the picture"/, "a look that shows no picture has it listed under the post");
   const file = editor("discord", [{ assetId: "d", kind: "document", url: "/preview-files/t/d.pdf", alt: "", title: "Price list" }]);
   assert.match(file, /<strong>Price list<\/strong>[^]*<div class="de-adds"><button type="button" class="de-add de-add-media">/, "beside no picture, the button for one more is under the post");
