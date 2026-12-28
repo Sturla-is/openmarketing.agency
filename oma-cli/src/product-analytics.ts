@@ -174,7 +174,7 @@ const counted: Record<string, readonly string[]> = {
   install: [], upgrade: [], uninstall: [], reconfigure: [], setup: [], register: [], 'reset-password': [], 'configure-agents': [],
   start: ['agent', 'console', 'camofox', '--foreground'], stop: ['agent', 'console', 'camofox'], restart: ['agent', 'console', 'camofox'],
   'dev-setup': [], 'dev-start': [], dev: [], 'dev-clean': [], service: ['enable', 'disable'], maintenance: ['enable', 'disable'], sandbox: ['enable', 'disable'],
-  camofox: ['enable', 'disable'], hosting: ['setup', 'enroll'], tunnel: ['start'], ingress: ['setup'], console: ['provision', 'set', 'domain'],
+  camofox: ['enable', 'disable'], hosting: ['setup', 'enroll', 'sync', 'disable', 'start'], tunnel: ['start'], ingress: ['setup'], console: ['provision', 'set', 'domain'],
   mcp: ['enable', 'disable', 'key'], apps: ['install', 'remove', 'update', 'init'], updates: [], versions: [],
   backup: ['list', 'create', 'rollback', 'delete'],
 };

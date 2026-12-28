@@ -199,7 +199,7 @@ Sent when a counted command ends, whether it worked or not.
 | `start` | `agent`, `console`, `camofox`, `--foreground` |
 | `stop`, `restart` | `agent`, `console`, `camofox` |
 | `service`, `maintenance`, `camofox` | `enable`, `disable` |
-| `hosting` | `setup`, `enroll` |
+| `hosting` | `setup`, `enroll`, `sync`, `disable`, `start` |
 | `tunnel` | `start` |
 | `ingress` | `setup` |
 | `console` | `provision`, `set`, `domain` |

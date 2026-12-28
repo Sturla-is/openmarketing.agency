@@ -123,7 +123,7 @@ export function brokerHostService({ dir, adapter, docker, consoleDomain, afterIn
       seen = [await consoleDomain.status(), await text(join(oma, 'config.yaml'))];
     } else {
       if (command === 'tunnel sync' && !existsSync((await import('./managed-tunnel')).apiTokenPath(oma))) {
-        throw new AppBridgeError('settings', 'OMA has no saved Cloudflare token, so only the owner can do this: they run `oma tunnel sync` on the host.');
+        throw new AppBridgeError('settings', 'OMA has no saved Cloudflare token, so only the owner can do this: they run `oma hosting sync` on the host.');
       }
       const answer = await run([...rule.via(input).plan, '--output', 'json'], { timeout: 5 * minute, signal: abort.signal });
       let data: any;

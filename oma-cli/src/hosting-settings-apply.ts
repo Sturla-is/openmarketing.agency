@@ -308,7 +308,7 @@ export async function runQueuedHostingApply(directory: string, dependencies?: Ho
           const { disableManagedConnector } = await import('./managed-tunnel-connector');
           await disableManagedConnector(oma, docker(), job.ownConnectorToDisable);
         } catch {
-          finish({ state: 'failed', message: 'The replacement hosting mode is locally ready, but the old Cloudflare connector cleanup failed. Ask the host operator to review the connector and retry cleanup with oma tunnel disable --apply.' });
+          finish({ state: 'failed', message: 'The replacement hosting mode is locally ready, but the old Cloudflare connector cleanup failed. Ask the host operator to review the connector and retry cleanup with oma hosting disable --apply.' });
           return;
         }
         if (!matches(job.next)) {

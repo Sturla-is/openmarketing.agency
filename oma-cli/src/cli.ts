@@ -13,6 +13,7 @@ import { nativeDeploymentSettings } from './native-compose';
 import { incidentHistory } from './incidents';
 import { ingressHelp, readIngressSetup, runDirectIngress } from './ingress-command';
 import { parseTunnelCommand, tunnelHelp } from './managed-tunnel-command';
+import { readManagedConnectorState } from './managed-tunnel-peer';
 import { cliHostingSettings, configureAgentsHelp, hostingHelp, ownerHelp, passwordResetHelp, runAgentConfiguration, runCliHostingChange, runHostedConsoleProvision, runHostedTunnelStart, runHostingEnrollment, runOwnerPasswordReset, runOwnerRegistration } from './hosting-command';
 import { stackProjectDirectory } from './installation-directory';
 import { warning, withProgressOutput } from './progress';
@@ -51,10 +52,10 @@ const help = `OMA CLI
   oma console provision                Publish the enrolled installation's fixed Console URL
   oma mcp [url|status|enable|disable]  Show, turn on or turn off the MCP server for AI clients
   oma mcp key create|list|revoke       Create, list or revoke MCP keys for AI clients
-  oma hosting enroll --help            Enroll with a managed hosting controller (does not publish)
-  oma hosting setup|status --help       Configure or inspect Console hosting
-  oma tunnel start                      Start the enrolled connector (does not publish)
-  oma tunnel --help                   Provision and run a named Cloudflare Tunnel
+  oma hosting setup --mode MODE        Choose how people reach the Console: private, your domain or a Cloudflare tunnel
+  oma hosting status                   Show how the Console is reached, and the tunnel's addresses
+  oma hosting sync|disable             Publish app addresses on OMA's Cloudflare tunnel, or stop its connector
+  oma hosting enroll|start             Enroll with a hosting controller, or start its connector (does not publish)
   oma apps --help                      Manage catalog apps from the host
   oma cli --help                       Manage the CLI binary independently
   oma --version                        Show the CLI version
@@ -81,13 +82,21 @@ const hostingSetupHelp = `Usage: oma hosting setup --mode local|direct|external|
 
   direct           --console HTTPS_URL --acme-email EMAIL [--bind-address IP] [--http-port PORT]
   external         --console HTTPS_URL --trusted-proxy IP_OR_CIDR ... [--bind-address IP] [--http-port PORT]
-  tunnel           --console HTTPS_URL [--connector-token-stdin (omit the token after connecting from Settings)]
+  tunnel           [--domain NAME] [--keep-token] [--publish HOST] and more; see oma hosting sync --help
+                   Creates the Cloudflare tunnel, DNS and app addresses with a Cloudflare API token.
+                   In a terminal it asks for the token, shows the plan and asks before it changes anything.
+  tunnel --manual  --console HTTPS_URL [--connector-token-stdin (omit the token after connecting from Settings)]
+                   Uses a tunnel you made in Cloudflare. --connector-token-stdin alone also means --manual.
   managed-tunnel   --provisioning-url HTTPS_URL --installation-id ID [--enrollment-token-stdin (required with --apply)]
   public-http      --console HTTP_IP_URL (required on first setup; unencrypted, CLI only)
 
   oma hosting setup --mode managed-tunnel --resume [--output text|json]
   oma hosting status [--output text|json]
+  oma hosting sync [--publish HOST] [--unpublish HOST] [--plan|--apply]
+  oma hosting disable [--plan|--apply]
+  oma hosting start [--output text|json]
 
+sync and disable are for the tunnel OMA created. start is for an installation enrolled with a hosting controller.
 Preview does not read a token or change the installation. Apply and resume wait for local activation, not external verification.
 Managed mode and the Console URL lock at enrollment.`;
 const hostingSettingsOptions = (args: string[]) => {
@@ -96,13 +105,18 @@ const hostingSettingsOptions = (args: string[]) => {
   const input: Record<string, unknown> = { action: 'plan' };
   const peers: string[] = [];
   let secret: 'connectorToken' | 'enrollmentToken' | undefined;
-  let actionSeen = false;
+  let actionSeen = false, manual = false;
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
     if (flag === '--plan' || flag === '--apply' || flag === '--resume') {
       if (actionSeen) throw new Error(hostingSetupHelp);
       actionSeen = true;
       input.action = flag.slice(2);
+      continue;
+    }
+    if (flag === '--manual') {
+      if (manual) throw new Error(hostingSetupHelp);
+      manual = true;
       continue;
     }
     if (flag === '--connector-token-stdin' || flag === '--enrollment-token-stdin') {
@@ -117,6 +131,7 @@ const hostingSettingsOptions = (args: string[]) => {
     if (flag === '--trusted-proxy') peers.push(value);
     else if (key) input[key] = flag === '--http-port' && /^[1-9][0-9]{0,4}$/.test(value) ? Number(value) : value;
   }
+  if (manual && input.mode !== 'tunnel') throw new Error(hostingSetupHelp);
   if (peers.length) input.trustedProxyIps = peers;
   const enrollment = input.action === 'apply' && input.mode === 'managed-tunnel';
   const connector = input.action === 'apply' && input.mode === 'tunnel';
@@ -134,6 +149,16 @@ async function readHostingSecret(limit: number) {
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
+}
+/**
+ * `--mode tunnel` lets OMA create the Cloudflare tunnel, unless the owner brings one: with --manual, with a connector
+ * token, or when OMA already runs a connector for a tunnel the owner made. Returns the options for that setup.
+ */
+function automaticTunnelOptions(options: string[], directory: () => string) {
+  const at = options.indexOf('--mode');
+  if (at < 0 || options[at + 1] !== 'tunnel' || options.includes('--manual') || options.includes('--connector-token-stdin')) return undefined;
+  if (readManagedConnectorState(join(directory(), '.oma'))?.mode === 'own') return undefined;
+  return options.toSpliced(at, 2);
 }
 const targets = ['agent', 'console', 'camofox'] as const;
 function outputOptions(args: string[]) {
@@ -219,10 +244,27 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
   if (command === 'apps') {
     return runApps(args, () => join(appProject(), '.oma', 'catalog-apps'), () => installedCatalogDocker(appProject()));
   }
+  // `oma tunnel` is the earlier name of these commands. It keeps working and is not in the help.
+  const runTunnel = async (tunnelArgs: string[]) => {
+    const tunnel = parseTunnelCommand(tunnelArgs);
+    if (tunnel.action === 'help') return console.log(tunnelHelp);
+    return (await import('./managed-tunnel')).runManagedTunnel(tunnel, projectDirectory());
+  };
+  const startConnector = async (options: string[]) => {
+    if (options.length === 1 && ['--help', '-h'].includes(options[0])) return console.log('Usage: oma hosting start [--output text|json]');
+    const { positional, output } = outputOptions(options);
+    if (positional.length) return invalid();
+    return emit(output, await withProgressOutput(output, runHostedTunnelStart), 'Connector ready. No hostnames were published.');
+  };
   if (command === 'hosting') {
     const [verb, ...options] = args;
     if (!verb || ['--help', '-h'].includes(verb)) return console.log(`${hostingSetupHelp}\n\nController automation (enroll only):\n  ${hostingHelp}`);
     if (verb === 'enroll' && options.length === 1 && ['--help', '-h'].includes(options[0])) return console.log(hostingHelp);
+    if (verb === 'start') return startConnector(options);
+    if (verb === 'sync' || verb === 'disable') {
+      const { positional, output } = outputOptions(options);
+      return runTunnel([verb, ...positional, ...(output ? ['--output', 'json'] : [])]);
+    }
     if (verb === 'setup' || verb === 'status') {
       if (options.length === 1 && ['--help', '-h'].includes(options[0])) {
         return console.log(verb === 'setup' ? hostingSetupHelp : 'Usage: oma hosting status [--output text|json]');
@@ -230,6 +272,8 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       const { positional, output } = outputOptions(options);
       const { parseHostingChange } = await import('./hosting-settings');
       if (verb === 'status' && positional.length) return invalid();
+      const automatic = verb === 'setup' ? automaticTunnelOptions(positional, projectDirectory) : undefined;
+      if (automatic) return runTunnel(['setup', ...automatic, ...(output ? ['--output', 'json'] : [])]);
       const requested = verb === 'setup' ? hostingSettingsOptions(positional) : undefined;
       const input = requested && parseHostingChange(requested.input);
       const directory = projectDirectory();
@@ -239,7 +283,9 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         input[requested.secret] = await readHostingSecret(requested.secret === 'connectorToken' ? 16384 : 4096);
       }
       const result = input ? await withProgressOutput(output, () => runCliHostingChange(directory, input, control)) : await control.status();
-      return emit(output, result, [`Hosting: ${result.mode} — ${result.consoleUrl}`,
+      const managed = verb === 'status' ? await import('./managed-tunnel') : undefined;
+      const tunnel = await managed?.createdTunnelStatus(directory);
+      return emit(output, tunnel ? { ...result, tunnel } : result, [`Hosting: ${result.mode} — ${result.consoleUrl}`,
         (input?.action === 'plan' ? 'Preview only; no settings changed.' : result.transition?.message ??
           (result.transition?.state === 'applying' ? 'Activation in progress.' : result.applied
             ? result.mode === 'managed-tunnel' && result.transition?.state === 'pending' ? 'Settings applied. Managed tunnel publication or readiness is still pending.' : 'Settings applied.'
@@ -255,12 +301,13 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
           : 'The old OMA Cloudflare connector was stopped. The Cloudflare tunnel and DNS are unchanged.'] : []),
         ...(result.connectorState ? [`Connector: ${result.connectorState}`] : []),
         ...(result.origin ? [`Cloudflare private origin: ${result.origin} (leave the HTTP Host Header override unset).`] : []),
+        ...(managed && tunnel ? managed.tunnelStatusLines(tunnel) : []),
         ...('appDomains' in result && Array.isArray(result.appDomains) && result.appDomains.length ? [`Existing app hostnames: ${result.appDomains.join(', ')}`] : [])].join('\n'));
     }
     if (verb !== 'enroll') return invalid();
     const { positional, output } = outputOptions(options);
     const result = await runHostingEnrollment(positional);
-    return emit(output, result, `Enrolled ${result.installationId}. Run oma tunnel start to enable the connector.`);
+    return emit(output, result, `Enrolled ${result.installationId}. Run oma hosting start to enable the connector.`);
   }
   if (command === 'register') {
     if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(ownerHelp);
@@ -300,15 +347,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     return;
   }
   if (command === 'tunnel') {
-    if (args[0] === 'start') {
-      if (args.length === 2 && ['--help', '-h'].includes(args[1])) return console.log('Usage: oma tunnel start [--output text|json]');
-      const { positional, output } = outputOptions(args.slice(1));
-      if (positional.length) return invalid();
-      return emit(output, await withProgressOutput(output, runHostedTunnelStart), 'Connector ready. No hostnames were published.');
-    }
-    const tunnel = parseTunnelCommand(args);
-    if (tunnel.action === 'help') return console.log(tunnelHelp);
-    return (await import('./managed-tunnel')).runManagedTunnel(tunnel, projectDirectory());
+    return args[0] === 'start' ? startConnector(args.slice(1)) : runTunnel(args);
   }
   if (command === 'cli') return cliCommand(args);
   const { positional, output } = outputOptions(args);
