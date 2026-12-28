@@ -1,5 +1,5 @@
 id: product-hunt-launch
-version: 28
+version: 29
 name: Product Hunt Launch
 summary: Launch the product on Product Hunt as a campaign of its own, aimed at being featured. A week plan sized by the maker's account and the brand's measured reach; a complete page, gallery and launch film made from real captures with pinned functions; the maker's first comment drafted for them to edit; a launch email to the brand's opted-in list; a finished reply for every comment and a finished comment for each day's picks, which the maker reads and posts; and a fallback when the launch isn't featured. The film goes on the brand's YouTube channel after the owner approves it, because Product Hunt plays a film only from its YouTube link, and that link goes into the page by itself. This campaign posts nothing else on social media. It finds the brand's running social campaigns and asks them, by campaign messages, to post about the launch at its times in their own words.
 ideas: [109, 110]
@@ -24,7 +24,7 @@ time_to_signal: The account check, reach estimate and week plan in the first thr
 requires:
   - {channel: product_hunt, mode: write, fallback: none, note: "Product Hunt MCP, connected once in Campaign → Tools: the launch draft, its images, the preview and the scheduled submit."}
   - {channel: product_hunt, mode: read, fallback: research_only, note: "Past launches and leaderboards through the MCP's research tools (get_leaderboard, search_launches, get_product_profile, find_alternatives, get_launch_context); the live launch page, its comments, upvotes, rank and featuring, read logged out with the web tools (web_extract or Firecrawl; the agent browser when those fail, since Product Hunt's Cloudflare check often blocks it)."}
-  - {channel: youtube, mode: write, fallback: assisted, note: "The launch film, uploaded to the brand's channel once the owner approves it: Product Hunt plays a film only from its YouTube link. This campaign uploads nothing else there."}
+  - {channel: youtube, mode: write, fallback: assisted, note: "The launch film, uploaded to the brand's channel once the owner approves it: Product Hunt plays a film only from its YouTube link. This campaign does nothing else there: no other video, reply, channel change or number."}
   - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "The connected channel's name and picture for the upload, and whether the channel can take the film's own cover."}
   - {channel: github, mode: write, fallback: none, optional: true, note: "The Product Hunt badge and launch banner on the site, as a pull request saved for approval."}
   - {channel: newsletter, mode: write, fallback: none, optional: true, note: "One launch-day email (and at most one more) to the brand's opted-in list."}
@@ -83,7 +83,7 @@ deliverables:
   - {id: gallery, what: "Thumbnail 240 x 240 and gallery 1270 x 760 (4 to 8) from ph-gallery", cadence: once, owner: designer, approval: per_item}
   - {id: launch-film, what: "A 40 to 75 second film made for this product alone (its own form, idea and look), from which a stranger learns what it is, who it is for, what it does and what it costs, with its cover, CREDITS.md and a 9:16 cut, from launch-film; the owner approves it as its YouTube upload", cadence: once, owner: video-maker, approval: none}
   - {id: film-upload, what: "The launch film on the brand's YouTube channel, public 12 hours or more before launch, with its cover, a title and description from the launch page's own words, and the credits its licences ask for; OMA asks the owner in every mode whether they like the film, uploads it on a yes and puts its link into the launch page", cadence: once, owner: writer, approval: per_item}
-  - {id: social-handoff, what: "Asks to the brand's running social campaigns (oma-campaign-comms): their reach and whether they will post (day 2); once the launch is booked, posts about it at the launch times in their own words, with what each will post, where and when; shares when any of it changes, and the results after launch", cadence: per_event, owner: orchestrator, approval: none}
+  - {id: social-handoff, what: "Asks to the brand's running social campaigns (oma-campaign-comms): their reach and whether they will post (day 2); once the launch is booked, posts about it at the launch times in their own words, with what each will post, where and when; a share when the film is on YouTube and whenever any of this changes, and the results after launch", cadence: per_event, owner: orchestrator, approval: none}
   - {id: launch-email, what: "One launch-day email to the opted-in list, from launch-email", cadence: once, owner: writer, approval: per_item}
   - {id: site-badge, what: "Product Hunt badge and launch banner on the site, as a pull request", cadence: once, owner: writer, approval: per_item}
   - {id: first-comment-notes, what: "Notes the writer drafts the first comment and the Forums thread from (maker-notes)", cadence: once, owner: researcher, approval: none}
@@ -100,7 +100,7 @@ jobs:
       - Week-plan items done and open, and the readiness checklist for the launch day
       - The launch page, with its gallery and the plan's launch day, is approved and the launch is scheduled by the end of week 1 (ready.py stage schedule)
       - The brand's running social and community campaigns, found again by their connected tools whatever their names; a new, resumed or newly connected one gets the current step's ask
-      - The film's YouTube upload, saved the day the film passes its gates, then approved and out, with its link (or without_video) in the page
+      - The film's YouTube upload, saved the day the film passes its gates, then approved and out, with its link (or without_video) in the page and shared with the social campaigns
       - Each running social campaign's open ask (reach, its launch-day posts and times)
       - Send the queued asks and shares in the outbox, and read messages for answers and messages to the launch
       - The day before launch, ready.py stage launch

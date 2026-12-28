@@ -206,6 +206,8 @@ def _play_source(numbers: list[dict]) -> dict:
 def context(home: Path, campaign_id: str) -> dict:
     """What the planner reads: the campaign and its play's KPIs, its tools and whether each is connected, and its
     team."""
+    from hermes_cli.oma_campaigns.launch_campaign import NOT_MEASURED, only_uploads_film
+
     _, config = _campaign(home, campaign_id)
     try:
         bindings = saved_bindings(config)
@@ -214,7 +216,8 @@ def context(home: Path, campaign_id: str) -> dict:
     issues = keeps_issue_list(home, campaign_id)
     tools = [{"id": tool, "connected": bool(bindings.get(tool)),
               "via": (bindings.get(tool) or {}).get("source"),
-              "reports": SOURCE_READS.get(tool, "") + (ISSUE_PAGES if issues and tool == SEARCH_CONSOLE else "")}
+              "reports": (NOT_MEASURED if only_uploads_film(home, {"id": campaign_id, **config}, tool)
+                          else SOURCE_READS.get(tool, "") + (ISSUE_PAGES if issues and tool == SEARCH_CONSOLE else ""))}
              for tool in config.get("integrations", []) if isinstance(tool, str)]
     numbers = play_numbers(home, {"id": campaign_id, **config})
     return {

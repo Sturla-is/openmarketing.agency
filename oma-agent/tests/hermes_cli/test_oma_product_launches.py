@@ -315,6 +315,13 @@ def _connect(path, *platforms):
     atomic_config_write(path, {**config, connection_state.APPLIED: connection_state.route_digest(config)})
 
 
+def _made_from_the_play(home, path):
+    play = home / "oma" / "plays" / "product-hunt-launch"
+    play.mkdir(parents=True)
+    (play / "play.yaml").write_text("id: product-hunt-launch\n", encoding="utf-8")
+    atomic_config_write(path, {**read_mapping(path), "play": "product-hunt-launch"})
+
+
 def _upload(**content):
     """The film's upload exactly as the launch guide shows writers, due now."""
     guide = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns/references/product-launches.md"
@@ -361,6 +368,38 @@ def test_the_film_goes_to_youtube_and_its_link_into_the_waiting_page(film_campai
     again = publications.finish_publication(home, "demo", PUBLISHER, film, 1, token, FILM_OUT)
     assert again["status"] == "published" and "launch_page" not in again
     assert publications.get_publication(home, "demo", AUTHOR, page["id"])["revision"] == 2
+
+
+def test_a_launch_campaign_puts_its_film_on_youtube_and_leaves_social_media_to_the_other_campaigns(film_campaign):
+    """YouTube is there for the film's link alone. Everything else on the brand's accounts is its social campaigns'
+    work, which the team lead asks for, so OMA saves none of it here."""
+    from hermes_cli.oma_campaigns.launch_campaign import left_to_social
+
+    home, path = film_campaign
+    upload = _upload()
+    film = next(item for item in upload["content"]["media"] if item["kind"] == "video")
+    short = {**upload, "content": {**upload["content"], "media": [
+        {**film, "preview": {**film["preview"], "file": "film-9x16.mp4"}}]}}
+    post = {"kind": "post", "platform": "linkedin", "account": {"id": "demo", "name": "Demo"},
+            "content": {"text": "We launch on Tuesday."}, "scheduled_at": publications._now()}
+    assert publications.save_publication(home, "demo", AUTHOR, post)["status"] == "pending_approval"
+    assert left_to_social(home, read_mapping(path), short) is None  # Any other campaign makes what it plans.
+
+    _made_from_the_play(home, path)
+    for problem, drafts in {
+        "uses YouTube only to upload its launch film": [short, {**upload, "kind": "reply"}, {**upload, "kind": "profile-update"}],
+        "posts nothing on LinkedIn": [post, {**post, "kind": "reply"}, {**post, "kind": "profile-update"}],
+        "posts nothing on Facebook": [{**post, "platform": "facebook"}],
+        "posts nothing on Hacker News": [{**post, "platform": "hackernews"}],
+    }.items():
+        for draft in drafts:
+            with pytest.raises(publications.PublicationError, match=f"{problem}.*the brand's social campaigns"):
+                publications.save_publication(home, "demo", AUTHOR, draft)
+    assert publications.save_publication(home, "demo", AUTHOR, _upload())["status"] == "pending_approval"
+    assert publications.save_publication(home, "demo", AUTHOR, _page_without_film(launch_date="2027-02-02"))["status"] == "draft"
+    # The launch email and the site's badge are the launch's own too.
+    for kind, platform in (("post", "listmonk"), ("post", "ghost"), ("post", "gmail"), ("pull-request", "github")):
+        assert left_to_social(home, read_mapping(path), {"kind": kind, "platform": platform}) is None
 
 
 def _swap(home, upload, media, text=None):
@@ -789,11 +828,7 @@ def test_a_page_of_the_product_hunt_play_waits_for_the_day_its_plan_chose(launch
     open_day = {**HUNT, "launch_date": "next-open"}
     outside = publications.save_publication(home, "demo", AUTHOR, _launch("product-hunt", open_day))
     assert outside["status"] == "pending_approval"
-    path = bundle[1] / "campaigns/demo/config.yaml"
-    play = home / "oma" / "plays" / "product-hunt-launch"
-    play.mkdir(parents=True)
-    (play / "play.yaml").write_text("id: product-hunt-launch\n", encoding="utf-8")
-    atomic_config_write(path, {**read_mapping(path), "play": "product-hunt-launch"})
+    _made_from_the_play(home, bundle[1] / "campaigns/demo/config.yaml")
     for revision, details in enumerate((HUNT, open_day), 1):
         saved = publications.save_publication(home, "demo", AUTHOR, _launch("product-hunt", details),
                                               publication_id=outside["id"], revision=revision)
