@@ -79,7 +79,9 @@ if [[ ! -f $manifest ]]; then
         install -m 0600 -o oma -g oma <(printf 'ports:\n  console: %s\n' "$port") "$stack/.oma/config.yaml"
     fi
     run load_images
-    if (( ! ${#sandbox[@]} )); then run pull_session_image; fi
+    if (( ! ${#sandbox[@]} )); then
+        run pull_session_image || fail 'Could not download the image that agent commands run in. Check the connection and start this container again, or start it with -e OMA_SANDBOX=off to run them without the sandbox.'
+    fi
     run oma install ${sandbox[@]+"${sandbox[@]}"} --bundle "$bundle"
 else
     installed=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$manifest")
