@@ -138,6 +138,7 @@ test("the brand's tile shows the company's icon: its app icon first, then other 
   assert.equal(brandIcon(withFiles(marks.slice(0, 2))), undefined, "a white mark or a wordmark is not an icon");
   assert.equal(brandIcon(withFiles([file("8", "icons", "icons/lucide-sprite.svg", "image/svg+xml"), marks[2]])), at("7"),
     "an icon set's sprite sheet draws nothing, so a mark logo is next");
+  assert.equal(brandIcon(withFiles([file("8", "icons", "icons/icons.svg", "image/svg+xml"), marks[2]])), at("7"), "and so is a set saved as icons.svg");
   assert.equal(brandIcon(withFiles([], { mark: "logos/mark.png" })), "/api/workspace/brands/fernway/logos/mark");
   assert.equal(brandIcon(withFiles([], { mark: "logos/mark.svg", horizontal: "logos/wide.png" })), undefined);
 });

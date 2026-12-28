@@ -1,11 +1,11 @@
 /**
  * A draft's own editor, beside the campaign's chat: the draft drawn the way its platform shows it, changed in place.
  * Across the top: back, undo and redo, what the draft is, then Save, Approve and Delete. A click on any words opens them
- * with the platform's writing tools under them (hashtags, mentions, emoji, Ask OMA); a post's pictures and videos sit in
- * a strip under it, where each can be replaced, moved, taken out or added to from the campaign's files or the owner's
- * computer; and a reply is written in an open box under the comment it answers. Along the bottom: where it goes, its
- * campaign and when it goes out. Saving makes the page the next revision, still waiting for approval; Approve sends the
- * yes for exactly what is on it, saving first when it changed.
+ * with the platform's writing tools under them (hashtags, mentions, emoji, Ask OMA); each picture and video carries the
+ * buttons that change it, with a row of them all beside them to put in order and add to, from the campaign's files or
+ * the owner's computer; and a reply is written in an open box under the comment it answers. Along the bottom: where it
+ * goes, its campaign and when it goes out. Saving makes the page the next revision, still waiting for approval; Approve
+ * sends the yes for exactly what is on it, saving first when it changed.
  */
 
 "use client";
@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { BadgeCheck, Check, ChevronLeft, Clock, Redo2, Undo2 } from "lucide-react";
+import { BadgeCheck, Check, ChevronLeft, Clock, Plus, Redo2, Undo2 } from "lucide-react";
 
 import { approvedLine, approvesOnCard, publicationWhen } from "@/app/(console)/(workspace)/approvals/queue";
 import { DeletePublication } from "@/app/(console)/(workspace)/approvals/delete-publication";
@@ -24,8 +24,8 @@ import { useAskOma, useChatEditing, useChatScope } from "@/components/ask-oma";
 import { WritingTools, withTag, type TagOffer } from "@/components/draft-tools";
 import { EditGuide } from "@/components/edit-guide";
 import { MediaPicker, type MediaPick } from "@/components/media-picker";
-import { MediaStrip } from "@/components/media-strip";
-import { NativePreview, PlatformMark, characterBudget, titleBudget, type WordsTools } from "@/components/native-preview";
+import { LooseMedia, MediaTools, MediaTray, type MediaChanges } from "@/components/media-tools";
+import { NativePreview, PlatformMark, characterBudget, mediaPlaces, titleBudget, type MediaEdit, type WordsTools } from "@/components/native-preview";
 import { visuals } from "@/components/native/parts";
 import { canEditCopy } from "@/components/publication-editor";
 import { ReplyCanvas } from "@/components/reply-canvas";
@@ -40,8 +40,8 @@ import { filmSaveYes, filmYes, isLaunchFilm } from "@/lib/launch-film";
 import { plainWords } from "@/lib/email-html";
 import { lookOf, lookWidth } from "@/lib/look-width";
 import {
-  addMedia, kindsLine, mediaNoun, mediaRoom, mediaRule, mediaToSave, moveMedia, ownMedia, removeMedia, replaceMedia, ruleLine, sameMedia, setCover, type LinkedFile,
-  type PostMedia,
+  addMedia, coverOf, kindsLine, mediaNoun, mediaRoom, mediaRule, mediaToSave, moveMedia, ownMedia, removeMedia, replaceMedia, ruleLine, sameMedia, setCover,
+  type LinkedFile, type PostMedia,
 } from "@/lib/post-media";
 import { platformName, sentListing } from "@/lib/publication-labels";
 import type { CampaignPublication } from "@/lib/server/agent-publications";
@@ -174,7 +174,7 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
   const [opened, setOpened] = useState<string>();
   const [busy, start] = useTransition();
   const [error, setError] = useState("");
-  const [toast, setToast] = useState<{ words: string; done?: boolean; at: number }>();
+  const [toast, setToast] = useState<{ words: string; done?: boolean; at: number; undo?: () => void }>();
   // While the show-how plays, the words it types and the versions it picks show on the page for a moment: never in the
   // history, never saved, and gone when it ends.
   const [demo, setDemo] = useState<string>();
@@ -204,8 +204,11 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
   const slides = visuals(shown);
   const rule = editable ? mediaRule(item) : undefined;
   const room = mediaRoom(rule, media);
-  const showsMedia = ownMedia(media).length > 0 && !submission && shape !== "pull-request" && shape !== "profile";
+  const own = ownMedia(media);
+  const showsMedia = own.length > 0 && !submission && shape !== "pull-request" && shape !== "profile";
   const reply = editable && answersSomeone(shape) && shape !== "review-reply" && Boolean(item.target);
+  const places = reply ? { drawn: [], empty: false } : mediaPlaces(shown);
+  const loose = showsMedia ? own.filter(({ assetId }) => !places.drawn.some((drawn) => drawn.assetId === assetId)) : [];
   const name = wordsName(item, shape);
   const back = from === "approvals" ? { href: approvalsPath(), label: "Approvals" } : { href: campaignPath(campaign.id), label: campaign.name };
   const when = now === null ? "" : publicationWhen(item, now, false, footTime);
@@ -249,10 +252,10 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
     return () => window.removeEventListener("keydown", key);
   }, [editable, undo, redo]);
 
-  // A note fades after a few seconds.
+  // A note fades after a few seconds; one that offers to undo stays a little longer.
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(undefined), 4200);
+    const timer = window.setTimeout(() => setToast(undefined), toast.undo ? 7000 : 4200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -336,10 +339,17 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
     setPicking(true);
   };
   // Made on what the page has when it happens: an upload can take a while, and the page may have changed since.
-  const put = (how: (now: PostMedia[]) => PostMedia[], at?: number) => {
+  const put = (how: (now: PostMedia[]) => PostMedia[], at?: number, note?: { words: string; undo: () => void }) => {
     history.change((now) => ({ ...now, media: how(now.media) }));
     if (at !== undefined) setSlide(Math.max(0, at));
+    // An earlier note's Undo would put back the pictures from before this change too, so it goes.
+    setToast((last) => note ? { ...note, at: (last?.at ?? 0) + 1 } : last?.undo ? undefined : last);
     return undefined;
+  };
+  /** Taking something out asks nothing first: the note that says so puts it back. */
+  const takeOut = (what: string, how: (now: PostMedia[]) => PostMedia[], at = slide) => {
+    const before = history.now.media;
+    put(how, at, { words: `${what.replace(/^./, (letter) => letter.toUpperCase())} removed.`, undo: () => put(() => before, slide) });
   };
   const takes = rule && ruleLine(item.platform, rule);
   const linked = (use: (file: LinkedFile) => void) => rule?.link && { link: { use,
@@ -356,7 +366,7 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
       ...(ask && { ask: () => one.kind === "document" ? send("Replace the document with a new one", { label: "Document", prefix: only("the post’s document") })
         : send(`Replace ${slides.length > 1 ? `the ${mediaNoun(one.kind)} on ${slideName(index)}` : slideName(index)} with a new one`, slideTopic(index)) }) });
   };
-  const changeCover = (what: "pick" | "remove") => what === "remove" ? put((now) => setCover(now)) : setPicker({ title: "Pick a cover",
+  const changeCover = () => setPicker({ title: "Pick a cover",
     line: `The picture ${platformName(item.platform)} shows before the video plays.`, kinds: ["image"], use: (file) => put((now) => setCover(now, file)),
     ...(ask && { ask: () => send("Make a cover for the video", { label: "Cover", prefix: only("the video’s cover") }) }) });
   /** A launch or listing form takes a picture as a public link, so the one picked gets one. */
@@ -374,6 +384,38 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
   const account = submission || shape === "pull-request" ? platformName(item.platform)
     : item.account.displayName || item.account.handle || platformName(item.platform);
 
+  // What changes each picture and video, drawn on it by its look. A document isn't one of the slides: its pages are.
+  const slideOf = (one?: PostMedia) => slides.findIndex(({ assetId }) => assetId === one?.assetId);
+  const paged = places.drawn.find(({ kind }) => kind === "document");
+  /** Makes one of them what the chat works on, and says how the chat names it. */
+  const take = (one: PostMedia) => {
+    const at = one.assetId === paged?.assetId ? Math.min(slide, slides.length - 1) : slideOf(one);
+    if (at < 0) return { label: mediaNoun(one.kind).replace(/^./, (letter) => letter.toUpperCase()), prefix: only(`the post’s ${mediaNoun(one.kind)}`) };
+    pick(at);
+    return slideTopic(at);
+  };
+  const changes: MediaChanges | undefined = rule && {
+    replace: (one) => { take(one); replaceOne(one); },
+    remove: (one) => {
+      // The one on the page stays there, unless it is the one that goes.
+      const at = slideOf(one);
+      takeOut(mediaNoun(one.kind), (now) => removeMedia(now, one.assetId), at >= 0 && at < slide ? slide - 1 : Math.min(slide, slides.length - 2));
+      if (own.length < 2) setPicking(false);
+    },
+    move: (one, by) => put((now) => moveMedia(now, one.assetId, by), slideOf(own[own.findIndex(({ assetId }) => assetId === one.assetId) + by])),
+    ...(ask && { ask: (one) => askAbout(take(one)) }),
+  };
+  const film = rule?.cover && own.length === 1 && own[0].kind === "video";
+  // One more goes at the end of the row beside the pictures; where the look draws none of them, the button is under the post.
+  const adds = room.length > 0 ? { label: `Add ${kindsLine(room)}`, open: addOne } : undefined;
+  const beside = places.drawn.length > 0;
+  const mediaEdit: MediaEdit | undefined = showsMedia || adds ? { at: slide, pick, picked: picking ? (paged ?? slides[slide])?.assetId : undefined,
+    tools: changes && ((one, small) => own.some(({ assetId }) => assetId === one.assetId) && <MediaTools item={one} own={own} changes={changes} small={small} />),
+    tray: beside && (slides.length > 1 || film || adds) ? <MediaTray slides={slides} own={own} slide={slide} pick={pick} changes={changes} add={adds}
+      cover={film ? { picture: coverOf(media), change: changeCover, remove: () => takeOut("cover", (now) => setCover(now)) } : undefined} /> : undefined,
+    add: places.empty ? adds : undefined,
+  } : undefined;
+
   let canvas: ReactNode;
   if (reply) {
     const requests = requestsFor[shape] ?? replyRequests;
@@ -384,13 +426,7 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
   } else if (submission && editable) {
     canvas = <SubmissionCanvas item={item} title={title} text={text} onChange={change} tools={tools} focus={focus} pickLink={pickLink} />;
   } else {
-    const overlay = rule ? (index: number) => <div className="de-photo-acts">
-      <button type="button" className="de-photo-replace" onClick={() => { pick(index); replaceOne(slides[index]); }}>
-        Replace {slides[index]?.kind === "video" ? "video" : "photo"}</button>
-      {ask && <button type="button" className="de-photo-ask" onClick={() => { pick(index); askAbout(slideTopic(index)); }}>Edit with OMA</button>}
-    </div> : undefined;
-    canvas = <NativePreview item={shown} full edit={editable ? { setText, setTitle, tools, focus } : undefined}
-      slide={showsMedia ? { index: slide, pick, overlay } : undefined} />;
+    canvas = <NativePreview item={shown} full edit={editable ? { setText, setTitle, tools, focus } : undefined} media={mediaEdit} />;
   }
 
   const headline = nameOf(shown, shape);
@@ -422,14 +458,10 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
       {error && <p className="ds-problem de-problem" role="alert">{error}</p>}
       {pending && person && <p className="ap-note de-note">{youPostWhy(item)}</p>}
 
-      <div className="de-canvas" data-look={look} data-shape={shape} data-picking={picking || undefined}
-        style={{ "--de-width": `${lookWidth(look)}px` } as CSSProperties}>
+      <div className="de-canvas" data-look={look} data-shape={shape} style={{ "--de-width": `${lookWidth(look)}px` } as CSSProperties}>
         <div className="de-sheet">{canvas}</div>
-        {(showsMedia || room.length > 0) && <MediaStrip media={media} slides={slides} slide={slide} picking={picking} pick={pick} room={room} cover={Boolean(rule?.cover)}
-          {...(rule && { onAdd: addOne, onReplace: replaceOne, onCover: changeCover, onMove: (one, by) => put((now) => moveMedia(now, one.assetId, by), slide + by),
-            onRemove: (one) => put((now) => removeMedia(now, one.assetId), Math.min(slide, ownMedia(media).length - 2)),
-            ...(ask && { onAsk: (index: number) => { pick(index); askAbout(slides.length ? slideTopic(index) : undefined); } }) })} />}
-        {editable && !reply && <Adds item={item} shape={shape} tags={tags} text={text} setText={setText} />}
+        {loose.length > 0 && <LooseMedia items={loose} own={own} changes={changes} />}
+        {editable && <Adds item={item} shape={shape} tags={tags} text={text} setText={setText} media={beside || places.empty ? undefined : adds} />}
         {item.rationale && editable && !reply && <p className="de-why"><BadgeCheck size={14} strokeWidth={1.8} aria-hidden="true" /><span>{firstSentence(item.rationale)}</span></p>}
         {ready && <YouPost item={item} text={text} busy={busy} dirty={dirty} now={now} run={tell} />}
       </div>
@@ -446,19 +478,20 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
 
       {picker && <MediaPicker campaign={campaign.id} post={item.id} pick={picker} media={media} onClose={() => setPicker(undefined)} />}
 
-      {toast && <p key={toast.at} className="ds-notice de-toast" role="status">
-        {toast.done && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}{toast.words}</p>}
+      {toast && <p key={toast.at} className="ds-notice de-toast" role="status" data-undo={toast.undo ? "" : undefined}>
+        {toast.done && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}{toast.words}
+        {toast.undo && <button type="button" onClick={toast.undo}>Undo</button>}</p>}
     </div>
   );
 }
 
-/** The small dashed buttons a platform's composer has under a post, which add a hashtag. */
-function Adds({ item, shape, tags, text, setText }: {
-  item: CampaignPublication; shape: DraftShape; tags?: TagOffer; text: string; setText: (text: string) => void;
+/** The small dashed buttons a platform's composer has under a post, which add the first picture or a hashtag. */
+function Adds({ item, shape, tags, text, setText, media }: {
+  item: CampaignPublication; shape: DraftShape; tags?: TagOffer; text: string; setText: (text: string) => void; media?: { label: string; open: () => void };
 }) {
   const [adding, setAdding] = useState<string>();
   const hashtag = tags && item.platform !== "instagram" && (shape === "post" || shape === "thread" || shape === "video");
-  if (!hashtag) return null;
+  if (!hashtag && !media) return null;
   const lower = text.toLowerCase();
   const offered = (tags?.suggested ?? []).filter((tag) => !lower.includes(tag.toLowerCase())).slice(0, 3);
   const add = (typed: string) => {
@@ -467,7 +500,8 @@ function Adds({ item, shape, tags, text, setText }: {
     setAdding(undefined);
   };
   return <div className="de-adds">
-    {adding !== undefined
+    {media && <button type="button" className="de-add de-add-media" onClick={media.open}><Plus size={14} strokeWidth={2} aria-hidden="true" />{media.label}</button>}
+    {hashtag && (adding !== undefined
       ? <input className="de-add-input" aria-label="New hashtag" autoFocus value={adding} placeholder="#hashtag"
         onChange={(event) => setAdding(event.target.value)} onBlur={() => add(adding)}
         onKeyDown={(event) => {
@@ -476,8 +510,8 @@ function Adds({ item, shape, tags, text, setText }: {
             add(adding);
           } else if (event.key === "Escape") setAdding(undefined);
         }} />
-      : <button type="button" className="de-add" onClick={() => setAdding("")}>+ Add hashtag</button>}
-    {adding === undefined && offered.map((tag) => <button key={tag} type="button" className="de-add de-add-tag"
+      : <button type="button" className="de-add" onClick={() => setAdding("")}><Plus size={14} strokeWidth={2} aria-hidden="true" />Add hashtag</button>)}
+    {hashtag && adding === undefined && offered.map((tag) => <button key={tag} type="button" className="de-add de-add-tag"
       onClick={() => setText(withTag(text, tag))}>{tag}</button>)}
   </div>;
 }

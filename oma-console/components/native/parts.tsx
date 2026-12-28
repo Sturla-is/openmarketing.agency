@@ -6,7 +6,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 
 import { useNow } from "@/components/use-now";
 import { feedCrops, feedFrame, feedLayout, feedShows, frameBounds, linkedinCollage, pairCollage } from "@/lib/picture-frame";
@@ -193,28 +193,72 @@ export function usePictureSize(url: string | undefined) {
   return usePictureSizes([url])[0];
 }
 
-/** The slide an editor beside the preview has picked, and how a step in the preview picks another. `overlay` draws the
- * editor's own actions over the picture shown, such as "Replace photo". */
-export type PickedSlide = { index: number; pick: (index: number) => void; overlay?: (index: number) => ReactNode };
+type Shot = Item["content"]["media"][number];
 
 /**
- * The post's pictures and videos one at a time, in its order, with "2/5" and arrows to the one before and the next.
- * With `picked`, the slide shown is the editor's, and stepping through the slides picks them there too.
+ * What the draft editor puts on a post's pictures and videos, each where its look draws them; without it a look only
+ * shows them. `at` is the picture it is on, by its place among `visuals`, and stepping through them moves it.
  */
-export function Slides({ item, className, style, start = 0, picked, children }: {
-  item: Item; className?: string; style?: CSSProperties; start?: number; picked?: PickedSlide; children?: ReactNode;
+export type MediaEdit = {
+  at: number;
+  pick: (index: number) => void;
+  /** The one the chat beside the page works on, which is ringed. */
+  picked?: string;
+  /** The buttons over one of them; `small` for a tile of a grid. */
+  tools?: (media: Shot, small?: boolean) => ReactNode;
+  /** The row of them all. */
+  tray?: ReactNode;
+  /** Adds the first one, for a look that keeps an empty place for it. */
+  add?: { label: string; open: () => void };
+};
+
+const MediaEditContext = createContext<MediaEdit | undefined>(undefined);
+export const EditsMedia = MediaEditContext.Provider;
+export const useMediaEdit = () => useContext(MediaEditContext);
+
+/** The editor's buttons for one picture or video, and what its frame carries to hold them. Nothing outside the editor. */
+export function useHeld(media: Shot | undefined, small?: boolean) {
+  const edit = useMediaEdit();
+  const tools = media && edit?.tools?.(media, small);
+  return { tools, held: tools ? { "data-held": "", "data-picked": edit?.picked === media?.assetId || undefined } : undefined };
+}
+
+/** A picture whose look has no frame around it: the editor gives it one, to hold its buttons. */
+export function Held({ media, small, children }: { media: Shot; small?: boolean; children: ReactNode }) {
+  const { held, tools } = useHeld(media, small);
+  return tools ? <div className="np-held" {...held}>{children}{tools}</div> : children;
+}
+
+/** A look's pictures with the editor's row of them all: beside them where the page has the room, else under them. */
+export function WithTray({ children }: { children: ReactNode }) {
+  const tray = useMediaEdit()?.tray;
+  return tray ? <div className="np-with-tray">{children}{tray}</div> : children;
+}
+
+/** A look's empty place for a picture, with what it says there. In the editor, that place is the button that adds one. */
+export function PicturePlace({ className, children }: { className: string; children?: ReactNode }) {
+  const add = useMediaEdit()?.add;
+  if (!add) return children ? <div className={className}>{children}</div> : null;
+  return <button type="button" className={`${className} np-add`} onClick={add.open}>
+    <span className="np-add-word"><Plus size={16} strokeWidth={2} aria-hidden="true" />{add.label}</span>{children}</button>;
+}
+
+/** The post's pictures and videos one at a time, in its order, with "2/5" and arrows to the one before and the next. */
+export function Slides({ item, className, style, start = 0, children }: {
+  item: Item; className?: string; style?: CSSProperties; start?: number; children?: ReactNode;
 }) {
+  const edit = useMediaEdit();
   const shown = visuals(item);
   const [own, setOwn] = useState(start);
-  const at = picked ? picked.index : own;
-  const setAt = picked ? picked.pick : setOwn;
-  const index = Math.min(at, Math.max(0, shown.length - 1));
+  const setAt = edit ? edit.pick : setOwn;
+  const index = Math.min(edit ? edit.at : own, Math.max(0, shown.length - 1));
   const picture = shown[index];
+  const { held, tools } = useHeld(picture);
   if (!picture) return null;
-  return <div className="np-slides" style={style}>
+  return <div className="np-slides" style={style} {...held}>
     <Visual key={picture.assetId + picture.url} media={picture} poster={cover(item)} className={className} />
     {children}
-    {picked?.overlay?.(index)}
+    {tools}
     {shown.length > 1 && <>
       <span className="np-slides-count" aria-hidden="true">{index + 1}/{shown.length}</span>
       {index > 0 && <button type="button" className="np-slides-step" data-side="left" aria-label="Previous slide" onClick={() => setAt(index - 1)}>
@@ -234,12 +278,20 @@ function moreVisuals(hidden: Item["content"]["media"]) {
 
 /** One picture of a grid. The network crops it to its cell; a click shows it whole. */
 function Cell({ media, poster, index, more, open, style }: {
-  media: Item["content"]["media"][number]; poster?: string; index: number; more: number; open: (index: number) => void; style?: CSSProperties;
+  media: Shot; poster?: string; index: number; more: number; open: (index: number) => void; style?: CSSProperties;
 }) {
+  const { held, tools } = useHeld(media, true);
   const extra = more > 0 && <span className="np-cell-more" aria-hidden="true">+{more}</span>;
+  const see = `See picture ${index + 1} whole`;
   // A video plays in its cell, whole; only a picture opens.
-  if (media.kind === "video") return <div className="np-cell" style={style}><Visual media={media} poster={poster} />{extra}</div>;
-  return <button type="button" className="np-cell" style={style} aria-label={`See picture ${index + 1} whole`} onClick={() => open(index)}>
+  if (media.kind === "video") return <div className="np-cell" style={style} {...held}><Visual media={media} poster={poster} />{extra}{tools}</div>;
+  // A button can't hold the editor's own, so there the one that opens the picture lies over it.
+  if (tools) {
+    return <div className="np-cell" style={style} {...held}>
+      <Visual media={media} /><button type="button" className="np-cell-open" aria-label={see} onClick={() => open(index)}>{extra}</button>{tools}
+    </div>;
+  }
+  return <button type="button" className="np-cell" style={style} aria-label={see} onClick={() => open(index)}>
     <Visual media={media} />{extra}
   </button>;
 }
@@ -275,20 +327,33 @@ function Collage({ shown, layout, className, poster, more, open }: {
  * picture only where the network crops it, and exactly as much; then the reviewer can still open every picture whole.
  */
 export function Media({ item, className }: { item: Item; className?: string }) {
+  const edit = useMediaEdit();
   const all = visuals(item);
   const network = item.platform;
   const layout = feedLayout(network, all.length);
   const shown = all.slice(0, feedShows(layout, all.length));
   const poster = cover(item);
-  const [whole, setWhole] = useState<number>();
+  const [opened, setOpened] = useState<number>();
   const lone = layout === "single" && all[0]?.kind === "image" ? all[0].url : undefined;
   const size = usePictureSize(lone);
-  // Files the Console has no picture of (no address); pictures past the grid are counted apart, as "more".
-  const files = item.content.media.filter(({ role }) => role !== "cover").length - all.length;
+  const { held, tools } = useHeld(layout === "single" ? shown[0] : undefined);
+  // Files the Console has no picture of (no address); pictures past the grid are counted apart, as "more". The editor
+  // lists such a file by its name under the post.
+  const files = edit ? 0 : item.content.media.filter(({ role }) => role !== "cover").length - all.length;
   if (!shown.length && !files) return null;
   const name = platformName(network);
   const classes = "np-media" + (className ? " " + className : "");
-  const back = <button type="button" className="np-whole-back" onClick={() => setWhole(undefined)}><ChevronLeft size={14} aria-hidden="true" />
+  // One picked in the editor's row that is past the few the feed shows can only be seen whole.
+  const whole = opened ?? (edit?.picked && edit.at >= shown.length ? edit.at : undefined);
+  const open = (index: number) => {
+    setOpened(index);
+    edit?.pick(index);
+  };
+  const close = () => {
+    setOpened(undefined);
+    if (edit && edit.at >= shown.length) edit.pick(0);
+  };
+  const back = <button type="button" className="np-whole-back" onClick={close}><ChevronLeft size={14} aria-hidden="true" />
     Back to the feed view</button>;
   let pictures: ReactNode = null;
   if (whole !== undefined) {
@@ -304,41 +369,41 @@ export function Media({ item, className }: { item: Item; className?: string }) {
     const cut = size !== undefined && feedCrops(network, ...size);
     pictures = <>
       {media && <div className={classes} data-count={1} data-frame={framed ? "" : undefined}
-        style={framed && frame ? { "--np-frame": frame } as CSSProperties : undefined}>
-        <Visual media={media} poster={poster} />
+        style={framed && frame ? { "--np-frame": frame } as CSSProperties : undefined} {...held}>
+        <Visual media={media} poster={poster} />{tools}
       </div>}
       {cut && <p className="np-media-note">{name} crops this picture in the feed.{" "}
-        <button type="button" onClick={() => setWhole(0)}>See it whole</button></p>}
+        <button type="button" onClick={() => open(0)}>See it whole</button></p>}
     </>;
   } else if (layout === "pair" || layout === "linkedin") {
     pictures = <>
-      <Collage shown={shown} layout={layout} className={classes} poster={poster} more={all.length - shown.length} open={setWhole} />
+      <Collage shown={shown} layout={layout} className={classes} poster={poster} more={all.length - shown.length} open={open} />
       {layout === "linkedin" && <p className="np-media-note">This is how {name} lays them out in the feed.{" "}
-        <button type="button" onClick={() => setWhole(0)}>See each one whole</button></p>}
+        <button type="button" onClick={() => open(0)}>See each one whole</button></p>}
     </>;
   } else if (layout === "row") {
     pictures = <>
       <div className={classes} data-count={shown.length} data-layout="row">
-        {shown.map((media, index) => <Cell key={media.assetId + media.url} media={media} poster={poster} index={index} more={0} open={setWhole} />)}
+        {shown.map((media, index) => <Cell key={media.assetId + media.url} media={media} poster={poster} index={index} more={0} open={open} />)}
       </div>
       {shown.length > 2 && <p className="np-media-note">Scroll sideways to see all {shown.length}.{" "}
-        <button type="button" onClick={() => setWhole(0)}>Step through them</button></p>}
+        <button type="button" onClick={() => open(0)}>Step through them</button></p>}
     </>;
   } else {
     pictures = <>
       <div className={classes} data-count={shown.length} data-layout={layout}>
         {shown.map((media, index) => <Cell key={media.assetId + media.url} media={media} poster={poster} index={index}
-          more={0} open={setWhole} />)}
+          more={0} open={open} />)}
       </div>
       <p className="np-media-note">This is how {name} lays them out in the feed.{" "}
-        <button type="button" onClick={() => setWhole(0)}>See each one whole</button></p>
+        <button type="button" onClick={() => open(0)}>See each one whole</button></p>
     </>;
   }
-  return <>
+  return <WithTray>
     {shown.length > 0 && pictures}
     {all.length > shown.length && whole === undefined && layout !== "linkedin" && <p className="np-files">{moreVisuals(all.slice(shown.length))}</p>}
     {files > 0 && <p className="np-files">{files} {files === 1 ? "attachment" : "attachments"} without a preview</p>}
-  </>;
+  </WithTray>;
 }
 
 /** On where a draft is read in full, as in its open view in Approvals: its own long copy shows whole there. */

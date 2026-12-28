@@ -118,14 +118,14 @@
 .np-media-note { margin-top: 6px; color: #536471; font-size: 13px; }
 .np-media-note button { padding: 0; border: 0; background: none; color: #0a6e7e; font: inherit; font-weight: 700; cursor: pointer; }
 .np-media-note button:hover { text-decoration: underline; }
-.np-fd-post > :is(.np-media-note, .np-files) { margin: -2px 16px 6px; }
+.np-fd-post > :is(.np-media-note, .np-files), .np-fd-post > .np-with-tray > :is(.np-media-note, .np-files) { margin: -2px 16px 6px; }
 /* One picture at a time, whole, on a light ground; opened from the feed's crop, it has a way back above it. */
 .np-whole { display: block; width: 100%; height: auto; max-height: 640px; background: #f0f2f5; object-fit: contain; }
 video.np-whole { aspect-ratio: var(--np-ratio, 16 / 9); max-height: 560px; background: #000; }
 .np-whole-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px; padding: 4px 10px 4px 6px; border: 0; border-radius: 999px;
   background: #eef1f3; color: #0f1419; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .np-whole-back:hover { background: #e2e7ea; }
-.np-fd-post > .np-whole-back { align-self: flex-start; margin-left: 16px; }
+.np-fd-post > .np-whole-back, .np-fd-post > .np-with-tray > .np-whole-back { align-self: flex-start; margin-left: 16px; }
 .np-files { color: #536471; font-size: 13px; }
 
 .np-fold-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; white-space: pre-wrap; }

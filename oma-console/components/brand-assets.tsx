@@ -1,3 +1,4 @@
+import { brandIcon } from "@/lib/brand-profile";
 import type { AgentWorkspace, BrandAsset, SavedBrand } from "@/lib/server/agent-workspace";
 
 export type AssetCard = Pick<BrandAsset, "file" | "label" | "sourceUrl"> & {
@@ -30,13 +31,12 @@ export function brandAssetCards(brand: SavedBrand, category: BrandAsset["categor
   });
 }
 
-/** The brand's own mark for a small square tile (a listing's logo): its icon first, then its logo, never one drawn for
- * a dark background. Undefined when the brand has neither as a picture. */
+/** The brand's own mark for a small square tile (a listing's logo): the icon its own tile shows, else its first logo,
+ * never one drawn for a dark background. Undefined when the brand has neither as a picture. */
 export function brandMark(brand: SavedBrand): string | undefined {
-  for (const category of ["icons", "logos"] as const) {
-    const card = brandAssetCards(brand, category).find(({ url, kind, label, file }) => url && kind === "image" && !forDark.test(`${label} ${file}`));
-    if (card) return card.url;
-  }
+  const light = ({ label, file }: Pick<BrandAsset, "label" | "file">) => !forDark.test(`${label} ${file}`);
+  return brandIcon({ ...brand, assetFiles: brand.assetFiles?.filter(light) })
+    ?? brandAssetCards(brand, "logos").find((card) => card.url && card.kind === "image" && light(card))?.url;
 }
 
 /** Each campaign's brand mark, by campaign id, for the previews of its drafts. */

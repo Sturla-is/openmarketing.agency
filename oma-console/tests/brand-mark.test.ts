@@ -22,6 +22,16 @@ test("a listing takes the brand's icon first, then its logo, and never one drawn
   assert.equal(brandMark(brand(undefined, { primary: "logo.png" })), "/api/workspace/brands/adlume/logos/primary");
 });
 
+test("the site's icon set never stands in for the logo: its symbols draw nothing, so the tile would be empty", () => {
+  const saved = (id: string, category: "logos" | "icons", file: string, label = "") => ({ ...asset(id, category, label, file.endsWith(".svg") ? "image/svg+xml" : "image/png"), file });
+  const logos = [saved("a", "logos", "logos/logo.png", "logo_raster"), saved("b", "logos", "logos/mark.svg", "mark")];
+  for (const file of ["icons/icons.svg", "icons/ui-icons.svg", "icons/icon-set.svg", "icons/sprite.svg", "icons/symbols.svg"]) {
+    assert.equal(brandMark(brand([saved("c", "icons", file), ...logos])), "/api/workspace/brands/adlume/assets/" + "b".repeat(32), `${file}: the mark, before the wide logo`);
+  }
+  assert.equal(brandMark(brand([saved("c", "icons", "icons/icons.svg")])), undefined, "with nothing else, the tile shows the name's first letter");
+  assert.equal(brandMark(brand([saved("c", "icons", "icons/icon-1.svg"), ...logos])), "/api/workspace/brands/adlume/assets/" + "c".repeat(32), "one icon is still the first choice");
+});
+
 test("each campaign gets the mark of the brand its playbook is for", () => {
   const marks = campaignBrandMarks({
     campaigns: [{ id: "launch", playbookId: "p1" }, { id: "orphan", playbookId: "gone" }],
