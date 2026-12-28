@@ -438,6 +438,10 @@ select.ds-input { padding-right: 10px; cursor: pointer; }
   animation: ds-dialog-pop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .ds-dialog[data-width="wide"] { width: min(720px, calc(100% - 32px)); }
+/* A question before something that is hard to take back: smaller, and over any other dialog. */
+.ds-scrim[data-question] { z-index: 95; }
+.ds-dialog[data-question] { z-index: 96; width: min(440px, calc(100% - 32px)); }
+.ds-dialog[data-question] h2 { min-width: 0; overflow-wrap: anywhere; }
 .ds-dialog:focus { outline: none; }
 .ds-dialog-head { display: flex; align-items: center; gap: 12px; }
 .ds-dialog-head h2 { flex: 1; margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }

@@ -16,7 +16,7 @@ import type { changeCampaignRunAction, composioSignInAction, saveBadgeChoiceActi
 import { AppLoginCard, type UpdateAppLogin } from "@/components/campaigns/app-login";
 import { BadgeChoiceCard } from "@/components/campaigns/badge-choice";
 import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
-import { Cushion, objects, type HarborTone } from "@/components/design-system";
+import { confirmAction, Cushion, objects, type HarborTone } from "@/components/design-system";
 import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-account";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { anotherAccount, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, toolWay, type ToolWay } from "@/lib/campaigns/campaign-tools-view";
@@ -178,7 +178,8 @@ function ConnectCard({ row, status, tone, campaignId, revision, busy, save, sign
   // A tool the campaign shouldn't use leaves it, so it no longer stands between the campaign and Start.
   async function removeTool() {
     if (!revision || saving) return;
-    if (!window.confirm(`Remove ${name} from this campaign? The agents won’t use it, and you can add it again from Setup.`)) return;
+    if (!(await confirmAction({ title: `Remove ${name} from this campaign?`, yes: "Remove", danger: true,
+      about: "The agents won’t use it, and you can add it again from Setup." }))) return;
     setSaving(true);
     setRemoving(true);
     setError(undefined);

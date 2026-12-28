@@ -16,6 +16,7 @@ import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } 
 import { ArrowUpRight, Check, Pencil } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
+import { confirmAction } from "@/components/design-system";
 import { characterBudget, titleBudget } from "@/components/publications/native-preview";
 import { SkipDraft } from "@/components/publications/skip-draft";
 import { remadeLine } from "@/lib/publications/skip-reasons";
@@ -108,11 +109,11 @@ function Timing({ item, busy, run, late = false }: {
         {item.scheduleEditable && <button type="button" className="qb" disabled={busy || !zone}
           onClick={() => { setValue(at ? localInput(late ? sameTimeAhead(at, Date.now()) : at) : ""); setEditing(true); }}>
           {late ? "Pick a new time" : at ? "Change time" : "Set a time"}</button>}
-        {item.canPostNow && !late && <button type="button" className="qb" disabled={busy} onClick={() => {
+        {item.canPostNow && !late && <button type="button" className="qb" disabled={busy} onClick={async () => {
           const ask = item.status === "pending_approval"
-            ? "Approve this version and send it now? Campaign pauses and publishing checks still apply."
-            : "Send this approved draft now? Campaign pauses and publishing checks still apply.";
-          if (window.confirm(ask)) run({ operation: "post-now" }, () => undefined);
+            ? { title: "Approve this version and send it now?", yes: "Approve and send" }
+            : { title: "Send this approved draft now?", yes: "Send now" };
+          if (await confirmAction({ ...ask, about: "Campaign pauses and publishing checks still apply." })) run({ operation: "post-now" }, () => undefined);
         }}>Post now</button>}
       </>}
       {problem && <p role="alert" className="ds-problem">{problem}</p>}

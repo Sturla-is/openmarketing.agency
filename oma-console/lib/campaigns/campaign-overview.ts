@@ -92,7 +92,8 @@ export function listingAsk(publications: CampaignPublication[]): ListingAsk | un
 export type DeliveryCard = { campaignId: string; id: string; revision: number };
 
 /** What the owner confirms before dropping a delivery card that asks them. */
-export const dontPublishQuestion = "Don’t publish this? It won’t go out, the card closes, and History shows you stopped it.";
+export const dontPublishQuestion = { title: "Don’t publish this?", about: "It won’t go out, the card closes, and History shows you stopped it.",
+  yes: "Don’t publish it", danger: true };
 
 /** The form fields that drop a delivery card that asks the owner: its revision and the open question they saw, so a
  * stale click is refused. */
