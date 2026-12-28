@@ -3,10 +3,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ChannelsSettings } from "@/components/channels-settings";
-import { ChannelsSkeleton } from "@/components/page-skeletons";
-import { requireUser } from "@/lib/dal";
-import { channelSettingsError, loadChannelSettings } from "@/lib/server/channels";
+import { ChannelsSettings } from "@/components/channels/channels-settings";
+import { ChannelsSkeleton } from "@/components/shell/page-skeletons";
+import { requireUser } from "@/lib/auth/dal";
+import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
 
 export const metadata: Metadata = { title: "Channels" };
 

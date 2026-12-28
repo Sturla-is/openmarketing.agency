@@ -5,10 +5,10 @@
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { stepWords } from "@/components/chat-progress";
-import type { CampaignThinking } from "@/lib/server/onboarding-progress";
-import { clock } from "@/lib/thinking-feed";
-import { addThoughts, noThoughts, writeOn, written, type Thought } from "@/lib/thinking-stream";
+import { stepWords } from "@/components/chat/chat-progress";
+import type { CampaignThinking } from "@/lib/server/onboarding/onboarding-progress";
+import { clock } from "@/lib/onboarding/thinking-feed";
+import { addThoughts, noThoughts, writeOn, written, type Thought } from "@/lib/onboarding/thinking-stream";
 
 const lookEvery = 2500;
 const writeEvery = 40;

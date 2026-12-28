@@ -10,9 +10,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CampaignWorkView, durationText, unitText } from "../components/campaign-work";
-import { firstDashboardStep } from "../lib/first-dashboard";
-import { campaignWork, readCampaignWork, type CampaignWork } from "../lib/server/campaign-work";
+import { CampaignWorkView, durationText, unitText } from "../components/campaigns/results/campaign-work";
+import { firstDashboardStep } from "../lib/results/first-dashboard";
+import { campaignWork, readCampaignWork, type CampaignWork } from "../lib/server/results/campaign-work";
 
 const now = Date.parse("2026-12-19T10:00:00+00:00");
 const hoursAgo = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
@@ -78,7 +78,7 @@ test("the reader gives the summary, null from an agent without it, and an error 
     response.writeHead(reply.status).end(JSON.stringify(reply.body));
   });
   const require = createRequire(import.meta.url);
-  const dalPath = require.resolve("../lib/dal.ts");
+  const dalPath = require.resolve("../lib/auth/dal.ts");
   const routePath = require.resolve("../app/api/campaigns/[id]/work/route.ts");
   const previousDal = require.cache[dalPath];
   let signedIn = true;

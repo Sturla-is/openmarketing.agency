@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { asksForWebAddress, needsWebAddress, unencryptedPage } from "../lib/web-address";
+import { asksForWebAddress, needsWebAddress, unencryptedPage } from "../lib/apps/web-address";
 
 test("only OMA with no lasting web address asks for one", () => {
   assert.equal(needsWebAddress("local"), true);

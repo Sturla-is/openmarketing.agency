@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { launchFormFields } from "../components/launch-preview";
-import { fieldCount, nameKey, submissionFields, submissionText } from "../lib/submission-fields";
+import { launchFormFields } from "../components/publications/launch-preview";
+import { fieldCount, nameKey, submissionFields, submissionText } from "../lib/publications/submission-fields";
 
 const hunt = {
   tagline: "Release notes your users read", description: "Demo turns changelogs into release notes.",
@@ -52,26 +52,4 @@ test("a listing without a board form edits each text field it holds; plain-text 
     [nameKey, "Name", "line"], ["tagline", "Tagline", "line"], ["what_it_does", "What it does", "long"], ["tags", "Tags", "list"],
   ]);
   assert.equal(submissionFields("Demo", "Approved description"), null);
-});
-
-test("the editor draws a launch as its board's fields and sends the edited JSON as the draft's text", async () => {
-  const { createElement } = await import("react");
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { PublicationEditor } = await import("../components/publication-editor");
-  const item = {
-    id: "ph", revision: 3, status: "pending_approval", platform: "product-hunt", kind: "product-launch", awaitingPublisher: false,
-    createdAt: "2035-01-01T08:00:00+00:00", account: { id: "founder@demo.example", displayName: "", handle: "", avatar: "" },
-    accountChoice: null, accountOptions: [], content: { title: "Demo", text: JSON.stringify(hunt), media: [] },
-    target: { providerId: "demo.example", url: "https://demo.example/", author: "", text: "" }, approval: null, result: null,
-    scheduledAt: null, scheduleVersion: 0, scheduleEditable: false, scheduledHold: false, canPostNow: false,
-  } as unknown as Parameters<typeof PublicationEditor>[0]["item"];
-  const html = renderToStaticMarkup(createElement(PublicationEditor, {
-    campaignId: "launch", item, update: async () => ({}), onSaved: () => {}, onCancel: () => {},
-  }));
-  assert.match(html, /aria-label="Edit the launch"/);
-  assert.match(html, /<input type="hidden" name="title" value="Demo"\/>/);
-  assert.match(html, new RegExp(`<input type="hidden" name="text" value="${JSON.stringify(hunt).replaceAll('"', "&quot;").replace(/[.[\]]/g, "\\$&")}"/>`));
-  assert.match(html, />Name of the launch<span class="pub-edit-required" aria-hidden="true"> \*<\/span><span class="pub-edit-count">4\/40<\/span><\/label>/);
-  assert.match(html, />Topics<[^]*?<textarea[^>]*>Developer Tools\nProductivity<\/textarea>[^]*?One per line\./);
-  assert.match(html, /<option value="free_options" selected="">Paid \(with a free trial or plan\)<\/option>/);
 });

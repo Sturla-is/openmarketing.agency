@@ -10,8 +10,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { getDb } from "../lib/db";
-import { getAgentRun, startAgentRun } from "../lib/server/agent-chat";
-import { loadChatHistory, loadOlderChatMessages, readChatSession, sendNativeChatTurn } from "../lib/server/chat-history";
+import { getAgentRun, startAgentRun } from "../lib/server/agent/agent-chat";
+import { loadChatHistory, loadOlderChatMessages, readChatSession, sendNativeChatTurn } from "../lib/server/chat/chat-history";
 
 test("Hermes supplies history and owns new conversations while retired SQLite links stay read-only", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "oma-native-chat-"));

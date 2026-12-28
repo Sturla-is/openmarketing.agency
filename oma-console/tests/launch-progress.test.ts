@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { directoryProgress } from "../app/(console)/(workspace)/approvals/directory-progress";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const launch = (extra: Partial<CampaignPublication>) => ({
   kind: "product-launch", platform: "tinylaunch", status: "publishing", ...extra,

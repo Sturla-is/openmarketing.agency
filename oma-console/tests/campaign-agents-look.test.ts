@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { campaignWord } from "../app/onboarding/campaign-look";
 import { teamAgents } from "../components/design-system/crew";
-import { agentRole } from "../lib/onboarding-progress";
+import { agentRole } from "../lib/onboarding/onboarding-progress";
 
 test("a campaign's agents take the design's mascots by role, the lead first and no two alike", () => {
   const orchestrator = "authority-pr__orchestrator";

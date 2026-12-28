@@ -1,8 +1,8 @@
 /** Sends the reviewer's note about one draft to the campaign's agents, in that draft's own chat thread. */
 
 import { sendChatMessage } from "@/app/actions/chat";
-import { draftAboutPrefix, draftThreadId } from "@/lib/draft-chat";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
+import { draftAboutPrefix, draftThreadId } from "@/lib/chat/draft-chat";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 /** Starts the agents' run on the note; resolves to an error to show, or nothing when it went. */
 export async function sendDraftNote(campaignId: string, item: CampaignPublication, note: string, failed?: string) {

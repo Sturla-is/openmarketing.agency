@@ -6,8 +6,8 @@
 
 "use client";
 
-import { OmaIcon } from "@/components/oma-icons";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import {
   boardStatus, boardStatusLabels, boardTime, cardTile, cardTitle, destinationLabel, headline, type CampaignLook,
 } from "./calendar-board";

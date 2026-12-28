@@ -462,7 +462,7 @@
       }
     },
     "plan_flow": {
-      "description": "What the campaign does, for the Console's Plan tab: its main loop in a few cards (title, one line on what it does, agent, tool or icon, how often, what it hands on) ending at the one-sentence goal, written by the team lead from the plans. Same format as oma-console/lib/plan-flow/spec.ts.",
+      "description": "What the campaign does, for the Console's Plan tab: its main loop in a few cards (title, one line on what it does, agent, tool or icon, how often, what it hands on) ending at the one-sentence goal, written by the team lead from the plans. Same format as oma-console/lib/campaigns/plan-flow/spec.ts.",
       "type": "object",
       "properties": {
         "steps": {

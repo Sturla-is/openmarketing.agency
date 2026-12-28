@@ -12,14 +12,14 @@ import { useEffect, useLayoutEffect, useMemo, useOptimistic, useState, useTransi
 
 import { finishInstructionsAction, finishStepAction, goBackAction, pickCampaignAction, startCampaignAction, type StepResult } from "@/app/actions/first-campaign";
 import { leaveSetup } from "@/app/actions/leave-setup";
-import { CampaignChatContext, type ChatGuide } from "@/components/campaign-chat-context";
-import { HermesChat } from "@/components/hermes-chat";
-import type { AgentStatus, ChatHistory } from "@/lib/agent-chat";
-import { flowAgents } from "@/lib/campaign-plan";
-import { unconnectedTools } from "@/lib/campaign-tools-view";
-import { afterStep, beforeStep, currentStep, guidePrefix, type GuideStep } from "@/lib/first-campaign";
-import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections } from "@/lib/server/agent-workspace";
-import type { FirstCampaign } from "@/lib/server/first-campaign";
+import { CampaignChatContext, type ChatGuide } from "@/components/chat/campaign-chat-context";
+import { HermesChat } from "@/components/chat/hermes-chat";
+import type { AgentStatus, ChatHistory } from "@/lib/chat/agent-chat";
+import { flowAgents } from "@/lib/campaigns/campaign-plan";
+import { unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { afterStep, beforeStep, currentStep, guidePrefix, type GuideStep } from "@/lib/onboarding/first-campaign";
+import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections } from "@/lib/server/agent/agent-workspace";
+import type { FirstCampaign } from "@/lib/server/onboarding/first-campaign";
 
 import { ChartingRoute } from "./charting-route";
 import { ConnectStep } from "./connect-step";

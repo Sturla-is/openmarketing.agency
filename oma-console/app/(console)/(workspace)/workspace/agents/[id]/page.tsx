@@ -5,12 +5,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { AgentProfileDetail } from "@/components/agent-profile-detail";
-import { requireUser } from "@/lib/dal";
-import { loadAgentProfile, loadAgentWorkspace, workspaceId } from "@/lib/server/agent-workspace";
-import "@/components/workspace-record-detail.css";
-import "@/components/workspace-document.css";
-import { AgentProfileSkeleton } from "@/components/page-skeletons";
+import { AgentProfileDetail } from "@/components/campaigns/agent-profile-detail";
+import { requireUser } from "@/lib/auth/dal";
+import { loadAgentProfile, workspaceId } from "@/lib/server/agent/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import "@/components/documents/workspace-record-detail.css";
+import "@/components/documents/workspace-document.css";
+import { AgentProfileSkeleton } from "@/components/shell/page-skeletons";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -24,7 +25,7 @@ async function AgentProfile({ params }: Props) {
   const { id } = await params;
   if (!workspaceId.safeParse(id).success) notFound();
   await requireUser();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const agent = records?.agents.find((item) => item.id === id);
   if (!agent) {
     if (!error) notFound();

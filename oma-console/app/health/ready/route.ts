@@ -3,8 +3,8 @@
 import { connection } from "next/server";
 
 import { getDb } from "@/lib/db";
-import { json } from "@/lib/server/http";
-import { loadSettings } from "@/lib/server/settings";
+import { json } from "@/lib/server/shared/http";
+import { loadSettings } from "@/lib/server/shared/settings";
 
 export async function GET() {
   await connection();

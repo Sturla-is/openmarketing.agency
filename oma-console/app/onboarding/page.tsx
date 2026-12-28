@@ -8,10 +8,10 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Sailboat, Sea } from "@/components/design-system";
-import { requireUser } from "@/lib/dal";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { onboardingHome } from "@/lib/server/onboarding-progress";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
+import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { onboardingHome } from "@/lib/server/onboarding/onboarding-progress";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 import { ProjectForm } from "./project-form";
 import "./link.css";

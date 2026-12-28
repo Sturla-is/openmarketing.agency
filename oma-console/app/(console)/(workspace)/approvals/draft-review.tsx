@@ -9,26 +9,26 @@
 
 "use client";
 
-import { livePageEdit } from "@/lib/page-edit";
+import { canEditCopy } from "@/lib/publications/can-edit-copy";
+import { livePageEdit } from "@/lib/publications/page-edit";
 import Link from "next/link";
 import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { ArrowUpRight, Check, Pencil } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { characterBudget, titleBudget } from "@/components/native-preview";
-import { SkipDraft } from "@/components/skip-draft";
-import { remadeLine } from "@/lib/skip-reasons";
-import { canEditCopy } from "@/components/publication-editor";
-import { PostNote } from "@/components/post-shell";
-import { PublicationNote } from "@/components/publication-note";
-import { useNow } from "@/components/use-now";
-import { goesOutAt, missedTime } from "@/lib/campaign-overview";
-import { draftEditorPath } from "@/lib/console-links";
-import { deliveryStatus } from "@/lib/delivery-state";
-import { filmConnect, filmQuestion, filmYes, isLaunchFilm } from "@/lib/launch-film";
-import { platformName, sentListing } from "@/lib/publication-labels";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
-import { youPostConnectHref, youPostWhy, youPosted } from "@/lib/you-post";
+import { characterBudget, titleBudget } from "@/components/publications/native-preview";
+import { SkipDraft } from "@/components/publications/skip-draft";
+import { remadeLine } from "@/lib/publications/skip-reasons";
+import { PostNote } from "@/components/publications/post-shell";
+import { PublicationNote } from "@/components/publications/publication-note";
+import { useNow } from "@/components/shared/use-now";
+import { goesOutAt, missedTime } from "@/lib/campaigns/campaign-overview";
+import { draftEditorPath } from "@/lib/shared/console-links";
+import { deliveryStatus } from "@/lib/publications/delivery-state";
+import { filmConnect, filmQuestion, filmYes, isLaunchFilm } from "@/lib/publications/launch-film";
+import { platformName, sentListing } from "@/lib/publications/publication-labels";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
+import { youPostConnectHref, youPostWhy, youPosted } from "@/lib/publications/you-post";
 
 import { keylessRoutes } from "./blockers";
 import { canDelete, DeletePublication } from "./delete-publication";
@@ -37,7 +37,7 @@ import { ListingSignIn } from "./listing-account";
 import { OpenItem, PostSheet } from "./open-item";
 import { approveLabel, approvedLine, canUnapprove, isSubmission, missedTimeLine, readyToPost, sameTimeAhead, scheduleExpired, type Entry } from "./queue";
 import { UndoApproval } from "./undo-approval";
-import { ConnectToApprove } from "@/components/connect-to-approve";
+import { ConnectToApprove } from "@/components/publications/connect-to-approve";
 import { YouPost } from "./you-post";
 
 const numbers = new Intl.NumberFormat("en");

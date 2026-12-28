@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { campaignBoard, readCampaignBlockers } from "../lib/server/campaign-blockers";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import type { TaskBoard, TaskDetail } from "../lib/tasks";
+import { campaignBoard, readCampaignBlockers } from "../lib/server/campaigns/campaign-blockers";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import type { TaskBoard, TaskDetail } from "../lib/campaigns/tasks";
 
 const task = (id: string, status: string, failure = "") => ({
   id, title: `Task ${id}`, status, assignee: "launch__writer", createdAt: 1, summary: "", failure, commentCount: 0,

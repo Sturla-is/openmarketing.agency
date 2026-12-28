@@ -7,15 +7,15 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { maxChatMessageLength } from "../../../agent-chat";
-import { maxAttachments, withAttachments } from "../../../chat-attachments";
-import { taskKey } from "../../../tasks";
-import { AgentChatError, agentStatus, answerAgentPrompt, getAgentRun, steerAgentRun } from "../../agent-chat";
-import { readCampaignPublication } from "../../agent-publications";
-import { loadAgentWorkspace, readCampaignChanges, syncCampaignChatChanges, WorkspaceRequestError, workspaceId } from "../../agent-workspace";
-import { readBlockedTask } from "../../blocked-tasks";
-import { loadChatHistory, loadOlderChatMessages, readChatSession, sendNativeChatTurn } from "../../chat-history";
-import { readReplyData } from "../../reply-data";
+import { maxChatMessageLength } from "@/lib/chat/agent-chat";
+import { maxAttachments, withAttachments } from "@/lib/chat/chat-attachments";
+import { taskKey } from "@/lib/campaigns/tasks";
+import { AgentChatError, agentStatus, answerAgentPrompt, getAgentRun, steerAgentRun } from "@/lib/server/agent/agent-chat";
+import { readCampaignPublication } from "@/lib/server/publications/agent-publications";
+import { loadAgentWorkspace, readCampaignChanges, syncCampaignChatChanges, WorkspaceRequestError, workspaceId } from "@/lib/server/agent/agent-workspace";
+import { readBlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { loadChatHistory, loadOlderChatMessages, readChatSession, sendNativeChatTurn } from "@/lib/server/chat/chat-history";
+import { readReplyData } from "@/lib/server/chat/reply-data";
 import { defineTool, McpToolError, refreshConsole, type ToolArea, type ToolContext } from "../registry";
 import { incidentTools } from "./chat-incidents";
 import { pageTools } from "./chat-pages";

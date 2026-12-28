@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { minutesLeft, remainingLabel, researchRemaining, typicalMs, waitText } from "../lib/onboarding-eta";
-import type { ResearchStep, StepId } from "../lib/onboarding-progress";
+import { minutesLeft, researchRemaining, typicalMs, waitText } from "../lib/onboarding/onboarding-eta";
+import type { ResearchStep, StepId } from "../lib/onboarding/onboarding-progress";
 
 const minute = 60_000;
 const step = (id: StepId, state: ResearchStep["state"], startedAt: number | null = null): ResearchStep => ({
@@ -32,13 +32,6 @@ test("the search foundation runs beside market and posts, and older plans withou
 test("an overrunning step still leaves a minute, and a blocked step gives no estimate", () => {
   assert.equal(researchRemaining(all({ brand: ["done"], market: ["done"], posts: ["done"], playbook: ["running", 0] }), 20 * minute), minute);
   assert.equal(researchRemaining(all({ brand: ["blocked"] }), 0), null);
-});
-
-test("labels round to minutes and end with almost done", () => {
-  assert.equal(remainingLabel(13 * minute), "About 13 min left");
-  assert.equal(remainingLabel(70_000), "About a minute left");
-  assert.equal(remainingLabel(30_000), "Almost done");
-  assert.equal(remainingLabel(null), "");
 });
 
 test("the wait says the minutes left, or the usual time before they can be counted", () => {

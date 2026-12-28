@@ -1,8 +1,8 @@
 /** Validates authenticated requests to list, create, update, or remove MCP integrations. */
 
-import { notFound } from "../common/api-error";
-import { parsePaging } from "../common/paging";
-import { empty, json, readJson } from "../http";
+import { notFound } from "../shared/api-error";
+import { parsePaging } from "../shared/paging";
+import { empty, json, readJson } from "@/lib/server/shared/http";
 import { requireUser } from "../identity/authenticate";
 import { parseMcpIntegrationCreate, parseMcpIntegrationUpdate } from "./input";
 import { createIntegration, deleteIntegration, getIntegration, listIntegrations, updateIntegration } from "./service";

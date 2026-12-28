@@ -1,10 +1,10 @@
 /** Local administrator entry point, invoked by Docker exec. This is not an HTTP handler. */
 import { DatabaseSync } from "node:sqlite";
 import { consoleDatabasePath, getDb } from "../lib/db";
-import { checkStandaloneModel, loadAgentWorkspace, saveStandaloneModel } from "../lib/server/agent-workspace";
-import { ApiError, ErrorCode } from "../lib/server/common/api-error";
-import { isPlainObject } from "../lib/server/common/validation";
-import { hostSuppliesKeys, recordHostKeys } from "../lib/server/host-keys";
+import { checkStandaloneModel, loadAgentWorkspace, saveStandaloneModel } from "../lib/server/agent/agent-workspace";
+import { ApiError, ErrorCode } from "../lib/server/shared/api-error";
+import { isPlainObject } from "../lib/server/shared/validation";
+import { hostSuppliesKeys, recordHostKeys } from "../lib/server/settings/host-keys";
 import { parseUserCreate } from "../lib/server/identity/user-input";
 import { registerUser, resetOwnerPassword } from "../lib/server/identity/users";
 import { createMcpApiKey, listMcpApiKeys, McpKeyError, mcpServerEnabled, revokeMcpApiKey, setMcpServerEnabled } from "../lib/server/mcp/keys";

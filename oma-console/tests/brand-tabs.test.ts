@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { brandPageFor } from "../lib/brand-paths";
+import { brandPageFor } from "../lib/brand/brand-paths";
 
 test("old brand and playbook record addresses open the matching Brand tab", () => {
   const at = (href: string) => {

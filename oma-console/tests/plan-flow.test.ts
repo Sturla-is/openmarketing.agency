@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { layoutPlanGraph, LONGEST_RUN, parsePlanFlow, planTimeline, readSavedPlanFlow, type PlanFlow } from "../lib/plan-flow";
+import { layoutPlanGraph, LONGEST_RUN, parsePlanFlow, planTimeline, readSavedPlanFlow, type PlanFlow } from "../lib/campaigns/plan-flow";
 
-const example = readFileSync(new URL("../lib/plan-flow/example.yaml", import.meta.url), "utf8");
+const example = readFileSync(new URL("../lib/campaigns/plan-flow/example.yaml", import.meta.url), "utf8");
 
 function flow(): PlanFlow {
   const result = parsePlanFlow(example);

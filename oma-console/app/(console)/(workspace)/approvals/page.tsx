@@ -2,22 +2,21 @@
 
 import { Suspense } from "react";
 
-import { BrandMarks } from "@/components/brand-mark";
-import { requireUser } from "@/lib/dal";
-import { readOpenStep } from "@/lib/server/first-session";
-import { readSandboxApprovals } from "@/lib/server/sandbox-approvals";
+import { BrandMarks } from "@/components/brand/brand-mark";
+import { requireUser } from "@/lib/auth/dal";
+import { readOpenStep } from "@/lib/server/onboarding/first-session";
+import { readSandboxApprovals } from "@/lib/server/sandbox/sandbox-approvals";
 
 import { ApprovalQueue } from "./approval-queue";
 import { loadApprovalQueue } from "./load-queue";
 import { queueRows } from "./queue";
-import "@/components/app-login.css";
-import "@/components/workspace-document.css";
-import "@/components/publication-editor.css";
-import "@/components/native-preview.css";
-import "@/components/apps-manager.css";
-import "@/components/block-questions-form.css";
-import "@/components/task-thread.css";
-import { ApprovalsSkeleton } from "@/components/page-skeletons";
+import "@/components/campaigns/app-login.css";
+import "@/components/documents/workspace-document.css";
+import "@/components/publications/native-preview.css";
+import "@/components/apps/apps-manager.css";
+import "@/components/publications/block-questions-form.css";
+import "@/components/publications/task-thread.css";
+import { ApprovalsSkeleton } from "@/components/shell/page-skeletons";
 import "./approvals.css";
 import "./sandbox-requests.css";
 

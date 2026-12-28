@@ -13,11 +13,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   cardStatus, changeCopy, changeCounts, changeNotice, diffRows, hunkCounts, instructionsStatus, textPreview, versionMeta,
   versionState, wordDiff, type DiffLine,
-} from "../lib/campaign-instructions";
+} from "../lib/campaigns/campaign-instructions";
 import {
   applyCampaignInstructions, readCampaignInstructions, readInstructionsVersion, saveCampaignInstructions, undoCampaignInstructions,
   type CampaignInstructions, type DiffHunk, type InstructionsVersion, type InstructionsVersionDetail,
-} from "../lib/server/agent-workspace";
+} from "../lib/server/agent/agent-workspace";
 
 const revision = "a".repeat(64);
 const now = Date.parse("2026-12-17T10:05:00+00:00");
@@ -262,8 +262,8 @@ function load<T>(t: TestContext, path: string): T {
   require.cache[actionsPath] = actions;
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
-  const components = ["../components/campaign-instructions.tsx", "../components/instructions-history.tsx",
-    "../components/instructions-diff.tsx"].map((file) => require.resolve(file));
+  const components = ["../components/campaigns/campaign-instructions.tsx", "../components/campaigns/instructions-history.tsx",
+    "../components/campaigns/instructions-diff.tsx"].map((file) => require.resolve(file));
   t.after(() => {
     if (original) require.cache[actionsPath] = original;
     else delete require.cache[actionsPath];
@@ -274,7 +274,7 @@ function load<T>(t: TestContext, path: string): T {
 }
 
 test("the tab says the team lead gets the text as written, shows the version in effect and the history", (t) => {
-  const { CampaignInstructions } = load<typeof import("../components/campaign-instructions")>(t, "../components/campaign-instructions.tsx");
+  const { CampaignInstructions } = load<typeof import("../components/campaigns/campaign-instructions")>(t, "../components/campaigns/campaign-instructions.tsx");
 
   const html = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", instructions: saved, team: [
     { name: "Team lead", role: "lead", lead: true }, { name: "Scout", role: "scout", lead: false },
@@ -319,7 +319,7 @@ test("the tab says the team lead gets the text as written, shows the version in 
 });
 
 test("a version's changes show the owner's text and each teammate's, marked without relying on colour", (t) => {
-  const { VersionChanges } = load<typeof import("../components/instructions-diff")>(t, "../components/instructions-diff.tsx");
+  const { VersionChanges } = load<typeof import("../components/campaigns/instructions-diff")>(t, "../components/campaigns/instructions-diff.tsx");
   const html = renderToStaticMarkup(createElement(VersionChanges, { detail, summary: "Updated the writer.", pending: false }));
 
   assert.match(html, /<h4 class="ins-block-h"><span class="ins-block-title">Your instructions<\/span>/);

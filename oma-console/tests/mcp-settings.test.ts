@@ -12,7 +12,7 @@ import { after, before, test } from "node:test";
 import { z } from "zod";
 
 import { getDb } from "../lib/db";
-import { hostKeysMessage, recordHostKeys } from "../lib/server/host-keys";
+import { hostKeysMessage, recordHostKeys } from "../lib/server/settings/host-keys";
 import { registerUser } from "../lib/server/identity/users";
 import type { ConsoleTool, ToolContext } from "../lib/server/mcp/registry";
 import { readSecretRequest, submitSecretRequest } from "../lib/server/mcp/secret-requests";

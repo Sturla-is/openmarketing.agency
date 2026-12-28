@@ -14,13 +14,13 @@ import { createElement, Fragment, useContext, type ComponentType, type ReactElem
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 
 import { HomeStart, HomeView, homeWait, newMessagesLine, pollDelay } from "../app/(console)/(workspace)/home/home-view";
-import { CampaignChatContext } from "../components/campaign-chat-context";
-import { firstSessionThread, type FirstSessionState, type SessionCampaign } from "../lib/first-session";
-import type { OnboardingPhase } from "../lib/onboarding-progress";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { CampaignChatContext } from "../components/chat/campaign-chat-context";
+import { firstSessionThread, type FirstSessionState, type SessionCampaign } from "../lib/onboarding/first-session";
+import type { OnboardingPhase } from "../lib/onboarding/onboarding-progress";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
-const real = { workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace") };
+const real = { workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace") };
 
 const second = 1_000;
 const minute = 60 * second;
@@ -147,15 +147,15 @@ async function homePage(t: TestContext, read: FirstSessionState | Error, { over 
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
-  stub(t, "../lib/server/project-setup.ts", { readProjectSetup: () => skipped ? { setup: { status: "skipped" } } : null });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/server/onboarding/project-setup.ts", { readProjectSetup: () => skipped ? { setup: { status: "skipped" } } : null });
   stub(t, "../app/(console)/@conversation/conversation.tsx", { Conversation: () => createElement("p", null, "the workspace chat") });
   stub(t, "../app/(console)/(workspace)/home/campaign-column.tsx", { CampaignColumn: () => createElement("p", null, "the campaign column") });
   stub(t, "../app/actions/home.ts", { saveGroundRules: async () => ({}), closeTip: async () => {} });
   stub(t, "../app/actions/workspace.ts", { changeCampaignRunAction: async () => ({}), updateCampaignPublicationAction: async () => ({}) });
   const marked: string[] = [];
-  stub(t, "../lib/server/first-session.ts", {
+  stub(t, "../lib/server/onboarding/first-session.ts", {
     readFirstSession: async () => { if (read instanceof Error) throw read; return read; },
     markSessionDone: (userId: string, state: FirstSessionState) => { marked.push(userId); return state; },
     firstSessionOver: () => over,

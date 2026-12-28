@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AgentProfileDetail } from "../components/agent-profile-detail";
-import type { SavedAgent } from "../lib/server/agent-workspace";
+import { AgentProfileDetail } from "../components/campaigns/agent-profile-detail";
+import type { SavedAgent } from "../lib/server/agent/agent-workspace";
 
 const agent: SavedAgent = {
   id: "seo__humanizer",

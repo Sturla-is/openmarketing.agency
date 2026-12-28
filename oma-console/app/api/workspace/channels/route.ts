@@ -1,9 +1,9 @@
 /** Exposes channel updates and redacted status only to the signed-in workspace operator. */
 
-import { getSessionUser } from "@/lib/dal";
-import { channelUpdate } from "@/lib/channel-settings";
-import { channelSettingsError, loadChannelSettings } from "@/lib/server/channels";
-import { sameOriginPost } from "@/lib/server/http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { channelUpdate } from "@/lib/settings/channel-settings";
+import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
+import { sameOriginPost } from "@/lib/server/shared/http";
 
 function reply(body: object, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });

@@ -1,8 +1,8 @@
 /** Returns private, uncached monitoring data for a saved campaign and its Kanban tasks. */
 
-import { getSessionUser } from "@/lib/dal";
-import { campaignTaskId, readCampaignProgress, readCampaignTaskActivity } from "@/lib/server/campaign-progress";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { campaignTaskId, readCampaignProgress, readCampaignTaskActivity } from "@/lib/server/campaigns/campaign-progress";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store" };
 

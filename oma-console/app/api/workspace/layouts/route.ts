@@ -2,11 +2,11 @@
 
 import { z } from "zod";
 
-import { getSessionUser } from "@/lib/dal";
-import { documentRetryHints, type DocumentTarget } from "@/lib/document-target";
-import { loadAgentWorkspace, loadBrandDocument, workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { documentHash, DocumentLayoutValidationError, generateDocumentLayout, readDocumentLayout } from "@/lib/server/document-layout";
-import { planLayoutMessage } from "@/lib/plan-layout";
+import { getSessionUser } from "@/lib/auth/dal";
+import { documentRetryHints, type DocumentTarget } from "@/lib/documents/document-target";
+import { loadAgentWorkspace, loadBrandDocument, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { documentHash, DocumentLayoutValidationError, generateDocumentLayout, readDocumentLayout } from "@/lib/server/documents/document-layout";
+import { planLayoutMessage } from "@/lib/campaigns/plan-layout";
 
 const headers = { "Cache-Control": "private, no-store" };
 const target = z.object({

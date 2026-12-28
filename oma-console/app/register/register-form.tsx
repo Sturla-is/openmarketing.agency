@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { registerAction, type AuthFormState } from "@/app/actions/auth";
 import { Cushion } from "@/components/design-system";
-import { PasswordField } from "@/components/password-field";
+import { PasswordField } from "@/components/shell/password-field";
 export function RegisterForm() {
   const [email, setEmail] = useState("");
   const [state, action, pending] = useActionState<AuthFormState, FormData>(

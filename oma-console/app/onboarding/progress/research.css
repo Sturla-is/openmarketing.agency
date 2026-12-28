@@ -347,9 +347,6 @@
 .flow-channel-mark img { width: 11px; height: 11px; object-fit: contain; }
 .flow-channel-mark .ds-chip-letter { font-size: 9px; font-weight: 700; }
 .flow-channel-mark[data-more] { background: var(--harbor-sky-deep); }
-.flow-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.flow-tiles li { padding: 4px 10px; border-radius: 6px; background: var(--ds-chip-well); color: #333; font-size: 13px; }
-.flow-tiles strong { color: var(--ds-ink); font-weight: 600; }
 .flow-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .flow-stats li { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: var(--ds-chip-well); }
 .flow-stats strong { color: var(--ds-ink); font-size: 16px; font-weight: 600; line-height: 1.3; }

@@ -10,7 +10,7 @@ import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } 
 import { CalendarClock, RotateCcw, SkipForward } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { DirectoryMail } from "@/lib/directory-mail";
+import type { DirectoryMail } from "@/lib/publications/directory-mail";
 
 const subscribe = () => () => {};
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

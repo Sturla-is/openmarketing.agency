@@ -6,13 +6,13 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { LooseMedia, MediaTools, MediaTray, type MediaChanges } from "../components/media-tools";
-import { mediaPlaces } from "../components/native-preview";
-import { SubmissionCanvas } from "../components/submission-canvas";
+import { LooseMedia, MediaTools, MediaTray, type MediaChanges } from "../components/publications/media-tools";
+import { mediaPlaces } from "../components/publications/native-preview";
+import { SubmissionCanvas } from "../components/publications/submission-canvas";
 import {
   addMedia, coverOf, linkedFile, mediaRoom, mediaRule, mediaRules, mediaToSave, moveMedia, ownMedia, removeMedia, replaceMedia, ruleLine, sameMedia, setCover, type PostFile, type PostMedia,
-} from "../lib/post-media";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+} from "../lib/publications/post-media";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const had = (assetId: string, kind: PostMedia["kind"] = "image", extra: Partial<PostMedia> = {}): PostMedia => ({ assetId, kind, url: `/f/${assetId}`, alt: "", ...extra });
 const file = (name: string, kind: PostFile["kind"] = "image"): PostFile => ({ name, version: 1, file: `${name}.${kind === "image" ? "png" : kind === "video" ? "mp4" : "pdf"}`, kind, title: name, url: `/n/${name}` });

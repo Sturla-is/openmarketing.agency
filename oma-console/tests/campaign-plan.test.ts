@@ -6,13 +6,13 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { PlanChange } from "../components/plan-history";
-import { planStep, stepCount, stepParts } from "../lib/campaign-plan";
+import type { PlanChange } from "../components/campaigns/plan/plan-history";
+import { planStep, stepParts } from "../lib/campaigns/campaign-plan";
 
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-const { CampaignPlan } = require("../components/campaign-plan.tsx") as typeof import("../components/campaign-plan");
-const { PlanRestore } = require("../components/plan-history.tsx") as typeof import("../components/plan-history");
+const { CampaignPlan } = require("../components/campaigns/plan/campaign-plan.tsx") as typeof import("../components/campaigns/plan/campaign-plan");
+const { PlanRestore } = require("../components/campaigns/plan/plan-history.tsx") as typeof import("../components/campaigns/plan/plan-history");
 
 const agents = ["pr__orchestrator", "pr__researcher", "pr__writer", "pr__publisher"];
 
@@ -49,8 +49,6 @@ test("splits a step's text into what happens and its labelled parts", () => {
 test("keeps steps without a title or agents as they were written", () => {
   assert.deepEqual(planStep("KPIs (authority): leading - prospects", agents), { title: "KPIs", body: "Leading - prospects", times: [], who: [] });
   assert.deepEqual(planStep("Just a sentence.", agents), { body: "Just a sentence.", times: [], who: [] });
-  assert.equal(stepCount(7), "Seven steps");
-  assert.equal(stepCount(18), "18 steps");
 });
 
 test("shows the plan's description, the whole plan laid out and its tools, with the original text on request", () => {

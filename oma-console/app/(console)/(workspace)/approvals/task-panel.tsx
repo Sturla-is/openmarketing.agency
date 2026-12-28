@@ -10,12 +10,12 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowUpRight, Files } from "lucide-react";
 
 import { updateAppLoginAction } from "@/app/actions/workspace";
-import { AppLoginAsk } from "@/components/app-login";
-import { PlatformMark } from "@/components/native-preview";
-import { address } from "@/components/native/parts";
-import { OmaIcon } from "@/components/oma-icons";
-import { MarkdownContent } from "@/components/workspace-document";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
+import { AppLoginAsk } from "@/components/campaigns/app-login";
+import { PlatformMark } from "@/components/publications/native-preview";
+import { address } from "@/components/publications/native/parts";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { MarkdownContent } from "@/components/documents/workspace-document";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
 
 import { TaskAnswer, type TaskAnswerState } from "./task-answer";
 import { hiddenParts } from "./task-previews";

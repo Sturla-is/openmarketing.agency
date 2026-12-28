@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { controlPlane } from "../lib/server/control-plane";
-import { openApiDocument } from "../lib/server/openapi";
+import { controlPlane } from "../lib/server/shared/control-plane";
+import { openApiDocument } from "../lib/server/shared/openapi";
 
 function request(path: string, init?: RequestInit) {
   const url = new URL(path, "https://oma.example.test");

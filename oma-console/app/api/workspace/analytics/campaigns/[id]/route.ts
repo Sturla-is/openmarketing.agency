@@ -1,9 +1,9 @@
 /** Reads or generates an authenticated dashboard for a saved campaign. */
 
-import { analyticsDateRange } from "@/lib/analytics";
-import { getSessionUser } from "@/lib/dal";
-import { generateAnalytics, queryAnalytics, queryLegacyAnalytics, readOrStartAnalytics, requireAnalyticsCampaign } from "@/lib/server/analytics";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { analyticsDateRange } from "@/lib/results/analytics";
+import { getSessionUser } from "@/lib/auth/dal";
+import { generateAnalytics, queryAnalytics, queryLegacyAnalytics, readOrStartAnalytics, requireAnalyticsCampaign } from "@/lib/server/results/analytics";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 type Context = RouteContext<"/api/workspace/analytics/campaigns/[id]">;
 const headers = { "Cache-Control": "private, no-store" };

@@ -6,13 +6,13 @@ import { Renderer } from "@openuidev/react-lang";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { PlanDesign } from "../components/plan-design";
-import { planStep } from "../lib/campaign-plan";
-import { fallbackPlanProgram, planCounts, planLayoutMessage } from "../lib/plan-layout";
-import { PlanContent, planLibrary } from "../lib/plan-library";
-import { DocumentLayoutValidationError } from "../lib/server/layout-error";
-import { examplePlan, exampleProgram, planLayoutBands, planLayoutPrompt, validatePlanLayout } from "../lib/server/plan-layout";
-import spec from "../lib/server/plan-library.spec.json";
+import { PlanDesign } from "../components/campaigns/plan/plan-design";
+import { planStep } from "../lib/campaigns/campaign-plan";
+import { fallbackPlanProgram, planCounts, planLayoutMessage } from "../lib/campaigns/plan-layout";
+import { PlanContent, planLibrary } from "../lib/campaigns/plan-library";
+import { DocumentLayoutValidationError } from "../lib/server/documents/layout-error";
+import { examplePlan, exampleProgram, planLayoutBands, planLayoutPrompt, validatePlanLayout } from "../lib/server/campaigns/plan-layout";
+import spec from "../lib/server/campaigns/plan-library.spec.json";
 
 const agents = ["press__orchestrator", "press__researcher", "press__writer", "press__publisher"];
 const message = planLayoutMessage(examplePlan);
@@ -166,7 +166,7 @@ test("asks the agent for the plan's layout, retries one bad draft, and keeps it 
   });
   await new Promise<void>((resolve) => server.listen(env.OMA_WORKSPACE_SOCKET, resolve));
   const { getDb } = await import("../lib/db");
-  const { generateDocumentLayout, readDocumentLayout } = await import("../lib/server/document-layout");
+  const { generateDocumentLayout, readDocumentLayout } = await import("../lib/server/documents/document-layout");
   t.after(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     getDb().close();

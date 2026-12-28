@@ -16,7 +16,7 @@ import { createMcpApiKey, listMcpApiKeys, mcpServerEnabled, revokeMcpApiKey, set
 import { mcpKeysResponse } from "../lib/server/mcp/keys-http";
 import { defineTool, McpToolError, withImages, type ConsoleTool } from "../lib/server/mcp/registry";
 import { handleMcpRequest, resetMcpRateLimits } from "../lib/server/mcp/server";
-import { rememberAnalytics } from "../lib/server/product-analytics";
+import { rememberAnalytics } from "../lib/server/shared/product-analytics";
 
 const directory = mkdtempSync(join(tmpdir(), "oma-mcp-test-"));
 process.env.OMA_DATA_DIR = directory;

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { folderLabel, groupDocuments } from "../components/research-nav";
+import { folderLabel, groupDocuments } from "../components/brand/research-nav";
 
 const documents = [
   { id: "a".repeat(16), title: "market", path: "research/market.md" },
@@ -24,9 +24,9 @@ test("groups research documents by folder in saved order", () => {
 
 test("shows the open document beside the list with previous and next links", (t) => {
   const require = createRequire(import.meta.url);
-  const sourcesPath = require.resolve("../components/brand-sources.tsx");
+  const sourcesPath = require.resolve("../components/brand/brand-sources.tsx");
   t.after(() => { delete require.cache[sourcesPath]; });
-  const { BrandResearch } = require(sourcesPath) as typeof import("../components/brand-sources");
+  const { BrandResearch } = require(sourcesPath) as typeof import("../components/brand/brand-sources");
   const brand = { id: "clozva", name: "CLOZVA", description: "", revision: "", knowledge: "", palette: {}, logos: {}, assets: {}, documents };
   const selected = { document: { ...documents[1], content: "# Competitors\n\nCrocs and Joybees." } };
   const layout = { contentHash: "a".repeat(64), generating: false, layout: {

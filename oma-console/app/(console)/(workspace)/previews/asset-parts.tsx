@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { Clapperboard, FileText, Image as Picture, LayoutTemplate, Mail, PanelsTopLeft, Play, ScrollText } from "lucide-react";
 
-import { typeLabels, type AssetStatus, type AssetType, type LibraryAsset } from "@/lib/asset-library";
+import { typeLabels, type AssetStatus, type AssetType, type LibraryAsset } from "@/lib/publications/asset-library";
 
 import { LiveFrame } from "./live-frame";
 

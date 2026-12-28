@@ -16,7 +16,7 @@ import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprot
 import { NextRequest } from "next/server";
 
 import { getDb } from "../lib/db";
-import { signInReturnPath } from "../lib/secret-links";
+import { signInReturnPath } from "../lib/auth/secret-links";
 import { registerUser, resetOwnerPassword } from "../lib/server/identity/users";
 import { mcpCredentialActive, verifyMcpCredential } from "../lib/server/mcp/credentials";
 import { createMcpApiKey, setMcpServerEnabled, type McpScope } from "../lib/server/mcp/keys";

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 
-import { previewLinks, type TaskPreview } from "../lib/server/task-previews";
+import { previewLinks, type TaskPreview } from "../lib/server/publications/task-previews";
 
 test("finds Console links and workspace paths to previews, versioned ones first, at most three", () => {
   assert.deepEqual(previewLinks([
@@ -31,7 +31,7 @@ function stub(t: TestContext, file: string, exports: object) {
 
 test("reads a profile kit per platform, with copyable fields and its pictures as signed downloads", async (t) => {
   const require = createRequire(import.meta.url);
-  const workspace = require.resolve("../lib/server/agent-workspace");
+  const workspace = require.resolve("../lib/server/agent/agent-workspace");
   const real = require(workspace);
   const kit = { platforms: [
     { platform: "instagram", account: "@precertly2026", where: "Instagram app → Edit profile",
@@ -60,8 +60,8 @@ test("reads a profile kit per platform, with copyable fields and its pictures as
       throw new real.WorkspaceRequestError(404, "Not found.");
     },
   });
-  for (const file of ["../lib/server/previews", "../lib/server/task-previews"]) delete require.cache[require.resolve(file)];
-  const { readTaskPreviews } = require("../lib/server/task-previews") as typeof import("../lib/server/task-previews");
+  for (const file of ["../lib/server/publications/previews", "../lib/server/publications/task-previews"]) delete require.cache[require.resolve(file)];
+  const { readTaskPreviews } = require("../lib/server/publications/task-previews") as typeof import("../lib/server/publications/task-previews");
 
   const [preview, ...rest] = await readTaskPreviews(["See /previews/social/profile-kit", "and /previews/social/gone?version=1"]);
   assert.equal(rest.length, 0, "a preview that is gone is left out");
@@ -144,7 +144,7 @@ test("a kit without a name that holds no part of a profile stays a list of words
 
 test("reads a kit that names itself, such as reply notes, with each item's link and a bad link left out", async (t) => {
   const require = createRequire(import.meta.url);
-  const workspace = require.resolve("../lib/server/agent-workspace");
+  const workspace = require.resolve("../lib/server/agent/agent-workspace");
   const real = require(workspace);
   const kit = { title: "Reply notes", platforms: [
     { platform: "product-hunt", account: "Dana Ortiz", where: "Reply under Dana's comment, in your own words",
@@ -171,8 +171,8 @@ test("reads a kit that names itself, such as reply notes, with each item's link 
       throw new real.WorkspaceRequestError(404, "Not found.");
     },
   });
-  for (const file of ["../lib/server/previews", "../lib/server/task-previews"]) delete require.cache[require.resolve(file)];
-  const { readTaskPreviews } = require("../lib/server/task-previews") as typeof import("../lib/server/task-previews");
+  for (const file of ["../lib/server/publications/previews", "../lib/server/publications/task-previews"]) delete require.cache[require.resolve(file)];
+  const { readTaskPreviews } = require("../lib/server/publications/task-previews") as typeof import("../lib/server/publications/task-previews");
 
   const [preview] = await readTaskPreviews(["Reply to 2 new Product Hunt comments: /previews/launch/ph-reply-notes?version=4"]);
   assert.equal(preview.kitTitle, "Reply notes");

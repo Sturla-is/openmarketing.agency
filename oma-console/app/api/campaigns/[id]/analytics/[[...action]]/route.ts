@@ -1,8 +1,8 @@
 /** Exposes the signed-in campaign's saved observations and managed collector through the private workspace API. */
 
-import { getSessionUser } from "@/lib/dal";
-import { readCampaignCollector, readCampaignObservations } from "@/lib/server/campaign-observations";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { readCampaignCollector, readCampaignObservations } from "@/lib/server/results/campaign-observations";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 type Context = RouteContext<"/api/campaigns/[id]/analytics/[[...action]]">;
 const headers = { "Cache-Control": "private, no-store" };

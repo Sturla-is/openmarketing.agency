@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { externalMcpAdminHeaders, WorkspaceRequestError } from "../lib/server/agent-workspace";
-import { externalMcpCallbackResponse, externalMcpResponse } from "../lib/server/external-mcp-http";
+import { externalMcpAdminHeaders, WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { externalMcpCallbackResponse, externalMcpResponse } from "../lib/server/settings/external-mcp-http";
 
 const origin = "http://localhost:3000";
 const url = `${origin}/api/external-mcps`;

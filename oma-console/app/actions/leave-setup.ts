@@ -5,8 +5,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/dal";
-import { setupLaterCookie } from "@/lib/setup-later";
+import { requireUser } from "@/lib/auth/dal";
+import { setupLaterCookie } from "@/lib/onboarding/setup-later";
 
 /**
  * Lets the console open for the rest of the browser session (an onboarding screen opened again ends it), then goes to

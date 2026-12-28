@@ -5,24 +5,24 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { DraftEditor } from "@/components/draft-editor";
-import { campaignBrandMarks } from "@/components/brand-assets";
-import { BrandMarks } from "@/components/brand-mark";
+import { DraftEditor } from "@/components/publications/draft-editor";
+import { campaignBrandMarks } from "@/components/brand/brand-assets";
+import { BrandMarks } from "@/components/brand/brand-mark";
 import { roleLabel } from "@/components/design-system";
-import { agentDisplayName, agentRole } from "@/lib/agent-name";
-import { campaignPath } from "@/lib/console-links";
-import { requireUser } from "@/lib/dal";
-import { campaignHashtags } from "@/lib/caption-tags";
-import { listCampaignPublications, readCampaignPublication } from "@/lib/server/agent-publications";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { loadAgentWorkspace, workspaceId } from "@/lib/server/agent-workspace";
-import "@/components/campaign-pages.css";
-import "@/components/publication-editor.css";
-import "@/components/native-preview.css";
-import "@/components/workspace-document.css";
+import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
+import { campaignPath } from "@/lib/shared/console-links";
+import { requireUser } from "@/lib/auth/dal";
+import { campaignHashtags } from "@/lib/publications/caption-tags";
+import { listCampaignPublications, readCampaignPublication } from "@/lib/server/publications/agent-publications";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { workspaceId } from "@/lib/server/agent/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import "@/components/campaigns/campaign-pages.css";
+import "@/components/publications/native-preview.css";
+import "@/components/documents/workspace-document.css";
 import "@/app/(console)/(workspace)/approvals/approvals.css";
-import "@/components/draft-editor.css";
-import { DraftSkeleton } from "@/components/page-skeletons";
+import "@/components/publications/draft-editor.css";
+import { DraftSkeleton } from "@/components/shell/page-skeletons";
 
 export const metadata = { title: "Edit post" };
 
@@ -40,7 +40,7 @@ async function Editor({ params, searchParams }: Props) {
   requireAgentSetup(user.id);
   const [{ id, publication }, { from }] = await Promise.all([params, searchParams]);
   if (!workspaceId.safeParse(id).success) notFound();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const saved = records?.campaigns.find((item) => item.id === id);
   if (!saved || !records) {
     if (!error) notFound();

@@ -12,12 +12,12 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { approveLabel, approvedLine, headLine, queueRows, readyToPost, rowTimes } from "../app/(console)/(workspace)/approvals/queue";
+import { approveLabel, approvedLine, queueRows, readyToPost, rowTimes } from "../app/(console)/(workspace)/approvals/queue";
 import { postByLine } from "../app/(console)/(workspace)/approvals/you-post";
-import { comingUp, missedTime, publicationIssues } from "../lib/campaign-overview";
-import { comingUp as comingUpInChat, type ReplyData } from "../lib/reply-blocks";
-import type { CalendarPublication } from "../lib/server/agent-publications";
-import { deleteCampaignPublication, listCampaignPublications, markCampaignPublicationPosted, type CampaignPublication } from "../lib/server/agent-publications";
+import { comingUp, missedTime, publicationIssues } from "../lib/campaigns/campaign-overview";
+import { comingUp as comingUpInChat, type ReplyData } from "../lib/chat/reply-blocks";
+import type { CalendarPublication } from "../lib/server/publications/agent-publications";
+import { deleteCampaignPublication, listCampaignPublications, markCampaignPublicationPosted, type CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
 const clock: number | null = Date.parse("2035-01-01T10:00:00Z");
@@ -26,7 +26,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
-  "../components/use-now.ts": { useNow: () => clock },
+  "../components/shared/use-now.ts": { useNow: () => clock },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -38,8 +38,8 @@ const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approv
   typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CalendarPopover, statusLabel } = require("../app/(console)/(workspace)/calendar/calendar-popover.tsx") as
   typeof import("../app/(console)/(workspace)/calendar/calendar-popover");
-const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
-const { CampaignOverviewPanel } = require("../components/campaign-overview.tsx") as typeof import("../components/campaign-overview");
+const { DraftEditor } = require("../components/publications/draft-editor.tsx") as typeof import("../components/publications/draft-editor");
+const { CampaignOverviewPanel } = require("../components/campaigns/campaign-overview.tsx") as typeof import("../components/campaigns/campaign-overview");
 
 function render(element: ReactElement) {
   const noop = () => {};
@@ -108,8 +108,6 @@ test("a late one says so, and a posted one leaves the queue", () => {
     "It’s late: the thread may have gone cold. Post it anyway, or skip it.");
   const posted = answer("published", { result: { providerId: "", url: "", publishedAt: "2035-01-01T11:00:00+00:00", postedByPerson: true } });
   assert.equal(queueRows(groups(posted), []).drafts.length, 0);
-  assert.equal(headLine(0, 0, 2), "2 to post yourself. Nothing goes out without you.");
-  assert.equal(headLine(3, 1, 2), "3 drafts to approve, 2 to post yourself and 1 thing that needs you. Nothing goes out without you.");
 });
 
 test("reads \"you post\" drafts with no account, sends I posted it with its link, and a skip with its reason", async (t) => {
@@ -262,7 +260,7 @@ test("the draft page says who posts it, and once approved shows the steps to pos
 });
 
 test("the you-post note says why the owner posts it and offers the connection when that is the reason", async () => {
-  const { youPostConnectHref, youPostWhy } = await import("../lib/you-post");
+  const { youPostConnectHref, youPostWhy } = await import("../lib/publications/you-post");
   const forbidden = { platform: "x", personReason: "platform" as const };
   assert.match(youPostWhy(forbidden), /doesn’t let apps post this/);
   assert.equal(youPostConnectHref(forbidden, "posts"), "");

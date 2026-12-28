@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addThoughts, noThoughts, writeOn, written, type Thought, type ThoughtStream } from "@/lib/thinking-stream";
+import { addThoughts, noThoughts, writeOn, written, type Thought, type ThoughtStream } from "../lib/onboarding/thinking-stream";
 
 const thought = (text: string): Thought => ({ kind: "thought", name: "", text });
 const tool = (text: string): Thought => ({ kind: "tool", name: "web_search", text });

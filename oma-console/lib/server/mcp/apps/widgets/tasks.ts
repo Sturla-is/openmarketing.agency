@@ -2,9 +2,9 @@
  * Kanban tasks: `list_kanban_tasks` (grouped by status) and `read_kanban_task` (one task with its thread). A task
  * opens in place; the owner comments with `comment_on_task` and answers a blocked one with `answer_blocked_task`.
  *
- * The look follows the Console: the task list is the campaign page's Tasks section (components/campaign-progress.tsx,
- * `.campaign-progress-*` in components/campaign-pages.css), a task's activity is its TaskDetail, its comments are
- * components/task-thread.tsx, and a blocked task is the TaskBlocker in Approvals (approvals/blockers.tsx, the flat
+ * The look follows the Console: the task list is the campaign page's Tasks section (components/campaigns/campaign-progress.tsx,
+ * `.campaign-progress-*` in components/campaigns/campaign-pages.css), a task's activity is its TaskDetail, its comments are
+ * components/publications/task-thread.tsx, and a blocked task is the TaskBlocker in Approvals (approvals/blockers.tsx, the flat
  * review look in approvals.css). Console tokens are written out as literal values: they don't exist in the iframe.
  */
 
@@ -253,7 +253,7 @@ button { font-family: inherit; }
       ICONS[name].map(function (part) { return typeof part === "string" ? svg("path", { d: part }) : svg(part[0], part[1]); }));
   }
 
-  // ---- Console helpers, ported (lib/campaign-task-groups.ts, components/campaign-progress.tsx, lib/agent-name.ts, lib/tasks.ts)
+  // ---- Console helpers, ported (lib/campaigns/campaign-task-groups.ts, components/campaigns/campaign-progress.tsx, lib/campaigns/agent-name.ts, lib/campaigns/tasks.ts)
   var GROUPS = [{ id: "attention", label: "Needs attention" }, { id: "running", label: "In progress" }, { id: "todo", label: "To do" }, { id: "done", label: "Done" }];
   var ORDER = { attention: 0, running: 1, todo: 2, done: 3 };
   function taskGroup(status) {
@@ -317,7 +317,7 @@ button { font-family: inherit; }
       : "Its runs kept failing, so OMA paused the task.";
   }
   function plain(text) { text = str(text).trim(); return text && !/^[a-z][a-z0-9_]*$/.test(text) && !isRunFailure(text) ? text : ""; }
-  /** What a blocked task's card says (lib/server/campaign-blockers.ts blockerText). */
+  /** What a blocked task's card says (lib/server/campaigns/campaign-blockers.ts blockerText). */
   function blocker(data) {
     var task = O.isObject(data.task) ? data.task : {};
     var block = O.isObject(data.block) ? data.block : null;

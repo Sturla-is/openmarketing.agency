@@ -63,7 +63,7 @@ _COMMENT_TITLES = {"blocker": "Answer the task", "input": "Request plan changes"
 # What the owner asked to do with a post, and the button that does it.
 POST_CARDS = {"approve": ("📝 Approve this post?", "Approve and queue"), "now": ("🚀 Post this now?", "Post now"),
               "retry": ("🔁 Try this post again?", "Try again now")}
-# What the launch film's upload asks instead of "approve", as the Console asks it (lib/launch-film.ts).
+# What the launch film's upload asks instead of "approve", as the Console asks it (lib/publications/launch-film.ts).
 FILM_CARD = ("🎬 Do you like this film?", "Yes, upload it")
 FILM_YES_DOES = "If yes, OMA uploads it to YouTube and uses it in your Product Hunt launch."
 _STORE_LIMIT = 500

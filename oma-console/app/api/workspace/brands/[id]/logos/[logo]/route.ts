@@ -1,7 +1,7 @@
 /** Returns a signed-in owner’s image preview for a logo declared on a saved brand. */
 
-import { getSessionUser } from "@/lib/dal";
-import { loadBrandLogo } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { loadBrandLogo } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 

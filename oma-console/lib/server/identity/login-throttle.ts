@@ -16,7 +16,7 @@
 
 import { isIP } from "node:net";
 
-import { ErrorCode, apiError } from "../common/api-error";
+import { ErrorCode, apiError } from "../shared/api-error";
 
 const MAX_CONCURRENT_HASHES = 2;
 const MAX_QUEUED_HASHES = 16;

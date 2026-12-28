@@ -1,6 +1,6 @@
 /** Expose OMA's versioned bearer-authenticated API through the Next.js Node server. */
 
-import { controlPlane } from "@/lib/server/control-plane";
+import { controlPlane } from "@/lib/server/shared/control-plane";
 
 async function handle(request: Request, { params }: { params: Promise<{ segments: string[] }> }) {
   return controlPlane(request, (await params).segments);

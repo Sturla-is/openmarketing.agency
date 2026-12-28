@@ -6,10 +6,10 @@
 
 import { cache } from "react";
 
-import type { FirstSessionState } from "@/lib/first-session";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/first-session";
-import { readProjectSetup } from "@/lib/server/project-setup";
+import type { FirstSessionState } from "@/lib/onboarding/first-session";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/onboarding/first-session";
+import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 export type HomeRead =
   /** A confirmed plan, or a read that failed before the first session was ever done: the team lead's thread. */

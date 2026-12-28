@@ -1,5 +1,5 @@
 /**
- * Onboarding files for MCP clients: the same agent workspace requests `lib/server/uploads.ts` makes for
+ * Onboarding files for MCP clients: the same agent workspace requests `lib/server/agent/uploads.ts` makes for
  * `/api/onboarding/files` and its parts routes, with the file as base64 instead of a multipart or binary body.
  * `uploads.ts` reads the browser session (`getSessionUser`), so its session check is replaced here by the key's owner;
  * the size limits, agent paths and reply checks are the same.
@@ -7,8 +7,8 @@
 
 import { z } from "zod";
 
-import { maxAttachmentBytes, maxKeptFileBytes, uploadChunkBytes } from "@/lib/chat-attachments";
-import { workspaceRequest, WorkspaceRequestError, workspaceUpload } from "../../../agent-workspace";
+import { maxAttachmentBytes, maxKeptFileBytes, uploadChunkBytes } from "@/lib/chat/chat-attachments";
+import { workspaceRequest, WorkspaceRequestError, workspaceUpload } from "@/lib/server/agent/agent-workspace";
 import { McpToolError } from "../../registry";
 import { agentSetupNeeded } from "./setup";
 

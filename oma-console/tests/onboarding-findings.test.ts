@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import {
   brandFinding, clip, marketFinding, marketStats, platformName, plainText, playbookFinding, postsFinding, searchFinding,
-} from "../lib/onboarding-findings";
-import { phaseHome } from "../lib/onboarding-progress";
+} from "../lib/onboarding/onboarding-findings";
+import { phaseHome } from "../lib/onboarding/onboarding-progress";
 
 const market = `# Acme — market research
 

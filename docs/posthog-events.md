@@ -55,7 +55,7 @@ here.
 | --- | --- | --- | --- |
 | cli | `POSTHOG_PROJECT_KEY` in `oma-cli/src/product-analytics.ts` | Compiled into the `oma` binary | `OMA_POSTHOG_KEY` when it runs |
 | agent | `POSTHOG_PROJECT_KEY` in `oma-agent/hermes_cli/oma_campaigns/product_analytics.py` | Read from the source when it runs | `OMA_POSTHOG_KEY` when it runs |
-| console | `POSTHOG_PROJECT_KEY` in `oma-console/lib/product-analytics.ts` | Built in by `next build` | `OMA_POSTHOG_KEY` when it runs, for server events only. Browser events always use the constant |
+| console | `POSTHOG_PROJECT_KEY` in `oma-console/lib/shared/product-analytics.ts` | Built in by `next build` | `OMA_POSTHOG_KEY` when it runs, for server events only. Browser events always use the constant |
 | docs | `POSTHOG_KEY` in `oma-docs/lib/analytics.ts` | Built in by the docs build | `PUBLIC_POSTHOG_KEY` at build time |
 | landing | `POSTHOG_KEY` in `src/components/Analytics.tsx` of `oma-landing` | Built in by the site build | `NEXT_PUBLIC_POSTHOG_KEY` at build time |
 
@@ -458,7 +458,7 @@ add the two up: the tasks are part of the daily numbers.
 
 ## Console events
 
-The server sends the events in this section (`oma-console/lib/server/product-analytics.ts`). The browser sends page views
+The server sends the events in this section (`oma-console/lib/server/shared/product-analytics.ts`). The browser sends page views
 and clicks, described under [What posthog-js adds in the browser](#what-posthog-js-adds-in-the-browser).
 
 ### Account and chat
@@ -510,8 +510,8 @@ The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-a
 ## Error reports
 
 `$exception`, for PostHog's error tracking. Code: `errorEvent` in `oma-cli/src/product-analytics.ts`,
-`oma-agent/hermes_cli/oma_campaigns/error_reports.py`, and `oma-console/lib/error-reports.ts` with
-`oma-console/lib/server/error-reports.ts`.
+`oma-agent/hermes_cli/oma_campaigns/error_reports.py`, and `oma-console/lib/shared/error-reports.ts` with
+`oma-console/lib/server/shared/error-reports.ts`.
 
 | Property | From | Meaning |
 | --- | --- | --- |
@@ -533,7 +533,7 @@ Not sent: a browser extension's error, a cancelled request, and a client that we
 
 Home asks "How well is OMA working for you?" once a post has been published in the last seven days. It stays until the person
 answers or closes it, then never returns for them. It isn't shown while analytics is off or to a browser that sends
-Do Not Track. Code: `oma-console/lib/survey.ts`.
+Do Not Track. Code: `oma-console/lib/settings/survey.ts`.
 
 | Event | Property | Meaning |
 | --- | --- | --- |
@@ -561,7 +561,7 @@ Code: `src/components/Analytics.tsx` in the `oma-landing` repo, and `oma-docs/li
 ## What posthog-js adds in the browser
 
 These apply to every event a browser sends, ours included. The Console rewrites or drops part of it before it leaves
-(`scrubEvent` in `oma-console/lib/product-analytics.ts`); the docs and the landing page are public, so they send it as is.
+(`scrubEvent` in `oma-console/lib/shared/product-analytics.ts`); the docs and the landing page are public, so they send it as is.
 
 ### Events
 
@@ -671,7 +671,7 @@ Know these gaps before reading a chart:
 2. Send kinds, counts and outcomes. A value the owner or the agent can choose freely may name the brand: send it only when
    it matches a fixed list, as `subcommand`, `play`, `tool` and `model` do. A change the owner makes through the workspace
    service is one line in `_ROUTES` in `owner_events.py`.
-3. A new Console page: add its fixed route words to `ROUTE_WORDS` in `oma-console/lib/product-analytics.ts`, or they are
+3. A new Console page: add its fixed route words to `ROUTE_WORDS` in `oma-console/lib/shared/product-analytics.ts`, or they are
    counted as `:id`.
 4. Update this page, and the user page if it is a new kind of thing to count.
 

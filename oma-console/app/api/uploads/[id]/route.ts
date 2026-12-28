@@ -1,7 +1,7 @@
 /** Serves one file the owner gave at onboarding, as the Assets page shows or downloads it. */
-import { getSessionUser } from "@/lib/dal";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { loadUpload } from "@/lib/server/uploads";
+import { getSessionUser } from "@/lib/auth/dal";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadUpload } from "@/lib/server/agent/uploads";
 
 const headers = {
   "Cache-Control": "private, no-store",

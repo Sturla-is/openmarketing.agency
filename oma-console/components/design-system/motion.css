@@ -13,7 +13,6 @@
 }
 @keyframes ds-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @keyframes ds-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes ds-ripple { 0% { opacity: 0.7; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.6); } }
 @keyframes ds-shimmer { 0% { background-position: -420px 0; } 100% { background-position: 420px 0; } }
 @keyframes ds-sheen { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 @keyframes ds-wake {
@@ -22,10 +21,7 @@
   70% { transform: translateY(0) scale(0.98, 1.02); }
   100% { transform: translateY(0); }
 }
-@keyframes ds-beacon { 0% { box-shadow: 0 0 0 0 rgba(255, 181, 154, 0.75); } 100% { box-shadow: 0 0 0 14px rgba(255, 181, 154, 0); } }
 @keyframes ds-card-in { from { opacity: 0.35; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
-@keyframes ds-bar-in { from { opacity: 0; transform: translateY(18px) scale(0.97); } to { opacity: 1; transform: none; } }
-@keyframes ds-slide-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 @keyframes ds-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 .ds-rise { animation: ds-rise 0.6s var(--out) both; }

@@ -5,8 +5,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/dal";
-import { AgentChatError } from "@/lib/server/agent-chat";
+import { requireUser } from "@/lib/auth/dal";
+import { AgentChatError } from "@/lib/server/agent/agent-chat";
 import {
   beginOnboarding,
   completeOnboarding,
@@ -15,7 +15,7 @@ import {
   resetOnboarding,
   skipOnboarding,
   submitOnboardingAnswer,
-} from "@/lib/server/onboarding";
+} from "@/lib/server/onboarding/onboarding";
 
 async function withUser<T>(operation: (userId: string) => T | Promise<T>) {
   const user = await requireUser();

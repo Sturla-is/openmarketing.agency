@@ -6,11 +6,11 @@ import { startTransition, useActionState, useCallback, useEffect, useId, useStat
 import { useRouter } from "next/navigation";
 import { answerBlockedTask } from "@/app/actions/tasks";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { LiveBrowserAction, LiveBrowserPicture } from "@/lib/server/agent-live-browser";
-import type { TaskActionResult } from "@/lib/tasks";
+import type { LiveBrowserAction, LiveBrowserPicture } from "@/lib/server/agent/agent-live-browser";
+import type { TaskActionResult } from "@/lib/campaigns/tasks";
 import { Cushion } from "@/components/design-system";
-import { MarkdownInline } from "@/components/workspace-document";
-import { Bone, Busy } from "@/components/skeleton-parts";
+import { MarkdownInline } from "@/components/documents/workspace-document";
+import { Bone, Busy } from "@/components/shared/skeleton-parts";
 
 const REFRESH_MS = 1500;
 // How often an open real screen checks that the asked tab is still there.

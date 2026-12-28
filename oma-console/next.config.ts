@@ -40,9 +40,21 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  // A persisted Turbopack dev cache can replay restart updates after the Console restarts.
-  experimental: { turbopackFileSystemCacheForDev: false },
+  // `npm run build` has just checked the types, with TypeScript 7. Next would check them again with the package named
+  // `typescript`, which is version 6 for ESLint's sake and ten times slower. Without that check a build does its own.
+  typescript: { ignoreBuildErrors: process.env.OMA_TYPES_CHECKED === "1" },
+  experimental: {
+    // Keeps compiled pages when `next dev` restarts, and lets Turbopack free the memory they took once compiling
+    // pauses. On Next 16.4 a cache from an earlier run reloaded an open tab over and over, so it was off until 16.5.
+    turbopackFileSystemCacheForDev: true,
+    // No reminders to upgrade Next: they stop a dev server or a build that a coding agent started.
+    agentUpgrade: false,
+  },
   turbopack: {
+    resolveAlias: {
+      "lucide-react/dynamicIconImports.mjs": "./lib/openui/icons.ts",
+      "@openuidev/react-components": "./lib/openui/dashboard-styles.ts",
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

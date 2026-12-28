@@ -1,8 +1,8 @@
 /** One publication's words and media, for the calendar's opened card, which the calendar itself only counts. */
 
-import { getSessionUser } from "@/lib/dal";
-import { readCampaignPublication } from "@/lib/server/agent-publications";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { readCampaignPublication } from "@/lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store" };
 type Context = RouteContext<"/api/campaigns/[id]/publications/[publicationId]">;

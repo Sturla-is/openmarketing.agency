@@ -1,0 +1,30 @@
+/* Panels of rows: channels, launches, repositories, competitors and website signals. */
+.rec-count { color: var(--ds-faint); font-size: 13.5px; font-weight: 600; }
+.rec-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rec-row.ds-item { align-items: center; padding: 10px 14px 10px 10px; }
+.rec-row strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 15px; }
+.rec-row strong small { color: var(--ds-faint); font-size: 12.5px; font-weight: 700; }
+.rec-row p { margin: 2px 0 0; color: var(--ds-body); font-size: 13.5px; line-height: 1.45; }
+.rec-row .ds-ball img { object-fit: contain; }
+.rec-row .ds-ball svg { color: var(--ds-ink); }
+/* A channel with no logo: its letter in the ball, as the kit's logo balls draw it, not the chip's small square. */
+.rec-row .ds-ball .ds-chip-letter {
+  display: inline;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ds-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+.rec-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+@media (max-width: 640px) {
+  /* The pill drops under the words, so a link keeps the row's width instead of breaking mid-word. */
+  .rec-row.ds-item { flex-wrap: wrap; row-gap: 6px; }
+  .rec-row.ds-item > div { flex-basis: calc(100% - 52px); }
+  .rec-row .ds-status { margin-left: 50px; }
+}

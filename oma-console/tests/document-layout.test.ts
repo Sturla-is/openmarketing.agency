@@ -3,14 +3,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Renderer } from "@openuidev/react-lang";
-import { createElement, type ComponentProps } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { documentLibrary, swatch } from "../lib/document-library";
-import { RecordCover } from "../components/record-cover";
-import { DesignedDocument, DocumentDesignFallback } from "../components/designed-document";
-import { brandAgentLayoutPrompt, brandAgentMessage, DocumentLayoutValidationError, documentHash, documentLayoutPrompt, generateDocumentLayout, readDocumentLayout, validateDocumentLayout, type DesignEvent } from "../lib/server/document-layout";
-import spec from "../lib/server/document-library.spec.json";
+import { documentLibrary, swatch } from "../lib/documents/document-library";
+import { DesignedDocument, DocumentDesignFallback } from "../components/documents/designed-document";
+import { brandAgentLayoutPrompt, brandAgentMessage, DocumentLayoutValidationError, documentHash, documentLayoutPrompt, generateDocumentLayout, readDocumentLayout, validateDocumentLayout, type DesignEvent } from "../lib/server/documents/document-layout";
+import spec from "../lib/server/documents/document-library.spec.json";
 
 const markdown = "# Fernway\n\nPrimary #2F5D50 and cream #F4EDE1.\n\n## Voice\n\nWarm and precise. See [guide][1].\n\n[1]: https://example.com/brand\n";
 const program = [
@@ -28,30 +27,6 @@ const composedProgram = [
   'voice = PullQuote("Warm and precise.")',
   'guide = MarkDownRenderer("[guide](https://example.com/brand)")',
 ].join("\n");
-
-test("covers a record with its saved artwork, else its object, beside its mark and palette", () => {
-  const render = (props: Partial<ComponentProps<typeof RecordCover>>) => renderToStaticMarkup(createElement(RecordCover, {
-    kind: "brand", name: "Fernway", description: "Coffee subscriptions", ...props,
-  }));
-  assert.match(render({}), /src="\/design-system\/objects\/brand.webp"/);
-  assert.match(render({ kind: "playbook" }), /src="\/design-system\/objects\/playbook.webp"/);
-  assert.doesNotMatch(render({}), /record-cover-tile/, "no mark, no tile: the object already says what this is");
-  const brand = { mark: "/api/workspace/brands/fernway/logos/mark", assetsHref: "/workspace/brands/fernway?view=assets",
-    palette: [["Forest", "#2F5D50"]] as [string, string][] };
-  const marked = render(brand);
-  assert.match(marked, /class="record-cover-tile"[^>]*><img[^>]*src="\/api\/workspace\/brands\/fernway\/logos\/mark"/);
-  assert.match(marked, /aria-label="View brand palette: Forest #2F5D50"/);
-  assert.match(marked, /href="\/workspace\/brands\/fernway\?view=assets#brand-palette"/);
-  const cover = render({ ...brand, artwork: "/api/workspace/brands/fernway/assets/cover" });
-  assert.match(cover, /src="\/api\/workspace\/brands\/fernway\/assets\/cover"/);
-  assert.doesNotMatch(cover, /objects\/brand.webp/);
-  const board = render({ ...brand, board: { color: "#142a99", font: { url: "/api/workspace/brands/fernway/assets/font", name: "Archivo" } } });
-  assert.match(board, /class="record-board" data-dark="" style="--board:#142a99"/, "no picture: the brand's own board on its colour");
-  assert.match(board, /class="record-board-lockup"><img[^>]*src="\/api\/workspace\/brands\/fernway\/logos\/mark"[^>]*\/><span>Fernway<\/span>/);
-  assert.match(board, /<b>Aa<\/b>Archivo/);
-  assert.doesNotMatch(render({ ...brand, artwork: "/a", board: { color: "#142a99" } }), /record-board/, "a brand picture wins");
-  assert.doesNotMatch(render({ kind: "playbook", board: { color: "#142a99" } }), /record-board/, "a playbook keeps its object");
-});
 
 test("accepts distinct model compositions using the same component schema as the browser", () => {
   const reference = 'root = Stack([voice, guide])\nvoice = TextContent("Warm and precise.", "large-heavy")\nguide = MarkDownRenderer("[guide](https://example.com/brand)")';
@@ -211,7 +186,7 @@ test("renders swatches only for literal hex colors through the OpenUI library", 
 });
 
 test("trims surplus arguments in older dashboard components without splitting quoted commas", async () => {
-  const { trimArguments } = await import("../lib/server/openui-repair");
+  const { trimArguments } = await import("../lib/server/documents/openui-repair");
   assert.equal(trimArguments(`k = Kpis([Kpi("A, (b)", x.y, "number", null, null, "hint, with comma"), Kpi("B", 1)])`, { Kpi: 3 }),
     `k = Kpis([Kpi("A, (b)", x.y, "number"), Kpi("B", 1)])`);
 });

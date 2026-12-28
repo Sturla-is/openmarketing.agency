@@ -8,11 +8,11 @@ import { Suspense } from "react";
 
 import { logoutAction } from "@/app/actions/auth";
 import { skipSetup } from "./actions";
-import { Brand } from "@/components/brand";
-import { requireUser } from "@/lib/dal";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { isOnboardingDocumentRequest } from "@/lib/onboarding";
-import { readOnboarding } from "@/lib/server/onboarding";
+import { Brand } from "@/components/shell/brand";
+import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { isOnboardingDocumentRequest } from "@/lib/onboarding/onboarding";
+import { readOnboarding } from "@/lib/server/onboarding/onboarding";
 
 import { OnboardingChat } from "./onboarding-chat";
 import "./onboarding.css";

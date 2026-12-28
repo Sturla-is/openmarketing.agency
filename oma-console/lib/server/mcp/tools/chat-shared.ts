@@ -1,8 +1,8 @@
 /** Helpers the chat area's MCP tools share: the agent-setup guard and waiting for a chat turn's reply. */
 
-import type { AgentRun } from "../../../agent-chat";
+import type { AgentRun } from "@/lib/chat/agent-chat";
 import { getDb } from "../../../db";
-import { workspaceConfigured } from "../../agent-workspace";
+import { workspaceConfigured } from "@/lib/server/agent/agent-workspace";
 import { McpToolError } from "../registry";
 
 /** How long a tool waits for a reply by default, and at most, in seconds. */

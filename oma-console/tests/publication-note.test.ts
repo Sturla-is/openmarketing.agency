@@ -12,11 +12,11 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { PublicationNote } from "../components/publication-note";
-import { wentOutToday } from "../lib/campaign-overview";
-import { historyItem } from "../lib/history";
-import { noteLineLength, ownerNote, shortNote } from "../lib/publication-note";
-import { listCampaignPublications, loadPublicationCalendar } from "../lib/server/agent-publications";
+import { PublicationNote } from "../components/publications/publication-note";
+import { wentOutToday } from "../lib/campaigns/campaign-overview";
+import { historyItem } from "../lib/publications/history";
+import { noteLineLength, ownerNote, shortNote } from "../lib/publications/publication-note";
+import { listCampaignPublications, loadPublicationCalendar } from "../lib/server/publications/agent-publications";
 
 // The pages' server actions need a request, and these tests render without one.
 const require = createRequire(import.meta.url);
@@ -25,7 +25,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/history.ts": { loadMoreHistoryAction: async () => ({ items: [], nextBefore: null }) },
   // A minute after the post went out: the same day in every time zone.
-  "../components/use-now.ts": { useNow: () => Date.parse("2035-01-02T09:01:00Z") },
+  "../components/shared/use-now.ts": { useNow: () => Date.parse("2035-01-02T09:01:00Z") },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);

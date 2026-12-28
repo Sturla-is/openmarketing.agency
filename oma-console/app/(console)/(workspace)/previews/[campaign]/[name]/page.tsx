@@ -9,15 +9,15 @@ import { Suspense } from "react";
 import { ArrowLeft, ChevronRight, Download, Pencil } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
-import { LocalTime } from "@/components/local-time";
-import { AssetSkeleton } from "@/components/page-skeletons";
-import { imageFile, publicationStatus } from "@/lib/asset-library";
-import { assetEditHref, campaignPath, previewPath } from "@/lib/console-links";
-import { requireUser } from "@/lib/dal";
-import { platformLabels } from "@/lib/publication-labels";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { loadAsset, type LoadedAsset } from "@/lib/server/asset-library";
-import { previewFileUrl, previewSandbox, validPreviewName } from "@/lib/server/previews";
+import { LocalTime } from "@/components/shared/local-time";
+import { AssetSkeleton } from "@/components/shell/page-skeletons";
+import { imageFile, publicationStatus } from "@/lib/publications/asset-library";
+import { assetEditHref, campaignPath, previewPath } from "@/lib/shared/console-links";
+import { requireUser } from "@/lib/auth/dal";
+import { platformLabels } from "@/lib/publications/publication-labels";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadAsset, type LoadedAsset } from "@/lib/server/publications/asset-library";
+import { previewFileUrl, previewSandbox, validPreviewName } from "@/lib/server/publications/previews";
 
 import { seconds, StatusPill, TypeBadge } from "../../asset-parts";
 import { AssetDelete } from "./asset-delete";

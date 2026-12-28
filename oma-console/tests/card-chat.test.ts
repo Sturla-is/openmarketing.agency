@@ -6,9 +6,9 @@ import { test } from "node:test";
 
 import { cardTopic } from "../app/(console)/(workspace)/approvals/card-chat";
 import type { Row } from "../app/(console)/(workspace)/approvals/queue";
-import { splitAbout } from "../lib/chat-about";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import type { BlockedTask } from "../lib/server/blocked-tasks";
+import { splitAbout } from "../lib/chat/chat-about";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import type { BlockedTask } from "../lib/server/campaigns/blocked-tasks";
 
 const task: Row = { type: "task", key: "task:campaign-launch/t_1", campaignId: "launch", task: {
   board: "campaign-launch", boardName: "Launch week", id: "t_1", title: "Pick a \"hero\" photo", assignee: "launch__writer",

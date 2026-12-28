@@ -6,16 +6,17 @@ import { createParser, type LibrarySpec } from "@openuidev/lang-core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReplyBlocksProvider, ReplyCard, sourceLink } from "../components/reply-blocks";
-import { replyAction, ReplyView } from "../components/reply-view";
+import { ReplyCard, sourceLink } from "../components/chat/reply/reply-blocks";
+import { ReplyBlocksProvider } from "../components/chat/reply/reply-context";
+import { replyAction, ReplyView } from "../components/chat/reply/reply-view";
 import {
   campaignWeek, comingUp, mayMiss, needsYou, periodRange, reviewKind, waitingForOk, wentOut, youtubeId, type ReplyData, type ReplyPublication,
-} from "../lib/reply-blocks";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import { replyLibrary } from "../lib/reply-library";
-import { splitReply } from "../lib/reply-program";
-import { chatInstructions, replyExamples } from "../lib/server/chat-instructions";
-import spec from "../lib/server/reply-library.spec.json";
+} from "../lib/chat/reply-blocks";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import { replyLibrary } from "../lib/chat/reply-library";
+import { splitReply } from "../lib/chat/reply-program";
+import { chatInstructions, replyExamples } from "../lib/server/chat/chat-instructions";
+import spec from "../lib/server/chat/reply-library.spec.json";
 
 const parser = createParser((spec as LibrarySpec).schema!, (spec as LibrarySpec).root);
 

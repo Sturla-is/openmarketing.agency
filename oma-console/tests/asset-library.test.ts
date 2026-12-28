@@ -6,8 +6,8 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { assetStatus, assetType, docKind, imageSet, seriesNoun, seriesOf, seriesTitle } from "../lib/asset-library";
-import type { AgentWorkspace } from "../lib/server/agent-workspace";
+import { assetStatus, assetType, docKind, imageSet, seriesNoun, seriesOf, seriesTitle } from "../lib/publications/asset-library";
+import type { AgentWorkspace } from "../lib/server/agent/agent-workspace";
 
 test("an asset's type comes from its entry file, its name, a recorded video, its campaign's channel, then its pictures", () => {
   const type = (entry: string, name: string, more: { files?: string[]; channel?: string } = {}) =>
@@ -116,7 +116,7 @@ const records = {
 /** Stubs the agent: its previews, the campaigns' publications and each version's files. Returns the paths asked for. */
 function stubAgent(t: TestContext) {
   const require = createRequire(import.meta.url);
-  const workspace = require.resolve("../lib/server/agent-workspace");
+  const workspace = require.resolve("../lib/server/agent/agent-workspace");
   const real = require(workspace);
   const asked: string[] = [];
   stub(t, workspace, {
@@ -144,14 +144,14 @@ function stubAgent(t: TestContext) {
     },
   });
   // Load the previews and the loader again, so they call the stubbed agent.
-  for (const file of ["../lib/server/previews", "../lib/server/asset-library"]) delete require.cache[require.resolve(file)];
+  for (const file of ["../lib/server/publications/previews", "../lib/server/publications/asset-library"]) delete require.cache[require.resolve(file)];
   return asked;
 }
 
 test("the library reads each asset's type, series, status and picture, and never reads a mail or page campaign's files", async (t) => {
   const asked = stubAgent(t);
   const require = createRequire(import.meta.url);
-  const { loadAssetLibrary } = require("../lib/server/asset-library") as typeof import("../lib/server/asset-library");
+  const { loadAssetLibrary } = require("../lib/server/publications/asset-library") as typeof import("../lib/server/publications/asset-library");
   const { assets, campaigns, error } = await loadAssetLibrary();
   assert.equal(error, undefined);
   const by = (name: string) => assets.find((item) => item.name === name)!;
@@ -191,7 +191,7 @@ const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;|&#3
 /** Renders an Assets route as the server would, with the session, the link and the server actions stubbed. */
 async function renderRoute(t: TestContext, route: string, query: string, props: object = {}) {
   const require = createRequire(import.meta.url);
-  stub(t, require.resolve("../lib/dal"), { requireUser: async () => ({ id: "owner" }) });
+  stub(t, require.resolve("../lib/auth/dal"), { requireUser: async () => ({ id: "owner" }) });
   stub(t, require.resolve("../app/actions/assets"), { removeAsset: async () => ({}) });
   stub(t, require.resolve("next/navigation"), {
     useSearchParams: () => new URLSearchParams(query), useRouter: () => ({ push() {}, refresh() {} }),

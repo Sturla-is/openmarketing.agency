@@ -4,7 +4,7 @@
 
 import { useActionState, useId, useState } from "react";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { ListingAccount } from "@/lib/server/agent-publications";
+import type { ListingAccount } from "@/lib/server/publications/agent-publications";
 import { Cushion } from "@/components/design-system";
 
 const origins: Record<NonNullable<ListingAccount["account"]>["origin"], string> = {

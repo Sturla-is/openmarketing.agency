@@ -12,13 +12,13 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { remadeLine, remakeByDefault, skipChoices, skipForm, skippedLine } from "../lib/skip-reasons";
-import type { CalendarPublication } from "../lib/server/agent-publications";
+import { remadeLine, remakeByDefault, skipChoices, skipForm, skippedLine } from "../lib/publications/skip-reasons";
+import type { CalendarPublication } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
 const React = require("react") as typeof import("react");
 const { createElement } = React;
-const { SkipDraft, SkipReasons } = require("../components/skip-draft.tsx") as typeof import("../components/skip-draft");
+const { SkipDraft, SkipReasons } = require("../components/publications/skip-draft.tsx") as typeof import("../components/publications/skip-draft");
 
 const id = "a".repeat(32);
 const draft = { id, revision: 2, platform: "linkedin", media: 1 };
@@ -207,18 +207,18 @@ async function agent(t: TestContext, reply: (body: Record<string, unknown>) => [
 }
 
 test("Skip asks oma-agent to delete the draft with the owner's reasons and words", async (t) => {
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {}, completeAgentSetup: () => {}, needsAgentSetup: () => false });
-  stub(t, "../lib/server/project-setup.ts", { isProjectSetupComplete: () => true, readProjectSetup: () => null });
-  stub(t, "../lib/server/analytics.ts", { prepareCampaignDashboard: async () => ({}) });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {}, completeAgentSetup: () => {}, needsAgentSetup: () => false });
+  stub(t, "../lib/server/onboarding/project-setup.ts", { isProjectSetupComplete: () => true, readProjectSetup: () => null });
+  stub(t, "../lib/server/results/analytics.ts", { prepareCampaignDashboard: async () => ({}) });
   const revalidated: string[] = [];
   stub(t, require.resolve("next/cache"), { revalidatePath: (path: string) => { revalidated.push(path); } });
   const actions = require.resolve("../app/actions/workspace.ts");
   delete require.cache[actions];
   t.after(() => { delete require.cache[actions]; });
   const { updateCampaignPublicationAction } = require(actions) as typeof import("../app/actions/workspace");
-  const { skipCampaignPublication } = await import("../lib/server/agent-publications");
-  const { WorkspaceRequestError } = await import("../lib/server/agent-workspace");
+  const { skipCampaignPublication } = await import("../lib/server/publications/agent-publications");
+  const { WorkspaceRequestError } = await import("../lib/server/agent/agent-workspace");
 
   let old = false;
   const calls = await agent(t, (body) => old && "skip" in body ? [422, { message: "Invalid publication update request." }]
@@ -326,16 +326,16 @@ test("the Skip form carries remake only when it is ticked and the owner said why
 });
 
 test("Skip sends remake: true to oma-agent, and says a better one comes only when oma-agent makes one", async (t) => {
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {}, completeAgentSetup: () => {}, needsAgentSetup: () => false });
-  stub(t, "../lib/server/project-setup.ts", { isProjectSetupComplete: () => true, readProjectSetup: () => null });
-  stub(t, "../lib/server/analytics.ts", { prepareCampaignDashboard: async () => ({}) });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {}, completeAgentSetup: () => {}, needsAgentSetup: () => false });
+  stub(t, "../lib/server/onboarding/project-setup.ts", { isProjectSetupComplete: () => true, readProjectSetup: () => null });
+  stub(t, "../lib/server/results/analytics.ts", { prepareCampaignDashboard: async () => ({}) });
   stub(t, require.resolve("next/cache"), { revalidatePath: () => {} });
   const actions = require.resolve("../app/actions/workspace.ts");
   delete require.cache[actions];
   t.after(() => { delete require.cache[actions]; });
   const { updateCampaignPublicationAction } = require(actions) as typeof import("../app/actions/workspace");
-  const { skipCampaignPublication } = await import("../lib/server/agent-publications");
+  const { skipCampaignPublication } = await import("../lib/server/publications/agent-publications");
 
   // This oma-agent makes it again unless the draft was a remake already; `old` is one from before "Make a better one".
   let remade = false;
@@ -387,7 +387,7 @@ test("a draft made again after a skip says so, in the owner's reasons", async (t
     calendar_at: null, calendar_basis: "unscheduled", remade_after: remadeAfter };
   let answer: unknown = { campaign_id: "demo", mode: "approve", publications: [native], next_cursor: null };
   await agent(t, () => [200, answer]);
-  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/agent-publications");
+  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/publications/agent-publications");
   const read = await readCampaignPublication("demo", id);
   assert.deepEqual(read?.remadeAfter, { why: ["too_salesy"], note: "Feels like an ad." });
   answer = { start: "s", end: "e", truncated: false, unavailable_campaigns: [], publications: [calendar] };

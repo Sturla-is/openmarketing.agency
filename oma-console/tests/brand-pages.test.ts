@@ -6,10 +6,10 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords, brandSummary } from "../lib/brand-profile";
-import { followingCampaigns } from "../lib/brand-words";
-import { railDestinationOf } from "../lib/console-rail";
-import type { AgentWorkspace, SavedBrand, SavedCampaign } from "../lib/server/agent-workspace";
+import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords } from "../lib/brand/brand-profile";
+import { followingCampaigns } from "../lib/brand/brand-words";
+import { railDestinationOf } from "../lib/shared/console-rail";
+import type { AgentWorkspace, SavedBrand, SavedCampaign } from "../lib/server/agent/agent-workspace";
 
 const knowledge = `# Fernway brand knowledge
 
@@ -87,10 +87,6 @@ test("the rail puts the brand and the playbook under Brand, and an asset the age
 
 test("the brand pages read who it is for, what sets it apart, and where people find it", () => {
   assert.deepEqual(brandRecords(workspace).campaigns.map(({ id }) => id), ["launch", "quiet"]);
-  assert.deepEqual(brandSummary(workspace), {
-    name: "Fernway", host: "fernway.example", icon: `/api/workspace/brands/fernway/assets/${"c".repeat(32)}`, campaigns: 2,
-  });
-  assert.equal(brandSummary({ ...workspace, brands: [] }), undefined);
   assert.equal(followingCampaigns(1), "your campaign");
   assert.equal(followingCampaigns(7), "all 7 campaigns");
 
@@ -163,25 +159,26 @@ function stub(t: TestContext, file: string, exports: object) {
 /** Renders a Brand route as the server would, with the workspace, the session and server actions stubbed. */
 async function renderBrandRoute(t: TestContext, route: string, records: AgentWorkspace | undefined, path: string, query: Record<string, string> = {}) {
   const require = createRequire(import.meta.url);
-  const workspaceModule = require.resolve("../lib/server/agent-workspace");
-  stub(t, require.resolve("../lib/dal"), { requireUser: async () => ({ id: "owner" }) });
+  const workspaceModule = require.resolve("../lib/server/agent/agent-workspace");
+  stub(t, require.resolve("../lib/auth/dal"), { requireUser: async () => ({ id: "owner" }) });
   stub(t, require.resolve("../app/actions/chat"), { sendChatMessage: async () => ({ ok: true }) });
   stub(t, require.resolve("../app/actions/workspace"), { saveWorkspaceEdit: async () => ({ message: "" }) });
   stub(t, require.resolve("next/navigation"), { usePathname: () => path, useRouter: () => ({ refresh() {} }) });
   stub(t, workspaceModule, { ...require(workspaceModule), loadAgentWorkspace: async () => (records ? { records } : { error: "oma-agent is offline." }) });
-  stub(t, require.resolve("../lib/server/uploads"), {
+  stub(t, require.resolve("../lib/server/agent/uploads"), {
     listUploads: async () => [{ id: "e".repeat(32), name: "press-kit.png", size: 2048, type: "image/png", createdAt: "2026-12-01T00:00:00Z" }],
   });
-  stub(t, require.resolve("../lib/server/document-layout"), {
+  stub(t, require.resolve("../lib/server/documents/document-layout"), {
     readDocumentLayout: () => ({ contentHash: "a".repeat(64), generating: false }),
   });
   // Node renders the real route and its components; Next handles these CSS imports in the app.
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  // Each route loads fresh, so it reads this test's stubs.
+  // Each route loads fresh, so it reads this test's stubs, and the read its page shares with the layout does too.
   const brandFolder = require.resolve("../app/(console)/(workspace)/brand/brand-page").replace(/brand-page\.tsx$/, "");
-  for (const file of Object.keys(require.cache)) if (file.startsWith(brandFolder)) delete require.cache[file];
+  const pageWorkspace = require.resolve("../lib/server/agent/page-workspace");
+  for (const file of Object.keys(require.cache)) if (file.startsWith(brandFolder) || file === pageWorkspace) delete require.cache[file];
   const page = require.resolve(route);
   const { default: Page } = require(page) as { default: ComponentType<{ searchParams: Promise<Record<string, string>> }> };
   const stream = await renderToReadableStream(createElement(Page, { searchParams: Promise.resolve(query) }));
@@ -293,18 +290,6 @@ test("Brand · Assets shows the colours, the saved files and the owner's uploads
   assert.ok(html.includes(`href="/api/uploads/${"e".repeat(32)}?download=1"`));
   assert.match(html, /<small>Your file · PNG · 2(\.0)? KB<\/small>/);
   assert.doesNotMatch(html, /Made by your agents|href="\/previews"/, "what the agents made is on each campaign's Assets tab");
-});
-
-test("the brand tile shows the company's icon, or the name's first letter without one", async () => {
-  const { BrandTile } = await import("../components/brand-tile");
-  async function render(icon?: string) {
-    const stream = await renderToReadableStream(createElement(BrandTile, { name: "fernway", icon }));
-    await stream.allReady;
-    return new Response(stream).text();
-  }
-  const withIcon = await render("/api/workspace/brands/fernway/assets/icon");
-  assert.match(withIcon, /<span class="brt" aria-hidden="true">F<img[^>]*src="\/api\/workspace\/brands\/fernway\/assets\/icon"/);
-  assert.match(await render(), /<span class="brt" aria-hidden="true">F<\/span>/);
 });
 
 test("the Brand pages say why there is no brand yet, or why the workspace couldn't be read", async (t) => {

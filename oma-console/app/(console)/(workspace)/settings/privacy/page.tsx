@@ -3,14 +3,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { SettingsBodySkeleton } from "@/components/page-skeletons";
-import { PrivacySettings } from "@/components/privacy-settings";
-import { SettingsPage } from "@/components/settings-navigation";
-import { requireUser } from "@/lib/dal";
-import { readAnalytics } from "@/lib/server/apps-http";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
+import { PrivacySettings } from "@/components/settings/privacy-settings";
+import { SettingsPage } from "@/components/settings/settings-navigation";
+import { requireUser } from "@/lib/auth/dal";
+import { readAnalytics } from "@/lib/server/settings/apps-http";
 
-import "@/components/settings-shell.css";
-import "@/components/agent-settings.css";
+import "@/components/settings/settings-shell.css";
+import "@/components/settings/agent-settings.css";
 import "../settings.css";
 import "./privacy.css";
 

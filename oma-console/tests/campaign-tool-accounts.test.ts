@@ -10,11 +10,11 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { accountInUse, anotherAccount, choosesAccount, reuseChoices, toolAccounts, toolConnected, toolState, toolStep, toolVia } from "../lib/campaign-tools-view";
+import { accountInUse, anotherAccount, choosesAccount, reuseChoices, toolAccounts, toolConnected, toolState, toolStep, toolVia } from "../lib/campaigns/campaign-tools-view";
 import {
   readCampaignToolConnections, requestComposioSignIn, saveCampaignConfiguration, saveCampaignIntegrationConnection,
   type CampaignToolConnections, type ToolIntegration,
-} from "../lib/server/agent-workspace";
+} from "../lib/server/agent/agent-workspace";
 
 const revision = "a".repeat(64);
 const studio = { id: "instagram_blue-fox", name: "acme.studio" };
@@ -86,7 +86,7 @@ test("reusing an account from another campaign brings that very account, and Com
 
 function rowOf(t: import("node:test").TestContext) {
   const require = createRequire(import.meta.url);
-  const paths = { actions: require.resolve("../app/actions/workspace.ts"), row: require.resolve("../components/campaign-integration-row.tsx") };
+  const paths = { actions: require.resolve("../app/actions/workspace.ts"), row: require.resolve("../components/campaigns/campaign-integration-row.tsx") };
   const fail = () => assert.fail("Rendering must not save or sign in");
   const mocked = new Module(paths.actions);
   mocked.exports = { saveCampaignIntegrationConnectionAction: fail, composioSignInAction: fail, updateCampaignToolAction: fail };
@@ -101,7 +101,7 @@ function rowOf(t: import("node:test").TestContext) {
     else delete require.extensions[".css"];
     delete require.cache[paths.row];
   });
-  const { CampaignIntegrationRow } = require(paths.row) as typeof import("../components/campaign-integration-row");
+  const { CampaignIntegrationRow } = require(paths.row) as typeof import("../components/campaigns/campaign-integration-row");
   return (item: ToolIntegration) => renderToStaticMarkup(createElement(CampaignIntegrationRow, {
     row: item, status, campaignId: "demo", revision, disabled: false, refresh() {},
   }));

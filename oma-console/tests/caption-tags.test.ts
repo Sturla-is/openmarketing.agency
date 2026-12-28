@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanTag, hashtagCount, joinTags, splitTags } from "../lib/caption-tags";
+import { cleanTag, joinTags, splitTags } from "../lib/publications/caption-tags";
 
 test("the closing hashtags split off the caption and join back to the same text", () => {
   const text = "One invitation. Two venues. Swipe for 3 ways to style one look ✨ #weddingguest #kathmandu";
@@ -25,8 +25,7 @@ test("hashtags inside the words stay words, and a caption with none has no chips
   assert.equal(joinTags("", ["#a", "#b"]), "#a #b");
 });
 
-test("a typed hashtag keeps one word after a single #, and every hashtag counts", () => {
+test("a typed hashtag keeps one word after a single #", () => {
   assert.equal(cleanTag("  ##day to night "), "#daytonight");
   assert.equal(cleanTag("#"), "");
-  assert.equal(hashtagCount("Two venues #a, then #b #c"), 3);
 });

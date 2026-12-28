@@ -1,7 +1,7 @@
 /** Styles native text fields while preserving browser validation and form behavior. Adapted from shadcn/ui’s New York registry. */
 
 import type * as React from "react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/shared/utils"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (

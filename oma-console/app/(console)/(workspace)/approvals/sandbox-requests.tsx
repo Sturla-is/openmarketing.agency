@@ -10,10 +10,10 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { TriangleAlert } from "lucide-react";
 
 import { CrewAvatar, Cushion, HarborDialog } from "@/components/design-system";
-import { useNow } from "@/components/use-now";
-import { agentDisplayName, agentRole } from "@/lib/agent-name";
-import { confirmWord, expired, type SandboxApproval, type SandboxApprovals, type SandboxState } from "@/lib/sandbox-approvals";
-import { answerSandboxRequest, readSandboxRequests, requestKey } from "@/lib/sandbox-approvals-client";
+import { useNow } from "@/components/shared/use-now";
+import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
+import { confirmWord, expired, type SandboxApproval, type SandboxApprovals, type SandboxState } from "@/lib/sandbox/sandbox-approvals";
+import { answerSandboxRequest, readSandboxRequests, requestKey } from "@/lib/sandbox/sandbox-approvals-client";
 
 const stateWords: Record<SandboxState, [label: string, tone?: "good" | "busy" | "warn"]> = {
   pending: ["Needs your answer", "warn"],

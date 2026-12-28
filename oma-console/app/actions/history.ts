@@ -1,10 +1,10 @@
 "use server";
 
-import { requireUser } from "@/lib/dal";
-import type { HistoryPage } from "@/lib/history";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readHistory } from "@/lib/server/history";
+import { requireUser } from "@/lib/auth/dal";
+import type { HistoryPage } from "@/lib/publications/history";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readHistory } from "@/lib/server/publications/history";
 
 /** The next page of History, below the rows the person has. */
 export async function loadMoreHistoryAction(before: string, campaign?: string): Promise<HistoryPage | { error: string }> {

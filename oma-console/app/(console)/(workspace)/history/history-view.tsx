@@ -15,15 +15,15 @@ import {
 
 import { loadMoreHistoryAction } from "@/app/actions/history";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { PlatformMark } from "@/components/native-preview";
-import { PublicationNote } from "@/components/publication-note";
-import { useNow } from "@/components/use-now";
-import { campaignTone } from "@/lib/campaign-tone";
-import { approvalPath } from "@/lib/console-links";
+import { PlatformMark } from "@/components/publications/native-preview";
+import { PublicationNote } from "@/components/publications/publication-note";
+import { useNow } from "@/components/shared/use-now";
+import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { approvalPath } from "@/lib/shared/console-links";
 import {
   filterHistory, historyAction, historyDays, historyDetail, historyPosts, historyRemake, historySentence, historyWho,
   type HistoryEvent, type HistoryFilter, type HistoryItem, type HistoryPage, type Viewer,
-} from "@/lib/history";
+} from "@/lib/publications/history";
 import { DeletePublication } from "../approvals/delete-publication";
 
 const icons: Record<HistoryEvent, ReactNode> = {

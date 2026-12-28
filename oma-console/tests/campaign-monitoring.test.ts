@@ -3,9 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { orderedMeasures } from "../components/campaign-monitoring-plan";
-import { dashboardSystemPrompt } from "../lib/server/analytics-program";
-import { monitoringPlan, planScope, type MonitoringPlan } from "../lib/server/campaign-monitoring";
+import { dashboardSystemPrompt } from "../lib/server/results/analytics-program";
+import { monitoringPlan, planScope, type MonitoringPlan } from "../lib/server/results/campaign-monitoring";
 
 const measure = (id: string, source: string, metric: string, headline: boolean) => ({
   id, label: id, question: `What about ${id}?`, source, metric, unit: "ratio", window: "per-send", how: "API", headline,
@@ -26,10 +25,6 @@ test("the dashboard is offered only the measurements the plan names", () => {
   assert.deepEqual(planScope(plan, rows), [{ source: "listmonk", metric: "open_rate" }, { source: "oma-publications", metric: "published" }]);
 });
 
-test("headline measures lead, in the plan's order", () => {
-  assert.deepEqual(orderedMeasures(plan).map(({ id }) => id), ["open-rate", "click-rate", "unsubscribes", "sent"]);
-});
-
 test("a saved plan reads without its storage fields, and the prompt says how to use it", () => {
   const parsed = monitoringPlan.parse({ ...plan, campaign_id: "news", context: "abc" });
   assert.equal("context" in parsed, false);
@@ -37,7 +32,7 @@ test("a saved plan reads without its storage fields, and the prompt says how to 
 });
 
 test("the first dashboard starts by itself once there is a plan, and retries a failure later", async () => {
-  const { autoRetryMs, shouldAutoGenerate } = await import("../lib/server/analytics");
+  const { autoRetryMs, shouldAutoGenerate } = await import("../lib/server/results/analytics");
   const empty = { report: null, generating: false };
   const started = new Map<string, number>();
   const now = 1_000_000;
@@ -51,8 +46,8 @@ test("the first dashboard starts by itself once there is a plan, and retries a f
 });
 
 test("a dashboard designed from the plan binds the rows collectors save later", async () => {
-  const { plannedFields } = await import("../lib/server/campaign-monitoring");
-  const { measurementFieldId } = await import("../lib/server/campaign-observations");
+  const { plannedFields } = await import("../lib/server/results/campaign-monitoring");
+  const { measurementFieldId } = await import("../lib/server/results/campaign-observations");
   const fields = plannedFields(plan, "digest");
   assert.equal(fields.length, plan.measures.length);
   const [first] = plan.measures;

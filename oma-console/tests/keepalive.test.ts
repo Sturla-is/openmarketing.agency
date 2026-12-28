@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { KeepAliveCutError, unwrapKeepAlive } from "../lib/keepalive";
-import { json, keepAliveJson } from "../lib/server/http";
+import { KeepAliveCutError, unwrapKeepAlive } from "../lib/shared/keepalive";
+import { json, keepAliveJson } from "../lib/server/shared/http";
 
 async function readLines(response: Response, until: number) {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();

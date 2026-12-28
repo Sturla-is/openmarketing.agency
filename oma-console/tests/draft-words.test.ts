@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { launchFormFields } from "../components/launch-preview";
-import { draftWords } from "../lib/draft-words";
-import { openWidth } from "../lib/look-width";
+import { launchFormFields } from "../components/publications/launch-preview";
+import { draftWords } from "../lib/publications/draft-words";
+import { openWidth } from "../lib/publications/look-width";
 
 test("copies a post's title and words, a thread's posts one after another, and an HTML email's words alone", () => {
   assert.equal(draftWords({ kind: "post", content: { text: "Our words\n\nSecond line", media: [] } }), "Our words\n\nSecond line");

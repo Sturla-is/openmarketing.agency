@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { getDb, writeTransaction } from "../../db";
 
-import { ErrorCode, apiError, passwordError, unauthorized } from "../common/api-error";
+import { ErrorCode, apiError, passwordError, unauthorized } from "../shared/api-error";
 import { hashPassword, validatePassword } from "./password";
 import type { UserCreateInput, UserUpdateInput } from "./user-input";
 

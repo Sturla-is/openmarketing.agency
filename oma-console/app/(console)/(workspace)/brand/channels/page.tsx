@@ -9,9 +9,9 @@ import { ArrowRight, ArrowUpRight, Globe } from "lucide-react";
 
 import { ChannelMark } from "@/components/design-system";
 import { BrandSkeleton } from "../brand-skeleton";
-import { brandWebsite } from "@/lib/brand-profile";
-import { platformName } from "@/lib/onboarding-findings";
-import type { SavedBrand } from "@/lib/server/agent-workspace";
+import { brandWebsite } from "@/lib/brand/brand-profile";
+import { platformName } from "@/lib/onboarding/onboarding-findings";
+import type { SavedBrand } from "@/lib/server/agent/agent-workspace";
 import { BrandFrame, BrandMissing, CardHead, loadBrandPage } from "../brand-page";
 import { AskToAdd } from "../brand-scope";
 import "../brand.css";

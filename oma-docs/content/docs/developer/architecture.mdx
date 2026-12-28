@@ -106,12 +106,12 @@ Each flow below is drawn step by step in `docs/architecture.md`.
 
 | Topic | Files |
 | --- | --- |
-| Sign-in and sessions | [`app/actions/auth.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/auth.ts), [`lib/dal.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/dal.ts) |
-| Console calls to the Workspace API | [`lib/server/agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-workspace.ts) |
-| Console calls to the Gateway | [`lib/server/agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-chat.ts) |
+| Sign-in and sessions | [`app/actions/auth.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/auth.ts), [`lib/auth/dal.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/auth/dal.ts) |
+| Console calls to the Workspace API | [`lib/server/agent/agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-workspace.ts) |
+| Console calls to the Gateway | [`lib/server/agent/agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-chat.ts) |
 | Workspace API routes | [`hermes_cli/oma_workspace/server.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_workspace/server.py) |
 | Chat delivery in the Agent | [`gateway/oma_chat_delivery.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/gateway/oma_chat_delivery.py) |
-| Host app manager | [`src/host-app-manager.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/host-app-manager.ts), [`lib/server/apps-http.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/apps-http.ts) |
+| Host app manager | [`src/host-app-manager.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/host-app-manager.ts), [`lib/server/settings/apps-http.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/settings/apps-http.ts) |
 | Generated Compose | [`src/native-compose.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/native-compose.ts) |
 
 When the stack is running, the Console serves its public API reference at `http://localhost:3000/docs` (on by default in local mode).

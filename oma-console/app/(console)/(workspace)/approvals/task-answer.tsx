@@ -11,12 +11,12 @@ import { useId, useState } from "react";
 import { Check } from "lucide-react";
 
 import { answerBlockedTask } from "@/app/actions/tasks";
-import { BlockQuestionsForm } from "@/components/block-questions-form";
-import { agentDisplayName } from "@/lib/agent-name";
-import { skippedForm } from "@/lib/block-questions";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
-import type { BlockedTaskAnswer } from "@/lib/server/workspace-tasks";
-import { maxTaskComment, type TaskActionResult } from "@/lib/tasks";
+import { BlockQuestionsForm } from "@/components/publications/block-questions-form";
+import { agentDisplayName } from "@/lib/campaigns/agent-name";
+import { skippedForm } from "@/lib/publications/block-questions";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import type { BlockedTaskAnswer } from "@/lib/server/agent/workspace-tasks";
+import { maxTaskComment, type TaskActionResult } from "@/lib/campaigns/tasks";
 
 /** Whether the card can take the answer: an open question, not a paused task, nor one that waits for a tool to be
  * connected, a test account or a step in the publisher's browser. */

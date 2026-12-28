@@ -7,8 +7,8 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { OnboardingProgress } from "../lib/server/onboarding-progress";
-import { setupLaterCookie } from "../lib/setup-later";
+import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
+import { setupLaterCookie } from "../lib/onboarding/setup-later";
 
 const require = createRequire(import.meta.url);
 
@@ -26,7 +26,7 @@ test("leaving setup lets the console open, then goes where the button said", asy
   const cookies: [string, string][] = [];
   stub(t, "next/headers", { cookies: async () => ({ set: (name: string, value: string) => cookies.push([name, value]) }) });
   stub(t, "next/navigation", { redirect: (to: string) => { throw new Error(`to ${to}`); } });
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
   const file = require.resolve("../app/actions/leave-setup.ts");
   const previous = require.cache[file];
   delete require.cache[file];

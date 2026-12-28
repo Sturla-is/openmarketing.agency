@@ -7,12 +7,12 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { getDb } from "../lib/db";
-import { isOnboardingDocumentRequest } from "../lib/onboarding";
-import { AgentChatError } from "../lib/server/agent-chat";
-import { chatInstructions } from "../lib/server/chat-instructions";
+import { isOnboardingDocumentRequest } from "../lib/onboarding/onboarding";
+import { AgentChatError } from "../lib/server/agent/agent-chat";
+import { chatInstructions } from "../lib/server/chat/chat-instructions";
 import {
   beginOnboarding, completeOnboarding, readOnboarding, refreshOnboarding, resetOnboarding, skipOnboarding, submitOnboardingAnswer,
-} from "../lib/server/onboarding";
+} from "../lib/server/onboarding/onboarding";
 
 const directory = mkdtempSync(join(tmpdir(), "oma-onboarding-test-"));
 process.env.OMA_DATA_DIR = directory;

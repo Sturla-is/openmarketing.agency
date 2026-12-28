@@ -5,11 +5,11 @@
 import { revalidatePath } from "next/cache";
 
 import { saveCampaignModeAction } from "@/app/actions/workspace";
-import { requireUser } from "@/lib/dal";
-import { approvalLevel, approvalModes, rulesLine, sharedApprovalLevel, tips, type ApprovalLevel } from "@/lib/first-session";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { readOnboarding } from "@/lib/server/onboarding-progress";
-import { setUserMark } from "@/lib/server/user-marks";
+import { requireUser } from "@/lib/auth/dal";
+import { approvalLevel, approvalModes, rulesLine, sharedApprovalLevel, tips, type ApprovalLevel } from "@/lib/onboarding/first-session";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
+import { setUserMark } from "@/lib/server/onboarding/user-marks";
 
 export type RulesResult = { error?: string; saved?: string };
 

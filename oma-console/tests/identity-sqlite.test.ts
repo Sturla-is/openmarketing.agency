@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { getDb } from "../lib/db";
-import { controlPlane } from "../lib/server/control-plane";
+import { controlPlane } from "../lib/server/shared/control-plane";
 import { MAX_FAILURES_PER_CLIENT, resetLoginThrottle } from "../lib/server/identity/login-throttle";
 import { resetOwnerPassword } from "../lib/server/identity/users";
 import { createMcpApiKey, listMcpApiKeys, verifyMcpApiKey } from "../lib/server/mcp/keys";

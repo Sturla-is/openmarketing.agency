@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}) },
   "../app/actions/history.ts": { loadMoreHistoryAction: async () => ({ items: [], nextBefore: null }) },
-  "../components/use-now.ts": { useNow: () => Date.parse("2035-01-02T12:00:00Z") },
+  "../components/shared/use-now.ts": { useNow: () => Date.parse("2035-01-02T12:00:00Z") },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -58,7 +58,7 @@ test("the campaign list shows the campaign being read, and is there with one cam
 });
 
 test("a skipped post's row links to the better one OMA made, by words, not by ID", async () => {
-  const { historyItem } = await import("../lib/history");
+  const { historyItem } = await import("../lib/publications/history");
   const [skipped, made] = ["a", "b"].map((letter) => letter.repeat(32));
   const items = [historyItem.parse({ key: "s:1:stopped", at: "2035-01-02T09:12:00+00:00", event: "skipped", actor: "person",
     by: "user-1", campaign_id: "social", campaign_name: "Social posts", reason: "Too salesy · “Feels like an ad.”",

@@ -1,7 +1,7 @@
 /** Serves a private, uncached dashboard snapshot and public agent reply stream for the signed-in account. */
 
-import { getSessionUser } from "@/lib/dal";
-import { readDashboardAgentActivity, streamDashboardAgentActivity } from "@/lib/server/agent-activity";
+import { getSessionUser } from "@/lib/auth/dal";
+import { readDashboardAgentActivity, streamDashboardAgentActivity } from "@/lib/server/agent/agent-activity";
 
 const headers = { "Cache-Control": "private, no-store" };
 

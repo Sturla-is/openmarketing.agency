@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 
-import type { OnboardingPhase } from "../lib/onboarding-progress";
+import type { OnboardingPhase } from "../lib/onboarding/onboarding-progress";
 
 const require = createRequire(import.meta.url);
-const real = { workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace") };
+const real = { workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace") };
 
 function stub(t: TestContext, path: string, exports: object) {
   const file = require.resolve(path);
@@ -32,16 +32,16 @@ type World = { configured?: boolean; setup?: "done" | "skipped" | null; delivere
 /** The gate over a stubbed world; `marked` collects the marks it writes. */
 function gate(t: TestContext, { configured = true, setup = "done", delivered = true, marks = {} }: World = {}) {
   const marked: string[] = [];
-  stub(t, "../lib/server/agent-workspace.ts", { ...real.workspace, workspaceConfigured: () => configured });
-  stub(t, "../lib/server/project-setup.ts", {
+  stub(t, "../lib/server/agent/agent-workspace.ts", { ...real.workspace, workspaceConfigured: () => configured });
+  stub(t, "../lib/server/onboarding/project-setup.ts", {
     readProjectSetup: () => setup === null ? undefined
       : { setup: { status: setup }, ...(delivered && setup === "done" ? { delivery: { boardStarted: true } } : {}) },
     isProjectSetupComplete: (project?: { setup: { status: string }; delivery?: object }) =>
       project?.setup.status === "skipped" || Boolean(project?.delivery),
   });
-  stub(t, "../lib/server/user-marks.ts", { readUserMarks: () => marks, setUserMark: (_: string, mark: string) => marked.push(mark) });
-  stub(t, "../lib/server/onboarding-progress.ts", { readOnboarding: async () => { throw new Error("pass a reader"); } });
-  const { onboardingStep } = fresh<typeof import("../lib/server/onboarding-gate")>(t, "../lib/server/onboarding-gate.ts");
+  stub(t, "../lib/server/onboarding/user-marks.ts", { readUserMarks: () => marks, setUserMark: (_: string, mark: string) => marked.push(mark) });
+  stub(t, "../lib/server/onboarding/onboarding-progress.ts", { readOnboarding: async () => { throw new Error("pass a reader"); } });
+  const { onboardingStep } = fresh<typeof import("../lib/server/onboarding/onboarding-gate")>(t, "../lib/server/onboarding/onboarding-gate.ts");
   return { marked, step: (read: (id: string) => Promise<unknown>) => onboardingStep("owner", read as never) };
 }
 

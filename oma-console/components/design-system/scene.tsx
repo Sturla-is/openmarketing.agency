@@ -2,7 +2,7 @@
 
 import type { ComponentProps, CSSProperties } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 
 import { scenes, type SceneName } from "./art";
 

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changedFiles, diffBlocks, parseDiff, splitDescription } from "../lib/pull-request";
+import { changedFiles, diffBlocks, parseDiff, splitDescription } from "../lib/publications/pull-request";
 
 const description = [
   "Why this change",

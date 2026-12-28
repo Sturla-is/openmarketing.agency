@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { batches, duration, filterItems, runFacts } from "../components/campaign-run-view";
-import type { CampaignActivityRunItem } from "../lib/server/campaign-activity";
+import { batches, duration, filterItems, runFacts } from "../components/campaigns/campaign-run-view";
+import type { CampaignActivityRunItem } from "../lib/server/campaigns/campaign-activity";
 
 const step = (patch: Partial<Extract<CampaignActivityRunItem, { type: "step" }>>): CampaignActivityRunItem => ({
   type: "step", id: 1, at: 1, tool: "read_file", label: "Read", target: "a.md", effect: "read", status: "ok",

@@ -1,7 +1,7 @@
 /** Tells the console's rail whether anything waits in Approvals: a draft to approve, a reply, a blocker, or a sandbox request. */
 
-import { getSessionUser } from "@/lib/dal";
-import { readSandboxApprovals } from "@/lib/server/sandbox-approvals";
+import { getSessionUser } from "@/lib/auth/dal";
+import { readSandboxApprovals } from "@/lib/server/sandbox/sandbox-approvals";
 import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-queue";
 import { queueRows } from "@/app/(console)/(workspace)/approvals/queue";
 

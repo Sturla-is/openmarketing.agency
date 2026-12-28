@@ -7,7 +7,7 @@
 
 import { useMemo } from "react";
 
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import { dayLine, daySlots, type CampaignLook, type Placed } from "./calendar-board";
 import { CalendarCard, keyOf } from "./calendar-card";
 

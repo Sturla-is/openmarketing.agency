@@ -9,13 +9,13 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 
 import { getDb } from "../lib/db";
-import { startAgentRun } from "../lib/server/agent-chat";
-import { readDashboardAgentActivity } from "../lib/server/agent-activity";
-import { beginOnboarding, readOnboarding, resetOnboarding, skipOnboarding } from "../lib/server/onboarding";
+import { startAgentRun } from "../lib/server/agent/agent-chat";
+import { readDashboardAgentActivity } from "../lib/server/agent/agent-activity";
+import { beginOnboarding, readOnboarding, resetOnboarding, skipOnboarding } from "../lib/server/onboarding/onboarding";
 import {
   describesProject, filesOnlySetup, isProjectSetupComplete, readProjectFiles, readProjectSetup, retrySavedProjectSetup,
   sendProjectSetup, skipSavedProjectSetup, splitProjectLink, validateProjectDescription, validateProjectLinks,
-} from "../lib/server/project-setup";
+} from "../lib/server/onboarding/project-setup";
 
 const folder = mkdtempSync(join(tmpdir(), "oma-project-setup-"));
 process.env.OMA_DATA_DIR = folder;

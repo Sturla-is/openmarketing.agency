@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 
 import { removeAsset } from "@/app/actions/assets";
-import { previewPath } from "@/lib/console-links";
+import { previewPath } from "@/lib/shared/console-links";
 
 export function AssetDelete({ campaign, name, version, versions, back }: {
   campaign: string; name: string; version: number; versions: number;

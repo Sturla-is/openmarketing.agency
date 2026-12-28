@@ -5,9 +5,9 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appsClient } from "../lib/apps-client";
-import { unwrapKeepAlive } from "../lib/keepalive";
-import { appsResponse, consoleDomainResponse, hostingResponse } from "../lib/server/apps-http";
+import { appsClient } from "../lib/apps/apps-client";
+import { unwrapKeepAlive } from "../lib/shared/keepalive";
+import { appsResponse, consoleDomainResponse, hostingResponse } from "../lib/server/settings/apps-http";
 
 const user = async () => ({ id: "operator" });
 const origin = "http://console.test";

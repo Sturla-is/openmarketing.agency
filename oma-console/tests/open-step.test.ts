@@ -12,16 +12,16 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { checklist, openStep, sessionDone, type FirstSessionState, type OpenStep, type SessionCampaign } from "../lib/first-session";
-import type { CalendarPublication, CampaignPublication, CampaignPublicationGroup, PublicationCalendar } from "../lib/server/agent-publications";
+import { checklist, openStep, sessionDone, type FirstSessionState, type OpenStep, type SessionCampaign } from "../lib/onboarding/first-session";
+import type { CalendarPublication, CampaignPublication, CampaignPublicationGroup, PublicationCalendar } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
 const real = {
-  workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace"),
-  publications: require("../lib/server/agent-publications.ts") as typeof import("../lib/server/agent-publications"),
-  channels: require("../lib/server/channels.ts") as typeof import("../lib/server/channels"),
+  workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace"),
+  publications: require("../lib/server/publications/agent-publications.ts") as typeof import("../lib/server/publications/agent-publications"),
+  channels: require("../lib/server/settings/channels.ts") as typeof import("../lib/server/settings/channels"),
 };
-type ServerSession = typeof import("../lib/server/first-session");
+type ServerSession = typeof import("../lib/server/onboarding/first-session");
 type Page<Props = object> = { default: ComponentType<Props> };
 
 /** Puts `exports` in place of a module until the test ends. */
@@ -91,7 +91,7 @@ function stubSession(t: TestContext, { lifecycle = "resumed", publications = [],
     configuration: { revision: "rev-1", mode: "approve", replies: "approve" },
   };
   const seen = { loads: 0, writes: [] as string[][], campaign, get over() { return this.writes.filter(([, mark]) => mark === "session"); } };
-  stub(t, "../lib/server/onboarding-progress.ts", {
+  stub(t, "../lib/server/onboarding/onboarding-progress.ts", {
     readOnboarding: async () => {
       seen.loads++;
       if (down) throw down;
@@ -102,24 +102,24 @@ function stubSession(t: TestContext, { lifecycle = "resumed", publications = [],
     },
   });
   const unread = async () => { throw new real.workspace.WorkspaceRequestError(503, "Couldn’t read the tools."); };
-  stub(t, "../lib/server/agent-workspace.ts", {
+  stub(t, "../lib/server/agent/agent-workspace.ts", {
     ...real.workspace, refreshCampaignToolConnections: unread, readCampaignToolConnections: unread,
     loadAgentWorkspace: async () => ({ records: { campaigns: [campaign], brands: [] } }),
   });
-  stub(t, "../lib/server/agent-publications.ts", {
+  stub(t, "../lib/server/publications/agent-publications.ts", {
     ...real.publications,
     listCampaignPublications: async () => ({ publications, skipped: 0 }),
     loadPublicationCalendar: async () => ({ publications: [], skipped: 0, truncated: false, unavailableCampaigns: [] }),
   });
-  stub(t, "../lib/server/channels.ts", { ...real.channels, loadChannelSettings: async () => null });
-  stub(t, "../lib/server/user-marks.ts", {
+  stub(t, "../lib/server/settings/channels.ts", { ...real.channels, loadChannelSettings: async () => null });
+  stub(t, "../lib/server/onboarding/user-marks.ts", {
     readUserMarks: () => ({ ...marks }),
     setUserMark: (userId: string, mark: string, value = "1") => { marks[mark] = value; seen.writes.push([userId, mark, value]); },
   });
   return seen;
 }
 
-const loadServer = (t: TestContext) => fresh<ServerSession>(t, "../lib/server/first-session.ts");
+const loadServer = (t: TestContext) => fresh<ServerSession>(t, "../lib/server/onboarding/first-session.ts");
 
 test("past the first session, an empty page reads one mark and loads nothing else", async (t) => {
   // Every campaign paused would open a step again, but the session is over.
@@ -212,9 +212,9 @@ test("done once, the session stays over: the list still reads the workspace, but
 test("Home marks the session over the first time it sees it done, and keeps the campaign column when a step opens again", async (t) => {
   ignoreStyles(t);
   const seen = stubSession(t, { marks: { rules: "saved" }, publications: [approved] });
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
-  stub(t, "../lib/server/project-setup.ts", { readProjectSetup: () => null });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/server/onboarding/project-setup.ts", { readProjectSetup: () => null });
   stub(t, "../app/(console)/@conversation/conversation.tsx", { Conversation: () => createElement("p", null, "the workspace chat") });
   stub(t, "../app/(console)/(workspace)/home/campaign-column.tsx", { CampaignColumn: () => createElement("p", null, "the campaign column") });
   stub(t, "../app/actions/home.ts", { saveGroundRules: async () => ({}), closeTip: async () => {} });
@@ -249,8 +249,8 @@ const toStep = (step: OpenStep) => `<a[^>]*href="/home"[^>]*>Next step: ${step.l
 function stubStep(t: TestContext, step: OpenStep | null) {
   ignoreStyles(t);
   const readFor: string[] = [];
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/first-session.ts", { readOpenStep: async (userId: string) => { readFor.push(userId); return step; } });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/onboarding/first-session.ts", { readOpenStep: async (userId: string) => { readFor.push(userId); return step; } });
   return readFor;
 }
 
@@ -307,10 +307,11 @@ const month = (publications: CalendarPublication[], more: Partial<PublicationCal
 
 async function calendarPage(t: TestContext, calendar: PublicationCalendar | Error, step: OpenStep | null) {
   const readFor = stubStep(t, step);
-  stub(t, "../lib/server/agent-workspace.ts", {
+  stub(t, "../lib/server/agent/agent-workspace.ts", {
     ...real.workspace, loadAgentWorkspace: async () => ({ records: { campaigns: [{ id: "buying-intent", name: "Buying-Intent Listening" }] } }),
   });
-  stub(t, "../lib/server/agent-publications.ts", {
+  fresh(t, "../lib/server/agent/page-workspace.ts");
+  stub(t, "../lib/server/publications/agent-publications.ts", {
     ...real.publications, loadPublicationCalendar: async () => { if (calendar instanceof Error) throw calendar; return calendar; },
   });
   stub(t, "../app/actions/workspace.ts", { updateCampaignPublicationAction: async () => ({}) });
