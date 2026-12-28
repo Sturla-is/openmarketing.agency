@@ -129,6 +129,15 @@ def camofox_is_browser(config: dict, enabled: list | None = None) -> bool:
     return "camofox" in (enabled or []) and cfg_get(config, "browser", "use_real_profile", default=False) is not True
 
 
+def _set_up_for_camofox(config: dict) -> bool:
+    """Whether the installer gave this role its own Camofox session, which it does only together with the address and
+    key. A role that turned Camofox off, as a toolset or as a plugin, or uses a copy of the user's Chrome doesn't count."""
+    off = {name for section, key in (("agent", "disabled_toolsets"), ("plugins", "disabled"))
+           for name in parse_config_string_list(cfg_get(config, section, key, default=[]))}
+    return ("camofox" not in off and bool(cfg_get(config, "browser", "camofox", "user_id", default=""))
+            and cfg_get(config, "browser", "use_real_profile", default=False) is not True)
+
+
 def enforce_toolset_baseline(
     config: dict, context: str, *, orchestrator: bool = False, campaign_id: str | None = None,
 ) -> dict:
@@ -138,6 +147,10 @@ def enforce_toolset_baseline(
         enabled = []
     _validate_toolset_setting(("agent", "enabled_toolsets"), enabled, context)
     floor = (*OMA_BASE_TOOLSETS, "kanban") if orchestrator else OMA_BASE_TOOLSETS
+    if "__" in context and "camofox" not in enabled and _set_up_for_camofox(config):
+        # A role's saved record says `browser`, as its author wrote it, and a sync copies that list over the profile.
+        # The role still browses in the Camofox it was installed with: without this it has no browser tools at all.
+        enabled = [*(name for name in enabled if name != "browser"), "camofox"]
     if "__" in context and camofox_is_browser(config, enabled):
         # A campaign role with Camofox browses only there; Camofox stands in for the floor's browser.
         floor = tuple(name for name in floor if name != "browser")
