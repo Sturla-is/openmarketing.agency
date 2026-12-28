@@ -106,7 +106,7 @@ const errors = {
   hostingUnreachable: [424, 'The hosting controller did not answer. Try again shortly.'],
   domainClaimed: [409, 'This hostname is already assigned to a public route on this ingress.'],
   consoleDomainBusy: [409, 'Another OMA operation is in progress. Try again shortly.'],
-  consoleDomainOverride: [409, 'The Console URL belongs to the managed tunnel. Use oma tunnel to manage its publication.'],
+  consoleDomainOverride: [409, 'The Console URL belongs to the managed tunnel. Use oma hosting to manage its publication.'],
   consoleDomainManaged: [403, 'This Console URL is managed by the hosting provider and cannot be changed here.'],
   consoleHostingReadOnly: [403, 'The host operator has disabled Hosting changes in the Console.'],
   appDomainsReadOnly: [403, 'The host operator has disabled domain changes in the Console.'],

@@ -51,14 +51,14 @@ With the sandbox off, use `terminal` with `workdir` set to the confirmed install
 | App diagnostics | `oma apps doctor --output json`, `oma apps status APP --output json`, `oma apps logs APP --tail 100 --since 30m --output json`, `oma apps history --limit 10 --output json` |
 | Backups and routes | `oma apps backup list --app APP --output json`, `oma apps domain list APP --output json` |
 | Past incidents | `oma incidents list --output json` |
-| Tunnel state | `oma tunnel status --output json` |
+| Tunnel state | `oma hosting status --output json` |
 | Check for updates | `oma apps update APP --check --output json` (catalog/app), `oma updates --output json` (stack), `oma cli updates --output json` (executable) |
 
 ## With the sandbox on
 
 - **Looking** works at once: every command in the quick reference. `oma apps verify APP --output json` also runs at once.
 - **Fixes you may do yourself:** the recovery command on an incident card, and `oma tunnel reconnect`.
-- **A tunnel that is down:** run `oma tunnel reconnect`, also when an incident card says that you can't restart the connector. The host checks the tunnel first and leaves a working one alone. Exit code 0 means it is up again or was never down. After exit code 1, check `oma tunnel status` and `oma doctor`, then hand off. Exit code 75 says how long to wait before another try. Never call it in a loop.
+- **A tunnel that is down:** run `oma tunnel reconnect`, also when an incident card says that you can't restart the connector. The host checks the tunnel first and leaves a working one alone. Exit code 0 means it is up again or was never down. After exit code 1, check `oma hosting status` and `oma doctor`, then hand off. Exit code 75 says how long to wait before another try. Never call it in a loop.
 - **Everything else needs the owner's yes.** To install, start, stop, restart, update, set up, link, restore or remove an app, or to change backups, schedules, domains or the Console's address:
   1. Run the exact command with `--plan`. It asks nobody.
   2. Run it without `--plan`. It changes nothing yet. It prints an approval ID and ends with exit code 75, and the owner sees the request in the Console under Approvals.
@@ -67,7 +67,7 @@ With the sandbox off, use `terminal` with `workdir` set to the confirmed install
 - **A request ends** after 24 hours, or when the Agent restarts. If `oma approval show` doesn't know the ID any more and the change is still needed, ask once more.
 - **Exit code 75 has two meanings:** the owner has to answer, or OMA is busy. The text says which. If OMA is busy, wait a minute and try again.
 - **Exit code 2** means the command is refused here. Read the reason; the same command fails again. **69** means OMA can't be reached: check whether the command was done before you repeat it.
-- **Only the owner can do the rest, on the host:** `oma upgrade`, `oma restart`, the sandbox, app passwords, `oma tunnel setup` and the Docker commands. Give them the exact command in `user_summary`.
+- **Only the owner can do the rest, on the host:** `oma upgrade`, `oma restart`, the sandbox, app passwords, `oma hosting setup --mode tunnel` and the Docker commands. Give them the exact command in `user_summary`.
 - **Opening an app:** use the address from `oma apps status` with `curl`, also a local one such as `http://APP.localhost:PORT`. Other addresses in the owner's network are refused.
 
 ## Procedure

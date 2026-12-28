@@ -83,7 +83,7 @@ test.skipIf(root)('a prepared checkout can preview every Hosting mode without ap
   prepareDevFixture(dir, oma);
   const plans = {
     local: [],
-    tunnel: ['--console', 'https://console.example.test'],
+    tunnel: ['--manual', '--console', 'https://console.example.test'],
     'public-http': ['--console', 'http://192.0.2.20:8080'],
     direct: ['--console', 'https://console.example.test', '--acme-email', 'owner@example.test'],
     external: ['--console', 'https://console.example.test', '--trusted-proxy', '192.0.2.10/32', '--bind-address', '127.0.0.1', '--http-port', '18080'],

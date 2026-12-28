@@ -28,7 +28,7 @@ Run each command from the installation directory, as the installation's administ
 | --- | --- | --- |
 | 1 | `sudo oma install X.Y.Z`, then `sudo oma start` | The stack runs privately. |
 | 2 | `sudo oma hosting enroll --provisioning-url HTTPS_URL --installation-id ID --enrollment-token-stdin --output json` | Saves the enrollment and both tokens. Returns `installationId` and `provisioningUrl`. Starts and publishes nothing. |
-| 3 | `sudo oma tunnel start --output json` | Starts the connector and checks it. Returns `{"state":"ready"}`. Publishes nothing. |
+| 3 | `sudo oma hosting start --output json` | Starts the connector and checks it. Returns `{"state":"ready"}`. Publishes nothing. OMA 0.3.1 and older: `sudo oma tunnel start`, which also still works. |
 | 4 | `sudo oma register --email EMAIL --password-stdin --output json` | Creates the first Console owner. Returns `{"registered":true}`. |
 | 4b | `sudo oma configure-agents --settings-stdin --output json` | Optional. Gives both agents a model so the owner skips agent setup. See [configure-agents](#configure-agents). |
 | 5 | `sudo oma console provision --output json` | Applies the reserved Console URL, asks the controller to publish it, and requests routes for app aliases. Returns `consoleUrl` and `status` (`pending` or `live`), plus `appPublication` with its own `hostnames` and `status` when there are app aliases to publish. |
@@ -123,7 +123,7 @@ The CLI has no command to re-enroll or rotate tokens.
 | `oma-cli/src/hosting-managed-setup.ts` | The interactive managed setup and its detached worker. |
 | `oma-cli/src/managed-tunnel-connector.ts` | Starts and checks the `cloudflared` connector. |
 | `oma-cli/src/managed-tunnel-peer.ts` | Tunnel origin host, port `8093` and peer checks. |
-| `oma-cli/src/managed-tunnel.ts`, `managed-tunnel-cloudflare.ts` | The operator-managed flow (`oma tunnel setup`) that calls the Cloudflare API directly. It is not the controller and uses a `:80` origin. |
+| `oma-cli/src/managed-tunnel.ts`, `managed-tunnel-cloudflare.ts` | The operator-managed flow (`oma hosting setup --mode tunnel`) that calls the Cloudflare API directly. It is not the controller and uses a `:80` origin. |
 
 Tests are in `oma-cli/tests/`, for example `hosting-enrollment.test.ts`, `hosting-console.test.ts`, `hosted-app-addresses.test.ts` and `hosting-managed-setup.test.ts`. See [CLI development](/docs/developer/cli-development) to run them.
 
@@ -133,5 +133,5 @@ The integration guide lists the acceptance checks. In short:
 
 - Run the worker against a disposable Linux `sshd` and a controller fixture over TLS. Only the SSH target changes; the command contract stays the same.
 - Check that secrets never reach stdout, stderr, argv, job records or traces.
-- Check that enrollment and `oma tunnel start` publish nothing, and that `pending` is never reported as `live`.
+- Check that enrollment and `oma hosting start` publish nothing, and that `pending` is never reported as `live`.
 - Lose a response on purpose and check that a retry returns the same credentials and one tunnel.

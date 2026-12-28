@@ -195,7 +195,7 @@ def test_tunnel_incident_card_hands_the_connector_restart_to_the_operator(instal
         task = kb.get_task(conn, task_id)
     assert task and task.body
     assert "reason: `tunnel_unreachable`" in task.body
-    assert "`oma tunnel start`" in task.body and "hermes_cli.oma_maintenance recover" not in task.body
+    assert "`oma hosting start`" in task.body and "hermes_cli.oma_maintenance recover" not in task.body
 
 
 def test_alert_feed_reports_only_open_blocked_host_incidents(installation):

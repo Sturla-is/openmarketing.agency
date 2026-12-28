@@ -480,7 +480,7 @@ const tunnelMethods = [
   ["manual", "Manual (connector token)", "Use a tunnel you made in Cloudflare and add each address there yourself."],
 ] as const;
 
-/** Who sets up the Cloudflare side of the tunnel: `oma tunnel setup` on the server, or the owner in the dashboard. */
+/** Who sets up the Cloudflare side of the tunnel: `oma hosting setup --mode tunnel` on the server, or the owner in the dashboard. */
 function TunnelMethodPicker({ method, disabled, onPick }: { method: TunnelMethod; disabled: boolean; onPick: (method: TunnelMethod) => void }) {
   return <div role="radiogroup" aria-label="How to set up the tunnel" className="hst-modes">
     {tunnelMethods.map(([value, name, help]) => <label key={value} className="hst-mode" data-checked={method === value || undefined}>
@@ -491,7 +491,7 @@ function TunnelMethodPicker({ method, disabled, onPick }: { method: TunnelMethod
   </div>;
 }
 
-/** The steps for `oma tunnel setup`. They send the owner to the server's terminal: the API token never goes through this page. */
+/** The steps for `oma hosting setup --mode tunnel`. They send the owner to the server's terminal: the API token never goes through this page. */
 function AutomaticTunnelSteps() {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -676,7 +676,7 @@ export function HostingEditor({ initial, startTunnel = false, children }: { init
   if (!managedBlocked) editableModes.push("managed-tunnel");
   const connector = privateConnectorStage(status);
   const needsConnect = mode === "tunnel" && connector !== "connected";
-  // `oma tunnel setup` refuses Direct HTTPS and a proxy, and a connector already in use means the manual way was chosen.
+  // `oma hosting setup --mode tunnel` refuses Direct HTTPS and a proxy, and a connector already in use means the manual way was chosen.
   const canAutomate = mode === "tunnel" && !connector && needsWebAddress(status.mode);
   const automatic = canAutomate && tunnelMethod === "automatic";
   const canPreview = !needsConnect && mode !== "public-http" && (mode !== "managed-tunnel" || !!httpsOrigin(status.provisioningUrl));
@@ -898,7 +898,7 @@ export function HostingEditor({ initial, startTunnel = false, children }: { init
     {editingDisabled ? <p className="hst-note">The host operator has disabled Hosting changes in the Console.</p>
       : status.mode === "tunnel" && readOnly ? <details className="hst-more">
       <summary>Switch away from this tunnel</summary>
-      <div><p>Disable the existing tunnel on the host (<code>oma tunnel disable --apply</code>), then check status from the private Console.</p></div>
+      <div><p>Disable the existing tunnel on the host (<code>oma hosting disable --apply</code>), then check status from the private Console.</p></div>
     </details> : readOnly && <p className="hst-note">The hosting provider manages this installation’s mode and Console address.</p>}
     <div className="hst-help" aria-label="Hosting help" role="group">
       <section className="hst-help-card" aria-labelledby="hosting-apps-help">

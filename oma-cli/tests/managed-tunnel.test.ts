@@ -158,6 +158,48 @@ test.skipIf(process.getuid?.() === 0)('hosting setup previews a direct switch fr
   } finally { output.mockRestore(); }
 }));
 
+test('hosting runs the tunnel commands: automatic by default, the same answers as the earlier names', () => fixture(async ({ root, oma }) => {
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  const run = async (...args: string[]) => { output.mockClear(); await main(args, { projectDirectory: () => root }); return JSON.parse(output.mock.calls[0][0]); };
+  const target = ['--account-id', accountId, '--zone-id', zoneId, '--console', consoleUrl, '--plan', '--output', 'json'];
+  try {
+    const plan = await run('hosting', 'setup', '--mode', 'tunnel', ...target);
+    expect(plan).toMatchObject({ apply: false, accountId, publicHostnames: ['console.example.test'] });
+    expect(await run('tunnel', 'setup', ...target)).toEqual(plan);
+    const stop = await run('hosting', 'disable', '--output', 'json');
+    expect(stop).toEqual({ apply: false, stopConnector: true, keepCloudflare: true });
+    expect(await run('tunnel', 'disable', '--output', 'json')).toEqual(stop);
+    await expect(run('hosting', 'setup', '--mode', 'local', '--manual', '--plan')).rejects.toThrow('Usage: oma hosting setup');
+    expect(existsSync(join(oma, 'config.yaml'))).toBe(false);
+  } finally { output.mockRestore(); }
+}));
+
+test.skipIf(process.getuid?.() === 0)('a tunnel the owner made stays manual: with its connector token, and once its connector is connected', () => devFixture(async ({ root, oma }) => {
+  const run = (...flags: string[]) => main(['hosting', 'setup', '--mode', 'tunnel', ...flags], { projectDirectory: () => root });
+  // Only the manual way refuses a connector token in a preview; the automatic one does not know the flag.
+  await expect(run('--console', consoleUrl, '--connector-token-stdin', '--plan')).rejects.toThrow('Usage: oma hosting setup');
+  await expect(run('--console', consoleUrl, '--plan')).rejects.toThrow('add --manual');
+  const dir = join(oma, 'managed-tunnel');
+  mkdirSync(dir, { mode: 0o700 });
+  writeFileSync(join(dir, 'connector.json'), JSON.stringify({ version: 1, owner, mode: 'own', enabled: false, peer, activation: 'connected', connectFirst: true }), { mode: 0o600 });
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    await run('--console', consoleUrl, '--plan', '--output', 'json');
+    expect(JSON.parse(output.mock.calls[0][0])).toMatchObject({ mode: 'tunnel', consoleUrl });
+  } finally { output.mockRestore(); }
+}));
+
+test.skipIf(process.getuid?.() === 0)('hosting status adds the tunnel OMA created', () => devFixture(async ({ root, oma }) => {
+  const output = spyOn(console, 'log').mockImplementation(() => {});
+  const status = async () => { output.mockClear(); await main(['hosting', 'status', '--output', 'json'], { projectDirectory: () => root }); return JSON.parse(output.mock.calls[0][0]); };
+  try {
+    expect(await status()).not.toHaveProperty('tunnel');
+    writeFileSync(join(oma, 'managed-tunnel.json'), JSON.stringify({ version: 1, phase: 'disabled', consoleUrl, apps: {},
+      remote: { accountId, zoneId, zoneName: 'example.test', name: `oma-${owner}`, owner, dns: {} } }), { mode: 0o600 });
+    expect((await status()).tunnel).toMatchObject({ state: 'disabled', hosts: [] });
+  } finally { output.mockRestore(); }
+}));
+
 test.skipIf(process.getuid?.() === 0)('tunnel commands refuse a checkout that is neither prepared nor installed', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'omt-')));
   try {

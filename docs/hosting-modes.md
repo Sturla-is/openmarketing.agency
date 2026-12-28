@@ -16,7 +16,7 @@ Use **Settings → Hosting** or `oma hosting setup --mode …` for the modes bel
 
 All six modes also work in the full checkout stack (`make dev-install`, then `make dev` or `make dev-background`). Run the CLI examples with `./oma-cli/dist/oma` from the checkout and use the same **Settings → Hosting** controls in the dev Console. `make dev-console` runs only Next.js and does not provide a host stack to configure. Use a separate test hostname and controller reservation, and avoid port conflicts with any other OMA stack on the host.
 
-**Quickest lasting HTTPS:** if your domain is in Cloudflare, run `oma tunnel setup` on the server. This is the **Automatic** way to set up **Your Cloudflare tunnel**, from Private only or Public HTTP. It moves the Console to `https://oma.<your domain>`, names and publishes your apps, and (if you let it keep the token) publishes each app you install later by itself. See [One command: `oma tunnel setup`](managed-tunnel.md#one-command-oma-tunnel-setup).
+**Quickest lasting HTTPS:** if your domain is in Cloudflare, run `oma hosting setup --mode tunnel` on the server. This is the **Automatic** way to set up **Your Cloudflare tunnel**, from Private only or Public HTTP. It moves the Console to `https://oma.<your domain>`, names and publishes your apps, and (if you let it keep the token) publishes each app you install later by itself. See [One command: `oma hosting setup --mode tunnel`](managed-tunnel.md#one-command-oma-hosting-setup---mode-tunnel).
 
 ## Choose a mode
 
@@ -95,7 +95,7 @@ oma hosting setup --mode external --console https://console.example.com \
 
 **What changes:** Cloudflare terminates TLS and reaches the VM through an outbound `cloudflared` connector. The connector forwards to the peer-isolated Traefik listener at `http://oma-tunnel-origin:8093`. You own the Cloudflare tunnel and decide which configured hostnames to publish at the edge. The VM does not need a public IP or public ports `80`/`443`.
 
-**Automatic or manual:** From Private only or Public HTTP, **Settings → Hosting → Your Cloudflare tunnel** offers both. **Automatic (terminal)** shows the steps for [`oma tunnel setup`](managed-tunnel.md#one-command-oma-tunnel-setup), which uses a Cloudflare API token on the server to create the tunnel, routes and DNS. **Manual (connector token)** is the flow below, and the only one offered from Direct HTTPS or Your own proxy.
+**Automatic or manual:** From Private only or Public HTTP, **Settings → Hosting → Your Cloudflare tunnel** offers both. **Automatic (terminal)** shows the steps for [`oma hosting setup --mode tunnel`](managed-tunnel.md#one-command-oma-hosting-setup---mode-tunnel), which uses a Cloudflare API token on the server to create the tunnel, routes and DNS. **Manual (connector token)** is the flow below, and the only one offered from Direct HTTPS or Your own proxy.
 
 **Manual, from the private Console:**
 
@@ -105,17 +105,17 @@ oma hosting setup --mode external --console https://console.example.com \
 4. In [Cloudflare Tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/#2a-publish-an-application), select the tunnel and choose **Routes → Add route → Published application**. For `console.example.com`, pick `example.com` and enter `console` as the subdomain. Confirm **Full hostname** matches OMA. Leave **Path** blank and **HTTP Host Header** unset; use HTTP with the private service `http://oma-tunnel-origin:8093`, not localhost or the public HTTPS URL. Cloudflare creates the DNS record when you save. If a conflicting record exists, check what it serves or use another hostname; don't add a duplicate A or CNAME record.
 5. Wait for automatic verification if configured, or open the public HTTPS URL from another network and check that it reaches the expected Console with a valid certificate before selecting **Confirm public access** in **Settings → Hosting**. A connected tunnel does not by itself prove that the public hostname works.
 
-**From the CLI:** `--apply` starts the connector; do not run `oma tunnel start` separately. In Cloudflare, set the public hostname and the private origin printed by OMA, as above. For `--apply`, redirect standard input from an already configured secure source for the connector token. On administrator-managed stacks, `sudo -n` requires existing sudo authorization or a policy that allows the command without prompting.
+**From the CLI:** `--manual` uses the tunnel you made in Cloudflare. `--apply` starts the connector; do not run `oma hosting start` separately. In Cloudflare, set the public hostname and the private origin printed by OMA, as above. For `--apply`, redirect standard input from an already configured secure source for the connector token. On administrator-managed stacks, `sudo -n` requires existing sudo authorization or a policy that allows the command without prompting.
 
 ```bash
-oma hosting setup --mode tunnel --console https://console.example.com --plan
-oma hosting setup --mode tunnel \
+oma hosting setup --mode tunnel --manual --console https://console.example.com --plan
+oma hosting setup --mode tunnel --manual \
   --console https://console.example.com --connector-token-stdin --apply
 ```
 
 **Publish an app through the same tunnel:** Save its exact alias in **Apps → select the app → Domains**. Add a Cloudflare **Published application** route for that alias to the same Service URL (`http://oma-tunnel-origin:8093`), with **Path** blank and no HTTP Host Header override. Cloudflare creates the corresponding DNS record. A same-zone wildcard route and DNS record can cover several aliases where supported; Traefik still accepts only exact configured hostnames. Check DNS, HTTPS and the expected app from another network. The connector token does not manage Cloudflare routes or DNS; the [single-zone management API workflow](managed-tunnel.md#existing-host-managed-prototype) is a separate option for unenrolled hosts.
 
-To switch away from a tunnel you connected manually, choose **Private only**, **Direct HTTPS**, or **Your own proxy** in **Settings → Hosting** and select **Review → Apply**. On the host, use `oma hosting setup --mode … --plan`, then rerun with `--apply` (also supports **Public HTTP**). There is no separate `oma tunnel disable` step. OMA stops its local connector after the replacement becomes locally ready; it leaves your Cloudflare tunnel, published routes, and DNS records intact. Keep private recovery or SSH open: restarting ingress can briefly interrupt access, and a new public mode still needs its own DNS and reachability checks. A tunnel created by `oma tunnel setup` still requires `oma tunnel disable --apply` first; controller-managed enrollment remains locked.
+To switch away from a tunnel you connected manually, choose **Private only**, **Direct HTTPS**, or **Your own proxy** in **Settings → Hosting** and select **Review → Apply**. On the host, use `oma hosting setup --mode … --plan`, then rerun with `--apply` (also supports **Public HTTP**). There is no separate `oma hosting disable` step. OMA stops its local connector after the replacement becomes locally ready; it leaves your Cloudflare tunnel, published routes, and DNS records intact. Keep private recovery or SSH open: restarting ingress can briefly interrupt access, and a new public mode still needs its own DNS and reachability checks. A tunnel created by `oma hosting setup --mode tunnel` still requires `oma hosting disable --apply` first; controller-managed enrollment remains locked.
 
 ## 5. Managed tunnel — connect a hosting controller (`managed-tunnel`)
 
@@ -135,7 +135,7 @@ oma hosting setup --mode managed-tunnel \
   --installation-id INSTALLATION_ID --enrollment-token-stdin --apply
 ```
 
-A `pending` provisioning response is not a live URL. Run `oma hosting setup --mode managed-tunnel --resume` to continue with the same reservation and saved credentials. Do not re-enroll because DNS or TLS is pending. The controller automation commands remain separate: `oma hosting enroll` saves enrollment only, `oma tunnel start` starts the enrolled connector only, and `oma console provision` prepares and activates the assigned address. See the [controller integration guide](hosting-controller.md) for the SSH sequence.
+A `pending` provisioning response is not a live URL. Run `oma hosting setup --mode managed-tunnel --resume` to continue with the same reservation and saved credentials. Do not re-enroll because DNS or TLS is pending. The controller automation commands remain separate: `oma hosting enroll` saves enrollment only, `oma hosting start` starts the enrolled connector only, and `oma console provision` prepares and activates the assigned address. See the [controller integration guide](hosting-controller.md) for the SSH sequence.
 
 ## 6. Public HTTP by IP (`public-http`)
 

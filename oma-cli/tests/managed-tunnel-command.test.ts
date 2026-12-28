@@ -8,10 +8,12 @@ const ids = ['--account-id', 'a'.repeat(32), '--zone-id', 'b'.repeat(32)];
 const setup = ['setup', ...ids, '--console', 'https://console.example.test'];
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 
-test('built-in tunnel help is available without an installation or Cloudflare token', async () => {
-  const child = Bun.spawn([process.execPath, cli, 'tunnel', '--help'], { stdout: 'pipe', stderr: 'pipe' });
-  expect(await child.exited).toBe(0);
-  expect(await new Response(child.stdout).text()).toContain('oma tunnel setup');
+test('tunnel help is available without an installation or Cloudflare token, under both names', async () => {
+  for (const args of [['tunnel', '--help'], ['hosting', 'sync', '--help'], ['hosting', 'disable', '--help'], ['hosting', 'setup', '--mode', 'tunnel', '--help']]) {
+    const child = Bun.spawn([process.execPath, cli, ...args], { stdout: 'pipe', stderr: 'pipe' });
+    expect(await child.exited).toBe(0);
+    expect(await new Response(child.stdout).text()).toContain('oma hosting setup --mode tunnel');
+  }
 });
 
 test('setup previews by default and does not take API secrets as arguments', () => {

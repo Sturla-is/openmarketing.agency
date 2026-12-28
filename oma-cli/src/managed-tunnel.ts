@@ -13,7 +13,7 @@ import { Context, type DockerOptions } from './app-manager/core/context';
 import { fs, now, write, writeJson } from './app-manager/core/fs';
 import { acquireLock } from './app-manager/core/lock';
 import { validateCatalogIngress } from './catalog-runtime';
-import { hostingTarget } from './hosting-command';
+import { hostingTarget, requireHostingInstallation } from './hosting-command';
 import { CloudflareTunnel, type CloudflareOwnership, type CloudflareZone } from './managed-tunnel-cloudflare';
 import { disableManagedConnector, managedConnectorStatus, prepareManagedConnector } from './managed-tunnel-connector';
 import { selectedTunnelRoutes, stageTunnelConfig, type TunnelCommand, type TunnelSetup } from './managed-tunnel-command';
@@ -77,7 +77,7 @@ async function managementToken(command: Extract<Action, { action: 'setup' | 'syn
       if (token.length > 2048) throw new Error('Invalid Cloudflare API token input.');
     }
   } else {
-    if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error('Supply the Cloudflare API token with --api-token-stdin or --api-token-file.');
+    if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error(`Supply the Cloudflare API token with --api-token-stdin or --api-token-file.${command.action === 'setup' ? ' To use a tunnel you made in Cloudflare, add --manual.' : ''}`);
     const blind = new Writable({ write(_chunk, _encoding, done) { done(); } });
     const rl = createInterface({ input: process.stdin, output: blind, terminal: true });
     process.stderr.write('Cloudflare management API token (input hidden): ');
@@ -135,7 +135,7 @@ async function status(oma: string, docker: DockerOptions, state: State | null) {
 
 async function selectedRoutes(ctx: Context, state: State, command: Extract<Action, { action: 'setup' | 'sync' }>) {
   const console = consoleHost(state.consoleUrl);
-  if (command.publish.includes(console) || command.unpublish.includes(console)) throw new Error('The canonical Console hostname is not an app alias. Use oma tunnel disable to stop that publication.');
+  if (command.publish.includes(console) || command.unpublish.includes(console)) throw new Error('The canonical Console hostname is not an app alias. Use oma hosting disable to stop that publication.');
   const desired = new Set([...Object.keys(state.apps), ...command.publish]);
   for (const host of command.unpublish) desired.delete(host);
   const picked = selectedTunnelRoutes(desired.size ? await ctx.apps() : [], [...desired]);
@@ -199,8 +199,19 @@ async function prepareLocal(target: HostingTarget, state: State, connectorToken:
 
 function emit(json: boolean, data: Awaited<ReturnType<typeof status>>) {
   if (json) console.log(JSON.stringify(data, null, 2));
-  else console.log([`OMA tunnel: ${data.state} (connector: ${data.connector.state})`, ...data.hosts.map(host =>
-    `${host.host}: DNS ${host.dns}, TLS ${host.tls}, route ${host.route}, HTTP redirect ${host.redirect}`)].join('\n'));
+  else console.log(tunnelStatusLines(data).join('\n'));
+}
+
+export const tunnelStatusLines = (data: Awaited<ReturnType<typeof status>>) => [`OMA tunnel: ${data.state} (connector: ${data.connector.state})`,
+  ...data.hosts.map(host => `${host.host}: DNS ${host.dns}, TLS ${host.tls}, route ${host.route}, HTTP redirect ${host.redirect}`)];
+
+/** For `oma hosting status`: the tunnel OMA created in Cloudflare, or undefined when it created none. */
+export async function createdTunnelStatus(directory: string) {
+  const dir = await fs.realpath(directory);
+  const state = await tunnelState(requireHostingInstallation(dir).oma);
+  if (!state) return undefined;
+  const { oma, docker } = await hostingTarget(dir);
+  return status(oma, docker, state);
 }
 
 const interactive = () => Boolean(process.stdin.isTTY && process.stderr.isTTY);
@@ -246,7 +257,7 @@ export async function pickAppHost(app: InstalledApp, zone: string, claimed: Set<
     claimed.add(host);
     return host;
   }
-  throw new Error(`Every name OMA tries for ${app.id} is in use in ${zone}. Add an alias in Apps → Domains, then run oma tunnel sync --publish HOST.`);
+  throw new Error(`Every name OMA tries for ${app.id} is in use in ${zone}. Add an alias in Apps → Domains, then run oma hosting sync --publish HOST.`);
 }
 
 async function claimedHosts(ctx: Context, consoleUrl: string) {
@@ -313,7 +324,7 @@ export async function runManagedTunnel(command: Action, directory = process.cwd(
       await writeJson(statePath(oma), { ...current, phase: 'disabled' }, 0o600);
       return emit(command.json, await status(oma, docker, { ...current, phase: 'disabled' }));
     }
-    if (command.action === 'sync' && (!current || current.phase === 'disabled')) throw new Error('Run oma tunnel setup before synchronizing domains.');
+    if (command.action === 'sync' && (!current || current.phase === 'disabled')) throw new Error('Run oma hosting setup --mode tunnel before synchronizing domains.');
     let token = given;
     const readToken = async () => token ??= await managementToken(command as Extract<Action, { action: 'setup' | 'sync' }>, oma);
     // With no IDs, the token's zones decide the target; a rerun keeps the saved one.
