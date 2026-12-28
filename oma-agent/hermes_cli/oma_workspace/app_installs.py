@@ -9,7 +9,7 @@ copy it installed for that campaign. What only the owner may enter, such as an S
 settings form; an agent shows that form in a card (an ``app_settings`` question).
 
 Readers open the app's pages (Listmonk's subscribe and unsubscribe links), so the app OMA installed also needs a
-public address, and nobody asks the owner for it. With ``oma tunnel setup`` and a kept token, the host names and
+public address, and nobody asks the owner for it. With ``oma hosting setup --mode tunnel`` and a kept token, the host names and
 publishes the app when it installs it. Otherwise Workspace asks the host for a temporary Cloudflare Quick Tunnel,
 checks it every ten minutes and asks again when a restart has ended it; the host sets the app's own root URL.
 The address comes before the first connection, so the roles start with it. The app's credential is tied to its
@@ -201,7 +201,7 @@ def ensure_address(root: Path, app_id: str, row: dict, stop: Event) -> str | Non
 
 def addresses(root: Path, edit_lock, stop: Event) -> None:
     """Keep the address of each running app OMA installed for a campaign. The app's credential is tied to its
-    address, so when the address moves (a new tunnel after a restart, a name from oma tunnel setup), OMA connects
+    address, so when the address moves (a new tunnel after a restart, a name from oma hosting setup --mode tunnel), OMA connects
     the campaign again and its roles keep working: the owner is never asked to reconnect it."""
     for app_id, mine in _read_state(root).items():
         if stop.is_set() or not isinstance(mine, dict) or not mine.get("campaign") or mine.get("failed_at"):

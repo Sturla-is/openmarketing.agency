@@ -1,11 +1,11 @@
 /**
  * When the Console asks the owner for a lasting web address. OMA on its own machine (Private only) or on a bare
  * IP (Public HTTP) has no HTTPS address that readers can open; a tunnel, a managed tunnel or the owner's own edge
- * has one. The owner sets it up in a terminal with `oma tunnel setup`, so the Cloudflare token never goes
+ * has one. The owner sets it up in a terminal with `oma hosting setup --mode tunnel`, so the Cloudflare token never goes
  * through a browser page.
  */
 
-export const TUNNEL_COMMAND = "oma tunnel setup";
+export const TUNNEL_COMMAND = "oma hosting setup --mode tunnel";
 export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
 /** Settings → Hosting, opened at the tunnel step. */
 export const TUNNEL_SETUP_PATH = "/settings/hosting?setup=tunnel";

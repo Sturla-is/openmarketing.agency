@@ -39,7 +39,7 @@ type Around = Pick<AppDomainsStatus, "mode" | "server" | "service"> & { app: str
 function help({ host, records }: AppDomainStatus, { mode, service }: Around): DomainHelp | undefined {
   if (records?.length) return { kind: "records", records };
   if (mode === "tunnel" && service) return { kind: "tunnel", service };
-  if (mode === "oma-tunnel") return { kind: "command", command: `sudo oma tunnel sync --publish ${host} --apply` };
+  if (mode === "oma-tunnel") return { kind: "command", command: `sudo oma hosting sync --publish ${host} --apply` };
   if (mode === "controller") return { kind: "command", command: "oma console provision" };
 }
 
