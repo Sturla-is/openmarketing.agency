@@ -2020,6 +2020,12 @@ def test_product_hunt_launch_posts_its_film_on_youtube_and_nothing_else():
     assert "Film ask" not in rules
     assert "lifecycle_state` is `resumed`" in rules
     assert "**Send from the daily review.**" in rules and "<saves>/outbox/" in rules
+    # Nothing gives the launch other work on the brand's accounts: not its rules, nor the guides its plan is written from.
+    assert "The film's upload is all this campaign does on YouTube." in rules and "- **Open on Product Hunt alone.**" in rules
+    assert "for one upload only" in (skill / "references/review-signals.md").read_text(encoding="utf-8")
+    cards = skill.parent / "oma-onboarding/references/cards"
+    assert "keep the brand's social accounts out of the plan" in (cards / "campaign.md").read_text(encoding="utf-8")
+    assert "A Product Hunt launch keeps `false`" in (cards / "playbook.md").read_text(encoding="utf-8")
 
 
 def test_tutorials_record_the_live_web_app_and_run_a_copy_only_when_the_owner_says_so():
