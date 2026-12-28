@@ -112,7 +112,7 @@ npm run build
   node --import tsx --test tests/agent-setup.test.ts
   ```
 
-- `npm run typecheck` runs `next typegen` first, then checks the app and the owner bootstrap.
+- `npm run typecheck` runs `next typegen` first, then checks the app and the owner bootstrap with TypeScript 7, the native compiler (`@typescript/native`). `npm run build` starts with the same check. The `typescript` package is version 6, because ESLint needs its JavaScript API.
 - CI also runs the routing smoke test after the build, against a production server and a dev server:
 
   ```sh
