@@ -109,8 +109,10 @@ class ImageTest(unittest.TestCase):
                                  "PIP_DISABLE_PIP_VERSION_CHECK", "CHROME_PATH", "PUPPETEER_EXECUTABLE_PATH"})
         self.assertEqual(self.ok(self.sh("find / -xdev -writable -type f -not -path '/proc/*' -not -path '/tmp/*' "
                                          "-not -path '/home/agent/*' 2>/dev/null | head -5; true")), "")
-        self.assertEqual(self.ok(self.sh("ls -A /root /home 2>/dev/null | grep -v agent; ls /var/run/docker.sock 2>/dev/null; "
-                                         "true")).replace("/home:", "").replace("/root:", "").strip(), "")
+        # In a container without this test's folders: mounting them makes the folders above them, such as /home/runner.
+        found = self.ok(docker("run", "--rm", "--user", "0", IMAGE, "bash", "-c",
+                               "ls -A /root /home | grep -v agent; ls /var/run/docker.sock 2>/dev/null; true"))
+        self.assertEqual(found.replace("/home:", "").replace("/root:", "").strip(), "")
 
     def test_folders_below_roots_home_can_be_used(self) -> None:
         self.ok(self.sh("cd /root/oma/.oma/work && echo made > made && cat made"))
