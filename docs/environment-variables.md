@@ -211,7 +211,7 @@ oma-build:
 
 These are publishing inputs, not deployment settings. The CLI only needs the public R2 URL; no bucket credentials are embedded in `oma` or required to download a release.
 
-R2 publishing does not use a GitHub token. The GitHub Release steps use the built-in Actions token as `GH_TOKEN` with `contents: write`. The GHCR login for the console image uses the built-in token with `packages: write`. Neither needs a custom GitHub secret.
+R2 publishing does not use a GitHub token. The GitHub Release steps use the built-in Actions token as `GH_TOKEN` with `contents: write`. The GHCR login for the all-in-one image (`release-image.yml`) uses the built-in token with `packages: write`. Neither needs a custom GitHub secret.
 
 ```yaml
 release-ci:

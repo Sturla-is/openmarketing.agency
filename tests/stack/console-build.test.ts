@@ -89,6 +89,24 @@ test('release console images carry the stack version as OMA_VERSION', () => {
   } finally { rmSync(bin, { recursive: true, force: true }); }
 });
 
+test('the all-in-one image packs the stack and CLI versions pinned in oma/versions.yaml', () => {
+  const pins = Bun.YAML.parse(readFileSync(join(root, 'oma/versions.yaml'), 'utf8')) as { version: string; components: Record<string, { version: string }> };
+  const bin = mkdtempSync(join(tmpdir(), 'oma-image-build-test-'));
+  try {
+    const trace = join(bin, 'trace');
+    writeFileSync(join(bin, 'docker'), '#!/bin/sh\ncase "$1 $2" in "buildx version") exit 0 ;; "buildx build") printf "%s\\n" "$@" > "$TRACE" ;; *) exit 125 ;; esac\n', { mode: 0o755 });
+    const result = Bun.spawnSync(['bash', 'oma/build.sh', 'oma'], { cwd: root, env: { ...process.env,
+      PATH: `${bin}:${process.env.PATH}`, TRACE: trace, OMA_BUILD_PLATFORM: 'linux/amd64', OMA_SOURCE_REVISION: 'test' } });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const args = readFileSync(trace, 'utf8').trim().split('\n');
+    for (const value of [`OMA_VERSION=${pins.version}`, `OMA_CLI_VERSION=${pins.components['oma-cli'].version}`]) {
+      expect(args[args.indexOf(value) - 1]).toBe('--build-arg');
+    }
+    expect(args[args.indexOf('--platform') + 1]).toBe('linux/amd64');
+    expect(args.at(-1)).toBe('oma/images/oma');
+  } finally { rmSync(bin, { recursive: true, force: true }); }
+});
+
 test('standalone console builds from its own directory without moving its data', () => {
   const result = Bun.spawnSync(['docker', 'compose', '--project-directory', '.', '--env-file', '/dev/null', '-p', 'oma-test',
     '-f', 'oma-console/compose.dev.yaml', 'config', '--format', 'json'], { cwd: root,
