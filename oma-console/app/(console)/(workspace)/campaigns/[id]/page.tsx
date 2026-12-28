@@ -6,7 +6,6 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { campaignWord } from "@/app/onboarding/campaign-look";
-import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { CampaignDetail } from "@/components/campaigns/campaign-detail";
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 import { CampaignInstructions } from "@/components/campaigns/campaign-instructions";
@@ -29,6 +28,7 @@ import { listPreviews } from "@/lib/server/publications/previews";
 import { readDocumentLayout } from "@/lib/server/documents/document-layout";
 import { planLayoutMessage } from "@/lib/campaigns/plan-layout";
 import { readCampaignTasks } from "@/lib/server/campaigns/blocked-tasks";
+import { withCampaignTones } from "@/lib/server/campaigns/campaign-tones";
 import { startMissingDashboards } from "@/lib/server/results/analytics";
 import { toolsLaterCampaigns, toolsLaterCookie } from "@/lib/campaigns/tools-later";
 import {
@@ -72,7 +72,8 @@ async function Detail({ params, searchParams }: Props) {
   const tools = await refreshCampaignToolConnections(id).catch(() => undefined);
   const later = toolsLaterCampaigns((await cookies()).get(toolsLaterCookie)?.value).includes(id);
 
-  const { records, error } = await loadAgentWorkspace();
+  const { records: loaded, error } = await loadAgentWorkspace();
+  const records = loaded && withCampaignTones(loaded);
   const saved = records?.campaigns.find((item) => item.id === id);
   if (!saved || !records) {
     if (!error) notFound();
@@ -113,8 +114,8 @@ async function Detail({ params, searchParams }: Props) {
   const attention = waiting + (listingAsk(published.items) ? 1 : 0) + blockers.items.length + blockers.more
     + publicationIssues(published.items).length + (appLoginProblem(saved.appLogin) ? 1 : 0);
   const running = campaignLifecycleLabel(saved) === "Running";
-  // One colour per kind of campaign, as on its Campaigns card.
-  const tone = campaignTone(saved);
+  // Its own colour, as on its Campaigns card.
+  const { tone } = saved;
   const agentNames = Object.fromEntries(agents.map((id) => [id, agentDisplayName(records.agents.find((agent) => agent.id === id) ?? { id, name: id })]));
 
   return (

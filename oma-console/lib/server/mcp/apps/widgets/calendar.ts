@@ -26,6 +26,10 @@ export const calendarWidget: WidgetSource = {
 .cal-page [data-tint="coral"] { --harbor-row: #fcdcd4; --harbor-dot: #e48877; --harbor-ink: #8f3a2c; }
 .cal-page [data-tint="pink"] { --harbor-row: #f9dce4; --harbor-dot: #d98aa1; --harbor-ink: #8f3a55; }
 .cal-page [data-tint="beige"] { --harbor-row: #ebe6dc; --harbor-dot: #aea28c; --harbor-ink: #5f5546; }
+.cal-page [data-tint="lime"] { --harbor-row: #e5f0c4; --harbor-dot: #a6bb50; --harbor-ink: #556215; }
+.cal-page [data-tint="blue"] { --harbor-row: #c9e3fe; --harbor-dot: #64a6e9; --harbor-ink: #185a95; }
+.cal-page [data-tint="orchid"] { --harbor-row: #f3cef3; --harbor-dot: #cd88ce; --harbor-ink: #79377b; }
+.cal-page [data-tint="slate"] { --harbor-row: #d1dae4; --harbor-dot: #8095aa; --harbor-ink: #414f5d; }
 
 /* Header: the page's title, and the week picker as the mini month's head. */
 .cal-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
@@ -405,7 +409,7 @@ export const calendarWidget: WidgetSource = {
   }
   function look(item) {
     var word = campaignWord(str(item.campaignName));
-    return { word: word, tone: WORD_TONES[word] || SPARE[hash(str(item.campaignId)) % SPARE.length] };
+    return { word: word, tone: O.campaignTone(item.campaignId) || WORD_TONES[word] || SPARE[hash(str(item.campaignId)) % SPARE.length] };
   }
   var PLATFORM_NAMES = { x: "X", twitter: "X", linkedin: "LinkedIn", discord: "Discord", facebook: "Facebook", instagram: "Instagram",
     github: "GitHub", reddit: "Reddit", slack: "Slack", email: "Email", wordpress: "WordPress", ghost: "Ghost", listmonk: "Listmonk",

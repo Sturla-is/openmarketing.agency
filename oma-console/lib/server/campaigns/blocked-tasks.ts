@@ -3,6 +3,7 @@
  * plain words, the agent's summary of its question or why OMA stopped it, as the campaign's Overview does.
  */
 
+import type { HarborTone } from "@/components/design-system";
 import { withFileAsk, type BlockQuestion } from "@/lib/publications/block-questions";
 import { blockedReason, type TaskBoard, type TaskThread } from "@/lib/campaigns/tasks";
 import { readBrowserStep, type BrowserStep } from "@/lib/server/agent/agent-live-browser";
@@ -24,7 +25,7 @@ export type BlockedTask = {
   title: string;
   assignee: string;
   /** The campaign whose board the task is on, when one is. */
-  campaign?: { id: string; name: string };
+  campaign?: { id: string; name: string; tone?: HarborTone };
   /** What the reviewer reads first: the agent's plain words for its question, or why OMA stopped the task. */
   summary: string;
   /** OMA stopped the task after failed runs: nobody asked a question, so the reviewer tries again or closes it. */
@@ -53,8 +54,8 @@ export type BlockedTasks = { items: BlockedTask[]; more: number; error?: string 
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
 
-type Campaigns = { id: string; name: string; board: string; appLogin?: CampaignAppLogin | null }[];
-type Owner = { id: string; name: string; appLogin?: CampaignAppLogin | null };
+type Owner = { id: string; name: string; tone?: HarborTone; appLogin?: CampaignAppLogin | null };
+type Campaigns = (Owner & { board: string })[];
 
 /** Which campaign owns each board, by the board's key. */
 function owners(boards: TaskBoard[], campaigns: Campaigns) {
@@ -94,7 +95,7 @@ async function blockedTask(board: TaskBoard, task: TaskBoard["tasks"][number], c
   return {
     board: board.slug, boardName: board.name, id: task.id, ...named, assignee: task.assignee,
     createdAt: task.createdAt, ...text, ...taskThread(detail), ...(details && { details }), ...(linked.length && { previews: linked }),
-    ...(campaign && { campaign: { id: campaign.id, name: campaign.name } }), ...(block && { block }), ...(browserStep && { browserStep }),
+    ...(campaign && { campaign: { id: campaign.id, name: campaign.name, ...(campaign.tone && { tone: campaign.tone }) } }), ...(block && { block }), ...(browserStep && { browserStep }),
     ...(login && { appLogin: login }),
   };
 }

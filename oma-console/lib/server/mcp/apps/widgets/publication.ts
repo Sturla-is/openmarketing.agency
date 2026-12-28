@@ -112,6 +112,8 @@ const widgetCss = `
 .omaw .apx-dot[data-tint="lemon"] { background: #e2bb4f; } .omaw .apx-dot[data-tint="peach"] { background: #e99b7c; }
 .omaw .apx-dot[data-tint="lilac"] { background: #9a8ad8; } .omaw .apx-dot[data-tint="coral"] { background: #e48877; }
 .omaw .apx-dot[data-tint="pink"] { background: #d98aa1; } .omaw .apx-dot[data-tint="beige"] { background: #aea28c; }
+.omaw .apx-dot[data-tint="lime"] { background: #a6bb50; } .omaw .apx-dot[data-tint="blue"] { background: #64a6e9; }
+.omaw .apx-dot[data-tint="orchid"] { background: #cd88ce; } .omaw .apx-dot[data-tint="slate"] { background: #8095aa; }
 .omaw .apx-where { flex: 1 0 40px; min-width: 0; overflow: hidden; color: #6b7680; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .omaw .apx-status { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: #e6efff; color: #1d4ed8; font-size: 10px; font-weight: 600; }
 .omaw .apx-status i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
@@ -509,7 +511,7 @@ export const publicationWidget: WidgetSource = {
   }
   function campaignTone(id, name) {
     var known = WORDS.filter(function (pair) { return pair[0].test(str(name)); })[0];
-    return (known && WORD_TONES[known[1]]) || SPARE[hash(str(id)) % SPARE.length];
+    return O.campaignTone(id) || (known && WORD_TONES[known[1]]) || SPARE[hash(str(id)) % SPARE.length];
   }
 
   // ---- Times (approvals/queue.ts, lib/campaigns/campaign-overview.ts), in the viewer's own zone.

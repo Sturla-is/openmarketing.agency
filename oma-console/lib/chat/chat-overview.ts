@@ -14,7 +14,7 @@ export type OverviewPublication = {
   campaignId: string; status: string; kind: string; platform: string; at: string | null; deliveryState?: string;
 };
 export type OverviewCampaign = {
-  id: string; name: string; description?: string; running: boolean;
+  id: string; name: string; description?: string; tone?: HarborTone; running: boolean;
   /** The crew's faces by role, the lead first. */
   team: string[];
   /** The board's cards; null when the board couldn't be read. */

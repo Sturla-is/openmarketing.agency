@@ -21,6 +21,7 @@ import { YouPost } from "@/app/(console)/(workspace)/approvals/you-post";
 import { linkPostFileAction } from "@/app/actions/post-media";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { useAskOma, useChatEditing, useChatScope } from "@/components/chat/ask-oma";
+import type { HarborTone } from "@/components/design-system";
 import { WritingTools, withTag, type TagOffer } from "@/components/publications/draft-tools";
 import { EditGuide } from "@/components/publications/edit-guide";
 import { MediaPicker, type MediaPick } from "@/components/publications/media-picker";
@@ -150,7 +151,7 @@ function useHistory(first: Draft) {
 }
 
 export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
-  campaign: { id: string; name: string };
+  campaign: { id: string; name: string; tone?: HarborTone };
   item: CampaignPublication;
   /** Where the back button returns to. */
   from: "approvals" | "overview";

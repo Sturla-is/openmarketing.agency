@@ -57,7 +57,7 @@ async function Editor({ params, searchParams }: Props) {
   const name = writer === saved.orchestrator ? "Team lead" : agentDisplayName(agent ?? { id: writer, name: writer });
   // Keyed by the draft alone: a new revision keeps the editor open and puts the new words in place.
   return <BrandMarks marks={campaignBrandMarks(records)} campaign={id}>
-    <DraftEditor key={item.id} campaign={{ id, name: saved.name }} item={item}
+    <DraftEditor key={item.id} campaign={{ id, name: saved.name, tone: saved.tone }} item={item}
       from={from === "approvals" ? "approvals" : "overview"} hashtags={campaignHashtags(others, item)}
       author={{ name, role: writer === saved.orchestrator ? "lead" : roleLabel(agentRole(writer)) }} />
   </BrandMarks>;

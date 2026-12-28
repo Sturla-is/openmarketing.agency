@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useAskOma } from "@/components/chat/ask-oma";
+import type { HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { OpenStepNote } from "@/components/publications/open-step-note";
 import type { OpenStep } from "@/lib/onboarding/first-session";
@@ -34,7 +35,7 @@ const subscribeMinute = (change: () => void) => { const timer = setInterval(chan
 const thisMinute = () => Math.floor(Date.now() / 60_000);
 const noMinute = () => null;
 
-type Campaign = { id: string; name: string; description?: string };
+type Campaign = { id: string; name: string; description?: string; tone?: HarborTone };
 type Props = {
   mode: CalendarMode;
   /** The first of the seven days the week view shows. */

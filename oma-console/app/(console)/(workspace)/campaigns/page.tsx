@@ -68,7 +68,7 @@ async function Campaigns() {
     const team = [...agentIds.filter((id) => id === campaign.orchestrator), ...agentIds.filter((id) => id !== campaign.orchestrator)]
       .map((id) => id === campaign.orchestrator ? "Team lead" : roleLabel(agentRole(id)));
     return {
-      id: campaign.id, name: campaign.name, description: campaign.description, notice: campaign.notice,
+      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone, notice: campaign.notice,
       status: campaignLifecycleLabel(campaign),
       installed: campaign.installationState === "installed",
       revision: campaign.configuration?.revision,

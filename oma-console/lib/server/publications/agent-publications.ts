@@ -1,6 +1,8 @@
 /** Loads native publication previews and approves the reviewed revision through the private agent socket. */
 
 import { z } from "zod";
+
+import type { HarborTone } from "@/components/design-system";
 import {
   answerWorkspacePublication, approveWorkspacePublication, campaignMode, deleteWorkspacePublication, deliveryStates, directoryMail, restoreWorkspacePublication, editWorkspacePublication, listingState, mutateWorkspacePublication, nativeCampaignPublication, publicationId, publicationRevision,
   publicationScheduleTimestamp, publicationScheduleVersion,
@@ -178,6 +180,7 @@ export type CampaignPublication = z.infer<typeof publication>;
 export type CampaignPublicationGroup = {
   id: string;
   name: string;
+  tone?: HarborTone;
   items: CampaignPublication[];
   skipped: number;
   nextCursor?: number;

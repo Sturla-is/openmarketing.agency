@@ -8,7 +8,7 @@ import { ArrowRight, Bot, ClipboardList, Info, Link2 } from "lucide-react";
 
 import type { changeCampaignRunAction } from "@/app/actions/workspace";
 import { campaignWord } from "@/app/onboarding/campaign-look";
-import { Cushion, agents as mascots, teamAgents } from "@/components/design-system";
+import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
@@ -23,6 +23,8 @@ export type SavedCampaignSummary = {
   id: string;
   name: string;
   description: string;
+  /** Its own colour, which no other campaign has. */
+  tone?: HarborTone;
   /** What the owner must know before they start it, such as a play that needs a large model. */
   notice?: string;
   agentCount: number;

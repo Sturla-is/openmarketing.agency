@@ -490,10 +490,14 @@ export const RUNTIME_JS = `
     syncButtons();
     queueSize();
   }
+  // Each campaign's colour by its id, as the card's own answer brings them; a follow-up read comes without.
+  var campaignTones = {};
+  function campaignTone(id) { return str(campaignTones[str(id)]); }
   /** Show a fresh tool answer in place of the original one (after a refresh or a follow-up read). */
   function show(result) {
     view.result = result;
     view.data = resultData(result);
+    if (view.data && isObject(view.data.campaignTones)) campaignTones = view.data.campaignTones;
     view.error = null;
     render();
   }
@@ -566,7 +570,7 @@ export const RUNTIME_JS = `
   }
 
   window.OMA = {
-    config: config, view: view, h: h, append: append, svg: s, start: start, render: render, show: show,
+    config: config, view: view, h: h, append: append, svg: s, start: start, render: render, show: show, campaignTone: campaignTone,
     callTool: callTool, openLink: openLink, sendMessage: sendMessage, updateModelContext: updateModelContext, run: run,
     hold: hold, held: held, disable: disable,
     canWrite: function () { return !readOnly; },
