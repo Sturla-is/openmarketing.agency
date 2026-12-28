@@ -33,8 +33,11 @@ export function Stepper({ step }: { step: GuideStep }) {
   );
 }
 
-/** A button of the row under a step. `busy` turns a ring in it; both keep it from being pressed. */
-export type StepMove = { label: string; busy?: boolean; disabled?: boolean; press?: () => void };
+/**
+ * A button of the row under a step. `busy` turns a ring in it; both keep it from being pressed. A `quiet` one is grey, as
+ * it leaves a step that isn't done yet, and can still be pressed.
+ */
+export type StepMove = { label: string; busy?: boolean; disabled?: boolean; quiet?: boolean; press?: () => void };
 
 /** The row under a step: the way back, or a campaign of the owner's own to ask for, then where they are and the way on. */
 export function StepFoot({ step, back, custom, next }: {
@@ -59,7 +62,7 @@ export function StepFoot({ step, back, custom, next }: {
       )}
       {at >= 0 && <span className="fc-foot-count">Step {at + 1} of {guideSteps.length}</span>}
       {next && (
-        <Cushion type="button" tone="navy" size="sm" disabled={next.disabled || next.busy} aria-busy={next.busy || undefined} onClick={next.press}>
+        <Cushion type="button" tone={next.quiet ? "white" : "navy"} size="sm" disabled={next.disabled || next.busy} aria-busy={next.busy || undefined} onClick={next.press}>
           {next.busy && <span className="ds-ring" style={{ "--ring-size": "14px" } as CSSProperties} aria-hidden="true" />}<span>{next.label}</span>
         </Cushion>
       )}

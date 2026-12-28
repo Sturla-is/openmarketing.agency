@@ -45,11 +45,15 @@
 .fc-foot-link:focus-visible { outline: 2px solid #14232e; outline-offset: 2px; }
 .fc-foot-link:disabled { cursor: default; opacity: 0.5; }
 .fc-foot-count { color: #4c4c4c; font-size: 12.5px; line-height: 15px; }
-.fc-chat .fc-foot > .ds-cushion {
+.fc-foot > .ds-cushion { max-width: 100%; }
+.fc-chat .fc-foot > .ds-cushion[data-tone="navy"] {
   --cushion: linear-gradient(180deg, var(--harbor-coal-top) 0%, var(--harbor-coal) 55%, var(--harbor-coal-deep) 100%); --cushion-hover: var(--cushion);
-  max-width: 100%; box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47, 0 3px 8px rgba(31, 51, 64, 0.22);
+  box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47, 0 3px 8px rgba(31, 51, 64, 0.22);
 }
-.fc-chat .fc-foot > .ds-cushion:hover:not(:disabled) { filter: brightness(1.15); }
+.fc-chat .fc-foot > .ds-cushion[data-tone="navy"]:hover:not(:disabled) { filter: brightness(1.15); }
+/* The quiet one is grey, words too, so it never looks like the way on. It darkens under the pointer, as it can be pressed. */
+.fc-foot > .ds-cushion[data-tone="white"] { color: var(--ds-muted); }
+.fc-foot > .ds-cushion[data-tone="white"]:hover { color: #14232e; }
 .fc-foot > .ds-cushion > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 
 .fc-steps { display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 0 4px; list-style: none; }
