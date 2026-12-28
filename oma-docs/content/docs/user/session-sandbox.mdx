@@ -132,7 +132,7 @@ docker create --name my-campaign-app --publish 127.0.0.1:5000:5000 your-app-imag
 
 | What | While the sandbox is on |
 | --- | --- |
-| Browser code (`browser_exec`) | Runs with an empty Chromium in the container. It can't use your own Chrome, a browser you connected or a cloud browser. It is refused while `browser.use_real_profile` is on. For sites with a sign-in, agents use [Camofox](/docs/user/models-and-tools#turn-on-the-agent-browser). |
+| Browser code (`browser_exec`) | Runs with an empty Chromium in the container. It can't use your own Chrome, a browser you connected or a cloud browser. It is refused while `browser.use_real_profile` is on. Campaign tasks and schedules can use it without asking, unless you set `approvals.single_query_mode` or `approvals.cron_mode` to `deny` yourself. For sites with a sign-in, agents use [Camofox](/docs/user/models-and-tools#turn-on-the-agent-browser). |
 | Camofox, the agent browser | Its pages open only the public web. They use HTTP/2 instead of HTTP/3, and video calls and other WebRTC features don't connect. Ports below 1024 are refused, except 80 and 443. An installed app opens at its own domain, but the Console's own domain doesn't when it points to this computer. On a Mac, `host.docker.internal` no longer leads to your computer. |
 | Agent browser without Camofox | Doesn't start for agents. Turn on Camofox. OMA's own fixed steps for directory listings in a copy of your Chrome still work, if you allowed them. |
 | Computer use, raw browser commands | Off. |
