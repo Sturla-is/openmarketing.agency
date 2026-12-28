@@ -29,6 +29,9 @@ test("reads a step's title, the agents it names and when it happens", () => {
   const recheck = planStep("Recheck and report (researcher monthly; orchestrator weekly; weeks 6-12 and after): recheck", agents, "pr__orchestrator");
   assert.deepEqual(recheck.times, ["Monthly", "Weekly", "Weeks 6-12 and after"]);
   assert.deepEqual(recheck.who.map(({ label }) => label), ["Researcher", "Team lead"]);
+  // A role of two words is often written as in its id.
+  assert.deepEqual(planStep("Kickoff (orchestrator, video-maker; week 1): capture the screens", ["ps__orchestrator", "ps__video-maker"], "ps__orchestrator")
+    .who.map(({ label }) => label), ["Team lead", "Video maker"]);
   // A role the plan names differently from the roster stays out of the timing.
   assert.deepEqual(planStep("Page-speed fixes (technical-seo-engineer, weeks 2-6): fix", ["ts__seo-engineer"]).times, ["Weeks 2-6"]);
   assert.deepEqual(planStep("Handoffs (orchestrator, ongoing): send", agents, "pr__orchestrator").times, ["Ongoing"]);
