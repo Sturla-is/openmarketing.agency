@@ -25,6 +25,8 @@
   <img src="https://img.shields.io/badge/model-bring%20your%20own-a37605?style=flat-square" alt="Bring your own model">
 </p>
 
+https://github.com/user-attachments/assets/912ef1af-5570-43aa-bdef-978df580f711
+
 > [!NOTE]
 > Open Marketing Agency is in active development. Features and setup steps can change between releases.
 
