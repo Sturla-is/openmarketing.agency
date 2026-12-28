@@ -83,7 +83,6 @@ jobs:
           # The branch itself, not GitHub's merge commit, so line numbers match the diff.
           ref: refs/pull/${{ env.PR }}/head
           fetch-depth: 0
-          filter: blob:none
 
       - name: Point origin/HEAD at the default branch
         # The rules are read from there, so a pull request can't change the ones it is judged by.
@@ -148,7 +147,7 @@ jobs:
             result=$(jq -rs 'flatten | map(select(.type == "result")) | last | .result // ""' "$LOG" | sed '/^REVIEW\.md wasn.t followed/d' | head -c 50000 || true)
             # A review that never managed to read the diff must not pass as a clean one.
             read_diff=$(jq -rs 'flatten | [.[].message?.content? | arrays | .[]] as $c
-              | [$c[] | select(.type == "tool_use" and ((.input.command? // "") | test("gh pr diff|git .*(diff|show)"))) | .id] as $ids
+              | [$c[] | select(.type == "tool_use" and ((.input.command? // "") | test("gh pr diff|git .*diff"))) | .id] as $ids
               | any($c[]; .type == "tool_result" and (.is_error != true) and (.tool_use_id | IN($ids[])))' "$LOG" || echo false)
           fi
           # shellcheck disable=SC2016
