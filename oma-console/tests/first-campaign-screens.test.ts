@@ -72,9 +72,24 @@ test("the row under a step leads back to the one before it, which the plan has n
 });
 
 test("the setup ends with the running campaign and offers nothing more", () => {
-  const html = render(createElement(RunningStep, { campaign: { ...campaign("installed"), running: true } }));
-  assert.match(text(html), /^Directory Listings is running The first drafts come to Approvals .*\. Researcher starts with Existing listings You approve in Approvals$/);
+  const running = (more: Partial<ReturnType<typeof campaign>> = {}) =>
+    render(createElement(RunningStep, { campaign: { ...campaign("installed"), running: true, ...more } }));
+  const html = running();
+  assert.match(text(html), new RegExp("Directory Listings is running The first drafts come to Approvals today\\. "
+    + "Researcher Now Finds where you are listed\\. You Approve the drafts Today Nothing goes out until you do\\.$"));
   assert.doesNotMatch(html, /<button|another one/);
+  assert.equal(html.match(/<img /g)?.length, 3, "the team of two on the band, and the one at work");
+
+  const steps = [
+    { title: "Today’s picks", text: "Picks the directories.", agent: "orchestrator", glyph: "schedule" as const },
+    { title: "Check", text: "Checks the picks.", agent: "orchestrator", glyph: "review" as const },
+    ...campaign("installed").plan!.flow.steps,
+  ];
+  const plan = { flow: { goal: "Be found.", steps }, own: true };
+  assert.match(text(running({ plan })), /Team lead Now Picks the directories\. Researcher Next Finds where you are listed\. You /, "next is someone else’s turn");
+  // One that publishes without asking needs nothing from the owner.
+  assert.match(text(running({ approves: false })), /is running Your team is on it now\. Researcher Now Finds where you are listed\.$/);
+  assert.match(text(running({ plan: undefined })), /is running The first drafts come to Approvals today\.$/);
 });
 
 test("while the plan is written, the apps the campaign always uses can be connected", () => {
