@@ -95,7 +95,7 @@ Removing a domain in OMA stops local routing for it. Removing the Cloudflare rou
 If the connector is down and no public address answers, OMA opens a tunnel incident. See [Incidents and maintenance](/docs/user/incidents-and-maintenance#tunnel-checks). To start the connector by hand:
 
 ```sh
-oma tunnel start
+oma hosting start
 ```
 
 This starts the enrolled connector only. It does not publish anything.
@@ -110,13 +110,19 @@ This starts the enrolled connector only. It does not publish anything.
 
 The controller's Cloudflare management credential never reaches your server.
 
-For the controller side and the step-by-step commands a hosting provider runs over SSH (`oma hosting enroll`, `oma tunnel start`, `oma register`, `oma console provision`), see [Hosting controller](/docs/developer/hosting-controller).
+For the controller side and the step-by-step commands a hosting provider runs over SSH (`oma hosting enroll`, `oma hosting start`, `oma register`, `oma console provision`), see [Hosting controller](/docs/developer/hosting-controller).
 
 ## Run a tunnel with your own Cloudflare API token
 
-On an installation that is **not** enrolled with a controller, `oma tunnel setup` uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. This is the **Automatic (terminal)** way under **Your Cloudflare tunnel** in **Settings → Hosting**. The manual way there needs only a connector token.
+On an installation that is **not** enrolled with a controller, `oma hosting setup --mode tunnel` uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. This is the **Automatic (terminal)** way under **Your Cloudflare tunnel** in **Settings → Hosting**. The manual way there needs only a connector token.
 
-In a terminal, run `oma tunnel setup` with no options. It asks for the token and the domain, shows the plan and asks before it changes anything. The Console moves to `https://oma.<your domain>`, each running app gets its own address, and web sign-up closes. The rest of this section is for running it with options, such as in a script.
+<Callout type="info">
+
+OMA 0.3.1 and older use the earlier names: `oma tunnel setup`, `sync`, `status` and `disable`. They still work in newer versions.
+
+</Callout>
+
+In a terminal, run `oma hosting setup --mode tunnel` with no other options. It asks for the token and the domain, shows the plan and asks before it changes anything. The Console moves to `https://oma.<your domain>`, each running app gets its own address, and web sign-up closes. The rest of this section is for running it with options, such as in a script.
 
 ### Before you start
 
@@ -130,7 +136,8 @@ In a terminal, run `oma tunnel setup` with no options. It asks for the token and
 Preview from the install folder:
 
 ```sh
-oma tunnel setup --account-id ACCOUNT_ID --zone-id ZONE_ID \
+oma hosting setup --mode tunnel \
+  --account-id ACCOUNT_ID --zone-id ZONE_ID \
   --console https://console.example.com \
   --publish cms.example.com --close-registration --plan
 ```
@@ -145,11 +152,11 @@ Setup can stop and restart the stack. OMA checks ownership and DNS conflicts in 
 
 | Task | Command |
 | --- | --- |
-| Check the connector and each hostname's DNS, TLS, redirect and route | `oma tunnel status` |
-| Publish another app domain | `oma tunnel sync --publish HOST --plan`, then `--apply` |
-| Unpublish an app domain | `oma tunnel sync --unpublish HOST --apply` |
-| Stop the connector and keep it off | `oma tunnel disable --apply` |
+| Check the connector and each hostname's DNS, TLS, redirect and route | `oma hosting status` |
+| Publish another app domain | `oma hosting sync --publish HOST --plan`, then `--apply` |
+| Unpublish an app domain | `oma hosting sync --unpublish HOST --apply` |
+| Stop the connector and keep it off | `oma hosting disable --apply` |
 
-Unpublishing removes the Cloudflare route and DNS record that OMA created. It does not remove the domain from the app. `oma tunnel disable` leaves the Cloudflare tunnel and DNS objects in place; run setup again with the same account, zone and Console URL to turn it back on.
+Unpublishing removes the Cloudflare route and DNS record that OMA created. It does not remove the domain from the app. `oma hosting disable` leaves the Cloudflare tunnel and DNS objects in place; run setup again with the same account, zone and Console URL to turn it back on.
 
 This workflow is meant for an installation that starts in Private only or Public HTTP mode. It does not migrate an existing Direct HTTPS or external proxy setup.

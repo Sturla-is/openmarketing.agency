@@ -28,7 +28,7 @@ A failing app does not stop other apps or the Agent from starting.
 
 When a Cloudflare tunnel connector is turned on, each check also opens the Console URL and every published app domain. It looks for this installation's identity in the response. A Cloudflare error page does not count.
 
-If nothing answers, OMA checks the connector itself. Two checks in a row with the connector down and nothing reachable open one tunnel incident (`tunnel_unreachable`). Two good checks close it. The Maintenance agent cannot restart the connector, except while the [session sandbox](/docs/user/session-sandbox) is on: then it can do so once every 5 minutes while the tunnel is down. To fix it yourself, run `oma tunnel start` on a [managed tunnel](/docs/user/managed-tunnel) installation, or `oma restart` otherwise.
+If nothing answers, OMA checks the connector itself. Two checks in a row with the connector down and nothing reachable open one tunnel incident (`tunnel_unreachable`). Two good checks close it. The Maintenance agent cannot restart the connector, except while the [session sandbox](/docs/user/session-sandbox) is on: then it can do so once every 5 minutes while the tunnel is down. To fix it yourself, run `oma hosting start` on a [managed tunnel](/docs/user/managed-tunnel) installation, or `oma restart` otherwise.
 
 ## The Incidents page
 
