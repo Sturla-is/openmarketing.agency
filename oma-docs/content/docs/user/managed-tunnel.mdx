@@ -114,7 +114,9 @@ For the controller side and the step-by-step commands a hosting provider runs ov
 
 ## Run a tunnel with your own Cloudflare API token
 
-There is also an older workflow for installations that are **not** enrolled with a controller. OMA uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. It is separate from **Your Cloudflare tunnel** in **Settings → Hosting**, which needs only a connector token.
+On an installation that is **not** enrolled with a controller, `oma tunnel setup` uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. This is the **Automatic (terminal)** way under **Your Cloudflare tunnel** in **Settings → Hosting**. The manual way there needs only a connector token.
+
+In a terminal, run `oma tunnel setup` with no options. It asks for the token and the domain, shows the plan and asks before it changes anything. The Console moves to `https://oma.<your domain>`, each running app gets its own address, and web sign-up closes. The rest of this section is for running it with options, such as in a script.
 
 ### Before you start
 
@@ -150,4 +152,4 @@ Setup can stop and restart the stack. OMA checks ownership and DNS conflicts in 
 
 Unpublishing removes the Cloudflare route and DNS record that OMA created. It does not remove the domain from the app. `oma tunnel disable` leaves the Cloudflare tunnel and DNS objects in place; run setup again with the same account, zone and Console URL to turn it back on.
 
-This workflow is meant for an installation that starts in Private only mode. It does not migrate an existing Direct HTTPS or external proxy setup.
+This workflow is meant for an installation that starts in Private only or Public HTTP mode. It does not migrate an existing Direct HTTPS or external proxy setup.
