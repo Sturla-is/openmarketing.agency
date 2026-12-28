@@ -21,7 +21,6 @@ import { firstDashboardStep } from "@/lib/first-dashboard";
 
 const noTooltips: Record<string, string> = {};
 import { observationDashboard } from "@/lib/observation-dashboard";
-import "./workspace-analytics.css";
 import { Cushion, objects } from "@/components/design-system";
 import { useAgo } from "@/components/native/parts";
 import { DashboardSkeleton } from "@/components/skeleton-parts";

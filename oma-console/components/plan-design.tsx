@@ -10,7 +10,7 @@ import { Renderer } from "@openuidev/react-lang";
 import { LoaderCircle } from "lucide-react";
 import { useMemo, type ContextType, type ReactNode } from "react";
 
-import { useDocumentDesign } from "@/components/designed-document";
+import { useDocumentDesign } from "@/components/use-document-design";
 import { planStep } from "@/lib/campaign-plan";
 import { PlanContent, planLibrary } from "@/lib/plan-library";
 import { fallbackPlanProgram } from "@/lib/plan-layout";

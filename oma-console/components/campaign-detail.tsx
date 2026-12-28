@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useActionState, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useActionState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -19,11 +19,15 @@ import { CampaignTools } from "@/components/campaign-tools";
 import { CampaignWork } from "@/components/campaign-work";
 import { ToolsChip } from "@/components/campaign-tool-sync";
 import type { HarborTone } from "@/components/design-system";
-import { WorkspaceAnalytics } from "@/components/workspace-analytics";
+import { DashboardSkeleton } from "@/components/skeleton-parts";
+import "@/components/workspace-analytics.css";
 import { campaignLifecycleLabel } from "@/components/workspace-records";
 import { CampaignToolsContext, useCampaignToolsState } from "@/lib/use-campaign-tools-state";
 import { parseTaskGroup } from "@/lib/campaign-task-groups";
 import type { CampaignKanbanStatus, CampaignToolConnections, SavedCampaign } from "@/lib/server/agent-workspace";
+
+/** Results' dashboard, with the charts it draws, loaded when its tab opens. */
+const WorkspaceAnalytics = lazy(() => import("@/components/workspace-analytics").then((parts) => ({ default: parts.WorkspaceAnalytics })));
 
 // The URL names stay as they were, so links the agent builds (?view=overview for the plan) keep working.
 const views = ["progress", "overview", "instructions", "analytics", "assets", "agents", "tools", "settings", "activity", "tasks"] as const;
@@ -210,7 +214,9 @@ export function CampaignDetail({
       {view === "instructions" && <div className="set-page">{instructions}</div>}
       {/* Results: what it changed, from the connected tools, as the design leads with it; then what OMA did, from its own records. */}
       {view === "analytics" && <>
-        <WorkspaceAnalytics key={campaign.id} id={campaign.id} />
+        <Suspense fallback={<section className="workspace-analytics"><DashboardSkeleton label="Loading analytics…" /></section>}>
+          <WorkspaceAnalytics key={campaign.id} id={campaign.id} />
+        </Suspense>
         <CampaignWork key={"work:" + campaign.id} campaign={campaign.id} />
       </>}
       {view === "assets" && assets}

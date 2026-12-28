@@ -12,7 +12,8 @@ import { Component, useCallback, useState, type ReactNode } from "react";
 import { analyticsTheme } from "@/lib/analytics-theme";
 import { replyLibrary } from "@/lib/reply-library";
 
-import { sourceLink, useReplyBlocks } from "./reply-blocks";
+import { sourceLink } from "./reply-blocks";
+import { useReplyBlocks } from "./reply-context";
 
 const unshown = "This part of the reply couldn’t be shown.";
 

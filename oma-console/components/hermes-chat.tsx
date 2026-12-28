@@ -3,7 +3,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type Ref } from "react";
+import {
+  Fragment, lazy, Suspense, use, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition,
+  type CSSProperties, type Ref,
+} from "react";
 import Link from "next/link";
 import { AppWindow, FileText, Hash, Maximize2, Minimize2, Paperclip, Pencil, Plus, RefreshCw, Send, X } from "lucide-react";
 
@@ -22,16 +25,16 @@ import { splitReply } from "@/lib/reply-program";
 import type { CampaignChanges } from "@/lib/server/agent-workspace";
 import { AgentActivity } from "./agent-activity";
 import { CampaignChatContext, type ChatGuide } from "./campaign-chat-context";
+import { ChatErrorToastContext } from "./chat-error-toast";
 import { ChatMessageText } from "./chat-message-text";
 import { ChatProgress } from "./chat-progress";
 import { useChatRunEvents, useChatSessionActivity } from "./chat-session-activity";
-import { ChatErrorToastContext } from "./console-shell";
 import { HermesPrompt } from "./hermes-prompt";
 import { McpAppFrame } from "./mcp-app-frame";
-import { ReplyBlocksProvider } from "./reply-blocks";
-import { ReplyView } from "./reply-view";
+import { ReplyBlocksProvider } from "./reply-context";
 import { OmaIcon } from "./oma-icons";
 import { SearchField } from "./search-field";
+import { SectionSkeleton } from "./skeleton-parts";
 import { useNow } from "./use-now";
 import "./hermes-chat.css";
 import "./workspace-document.css";
@@ -106,12 +109,28 @@ type Upload = {
   id: string; name: string; size: number; status: "uploading" | "ready" | "failed"; error?: string; saved?: ChatAttachment; percent?: number;
 };
 
+/**
+ * What draws a reply's blocks and charts. It is most of the chat's code and few chats need it, so it loads with the
+ * first conversation that has a reply with blocks, or once the person sends a message, as the answer may bring some.
+ */
+let replyParts: Promise<typeof import("./reply-view") | null> | undefined;
+const loadReplyParts = () => replyParts ??= import("./reply-view").catch(() => null);
+
+function ReplyUnshown() {
+  return <p className="rb-note">This part of the reply couldn’t be loaded. Reload the page to see it.</p>;
+}
+const ReplyView = lazy(() => loadReplyParts().then((parts) => ({ default: parts?.ReplyView ?? ReplyUnshown })));
+
+const hasBlocks = (messages: ChatMessage[]) => messages.some(({ role, text }) => role !== "user" && splitReply(text).program !== null);
+
 /** A reply: its words, then the components of its OpenUI program, if it has one (`lib/reply-program.ts`). */
 function ReplyBody({ text }: { text: string }) {
   const { words, program, open } = splitReply(text);
   return <>
     {words && <ChatMessageText text={words} markdown />}
-    {program !== null && <ReplyView source={program} streaming={open} />}
+    {program !== null && <Suspense fallback={<SectionSkeleton label="Loading…" shape="lines" count={3} bare />}>
+      <ReplyView source={program} streaming={open} />
+    </Suspense>}
   </>;
 }
 
@@ -140,19 +159,19 @@ function GuideMessage({ step: { said, body }, from }: { step: ChatGuide["thread"
 }
 
 /** Requests an empty workspace chat offers to start from, each with its mark; one press sends it. */
-export const startingRequests = [
+const startingRequests = [
   { text: "Which campaign should I start first?", icon: "play" }, { text: "Summarise this week’s results", icon: "chart" },
   { text: "Draft the next post", icon: "pencil" }, { text: "What needs my approval?", icon: "alert" },
 ] as const;
 
 /** The same, for a campaign's own chat. */
-export const campaignRequests = [
+const campaignRequests = [
   { text: "What is the team working on?", icon: "play" }, { text: "Summarise this campaign’s results", icon: "chart" },
   { text: "Draft the next post", icon: "pencil" }, { text: "What needs my approval here?", icon: "alert" },
 ] as const;
 
 /** How long ago a chat last moved, as the history lists it: "Just now", "20m ago", "1h ago", "Yesterday", "2d ago". */
-export function chatAge(at: number, now: number) {
+function chatAge(at: number, now: number) {
   const minutes = Math.floor(Math.max(0, now - at) / 60_000);
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes}m ago`;
@@ -205,6 +224,8 @@ export function HermesChat({
   /** Onboarding is still going, so that offer's edge moves to catch the eye; once it is over, the offer stands still. */
   onboarding?: boolean;
 }) {
+  // A conversation with blocks waits for what draws them, so it opens at its full height, on its latest message.
+  if (history.active && hasBlocks(history.active.messages)) use(loadReplyParts());
   const router = useRouter();
   const showChatError = useContext(ChatErrorToastContext);
   const headingId = useId();
@@ -549,6 +570,7 @@ export function HermesChat({
     const sentFiles = retry ? [] : files;
     if (!retry) setFiles([]);
     setSending(true);
+    void loadReplyParts();
     showChatError("");
     setError("");
     setGuidanceError("");
@@ -640,6 +662,7 @@ export function HermesChat({
         setError(result.message);
         return;
       }
+      if (hasBlocks(result.data.messages)) await loadReplyParts();
       const log = transcript.current;
       if (log) scrollDistanceFromEnd.current = log.scrollHeight - log.scrollTop;
       setOlder((previous) => {

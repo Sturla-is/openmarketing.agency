@@ -6,7 +6,8 @@ import { createParser, type LibrarySpec } from "@openuidev/lang-core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ReplyBlocksProvider, ReplyCard, sourceLink } from "../components/reply-blocks";
+import { ReplyCard, sourceLink } from "../components/reply-blocks";
+import { ReplyBlocksProvider } from "../components/reply-context";
 import { replyAction, ReplyView } from "../components/reply-view";
 import {
   campaignWeek, comingUp, mayMiss, needsYou, periodRange, reviewKind, waitingForOk, wentOut, youtubeId, type ReplyData, type ReplyPublication,

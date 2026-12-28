@@ -11,7 +11,7 @@ import { Check, Copy, ExternalLink, FileText, Play } from "lucide-react";
 import Link from "next/link";
 import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "react";
 
-import { useReplyData, type PublicationResult } from "@/components/reply-blocks";
+import { useReplyData, type PublicationResult } from "@/components/reply-context";
 import { NativePreview } from "@/components/native-preview";
 import { PublicationNote } from "@/components/publication-note";
 import { imageFile, videoFile } from "@/lib/asset-library";

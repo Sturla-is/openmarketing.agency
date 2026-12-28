@@ -2,7 +2,7 @@
 
 "use client";
 
-import { createContext, Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CircleAlert, CircleArrowUp, LogOut, Menu, MessageSquare, PanelLeft, X } from "lucide-react";
@@ -12,6 +12,7 @@ import { PreviewModal } from "@/components/preview-modal";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AskOmaContext, ChatEditingContext, ChatScopeContext, StartChatContext, type AskOma, type ChatEditing, type StartChat } from "@/components/ask-oma";
 import { CampaignChatContext, type CampaignChat, type ChatAbout } from "@/components/campaign-chat-context";
+import { ChatErrorToastContext } from "@/components/chat-error-toast";
 import { Cushion, objects, Sea } from "@/components/design-system";
 import { OmaIcon, type OmaIconName } from "@/components/oma-icons";
 import { OmaLogo } from "@/components/oma-logo";
@@ -84,7 +85,6 @@ type ConsoleProps = {
   /** The user left the sidebar open last time, as the layout read it from the cookie. */
   railOpen?: boolean;
 };
-export const ChatErrorToastContext = createContext<(message: string) => void>(() => {});
 
 export function ConsoleShell(props: ConsoleProps) {
   const [chatError, setChatError] = useState("");

@@ -3,7 +3,6 @@
 /** Defines the read-only OpenUI components available to the document design model and renderer. */
 
 import { createLibrary, defineComponent, useStateField } from "@openuidev/react-lang";
-import { CardHeader, InlineHeader, MarkDownRenderer } from "@openuidev/react-ui";
 import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createContext, useContext, useEffect } from "react";
 import { z } from "zod/v4";
@@ -11,6 +10,13 @@ import { z } from "zod/v4";
 import { objects } from "@/components/design-system/art";
 
 import { ComparisonBars, KeyFigures, PhaseTrack, PullQuote, SideBySide } from "./document-visuals";
+
+// OpenUI's own parts as the library draws them. `@openuidev/react-ui` exports them too, but as a second copy of every part.
+const CardHeader = openuiLibrary.components.CardHeader.component;
+const InlineHeader = openuiLibrary.components.InlineHeader.component;
+const MarkDownRenderer = openuiLibrary.components.MarkDownRenderer.component;
+/** They hold no other components, so there is nothing for them to render. */
+const renderNode = () => null;
 
 /** Keeps a model-chosen color to a literal six-digit hex value before it reaches a style attribute. */
 export function swatch(hex: string) {
@@ -24,9 +30,9 @@ function DocumentHeader({ title, subtitle, inline }: { title?: string; subtitle?
   const cover = useContext(DocumentCoverTitle);
   // A saved design may be reused under a different record name. Compare against the cover actually on screen.
   const repeated = cover && title?.trim().toLowerCase() === cover.trim().toLowerCase();
-  if (inline) return <InlineHeader heading={repeated ? "" : title ?? ""} description={subtitle} />;
-  if (repeated) return subtitle ? <CardHeader title={subtitle} /> : null;
-  return <CardHeader title={title} subtitle={subtitle} />;
+  if (inline) return <InlineHeader props={{ heading: repeated ? "" : title ?? "", description: subtitle }} renderNode={renderNode} />;
+  if (repeated) return subtitle ? <CardHeader props={{ title: subtitle }} renderNode={renderNode} /> : null;
+  return <CardHeader props={{ title, subtitle }} renderNode={renderNode} />;
 }
 
 /** Each callout tone carries its own object, as on the OpenUI Content board. */
@@ -54,7 +60,7 @@ function HarborCallout({ props }: { props: CalloutProps }) {
     {art.src && <img className="openui-callout-object" src={art.src} alt="" aria-hidden="true" />}
     <span className="openui-callout-text">
       {props.title && <strong className="openui-callout-title">{props.title}</strong>}
-      {props.description && <span className="openui-callout-description"><MarkDownRenderer textMarkdown={props.description} /></span>}
+      {props.description && <span className="openui-callout-description"><MarkDownRenderer props={{ textMarkdown: props.description }} renderNode={renderNode} /></span>}
     </span>
     {timed && <span className="openui-callout-drain" aria-hidden="true"><i /></span>}
   </div>;
