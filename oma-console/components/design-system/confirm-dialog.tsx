@@ -7,6 +7,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { currentQuestion, watchQuestion, type AskedQuestion } from "./confirm-action";
@@ -23,12 +24,18 @@ export function ConfirmDialog() {
 function OpenQuestion({ question: { title, about, yes, no = "Cancel", danger, answer } }: { question: AskedQuestion }) {
   const safe = useRef<HTMLButtonElement>(null);
   const [from] = useState(() => document.activeElement);
-  // The browser's Back button changes the page under it, and the question belonged to that page.
+  const page = usePathname();
+  const [askedOn] = useState(page);
+  // A question belongs to the page it was asked on. Leaving that page is a no, whether by a link that was still loading
+  // or by the browser's Back button, which can also change just what the page shows.
+  useEffect(() => { if (page !== askedOn) answer(false); }, [page, askedOn, answer]);
   useEffect(() => {
     const leave = () => answer(false);
     window.addEventListener("popstate", leave);
     return () => window.removeEventListener("popstate", leave);
   }, [answer]);
+  // One that takes another's place starts on the button that changes nothing too.
+  useEffect(() => { safe.current?.focus(); }, [answer]);
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) answer(false); }}>
     <Dialog.Portal>
