@@ -2,7 +2,7 @@
  * The card a post is drawn as wherever it waits for the owner (components/post-shell.tsx): the Approvals board, a
  * campaign's page and the chat. Loaded by app/globals.css, so every place draws it the same.
  */
-.apx-card { --apx-ink: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); }
+.apx-card, .cmp-dq { --apx-ink: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); }
 .apx-card[data-static] { cursor: default; }
 .apx-card[data-static]:hover { box-shadow: none; }
 .apx-card {
@@ -176,19 +176,21 @@
   color: #6b7680; font-size: 12px; line-height: 16px;
 }
 .apx-note > svg { flex: none; margin-top: 1px; }
-/* What a card waits on from the reviewer: warm, with an amber mark. */
-.apx-note[data-tone="wait"] { background: #fdf4ea; color: #7a4310; }
-.apx-note[data-tone="wait"] > svg { color: #c2620f; }
+/* What a post waits on from the reviewer: plain words under a hairline that ends the post, with an amber mark. */
+.apx-note[data-tone="wait"] {
+  gap: 8px; padding: 10px 0 0; border-top: 1px solid #eff3f4; border-radius: 0; background: none; color: #14232e; font-size: 13px; line-height: 18px;
+}
+.apx-note[data-tone="wait"] > svg { margin-top: 2px; color: #c2620f; }
 
-/* What OMA needs from the reviewer on a task's card: one warm box with the question, its page and files, and the answer. */
-.apx-need { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #f6d9ce; border-radius: 12px; background: #fff7f4; }
-.apx-need-tag { display: flex; align-items: center; gap: 6px; margin: 0; color: #9a4a2a; font-size: 11px; font-weight: 600; line-height: 1.35; }
-.apx-need-tag i { flex: none; width: 7px; height: 7px; border-radius: 999px; background: #d9572b; }
-.apx-need > h3 { margin: 0; color: #14232e; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+/* What OMA needs from the reviewer, straight on a task's card: the question, its page and files, and the answer. The
+   dashed edge and the pill in the head already say that it waits, so nothing in here is coloured or boxed in. */
+.apx-need { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 6px; }
+.apx-need > h3 { margin: 0; color: #14232e; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 /* Its words, as its review sets them, a size down. Long ones show their first lines and fade out above "See more". */
-.apx-brief > .doc-prose { gap: 6px; color: #6b7680; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.apx-need > .apx-brief { margin-top: -10px; }
+.apx-brief > .doc-prose { gap: 6px; color: #56656b; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .apx-brief[data-clip] > .doc-prose {
-  max-height: 5.8em; overflow: hidden;
+  max-height: 6em; overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent);
 }
 .apx-brief > .doc-prose p { max-width: none; }
@@ -197,39 +199,42 @@
 .apx-brief > .doc-prose .doc-steps > li { grid-template-columns: 18px minmax(0, 1fr); gap: 6px; }
 .apx-brief > .doc-prose .doc-steps > li::before { width: 16px; height: 16px; font-size: 10px; }
 .apx-viewall {
-  display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin: -4px 0 0; padding: 0; border: 0; background: none;
+  display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin: -10px 0 0; padding: 0; border: 0; background: none;
   color: #14232e; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .apx-viewall:hover { text-decoration: underline; text-underline-offset: 2px; }
-/* The page the task is about, or the finished work it hands over: one white row that opens it. */
+/* The page the task is about, or the finished work it hands over: one quiet row that opens it. */
 .apx-need-row {
-  box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px; padding: 7px 10px; border: 1px solid #ece9e4;
-  border-radius: 8px; background: #fff; color: #14232e; font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; text-align: left;
+  box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 9px 12px; border: 0;
+  border-radius: 10px; background: #f7f5f1; color: #14232e; font: inherit; font-size: 13px; font-weight: 500; line-height: 18px; text-align: left;
   text-decoration: none; cursor: pointer;
 }
-.apx-need-row:hover { border-color: #d6d1c7; color: #14232e; }
+.apx-need-row:hover { background: #efece6; color: #14232e; }
 .apx-need-row > :not(span) { flex: none; }
 .apx-need-row > span:not([class]) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.apx-viewall, .apx-need-row, .apx-choice):focus-visible { outline: 2px solid #276392; outline-offset: 2px; }
 .apx-viewall:focus-visible { border-radius: 4px; }
-/* The answers to pick, small white pills with a tick on the picked one, and the line to type another. The card's foot
-   sends either. */
+/* The answers to pick, dark once picked, and the line to type another. The card's foot sends either. */
 .apx-answer { display: flex; flex-direction: column; gap: 10px; }
 .apx-answer > .ds-problem { margin: 0; font-size: 12px; }
 .apx-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .apx-choice {
-  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 1px solid #ece9e4; border-radius: 999px; background: #fff;
-  color: #14232e; font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; text-align: left; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid var(--ds-edge); border-radius: 999px; background: #fff;
+  color: #14232e; font: inherit; font-size: 13px; font-weight: 500; line-height: 18px; text-align: left; cursor: pointer;
 }
-.apx-choice:hover { border-color: #cfc9be; }
-.apx-choice[aria-pressed="true"] { border-color: #14232e; box-shadow: inset 0 0 0 0.5px #14232e; }
+.apx-choice:hover { border-color: #14232e; }
+.apx-choice:is([aria-pressed="true"], [aria-checked="true"]) { border-color: #14232e; background: #14232e; color: #fff; }
 .apx-choice:disabled { cursor: default; opacity: 0.55; }
-.apx-say {
-  box-sizing: border-box; display: block; width: 100%; height: 34px; padding: 0 10px; border: 1px solid #ece9e4; border-radius: 8px; outline: none;
-  background: #fff; color: #14232e; font: inherit; font-size: 12px;
+/* Every field a waiting card asks for, on the card and opened in full: white, with an edge that says where to type. */
+:is(.apx-need, .cmp-dq, .apx-open:is([data-type="task"], [data-type="issue"]), .rb-review[data-state="blocked"]) {
+  :is(.ds-input, .apx-say) {
+    box-sizing: border-box; display: block; width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--ds-edge); border-radius: 10px;
+    outline: none; background: #fff; box-shadow: none; color: #14232e; font: inherit; font-size: 13px; line-height: 18px;
+  }
+  textarea.ds-input { height: auto; min-height: 36px; padding: 8px 12px; }
+  :is(.ds-input, .apx-say)::placeholder { color: #6b7680; }
+  :is(.ds-input, .apx-say):focus { border-color: #7ba3c7; box-shadow: 0 0 0 3px #e6eff7; }
 }
-.apx-say::placeholder { color: #848e95; }
-.apx-say:focus { border-color: #c9d6e2; box-shadow: 0 0 0 3px #eef3f8; }
 .apx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; color: #9aa3aa; }
 .apx-foot > svg { flex: none; }
 .apx-foot > span:not(.apx-buttons) { flex: 1 0 0; min-width: 0; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }

@@ -47,7 +47,7 @@ const { CampaignOverviewPanel } = require("../components/campaign-overview.tsx")
 const { videoShape } = require("../components/native/parts.tsx") as typeof import("../components/native/parts");
 const { hiddenParts, kitText, previewTexts } = require("../app/(console)/(workspace)/approvals/task-previews.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-previews");
-const { askHeading } = require("../app/(console)/(workspace)/approvals/task-answer.tsx") as
+const { wantsAnswer } = require("../app/(console)/(workspace)/approvals/task-answer.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-answer");
 const { cutsOnCard } = require("../components/post-shell.tsx") as typeof import("../components/post-shell");
 const { PublicationReview } = require("../components/reply-review.tsx") as typeof import("../components/reply-review");
@@ -162,7 +162,7 @@ test("a task's card shows the start of long words and one row for its files, and
   assert.doesNotMatch(card, />See more</, "the row opens the same view, so there is no second way to it");
   assert.doesNotMatch(card, /download="|apx-files/, "the card says what's there; the files download in its open view");
   // A step the person does themselves ends "reply here": "Done" is there to pick, and Skip is in the foot.
-  assert.match(card, /<p class="apx-need-tag"><i aria-hidden="true"><\/i>OMA needs you<\/p>/);
+  assert.match(card, /<section class="apx-need"><h3>Set up your Product Hunt profile<\/h3>/, "the task straight on the card: its edge and pill say that it waits");
   assert.match(card, /aria-label="Answers to pick"><button type="button" class="apx-choice" aria-pressed="false">Done<\/button><\/div>/);
   assert.match(card, /<button type="button" class="apx-soft">Skip<\/button><button type="submit" form="[^"]+" class="apx-ink" disabled="">Send answer<\/button>/);
   assert.match(card, /placeholder="Or type your own answer…"/);
@@ -175,6 +175,28 @@ test("a task's card shows the start of long words and one row for its files, and
   assert.match(view, /download="product-hunt-profile\.txt"><svg[^]*?<\/svg>Download text<\/a>/);
   assert.match(view, /aria-label="Download the profile photo"[^]*download="slide-01\.png"[^]*download="thumbnail\.png"/);
   assert.match(view, /aria-label="Quick replies"[^]*>Done<\/button>/, "the same quick replies in the open view");
+});
+
+test("a form says once that it is all optional, and gives a short hint as the example in its field", () => {
+  const question = (type: "text" | "yes_no", label: string, hint: string, optional: boolean) => ({ type, label, hint, optional });
+  const long = "For example, a plain end card with the site URL, and captions in white on navy.";
+  const form = (optional: boolean) => {
+    const task: BlockedTask = { ...blockedTask("t12", "2035-01-01T06:00:00+00:00", []), block: { event: 7, options: [], questions: [
+      question("text", "What did you ship?", "A changelog link is enough", true), question("text", "How should videos end?", long, true),
+      question("text", "What do you think of your market?", "", true), question("yes_no", "May we name them?", "", optional)] } };
+    return render(createElement(ApprovalQueue, { groups: [], blocked: { items: [task], more: 0 } })).match(/<form class="bqf"[^]*?<\/form>/)?.[0] ?? "";
+  };
+  const all = form(true);
+  assert.equal(all.match(/ptional/g)?.length, 1, "not again on every line");
+  assert.match(all, /^<form [^>]*><p class="bqf-all">All optional<\/p>/);
+  assert.match(all, /placeholder="A changelog link is enough"/);
+  assert.match(all, new RegExp(`How should videos end\\?</label><p class="bqf-hint">${long}</p><textarea[^>]*placeholder="Type your answer…"`), "a long hint would be cut off in the field");
+  assert.match(all, /What do you think of your market\?<\/label><textarea[^>]*placeholder="Type your answer…"/);
+  assert.match(all, /<div class="bqf-q" data-type="yes_no">[^]*?role="radio"[^>]*>Yes<\/button>/, "a yes or a no sits beside its question");
+
+  const some = form(false);
+  assert.equal(some.match(/<span class="bqf-opt"> \(optional\)<\/span>/g)?.length, 3, "with one they must answer, each of the others says so");
+  assert.doesNotMatch(some, /All optional/);
 });
 
 test("a card is cut only when its post hides more than a little, and opens in full from its icon", () => {
@@ -193,13 +215,13 @@ test("a card is cut only when its post hides more than a little, and opens in fu
     "Delete and Edit are icons with their words as labels");
 });
 
-test("a task's box says whether OMA needs an answer or a hand, and links the one page it is about", () => {
+test("a question can be skipped, a step only they can do can't, and a task links the one page it is about", () => {
   const ask = (options: string[], extra: Partial<BlockedTask> = {}) => ({ ...blockedTask("t9", "2035-01-01T06:00:00+00:00", options), ...extra });
   const html = (task: BlockedTask) => render(createElement(ApprovalQueue, { groups: [], blocked: { items: [task], more: 0 } })).match(/<article class="apx-card"[^]*<\/footer>/)?.[0] ?? "";
-  assert.equal(askHeading(ask(["Missa", "Someone else"])), "OMA needs an answer");
-  assert.equal(askHeading(ask(["Done", "I don't want this"])), "OMA needs you", "answers in their own voice are about a step of theirs");
-  assert.equal(askHeading(ask([], { summary: "Add the badge, then reply here." })), "OMA needs you");
-  assert.equal(askHeading(ask([], { stopped: true })), "OMA paused this");
+  assert.equal(wantsAnswer(ask(["Missa", "Someone else"])), true);
+  assert.equal(wantsAnswer(ask(["Done", "I don't want this"])), false, "answers in their own voice are about a step of theirs");
+  assert.equal(wantsAnswer(ask([], { summary: "Add the badge, then reply here." })), false);
+  assert.equal(wantsAnswer(ask([], { stopped: true })), false);
 
   assert.match(html(ask(["Missa", "Someone else"])), />Skip<\/button><button type="submit"/, "a question can be skipped");
   assert.doesNotMatch(html(ask(["Done", "I don't want this"])), />Skip<\/button>/, "a step has its own way out");
@@ -278,7 +300,7 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
   // The task opened from its link: its question, and each answer as a card to choose.
   const html = render(createElement(ApprovalQueue, { groups, blocked, focusTask: "campaign-launch/t1" }));
   assert.match(html, /<aside tabindex="-1" class="apx-drawer" role="dialog"/);
-  assert.match(html, /<h2 class="q-h">Pick a logo for t1<\/h2><div class="ap-waiting"><b>WAITING ON YOU<\/b><div class="doc-prose q-p"><p>Which logo should the launch post use\?<\/p><\/div><\/div>/);
+  assert.match(html, /<h2 class="q-h">Pick a logo for t1<\/h2><div class="ap-waiting"><div class="doc-prose q-p"><p>Which logo should the launch post use\?<\/p><\/div><\/div>/);
   assert.match(html, /role="group" aria-label="Answers the agent offered">[^]*?<strong>Use the blue logo<\/strong><em>Choose this →<\/em>[^]*?<strong>Use the green logo<\/strong>/);
   assert.match(html, /placeholder="Or tell Writer something else"/, "or the person's own instructions");
   assert.match(html, /<div class="ap-dh"><svg[^]*?<\/svg><strong>Needs you<\/strong><span class="cp">Product Launch<\/span>/,
@@ -289,7 +311,7 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
 
   // A post the platform refused: what happened, the post itself, and a word to the team lead.
   const failed = render(createElement(ApprovalQueue, { groups, blocked, initial: { campaignId: "launch", publicationId: "f1" } }));
-  assert.match(failed, /<h2 class="q-h">The post for [^<]+ didn’t go out<\/h2><div class="ap-waiting"><b>WAITING ON YOU<\/b><p class="q-p">X refused the post: it repeats an earlier one\. The platform refused the words or the media, so it needs a new version\.<\/p>/);
+  assert.match(failed, /<h2 class="q-h">The post for [^<]+ didn’t go out<\/h2><div class="ap-waiting"><p class="q-p">X refused the post: it repeats an earlier one\. The platform refused the words or the media, so it needs a new version\.<\/p>/);
   assert.match(failed, /aria-label="Preview on X"/);
   assert.match(failed, /placeholder="Tell the team lead what to do with it"/);
   assert.match(failed, /Platform said: X refused the post/);
@@ -304,7 +326,7 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
   assert.match(paused, /<div class="ap-dh"><svg[^]*?<\/svg><strong>Paused by OMA<\/strong><span class="pg">/);
   assert.match(paused, /<div class="ap-by">[^]*?<b>Maintenance<\/b>/);
   assert.equal(paused.match(/>Maintenance</g)?.length, 2, "the agent's name shows once on the card and once in its review");
-  assert.match(paused, /<h2 class="q-h">OMA incident: tunnel<\/h2><div class="ap-waiting"><b>WHY IT STOPPED<\/b><div class="doc-prose q-p"><p>Its run was stopped before it finished, for example by a restart, so OMA paused the task\.<\/p><\/div>/);
+  assert.match(paused, /<h2 class="q-h">OMA incident: tunnel<\/h2><div class="ap-waiting"><b>Why it stopped<\/b><div class="doc-prose q-p"><p>Its run was stopped before it finished, for example by a restart, so OMA paused the task\.<\/p><\/div>/);
   assert.match(paused, /<svg[^]*?<\/svg>Try again<\/button><button type="button" class="cb wh q-cush">Close task<\/button>/);
   assert.match(paused, /placeholder="Or tell Maintenance what to do differently"/);
   assert.equal(paused.split("pid 29627").length, 2, "the worker's output shows once");
@@ -391,7 +413,7 @@ test("folds the task as written and its whole thread under the question, each co
     ],
     commentsOmitted: 1 };
   const html = render(createElement(ApprovalQueue, { groups: [], blocked: { items: [task], more: 0 }, focusTask: "campaign-launch/t3" }));
-  assert.match(html, /<h2 class="q-h">Pick a logo for t3<\/h2><div class="ap-waiting"><b>WAITING ON YOU<\/b><div class="doc-prose q-p"><p>Which logo should the launch post use\?<\/p><\/div><\/div><details class="q-thread"><summary><svg[^]*?<\/svg>Task and comments \(4\)<\/summary>/,
+  assert.match(html, /<h2 class="q-h">Pick a logo for t3<\/h2><div class="ap-waiting"><div class="doc-prose q-p"><p>Which logo should the launch post use\?<\/p><\/div><\/div><details class="q-thread"><summary><svg[^]*?<\/svg>Task and comments \(4\)<\/summary>/,
     "the title and plain summary up front; the thread folded, counting the comment left out");
   const thread = html.match(/<details class="q-thread">[^]*?<\/details>/)?.[0] ?? "";
   assert.doesNotMatch(thread, /<details [^>]*open/, "closed until the reviewer opens it");
@@ -825,7 +847,7 @@ test("a failed sign-in check waits in Blockers with the form that saves another 
     summary: "It asks for a code by email." };
   const html = render(createElement(ApprovalQueue, { groups: [], blocked: { items: [check], more: 0 }, appLogins: { launch: login },
     focusTask: "campaign-launch/t5" }));
-  assert.match(html, /<h2 class="q-h">Check the app sign-in<\/h2><div class="ap-waiting"><b>WAITING ON YOU<\/b><div class="doc-prose q-p"><p>It asks for a code by email\.<\/p><\/div><\/div>[^]*?<div class="app-login-fix">/);
+  assert.match(html, /<h2 class="q-h">Check the app sign-in<\/h2><div class="ap-waiting"><div class="doc-prose q-p"><p>It asks for a code by email\.<\/p><\/div><\/div>[^]*?<div class="app-login-fix">/);
   assert.match(html, /name="identifier" value="demo@tallyloop\.example"/);
   assert.match(html, />Save and try again</);
   assert.match(html, /placeholder="How should Producer unblock this\?"/, "the person can still answer in words");
@@ -847,7 +869,7 @@ test("a task that waits for a test account has the form on its card and in its o
   const forms = (html: string) => html.split('class="app-login-form"').length - 1;
   const card = render(createElement(ApprovalQueue, queue));
   assert.equal(forms(card), 1, "only the card that waits for it");
-  assert.match(card, /<p class="apx-need-tag"><i aria-hidden="true"><\/i>OMA needs you<\/p><h3>Save a test account<\/h3>/);
+  assert.match(card, /<section class="apx-need"><h3>Save a test account<\/h3>/);
   assert.match(card, /name="url" value="https:\/\/app\.tallyloop\.example"/);
   assert.match(card, />Save account<.*>It opens without a sign-in</);
 

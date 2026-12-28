@@ -46,13 +46,11 @@ export function quickReplies(task: BlockedTask): QuickReply[] {
     skipReply(agent)];
 }
 
-/** What a task's box is headed: OMA paused it, only the reviewer can do its step, or OMA waits for their answer. */
-export function askHeading(task: BlockedTask) {
-  if (task.stopped) return "OMA paused this";
-  const theirs = task.browserStep || task.appLogin || task.block?.tools?.length || stepOfTheirs(task)
+/** Whether a task waits only for the reviewer's word, rather than for a step only they can do or a paused run to retry. */
+export function wantsAnswer(task: BlockedTask) {
+  return !task.stopped && !task.browserStep && !task.appLogin && !task.block?.tools?.length && !stepOfTheirs(task)
     // An answer in their own voice says what they did: "I merged it on GitHub".
-    || task.block?.options.some((option) => /^I(?:['’]ve|['’]ll)?\s/.test(option));
-  return theirs ? "OMA needs you" : "OMA needs an answer";
+    && !task.block?.options.some((option) => /^I(?:['’]ve|['’]ll)?\s/.test(option));
 }
 
 /** An offered answer that already turns the question down. */
@@ -61,7 +59,7 @@ const saysNo = /^(?:skip|no|not|don['’]t|leave|ignore|drop)\b/i;
 type Choice = { label: string; answer: BlockedTaskAnswer; done: string };
 
 /**
- * One card's answer while the reviewer gives it: what they picked or typed in its box, and the two ways its foot sends
+ * One card's answer while the reviewer gives it: what they picked or typed, and the two ways its foot sends
  * one. `null` for a card with nothing to answer.
  */
 export function useTaskAnswer(task: BlockedTask | null, onDone: (message: string) => void) {
@@ -82,7 +80,7 @@ export function useTaskAnswer(task: BlockedTask | null, onDone: (message: string
   ];
   // Skip is for a question, or a step the agent offered no answers for. Offered answers may have their own way out, such
   // as "I will not merge it" or "Skip the comparison", and a second one beside them would say it twice.
-  const skips = !block.options.length || (askHeading(task) === "OMA needs an answer" && !block.options.some((option) => saysNo.test(option)));
+  const skips = !block.options.length || (wantsAnswer(task) && !block.options.some((option) => saysNo.test(option)));
   const choice = picked === undefined ? undefined : choices[picked];
   const typed = text.trim();
 
@@ -119,7 +117,7 @@ export function useTaskAnswer(task: BlockedTask | null, onDone: (message: string
 
 export type TaskAnswerState = NonNullable<ReturnType<typeof useTaskAnswer>>;
 
-/** The answers to pick from and the line to type one in, inside a task's box. */
+/** The answers to pick from and the line to type one in, on a task's card. */
 export function TaskAnswer({ state }: { state: TaskAnswerState }) {
   const { form, agent, choices, picked, text, busy, error, questions, pick, type, submit, sendForm } = state;
   const field = useId();

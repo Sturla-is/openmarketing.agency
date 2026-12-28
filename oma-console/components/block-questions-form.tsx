@@ -6,7 +6,6 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Check, FileText, Paperclip, RotateCcw, X } from "lucide-react";
 
 import { AppSettingsQuestion } from "@/components/app-settings-question";
-import { Cushion } from "@/components/design-system";
 
 import { fileSize, maxKeptFileBytes, uploadKeptFile, type ChatAttachment } from "@/lib/chat-attachments";
 import { formAnswer, formProblem, maxQuestionFiles, skippedForm, type BlockQuestion } from "@/lib/block-questions";
@@ -17,12 +16,16 @@ type Picked = {
   received: number; saved?: ChatAttachment; problem?: string;
 };
 
+/** A hint this short fits on one line of a field on a phone, so it stands in the field as the example it is. */
+const fieldHint = 48;
+const inField = ({ type, hint }: BlockQuestion) => type === "text" && hint.length > 0 && hint.length <= fieldHint;
+
 export function BlockQuestionsForm({ questions, busy, onSend, compact }: {
   questions: BlockQuestion[];
   busy: boolean;
   /** Sends the answer text; true once it reached the agent. */
   onSend: (body: string, skipped: boolean) => Promise<boolean>;
-  /** On a card: small fields in the card's own look. The card's foot has the buttons, and sends the form by this id. */
+  /** On a card: one-line fields that grow. The card's foot has the buttons, and sends the form by this id. */
   compact?: string;
 }) {
   const id = useId();
@@ -99,6 +102,8 @@ export function BlockQuestionsForm({ questions, busy, onSend, compact }: {
   // An app's settings form is a form of its own, so it sits before this one rather than inside it.
   const settings = questions.flatMap((question, index) => question.type === "app_settings" && question.app
     ? [{ question: { ...question, app: question.app }, index }] : []);
+  // Said once when it holds for all of them, not again on every line.
+  const allOptional = questions.length > 1 && questions.every(({ optional }) => optional);
 
   return <>{settings.map(({ question, index }) => <AppSettingsQuestion key={question.label} question={question}
     busy={busy} saved={values[index]} onSaved={(answer) => {
@@ -114,13 +119,14 @@ export function BlockQuestionsForm({ questions, busy, onSend, compact }: {
     setProblem(found);
     if (!found) void onSend(formAnswer(questions, values, saved), false);
   }}>
-    {questions.map((question, index) => question.type === "app_settings" ? null : <div key={question.label} className="bqf-q">
-      <label htmlFor={`${id}-${index}`}>{question.label}{question.optional && <span className="bqf-opt"> (optional)</span>}</label>
-      {question.hint && <p className="bqf-hint">{question.hint}</p>}
+    {allOptional && <p className="bqf-all">All optional</p>}
+    {questions.map((question, index) => question.type === "app_settings" ? null : <div key={question.label} className="bqf-q" data-type={question.type}>
+      <label htmlFor={`${id}-${index}`}>{question.label}{question.optional && !allOptional && <span className="bqf-opt"> (optional)</span>}</label>
+      {question.hint && !inField(question) && <p className="bqf-hint">{question.hint}</p>}
       {question.type === "yes_no"
         ? <div className="bqf-yn" role="radiogroup" aria-label={question.label}>
           {["Yes", "No"].map((choice) => <button key={choice} type="button" role="radio" aria-checked={values[index] === choice}
-            className="bqf-choice" data-on={values[index] === choice || undefined} disabled={busy}
+            className="apx-choice" disabled={busy}
             id={choice === "Yes" ? `${id}-${index}` : undefined}
             onClick={() => set(index, values[index] === choice ? "" : choice)}>{choice}</button>)}
         </div>
@@ -139,7 +145,7 @@ export function BlockQuestionsForm({ questions, busy, onSend, compact }: {
                 event.preventDefault();
                 add(index, event.dataTransfer.files);
               }}>
-              <button type="button" className="bqf-add" id={`${id}-${index}`} disabled={busy}
+              <button type="button" className="apx-choice" id={`${id}-${index}`} disabled={busy}
                 onClick={() => pickers.current[index]?.click()}>
                 <Paperclip size={15} strokeWidth={2.4} aria-hidden="true" />Add files</button>
               <input ref={(node) => { pickers.current[index] = node; }} type="file" multiple hidden tabIndex={-1} onChange={(event) => {
@@ -179,14 +185,13 @@ export function BlockQuestionsForm({ questions, busy, onSend, compact }: {
             ? <input className="ds-input" id={`${id}-${index}`} type="url" inputMode="url" placeholder="https://" value={values[index]}
               disabled={busy} onChange={(event) => set(index, event.target.value)} />
             : <textarea className="ds-input bqf-text" id={`${id}-${index}`} rows={compact ? 1 : 2} maxLength={1000} value={values[index]}
-              placeholder={compact ? "Type your answer…" : undefined}
+              placeholder={inField(question) ? question.hint : "Type your answer…"}
               disabled={busy} onChange={(event) => set(index, event.target.value)} />}
     </div>)}
     {problem && <p className="ds-problem" role="alert">{problem}</p>}
     {!compact && <div className="bqf-acts">
-      <button type="button" className="bqf-skip" disabled={busy} onClick={() => void onSend(skippedForm, true)}>Skip this time</button>
-      <Cushion type="submit" tone="navy" disabled={busy}>
-        <Check size={16} strokeWidth={2.8} aria-hidden="true" />{busy ? "Sending…" : uploading ? "Uploading…" : "Send answers"}</Cushion>
+      <button type="button" className="cb wh" disabled={busy} onClick={() => void onSend(skippedForm, true)}>Skip this time</button>
+      <button type="submit" className="cb pri" disabled={busy}>{busy ? "Sending…" : uploading ? "Uploading…" : "Send answers"}</button>
     </div>}
   </form></>;
 }

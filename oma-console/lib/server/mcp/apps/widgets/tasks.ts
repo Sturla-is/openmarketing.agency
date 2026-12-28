@@ -140,6 +140,7 @@ button { font-family: inherit; }
   font-size: 11px; font-weight: 600; line-height: normal;
 }
 .ap-pill::before { width: 6px; height: 6px; border-radius: 999px; background: currentColor; content: ""; }
+.ap-pill[data-tone="needs"] { background: #fdeedd; color: #a8520c; }
 .ap-pill[data-tone="blocked"] { background: #fde4e4; color: #c4272d; }
 .ap-pill[data-tone="running"] { background: #e4eff6; color: #276392; }
 .ap-pill[data-tone="done"] { background: #e3f2e7; color: #2f7a45; }
@@ -147,10 +148,11 @@ button { font-family: inherit; }
 .ap-by { display: flex; align-items: center; gap: 6px; color: #6e6e73; font-size: 12.5px; }
 .ap-by b { color: #0a2530; font-weight: 600; }
 .q-h { margin: 0; color: #1a1a1a; font-size: 19px; font-weight: 600; letter-spacing: 0; line-height: 1.3; overflow-wrap: anywhere; }
-.ap-waiting { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid #e5484d4d; border-radius: 12px; background: #fdeeee; }
-.ap-waiting > b { color: #c4272d; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: normal; }
-.ap-waiting .q-p { margin: 0; color: #3d3d42; font-size: 13.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
-.ap-waiting .q-details { margin: 0; color: #5a5a5f; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ap-waiting { display: flex; flex-direction: column; gap: 6px; }
+.q-h + .ap-waiting { margin-top: -6px; }
+.ap-waiting > b { color: #6b7680; font-size: 12.5px; font-weight: 600; line-height: normal; }
+.ap-waiting .q-p { margin: 0; color: #3d3d42; font-size: 14px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.ap-waiting .q-details { margin: 0; color: #5a5a5f; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .q-c { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .q-o {
   display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e3e2de; border-radius: 12px;
@@ -158,11 +160,8 @@ button { font-family: inherit; }
 }
 .q-o:not(:disabled):hover { border-color: #c9c6bf; background: #f6f5f2; box-shadow: none; }
 .q-o:disabled { cursor: default; opacity: 0.6; }
-.q-o .qi { display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; color: #0a2530; }
+.q-o .qi { display: flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; color: #6b7680; }
 .q-o .qi svg { width: 17px; height: 17px; }
-.q-o .qi[data-tone="lemon"] { background: linear-gradient(180deg, #fff0bf 0%, #ffe18e 55%); }
-.q-o .qi[data-tone="mint"] { background: linear-gradient(180deg, #d3f3df 0%, #aee6c4 55%); }
-.q-o .qi[data-tone="sand"] { background: linear-gradient(180deg, #f4f2ee 0%, #e8e4dd 55%); }
 .q-o strong { flex: 1; min-width: 0; color: #1a1a1a; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .q-o em { flex: none; margin: 0; color: #6e6e73; font-size: 12px; font-style: normal; font-weight: 500; }
 .askb {
@@ -346,7 +345,6 @@ button { font-family: inherit; }
     if (/^(yes|ok|approve|go ahead|continue|do it)\\b/i.test(text)) return "check";
     return "arrowRight";
   }
-  var TONES = ["lemon", "mint", "sand"];
 
   // ---- Calls
   function keyOf(board, id) { return str(board) + "/" + str(id); }
@@ -471,7 +469,7 @@ button { font-family: inherit; }
       : info.options.length ? "Or tell " + agent + " something else" : "How should " + agent + " unblock this?";
     return [
       h("div", { class: "ap-waiting" }, [
-        h("b", { text: info.stopped ? "WHY IT STOPPED" : "WAITING ON YOU" }),
+        info.stopped ? h("b", { text: "Why it stopped" }) : null,
         h("p", { class: "q-p", text: info.summary }),
         info.details ? h("p", { class: "q-details", text: info.details }) : null
       ]),
@@ -489,7 +487,7 @@ button { font-family: inherit; }
           return h("button", { type: "button", class: "q-o", busy: "task/" + key + "#option-" + index, disabled: Boolean(pending), onClick: function () {
             send(board, id, "option-" + index, "answer_blocked_task", { block_event: info.block.event, option: index });
           } }, [
-            h("span", { class: "qi", "data-tone": TONES[index % TONES.length] }, [icon(answerIcon(str(option)), 22, 2)]),
+            h("span", { class: "qi" }, [icon(answerIcon(str(option)), 22, 2)]),
             h("strong", { text: option }),
             h("em", { "data-spin": "", text: pending === "option-" + index ? "Sending…" : "Choose this →" })
           ]);
@@ -585,7 +583,7 @@ button { font-family: inherit; }
       var pill = blocked ? (info.stopped ? "Paused by OMA" : "Needs you") : str(current.statusLabel) || label(task.status);
       return h("section", { class: "ap-d", "aria-live": "polite" }, [
         h("div", { class: "ap-dh" }, [
-          h("strong", { class: "ap-pill", "data-tone": blocked ? "blocked" : taskGroup(str(task.status)) === "attention" ? "blocked" : str(task.status), text: pill }),
+          h("strong", { class: "ap-pill", "data-tone": blocked ? "needs" : taskGroup(str(task.status)) === "attention" ? "blocked" : str(task.status), text: pill }),
           board ? h("span", { class: "cp-b", text: board }) : null
         ]),
         h("div", { class: "ap-by" }, [

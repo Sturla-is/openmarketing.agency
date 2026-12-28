@@ -14,7 +14,6 @@ import { mailAnswers, mailPlace, mailWords, type MailAnswer } from "@/lib/direct
 import { blockedFields, type BlockedFacts } from "./blocked-delivery";
 
 const icons = { open: Check, confirmed: MailCheck, again: RotateCcw, stop: X };
-const tones = { open: "mint", confirmed: "sand", again: "lemon", stop: "lemon" } as const;
 
 /** The way to the mail itself, so the owner can look before they answer. `inbox` is the listing's own mailbox, for a card
  * that doesn't say which mail it was. */
@@ -71,7 +70,7 @@ export function MailQuestion({ campaignId, id, revision, blocked, onDone, compac
           ? <button key={answer} type="button" className="cal-btn" data-tone={index === 0 ? "ink" : undefined} disabled={busy}
             onClick={() => send(answer)}>{sending ? "Sending…" : label}</button>
           : <button key={answer} type="button" className="q-o" disabled={busy} onClick={() => send(answer)}>
-            <span className="qi" data-tone={tones[answer]}><Icon size={22} aria-hidden="true" /></span>
+            <span className="qi"><Icon size={22} aria-hidden="true" /></span>
             <strong>{label}</strong>
             <em>{sending ? "Sending…" : "Choose this →"}</em>
           </button>;

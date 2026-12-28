@@ -324,3 +324,10 @@ test("a widget's functions have one definition each: a second one silently repla
     assert.deepEqual(named.filter((fn, index) => named.indexOf(fn) !== index), [], name);
   }
 });
+
+test("what waits on the owner reads as in Approvals: plain words, in no coloured box", () => {
+  for (const name of ["publication", "tasks", "calendar", "campaigns"] as const) {
+    assert.doesNotMatch(widgetHtml(name, { canWrite: true }), /WAITING ON YOU|WHY IT STOPPED|background: #(?:fdeeee|fff7f4)/, name);
+  }
+  assert.match(widgetSource("publication").script, /\["blocked", "Waiting for you"\]/);
+});

@@ -1,58 +1,37 @@
-/* A blocked task's form: one field per question, then Send answers. */
-.bqf { display: grid; gap: 14px; margin: 4px 0 8px; }
+/* A blocked task's form: one field per question, in the look of the card it is on and of its open view, whose fields and
+   pills it shares (post-card.css). On the card its buttons are in the foot (`data-compact`). */
+.bqf { display: grid; gap: 14px; margin: 0; }
+/* Every question may stay empty: said once, over the first. */
+.bqf-all { margin: 0 0 -6px; color: #6b7680; font-size: 12px; line-height: 16px; }
 .bqf-q { display: grid; gap: 6px; }
-.bqf-q > label { font-size: 15px; font-weight: 700; }
-.bqf-opt { color: var(--ds-body); font-weight: 600; }
-.bqf-hint { margin: 0; color: var(--ds-body); font-size: 13px; }
-.bqf-text { min-height: 56px; resize: vertical; }
-.bqf-yn { display: flex; gap: 8px; }
-.bqf-choice { padding: 8px 18px; border: 1.5px solid var(--ds-line, #d5d9dc); border-radius: 999px; background: #fff; font-weight: 700; cursor: pointer; }
-.bqf-choice[data-on] { border-color: currentColor; background: var(--ds-well); }
+.bqf-q > label, .bqf-label { margin: 0; color: #14232e; font-size: 13px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.bqf-opt { color: #6b7680; font-weight: 400; }
+.bqf-hint { margin: -3px 0 0; color: #6b7680; font-size: 12px; line-height: 16px; }
+.bqf-text { max-height: 160px; }
+.bqf[data-compact] .bqf-text { max-height: 120px; resize: none; field-sizing: content; }
+/* A yes or a no is picked beside its question. */
+.bqf-q[data-type="yes_no"] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.bqf-q[data-type="yes_no"] > .bqf-yn { grid-area: 1 / 2; }
+.bqf-q[data-type="yes_no"] > .bqf-hint ~ .bqf-yn { grid-row-end: span 2; }
+.bqf-yn { display: flex; gap: 6px; }
 .bqf-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.bqf-skip { padding: 0; border: 0; background: none; color: var(--ds-body); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.bqf-skip:hover { color: var(--ds-ink); text-decoration: underline; }
 
 /* A files question: add or drop files, each uploading in turn with its progress, and a link box under them. */
 .bqf-files { display: grid; gap: 8px; }
-.bqf-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 1.5px dashed var(--ds-edge); border-radius: 14px; background: var(--ds-panel); }
+.bqf-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px; border: 1px dashed var(--ds-edge); border-radius: 10px; }
 .bqf-drop[data-over] { border-color: var(--ds-link); background: var(--ds-well); }
-.bqf-add { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: 1.5px solid var(--ds-edge); border-radius: 999px; background: var(--ds-paper); color: var(--ds-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.bqf-add:hover:not(:disabled) { border-color: var(--ds-ink); }
-.bqf-note { color: var(--ds-muted); font-size: 13px; }
+.bqf-note { flex: 1 1 180px; color: #6b7680; font-size: 12px; line-height: 16px; }
 .bqf-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.bqf-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--ds-well); font-size: 14px; }
-.bqf-file[data-state="sending"] { background: linear-gradient(90deg, var(--ds-good-wash) var(--percent, 0%), var(--ds-well) var(--percent, 0%)); }
-.bqf-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.bqf-file em { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-muted); font-size: 13px; font-style: normal; }
+.bqf-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: #f7f5f1; font-size: 13px; }
+.bqf-file[data-state="sending"] { background: linear-gradient(90deg, var(--ds-good-wash) var(--percent, 0%), #f7f5f1 var(--percent, 0%)); }
+.bqf-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.bqf-file em { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-muted); font-size: 12px; font-style: normal; }
 .bqf-file[data-state="saved"] em { color: var(--ds-good); }
 .bqf-file[data-state="failed"] em { color: #a33a1a; }
 .bqf-file button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--ds-muted); cursor: pointer; }
 .bqf-file button:hover:not(:disabled) { background: var(--ds-well-deep); color: var(--ds-ink); }
 
-/* The questions form on a card: a small label and hint, and white fields like the answer line. Its buttons are in the
-   card's foot. */
-.bqf[data-compact] { gap: 10px; margin: 0; }
-.bqf[data-compact] .bqf-q { gap: 4px; }
-.bqf[data-compact] .bqf-q > label { color: #14232e; font-size: 13px; font-weight: 600; line-height: 18px; }
-.bqf[data-compact] .bqf-opt { color: #9aa3aa; font-weight: 500; }
-.bqf[data-compact] .bqf-hint { color: #6b7680; font-size: 12px; line-height: 16px; }
-.bqf[data-compact] .ds-input {
-  box-sizing: border-box; width: 100%; min-height: 36px; padding: 8px 12px; border: 1px solid #e8e4dc; border-radius: 10px;
-  background: #fff; box-shadow: none; color: #14232e; font: inherit; font-size: 13px; line-height: 18px;
-}
-.bqf[data-compact] .ds-input::placeholder { color: #9aa3aa; }
-.bqf[data-compact] .ds-input:focus { border-color: #c9d6e2; outline: none; box-shadow: 0 0 0 3px #eef3f8; }
-.bqf[data-compact] .bqf-text { min-height: 36px; resize: none; field-sizing: content; max-height: 120px; }
-.bqf[data-compact] .bqf-choice, .bqf[data-compact] .bqf-add {
-  padding: 6px 12px; border: 1px solid #e8e4dc; font-size: 12px; font-weight: 600; line-height: 16px;
-}
-.bqf[data-compact] .bqf-choice[data-on] { border-color: #14232e; background: #f7f5f1; }
-.bqf[data-compact] .bqf-drop { padding: 8px 10px; border-width: 1px; border-radius: 10px; }
-.bqf[data-compact] .bqf-note { font-size: 12px; }
-.bqf[data-compact] .bqf-file { font-size: 12px; }
-
 /* An app_settings question: the app's own settings form inside the card, saved on the host. */
-.bqf-app { padding: 14px 16px; border: 1.5px solid var(--ds-edge); border-radius: 14px; background: var(--ds-panel); }
-.bqf-label { margin: 0; font-size: 15px; font-weight: 700; }
+.bqf-app { padding: 12px; border: 1px solid var(--ds-edge); border-radius: 10px; }
 .bqf-private { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; }
 .bqf-app .ds-saved { display: inline-flex; align-items: center; gap: 4px; margin: 0 auto 0 0; }

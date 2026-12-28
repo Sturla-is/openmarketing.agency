@@ -188,12 +188,12 @@ test("shows what needs the reviewer: missing tools, then one deck with the listi
     [{ id: "bing-webmaster-tools", name: "Bing Webmaster Tools" }]);
   assert.match(html, /<strong>Bing Webmaster Tools isn’t connected<\/strong><span>Connect it, or remove it from the campaign, to start or resume\.<\/span>[^]*?href="\/campaigns\/launch\/connect"[^>]*>Connect</);
   assert.doesNotMatch(html, /role="tab"/, "the deck is a stack of cards, without a tab strip");
-  assert.match(html, /<strong id="[^"]+">List on G2<\/strong><span class="cmp-dq-count">1 detail needed<\/span><span class="cmp-pager"><button type="button" aria-label="Previous" disabled=""><svg[^]*?<\/svg><\/button><span>1 of 4<\/span><button type="button" aria-label="Next"><svg/,
+  assert.match(html, /<strong id="[^"]+">List on G2<\/strong><span class="apx-status" data-state="blocked"><i aria-hidden="true"><\/i>1 detail needed<\/span><span class="cmp-pager"><button type="button" aria-label="Previous" disabled=""><svg[^]*?<\/svg><\/button><span>1 of 4<\/span><button type="button" aria-label="Next"><svg/,
     "each card says where it is in the deck, with a step either way; the first has none before it");
   assert.match(html, /<p class="cmp-dq-copy"><span>It filled what it found on presenton\.ai\.<\/span><\/p>/);
   assert.match(html, /<li class="cmp-dq-dir" data-state="done">Product Hunt<em>Listed<\/em><\/li>/);
-  assert.match(html, /<label for="[^"]+">Year founded<span class="cmp-dq-tag">Needed<\/span><\/label>/);
-  assert.match(html, /Send to Publisher<\/button><button[^>]*type="button">Later<\/button><span>Saved for the campaign’s other listings too\.<\/span>/,
+  assert.match(html, /<label for="[^"]+">Year founded<\/label><input[^>]* class="ds-input" required=""/);
+  assert.match(html, /<span>Saved for the campaign’s other listings too\.<\/span><span class="apx-buttons"><button type="button" class="apx-soft">Later<\/button><button type="submit" class="apx-ink">Send to Publisher<\/button>/,
     "Later moves on to the next card");
   assert.doesNotMatch(html, /Publisher needs a few details/, "no second form above the deck");
   assert.equal(html.match(/class="cmp-dlayer"/g)?.length, 2, "the drafts stack under the card");
@@ -400,8 +400,8 @@ test("puts what waits on the reviewer first in the deck, each on the same card a
   const card = html.match(/<div class="cmp-deck">[^]*?<\/article>/)?.[0] ?? "";
   assert.match(card, /<article class="apx-card" data-state="blocked"[^>]*aria-label="Write the comparison page · Needs you">[^]*?<strong>Publisher<\/strong>[^]*?<span class="apx-status" data-state="blocked"><i aria-hidden="true"><\/i>Needs you<\/span><span class="apx-end"><span class="cmp-pager">[^]*?<span>1 of 4<\/span>/,
     "what holds things up comes first: the task, then the held listing, then what waits for a yes: a listing and a draft");
-  assert.match(card, /OMA needs an answer<\/p><h3>Write the comparison page<\/h3><div class="apx-brief"><div class="doc-prose"><p>I need the brand&#x27;s pricing page URL/,
-    "what OMA needs, its title, then its words, as in Approvals");
+  assert.match(card, /<section class="apx-need"><h3>Write the comparison page<\/h3><div class="apx-brief"><div class="doc-prose"><p>I need the brand&#x27;s pricing page URL/,
+    "its title, then its words, as in Approvals");
   assert.match(card, /aria-label="Answers to pick"><button type="button" class="apx-choice" aria-pressed="false">Use \/pricing<\/button><button type="button" class="apx-choice" aria-pressed="false">Skip the comparison<\/button>/);
   assert.match(card, /placeholder="Or type your own answer…"/, "answered right on the card");
   assert.doesNotMatch(html, /cmp-bq|WAITING ON YOU|#fde4e4|>Blocked</, "no pink blocker card and no Blocked label");
