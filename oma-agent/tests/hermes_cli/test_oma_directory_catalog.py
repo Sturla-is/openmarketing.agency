@@ -17,9 +17,9 @@ def test_catalog_preserves_imported_tiers_and_only_excluded_ids():
     imported = catalog["directories"]
 
     assert catalog["version"] == 1
-    # Six launch boards moved to the launch catalog: launches are not directory listings.
-    assert Counter(row["access_tier"] for row in imported) == {"public": 30, "account": 127, "manual": 45}
-    assert len(catalog["excluded"]) == 327
+    # Launch boards moved to the launch catalog: launches are not directory listings.
+    assert Counter(row["access_tier"] for row in imported) == {"public": 57, "account": 193, "manual": 73}
+    assert len(catalog["excluded"]) == 356
     ids = [row["id"] for row in catalog["directories"] + catalog["excluded"]]
     assert len(ids) == len(set(ids))
     assert all(row.keys() == {"id"} for row in catalog["excluded"])
@@ -47,6 +47,25 @@ def test_lookup_and_matching_exclude_rejected_venues():
     assert get_directory("appagg-com") is None
     assert match_directories("AppAgg") == []
     assert match_directories("not-a-directory-name") == []
+
+
+def test_general_link_directories_are_a_group_of_their_own():
+    """They take any website, so a campaign lists there only when its plan names the group."""
+    general = {row["id"] for row in match_directories(niche="Web directories", limit=1000)}
+    assert {"curlie-org", "linkcentre-com", "jayde-com"} <= general
+    products = {row["id"] for row in match_directories(niche="General startups/SaaS", limit=1000)}
+    assert {"startup-info", "launchit-fast", "directree-io"} <= products
+    assert not general & products
+
+
+def test_free_terms_use_only_the_keys_the_shortlist_ranks_by():
+    """A misspelled key would leave a year-long queue ranked as a plain free listing."""
+    for row in load_catalog()["directories"]:
+        if terms := row.get("free_terms"):
+            assert terms.keys() <= {"activity", "requires", "nofollow", "wait_days", "checked_on"}, row["id"]
+            assert date.fromisoformat(terms["checked_on"])
+            assert terms.get("nofollow", True) is True and type(terms.get("wait_days", 0)) is int, row["id"]
+            assert all(isinstance(terms.get(key, ""), str) for key in ("activity", "requires")), row["id"]
 
 
 def test_launch_boards_live_in_the_launch_catalog_not_the_directory_catalog():
