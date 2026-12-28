@@ -69,6 +69,7 @@ const observations: Record<string, unknown[]> = {
 
 let calendarFails = false;
 let queueEmpty = false;
+let asks: object[] = [];
 const writes: string[] = [];
 const server = createServer(async (request, response) => {
   for await (const chunk of request) void chunk;
@@ -82,6 +83,7 @@ const server = createServer(async (request, response) => {
     return json({ campaign_id: "blog", mode: "approve", publications: queueEmpty ? [] : [draft("a"), draft("b", { scheduled_at: iso(Date.now() - hour) })] });
   }
   if (/^\/workspace\/campaigns\/\w+\/publications/.test(path)) return json({ campaign_id: path.split("/")[3], mode: "approve", publications: [] });
+  if (path === "/workspace/sandbox/approvals") return json({ approvals: asks });
   if (path === "/workspace/tasks") {
     return json({ boards: [{ slug: "campaign-blog", name: "SEO blog", unavailable: false, tasks: queueEmpty ? [] : [
       { id: "t1", title: "Pick a cover color", status: "blocked", assignee: "blog__writer", createdAt: 1, summary: "", failure: "", commentCount: 0 }] }] });
@@ -190,6 +192,22 @@ test("an unread list is said, so it never passes for nothing to do", async () =>
     assert.deepEqual((await call("read_today")).json().problems, ["Couldn’t read what went out and what goes out next."]);
   } finally {
     queueEmpty = calendarFails = false;
+  }
+});
+
+test("read_today counts what agents ask in the sandbox, and says no more about it", async () => {
+  const ask = (id: string, state: string) => ({ id, agent: "default", target: "blog", action: "delete", summary: "Delete the campaign blog", details: [],
+    irreversible: true, created_at: iso(Date.now() - hour), expires_at: iso(Date.now() + hour), state, result: null });
+  queueEmpty = true;
+  asks = [ask("one", "pending"), ask("two", "done")];
+  try {
+    const { json, text } = await call("read_today");
+    assert.equal(json().line, "1 request from your agents waits for you in the Console.");
+    assert.equal(json().agentsAsk, 1);
+    assert.doesNotMatch(text, /Delete the campaign/);
+  } finally {
+    queueEmpty = false;
+    asks = [];
   }
 });
 

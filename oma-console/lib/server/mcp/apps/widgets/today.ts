@@ -170,6 +170,11 @@ body { color: #14232e; line-height: normal; }
       section("Goes out next", list(data.goesOut).filter(O.isObject), line, count(more.goesOut), links.calendar, "td-lines"),
       section("Went out", list(data.wentOut).filter(O.isObject), line, count(more.wentOut), links.calendar, "td-lines")
     ].filter(Boolean);
+    var asked = count(data.agentsAsk);
+    if (asked) {
+      sections.unshift(h("section", {}, [h("h2", {}, ["Your agents ask", h("span", { text: String(asked) })]),
+        h("div", { class: "td-foot" }, [openButton(links.approvals, "Answer in the Console", "td-ink")])]));
+    }
     var problems = list(data.problems).concat(problem ? [problem] : []);
     return h("div", { class: "td" }, [
       h("header", { class: "td-head" }, [

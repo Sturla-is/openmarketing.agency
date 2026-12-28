@@ -16,6 +16,7 @@ import { platformName, sentListing, sentListingLine } from "../../../publication
 import { savedTimeZone } from "../../../time-zone";
 import { loadPublicationCalendar, type CalendarPublication, type CampaignPublication } from "../../agent-publications";
 import { workspaceRequest } from "../../agent-workspace";
+import { readSandboxApprovals } from "../../sandbox-approvals";
 import { defineTool, type ToolContext } from "../registry";
 import { ownerOrigin } from "./ask-owner";
 import { ensureAgentSetup } from "./chat-shared";
@@ -101,17 +102,20 @@ function calendarOut(item: CalendarPublication, format: Format) {
 const count = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
 /** The answer in a sentence or two: "5 drafts wait for your yes. 11 things need you." */
-function headline(yes: number, needs: number, sent: number) {
-  const waiting = [yes && `${count(yes, "draft waits", "drafts wait")} for your yes.`, needs && `${count(needs, "thing needs", "things need")} you.`]
+function headline(yes: number, needs: number, asked: number, sent: number) {
+  const waiting = [yes && `${count(yes, "draft waits", "drafts wait")} for your yes.`, needs && `${count(needs, "thing needs", "things need")} you.`,
+    asked && `${count(asked, "request from your agents waits", "requests from your agents wait")} for you in the Console.`]
     .filter(Boolean).join(" ") || "Nothing waits for you.";
   return sent ? `${waiting} ${count(sent, "thing", "things")} went out in the last 24 hours.` : waiting;
 }
 
 async function readToday(context: ToolContext, now: number) {
   const range = { start: new Date(now - DAY_MS).toISOString(), end: new Date(now + DAY_MS).toISOString() };
-  const [queue, calendar, timeZone] = await Promise.all([
-    loadApprovalQueue({}), loadPublicationCalendar(range).catch(() => null), ownerTimeZone(),
+  const [queue, calendar, timeZone, sandbox] = await Promise.all([
+    loadApprovalQueue({}), loadPublicationCalendar(range).catch(() => null), ownerTimeZone(), readSandboxApprovals(),
   ]);
+  // Only how many: what they ask is for the owner in the Console, and no client may answer them.
+  const asked = sandbox.items.filter((item) => item.state === "pending").length;
   const dayTime = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const format: Format = (at) => dayTime.format(at).replace(",", "");
   const link = (path: string) => ownerOrigin(context) + path;
@@ -129,6 +133,7 @@ async function readToday(context: ToolContext, now: number) {
   // A list that couldn't be read is said, so an empty answer never passes for "nothing waits".
   const problems = [
     queue.error, queue.blocked.error, ...queue.groups.flatMap(({ name, error }) => error ? [`${name}: ${error}`] : []),
+    sandbox.errors.length && "Couldn’t check whether your agents asked for something.",
     !calendar && "Couldn’t read what went out and what goes out next.",
     (calendar?.unavailableCampaigns.length || calendar?.truncated) && "Some posts are missing from what went out and what goes out next.",
   ].filter((problem): problem is string => Boolean(problem));
@@ -138,14 +143,14 @@ async function readToday(context: ToolContext, now: number) {
     ...(went.length > SHOWN && { wentOut: went.length - SHOWN }), ...(going.length > SHOWN && { goesOut: going.length - SHOWN }),
   };
   return {
-    line: !queue.groups.length && !queue.error ? "No campaigns yet." : headline(yes.length, needsCount, went.length),
+    line: !queue.groups.length && !queue.error && !asked ? "No campaigns yet." : headline(yes.length, needsCount, asked, went.length),
     ...(problems.length && { problems }),
     timeZone,
     toApprove: yes.slice(0, SHOWN).map((row) => draftOut(row, now, format, link)),
     needsYou: needs.slice(0, SHOWN).map((row) => needOut(row, now, format, link)),
     wentOut: went.slice(0, SHOWN).map((item) => calendarOut(item, format)),
     goesOut: going.slice(0, SHOWN).map((item) => calendarOut(item, format)),
-    ...(Object.keys(more).length && { more }),
+    ...(Object.keys(more).length && { more }), ...(asked && { agentsAsk: asked }),
     links: { approvals: link("/approvals"), calendar: link("/calendar") },
   };
 }
@@ -155,7 +160,8 @@ export const readTodayTool = defineTool({
   title: "What needs you today",
   description: "What's new and what needs the owner right now, across every campaign, in one short answer. Start here for \"what's "
     + "new?\", \"what waits for me?\" or a daily check. `toApprove`: drafts to approve. `needsYou`: questions and steps only the "
-    + "owner can do. `wentOut` and `goesOut`: the last and next 24 hours. `more` counts what each list leaves out. Times are in "
+    + "owner can do. `wentOut` and `goesOut`: the last and next 24 hours. `more` counts what each list leaves out. `agentsAsk`: "
+    + "requests only the owner can answer, in the Console's Approvals (`links.approvals`). Times are in "
     + "`timeZone`. When `canApprove` is true, `ids` are the inputs approve_publication takes; otherwise settle `note` first "
     + "(post_publication_now, schedule_publication). `answers` are options for answer_blocked_task: pass `ids` and the answer's "
     + "index as `option`. `text` is shortened: read_publication has all of it, list_approvals the whole queue. `ids` are for tools, not for the owner.",
