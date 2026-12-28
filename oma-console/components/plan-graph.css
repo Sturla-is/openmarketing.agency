@@ -1,14 +1,15 @@
-/* A plan before its campaign starts (components/plan-graph.tsx), as the setup chat draws it. Sizes inside the drawing
-   are its own full size; the chat shows it at 69%, which is where the design's numbers come from. */
+/* A campaign's plan as cards (components/plan-graph.tsx), in the setup chat and on the Plan tab, whose own touches are in
+   plan-flow.css. Sizes inside the drawing are its own full size; the chat shows it at 69%, which is where the design's
+   numbers come from. */
 
 .plan-graph { position: relative; margin-inline: auto; }
 .plan-graph-host { position: absolute; top: 0; left: 0; transform-origin: 0 0; color: #14232e; }
 .plan-graph-host ol { margin: 0; padding: 0; list-style: none; }
 .plan-graph-count { position: absolute; top: 16px; left: 24px; color: #6b7680; font-size: 11px; font-weight: 600; line-height: 13px; text-transform: uppercase; }
 
-/* Lines in their own colours. The rings on their ends are drawn over the cards, so each stands whole on a card's edge. */
+/* Lines in their own colours. The rings on their ends are drawn over the cards and the labels, so each stands whole on a card's edge. */
 .plan-graph-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.plan-graph-lines[data-ends] { z-index: 2; }
+.plan-graph-lines[data-ends] { z-index: 3; }
 .plan-graph-lines > * { stroke: #608cdc; stroke-width: 1.8; }
 .plan-graph-lines > [data-tone="down"] { stroke: #dc64a0; }
 .plan-graph-lines > [data-tone="review"] { stroke: #8c64dc; }
@@ -20,7 +21,8 @@
 .plan-graph-lines > path:is([data-tone="notes"], [data-tone="loop"]) { stroke-dasharray: 5 4; }
 .plan-graph-lines > circle { fill: #fff; }
 
-.plan-graph-step, .plan-graph-review { position: absolute; z-index: 1; box-sizing: border-box; border-radius: 14px; background: #fff; }
+.plan-graph-host li { position: absolute; z-index: 1; }
+.plan-graph-step, .plan-graph-review { box-sizing: border-box; width: 100%; height: 100%; border-radius: 14px; background: #fff; }
 .plan-graph-step {
   display: flex; flex-direction: column; gap: 9px; padding: 13px 14px; border: 1px solid #e4e2dc; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
 }
@@ -42,7 +44,7 @@
 .plan-graph-step[data-first] .plan-graph-turn { background: #ffe4d2; color: #be5014; }
 .plan-graph-text { display: -webkit-box; flex: 1; min-height: 0; overflow: hidden; color: #505a62; font-size: 12.5px; line-height: 18px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .plan-graph-needs { align-self: flex-start; padding: 3px 8px; border-radius: 99px; background: #fef3db; color: #965a0a; font-size: 11px; font-weight: 600; line-height: 13px; }
-.plan-graph-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid #f0eee9; }
+.plan-graph-foot { display: flex; align-items: center; gap: 7px; padding-top: 8px; border-top: 1px solid #f0eee9; }
 .plan-graph-foot > b { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 600; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .plan-graph-face {
   display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #969696;
@@ -64,8 +66,8 @@
   display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #ffedd5;
   color: #aa5a14; font-size: 9.5px; font-weight: 600;
 }
-.plan-graph-review-top > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.plan-graph-review-top b { font-size: 14px; font-weight: 600; line-height: 17px; }
+.plan-graph-review-say { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.plan-graph-review-top b { font-size: 14px; font-weight: 600; line-height: 17px; text-wrap: balance; }
 .plan-graph-review-top small { color: #6b7680; font-size: 11px; font-weight: 500; line-height: 13px; white-space: nowrap; }
 .plan-graph-review-ways { display: grid; flex: none; grid-template-columns: 1fr 1fr; background: #1c1c1e; color: #fff; }
 .plan-graph-review-ways > span { padding: 10px 0; font-size: 11px; font-weight: 600; line-height: 13px; text-align: center; }

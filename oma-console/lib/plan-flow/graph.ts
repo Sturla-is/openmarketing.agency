@@ -1,22 +1,24 @@
 /**
- * Places a plan's steps as the setup chat draws them, each a card, snaking through rows of up to three like the Plan
- * page's, with the lines between them. The owner's approval is a smaller card: "Approve" goes on to the next step, and
- * their notes go back to the step before it. Pure geometry in the design's own pixels; the drawing is scaled to fit.
+ * Places a plan's steps as the setup chat and the Plan tab draw them, each a card, snaking through rows of up to three,
+ * with the lines between them. The owner's approval is a smaller card: "Approve" goes on to the next step, and their
+ * notes go back to the step before it. Pure geometry in the design's own pixels; the drawing is scaled to fit.
  */
 
-import type { FlowBox } from "./layout";
 import { loopLabel, loopStart } from "./loop";
 import { isApproval, type PlanFlow, type PlanFlowStep } from "./spec";
 
+export type FlowBox = { x: number; y: number; w: number; h: number };
 type Point = { x: number; y: number };
 
 /** What a line stands for, which gives it its colour. */
 export type GraphTone = "across" | "down" | "review" | "notes" | "after" | "last" | "loop";
 /** `approval` is a step the owner decides in Approvals; `needs` marks a card with a line more: one of its tools isn't connected yet. */
 export type GraphNode = FlowBox & { step: PlanFlowStep; index: number; approval: boolean; needs: boolean };
-export type GraphEdge = { path: string; tone: GraphTone; ends: Point[] };
+/** `after` is the card the work leaves by this line. */
+export type GraphEdge = { path: string; tone: GraphTone; ends: Point[]; after: number };
 /** A label on the middle of its line; one on a line along the drawing's edge starts, or ends, at `x`. */
-export type GraphPill = Point & { text: string; tone: GraphTone; side?: "start" | "end" };
+export type GraphPill = Point & { text: string; tone: GraphTone; side?: "start" | "end"; after: number };
+type Line = Omit<GraphEdge, "after">;
 
 export type PlanGraphLayout = {
   columns: number; width: number; height: number;
@@ -38,8 +40,10 @@ const EDGE = 4;
 /** A longer hand-off doesn't fit between two cards side by side. */
 const ACROSS_LETTERS = 10;
 
-/** The width the drawing needs at three columns. */
-export const GRAPH_WIDTH = GRAPH.left + GRAPH.cardW * GRAPH.columns + GRAPH.colGap * (GRAPH.columns - 1) + GRAPH.right;
+/** The width the drawing needs at that many columns. */
+export const graphWidth = (columns: number) => GRAPH.left + GRAPH.cardW * columns + GRAPH.colGap * (columns - 1) + GRAPH.right;
+/** The width it needs at three, the most it has. */
+export const GRAPH_WIDTH = graphWidth(GRAPH.columns);
 
 /** A line through right-angled corners, each rounded off. */
 function bent(points: Point[]) {
@@ -57,7 +61,7 @@ function bent(points: Point[]) {
   }).join(" ");
 }
 
-const edge = (tone: GraphTone, ...points: Point[]): GraphEdge => ({ path: bent(points), tone, ends: [points[0], points.at(-1)!] });
+const edge = (tone: GraphTone, ...points: Point[]): Line => ({ path: bent(points), tone, ends: [points[0], points.at(-1)!] });
 const midX = ({ x, w }: FlowBox) => x + w / 2;
 const midY = ({ y, h }: FlowBox) => y + h / 2;
 
@@ -65,8 +69,8 @@ const midY = ({ y, h }: FlowBox) => y + h / 2;
 type Row = { top: number; end: number };
 
 function place(steps: PlanFlowStep[], width: number, needs: (step: PlanFlowStep) => boolean) {
-  const wide = width >= GRAPH_WIDTH;
-  const columns = wide ? Math.min(GRAPH.columns, steps.length) : 1;
+  const wide = width >= graphWidth(2);
+  const columns = wide ? Math.min(width >= GRAPH_WIDTH ? GRAPH.columns : 2, steps.length) : 1;
   const cardW = wide ? GRAPH.cardW : Math.max(width, 240) - NARROW.side * 2;
   const left = wide ? GRAPH.left : NARROW.side;
   const nodes: GraphNode[] = [];
@@ -98,7 +102,7 @@ function toneAfter(nodes: GraphNode[], i: number, down: boolean): GraphTone {
 }
 
 /** The line from the approval's "Approve" half, out under its card, to the next step. */
-function approved(from: GraphNode, to: GraphNode): { edge: GraphEdge; pill: Point } {
+function approved(from: GraphNode, to: GraphNode): { edge: Line; pill: Point } {
   const start = { x: from.x + from.w / 4, y: from.y + from.h };
   if (to.y > from.y + from.h) return { edge: edge("review", start, { x: start.x, y: to.y }), pill: { x: start.x, y: (start.y + to.y) / 2 } };
   const right = to.x > from.x;
@@ -112,7 +116,7 @@ function approved(from: GraphNode, to: GraphNode): { edge: GraphEdge; pill: Poin
 }
 
 /** The dashed line that takes the owner's notes back to the step before the approval. */
-function notesBack(from: GraphNode, to: GraphNode): { edge: GraphEdge; pill: Point } {
+function notesBack(from: GraphNode, to: GraphNode): { edge: Line; pill: Point } {
   if (to.y + to.h < from.y) {
     const x = from.x + from.w * 0.75;
     return { edge: edge("notes", { x, y: from.y }, { x, y: to.y + to.h }), pill: { x, y: (from.y + to.y + to.h) / 2 } };
@@ -125,7 +129,7 @@ function notesBack(from: GraphNode, to: GraphNode): { edge: GraphEdge; pill: Poi
 }
 
 /** Between two cards in line with each other, from edge to edge. Down into the approval it leaves room for the notes going up. */
-function between(a: GraphNode, b: GraphNode, tone: GraphTone, notes: boolean): { edge: GraphEdge; down: boolean; pill: Point } {
+function between(a: GraphNode, b: GraphNode, tone: GraphTone, notes: boolean): { edge: Line; down: boolean; pill: Point } {
   const down = b.y >= a.y + a.h;
   const x = notes && b.approval ? a.x + a.w / 4 : midX(a);
   const right = b.x > a.x;
@@ -139,7 +143,7 @@ function between(a: GraphNode, b: GraphNode, tone: GraphTone, notes: boolean): {
  * outer column is entered from outside, and one in the middle from the space under its row. Of the spaces between two
  * rows, each has the step down to the next row on one side only, so the loop and its label keep to the other.
  */
-function loopBack(nodes: GraphNode[], rows: Row[], columns: number, start: number): { points: Point[]; pill: Omit<GraphPill, "text" | "tone">; below?: true } {
+function loopBack(nodes: GraphNode[], rows: Row[], columns: number, start: number): { points: Point[]; pill: Omit<GraphPill, "text" | "tone" | "after">; below?: true } {
   const to = nodes[start];
   const last = nodes.at(-1)!;
   const rowOf = ({ index }: GraphNode) => Math.floor(index / columns);
@@ -187,7 +191,7 @@ function loopBack(nodes: GraphNode[], rows: Row[], columns: number, start: numbe
   return { points: [{ x: midX(last), y: last.y }, { x: midX(last), y }, { x: into.x, y }, into], pill: { x: (midX(last) + into.x) / 2, y } };
 }
 
-/** Lays out the drawing: three to a row when `width` fits them, else one column. */
+/** Lays out the drawing: three or two to a row when `width` fits them, else one column. */
 export function layoutPlanGraph(flow: PlanFlow, width: number = GRAPH_WIDTH, needs: (step: PlanFlowStep) => boolean = () => false): PlanGraphLayout {
   const { rows, ...placed } = place(flow.steps, width, needs);
   const { nodes, columns } = placed;
@@ -199,14 +203,14 @@ export function layoutPlanGraph(flow: PlanFlow, width: number = GRAPH_WIDTH, nee
     const straight = between(node, next, tone, columns > 1);
     if (node.approval && columns > 1) {
       const line = approved(node, next);
-      edges.push(line.edge);
-      pills.push({ ...line.pill, text: "Approved", tone });
+      edges.push({ ...line.edge, after: i });
+      pills.push({ ...line.pill, text: "Approved", tone, after: i });
       return;
     }
-    edges.push(straight.edge);
+    edges.push({ ...straight.edge, after: i });
     // Only what the owner is asked to approve is named: the other hand-offs read from the cards themselves.
     const text = node.approval ? "Approved" : next.approval ? node.step.handoff : undefined;
-    if (text && (straight.down || text.length <= ACROSS_LETTERS)) pills.push({ ...straight.pill, text, tone });
+    if (text && (straight.down || text.length <= ACROSS_LETTERS)) pills.push({ ...straight.pill, text, tone, after: i });
   });
   let height = placed.height;
   if (columns > 1) {
@@ -214,15 +218,16 @@ export function layoutPlanGraph(flow: PlanFlow, width: number = GRAPH_WIDTH, nee
       const before = nodes[i - 1];
       if (!node.approval || !before || before.approval) return;
       const line = notesBack(node, before);
-      edges.push(line.edge);
-      pills.push({ ...line.pill, text: "Your notes", tone: "notes" });
+      edges.push({ ...line.edge, after: i });
+      pills.push({ ...line.pill, text: "Your notes", tone: "notes", after: i });
     });
     const start = loopStart(flow);
     const text = loopLabel(flow);
-    if (text && nodes.length > columns && start < nodes.length - 1) {
+    const last = nodes.length - 1;
+    if (text && nodes.length > columns && start < last) {
       const { points, pill, below } = loopBack(nodes, rows, columns, start);
-      edges.push(edge("loop", ...points));
-      pills.push({ ...pill, text, tone: "loop" });
+      edges.push({ ...edge("loop", ...points), after: last });
+      pills.push({ ...pill, text, tone: "loop", after: last });
       if (below) height = rows.at(-1)!.end + UNDER.room;
     }
   }

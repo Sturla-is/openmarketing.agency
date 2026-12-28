@@ -1,5 +1,5 @@
-/* What it does (components/plan-flow.tsx): the goal, the main loop as nodes joined by hand-offs, and how it comes back
-   round, as the Plan design draws them (Campaign · Plan · Node workflow, and its animated loop). */
+/* What it does (components/plan-flow.tsx): the goal, the main loop on the setup chat's cards (plan-graph.css), and how it
+   comes back round. */
 
 .pf { display: flex; flex-direction: column; gap: 20px; min-width: 0; color: #14232e; line-height: normal; }
 
@@ -23,109 +23,49 @@
 .pf-goal > p { color: #14232e; }
 .pf-back { gap: 10px; background: #f7f5f1; color: #6b7680; }
 
-/* The loop, on a white card. */
-.pf-board {
-  display: flex; flex-direction: column; gap: 16px; padding: 21px 20px; border: 1px solid #ece9e4; border-radius: 16px; background: #fff;
-  box-shadow: 0 16px 40px -12px #1f4d730d, 0 8px 20px -6px #1b1b220d, 0 1px 2px #1b1b220a, inset 0 -3px 6px #8c85780f, inset 0 2px 3px #ffffffe6;
-}
-.pf-wrap { position: relative; min-width: 0; }
-.pf-host { position: absolute; top: 0; transform-origin: 0 0; }
+/* The loop, on the ground its cards have in the chat. */
+.pf-board { overflow: hidden; border: 1px solid #ece9e4; border-radius: 16px; background: #fbfaf8; }
 
-/* Hand-off lines: grey until the work passes them, then peach. */
-.pf-lines { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.pf-edge { stroke: #e39a72; stroke-width: 1.5; }
-.pf-edge[data-loop] { stroke-width: 2.5; }
-.pf-ports > i { position: absolute; z-index: 1; box-sizing: border-box; translate: -50% -50%; }
-.pf-port-out { width: 10px; height: 10px; border: 1.5px solid #9aa3aa; border-radius: 50%; background: #fff; }
-.pf-port-in { width: 10px; height: 4px; border-radius: 1px; background: #9aa3aa; }
-.pf-port-in[data-across] { width: 4px; height: 10px; }
+/* A card is a button here: it opens its part of the plan. */
+.pf .plan-graph-host button { margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: translate 160ms ease-out, box-shadow 160ms ease-out; }
+.pf .plan-graph-review { padding: 0; }
+.pf .plan-graph-host button:hover { translate: 0 -1px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1); }
+.pf .plan-graph-host button:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 3px; }
 
-.pf-steps { margin: 0; padding: 0; list-style: none; }
-.pf-steps > li { position: absolute; z-index: 2; }
+/* The card the work is at has the edge the chat gives the first one. With a loop, the work rests at the card it starts over at. */
+.pf { --pf-lit: 0 0 0 1px #f4aa78, 0 4px 14px rgba(255, 140, 64, 0.22); }
+.pf[data-state="still"] li[data-again] > button { border-color: #f4aa78; box-shadow: var(--pf-lit); }
 
-/* A node: who does the step, as their mascot, the step's name, and who and how often. Each agent has its colour. */
-.pf-node {
-  --pf-c: #8a8a86;
-  --pf-rest: 0 2px 6px #14242e0f;
-  --pf-lit: 0 0 0 1px color-mix(in srgb, var(--pf-c) 55%, transparent), 0 8px 18px #14242e24;
-  position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 12px;
-  overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--pf-c) 55%, transparent); border-radius: 12px; background: #fff;
-  box-shadow: var(--pf-rest); color: inherit; font: inherit; text-align: left; cursor: pointer;
-  transition: translate 160ms ease-out;
-}
-.pf-node:hover { translate: 0 -1px; }
-.pf-node[aria-expanded="true"] { box-shadow: var(--pf-lit); }
-.pf-node:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 3px; }
-.pf-node[data-mascot="blob"] { --pf-c: #2f7de1; }
-.pf-node[data-mascot="cloud"] { --pf-c: #f08a3c; }
-.pf-node[data-mascot="flower"] { --pf-c: #a8683a; }
-.pf-node[data-mascot="stone"] { --pf-c: #8a8a86; }
-.pf-node[data-mascot="clover"] { --pf-c: #4caf6e; }
-.pf-node[data-mascot="ball"] { --pf-c: #2b2b2b; }
-.pf-node[data-mascot="you"] { --pf-c: #e3a92b; }
-.pf-avatar {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 38px; height: 38px; overflow: hidden;
-  border-radius: 50%; background: color-mix(in srgb, var(--pf-c) 10%, transparent); color: #9a6b0c;
-}
-.pf-avatar > img { width: 30px; height: 26px; object-fit: contain; }
-.pf-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; }
-.pf-title, .pf-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-title { color: #14232e; font-size: 13.5px; font-weight: 600; line-height: 18px; }
-.pf-meta { color: #9aa3aa; font-size: 12px; line-height: 16px; }
-
-/* What one node hands the next, on the line between them. */
-.pf-pill {
-  position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px; box-sizing: border-box; padding: 4px 9px;
-  border: 1px solid #e3ded6; border-radius: 999px; background: #fff; color: #14232e; translate: -50% -50%;
-  font-size: 12px; line-height: 16px; white-space: nowrap;
-}
-.pf-pill[data-loop] { border-color: #e39a72; }
-
-.pf-detail { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 12px; background: #f7f5f1; }
-.pf-detail-head { display: flex; align-items: baseline; gap: 10px; }
-.pf-detail-head b { font-size: 14px; font-weight: 600; line-height: 19px; }
-.pf-detail-head span { color: #6b7680; font-size: 12.5px; line-height: 16px; }
-.pf-close { display: inline-flex; margin-left: auto; padding: 4px; border: 0; border-radius: 8px; background: none; color: #6b7680; cursor: pointer; }
-.pf-close:hover { color: #14232e; }
-.pf-detail p { margin: 0; color: #14232e; font-size: 13.5px; line-height: 19px; }
-.pf-detail ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; color: #6b7680; font-size: 12.5px; line-height: 17px; }
-
-/* At rest the loop is fully drawn. With a loop, the work is back at the node it starts over at, which stays lit. */
-.pf[data-loop] .pf-steps > li[data-again] > .pf-node { box-shadow: var(--pf-lit); }
-
-/* One run: before it starts the nodes wait faded and the lines grey; each node lights in turn (its --pf-at delay),
-   and each line and its label as the work passes them. */
-.pf[data-state="armed"] .pf-node { opacity: 0.35; }
-.pf[data-state="armed"] .pf-steps > li[data-again] > .pf-node { box-shadow: var(--pf-rest); }
-.pf[data-state="armed"] .pf-edge { stroke: #c9c2b8; stroke-width: 1.5; opacity: 0.5; }
-.pf[data-state="armed"] .pf-pill { opacity: 0.45; border-color: #e3ded6; }
-.pf[data-state="armed"] .pf-ports > i { opacity: 0.5; }
-.pf:is([data-state="playing"], [data-state="paused"]) .pf-node {
-  animation: pf-show 200ms ease-out var(--pf-at) backwards, pf-wake var(--pf-dur) linear var(--pf-at);
-}
-/* With a loop, the node it starts over at lights again once the work comes back round, and stays lit. */
-.pf[data-loop]:is([data-state="playing"], [data-state="paused"]) .pf-steps > li[data-again] > .pf-node {
-  box-shadow: var(--pf-rest);
-  animation: pf-show 200ms ease-out var(--pf-at) backwards, pf-wake var(--pf-dur) linear var(--pf-at),
-    pf-return 240ms ease-out var(--pf-again) forwards;
-}
-.pf:is([data-state="playing"], [data-state="paused"]) .pf-edge { animation: pf-lit 240ms ease-out var(--pf-at) backwards; }
-.pf:is([data-state="playing"], [data-state="paused"]) .pf-edge[data-loop] { animation-name: pf-lit-loop; }
-.pf:is([data-state="playing"], [data-state="paused"]) .pf-pill { animation: pf-chip 240ms ease-out var(--pf-at) backwards; }
-.pf:is([data-state="playing"], [data-state="paused"]) .pf-ports > i { animation: pf-port 240ms ease-out var(--pf-at) backwards; }
+/* One run: the lines and their labels are grey until the work passes them, and each card lights when it gets there (its --pf-at). */
+.pf[data-state="armed"] .plan-graph-lines > * { stroke: #d6d1c8; }
+.pf[data-state="armed"] .plan-graph-pill { background: #f0eeea; color: #8f8a81; }
+.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-lines > * { animation: pf-pass 240ms ease-out var(--pf-at) backwards; }
+.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-pill { animation: pf-name 240ms ease-out var(--pf-at) backwards; }
+.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-host button { animation: pf-wake 1.2s ease-out var(--pf-at); }
 .pf[data-state="paused"] * { animation-play-state: paused !important; }
 
-@keyframes pf-show { from { opacity: 0.35; } to { opacity: 1; } }
-@keyframes pf-wake { 0%, 80% { box-shadow: var(--pf-lit); } 100% { box-shadow: var(--pf-rest); } }
-@keyframes pf-return { from { box-shadow: var(--pf-rest); } to { box-shadow: var(--pf-lit); } }
-@keyframes pf-lit { from { stroke: #c9c2b8; opacity: 0.5; } to { stroke: #e39a72; opacity: 1; } }
-@keyframes pf-lit-loop { from { stroke: #c9c2b8; stroke-width: 1.5; opacity: 0.5; } to { stroke: #e39a72; stroke-width: 2.5; opacity: 1; } }
-@keyframes pf-chip { from { opacity: 0.45; border-color: #e3ded6; } }
-@keyframes pf-port { from { opacity: 0.5; } to { opacity: 1; } }
+@keyframes pf-wake { 10%, 75% { border-color: #f4aa78; box-shadow: var(--pf-lit); } }
+@keyframes pf-pass { from { stroke: #d6d1c8; } }
+/* Solid, so the line under a label doesn't strike it through. */
+@keyframes pf-name { from { background: #f0eeea; color: #8f8a81; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .pf *, .pf-node { animation: none !important; transition: none !important; }
+/* What a card opens. */
+.plan-graph-dialog.pf-dialog { width: min(640px, calc(100vw - 32px)); height: fit-content; max-height: min(700px, calc(100dvh - 110px)); }
+.pf-says { display: flex; flex: none; flex-direction: column; gap: 6px; }
+.pf-says > p { margin: 0; color: #14232e; font-size: 14.5px; line-height: 21px; }
+.pf-says a { color: var(--ds-link); font-weight: 500; }
+.pf-quotes { min-height: 0; padding: 16px 18px; overflow: auto; border: 1px solid #ece9e4; border-radius: 14px; background: #faf9f7; }
+.pf-quotes:focus-visible { outline: 2px solid #14232e; outline-offset: 2px; }
+.pf-quotes > h3 { margin: 0 0 10px; color: #6b7680; font-size: 12.5px; font-weight: 600; line-height: 16px; }
+.pf-quotes > ul { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.pf-quotes li { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.pf-quotes li > b { color: #14232e; font-size: 14px; font-weight: 600; line-height: 20px; }
+.pf-quotes li > small { color: #6b7680; font-size: 12.5px; line-height: 17px; }
+.pf-quotes li > div { margin-top: 2px; color: #3f4a53; font-size: 13.5px; line-height: 20px; }
+
+@media (max-width: 700px) {
+  .plan-graph-dialog.pf-dialog { max-height: calc(100dvh - 32px); }
 }
-@media (max-width: 640px) {
-  .pf-board { padding: 16px 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .pf .plan-graph-host button { transition: none; }
 }

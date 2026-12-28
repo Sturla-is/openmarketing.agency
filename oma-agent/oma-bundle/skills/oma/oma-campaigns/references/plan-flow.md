@@ -65,8 +65,8 @@ Glyphs, by stage (the tile takes the stage's colour):
 4. **Set-up happens once.** Fold it into the first card of the loop, or give it `when: First` when it makes something
    the owner sees or gives: two cards at most. `loop` brings the work back to the first card after them, so that card
    is the one that picks or starts the next piece of work.
-5. **The approval is one `you` card with the glyph `approve`, right after the work the owner reads.** The setup chat
-   draws it with its two answers: "Approve" goes on to the next card, and the owner's notes go back to the card
+5. **The approval is one `you` card with the glyph `approve`, right after the work the owner reads.** Both drawings
+   give it its two answers: "Approve" goes on to the next card, and the owner's notes go back to the card
    before, so give that card a one-word `handoff`, such as "Drafts". Work only a person does, such as merging a pull
    request, is a `you` card with another glyph. The person appears only where they really act.
 6. **The shape follows the work.** A campaign that answers threads has its approval early, a blog has facts, text and

@@ -1,6 +1,6 @@
 /**
- * The plan drawing of the setup chat: the campaign's own steps, the same ones as on its Plan page, on the cards the design
- * has (Onboarding Flow V2, plan step).
+ * The plan drawing the setup chat and the Plan tab share: the campaign's own steps, on the cards the design has
+ * (Onboarding Flow V2, plan step). What the Plan tab adds is in plan-flow-view.test.ts.
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  GRAPH_WIDTH, layoutPlanFlow, layoutPlanGraph, loopRhythm, loopStart, parsePlanFlow, type Glyph, type GraphEdge, type PlanFlow, type PlanFlowStep, type PlanGraphLayout,
+  GRAPH_WIDTH, graphWidth, layoutPlanGraph, loopRhythm, loopStart, parsePlanFlow, type Glyph, type GraphEdge, type PlanFlow, type PlanFlowStep, type PlanGraphLayout,
 } from "@/lib/plan-flow";
 
 const require = createRequire(import.meta.url);
@@ -32,7 +32,7 @@ const social: PlanFlow = {
   loop: "Next week",
 };
 
-test("every play's short plan is drawn step by step, in the order its Plan page has", () => {
+test("every play's short plan is drawn step by step, in its order", () => {
   const ids = readdirSync(plays).filter((id) => existsSync(new URL(`${id}/play.yaml`, plays)));
   assert.ok(ids.length >= 9, `${ids.length} plays`);
   for (const id of ids) {
@@ -40,7 +40,6 @@ test("every play's short plan is drawn step by step, in the order its Plan page 
     assert.ok(read.ok, id);
     const drawn = layoutPlanGraph(read.flow).nodes;
     assert.deepEqual(drawn.map((node) => node.step), read.flow.steps, id);
-    assert.deepEqual(drawn.map((node) => node.step), layoutPlanFlow(read.flow).cards.map((card) => card.step), id);
     assert.deepEqual(drawn.filter(({ approval }) => approval).map((node) => node.step.agent), ["you"], `${id}: one approval`);
   }
 });
@@ -96,6 +95,17 @@ test("the cards stand where the design has them", () => {
   assert.equal(layoutPlanGraph(flow(...drawn("a", "b", "you", "c"))).width, GRAPH_WIDTH, "four cards are drawn as large as eight");
 });
 
+test("a narrower page has two cards of the same size to a row, then one", () => {
+  const two = layoutPlanGraph(eight, GRAPH_WIDTH - 1);
+  assert.deepEqual([two.columns, two.width], [2, graphWidth(2)]);
+  assert.deepEqual([two.nodes[0].w, two.nodes[0].h], [layoutPlanGraph(eight).nodes[0].w, layoutPlanGraph(eight).nodes[0].h]);
+  assert.deepEqual(two.nodes.map(({ x }) => two.nodes.findIndex((node) => node.x === x)), [0, 1, 1, 0, 0, 1, 1, 0], "every other row runs back");
+  // Both answers of the approval and the way back are drawn here too.
+  assert.deepEqual(two.pills.map(({ text }) => text), ["Hand 4", "Approved", "Your notes", "Next batch"]);
+  const one = layoutPlanGraph(eight, graphWidth(2) - 1);
+  assert.deepEqual([one.columns, one.width], [1, graphWidth(2) - 1]);
+});
+
 test("the approval goes on to the next step and the notes go back to the one before", () => {
   const { edges, pills, nodes } = layoutPlanGraph(eight);
   assert.deepEqual(edges.map(({ tone }) => tone), ["across", "across", "down", "review", "review", "after", "last", "notes", "loop"]);
@@ -136,7 +146,7 @@ test("whatever the plan's length, approval and set-up, nothing leaves the drawin
       for (const setUp of [0, 1, 2, 3]) {
         const steps = drawn(...Array.from({ length: count }, (_, i) => i === approval || i === second ? "you" : "writer"))
           .map((each, i) => ({ ...each, handoff: "Drafts", ...(i < setUp && { when: "First" }) }));
-        for (const width of [GRAPH_WIDTH, 320]) {
+        for (const width of [GRAPH_WIDTH, graphWidth(2), 320]) {
           const plan = layoutPlanGraph({ ...flow(...steps), loop: "Next article" }, width);
           const where = `${count} steps, approvals ${approval + 1} and ${second + 1}, ${setUp} set-up, width ${width}`;
           assert.equal(plan.nodes.length, count, where);
