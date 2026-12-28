@@ -11,6 +11,7 @@ import { useTransition } from "react";
 import { Ban, Trash2 } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
+import { confirmAction } from "@/components/design-system";
 import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 /** Whether the reviewer can still delete it: the publisher hasn't claimed it yet. One whose card is blocked on them is
@@ -19,9 +20,10 @@ export function canDelete({ status, deliveryState }: Pick<CampaignPublication, "
   return status !== "publishing" && status !== "published" && deliveryState !== "blocked";
 }
 
-const questions: Partial<Record<CampaignPublication["status"], string>> = {
-  approved: "Cancel this approved post? It comes off the schedule and won’t go out. You can put it back from History.",
-  failed: "Cancel this post? OMA stops trying to send it. You can put it back from History.",
+const questions: Partial<Record<CampaignPublication["status"], { title: string; about: string; yes: string }>> = {
+  approved: { title: "Cancel this approved post?", about: "It comes off the schedule and won’t go out. You can put it back from History.",
+    yes: "Cancel post" },
+  failed: { title: "Cancel this post?", about: "OMA stops trying to send it. You can put it back from History.", yes: "Cancel post" },
 };
 
 export function DeletePublication({ campaignId, publication, className = "cb wh q-cush", verb = "Cancel", icon, onDone, onError }: {
@@ -38,10 +40,12 @@ export function DeletePublication({ campaignId, publication, className = "cb wh 
   const [busy, start] = useTransition();
   if (!canDelete(publication)) return null;
 
-  function remove() {
-    const question = verb === "Delete" ? "Delete this draft? It won’t go out. You can put it back from History."
-      : questions[publication.status] ?? "Cancel this draft? It won’t go out. You can put it back from History.";
-    if (!window.confirm(question)) return;
+  async function remove() {
+    const about = "It won’t go out. You can put it back from History.";
+    // Beside "Cancel post", a "Cancel" that keeps the post would read as the same thing.
+    const question = verb === "Delete" ? { title: "Delete this draft?", about, yes: "Delete" }
+      : { ...questions[publication.status] ?? { title: "Cancel this draft?", about, yes: "Cancel draft" }, no: "Keep it" };
+    if (!(await confirmAction({ ...question, danger: true }))) return;
     const form = new FormData();
     form.set("operation", "delete");
     form.set("revision", String(publication.revision));

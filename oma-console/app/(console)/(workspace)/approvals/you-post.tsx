@@ -9,6 +9,7 @@
 import { useId, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download } from "lucide-react";
 
+import { confirmAction } from "@/components/design-system";
 import { goesOutAt, wasDueAt } from "@/lib/campaigns/campaign-overview";
 import { draftShape, firstComment } from "@/lib/publications/draft-identity";
 import { platformName } from "@/lib/publications/publication-labels";
@@ -165,8 +166,8 @@ function PostSteps({ item, text, busy, dirty, now, run }: {
         {dirty && <span className="yp-tip">Save your changes first, so OMA keeps the words you post.</span>}</li>
     </ol>
     <div className="ap-acts">
-      {skipReasons.map((reason) => <button key={reason} type="button" className="qb" disabled={busy} onClick={() => {
-        if (window.confirm(`${reason}? It is removed, and OMA learns from the reason.`)) run({ operation: "delete", reason });
+      {skipReasons.map((reason) => <button key={reason} type="button" className="qb" disabled={busy} onClick={async () => {
+        if (await confirmAction({ title: `${reason}?`, about: "It is removed, and OMA learns from the reason.", yes: "Skip it" })) run({ operation: "delete", reason });
       }}>{reason}</button>)}
     </div>
   </div>;

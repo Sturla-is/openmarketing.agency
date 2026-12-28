@@ -9,6 +9,7 @@ import { useState, useTransition } from "react";
 import { ArrowUpRight, Check, MailCheck, RotateCcw, X } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
+import { confirmAction } from "@/components/design-system";
 import { wasDueAt } from "@/lib/campaigns/campaign-overview";
 import { mailAnswers, mailPlace, mailWords, type MailAnswer } from "@/lib/publications/directory-mail";
 import { blockedFields, type BlockedFacts } from "./blocked-delivery";
@@ -45,8 +46,9 @@ export function MailQuestion({ campaignId, id, revision, blocked, onDone, compac
   const [sent, setSent] = useState<MailAnswer>();
   const [busy, start] = useTransition();
 
-  function send(answer: MailAnswer) {
-    if (answer === "stop" && !window.confirm("Stop this listing? OMA will not send it.")) return;
+  async function send(answer: MailAnswer) {
+    if (answer === "stop" && !(await confirmAction({ title: "Stop this listing?", about: "OMA will not send it.",
+      yes: "Stop listing", danger: true }))) return;
     const form = new FormData();
     const fields = answer === "stop" ? blockedFields(revision, blocked, "drop")
       : { ...blockedFields(revision, blocked, "retry"), ...(answer !== "again" && { mail: answer }) };

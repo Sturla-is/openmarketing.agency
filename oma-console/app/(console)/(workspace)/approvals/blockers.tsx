@@ -15,6 +15,7 @@ import { ArrowRight, CalendarClock, Check, ChevronDown, Coins, KeyRound, Plug, R
 import { answerBlockedTask, operateTask } from "@/app/actions/tasks";
 import { updateAppLoginAction, updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginAsk } from "@/components/campaigns/app-login";
+import { confirmAction } from "@/components/design-system";
 import { BlockQuestionsForm } from "@/components/publications/block-questions-form";
 import { SiteCode } from "@/components/shared/code-block";
 import { TaskThread, threadSize } from "@/components/publications/task-thread";
@@ -120,8 +121,8 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
     ? settle(key, () => answerBlockedTask(board, id, block.event, choice), done)
     : (setError("Refresh the page, then answer this task."), Promise.resolve(false));
   // A delivery card the publisher blocked to ask the owner: whatever it offers, the owner can choose not to publish it.
-  const dontPublish = () => {
-    if (!delivery || !block || !window.confirm(dontPublishQuestion)) return;
+  const dontPublish = async () => {
+    if (!delivery || !block || !(await confirmAction(dontPublishQuestion))) return;
     const form = new FormData();
     for (const [key, value] of Object.entries(dontPublishFields(delivery, block.event))) form.set(key, value);
     void settle("drop", () => updateCampaignPublicationAction(delivery.campaignId, delivery.id, {}, form),

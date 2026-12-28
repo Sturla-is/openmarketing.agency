@@ -55,6 +55,10 @@ export function unapproveFields(revision: number, scheduleVersion: number) {
   return { operation: "unapprove", revision: String(revision), schedule_version: String(scheduleVersion) };
 }
 
+/** What dropping a delivery the publisher couldn't finish asks first, in Approvals and on the calendar. */
+export const dropQuestion = { title: "Drop this delivery?", about: "It won’t go out, and the campaign can fill its place.",
+  yes: "Drop it", danger: true };
+
 /** How long after its release time a draft can still be approved as it is; then the reviewer picks a new time or
  * posts it now (oma-agent refuses the approval with `schedule_expired`). */
 export const scheduleGraceMs = 15 * 60_000;

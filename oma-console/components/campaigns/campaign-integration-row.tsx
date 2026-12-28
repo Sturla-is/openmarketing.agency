@@ -11,7 +11,7 @@ import { Trash2 } from "lucide-react";
 import { composioSignInAction, saveCampaignIntegrationConnectionAction, updateCampaignToolAction } from "@/app/actions/workspace";
 import { OperationProgress } from "@/components/apps/apps-runtime";
 import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
-import { Cushion } from "@/components/design-system";
+import { confirmAction, Cushion } from "@/components/design-system";
 import { InstallConfirm } from "@/components/apps/install-confirm";
 import { MoreMenu } from "@/components/shared/more-menu";
 import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-account";
@@ -176,7 +176,8 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
 
   async function removeTool() {
     if (!canEdit || !revision || saving.current) return;
-    if (!window.confirm(`Remove ${row.name} from this campaign’s tools? Its saved source is removed too.`)) return;
+    if (!(await confirmAction({ title: `Remove ${row.name} from this campaign’s tools?`, about: "Its saved source is removed too.",
+      yes: "Remove", danger: true }))) return;
     saving.current = true;
     setRemoving(true);
     setError(undefined);

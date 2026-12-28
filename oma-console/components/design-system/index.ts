@@ -7,6 +7,8 @@ export {
 export { ChannelChip, ChannelMark } from "./channel-chip";
 export { HarborWord } from "./harbor-word";
 export { CrewAvatar, CrewStack, crewFace, roleLabel, teamAgents } from "./crew";
+export { confirmAction } from "./confirm-action";
+export { ConfirmDialog } from "./confirm-dialog";
 export { Cushion, type CushionSize, type CushionTone } from "./cushion";
 export { HarborDialog } from "./dialog";
 export { Scene } from "./scene";

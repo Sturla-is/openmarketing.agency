@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, Copy, FileJson, Globe, KeyRound, Plug, SquareTerminal, TriangleAlert } from "lucide-react";
 
+import { confirmAction } from "@/components/design-system";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 
 type Scope = "oma:read" | "oma:write";
@@ -156,7 +157,8 @@ export function AiClientSettings() {
   async function toggle() {
     if (busy || load.status !== "ready") return;
     const enabled = !load.enabled;
-    if (!enabled && !window.confirm("Turn off the MCP server? Every connected AI client is refused until you turn it on again. Keys and connected apps are kept.")) return;
+    if (!enabled && !(await confirmAction({ title: "Turn off the MCP server?", yes: "Turn off", danger: true,
+      about: "Every connected AI client is refused until you turn it on again. Keys and connected apps are kept." }))) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -172,7 +174,8 @@ export function AiClientSettings() {
   }
 
   async function disconnect(connection: Connection) {
-    if (busy || load.status !== "ready" || !window.confirm(`Disconnect “${connection.clientName}”? It stops working at once.`)) return;
+    if (busy || load.status !== "ready" || !(await confirmAction({ title: `Disconnect “${connection.clientName}”?`,
+      about: "It stops working at once.", yes: "Disconnect", danger: true }))) return;
     setBusy(true);
     setDisconnectError(undefined);
     try {
@@ -292,7 +295,8 @@ export function ApiKeys() {
   }
 
   async function revoke(key: McpKey) {
-    if (busy || load.status !== "ready" || !window.confirm(`Revoke “${key.name}”? Clients using it stop working at once.`)) return;
+    if (busy || load.status !== "ready" || !(await confirmAction({ title: `Revoke “${key.name}”?`,
+      about: "Clients using it stop working at once.", yes: "Revoke key", danger: true }))) return;
     setBusy(true);
     setError(undefined);
     try {

@@ -16,6 +16,7 @@ import { Check, ChevronDown, CircleAlert, CircleCheck, Globe, SlidersHorizontal 
 import { updateAppLoginAction, updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginFix } from "@/components/campaigns/app-login";
 import { useChatEditing, useStartChat } from "@/components/chat/ask-oma";
+import { confirmAction } from "@/components/design-system";
 import { PlatformMark, characterBudget } from "@/components/publications/native-preview";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { isProfileKit } from "@/components/publications/profile-kit";
@@ -200,7 +201,8 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
   }
 
   async function approveAll() {
-    if (!approvable.length || !window.confirm(`Approve all ${approvable.length}? Each goes out at its own time.`)) return;
+    if (!approvable.length || !(await confirmAction({ title: `Approve all ${approvable.length}?`, about: "Each goes out at its own time.",
+      yes: "Approve all" }))) return;
     setBulk({ busy: true });
     let sent = 0;
     for (const row of approvable) {

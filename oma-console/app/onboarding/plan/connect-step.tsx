@@ -17,7 +17,7 @@ import { AppLoginAsk } from "@/components/campaigns/app-login";
 import { badgeChoices, BadgeOptions, badgeQuestion } from "@/components/campaigns/badge-choice";
 import { CampaignToolPicker } from "@/components/campaigns/campaign-tool-picker";
 import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
-import { Cushion, HarborDialog } from "@/components/design-system";
+import { confirmAction, Cushion, HarborDialog } from "@/components/design-system";
 import { PlanDialog, type PlanDrawing } from "@/components/campaigns/plan/plan-graph";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/campaigns/tool-account";
@@ -233,8 +233,9 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   }
   const connect = (binding: IntegrationBinding) => change("connect", (at) => saveCampaignIntegrationConnectionAction(campaign.id, row.id, binding, at), "Couldn’t connect it. Try again.");
   const { chosen, account, choose } = useToolAccount(row, connect);
-  function remove() {
-    if (!window.confirm(`Remove ${name} from this campaign? The agents won’t use it, and you can add it again with Add tools.`)) return;
+  async function remove() {
+    if (!(await confirmAction({ title: `Remove ${name} from this campaign?`, yes: "Remove", danger: true,
+      about: "The agents won’t use it, and you can add it again with Add tools." }))) return;
     void change("remove", (at) => updateCampaignToolAction(campaign.id, row.id, "remove", at), "Couldn’t remove it. Try again.");
   }
   function act(next: ToolStep) {

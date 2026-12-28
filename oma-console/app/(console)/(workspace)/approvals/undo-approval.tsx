@@ -10,6 +10,7 @@ import { useState, useTransition } from "react";
 import { Undo2 } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
+import { confirmAction } from "@/components/design-system";
 import { unapproveFields } from "./queue";
 
 export function UndoApproval({ campaignId, id, revision, scheduleVersion, className = "cb wh q-cush", onDone }: {
@@ -19,8 +20,9 @@ export function UndoApproval({ campaignId, id, revision, scheduleVersion, classN
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
 
-  function undo() {
-    if (!window.confirm("Undo the approval? It won’t go out, and it waits for approval again.")) return;
+  async function undo() {
+    if (!(await confirmAction({ title: "Undo the approval?", about: "It won’t go out, and it waits for approval again.",
+      yes: "Undo approval" }))) return;
     const form = new FormData();
     for (const [key, value] of Object.entries(unapproveFields(revision, scheduleVersion))) form.set(key, value);
     setError("");
