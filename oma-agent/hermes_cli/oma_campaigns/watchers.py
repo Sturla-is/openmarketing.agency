@@ -7,7 +7,8 @@ new items plus a checkpoint. OMA's test replays the last day of real activity, r
 changed response format makes it raise; only tested, unchanged code whose tool connection still matches runs on
 schedule. New items become one card for the orchestrator; a watcher that fails two scheduled runs in a row becomes a
 daily repair card. OMA asks the orchestrator for a watcher whenever a tool is connected or its connection changes,
-and retires watchers of tools that are no longer connected.
+and retires watchers of tools that are no longer connected. It watches nothing on YouTube for a Product Hunt launch,
+which only uploads its film there (``launch_campaign``).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +29,7 @@ from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.active_sessions import _FileLock
 from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_campaigns import launch_campaign
 from hermes_cli.oma_campaigns.collectors import CollectorError, _accounts, _child_pythonpath, _servers, check_code
 from hermes_cli.oma_campaigns.connection_state import effective_sources, saved_bindings
 from hermes_cli.oma_campaigns.integrations import integration_catalog
@@ -121,6 +123,18 @@ def _read_status(directory: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _entries(home: Path, directory: Path, config: dict) -> dict:
+    """What is saved for each tool. One the campaign only uploads its launch film with counts as skipped, also when an
+    earlier OMA had a watcher made for it."""
+    status = _read_status(directory)
+    for tool, binding in connected_tools(config).items():
+        entry = status.get(tool) or {}
+        if (launch_campaign.only_uploads_film(home, config, tool)
+                and not (entry.get("skipped") and entry.get("binding") == binding)):
+            status[tool] = {"skipped": launch_campaign.NOT_WATCHED, "binding": binding, "skipped_at": _stamp(_now())}
+    return status
+
+
 def _write_status(directory: Path, status: dict) -> None:
     atomic_write_text(_member(_folder(directory, create=True), STATUS), json.dumps(status, indent=2) + "\n")
 
@@ -151,6 +165,9 @@ def orchestrator_profile(home: Path, config: dict) -> Path:
 def save_watcher(home: Path, campaign_id: str, tool: str, code: str, every: int | None = None) -> dict:
     directory, config = _campaign(home, campaign_id)
     _binding(config, tool)
+    if launch_campaign.only_uploads_film(home, config, tool):
+        raise WatcherError(f"{launch_campaign.NOT_WATCHED} So `{tool}` gets no activity watcher here: finish a card that "
+                           "asks for one.")
     try:
         check_code(code, "check")
     except CollectorError as error:
@@ -251,7 +268,7 @@ def has_tested_watcher(home: Path, campaign_id: str) -> bool:
 
 def watcher_status(home: Path, campaign_id: str) -> dict:
     directory, config = _campaign(home, campaign_id)
-    tools, status, watchers = connected_tools(config), _read_status(directory), []
+    tools, status, watchers = connected_tools(config), _entries(home, directory, config), []
     for tool in sorted(set(tools) | set(status)):
         entry = status.get(tool)
         try:
@@ -411,8 +428,8 @@ def try_watcher(home: Path, campaign_id: str, tool: str, profile: Path | None = 
     return report
 
 
-def _ready(directory: Path, config: dict, now: datetime, force: bool) -> list[tuple[str, str, dict]]:
-    tools, status, due = connected_tools(config), _read_status(directory), []
+def _ready(home: Path, directory: Path, config: dict, now: datetime, force: bool) -> list[tuple[str, str, dict]]:
+    tools, status, due = connected_tools(config), _entries(home, directory, config), []
     for tool, entry in status.items():
         if not entry.get("tested") or entry.get("binding") != tools.get(tool):
             continue
@@ -482,7 +499,7 @@ def run_due(home: Path, campaign_id: str, profile: Path | None = None, *, force:
     directory, config = _campaign(home, campaign_id)
     profile = profile or orchestrator_profile(home, config)
     now = _now()
-    due = _ready(directory, config, now, force)
+    due = _ready(home, directory, config, now, force)
     if not due:
         return None
 
@@ -786,11 +803,13 @@ def queue_setup(home: Path, campaign_id: str, *, ask: bool = True) -> list[str]:
     directory, config = _campaign(home, campaign_id)
     tools = connected_tools(config)
     with _locked(directory):
-        status = _read_status(directory)
+        status = _entries(home, directory, config)
         for tool in [tool for tool in status if tool not in tools]:
             del status[tool]
             _code_path(directory, tool).unlink(missing_ok=True)
         for tool, binding in tools.items():
+            if launch_campaign.only_uploads_film(home, config, tool):
+                _code_path(directory, tool).unlink(missing_ok=True)
             if carries_no_activity(tool) and (status.get(tool) or {}).get("binding") != binding:
                 status[tool] = {"skipped": f"People send the campaign nothing through {tool}.",
                                 "binding": binding, "skipped_at": _stamp(_now())}

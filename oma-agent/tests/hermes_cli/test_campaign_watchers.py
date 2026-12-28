@@ -427,6 +427,31 @@ def test_a_tool_people_send_nothing_through_gets_no_watcher_card(home, monkeypat
         assert f"Set up the activity watcher for {tool}" not in titles and states[tool] == "skipped"
 
 
+def test_a_launch_campaign_never_watches_the_youtube_it_uploads_its_film_to(home):
+    """The brand's social campaigns read and answer the comments there. A watcher made by an earlier OMA stops at once,
+    before anything syncs the campaign."""
+    record, play = home / "oma/campaigns/news/config.yaml", home / "oma/plays/product-hunt-launch"
+    config = {**CONFIG, "installation_state": "installed", "integrations": ["listmonk", "youtube"],
+              "integration_connections": {**CONFIG["integration_connections"],
+                                          "composio": {"source": "composio", "integrations": ["youtube"]}}}
+    record.write_text(safe_dump(config), encoding="utf-8")
+    watchers.save_watcher(home, "news", "youtube", GOOD)
+    assert watchers.try_watcher(home, "news", "youtube")["passed"]
+    assert watchers.run_due(home, "news", force=True)["ran"] == ["youtube"]  # Any other campaign watches its channel.
+
+    play.mkdir(parents=True)
+    (play / "play.yaml").write_text("id: product-hunt-launch\n", encoding="utf-8")
+    record.write_text(safe_dump({**config, "play": "product-hunt-launch"}), encoding="utf-8")
+    assert watchers.run_due(home, "news", force=True) is None
+    states = {item["tool"]: item for item in watchers.watcher_status(home, "news")["watchers"]}
+    assert states["youtube"]["state"] == "skipped" and "the brand's social campaigns" in states["youtube"]["skipped"]
+    with pytest.raises(watchers.WatcherError, match="only uploads its launch film.*finish a card that asks for one"):
+        watchers.save_watcher(home, "news", "youtube", GOOD)
+    watchers.queue_setup(home, "news")
+    assert [task.title for task, _ in _tasks(home)] == ["Set up the activity watcher for listmonk"]
+    assert not (home / "oma/campaigns/news/watchers/youtube.py").exists()
+
+
 WALLET = ("Your Composio Instant wallet is empty, so Instant tool calls are paused. Add credits here: "
           "https://dashboard.composio.dev/~/org/connect/team/budget?add-funds=true&org_id=ok_test Show the user this "
           "link to add credits.")

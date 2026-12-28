@@ -22,8 +22,8 @@ from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.oma_campaigns import (
-    account_choice, directory_ledger, launch_film, platform_rules, product_analytics, reply_targets,
-    website_changes,
+    account_choice, directory_ledger, launch_campaign, launch_film, platform_rules, product_analytics,
+    reply_targets, website_changes,
 )
 from hermes_cli.oma_campaigns.directory_catalog import directory_names, get_directory, has_captcha
 from hermes_cli.oma_campaigns.directory_routes import DIRECTORY_ROUTES
@@ -31,7 +31,6 @@ from hermes_cli.oma_campaigns.launch_catalog import (
     LAUNCH_KIND, LISTING_KIND, SUBMISSION_KINDS, browser_launch, get_launch,
 )
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _status
-from hermes_cli.oma_campaigns.kickoff import campaign_play
 from hermes_cli.oma_campaigns.publication_tasks import (
     FINAL_STEPS, MAX_DELIVERY_WAITS, NEXT_STEPS, _task_body,
 )
@@ -753,7 +752,7 @@ def _page_waits_for(home: Path, campaign_id: str, draft: dict, config: dict) -> 
             or any(str(agent).endswith("__video-maker") for agent in config.get("agents") or []))
     return page_waits_for((draft.get("content") or {}).get("text", ""),
                           video=film or "youtube" in (config.get("integrations") or []),
-                          planned_day=campaign_play(home, {"id": campaign_id, **config}) == "product-hunt-launch")
+                          planned_day=launch_campaign.is_launch(home, config))
 
 
 def _listed(items: list[str]) -> str:
@@ -913,6 +912,9 @@ def save_publication(home: Path, campaign_id: str, agent_id: str, draft: dict, *
         raise PublicationError(422, "A new publication has no previous revision.")
     if publication_id is not None and remake_of is not None:
         raise PublicationError(422, "Give --remake-of only when you save the new draft; its later revisions keep it.")
+    # Said before the draft itself is judged: no fix to it makes it this campaign's.
+    if problem := launch_campaign.left_to_social(home, config, draft):
+        raise PublicationError(422, problem)
     scheduled_at = None
     if isinstance(draft, dict):
         scheduled_at = _release_time(draft)

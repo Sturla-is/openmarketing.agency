@@ -23,7 +23,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from hermes_cli import kanban_db
-from hermes_cli.oma_campaigns import publications as pub
+from hermes_cli.oma_campaigns import launch_campaign, publications as pub
 from hermes_cli.oma_campaigns.admission import board_work_paused
 from hermes_cli.oma_campaigns.board_team import board_team
 from hermes_cli.oma_campaigns.owner_timezone import saved_timezone
@@ -263,6 +263,12 @@ def _check_deliverable(home: Path, config: dict, deliverable: object) -> None:
         raise PublicationError(422, problem)
 
 
+def _check_place(home: Path, config: dict, place: dict) -> None:
+    """A launch campaign leaves the social platforms to the brand's other campaigns."""
+    if problem := launch_campaign.left_to_social(home, config, place):
+        raise PublicationError(422, problem)
+
+
 def _new(home: Path, config: dict, given: dict, now: datetime, *, by_owner: bool) -> dict:
     """The checked row of a planned post to add. Only the team lead is held to the window."""
     if missing := [name for name in ("go_live_at", "platform") if given.get(name) is None]:
@@ -273,6 +279,7 @@ def _new(home: Path, config: dict, given: dict, now: datetime, *, by_owner: bool
     else:
         _check_window(go_live, now, _zone(home), rounds)
     place = {"kind": "post", "account": None, "deliverable": None, "topic": None, "note": None, **_place(given)}
+    _check_place(home, config, place)
     _check_deliverable(home, config, place["deliverable"])
     return {"id": uuid4().hex, "go_live_at": go_live.isoformat(), "plan_at": _plan_time(go_live, given.get("plan_at"), now, rounds),
             **place, "owner_time": int(by_owner), "created_at": now.isoformat(), "updated_at": now.isoformat()}
@@ -334,6 +341,8 @@ def update_planned(home: Path, campaign_id: str, planned_id: str, version: int, 
         _check_deliverable(home, config, changes["deliverable"])
     with connect_campaign_data(directory, write=True) as conn:
         row = _open_row(conn, planned_id, version)
+        if {"platform", "kind"} & set(given):
+            _check_place(home, config, {**row, **changes})
         go_live = datetime.fromisoformat(row["go_live_at"])
         if "go_live_at" in given:
             go_live = _instant(given["go_live_at"], "go_live_at")
@@ -391,6 +400,8 @@ def update_by_owner(home: Path, campaign_id: str, planned_id: str, version: obje
         if row["task_id"] and set(given) != {"go_live_at"}:
             raise PublicationError(409, "OMA is already making this post, so only its time can change. Edit the draft "
                                         "when it is ready, or remove this post and plan another.")
+        if {"platform", "kind"} & set(given):
+            _check_place(home, config, {**row, **changes})
         return _calendar_view(campaign_id, None, _change(conn, row, changes, now))
 
 
