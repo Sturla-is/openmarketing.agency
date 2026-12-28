@@ -6109,6 +6109,3801 @@
         "url": "https://seodirectory.io/submit",
         "source": "LaunchDB"
       }
+    },
+    {
+      "id": "curlie-org",
+      "name": "Curlie",
+      "website": "https://curlie.org/",
+      "submission_url": "https://curlie.org/docs/en/add.html",
+      "niche": "Web directories",
+      "accepts": "Any website, by topic",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 81,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Suggest the site from the matching category page; community editors are selective, with no fixed wait. No fee shown.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://curlie.org/docs/en/add.html",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "solutions-technologyadvice-com",
+      "name": "TechnologyAdvice",
+      "website": "https://solutions.technologyadvice.com/",
+      "submission_url": "https://solutions.technologyadvice.com/list-your-product/",
+      "niche": "Software reviews",
+      "accepts": "B2B technology products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 79,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Basic product profile is free forever, managed through a free Traction account; lead campaigns from $100 a month.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://solutions.technologyadvice.com/list-your-product/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "e27-co",
+      "name": "e27",
+      "website": "https://e27.co/",
+      "submission_url": "https://e27.co/startup/create/profile",
+      "niche": "Regional",
+      "accepts": "Startups in Asia",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 78,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Startup profiles for Asia's tech scene. The profile page only loads in a browser, so its form and terms weren't read.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://e27.co/startup/create/profile",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "blogwings-com",
+      "name": "Blogwings",
+      "website": "https://blogwings.com/",
+      "submission_url": "https://blogwings.com/submit-tool/",
+      "niche": "AI tools",
+      "accepts": "AI tools, WordPress themes & plugins",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 78,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Sign in",
+        "Possible captcha"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "The page names both a one-time fee for AI tools and a free listing; sign-in shows which applies. reCAPTCHA on the home page.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://blogwings.com/submit-tool/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "softwaresuggest-com",
+      "name": "SoftwareSuggest",
+      "website": "https://softwaresuggest.com/",
+      "submission_url": "https://www.softwaresuggest.com/vendors",
+      "niche": "Software reviews",
+      "accepts": "Business software",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 76,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Site form",
+      "fields": "name, business email, organization, phone, website, head office, employees, customers, category, competitors",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "'Create a free listing' form; asks for a business email, a phone number, the head office, and employee and customer counts.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.softwaresuggest.com/vendors",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "land-book-com",
+      "name": "Landbook",
+      "website": "https://land-book.com/",
+      "submission_url": "https://land-book.com/submission-guidelines",
+      "niche": "Design",
+      "accepts": "Website designs",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 74,
+      "sign_in": [
+        "Email",
+        "Google",
+        "X"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "No fee for websites; the review takes a few days to a month, and only selected designs are shown. reCAPTCHA at registration.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://land-book.com/submission-guidelines",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 30,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "startup-info",
+      "name": "Startup Info",
+      "website": "https://startup.info/",
+      "submission_url": "https://startup.info/add-listing/companies/",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups & companies",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 73,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "Lists companies for free and asks for a longer, story-style description.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startup.info/add-listing/companies/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "springwise-com",
+      "name": "Springwise",
+      "website": "https://springwise.com/",
+      "submission_url": "https://springwise.com/submit-an-innovation/",
+      "niche": "Other",
+      "accepts": "Innovations with a positive impact",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 72,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "name, email, job title, company name, innovation description, company details",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Submitting is free; editors pick the innovations that fit their mission. reCAPTCHA on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://springwise.com/submit-an-innovation/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "getlatka-com",
+      "name": "GetLatka",
+      "website": "https://getlatka.com/",
+      "submission_url": "https://getlatka.com/add",
+      "niche": "Other",
+      "accepts": "Software and AI companies with revenue",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 72,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free company profile, checked by a person in 2 business days.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://getlatka.com/add",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "an email at the company's own domain, and the current annual revenue with proof such as a billing screenshot",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "navs-site",
+      "name": "NAVS",
+      "website": "https://navs.site/",
+      "submission_url": "https://navs.site/submit",
+      "niche": "AI tools",
+      "accepts": "AI tools, models & API providers",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 72,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": "website, name, description, 1-5 categories, AI role, platforms, languages, logo, 1-3 screenshots, pricing model, tagline, overview",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free for any signed-in user; every listing is reviewed, and a refusal gives its reason.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://navs.site/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "crozdesk-com",
+      "name": "Crozdesk",
+      "website": "https://crozdesk.com/",
+      "submission_url": "https://vendor.revleads.com/signup",
+      "niche": "Software reviews",
+      "accepts": "Business software",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 71,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "Site form",
+      "fields": "first name, last name, email, phone, company, software name, website, category, description, marketing budget",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Runs through a free Revleads vendor account; the page doesn't say what the listing itself costs. Asks for a phone number.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://vendor.revleads.com/signup",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "sitelike-org",
+      "name": "SiteLike",
+      "website": "https://sitelike.org/",
+      "submission_url": "https://www.sitelike.org/add-site",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 71,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "website, title, description, keywords, up to 3 similar sites, name, email",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Similar-website finder; no fee shown. Its suggested sites include pirate streaming sites. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.sitelike.org/add-site",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "linkcentre-com",
+      "name": "LinkCentre",
+      "website": "https://linkcentre.com/",
+      "submission_url": "https://www.linkcentre.com/addurl/",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 70,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Online since 1996; the free account submits a site to an editor's check, in the standard queue.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.linkcentre.com/addurl/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "webcatalog-io",
+      "name": "WebCatalog",
+      "website": "https://webcatalog.io/",
+      "submission_url": "https://webcatalog.io/en/developers/app-listing",
+      "niche": "General startups/SaaS",
+      "accepts": "Web apps",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 67,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": "app name, URL",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "No fee and no paid plan; needs a WebCatalog account and a review.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://webcatalog.io/en/developers/app-listing",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "unmatchedstyle-com",
+      "name": "Unmatched Style",
+      "website": "https://unmatchedstyle.com/",
+      "submission_url": "https://unmatchedstyle.com/submit",
+      "niche": "Design",
+      "accepts": "Original website designs",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 66,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "name, email, website, role, country, image, 30-40 word summary",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "No fee shown; original designs only, no altered templates; asks for a 508 x 326 image. reCAPTCHA on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://unmatchedstyle.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "showmysites-com",
+      "name": "ShowMySites",
+      "website": "https://showmysites.com/",
+      "submission_url": "https://www.showmysites.com/accounts/signup/",
+      "niche": "General startups/SaaS",
+      "accepts": "Websites & products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 65,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Goes live without a badge, but the link stays nofollow until the product's site links back; $10 once lifts that.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.showmysites.com/accounts/signup/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "sideprojectors-com",
+      "name": "SideProjectors",
+      "website": "https://sideprojectors.com/",
+      "submission_url": "https://www.sideprojectors.com/",
+      "niche": "General startups/SaaS",
+      "accepts": "Side projects",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 65,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Marketplace to show off or sell side projects; basic submissions are free. Choose the option to show the product, never a sale listing.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.sideprojectors.com/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "beingguru-com",
+      "name": "Being Guru",
+      "website": "https://beingguru.com/",
+      "submission_url": "https://beingguru.com/submit-startup/",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 61,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "startup title, details, image, name, website, email, phone",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "Blog that features startups; no fee shown on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://beingguru.com/submit-startup/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "sitepromotiondirectory-com",
+      "name": "Site Promotion Directory",
+      "website": "https://sitepromotiondirectory.com/",
+      "submission_url": "https://www.sitepromotiondirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 61,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 4-6 months, or 2 with a link back; $8.96 for 1-2 days. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.sitepromotiondirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "yo-directory",
+      "name": "Yo.directory",
+      "website": "https://yo.directory/",
+      "submission_url": "https://yo.directory/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 60,
+      "sign_in": [
+        "Magic link"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "One free listing per account, with a link back from the product's site and a wait of 4-5 weeks or more; $19 skips both.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://yo.directory/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 35,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "siteswebdirectory-com",
+      "name": "Sites Web Directory",
+      "website": "https://siteswebdirectory.com/",
+      "submission_url": "https://www.siteswebdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 60,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "The form doesn't show the price of a link. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.siteswebdirectory.com/submit.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "highrankdirectory-com",
+      "name": "High Rank Directory",
+      "website": "https://highrankdirectory.com/",
+      "submission_url": "https://www.highrankdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 59,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links are reviewed by a person in 2-3 months; $9.99 a year for 48 hours. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.highrankdirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 90,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "siiimple-com",
+      "name": "Siiimple",
+      "website": "https://siiimple.com/",
+      "submission_url": "https://siiimple.com/submit/",
+      "niche": "Design",
+      "accepts": "Minimalist website designs",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 58,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha",
+        "Email verification"
+      ],
+      "form": "Site form",
+      "fields": "website, name, site type, why it belongs, your role, first name, last name, email",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "No fee shown; an emailed link must be opened within 7 days. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://siiimple.com/submit/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "tooldirs-com",
+      "name": "ToolDirs",
+      "website": "https://tooldirs.com/",
+      "submission_url": "https://tooldirs.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools & SaaS",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 57,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "URL, name, tagline, description (500+ characters), logo, up to 4 screenshots, up to 3 categories, pricing model, email",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their dofollow badge in the site's footer; reviewed within 2 days; paid from $9.99.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://tooldirs.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "s5-style-com",
+      "name": "S5-Style",
+      "website": "https://s5-style.com/",
+      "submission_url": "https://www.s5-style.com/submit/guest/",
+      "niche": "Design",
+      "accepts": "Website designs, for a Japanese gallery",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 57,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "title, URL, agreement to the site policy",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Japanese gallery of good web design; a guest recommends a site with its title and URL. No fee shown.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.s5-style.com/submit/guest/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "freeprwebdirectory-com",
+      "name": "Free PR Web Directory",
+      "website": "https://freeprwebdirectory.com/",
+      "submission_url": "https://www.freeprwebdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 57,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 3-4 months; $9.99 a year for 24-48 hours. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.freeprwebdirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 120,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "hoverstat-es",
+      "name": "Hoverstat.es",
+      "website": "https://hoverstat.es/",
+      "submission_url": "https://www.hoverstat.es/submit/",
+      "niche": "Design",
+      "accepts": "Experimental website designs",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 56,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Submissions are reviewed weekly; only unusual, experimental sites are featured. No fee shown.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.hoverstat.es/submit/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "promotebusinessdirectory-com",
+      "name": "Promote Business Directory",
+      "website": "https://promotebusinessdirectory.com/",
+      "submission_url": "https://www.promotebusinessdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 56,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Possible captcha"
+      ],
+      "form": "Site form",
+      "fields": "category first, then the site's details",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "No price shown before a category is chosen. A casino site was on its front page on 2026-12-28. Turnstile on its article form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.promotebusinessdirectory.com/submit.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "marketinginternetdirectory-com",
+      "name": "Marketing Internet Directory",
+      "website": "https://marketinginternetdirectory.com/",
+      "submission_url": "https://www.marketinginternetdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 56,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 8-10 weeks with a low chance of approval; $5.94 for 24 hours. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.marketinginternetdirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 70,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "listoffreeware-com",
+      "name": "List of Freeware",
+      "website": "https://listoffreeware.com/",
+      "submission_url": "https://listoffreeware.com/submit-new-freeware/",
+      "niche": "Other",
+      "accepts": "Completely free software",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 54,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, email, software details",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "No fee shown. Takes only software that is completely free.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://listoffreeware.com/submit-new-freeware/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "completely free software, with no paid or trial version",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "launchpadly-co",
+      "name": "Launchpadly",
+      "website": "https://launchpadly.co/",
+      "submission_url": "https://launchpadly.co/submit?plan=free",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups & SaaS",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 54,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their badge, is reviewed in 1-3 days and links nofollow; a dofollow link from $9.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://launchpadly.co/submit?plan=free",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "bizmaker-org",
+      "name": "BizMaker",
+      "website": "https://bizmaker.org/",
+      "submission_url": "https://www.bizmaker.org/join",
+      "niche": "Local business",
+      "accepts": "Local businesses",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 53,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "Free business listing; the home page is about IT help in the Dallas-Fort Worth area. reCAPTCHA at sign-up.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.bizmaker.org/join",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "10015-io",
+      "name": "10015 Product Finder",
+      "website": "https://10015.io/",
+      "submission_url": "https://10015.io/product-finder/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Products, tools & apps",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 53,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listings are reviewed by hand in the order they arrive, with no date given; $9.99 for 24 hours, $29.99 for a dofollow link.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://10015.io/product-finder/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "footer-design",
+      "name": "Footer",
+      "website": "https://footer.design/",
+      "submission_url": "https://www.footer.design/submit",
+      "niche": "Design",
+      "accepts": "Website footers",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 53,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "website, designer, designer's link, your name, your link",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Gallery of website footers only; not every entry is published. No fee shown.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.footer.design/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "somuch-com",
+      "name": "SoMuch.com",
+      "website": "https://somuch.com/",
+      "submission_url": "https://somuch.com/submit-links/",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 53,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Email verification"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take a few weeks to two months; an emailed link must be opened within 3 days. Main URL only; no sites on free website builders.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://somuch.com/submit-links/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 60,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "qualityinternetdirectory-com",
+      "name": "Quality Internet Directory",
+      "website": "https://qualityinternetdirectory.com/",
+      "submission_url": "https://www.qualityinternetdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 52,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 2-3 months and aren't guaranteed, or 2 weeks with a link back; $5.79 a year for 1-2 days. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.qualityinternetdirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 90,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "minimal-gallery",
+      "name": "Minimal Gallery",
+      "website": "https://minimal.gallery/",
+      "submission_url": "https://minimal.gallery/submit/",
+      "niche": "Design",
+      "accepts": "Websites, templates & tools for creatives",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 51,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "type, URL, preview URL, name, your name, email",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Takes no payment for websites; reviewed in 1-2 weeks, and most are not accepted.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://minimal.gallery/submit/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 14,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "francesaas-fr",
+      "name": "FranceSaaS",
+      "website": "https://francesaas.fr/",
+      "submission_url": "https://francesaas.fr/soumettre",
+      "niche": "Regional",
+      "accepts": "SaaS for the French market",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 49,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their badge in the footer and goes live after several weeks. The site is in French.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://francesaas.fr/soumettre",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "purshology-com",
+      "name": "purshoLOGY",
+      "website": "https://purshology.com/",
+      "submission_url": "https://www.purshology.com/submit-your-tool/",
+      "niche": "General startups/SaaS",
+      "accepts": "AI & SaaS tools",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 49,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Sign in",
+        "Solve captcha"
+      ],
+      "form": "After sign-in",
+      "fields": "name, tagline, website, short description, description, category, tags, location",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Lister Free plan; reviewed and live in about two days. reCAPTCHA on the page, and a sign-in before the form is sent.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.purshology.com/submit-your-tool/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "shiporsleep-com",
+      "name": "ShipOrSleep",
+      "website": "https://shiporsleep.com/",
+      "submission_url": "https://shiporsleep.com/register",
+      "niche": "General startups/SaaS",
+      "accepts": "Maker projects",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 48,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "First launch is free with their link or badge on the homepage or footer; reviewed within 72 hours; Pro from $9 once needs no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://shiporsleep.com/register",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "startupbase-io",
+      "name": "StartupBase",
+      "website": "https://startupbase.io/",
+      "submission_url": "https://startupbase.io/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups & products",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 47,
+      "sign_in": [
+        "Email",
+        "Google",
+        "X",
+        "LinkedIn"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Sign in",
+        "Possible captcha"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch takes the next free slot; from $19 it picks the day and adds a dofollow link. Its public pages load reCAPTCHA, the sign-in doesn't.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startupbase.io/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "addyp-com",
+      "name": "AddYP",
+      "website": "https://addyp.com/",
+      "submission_url": "https://addyp.com/user/select-plan",
+      "niche": "Local business",
+      "accepts": "Businesses, services & products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 46,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "Other captcha",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free business listing with an account. The separate 'Add your tool' page is an application, answered within 2 days.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://addyp.com/user/select-plan",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "dirs-cc",
+      "name": "Dirs.cc",
+      "website": "https://dirs.cc/",
+      "submission_url": "https://dirs.cc/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools, products & websites",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 46,
+      "sign_in": [
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink that stays, waits 180+ days and may be refused; paid is immediate. Sign-in only with Google or GitHub.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://dirs.cc/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "saashammer-net",
+      "name": "SaaSHammer",
+      "website": "https://saashammer.net/",
+      "submission_url": "https://saashammer.net/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 45,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch with a nofollow link; $6.99 removes the nofollow.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saashammer.net/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "saasterminal-com",
+      "name": "SaaSTerminal",
+      "website": "https://saasterminal.com/",
+      "submission_url": "https://saasterminal.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 44,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing joins a standby list for a launch week; a link back picks the week; paid from $6.99.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saasterminal.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "featuredtool-com",
+      "name": "FeaturedTool",
+      "website": "https://featuredtool.com/",
+      "submission_url": "https://featuredtool.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Online tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 43,
+      "sign_in": [
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink that stays, waits 180+ days and may be refused; paid is immediate. Sign-in only with Google or GitHub.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://featuredtool.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "postyourstartup-com",
+      "name": "PostYourStartup",
+      "website": "https://postyourstartup.com/",
+      "submission_url": "https://postyourstartup.com/login?tab=register&callbackUrl=%2Fdashboard%2Fstartups%2Fnew",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 43,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch week with their badge on the site; only the week's top 3 earn a dofollow link. postyourstartup.co leads here.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://postyourstartup.com/login?tab=register&callbackUrl=%2Fdashboard%2Fstartups%2Fnew",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "jayde-com",
+      "name": "Jayde",
+      "website": "https://jayde.com/",
+      "submission_url": "https://www.jayde.com/submit.html",
+      "niche": "Web directories",
+      "accepts": "Business websites",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 43,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "URL, email, business name, description, contact name, address, phone, country, industry, social links, logo",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Instant",
+      "notes": "Free business listing, mostly live within minutes. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.jayde.com/submit.html",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "usawebsitesdirectory-com",
+      "name": "USA Websites Directory",
+      "website": "https://usawebsitesdirectory.com/",
+      "submission_url": "https://usawebsitesdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "US websites",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 43,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Other captcha",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, description, owner name, owner email, category",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 2-3 months, or 4-8 weeks with a link back; $6.85 a year is faster. Captcha on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://usawebsitesdirectory.com/submit.php",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 90,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "startupjuicer-com",
+      "name": "StartupJuicer",
+      "website": "https://startupjuicer.com/",
+      "submission_url": "https://startupjuicer.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 41,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch joins a standby queue; a checked homepage link picks the week; paid from $6.99.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startupjuicer.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "hotools-com",
+      "name": "HoTools",
+      "website": "https://hotools.com/",
+      "submission_url": "https://hotools.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Online tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 41,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing needs their code on the homepage and gives dofollow links; Pro needs no code and is reviewed within 24 hours.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://hotools.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "prolinkdirectory-com",
+      "name": "ProLinkDirectory",
+      "website": "https://prolinkdirectory.com/",
+      "submission_url": "https://www.prolinkdirectory.com/submit.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 41,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Other captcha",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "title, URL, up to 3 deep links, description, meta keywords",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free regular link for life; featured from $19. Captcha on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.prolinkdirectory.com/submit.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "xinquji-com",
+      "name": "Xinquji",
+      "website": "https://xinquji.com/",
+      "submission_url": "https://xinquji.com/submit",
+      "niche": "Regional",
+      "accepts": "Products, for Chinese and English readers",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 40,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": true,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free after a badge check and a review, in the next open week; one listing shows on the Chinese and English boards. Its MCP server drafts a listing and a person sends it.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://xinquji.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "startupdope-com",
+      "name": "Startup Dope",
+      "website": "https://startupdope.com/",
+      "submission_url": "https://startupdope.com/submit/new",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups & software",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 40,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "website URL (checked live first), name, category, one-sentence pitch",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free queue takes 7-14 business days, with no account; a submission ID tracks it. reCAPTCHA on the home page, none seen on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startupdope.com/submit/new",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 20,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "saascubes-com",
+      "name": "SaaS Cubes",
+      "website": "https://saascubes.com/",
+      "submission_url": "https://saascubes.com/submit?plan=free",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 40,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free with their badge or link on the homepage, checked before the review; live in 3-5 business days; $8.90 needs no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saascubes.com/submit?plan=free",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "scrolllaunch-com",
+      "name": "ScrollLaunch",
+      "website": "https://scrolllaunch.com/",
+      "submission_url": "https://www.scrolllaunch.com/dashboard/products/new",
+      "niche": "General startups/SaaS",
+      "accepts": "Indie products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 40,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free weekly launch; the link is dofollow only while their badge is on the site; Premium is $31.20.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.scrolllaunch.com/dashboard/products/new",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "9sites-net",
+      "name": "9Sites.net",
+      "website": "https://9sites.net/",
+      "submission_url": "https://9sites.net/addurl.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 40,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "category, URL, title, description, name, email",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Human-edited; free regular links are permanent; $15.95 once for premium.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://9sites.net/addurl.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "nicklaunches-com",
+      "name": "Nick Launches",
+      "website": "https://nicklaunches.com/",
+      "submission_url": "https://nicklaunches.com/submit/",
+      "niche": "General startups/SaaS",
+      "accepts": "Products & developer tools",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 39,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": true,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "The plan is picked after sign-in, and no price is shown before it. Its MCP server drafts a listing and a person sends it.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://nicklaunches.com/submit/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "sellwithboost-com",
+      "name": "Sell With Boost",
+      "website": "https://sellwithboost.com/",
+      "submission_url": "https://sellwithboost.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups, tools & products",
+      "access_tier": "manual",
+      "cost": "free_with_badge",
+      "domain_rating": 39,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Maybe sign in",
+        "Solve captcha",
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "product link, name, story, category, tags, logo, launch date elsewhere",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their badge, waits about 9 weeks (25 go live each Monday) and links nofollow; $9 skips the wait. reCAPTCHA on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://sellwithboost.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 63,
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "justsimple-tools",
+      "name": "JustSimple.tools",
+      "website": "https://justsimple.tools/",
+      "submission_url": "https://www.justsimple.tools/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 39,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free path needs a checked dofollow backlink; 10 free reviews a week, with the wait shown on the form; otherwise a $9.99 review fee.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.justsimple.tools/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "linkwith-us",
+      "name": "LinkWith",
+      "website": "https://linkwith.us/",
+      "submission_url": "https://linkwith.us/submit-website",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 39,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, URL, category, what the site does and for whom, tags",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free, with no paid placement; an editor answers within 3 business days.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://linkwith.us/submit-website",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "subscribed-fyi",
+      "name": "Subscribed.FYI",
+      "website": "https://subscribed.fyi/",
+      "submission_url": "https://subscribed.fyi/create-profile/",
+      "niche": "Software reviews",
+      "accepts": "AI & business software",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 38,
+      "sign_in": [
+        "Email",
+        "Google",
+        "LinkedIn"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free profile, live after a check that usually takes 2 business days.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://subscribed.fyi/create-profile/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a work email, confirmed with a 4-digit code",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "firstlook-tools",
+      "name": "First Look",
+      "website": "https://firstlook.tools/",
+      "submission_url": "https://firstlook.tools/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "AI tools & SaaS",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 38,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "URL, name, tagline, description (500+ characters), logo, up to 4 screenshots, up to 3 categories, pricing model",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their dofollow badge kept on the site; 7-day review queue, 3 free slots a day for everyone; paid from $15.99.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://firstlook.tools/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 7,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "scrappystartups-com",
+      "name": "Scrappy Startups",
+      "website": "https://scrappystartups.com/",
+      "submission_url": "https://scrappystartups.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Bootstrapped startups",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 38,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "URL, name, tagline, description, icon, image, launch year, country, monthly revenue, business model, founder",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free forever; every entry is reviewed by hand. Shows self-reported revenue, with a pre-revenue option.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://scrappystartups.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a bootstrapped startup without venture capital",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "curatetheinternet-com",
+      "name": "Curate the Internet",
+      "website": "https://curatetheinternet.com/",
+      "submission_url": "https://curatetheinternet.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Independent websites & apps",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 38,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "URL, name, category, why it belongs, email",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "No fee shown; every suggestion is read, and the ones that fit are added.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://curatetheinternet.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "an indie, open-source, nonprofit or personal project; no venture-backed or big-company products",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "antdirectory-com",
+      "name": "Ant Directory",
+      "website": "https://antdirectory.com/",
+      "submission_url": "https://antdirectory.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools & software",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 37,
+      "sign_in": [
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink that stays, waits 180+ days and may be refused; paid is immediate. Sign-in only with Google or GitHub.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://antdirectory.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "websitehunt-co",
+      "name": "Website Hunt",
+      "website": "https://websitehunt.co/",
+      "submission_url": "https://www.websitehunt.co/websites/submit/create",
+      "niche": "General startups/SaaS",
+      "accepts": "Useful websites",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 37,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free queue is about 12 months; 15 euros once skips it and adds a direct link. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.websitehunt.co/websites/submit/create",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 365,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "submito-net",
+      "name": "Submito",
+      "website": "https://submito.net/",
+      "submission_url": "https://submito.net/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "AI tools, SaaS & indie products",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 37,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their badge, takes 60-90 days and links nofollow; $19.90 skips that. No account for a single submission.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://submito.net/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "wait_days": 90,
+        "requires": "a Domain Rating above 2 on the product's own site; free submissions open on Thursdays only (UTC+8)",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "fastlaunch-io",
+      "name": "FastLaunch",
+      "website": "https://fastlaunch.io/",
+      "submission_url": "https://fastlaunch.io/projects/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tech products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 37,
+      "sign_in": [
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch in the standard queue, dofollow only on conditions; $29 skips the queue. Sign-in only with Google or GitHub.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://fastlaunch.io/projects/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "startupalternatives-com",
+      "name": "Startup Alternatives",
+      "website": "https://startupalternatives.com/",
+      "submission_url": "https://startupalternatives.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Alternatives to well-known tools",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 37,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "Site form",
+      "fields": "name, website, one-sentence description, tool it competes with, category, logo, image, notes",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "No fee shown. The sign-up page says an account is needed to submit a startup.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startupalternatives.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "devhub-best",
+      "name": "DevHub",
+      "website": "https://devhub.best/",
+      "submission_url": "https://devhub.best/projects/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tech products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 37,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free launch needs their badge, checked on the site, and gives a permanent dofollow link; paid skips the queue. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://devhub.best/projects/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a Domain Rating of at least 25 on the product's own site",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "directory-free-com",
+      "name": "Directory-Free.com",
+      "website": "https://directory-free.com/",
+      "submission_url": "https://www.directory-free.com/submit/submit.php",
+      "niche": "Web directories",
+      "accepts": "Websites in English",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 37,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "category first, then the site's details",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free link; featured is $4.95 once. No deep links.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.directory-free.com/submit/submit.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "directory-wearefounders-uk",
+      "name": "We Are Founders Tools Directory",
+      "website": "https://directory.wearefounders.uk/",
+      "submission_url": "https://directory.wearefounders.uk/submit/",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools for founders",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 36,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listings are written by hand and take 4 to 6 weeks; the $49 Spotlight takes 48 hours.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://directory.wearefounders.uk/submit/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 42,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "madewithreactjs-com",
+      "name": "Made with React.js",
+      "website": "https://madewithreactjs.com/",
+      "submission_url": "https://madewithreactjs.com/submit",
+      "niche": "Dev tools",
+      "accepts": "Projects built with React",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 35,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Other captcha",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "No fee shown; review takes 6-8 weeks. The site says the human check on its form is there on purpose.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://madewithreactjs.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a project built with React",
+        "wait_days": 56,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "tools-cafe",
+      "name": "tools.cafe",
+      "website": "https://tools.cafe/",
+      "submission_url": "https://tools.cafe/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Indie products",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 35,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "URL, name, category, tagline, 3 features, 2 images, founder, social handle",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free queue is 30 days and needs their badge; the link turns dofollow once the badge is checked; $19 skips both.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://tools.cafe/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 30,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "launchstall-com",
+      "name": "LaunchStall",
+      "website": "https://launchstall.com/",
+      "submission_url": "https://launchstall.com/launch",
+      "niche": "General startups/SaaS",
+      "accepts": "Indie products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 35,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free plan needs a live LaunchStall badge; ten products launch each week; $19 needs no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://launchstall.com/launch",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "dizila-com",
+      "name": "Dizila",
+      "website": "https://dizila.com/",
+      "submission_url": "https://dizila.com/submit",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 35,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "No price shown before a category is chosen.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://dizila.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "found-joinvalley-co",
+      "name": "Found by Valley",
+      "website": "https://found.joinvalley.co/",
+      "submission_url": "https://found.joinvalley.co/submit",
+      "niche": "Marketing",
+      "accepts": "Go-to-market tools & agencies",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 34,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "website, name, tagline, description, team size, starting price, proof link, integrations, plans, social links, launch date",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "Free listing in a directory of go-to-market tools. Turnstile on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://found.joinvalley.co/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "launchbuff-com",
+      "name": "LaunchBuff",
+      "website": "https://launchbuff.com/",
+      "submission_url": "https://launchbuff.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS & maker products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 34,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing waits in a review queue, needs their badge and links nofollow; the launch tournament is paid.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://launchbuff.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "ellysdirectory-com",
+      "name": "Elly's Directory",
+      "website": "https://ellysdirectory.com/",
+      "submission_url": "https://ellysdirectory.com/submit-link/",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 34,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Maybe sign in",
+        "Solve captcha"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "The form only loads in a browser, and no price was seen. reCAPTCHA on the page.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://ellysdirectory.com/submit-link/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "saasfame-com",
+      "name": "SaaSFame",
+      "website": "https://saasfame.com/",
+      "submission_url": "https://saasfame.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 33,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free plan: badge checked and kept for good, review within 180 days, may be refused; Basic at $19.90 needs no badge. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saasfame.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a Domain Rating of at least 10 on the product's own site",
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "realrank-lol",
+      "name": "RealRank",
+      "website": "https://realrank.lol/",
+      "submission_url": "https://www.realrank.lol/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Websites & projects",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 33,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "domain, name, tagline, description, category, pricing, email, how you heard of it, alternatives, details",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Instant",
+      "notes": "Free with no account or card; the link is followed only once their badge is on the site. Paid options buy labelled placement only.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.realrank.lol/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "shipthing-com",
+      "name": "ShipThing",
+      "website": "https://shipthing.com/",
+      "submission_url": "https://shipthing.com/projects/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tech products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 32,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch has a nofollow link only; paid skips the queue. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://shipthing.com/projects/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "localmote-com",
+      "name": "Localmote",
+      "website": "https://localmote.com/",
+      "submission_url": "https://localmote.com/onboard/business",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 32,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "reCAPTCHA",
+      "account_requirements": [
+        "Sign in",
+        "Solve captcha"
+      ],
+      "form": "Site form",
+      "fields": "company name, phone, email, address, website, country, category, description, username, full name, location, password",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free business page; the account is made in the same form, and moderators check on set dates. reCAPTCHA on the form.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://localmote.com/onboard/business",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a company email address (Gmail and Yahoo refused)",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "peeklaunch-com",
+      "name": "PeekLaunch",
+      "website": "https://peeklaunch.com/",
+      "submission_url": "https://peeklaunch.com/auth/signin?callbackUrl=%2Fdashboard%2Fproducts%2Fnew",
+      "niche": "General startups/SaaS",
+      "accepts": "Indie products & SaaS",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 31,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "25 free seats a week; the free page links nofollow and isn't indexed by Google; $4.99 adds both.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://peeklaunch.com/auth/signin?callbackUrl=%2Fdashboard%2Fproducts%2Fnew",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "activity": "3 upvotes on other launches from the same week to unlock a free seat",
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "yourfirst-app",
+      "name": "YourFirstApp",
+      "website": "https://yourfirst.app/",
+      "submission_url": "https://yourfirst.app/projects/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Apps, AI tools & SaaS",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 31,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "Calls itself completely free, but its pricing page sells music credits, and the submit page only loads in a browser.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://yourfirst.app/projects/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "saasgrow-app",
+      "name": "SaaSGrow",
+      "website": "https://saasgrow.app/",
+      "submission_url": "https://saasgrow.app/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS & startups",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 31,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub",
+        "X"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing is approved once their badge is found on the site; Basic is $9 once without it.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saasgrow.app/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "submit-biz",
+      "name": "Submit.biz",
+      "website": "https://submit.biz/",
+      "submission_url": "https://www.submit.biz/submit_url.php",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 31,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "URL, email, title, description, keywords, category",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Human-reviewed; no fee shown on the first step.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.submit.biz/submit_url.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "thetooldirectory-com",
+      "name": "The Tool Directory",
+      "website": "https://thetooldirectory.com/",
+      "submission_url": "https://thetooldirectory.com/submit-a-tool/",
+      "niche": "General startups/SaaS",
+      "accepts": "Software tools",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 30,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, website, tagline, pricing, category, email, platforms, audience, use cases, alternatives, logo, screenshots, description",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Standard listing is free; featured placement is optional and brings the dofollow link.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://thetooldirectory.com/submit-a-tool/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "usefulshelf-co",
+      "name": "UsefulShelf",
+      "website": "https://usefulshelf.co/",
+      "submission_url": "https://usefulshelf.co/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Apps",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 30,
+      "sign_in": [
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free with their badge; Featured is reviewed within 24 hours. Sign-in only with Google.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://usefulshelf.co/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "textlinkdirectory-com",
+      "name": "Text Link Directory",
+      "website": "https://textlinkdirectory.com/",
+      "submission_url": "https://www.textlinkdirectory.com/submission_guidelines.html",
+      "niche": "Web directories",
+      "accepts": "Family-friendly websites",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 30,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free links take 30-60 days, or 30 with a link back; $5 once for 24 hours. Titles up to 55 characters, descriptions 150-300.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.textlinkdirectory.com/submission_guidelines.html",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 60,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "launchit-fast",
+      "name": "LaunchIt",
+      "website": "https://launchit.fast/",
+      "submission_url": "https://launchit.fast/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 29,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Earliest free slot was about two months out on 2026-12-28; Premium skips the queue. Only the paid plan says no badge is needed.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://launchit.fast/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 60,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "ufind-best",
+      "name": "ufind.best",
+      "website": "https://ufind.best/",
+      "submission_url": "https://ufind.best/products/create",
+      "niche": "General startups/SaaS",
+      "accepts": "AI tools, SaaS & startups",
+      "access_tier": "manual",
+      "cost": "free_with_badge",
+      "domain_rating": 29,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Sign in",
+        "Possible captcha",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free line was about 21 weeks on 2026-12-28 and needs their badge; only the week's top 3 link dofollow; $19 skips it. A Cloudflare check guards the submit page.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://ufind.best/products/create",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 147,
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "saasbison-com",
+      "name": "SaaSBison",
+      "website": "https://saasbison.com/",
+      "submission_url": "https://saasbison.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 29,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing needs their badge for good and gives one dofollow link; paid listings need no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saasbison.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "add-page-com",
+      "name": "Add-Page.com",
+      "website": "https://add-page.com/",
+      "submission_url": "https://www.add-page.com/siteadd/add_0_0.php",
+      "niche": "Web directories",
+      "accepts": "Websites in English",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 29,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "category first, then the site's details",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Free with no account, since 2006; one site can go in several subcategories.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.add-page.com/siteadd/add_0_0.php",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "sound-directory-com",
+      "name": "Sound Directory",
+      "website": "https://sound-directory.com/",
+      "submission_url": "https://sound-directory.com/add-new-link/",
+      "niche": "Web directories",
+      "accepts": "Any website",
+      "access_tier": "account",
+      "cost": "unknown",
+      "domain_rating": 29,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Human-edited; the form and its terms show only after registration. Its pages carry ads for link sellers.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://sound-directory.com/add-new-link/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "newtool-site",
+      "name": "NewTool",
+      "website": "https://newtool.site/",
+      "submission_url": "https://newtool.site/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Web tools & startups",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 28,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": "name, website, short description, introduction, image, category, tag",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs their badge kept on the site and is reviewed within 90 days; paid plans need no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://newtool.site/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 90,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "starterbest-com",
+      "name": "Starter Best",
+      "website": "https://starterbest.com/",
+      "submission_url": "https://starterbest.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "New products",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 28,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink to their site; 5 are listed a day. Pro needs no backlink.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://starterbest.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "postlaunchkit-com",
+      "name": "PostLaunchKit",
+      "website": "https://postlaunchkit.com/",
+      "submission_url": "https://postlaunchkit.com/directory/submit/",
+      "niche": "General startups/SaaS",
+      "accepts": "Free tools & projects",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 28,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, URL, description, best for, overview, category, platform, pricing type",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free only for a product with no paid plan at all. A dofollow link comes with their badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://postlaunchkit.com/directory/submit/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a product with no paid plans; one with any paid plan pays a $2.99 review fee",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "thehackstack-com",
+      "name": "The Hack Stack",
+      "website": "https://thehackstack.com/",
+      "submission_url": "https://thehackstack.com/add-product",
+      "niche": "General startups/SaaS",
+      "accepts": "Indie products",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 28,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Every product is free to list; a followed link comes with a paid upgrade.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://thehackstack.com/add-product",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "600-tools",
+      "name": "600.tools",
+      "website": "https://600.tools/",
+      "submission_url": "https://600.tools/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 27,
+      "sign_in": [
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink that stays, waits 180+ days and may be refused; paid is immediate. Sign-in only with Google or GitHub.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://600.tools/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "starthub-zip",
+      "name": "starthub.zip",
+      "website": "https://starthub.zip/",
+      "submission_url": "https://starthub.zip/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startup tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 26,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink to their site and is reviewed and listed within 72 hours.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://starthub.zip/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "scoutforge-net",
+      "name": "Scout Forge",
+      "website": "https://scoutforge.net/",
+      "submission_url": "https://scoutforge.net/app-register",
+      "niche": "General startups/SaaS",
+      "accepts": "New apps",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 26,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Three free app listings per account; the site tests each app and publishes a score from 0 to 100.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://scoutforge.net/app-register",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "webprojectlist-com",
+      "name": "WebProjectList",
+      "website": "https://webprojectlist.com/",
+      "submission_url": "https://www.webprojectlist.com/accounts/signup/",
+      "niche": "General startups/SaaS",
+      "accepts": "Websites, SaaS & AI tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 26,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing stays up while the product's site shows their badge or a link; $10 once lifts that.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.webprojectlist.com/accounts/signup/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "founderkit-com",
+      "name": "Founderkit",
+      "website": "https://founderkit.com/",
+      "submission_url": "https://founderkit.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools for founders",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 26,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Sign in",
+        "Possible captcha"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listings go into the directory; a $39 launch adds a week on the homepage. A captcha field was seen on the home page.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://founderkit.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "theonestartup-com",
+      "name": "The One Startup",
+      "website": "https://theonestartup.com/",
+      "submission_url": "https://theonestartup.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startup tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 25,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing needs a backlink to their site; 5 are listed a day. Pro needs no backlink.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://theonestartup.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "outdr-lol",
+      "name": "outdr.lol",
+      "website": "https://outdr.lol/",
+      "submission_url": "https://www.outdr.lol/",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups, SaaS & indie projects",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 24,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "website URL",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free with their badge, otherwise $9 once; no account. Listings are ranked by Domain Rating.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.outdr.lol/",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "saasradius-com",
+      "name": "SaaS Radius",
+      "website": "https://saasradius.com/",
+      "submission_url": "https://www.saasradius.com/add-listing",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 23,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, website, categories, pitch, description, social links",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Calls itself a free SaaS directory; no fee shown on the form. SaaS only, and the review takes a few weeks.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.saasradius.com/add-listing",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "buildrship-xyz",
+      "name": "Buildrship",
+      "website": "https://buildrship.xyz/",
+      "submission_url": "https://buildrship.xyz/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Products",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 22,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Sign in",
+        "Possible captcha"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch waits in a queue and links nofollow; paid goes live the same day. A Cloudflare check can sit in front of the sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://buildrship.xyz/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "unloc-tools",
+      "name": "Unloc",
+      "website": "https://unloc.tools/",
+      "submission_url": "https://unloc.tools/submit?plan=free",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools for makers",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 22,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, website, tagline, category, pricing, your name, email, newsletter consent",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free listing stays in review until it is approved; the form requires joining their monthly newsletter.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://unloc.tools/submit?plan=free",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "saaslineup-com",
+      "name": "SaaSLineup",
+      "website": "https://saaslineup.com/",
+      "submission_url": "https://saaslineup.com/submit/?tier=free",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "public",
+      "cost": "free_with_badge",
+      "domain_rating": 21,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Add backlink badge to site"
+      ],
+      "form": "Site form",
+      "fields": "website, name, short description, description, screenshot, tags, email",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Instant",
+      "notes": "Live once their badge is on the site, removed after 21 days without it; no account; $19 a year needs no badge.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saaslineup.com/submit/?tier=free",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "startup88-com",
+      "name": "Startup88",
+      "website": "https://startup88.com/",
+      "submission_url": "https://startup88.typeform.com/to/CRjWqM",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups & products",
+      "access_tier": "manual",
+      "cost": "unknown",
+      "domain_rating": 21,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "Possible",
+      "account_requirements": [
+        "Possible captcha"
+      ],
+      "form": "Typeform",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "'Pitch your startup' Typeform linked from the home page; no fee shown. Typeform loads reCAPTCHA.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://startup88.typeform.com/to/CRjWqM",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "freeboard-lol",
+      "name": "Freeboard",
+      "website": "https://freeboard.lol/",
+      "submission_url": "https://freeboard.lol/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Websites, AI tools & SaaS",
+      "access_tier": "manual",
+      "cost": "free",
+      "domain_rating": 20,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Email verification"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free with a six-digit email code and a review, or with a public backlink; $10 is immediate. Links pass no ranking credit.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://freeboard.lol/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "toolfio-com",
+      "name": "Toolfio",
+      "website": "https://toolfio.com/",
+      "submission_url": "https://toolfio.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS & AI tools",
+      "access_tier": "account",
+      "cost": "free_with_badge",
+      "domain_rating": 19,
+      "sign_in": [
+        "Unclear"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Maybe sign in",
+        "Add backlink badge to site"
+      ],
+      "form": "Not visible",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free listing needs their badge kept on the site for good; their crawler removes a listing without it.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://toolfio.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "a Domain Rating of at least 20 on the product's own site",
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "stellarlaunch-org",
+      "name": "Stellar Launch",
+      "website": "https://stellarlaunch.org/",
+      "submission_url": "https://www.stellarlaunch.org/projects/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 19,
+      "sign_in": [
+        "Email",
+        "Google",
+        "GitHub"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free launch in the standard queue; a dofollow link only for the day's top 3. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.stellarlaunch.org/projects/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "saassoftware-org",
+      "name": "SaaSSoftware.org",
+      "website": "https://saassoftware.org/",
+      "submission_url": "https://saassoftware.org/submit/",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS products",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 19,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, website, tagline, what it does and for whom, category, logo, email",
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": null,
+      "notes": "Free queue is about 6 months; $49 goes live the same day with a dofollow link.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://saassoftware.org/submit/",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 180,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "directree-io",
+      "name": "directree",
+      "website": "https://directree.io/",
+      "submission_url": "https://www.directree.io/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS & software",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 18,
+      "sign_in": [
+        "Email"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free account and listing; the review takes up to 35 days, and $19 skips it. Turnstile at sign-up refused an automated browser on 2026-12-28.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.directree.io/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 35,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "shipstry-com",
+      "name": "Shipstry",
+      "website": "https://shipstry.com/",
+      "submission_url": "https://shipstry.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Products with a working URL",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 18,
+      "sign_in": [
+        "Yes"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free launch from the third week on, one a month, nofollow unless their badge is on the site; no waitlists or services; $16.90 for priority.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://shipstry.com/submit",
+        "source": "Owner's list"
+      },
+      "free_terms": {
+        "wait_days": 28,
+        "nofollow": true,
+        "checked_on": "2026-12-28"
+      }
+    },
+    {
+      "id": "epictools-dev",
+      "name": "EpicTools",
+      "website": "https://epictools.dev/",
+      "submission_url": "https://epictools.dev/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Software & internet tools",
+      "access_tier": "public",
+      "cost": "unknown",
+      "domain_rating": 17,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "URL, category, email",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": null,
+      "notes": "No fee shown; the title, text and image are read from the product's page.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://epictools.dev/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "launchvoid-com",
+      "name": "LaunchVoid",
+      "website": "https://launchvoid.com/",
+      "submission_url": "https://www.launchvoid.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Startups",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 16,
+      "sign_in": [
+        "Email",
+        "Google"
+      ],
+      "captcha": "None seen",
+      "account_requirements": [
+        "Sign in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free founder account and product profile; the paid toolkits sell analytics, not placement.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://www.launchvoid.com/submit",
+        "source": "Owner's list"
+      }
+    },
+    {
+      "id": "productrally-com",
+      "name": "Product Rally",
+      "website": "https://productrally.com/",
+      "submission_url": "https://productrally.com/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "Tools for designers, developers & makers",
+      "access_tier": "account",
+      "cost": "free",
+      "domain_rating": 15,
+      "sign_in": [
+        "Google",
+        "Magic link"
+      ],
+      "captcha": "Cloudflare Turnstile",
+      "account_requirements": [
+        "Sign in",
+        "Captcha at sign-up or sign-in"
+      ],
+      "form": "After sign-in",
+      "fields": null,
+      "agent_api": null,
+      "paid_upgrades": true,
+      "review": "Manual",
+      "notes": "Free suggestions are reviewed for fit and answered by email; $49 publishes at once. Turnstile at sign-in.",
+      "evidence": {
+        "checked_on": "2026-12-28",
+        "url": "https://productrally.com/submit",
+        "source": "Owner's list"
+      }
     }
   ],
   "excluded": [
@@ -6251,9 +10046,6 @@
       "id": "startupdeals-tech"
     },
     {
-      "id": "startupdope-com"
-    },
-    {
       "id": "startupfounders-com-au"
     },
     {
@@ -6335,28 +10127,16 @@
       "id": "microlaunch-net"
     },
     {
-      "id": "nicklaunches-com"
-    },
-    {
       "id": "open-launch-com"
     },
     {
       "id": "saasboard-app"
     },
     {
-      "id": "saasfame-com"
-    },
-    {
-      "id": "sideprojectors-com"
-    },
-    {
       "id": "softwareadvice-com"
     },
     {
       "id": "spacebandits-io"
-    },
-    {
-      "id": "startupbase-io"
     },
     {
       "id": "startupstash-com"
@@ -6377,9 +10157,6 @@
       "id": "yellowpages-com"
     },
     {
-      "id": "9sites-net"
-    },
-    {
       "id": "activesearchresults-com"
     },
     {
@@ -6390,12 +10167,6 @@
     },
     {
       "id": "exactseek-com"
-    },
-    {
-      "id": "land-book-com"
-    },
-    {
-      "id": "sitelike-org"
     },
     {
       "id": "aitoolsaver-com"
@@ -6417,9 +10188,6 @@
     },
     {
       "id": "crowdreviews-com"
-    },
-    {
-      "id": "crozdesk-com"
     },
     {
       "id": "dang-ai"
@@ -6450,9 +10218,6 @@
     },
     {
       "id": "saasworthy-com"
-    },
-    {
-      "id": "softwaresuggest-com"
     },
     {
       "id": "stackshare-io"
@@ -6543,9 +10308,6 @@
     },
     {
       "id": "askyourandroid-com"
-    },
-    {
-      "id": "beingguru-com"
     },
     {
       "id": "bestappsforkids-com"
@@ -6743,9 +10505,6 @@
       "id": "remote-tools"
     },
     {
-      "id": "scrolllaunch-com"
-    },
-    {
       "id": "sidebar-io"
     },
     {
@@ -6762,9 +10521,6 @@
     },
     {
       "id": "spoke-com"
-    },
-    {
-      "id": "springwise-com"
     },
     {
       "id": "starterstory-com"
@@ -6786,9 +10542,6 @@
     },
     {
       "id": "startupsavant-com"
-    },
-    {
-      "id": "startup88-com"
     },
     {
       "id": "startups-co-uk"
@@ -6998,9 +10751,6 @@
       "id": "thesaasdir-com"
     },
     {
-      "id": "toolfio-com"
-    },
-    {
       "id": "toolkitly-com"
     },
     {
@@ -7092,6 +10842,138 @@
     },
     {
       "id": "betapage-co"
+    },
+    {
+      "id": "siteinspire-com"
+    },
+    {
+      "id": "saasadviser-co"
+    },
+    {
+      "id": "where2go-com"
+    },
+    {
+      "id": "alive-directory-com"
+    },
+    {
+      "id": "griv-io"
+    },
+    {
+      "id": "dailypings-com"
+    },
+    {
+      "id": "wdawards-com"
+    },
+    {
+      "id": "justdirectory-org"
+    },
+    {
+      "id": "lemon-directory-com"
+    },
+    {
+      "id": "relevantdirectories-com"
+    },
+    {
+      "id": "seooptimizationdirectory-com"
+    },
+    {
+      "id": "aweblist-org"
+    },
+    {
+      "id": "dbsdirectory-com"
+    },
+    {
+      "id": "directory6-org"
+    },
+    {
+      "id": "searchdomainhere-com"
+    },
+    {
+      "id": "activdirectory-net"
+    },
+    {
+      "id": "trafficdirectory-org"
+    },
+    {
+      "id": "blackgreendirectory-com"
+    },
+    {
+      "id": "blackandbluedirectory-com"
+    },
+    {
+      "id": "brownedgedirectory-com"
+    },
+    {
+      "id": "linkorado-com"
+    },
+    {
+      "id": "marketermilk-com"
+    },
+    {
+      "id": "uxdesignweekly-com"
+    },
+    {
+      "id": "prfree-org"
+    },
+    {
+      "id": "startupnews-fyi"
+    },
+    {
+      "id": "forpressrelease-com"
+    },
+    {
+      "id": "entireweb-com"
+    },
+    {
+      "id": "anoox-com"
+    },
+    {
+      "id": "submitx-com"
+    },
+    {
+      "id": "everlist-dev"
+    },
+    {
+      "id": "bestcss-in"
+    },
+    {
+      "id": "flatui-com"
+    },
+    {
+      "id": "topdesignking-com"
+    },
+    {
+      "id": "nextbigproduct-com"
+    },
+    {
+      "id": "lapa-ninja"
+    },
+    {
+      "id": "websitescrawl-com"
+    },
+    {
+      "id": "make-rs"
+    },
+    {
+      "id": "sitesee-co"
+    },
+    {
+      "id": "1directory-org"
+    },
+    {
+      "id": "morefunz-com"
+    },
+    {
+      "id": "info-listings-com"
+    },
+    {
+      "id": "fat64-net"
+    },
+    {
+      "id": "visalytica-com"
+    },
+    {
+      "id": "projecthunt-me"
     }
   ]
 }
