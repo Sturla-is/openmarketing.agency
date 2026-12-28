@@ -1,10 +1,10 @@
-/** Checks the plan flow library: reading JSON/YAML, laying the campaign's loop out wide and narrow, and timing its run. */
+/** Checks the plan flow library: reading JSON/YAML, and timing the run of a laid-out plan. Its layout is in plan-graph.test.ts. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { layoutPlanFlow, LONGEST_RUN, parsePlanFlow, planFlowTimeline, readSavedPlanFlow, WIDE_WIDTH, type PlanFlow } from "../lib/plan-flow";
+import { layoutPlanGraph, LONGEST_RUN, parsePlanFlow, planTimeline, readSavedPlanFlow, type PlanFlow } from "../lib/plan-flow";
 
 const example = readFileSync(new URL("../lib/plan-flow/example.yaml", import.meta.url), "utf8");
 
@@ -49,73 +49,27 @@ test("refuses a card that would not read at a glance, saying where", () => {
   assert.deepEqual(parsePlanFlow("id: x\nplans: []"), { ok: false, errors: ["No plan flow found"] });
 });
 
-test("snakes the nodes through rows of three, each hand-off on the line between two nodes and the loop closing back", () => {
-  const layout = layoutPlanFlow(flow());
-  assert.equal(layout.columns, 3);
-  // The design's loop: 224 by 64 nodes, 99.5px apart, rows 160px apart, on an 871 by 240 board.
-  assert.equal(layout.width, WIDE_WIDTH);
-  assert.equal(WIDE_WIDTH, 871);
-  assert.equal(layout.height, 240);
-  // The second row runs right to left, so it starts under the node the first row ended on.
-  assert.deepEqual(layout.cards.map(({ x, y }) => [x, y]), [[0, 8], [323.5, 8], [647, 8], [647, 168], [323.5, 168], [0, 168]]);
-  assert.ok(layout.cards.every(({ w, h }) => w === 224 && h === 64));
-  // Each line runs from one node's edge to the next's; the loop goes back up the first column.
-  assert.deepEqual(layout.edges.map(({ x1, y1, x2, y2 }) => [x1, y1, x2, y2]), [
-    [224, 40, 323.5, 40], [547.5, 40, 647, 40], [759, 72, 759, 168], [647, 200, 547.5, 200], [323.5, 200, 224, 200], [112, 168, 112, 72],
-  ]);
-  assert.deepEqual(layout.pills.map(({ text, x, y }) => [text, x, y]), [
-    ["Index data", 273.75, 40], ["Findings", 597.25, 40], ["Fixes", 759, 120], ["Pull request", 597.25, 200], ["Release", 273.75, 200],
-    ["Next week", 112, 120],
-  ]);
-  assert.equal(layout.loopCloses, true);
-  assert.ok(layout.cards.every((card, i) => i === 0 || card.at > layout.cards[i - 1].at));
-  // Four nodes sit two by two so the loop can close; five can't, so it isn't drawn as a line.
-  const four = layoutPlanFlow({ ...flow(), steps: flow().steps.slice(0, 4) });
-  assert.equal(four.columns, 2);
-  assert.ok(four.loopCloses);
-  const five = layoutPlanFlow({ ...flow(), steps: flow().steps.slice(0, 5) });
-  assert.equal(five.loopCloses, false);
-  assert.equal(five.edges.length, 4);
-  // Set-up happens once: the loop closes on the card after it when the last one stands under that, and never on set-up.
-  const [first, ...rest] = flow().steps;
-  const after = (count: number) => layoutPlanFlow({ ...flow(), steps: [{ ...first, when: "First" }, ...rest].slice(0, count) });
-  assert.equal(after(6).loopCloses, false);
-  assert.deepEqual(after(5).edges.at(-1), { x1: 435.5, y1: 168, x2: 435.5, y2: 72, after: 4, loop: true });
-  const noLoop = layoutPlanFlow({ ...flow(), loop: undefined });
-  assert.equal(noLoop.pills.length, 5);
-  assert.equal(noLoop.loopCloses, false);
-});
-
-test("stacks the nodes in one column on a narrow screen, hand-offs between them", () => {
-  const layout = layoutPlanFlow(flow(), 390);
-  assert.equal(layout.columns, 1);
-  assert.equal(layout.width, 390);
-  assert.ok(layout.cards.every((card) => card.x === 0 && card.w === 390));
-  assert.deepEqual(layout.pills.map(({ x, y }) => [x, y]), [[195, 100], [195, 220], [195, 340], [195, 460], [195, 580]]);
-  assert.equal(layout.loopCloses, false);
-});
-
-test("times one run: a stop on each card, each hand-off as the bead passes it, then the loop and the goal", () => {
-  const layout = layoutPlanFlow(flow());
-  const timeline = planFlowTimeline(layout);
-  assert.equal(timeline.nodes[0].arrive, 300);
-  assert.ok(timeline.nodes.every(({ arrive, leave }, i) => leave - arrive === 900 && (i === 0 || arrive > timeline.nodes[i - 1].leave)));
-  // 323.5px between the first two nodes at half a pixel per millisecond.
-  assert.equal(timeline.nodes[1].arrive - timeline.nodes[0].leave, 647);
-  timeline.pills.slice(0, -1).forEach((at, i) => assert.ok(at > timeline.nodes[i].leave && at < timeline.nodes[i + 1].arrive));
-  assert.equal(timeline.pills.at(-1), timeline.total, "the loop appears as the run ends");
-  assert.equal(timeline.goal, timeline.nodes.at(-1)!.arrive);
-  assert.deepEqual(timeline.bead.at(-1), { offset: 1, distance: layout.length });
-  assert.ok(timeline.total < LONGEST_RUN);
+test("times one run: a stop on each card, the lines after it as the work moves on, and the last ones as it ends", () => {
+  const layout = layoutPlanGraph(flow());
+  const { nodes, lines } = planTimeline(layout);
+  assert.equal(nodes.length, 6);
+  assert.equal(nodes[0].arrive, 300);
+  assert.ok(nodes.every(({ arrive, leave }, i) => leave - arrive === 900 && (i === 0 || arrive > nodes[i - 1].leave)));
+  // From one card's centre to the next at half a pixel per millisecond.
+  assert.equal(nodes[1].arrive - nodes[0].leave, (layout.nodes[1].x - layout.nodes[0].x) * 2);
+  lines.slice(0, -1).forEach((at, i) => assert.ok(at > nodes[i].leave && at < nodes[i + 1].arrive));
+  assert.equal(lines.at(-1), nodes.at(-1)!.leave, "the way back lights as the run ends");
+  assert.ok(nodes.at(-1)!.leave < LONGEST_RUN);
+  // Every line and label belongs to a card the work leaves by it.
+  for (const { after } of [...layout.edges, ...layout.pills]) assert.ok(lines[after] > 0);
 });
 
 test("takes as many cards as the team lead writes, and runs a long flow faster instead of longer", () => {
-  const many: PlanFlow = { ...flow(), steps: [...flow().steps, ...flow().steps, ...flow().steps] };
-  const layout = layoutPlanFlow(many);
-  assert.equal(layout.cards.length, 18);
-  const timeline = planFlowTimeline(layout);
-  assert.ok(Math.abs(timeline.total - LONGEST_RUN) <= 2, `ran ${timeline.total}ms`);
-  assert.ok(timeline.nodes.every(({ arrive, leave }, i) => leave > arrive && (i === 0 || arrive >= timeline.nodes[i - 1].leave)));
+  const { nodes } = planTimeline(layoutPlanGraph({ ...flow(), steps: [...flow().steps, ...flow().steps, ...flow().steps] }));
+  assert.equal(nodes.length, 18);
+  const total = nodes.at(-1)!.leave;
+  assert.ok(Math.abs(total - LONGEST_RUN) <= 2, `ran ${total}ms`);
+  assert.ok(nodes.every(({ arrive, leave }, i) => leave > arrive && (i === 0 || arrive >= nodes[i - 1].leave)));
 });
 
 test("still draws a flow saved in an earlier format with phases, as an overview", () => {

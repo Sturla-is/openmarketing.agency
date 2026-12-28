@@ -13,14 +13,15 @@ import { PlanFlowView } from "@/components/plan-flow";
 import { PlanEdit, PlanHistory } from "@/components/plan-history";
 import { ToolLogo } from "@/components/tool-logo";
 import { MarkdownInline } from "@/components/workspace-document";
-import { flowAgents } from "@/lib/campaign-plan";
+import { flowAgents, planStep } from "@/lib/campaign-plan";
 import { readSavedPlanFlow } from "@/lib/plan-flow";
 import type { SavedCampaign } from "@/lib/server/agent-workspace";
 import type { DocumentLayoutState } from "@/lib/server/document-layout";
+import { useCampaignToolsContext } from "@/lib/use-campaign-tools-state";
 
 export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
   campaign: Pick<SavedCampaign, "id" | "description" | "goals" | "plans" | "orchestrator" | "requiredIntegrations" | "flow">
-    & Partial<Pick<SavedCampaign, "learnings" | "planChanges">>;
+    & Partial<Pick<SavedCampaign, "learnings" | "planChanges" | "mode">>;
   /** The campaign's agents, which the steps name by role. */
   agentIds: string[];
   /** The goals and steps exactly as written, shown beside the plan. */
@@ -30,6 +31,7 @@ export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
 }) {
   const [showOriginal, setShowOriginal] = useState(false);
   const edit = useContext(PlanEdit);
+  const connections = useCampaignToolsContext();
   const tools = campaign.requiredIntegrations ?? [];
   // The team lead's flow, when it saved one that reads, including one in the format before the overview.
   const read = campaign.flow === undefined ? null : readSavedPlanFlow(campaign.flow);
@@ -44,9 +46,14 @@ export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
     <div className="pln" data-original={showOriginal || undefined}>
       <div className="pln-main">
         {flow ? (
-          <PlanFlowView flow={flow} plans={campaign.plans} agents={flowAgents(agentIds, campaign.orchestrator)} heading="What it does"
+          <PlanFlowView campaignId={campaign.id} heading="What it does"
             intro={campaign.description || "The campaign at a glance. Open a step to see that part of the plan."}
-            tools={Object.fromEntries(tools.map((tool) => [tool.id, { name: tool.name, slug: tool.slug }]))} />
+            items={campaign.plans.map((item) => planStep(item, agentIds, campaign.orchestrator))}
+            plan={{
+              flow, agents: flowAgents(agentIds, campaign.orchestrator), approves: campaign.mode !== "yolo",
+              tools: Object.fromEntries(tools.map((tool) => [tool.id, { name: tool.name, slug: tool.slug }])),
+              unconnected: connections?.missing.map(({ id }) => id),
+            }} />
         ) : campaign.description && (
           <section className="pln-intro" aria-labelledby="pln-title">
             <h2 id="pln-title">What it does</h2>

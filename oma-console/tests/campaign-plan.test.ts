@@ -1,13 +1,18 @@
 /** Checks how the Plan tab reads the team lead's plan steps and lays out a campaign's plan. */
 
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CampaignPlan } from "../components/campaign-plan";
-import { PlanRestore, type PlanChange } from "../components/plan-history";
+import type { PlanChange } from "../components/plan-history";
 import { planStep, stepCount, stepParts } from "../lib/campaign-plan";
+
+const require = createRequire(import.meta.url);
+require.extensions[".css"] = () => {};
+const { CampaignPlan } = require("../components/campaign-plan.tsx") as typeof import("../components/campaign-plan");
+const { PlanRestore } = require("../components/plan-history.tsx") as typeof import("../components/plan-history");
 
 const agents = ["pr__orchestrator", "pr__researcher", "pr__writer", "pr__publisher"];
 

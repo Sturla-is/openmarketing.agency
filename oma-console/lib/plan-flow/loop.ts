@@ -1,7 +1,7 @@
 /**
  * Where a plan that repeats starts over, and how often. Set-up is done once, so the work never goes back to a card marked
- * "First", and a round never opens with the owner's approval: something is made for it first. Both of a plan's drawings
- * read it here, so they send the work back to the same card.
+ * "First", and a round never opens with the owner's approval: something is made for it first. The drawing and the line
+ * under it on the Plan tab both read it here, so they name the same card.
  */
 
 import { isApproval, type PlanFlow } from "./spec";
