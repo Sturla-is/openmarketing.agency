@@ -36,6 +36,25 @@ The installer uses `https://release.openmarketing.agency` for online installs, u
 
 **Administrator-managed stacks:** Existing `/opt/oma` installations still use `sudo /usr/local/bin/oma` for stack commands. To install the system CLI from the verified archive, run `sudo ./oma cli install`. See [administrator-managed installs](../oma-cli/README.md#administrator-managed-installs) for directory selection and permissions. Do not run the user-owned stack with `sudo`.
 
+### Run OMA in one container
+
+The all-in-one image has the released `oma` CLI, the matching stack bundle and its own Docker Engine. Stack releases after 0.3.1 publish it for Linux amd64 and arm64 as `ghcr.io/useoma/oma:X.Y.Z` and `latest`. To build it yourself as `oma:local`, run `make build-image`; it packs the versions in [`oma/versions.yaml`](../oma/versions.yaml), which must already be released, not your checkout.
+
+```sh
+docker run -d --name oma --privileged --restart unless-stopped --stop-timeout 120 \
+  -p 127.0.0.1:3000:3000 -v oma-data:/var/lib/oma ghcr.io/useoma/oma:latest
+docker logs -f oma        # The first start runs oma install and takes a few minutes
+docker exec oma oma status
+```
+
+Then open `http://localhost:3000` and create the owner. Anyone who can reach the port can do that first, so keep it on `127.0.0.1` until you have.
+
+- **`--privileged` is required**, because OMA runs the Console, Traefik and catalog apps in the container's own Docker Engine. It is root-equivalent on the host. The container doesn't use the host's Docker socket.
+- **Everything is in the `/var/lib/oma` volume:** the installation, its keys, and the inner engine's images. `oma install` runs on the first start and not in the build, so the image has no keys and each volume gets its own. Allow about 15 GB for the image and the volume.
+- **Another port:** the Console's address includes its port, so change both sides: `-e OMA_CONSOLE_PORT=3900 -p 127.0.0.1:3900:3900`. It is set on the first start; keep the same value afterwards.
+- **Upgrades:** start a newer image with the same volume and it upgrades the stack, with the usual snapshot. `docker exec oma oma upgrade` and the Console's **Updates** also work, and an older image doesn't downgrade the volume.
+- **Public hosting:** publish the ports the [hosting mode](hosting-modes.md) uses, for example `-p 80:80 -p 443:443` for Direct HTTPS. Don't use `OMA_CONSOLE_PORT` as the Public HTTP port.
+
 ### Start automatically after a reboot
 
 From the installation directory, run `oma service enable` to opt in. Enabling does not start or stop the stack immediately; run `oma start` if you want it running now. Without the service, Docker may restart the Console on its own, but the Agent, Workspace, Kanban, and any enabled tunnel connector will stay down until you start OMA.
@@ -52,6 +71,7 @@ For full-stack checkout development on macOS or Linux, use Bun, uv, Git, `make`,
 ```sh
 make build-cli     # Build the checkout CLI at oma-cli/dist/oma
 make build-console # Build only the console; no agent or CLI build
+make build-image   # Pack the released stack into one image (oma:local)
 OMA_BUILD_VERSION=X.Y.Z OMA_BUILD_OUT=/path/to/output make build-agent
 make dev-install   # Rebuild the stopped dev Agent from the checkout; keep dev data
 make dev           # Foreground stack with console hot reload; Ctrl+C to stop

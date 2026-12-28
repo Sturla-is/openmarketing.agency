@@ -1,4 +1,4 @@
-.PHONY: dev dev-native dev-background dev-console dev-clean reconfigure clean-docker clean-docker-dry-run dev-install _dev-cli _dev-image build-cli build-agent build-native-agent build-console oma-alias docs-dev docs-build
+.PHONY: dev dev-native dev-background dev-console dev-clean reconfigure clean-docker clean-docker-dry-run dev-install _dev-cli _dev-image build-cli build-agent build-native-agent build-console build-image oma-alias docs-dev docs-build
 compose = docker compose --project-directory .
 dev_cli = $${OMA_BIN:-$$(pwd -P)/oma-cli/dist/oma}
 
@@ -12,6 +12,10 @@ build-native-agent:
 # Build the standalone console production image.
 build-console:
 	bash oma/build.sh console
+
+# Build the all-in-one OMA image (oma:local) from the published release in oma/versions.yaml.
+build-image:
+	bash oma/build.sh oma
 
 # Install locked CLI dependencies and compile oma-cli/dist/oma for this machine.
 build-cli:
