@@ -1777,6 +1777,14 @@ def test_a_campaign_role_with_camofox_keeps_no_cdp_browser_through_a_sync():
     # A role the person explicitly switched to a copy of their Chrome keeps it.
     real = {"agent": {"enabled_toolsets": ["camofox", "browser"]}, "browser": {"use_real_profile": True}}
     assert "browser" in toolsets(real)
+    # A saved record that says `browser` doesn't take Camofox from a role that was installed with it.
+    session = {"camofox": {"user_id": "oma-demo__publisher"}}
+    installed = {"agent": {"enabled_toolsets": ["file", "browser"]}, "browser": session}
+    assert {"browser", "camofox"} & set(toolsets(installed)) == {"camofox"}
+    # Unless the role turned Camofox off, or browses in a copy of the person's Chrome.
+    for change in ({"agent": {**installed["agent"], "disabled_toolsets": ["camofox"]}},
+                   {"plugins": {"disabled": ["camofox"]}}, {"browser": {**session, "use_real_profile": True}}):
+        assert {"browser", "camofox"} & set(toolsets({**installed, **change})) == {"browser"}
 
 
 def test_a_publisher_resets_a_directory_password_through_the_inbox_before_asking():

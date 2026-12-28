@@ -2516,6 +2516,7 @@ def test_new_campaign_camofox_requires_complete_saved_pair(bundle, capsys, monke
     from hermes_cli import kanban_db
     from hermes_cli.config import atomic_config_replace
     from hermes_cli.oma_campaigns.source import read_mapping
+    from hermes_cli.oma_campaigns.sync import sync_campaign
 
     home, source, main = bundle
     record = source / "agents/demo__orchestrator/config.yaml"
@@ -2557,6 +2558,14 @@ def test_new_campaign_camofox_requires_complete_saved_pair(bundle, capsys, monke
     worker_toolsets = (BASE_TOOLSETS - {"browser"}) | {"kanban", "camofox"} if configured else BASE_TOOLSETS | {"kanban"}
     assert set(read_mapping(worker / "config.yaml")["agent"]["enabled_toolsets"]) == worker_toolsets
     assert load_env_file(worker / ".env") == (pair if configured else {})
+    # The settings sync that follows an install copies each saved record over its profile, and a record says `browser`
+    # as its author wrote it. A role set up for Camofox still browses there and nowhere else.
+    assert "browser" in read_mapping(source / "agents/demo__publisher/config.yaml")["agent"]["enabled_toolsets"]
+    for _ in range(2):
+        sync_campaign(home, "demo")
+        for profile in camofox_roles:
+            enabled = read_mapping(profile / "config.yaml")["agent"]["enabled_toolsets"]
+            assert {"browser", "camofox"} & set(enabled) == {"camofox" if configured else "browser"}, profile.name
     (home / ".env").write_text("", encoding="utf-8")
     ensured.clear()
     if configured:
