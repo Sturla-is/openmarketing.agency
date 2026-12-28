@@ -74,16 +74,24 @@ def _card_body(changes: dict) -> str:
         "Bring the plan in line with the tools the campaign has now:",
         f"1. Run `{CLI} plan-tools` to read the current tools, what changed, the plan and its revision. "
         "Use that output, not the list above, if they differ.",
-        "2. Check with your own tools which of them you can actually use. A tool with no source isn't connected yet.",
-        "3. Rewrite only the plan steps a changed tool affects: use a newly added tool where it serves the step, "
-        "and move a step that relied on a removed or unusable tool to a native fallback, or drop it. Leave the "
-        "other steps as they are.",
-        "4. Retarget a goal these tools can no longer reach or measure, or one they now make reachable.",
-        "5. Move open cards that rely on a removed tool to the fallback, or close them with the reason. A blocked "
+        "2. Check with your own tools which of them you can actually use. A tool with no source isn't connected yet. "
+        "The connected tools decide which channels the campaign works on, and they win over the play: when the play "
+        "calls for a tool that was removed or isn't connected, leave that part out, even if the play requires it. "
+        "Don't keep it as a step a person does by hand, whatever fallback the play gives.",
+        "3. Rewrite only the plan steps a changed or unconnected tool affects. Use a newly added tool where it serves "
+        "the step. Take a channel whose tool was removed or isn't connected out of the step, with its cadence, and "
+        "keep the rest: \"3 posts a week on LinkedIn and 5 on X\" with only X connected becomes \"5 posts a week on X\". "
+        "Drop a step that has nothing left. Research that relied on such a tool can use your own web and browser "
+        "tools instead. Leave the other steps as they are, also those on channels that never needed a tool.",
+        "4. Change the goals the same way: take those channels out, and retarget a goal these tools can no longer "
+        "reach or measure, or one they now make reachable.",
+        "5. Close open cards for a channel you took out, with the reason, and remove its planned posts "
+        "(`oma-campaign-planning`). When only part of a card relies on it, comment what to leave out. A blocked "
         "card that waits only for a tool that is connected now carries on: say so with `kanban_comment` and "
         "`kanban_unblock` it.",
         "6. When plan-tools shows a `kickoff`, those first tasks wait for this card. Rewrite each one that names a "
-        "removed tool, and make sure the added tools get their first work. Save the whole list as "
+        "removed or unconnected tool, drop one that has nothing left (then renumber the others' `after`), and make "
+        "sure the added tools get their first work. Save the whole list as "
         '`"kickoff": [...]` in step 7, in the format you read it; OMA replaces the waiting cards. Don\'t create or '
         "close those cards yourself.",
         '7. Write `{"plans": [...], "flow": {...}}` with the full revised plan and its rewritten flow (add '

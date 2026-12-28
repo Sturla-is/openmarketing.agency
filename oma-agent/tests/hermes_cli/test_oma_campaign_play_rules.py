@@ -52,6 +52,8 @@ def test_every_role_soul_points_at_the_live_play_rules(tmp_path):
                                  "campaign-buying-intent-listening-3", config, tmp_path / "saves", tmp_path / "tmp")
     assert f"runs the `buying-intent-listening` play. Its current rules are in `{folder / 'rules.md'}`" in soul
     assert "follow the play's rules and the function's skill" in soul
+    # Otherwise the soul overrules the plan review that took a removed tool's channel out.
+    assert "channel or tool that the owner removed or the saved plan leaves out, skip that part" in soul
 
 
 def test_a_campaign_without_a_play_gets_no_play_line(tmp_path):
