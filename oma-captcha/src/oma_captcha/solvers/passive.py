@@ -32,19 +32,25 @@ def turnstile(ctx: Context, challenge: Challenge) -> Outcome:
     # Managed and invisible widgets usually pass alone in a trusted browser: give them a moment first.
     if ctx.wait_until_solved("turnstile", 7):
         return Outcome("turnstile", "solved", "passed by itself")
-    for attempt in range(1, 4):
+    clicks = 0
+    for _ in range(12):
         current = ctx.find("turnstile")
         if current is None or current.solved:
-            return Outcome("turnstile", "solved", "passed by itself", rounds=attempt)
+            return Outcome("turnstile", "solved", "checkbox" if clicks else "passed by itself", rounds=max(clicks, 1))
         point = _turnstile_point(ctx, current)
-        if point is None:
+        if point is None:                                      # not drawn yet, or being drawn again after a refusal
             ctx.wait(3)
             ctx.rescan()
             continue
         ctx.human_click(*point)
+        clicks += 1
         if ctx.wait_until_solved("turnstile", 12):
-            return Outcome("turnstile", "solved", "checkbox", rounds=attempt)
-    return Outcome("turnstile", "unsolved", "checkbox", "Cloudflare kept the check after three clicks", rounds=3)
+            return Outcome("turnstile", "solved", "checkbox", rounds=clicks)
+        if clicks == 3:
+            return Outcome("turnstile", "unsolved", "checkbox", "Cloudflare kept the check after three clicks", rounds=3)
+    return Outcome("turnstile", "unsolved", "checkbox" if clicks else "waited",
+                   "Cloudflare refused the click and drew no new box" if clicks else "it never showed a box to click",
+                   rounds=max(clicks, 1))
 
 
 def cloudflare(ctx: Context, challenge: Challenge) -> Outcome:

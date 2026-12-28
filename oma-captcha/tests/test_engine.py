@@ -3,6 +3,7 @@
 import pytest
 
 from oma_captcha import audio, engine, readers
+from oma_captcha.browser import BrowserError
 from oma_captcha.engine import Context, solve
 from oma_captcha.imaging import to_png
 from PIL import Image
@@ -188,6 +189,72 @@ def test_a_firewall_block_page_is_reported_at_once_not_waited_on(tmp_path, clock
     assert clock.now - 1000.0 < 5
 
 
+def test_a_refused_turnstile_that_is_drawn_again_is_not_solved(tmp_path, clock):
+    # directree.io, 28 December: Cloudflare refused the click (its error 600010), took the widget down and drew a new
+    # one. For those seconds the page had no widget, and the solver told the agent to submit a form without an answer.
+    class Redrawn(FakeBrowser):
+        clicks, back_at, passes_on = 0, 0.0, 99
+
+        def scan(self, tab):
+            self.frames = [TURNSTILE] if clock.now >= self.back_at else []
+            return super().scan(tab)
+
+        def clicked(self, x, y):
+            self.clicks += 1
+            if self.clicks == self.passes_on:
+                self.main["tokens"] = {"cf-turnstile-response": 600}
+            else:
+                self.back_at = clock.now + 20
+
+    unanswered = {"tokens": {"cf-turnstile-response": 0}}
+    refused = Redrawn([TURNSTILE], main=dict(unanswered))
+    report = solve(context(refused, tmp_path, clock))
+    assert report.status == "unsolved" and report.left[0]["kind"] == "turnstile"
+    assert "three clicks" in report.attempts[0]["detail"] and "Submit" not in report.next
+
+    # The box that comes back is clicked again, and an answer in the field is what counts.
+    second = Redrawn([TURNSTILE], main=dict(unanswered))
+    second.passes_on = 2
+    report = solve(context(second, tmp_path, clock))
+    assert (report.status, report.attempts[0]["rounds"], second.clicks) == ("solved", 2, 2)
+
+
+def test_a_check_that_leaves_with_its_page_is_passed(tmp_path, clock):
+    class MovesOn(FakeBrowser):
+        def clicked(self, x, y):
+            self.frames, self.main["tokens"] = [], {}
+
+    report = solve(context(MovesOn([TURNSTILE], main={"tokens": {"cf-turnstile-response": 0}}), tmp_path, clock))
+    assert report.status == "solved" and report.left == []
+
+
+@pytest.mark.parametrize(("status", "answer"), [
+    (500, "mouse.move: Target page, context or browser has been closed"), (410, "tab closed"),
+    (404, "session not found"), (503, "Browser session expired. Retry to get a fresh session."),
+    (0, "<urlopen error [Errno 61] Connection refused>"),
+])
+def test_a_page_closed_by_a_browser_restart_is_not_a_refusal(tmp_path, clock, status, answer):
+    # directree.io, 28 December: Camofox restarted on its memory limit in the middle of a click, and the agent counted
+    # the solver's "could not clear turnstile" as one of the site's refusals.
+    class Restarted(FakeBrowser):
+        def mouse(self, tab, steps):
+            raise BrowserError(status, f"POST /tabs/t1/captcha/mouse: {answer}")
+
+    report = solve(context(Restarted([TURNSTILE]), tmp_path, clock))
+    assert (report.status, report.attempts) == ("page_closed", [])
+    assert "refused nothing" in report.next and "open the page again now" in report.next
+    assert "person" not in report.next and "later" not in report.next
+
+
+def test_a_call_that_only_failed_is_still_an_attempt(tmp_path, clock):
+    class Slow(FakeBrowser):
+        def mouse(self, tab, steps):
+            raise BrowserError(0, "POST /tabs/t1/captcha/mouse: timed out")
+
+    report = solve(context(Slow([TURNSTILE]), tmp_path, clock))
+    assert report.status == "unsolved" and "timed out" in report.attempts[0]["detail"]
+
+
 def test_a_blocked_browser_call_cannot_outlive_the_budget(tmp_path, monkeypatch):
     # nopecha.com's hCaptcha demo: a call into the page never returned, and solve ran past its time limit.
     import threading
@@ -214,3 +281,12 @@ def test_a_blocked_browser_call_cannot_outlive_the_budget(tmp_path, monkeypatch)
     assert engine.time.monotonic() - started < 3
     assert report.status == "unsolved" and "ran out of time on turnstile" in report.next
     assert report.notes[-1].endswith("out of time")
+
+
+def test_a_run_cut_off_keeps_the_attempts_it_finished(tmp_path, clock):
+    ctx = context(FakeBrowser([TURNSTILE]), tmp_path, clock)
+    ctx.rescan()
+    ctx.attempts.append(engine.Outcome("turnstile", "unsolved", "checkbox", "Cloudflare kept the check after three clicks"))
+    report = engine.out_of_time(ctx, clock.now)
+    assert report.attempts[0]["method"] == "checkbox"
+    assert "ran out of time on turnstile (turnstile: Cloudflare kept the check after three clicks)" in report.next

@@ -13,10 +13,18 @@ from dataclasses import dataclass
 from .config import BrowserSettings
 
 
+# What Camofox and the plugin answer once a page is gone: the browser restarted (Camofox does that when its memory runs
+# high, which closes every role's tabs), the session ended, or the browser's server itself went down with its tabs.
+_PAGE_GONE = ("tab not found", "session not found", "session expired", "has been closed", "connection refused",
+              "connection reset", "remote end closed")
+
+
 class BrowserError(RuntimeError):
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+        # The page went away under the solver, so the site refused nothing.
+        self.page_closed = status == 410 or any(sign in message.lower() for sign in _PAGE_GONE)
 
 
 @dataclass

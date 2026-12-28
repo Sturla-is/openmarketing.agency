@@ -12,7 +12,7 @@ from PIL import Image
 
 from . import imaging
 from .browser import Box, Browser, BrowserError
-from .detect import Challenge, classify, summary, viewport_size
+from .detect import TOKEN_FOR, Challenge, classify, page_tokens, summary, viewport_size
 from .vision import Vision
 
 # How many times one kind may be attempted in one run before the run reports it unsolved.
@@ -38,6 +38,7 @@ class Context:
     notes: list[str] = field(default_factory=list)
     scan: dict = field(default_factory=dict)
     challenges: list[Challenge] = field(default_factory=list)
+    attempts: list[Outcome] = field(default_factory=list)
     shots: int = 0
 
     def remaining(self) -> float:
@@ -47,8 +48,13 @@ class Context:
         self.notes.append(f"{time.strftime('%H:%M:%S')} {text}")
 
     def rescan(self) -> list[Challenge]:
-        self.scan = self.browser.scan(self.tab)
+        before, self.scan = self.challenges, self.browser.scan(self.tab)
         self.challenges = classify(self.scan)
+        # Cloudflare takes a refused widget off the page for some seconds before it draws the next one. The answer field
+        # stays, empty: the check isn't passed, there is only nothing to click yet.
+        tokens, shown = page_tokens(self.scan), {c.kind for c in self.challenges}
+        self.challenges += [Challenge(kind=c.kind, state="waiting", sitekey=c.sitekey) for c in before
+                            if c.kind not in shown and not c.solved and tokens.get(TOKEN_FOR.get(c.kind, ""), 1) == 0]
         return self.challenges
 
     def find(self, kind: str) -> Challenge | None:
@@ -107,7 +113,7 @@ class Context:
 
 @dataclass
 class Report:
-    status: str                         # solved | no_captcha | score_only | blocked | unsolved
+    status: str                         # solved | no_captcha | score_only | blocked | page_closed | unsolved
     url: str
     seconds: float
     found: list[dict]
@@ -138,21 +144,41 @@ def _next_step(status: str, left: list[Challenge], attempts: list[Outcome]) -> s
                 "is nothing to solve, and a person can't clear it from OMA's browser either. Don't retry now or hand it "
                 "to the person; leave this site and try it again in a day or more.")
     names = ", ".join(sorted({c.kind for c in left})) or "the check"
-    reasons = "; ".join(f"{a.kind}: {a.detail}" for a in attempts if a.status == "unsolved" and a.detail)
+    reasons = _reasons(attempts)
     return (f"OMA's solver could not clear {names}" + (f" ({reasons})" if reasons else "") +
             ". Go on with the CAPTCHA steps: hold the task and try again later, or hand the check to the person.")
 
 
+def _reasons(attempts: list[Outcome]) -> str:
+    return "; ".join(f"{a.kind}: {a.detail}" for a in attempts if a.status == "unsolved" and a.detail)
+
+
+def _unsolved(ctx: Context) -> list[Challenge]:
+    return [c for c in ctx.challenges if not c.solved and c.state not in ("score", "blocked")]
+
+
 def out_of_time(ctx: Context, started: float) -> Report:
-    """The report when a solver call blocked past the run's time: what was found, and the last thing it did."""
-    left = [c for c in ctx.challenges if not c.solved and c.state not in ("score", "blocked")]
+    """The report when a solver call blocked past the run's time: what was found and tried, and the last thing it did."""
+    left = _unsolved(ctx)
     last = ctx.notes[-1][9:] if ctx.notes else "the first look at the page"
     names = ", ".join(sorted({c.kind for c in left})) or "the check"
     return Report(status="unsolved", url=str(ctx.scan.get("url", "")), seconds=round(time.monotonic() - started, 1),
-                  found=summary(ctx.challenges), left=summary(left), attempts=[],
-                  next=(f"OMA's solver ran out of time on {names} (stuck after: {last}). Go on with the CAPTCHA steps: "
-                        "hold the task and try again later, or hand the check to the person."),
+                  found=summary(ctx.challenges), left=summary(left), attempts=[asdict(a) for a in ctx.attempts],
+                  next=(f"OMA's solver ran out of time on {names} ({_reasons(ctx.attempts) or f'stuck after: {last}'}). Go "
+                        "on with the CAPTCHA steps: hold the task and try again later, or hand the check to the person."),
                   evidence=str(ctx.evidence), notes=ctx.notes[-40:] + [f"{time.strftime('%H:%M:%S')} out of time"])
+
+
+def _page_closed(ctx: Context, started: float, first: list[dict], error: BrowserError) -> Report:
+    """The report when the page went away under the solver. The agent opens it again at once: nothing was refused, so
+    it must not cost one of the tries or a wait."""
+    ctx.note(f"the page closed: {error}")
+    return Report(status="page_closed", url=str(ctx.scan.get("url", "")), seconds=round(time.monotonic() - started, 1),
+                  found=first, left=summary(_unsolved(ctx)), attempts=[asdict(a) for a in ctx.attempts],
+                  next=("OMA's browser restarted and closed this page while the solver worked. The site refused nothing, "
+                        "so this doesn't count as a try: open the page again now, fill in the form and run the solver "
+                        "again."),
+                  evidence=str(ctx.evidence), notes=ctx.notes[-40:])
 
 
 def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
@@ -161,13 +187,12 @@ def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
     started = time.monotonic()
     found = ctx.rescan()
     first = summary(found)
-    attempts: list[Outcome] = []
+    attempts = ctx.attempts
     tries: dict[str, int] = {}
     done: set[str] = set()
 
     while ctx.remaining() > 4:
-        pending = [c for c in ctx.challenges if not c.solved and c.state not in ("score", "blocked")
-                   and c.kind not in done and (not kinds or c.kind in kinds)]
+        pending = [c for c in _unsolved(ctx) if c.kind not in done and (not kinds or c.kind in kinds)]
         if not pending:
             break
         challenge = pending[0]
@@ -180,6 +205,8 @@ def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
         try:
             outcome = solver(ctx, challenge)
         except BrowserError as error:
+            if error.page_closed:
+                return _page_closed(ctx, started, first, error)
             outcome = Outcome(challenge.kind, "unsolved", "error", f"browser: {error}")
         except Exception as error:  # a solver bug must not hide what the others did
             outcome = Outcome(challenge.kind, "unsolved", "error", f"{type(error).__name__}: {error}")
@@ -190,6 +217,8 @@ def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
         try:
             ctx.rescan()
         except BrowserError as error:
+            if error.page_closed:
+                return _page_closed(ctx, started, first, error)
             ctx.note(f"rescan failed: {error}")
             break
 
