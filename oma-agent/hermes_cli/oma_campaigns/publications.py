@@ -22,16 +22,16 @@ from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.oma_campaigns import (
-    account_choice, directory_ledger, launch_film, platform_rules, product_analytics, reply_targets,
-    website_changes,
+    account_choice, directory_ledger, launch_campaign, launch_film, platform_rules, product_analytics,
+    reply_targets, website_changes,
 )
 from hermes_cli.oma_campaigns.directory_catalog import directory_names, get_directory, has_captcha
+from hermes_cli.oma_campaigns.directory_existing import live_listings
 from hermes_cli.oma_campaigns.directory_routes import DIRECTORY_ROUTES
 from hermes_cli.oma_campaigns.launch_catalog import (
     LAUNCH_KIND, LISTING_KIND, SUBMISSION_KINDS, browser_launch, get_launch,
 )
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _status
-from hermes_cli.oma_campaigns.kickoff import campaign_play
 from hermes_cli.oma_campaigns.publication_tasks import (
     FINAL_STEPS, MAX_DELIVERY_WAITS, NEXT_STEPS, _task_body,
 )
@@ -428,6 +428,7 @@ def list_publications(home: Path, campaign_id: str, *, before: int | None = None
     publications = [_with_delivery(config, _view(row)) for row in [*rows[:limit], *unsettled]]
     mode = config.get("mode", DEFAULT_CAMPAIGN_MODE)
     states = with_delivery_states(home, config, publications)
+    live = live_listings(home, campaign_id)
     for item in publications:
         if item["kind"] in SUBMISSION_KINDS:
             attempt = directory_ledger.get(home, item["id"], campaign_id=campaign_id)
@@ -444,8 +445,7 @@ def list_publications(home: Path, campaign_id: str, *, before: int | None = None
                 for key, column in (("directory_sent_at", "submission_started_at"), ("directory_next_check_at", "next_check_at")):
                     if attempt.get(column):
                         item[key] = datetime.fromtimestamp(attempt[column], UTC).isoformat()
-            if listing := listing_state(item, attempt):
-                item["listing_state"] = listing
+            _show_listing_state(item, attempt, live)
         state, hold, _reason = (states or {}).get(item["task_id"], (None, False, None))
         # A card its publisher parked for a later try has no publication hold, but waits for its time all the same.
         held = item["status"] == "approved" and bool(item["scheduled_at"] and state == "scheduled")
@@ -467,15 +467,30 @@ def list_publications(home: Path, campaign_id: str, *, before: int | None = None
             "next_cursor": rows[limit - 1]["seq"] if len(rows) > limit else None}
 
 
-def listing_state(item: dict, attempt: dict | None) -> str | None:
-    """Where a directory listing that went out stands: ``live`` once its ledger attempt is live, else ``sent``.
+def listing_state(item: dict, attempt: dict | None, live: dict[str, str] | None = None) -> str | None:
+    """Where a directory listing that went out stands: ``live`` once its ledger attempt is live or a check found its page
+    (``live``: directory_existing.live_listings), else ``sent``.
 
     A route records a listing only once the directory shows it, so its attempt is live. A browser listing is recorded
     as soon as its form went out, often to a preview page, and most directories review it first: nothing says it is
     live until a check finds it there. Any other publication has no listing state."""
     if item.get("kind") != LISTING_KIND or item.get("status") != "published":
         return None
-    return "live" if (attempt or {}).get("state") == "live" else "sent"
+    return "live" if (attempt or {}).get("state") == "live" or item.get("platform") in (live or {}) else "sent"
+
+
+def _show_listing_state(item: dict, attempt: dict | None, live: dict[str, str]) -> None:
+    """Add ``listing_state`` to a listing that went out, and link the page a check found it on: what the form answered
+    with is often only a review or thank-you page."""
+    state = listing_state(item, attempt, live)
+    if state is None:
+        return
+    item["listing_state"] = state
+    if page := live.get(str(item.get("platform"))):
+        if "url" in item:  # a History row holds the link itself, the other views the whole result
+            item["url"] = page
+        if isinstance(item.get("result"), dict):
+            item["result"] = {**item["result"], "url": page}
 
 
 def with_listing_states(home: Path, campaign_id: str, items: list[dict]) -> None:
@@ -489,8 +504,9 @@ def with_listing_states(home: Path, campaign_id: str, items: list[dict]) -> None
             attempts.update(directory_ledger.for_publications(home, ids[start:start + 500], campaign_id=campaign_id))
     except (OSError, sqlite3.Error):
         attempts = {}  # an unreadable ledger never makes a listing look live
+    live = live_listings(home, campaign_id) if sent else {}
     for item in sent:
-        item["listing_state"] = listing_state(item, attempts.get(item["id"]))
+        _show_listing_state(item, attempts.get(item["id"]), live)
 
 
 def _publication_task_states(home: Path, board: str, task_ids: list[str]) -> dict | None:
@@ -753,7 +769,7 @@ def _page_waits_for(home: Path, campaign_id: str, draft: dict, config: dict) -> 
             or any(str(agent).endswith("__video-maker") for agent in config.get("agents") or []))
     return page_waits_for((draft.get("content") or {}).get("text", ""),
                           video=film or "youtube" in (config.get("integrations") or []),
-                          planned_day=campaign_play(home, {"id": campaign_id, **config}) == "product-hunt-launch")
+                          planned_day=launch_campaign.is_launch(home, config))
 
 
 def _listed(items: list[str]) -> str:
@@ -913,6 +929,9 @@ def save_publication(home: Path, campaign_id: str, agent_id: str, draft: dict, *
         raise PublicationError(422, "A new publication has no previous revision.")
     if publication_id is not None and remake_of is not None:
         raise PublicationError(422, "Give --remake-of only when you save the new draft; its later revisions keep it.")
+    # Said before the draft itself is judged: no fix to it makes it this campaign's.
+    if problem := launch_campaign.left_to_social(home, config, draft):
+        raise PublicationError(422, problem)
     scheduled_at = None
     if isinstance(draft, dict):
         scheduled_at = _release_time(draft)

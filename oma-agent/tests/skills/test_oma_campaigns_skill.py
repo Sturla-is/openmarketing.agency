@@ -2020,6 +2020,12 @@ def test_product_hunt_launch_posts_its_film_on_youtube_and_nothing_else():
     assert "Film ask" not in rules
     assert "lifecycle_state` is `resumed`" in rules
     assert "**Send from the daily review.**" in rules and "<saves>/outbox/" in rules
+    # Nothing gives the launch other work on the brand's accounts: not its rules, nor the guides its plan is written from.
+    assert "The film's upload is all this campaign does on YouTube." in rules and "- **Open on Product Hunt alone.**" in rules
+    assert "for one upload only" in (skill / "references/review-signals.md").read_text(encoding="utf-8")
+    cards = skill.parent / "oma-onboarding/references/cards"
+    assert "keep the brand's social accounts out of the plan" in (cards / "campaign.md").read_text(encoding="utf-8")
+    assert "A Product Hunt launch keeps `false`" in (cards / "playbook.md").read_text(encoding="utf-8")
 
 
 def test_tutorials_record_the_live_web_app_and_run_a_copy_only_when_the_owner_says_so():
@@ -2510,6 +2516,7 @@ def test_new_campaign_camofox_requires_complete_saved_pair(bundle, capsys, monke
     from hermes_cli import kanban_db
     from hermes_cli.config import atomic_config_replace
     from hermes_cli.oma_campaigns.source import read_mapping
+    from hermes_cli.oma_campaigns.sync import sync_campaign
 
     home, source, main = bundle
     record = source / "agents/demo__orchestrator/config.yaml"
@@ -2551,6 +2558,14 @@ def test_new_campaign_camofox_requires_complete_saved_pair(bundle, capsys, monke
     worker_toolsets = (BASE_TOOLSETS - {"browser"}) | {"kanban", "camofox"} if configured else BASE_TOOLSETS | {"kanban"}
     assert set(read_mapping(worker / "config.yaml")["agent"]["enabled_toolsets"]) == worker_toolsets
     assert load_env_file(worker / ".env") == (pair if configured else {})
+    # The settings sync that follows an install copies each saved record over its profile, and a record says `browser`
+    # as its author wrote it. A role set up for Camofox still browses there and nowhere else.
+    assert "browser" in read_mapping(source / "agents/demo__publisher/config.yaml")["agent"]["enabled_toolsets"]
+    for _ in range(2):
+        sync_campaign(home, "demo")
+        for profile in camofox_roles:
+            enabled = read_mapping(profile / "config.yaml")["agent"]["enabled_toolsets"]
+            assert {"browser", "camofox"} & set(enabled) == {"camofox" if configured else "browser"}, profile.name
     (home / ".env").write_text("", encoding="utf-8")
     ensured.clear()
     if configured:

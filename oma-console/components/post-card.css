@@ -58,7 +58,7 @@
 /* Over the post rather than inside it, and a little wider, so no letter's edge shows past the fade. */
 .apx-cut {
   position: absolute; inset: auto -2px 0; display: flex; align-items: flex-end; justify-content: center; height: 76px; padding-bottom: 5px;
-  background: linear-gradient(180deg, #ffffff00 0%, #fff 80%); pointer-events: none;
+  background: linear-gradient(180deg, #ffffff00 0%, #ffffffb3 55%, #fff 92%); pointer-events: none;
 }
 .apx-more {
   display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid #edeeef; border-radius: 999px; background: #fff;
@@ -186,8 +186,9 @@
    dashed edge and the pill in the head already say that it waits, so nothing in here is coloured or boxed in. */
 .apx-need { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 6px; }
 .apx-need > h3 { margin: 0; color: #14232e; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-/* Its words, as its review sets them, a size down. Long ones show their first lines and fade out above "See more". */
-.apx-need > .apx-brief { margin-top: -10px; }
+/* Its words, as its review sets them, a size down. Long ones show their first lines and fade out, under "See more". */
+.apx-need > .apx-brief { position: relative; margin-top: -10px; }
+.apx-brief > .apx-more { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); }
 .apx-brief > .doc-prose { gap: 6px; color: #56656b; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .apx-brief[data-clip] > .doc-prose {
   max-height: 6em; overflow: hidden;
@@ -198,8 +199,9 @@
 .apx-brief > .doc-prose :is(.doc-steps, .doc-points) { gap: 4px; }
 .apx-brief > .doc-prose .doc-steps > li { grid-template-columns: 18px minmax(0, 1fr); gap: 6px; }
 .apx-brief > .doc-prose .doc-steps > li::before { width: 16px; height: 16px; font-size: 10px; }
+/* "See more" where nothing fades: a quiet link right under the words, close enough that its row isn't a gap while it is hidden. */
 .apx-viewall {
-  display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin: -10px 0 0; padding: 0; border: 0; background: none;
+  display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; margin: -12px 0 -6px; padding: 0; border: 0; background: none;
   color: #14232e; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .apx-viewall:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -214,6 +216,12 @@
 .apx-need-row > span:not([class]) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.apx-viewall, .apx-need-row, .apx-choice):focus-visible { outline: 2px solid #276392; outline-offset: 2px; }
 .apx-viewall:focus-visible { border-radius: 4px; }
+/* "See more" and "Open preview" show while the pointer or the keyboard is on their card. A touch screen has no pointer to
+   rest on a card, so there they always show. */
+.apx-card :is(button.apx-more, .apx-viewall) { transition: opacity 0.2s ease; }
+@media (hover: hover) {
+  .apx-card:not(:hover, :focus-visible) :is(button.apx-more, .apx-viewall):not(:focus-visible) { opacity: 0; }
+}
 /* The answers to pick, dark once picked, and the line to type another. The card's foot sends either. */
 .apx-answer { display: flex; flex-direction: column; gap: 10px; }
 .apx-answer > .ds-problem { margin: 0; font-size: 12px; }

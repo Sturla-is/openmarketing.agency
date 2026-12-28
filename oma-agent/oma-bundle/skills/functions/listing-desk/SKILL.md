@@ -1,6 +1,6 @@
 ---
 name: listing-desk
-version: 3
+version: 4
 description: >-
   Runs a directory listings campaign by its numbers with three programs: shortlist.py picks today's directories
   (free with no badge first, then by Domain Rating; five on the first day, then three a day; parked ones give
@@ -10,7 +10,7 @@ description: >-
 humanize: false
 ---
 
-# Listing desk (v3)
+# Listing desk (v4)
 
 Three decisions run a listings campaign: which directories go today, whether each listing is really live with a
 link, and what the week brought. They are rules, so programs make them; the team lead saves the commands' output
@@ -63,6 +63,15 @@ LINKS.json> > LINKS.json`. For each listing with a link it reads the page and an
 when the link passes authority), `linked_redirect`, `no_link`, `not_found`, `blocked` or `unreachable`, and marks
 `lost` when last week's link is gone. A `blocked` page is read in the agent browser: save its HTML as
 `pages/<directory>.html` and run again with `--html pages`.
+
+Then save the answers, or every listing sent through a directory's own form keeps showing as sent and waiting for
+review: `hermes --run-module hermes_cli.oma_campaigns directory-existing live --links LINKS.json`. From then on the
+Console and `directory-list` show each listing the check found as live, and one whose page or link is gone as sent
+again; a page it couldn't read changes nothing.
+
+A form often answers with a review or thank-you page, and the check would read that one every week. When you find the
+listing on another page of its directory, open that page, see the product's link on it, and save it with
+`directory-existing live <directory> --url <page>`; the next check reads that page.
 
 ## report.py: the week
 

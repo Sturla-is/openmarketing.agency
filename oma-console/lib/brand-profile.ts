@@ -33,12 +33,15 @@ export function brandWebsite(brand: SavedBrand) {
 }
 
 const pictureTypes = /^image\/(?:png|jpeg|gif|webp|avif|svg\+xml)$/;
+/** A file named for a whole set of icons: `icons.svg`, `ui-icons.svg`, `icon-set.svg`, `sprite.svg`. */
+const iconSet = /(?:^|[-_ ])(?:icons|symbols|glyphs)(?:$|[-_ .])|icon[-_ ]?(?:set|sheet|pack)/;
 
 /** How well a saved picture serves as the company's icon: lower is better, undefined is not an icon. */
 function iconRank({ category, label, file }: BrandAsset) {
-  const name = (label || file.split("/").at(-1) || "").toLowerCase();
-  // A sprite sheet holds an icon set's symbols, which draw nothing on their own: on the tile it shows blank.
-  if (/sprite/.test(`${name} ${file.toLowerCase()}`)) return undefined;
+  const base = (file.split("/").at(-1) ?? "").toLowerCase();
+  const name = label.toLowerCase() || base;
+  // A set holds the site's interface icons, as symbols that draw nothing on their own: on the tile it shows blank.
+  if (/sprite/.test(`${name} ${file.toLowerCase()}`) || iconSet.test(name) || iconSet.test(base)) return undefined;
   if (category === "icons") return /app[-_ ]?icon|apple[-_ ]?touch|touch[-_ ]?icon/.test(name) ? 0 : /favicon/.test(name) ? 2 : 1;
   // A white mark is drawn for dark backgrounds; on the white tile it can't be seen.
   if (category === "logos" && /(?:^|[-_ ])(?:mark|icon|symbol|glyph)(?:$|[-_ .])/.test(name) && !/white|wordmark/.test(name)) return 3;

@@ -36,7 +36,7 @@
 }
 .mcp-app-link { margin: 0; color: var(--ds-ink); font-size: 14px; overflow-wrap: anywhere; }
 
-/* Under the confirmation dialog's scrim, over everything else. */
+/* Under the confirmation dialog's scrim, over the page and the chat. The sidebar lies over both, so it starts beside it. */
 .mcp-app[data-mode="fullscreen"] {
   position: fixed;
   inset: 0;
@@ -44,6 +44,9 @@
   border: 0;
   border-radius: 0;
   background: var(--ds-paper);
+}
+@media (min-width: 1001px) {
+  .workbench:not([data-editor]) .mcp-app[data-mode="fullscreen"] { left: calc(var(--workbench-rail) + 1px); }
 }
 .mcp-app[data-mode="fullscreen"] .mcp-app-view { flex: 1; height: auto; }
 

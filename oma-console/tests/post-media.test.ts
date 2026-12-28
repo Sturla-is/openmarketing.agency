@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MediaStrip } from "../components/media-strip";
+import { LooseMedia, MediaTools, MediaTray, type MediaChanges } from "../components/media-tools";
+import { mediaPlaces } from "../components/native-preview";
 import { SubmissionCanvas } from "../components/submission-canvas";
 import {
   addMedia, coverOf, linkedFile, mediaRoom, mediaRule, mediaRules, mediaToSave, moveMedia, ownMedia, removeMedia, replaceMedia, ruleLine, sameMedia, setCover, type PostFile, type PostMedia,
@@ -66,6 +67,9 @@ test("each change keeps the rest of the post, and what is saved names kept items
   assert.deepEqual(mediaToSave(replaceMedia(two, "a", file("c"))), [saved("c"), { asset_id: "b" }]);
   assert.deepEqual(ids(moveMedia(two, "b", -1)), ["b", "a"]);
   assert.equal(moveMedia(two, "a", -1), two, "the first can't go earlier");
+  const four = [..."abcd"].map((id) => had(id));
+  assert.deepEqual(ids(moveMedia(four, "d", -3)), ["d", "a", "b", "c"], "dragged past the others, which keep their order");
+  assert.deepEqual(ids(moveMedia(four, "a", 2)), ["b", "c", "a", "d"]);
   assert.deepEqual(mediaToSave(removeMedia(removeMedia(two, "a"), "b")), []);
   assert.ok(sameMedia(moveMedia(moveMedia(two, "a", 1), "a", -1), two), "moved there and back is no change");
 });
@@ -80,6 +84,15 @@ test("a video's cover and a document's pages go with it, and stay out of what is
   assert.deepEqual(mediaToSave(deck), [{ asset_id: "d" }], "the agent keeps the pages with their document");
   assert.deepEqual(mediaToSave(replaceMedia(deck, "d", file("photo"))), [saved("photo")]);
   assert.equal(replaceMedia(deck, "d", file("Deck", "document"))[0].title, "Deck");
+});
+
+test("an article's thumbnail is its own picture, and one put in its place stays the thumbnail", () => {
+  const article = [had("t", "image", { role: "cover" }), had("step")];
+  assert.deepEqual(ids(ownMedia(article)), ["t", "step"]);
+  assert.deepEqual(mediaRoom(mediaRules.ghost, [article[0]]), [], "it is the one an article takes");
+  assert.deepEqual(mediaToSave(replaceMedia(article, "t", file("new"))), [saved("new", "png", { role: "cover" }), { asset_id: "step" }]);
+  assert.deepEqual(mediaToSave(replaceMedia(article, "step", file("new"))), [{ asset_id: "t" }, saved("new")], "nothing is kept twice");
+  assert.deepEqual(mediaToSave(removeMedia(article, "t")), [{ asset_id: "step" }]);
 });
 
 test("TikTok takes a link to a file on the brand's own site, and nothing that isn't a full link", () => {
@@ -99,23 +112,59 @@ test("the owner's own video in the launch film's place is the post's video like 
   assert.deepEqual(mediaToSave(replaceMedia(own, "cut", file("newer", "video"))), [saved("newer", "mp4")], "oma-agent marks the new one itself");
 });
 
-const strip = (media: PostMedia[], extra: object = {}) => renderToStaticMarkup(createElement(MediaStrip, { media, slides: media.filter(({ role }) => role !== "cover"),
-  slide: 0, picking: false, pick() {}, room: [], cover: false, onAdd() {}, onReplace() {}, onRemove() {}, onMove() {}, onCover() {}, onAsk() {}, ...extra }));
+const changes: MediaChanges = { replace() {}, remove() {}, move() {}, ask() {} };
+const tools = (item: PostMedia, own: PostMedia[]) => renderToStaticMarkup(createElement(MediaTools, { item, own, changes }));
+const tray = (slides: PostMedia[], extra: Partial<Parameters<typeof MediaTray>[0]> = {}) =>
+  renderToStaticMarkup(createElement(MediaTray, { slides, own: slides, slide: 0, pick() {}, changes, ...extra }));
 
-test("a video has real buttons to replace it, change its cover and take it out", () => {
-  const html = strip([had("v", "video"), had("c", "image", { role: "cover" })], { cover: true });
-  for (const label of ["Replace video", "Change cover", "Remove cover", "Remove", "Edit with OMA"]) assert.match(html, new RegExp(`<button type="button">${label}</button>`));
-  assert.doesNotMatch(html, /Move earlier|de-tile-add/, "alone, it has nowhere to move and no room beside it");
+test("a picture or video carries its own buttons: replace it, hand it to OMA, move it among the others, take it out", () => {
+  const alone = tools(had("v", "video"), [had("v", "video")]);
+  for (const label of ["Replace the video", "Edit with OMA: the video", "Remove the video"]) assert.match(alone, new RegExp(`<button type="button"[^>]*aria-label="${label}"`));
+  assert.doesNotMatch(alone, /Move/, "alone, it has nowhere to move");
+  const last = tools(had("b"), [had("a"), had("b")]);
+  assert.match(last, /aria-label="Change picture 2"[^]*?aria-label="Move picture 2 earlier" title="Move earlier">[^]*?aria-label="Move picture 2 later" title="Move later" disabled=""/);
 });
 
-test("a carousel's picked slide can be replaced, moved and removed, an empty post offers a first one, and a sent post only shows", () => {
-  const html = strip([had("a"), had("b")], { slide: 1, room: ["image"] });
-  assert.match(html, /aria-label="Change picture 2"[^]*?Replace picture[^]*?aria-label="Move earlier" title="Move earlier">[^]*?aria-label="Move later" title="Move later" disabled=""/);
-  assert.match(html, /class="de-tile de-tile-add" aria-label="Add a picture"/);
-  assert.match(strip([], { room: ["image", "video"] }), /Add a picture or video<\/button>/);
-  const sent = strip([had("a"), had("b")], { onAdd: undefined, onReplace: undefined });
+test("the row beside the pictures picks, orders, takes out and adds; a sent post's only picks", () => {
+  const html = tray([had("a"), had("b")], { slide: 1, add: { label: "Add a picture", open() {} } });
+  assert.match(html, /aria-label="Slide 2" aria-current="true"/);
+  assert.equal(html.match(/draggable="true"/g)?.length, 2, "each is dragged to its place");
+  assert.match(html, /aria-label="Remove slide 1"[^]*aria-label="Remove slide 2"[^]*aria-label="Add a picture"/);
+  const sent = tray([had("a"), had("b")], { changes: undefined });
   assert.match(sent, /aria-label="Slide 2"/);
-  assert.doesNotMatch(sent, /Replace|Remove|de-tile-add/);
+  assert.doesNotMatch(sent, /Remove|draggable="true"|Drag|Add /);
+  // A document's pages are looked at one by one, and only the document itself is changed.
+  assert.doesNotMatch(tray([had("p1", "image", { role: "page" }), had("p2", "image", { role: "page" })], { own: [had("d", "document")] }), /Remove|draggable="true"/);
+});
+
+test("a video's cover is a tile of its own, to pick, change and take out", () => {
+  const film = [had("v", "video")];
+  const covered = tray(film, { cover: { picture: had("c", "image", { role: "cover" }), change() {}, remove() {} } });
+  assert.match(covered, /aria-label="Change cover"[^]*?aria-label="Remove cover"/);
+  assert.doesNotMatch(covered, /aria-label="Slide/, "one video needs no slides to pick from");
+  const bare = tray(film, { cover: { change() {}, remove() {} } });
+  assert.match(bare, /aria-label="Add a cover"/);
+  assert.doesNotMatch(bare, /Remove cover/);
+});
+
+test("every item of a post has its buttons somewhere: on the look that draws it, or in the list under the post", () => {
+  const drawn = (platform: string, media: PostMedia[], extra: object = {}) => {
+    const { drawn, empty } = mediaPlaces({ platform, kind: "post", target: null, answers: null, content: { text: "Words.", title: "", media }, ...extra } as unknown as CampaignPublication);
+    return [ids(drawn), empty];
+  };
+  const two = [had("a"), had("b")];
+  for (const platform of ["x", "linkedin", "facebook", "instagram", "reddit", "discord", "tiktok", "pinterest", "threads"]) assert.deepEqual(drawn(platform, two), [["a", "b"], false], platform);
+  assert.deepEqual(drawn("wordpress", two), [["a"], false], "an article opens with one");
+  assert.deepEqual(drawn("wordpress", [had("a")], { content: { text: "![Step](a)", title: "", media: [had("a")] } }), [[], true], "one the text places itself isn't the cover");
+  assert.deepEqual(drawn("google-business-profile", two), [[], false]);
+  assert.deepEqual(drawn("linkedin", [had("d", "document"), had("p", "image", { role: "page" })]), [["d", "p"], false]);
+  assert.deepEqual(drawn("discord", [had("d", "document")]), [[], false], "a chat's file has no preview");
+  // Where a post can't go out without a picture, or an article opens with one, its empty place takes the first.
+  for (const [platform, place] of [["instagram", true], ["youtube", true], ["tiktok", true], ["pinterest", true], ["wordpress", true], ["x", false], ["linkedin", false]] as const) {
+    assert.deepEqual(drawn(platform, []), [[], place], platform);
+  }
+  const html = renderToStaticMarkup(createElement(LooseMedia, { items: [had("d", "document", { title: "Price list" })], own: [had("d", "document")], changes }));
+  assert.match(html, /<strong>Price list<\/strong>[^]*aria-label="Replace the document"[^]*aria-label="Remove the document"/);
 });
 
 test("a launch's logo, gallery and video link can be changed on its page", () => {

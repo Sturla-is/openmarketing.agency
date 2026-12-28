@@ -101,12 +101,13 @@ See [Agent development](/docs/developer/agent-development) and [Writing plays](/
 | --- | --- |
 | `versions.yaml` | Release pins: the stack version, the CLI version, the Camofox image digest and the Node build image. |
 | `manifest.ts` | Checks `versions.yaml` against `oma-cli/package.json` and a release tag. Run it with `oma/build.sh check`. |
-| `build.sh` | Builds the Console image (`console`, `console-dev`), the OpenScreen image (`openscreen`), the session image (`session`), or runs `check`. |
+| `build.sh` | Builds the Console image (`console`, `console-dev`), the all-in-one image (`oma`), the OpenScreen image (`openscreen`), the session image (`session`), or runs `check`. |
 | `build-native-agent.sh` | Builds a checksummed native Agent archive. `make build-native-agent` calls it. |
 | `package.ts` | Packages offline stack bundles. |
 | `publish-release.py`, `publish-native-agent.py`, `release-notes-base.sh` | Release publishing helpers. |
 | `dev-foreground.py` | The terminal launcher behind `make dev`. It handles Ctrl+C so the stack shuts down cleanly. |
 | `clean-docker.ts` | The Docker reset behind `make clean-docker` and `make clean-docker-dry-run`. |
+| `images/oma/` | Source for the all-in-one image: the released CLI and stack bundle with their own Docker Engine. `make build-image` builds it. |
 | `images/openscreen/` | Source for the OpenScreen catalog app image. |
 | `images/session/` | Source for the session sandbox image. |
 | `pyproject.toml`, `uv.lock` | The locked Python 3.14 tooling project that `make dev-install` runs with uv. |
@@ -148,6 +149,7 @@ See [Testing](/docs/developer/testing).
 | `release.yml` | Tag `vX.Y.Z` | Releases the native stack. |
 | `session-image.yml` | Changes to the session image or its tool pins; called by the stack release workflows | Builds and checks the session image. A release also publishes it to GHCR. |
 | `session-sandbox.yml` | Changes to the broker, the launcher, the session image or the host service, manual | Builds the session image and runs the sandbox tests in real containers. |
+| `release-image.yml` | Called by `release.yml`, manual | Builds, smoke-tests and publishes the all-in-one image `ghcr.io/useoma/oma` for Linux amd64 and arm64. A manual run publishes only when asked to. |
 | `native-darwin.yml` | Called by `release.yml` | Builds the native macOS Agent. |
 | `release-cli.yml` | Tag `oma-cli-vX.Y.Z`, manual | Releases the CLI to GitHub, R2, npm and PyPI from one build. A manual run builds and checks without publishing. |
 

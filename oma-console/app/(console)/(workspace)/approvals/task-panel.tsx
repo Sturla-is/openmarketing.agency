@@ -46,13 +46,16 @@ export function TaskPanel({ task, answer, onOpen, onDone }: {
   const long = longWords(words);
   const parts = hiddenParts(task);
   const link = taskLink(task);
+  // "See more" sits over words that fade out, as on a long post; anywhere else it follows them in a row of its own.
+  const fades = long && words !== task.title;
+  const more = (long || (task.details && !link)) && !parts.length && <button type="button" className={fades ? "apx-more" : "apx-viewall"} onClick={onOpen}>
+    See more<ArrowRight size={fades ? 14 : 12} strokeWidth={fades ? 1.8 : 2} aria-hidden="true" /></button>;
   return (
     <section className="apx-need">
       <h3>{task.title}</h3>
       {/* The words are the agent's Markdown: steps, links and bold read as they do in its review, not as raw marks. */}
-      {words && words !== task.title && <div className="apx-brief" data-clip={long || undefined}><MarkdownContent text={words} /></div>}
-      {(long || (task.details && !link)) && !parts.length && <button type="button" className="apx-viewall" onClick={onOpen}>
-        See more<ArrowRight size={12} strokeWidth={2} aria-hidden="true" /></button>}
+      {words && words !== task.title && <div className="apx-brief" data-clip={long || undefined}><MarkdownContent text={words} />{fades && more}</div>}
+      {!fades && more}
       {link && <a className="apx-need-row" href={link.href} target="_blank" rel="noopener noreferrer">
         <PlatformMark platform={link.hostname.split(".").at(-2) ?? ""} size={14} />
         <span>{linkName(link)}</span><ArrowUpRight size={14} strokeWidth={1.6} aria-hidden="true" /></a>}

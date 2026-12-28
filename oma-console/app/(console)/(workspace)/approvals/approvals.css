@@ -120,20 +120,23 @@
 
 /* The open view: one window for every approval, as big as the page allows, over the board on a navy scrim. On the left
    what it is about, whole and at its platform's own width; on the right what it needs, with the decisions pinned below.
-   Each side scrolls by itself. With a chat about it, the window is centred over the page and the chat stays bright. */
+   Each side scrolls by itself. The sidebar lies over the page, so the window takes the room beside it, open or closed.
+   With a chat about it, the chat keeps its room as well and stays bright. */
 .apx-scrim { position: fixed; inset: 0; z-index: 59; background: rgba(10, 37, 48, 0.32); animation: ds-fade 0.2s ease both; }
 .apx-drawer {
   position: fixed; z-index: 60; top: 3vh; left: 50%; box-sizing: border-box; display: flex; flex-direction: column;
   width: min(1400px, 94vw); height: 94vh; height: 94dvh; overflow: hidden; border-radius: 22px; background: #fff;
   box-shadow: 0 40px 80px -30px rgba(10, 37, 48, 0.6), 0 4px 14px -6px rgba(10, 37, 48, 0.2), 0 0 0 1px rgba(10, 37, 48, 0.06);
-  transform: translateX(-50%); animation: apx-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; outline: none; container: apx-window / inline-size;
+  transform: translateX(-50%); transition: left 0.22s ease, width 0.22s ease; animation: apx-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; outline: none;
+  container: apx-window / inline-size;
 }
 @media (min-width: 1001px) {
-  .workbench:not([data-chat-minimized="true"]):has(.apx-drawer[data-beside]) .workbench-chat { z-index: 60; }
-  .workbench:not([data-chat-minimized="true"]) .apx-drawer[data-beside] {
-    --apx-room: calc(100vw - var(--workbench-rail) - var(--workbench-chat));
+  .workbench .apx-drawer {
+    --apx-room: calc(100vw - var(--workbench-rail) - var(--apx-chat, 0px));
     left: calc(var(--workbench-rail) + var(--apx-room) / 2); width: min(1400px, calc(var(--apx-room) - 32px));
   }
+  .workbench:not([data-chat-minimized="true"]) .apx-drawer[data-beside] { --apx-chat: var(--workbench-chat); }
+  .workbench:not([data-chat-minimized="true"]):has(.apx-drawer[data-beside]) .workbench-chat { z-index: 60; }
 }
 @keyframes apx-in { from { transform: translate(-50%, 10px) scale(0.985); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
 .apx-close {
@@ -318,7 +321,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .apx-card[data-selected] { animation: none; border-color: #3366f0; }
-  .apx-drawer, .apx-scrim { animation: none; }
+  .apx-drawer, .apx-scrim { animation: none; transition: none; }
 }
 
 .flash { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(180deg, #e7f7ec 0%, #d6f1e0 100%);

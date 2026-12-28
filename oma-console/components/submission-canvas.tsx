@@ -8,7 +8,7 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ImageIcon, Play, Plus, Triangle, X } from "lucide-react";
+import { ImageIcon, Play, Plus, RefreshCw, Trash2, Triangle, X } from "lucide-react";
 
 import { launchFormFields, youtubeId } from "@/components/launch-preview";
 import { useListingLogo } from "@/components/native/pages";
@@ -147,18 +147,19 @@ function Media({ fields, values, set, edit, pickLink }: FieldProps) {
       const put = (next: string[]) => set(key, next.join("\n"));
       return <div key={key} className="sc-media-field"><span>{label}{field.required && <span className="sc-required" aria-hidden="true"> *</span>}</span>
         <ul>
-          {urls.map((url, index) => <li key={url + index}>
+          {urls.map((url, index) => <li key={url + index} className="de-tile" data-held="">
             <span className="de-thumb">{httpsImage(url) ? /* eslint-disable-next-line @next/next/no-img-element */
               <img src={url} alt={many ? `${label} ${index + 1}` : label} referrerPolicy="no-referrer" /> : <ImageIcon size={20} aria-hidden="true" />}</span>
-            <span className="de-media-acts">
-              {pickLink && <button type="button" aria-label={`Replace ${noun}${many ? ` picture ${index + 1}` : ""}`}
-                onClick={() => pickLink(`Replace the ${many ? `${noun} picture` : noun}`, (next) => put(urls.map((old, at) => at === index ? next : old)))}>Replace</button>}
-              {(many || !field.required) && <button type="button" aria-label={`Remove ${noun}${many ? ` picture ${index + 1}` : ""}`}
-                onClick={() => put(urls.filter((_, at) => at !== index))}>Remove</button>}
+            <span className="de-tools" data-small="">
+              {pickLink && <button type="button" title="Replace" aria-label={`Replace ${noun}${many ? ` picture ${index + 1}` : ""}`}
+                onClick={() => pickLink(`Replace the ${many ? `${noun} picture` : noun}`, (next) => put(urls.map((old, at) => at === index ? next : old)))}>
+                <RefreshCw size={14} strokeWidth={2} aria-hidden="true" /></button>}
+              {(many || !field.required) && <button type="button" className="de-tool-remove" title="Remove" aria-label={`Remove ${noun}${many ? ` picture ${index + 1}` : ""}`}
+                onClick={() => put(urls.filter((_, at) => at !== index))}><Trash2 size={15} strokeWidth={2} aria-hidden="true" /></button>}
             </span></li>)}
-          {pickLink && (many || !urls.length) && <li><button type="button" className="de-tile de-tile-add" aria-label={`Add a ${many ? `${noun} picture` : noun}`}
+          {pickLink && (many || !urls.length) && <li className="de-tile"><button type="button" className="de-thumb de-tile-add" aria-label={`Add a ${many ? `${noun} picture` : noun}`}
             onClick={() => pickLink(`Add a ${many ? `${noun} picture` : noun}`, (next) => put([...urls, next]))}>
-            <span className="de-thumb"><Plus size={18} strokeWidth={1.6} aria-hidden="true" /></span><span className="de-num">Add</span></button></li>}
+            <Plus size={16} strokeWidth={2} aria-hidden="true" /><span>Add</span></button></li>}
         </ul></div>;
     })}
   </section>;

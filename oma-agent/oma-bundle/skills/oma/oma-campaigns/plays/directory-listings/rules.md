@@ -38,17 +38,22 @@ workflow every listing follows are in [directory listings](../../references/dire
    the read rules the directory out (paid only; sign-in only with an outside account such as Google, GitHub,
    Microsoft or Discord, which OMA's inbox account can't use; entry rules the product doesn't meet; the same site as
    another directory), it records `directory-existing skip <id> --reason paid|sign_in|not_a_fit|same_site` with a
-   one-line detail and archives that directory's listing card, so no writer run is spent and the next review
-   refills the place. When the free listing needs the directory's badge on the product's site (whatever the
+   one-line detail. When the free listing needs the directory's badge on the product's site (whatever the
    catalog said), it records `directory-existing badge <id> --detail "<the rule>"` and does what its `next` says,
-   which follows the owner's badge choice: go on with the badge code for the draft, or archive the listing card. A free tier where no free slot can be booked at all (every week it offers is full) counts as
+   which follows the owner's badge choice: go on with the badge code for the draft, or end the read. A read that finds
+   the product already listed, or rules the directory out, just ends: OMA closes the listing card that waits for it,
+   so no writer run is spent and the next review refills the place. No agent can archive another one's card, so never
+   ask for it. OMA finds that card by its title, so each listing card waits for its own form read only and names the
+   directory in its title exactly as the catalog does. A free tier where no free slot can be booked at all (every week it offers is full) counts as
    ruled out (`not_a_fit`, "no free slot through <date>"), badge or not: parking it for the badge batch only moves
    the wait. A long queue that still books a date is fine; the draft says the date. Otherwise the
    writer runs `listing-copy` (job `fit`) and saves the
    `directory-listing` draft; the owner approves it; the publisher delivers it from its own card.
 3. **Each review:** save the three commands' output, run `shortlist.py`, and do what it says: queue the picks,
    redraft refused listings, settle stuck and cleared cards, refill, the badge batch, the existing-listing review.
-4. **Each week:** `linkcheck.py`, then `report.py`; post the note; queue a correction for every lost link.
+4. **Each week:** `linkcheck.py`, then `directory-existing live --links LINKS.json`, then `report.py`; post the note;
+   queue a correction for every lost link. The second command is what makes a listing show as live: until then a
+   listing sent through a directory's own form shows as sent, waiting for the directory's review.
 
 These jobs are the campaign's schedule: `campaign-review` (twice a day) and `link-check` (weekly). Card completions
 wake the orchestrator between reviews. Do not add faster model checks.

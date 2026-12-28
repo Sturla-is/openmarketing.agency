@@ -1,0 +1,102 @@
+name: Release OMA Docker image
+
+# Builds the all-in-one image (oma/images/oma) for Linux amd64 and arm64 and publishes ghcr.io/useoma/oma.
+# The image packs the published stack bundle and CLI named in oma/versions.yaml, so release.yml calls this
+# after it has uploaded the bundle, instead of this workflow having its own tag trigger. A manual run builds
+# and smoke-tests the image, and publishes it only when asked to.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the image to ghcr.io/useoma/oma (otherwise only build and test it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/useoma/oma
+  # A called workflow sees its caller's event, so a stack tag push publishes.
+  PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
+
+jobs:
+  build:
+    if: github.repository == 'useoma/openmarketing.agency'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.4'
+      - name: Build the image
+        run: |
+          if [[ $GITHUB_REF_TYPE == tag ]]; then bash oma/build.sh check "$GITHUB_REF_NAME"; else bash oma/build.sh check; fi
+          OMA_IMAGE=oma:release OMA_BUILD_PLATFORM="linux/$ARCH" bash oma/build.sh oma
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' oma:release)" = "linux/$ARCH"
+      - name: Install, restart and recover OMA from the image
+        run: bash tests/runtime/smoke-image.sh oma:release
+      - name: Push this architecture
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(bun -p 'Bun.YAML.parse(await Bun.file("oma/versions.yaml").text()).version')
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag oma:release "$IMAGE:$version-$ARCH"
+          docker push "$IMAGE:$version-$ARCH"
+
+  # Runs only when both architectures passed, so a version tag never points at half a release.
+  publish:
+    if: github.event_name == 'push' || inputs.publish == true
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: oma-image-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.4'
+      - name: Publish the version for both architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || secrets.R2_PUBLIC_URL }}
+        run: |
+          version=$(bun -p 'Bun.YAML.parse(await Bun.file("oma/versions.yaml").text()).version')
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          tags=(--tag "$IMAGE:$version")
+          # Rebuilding an older release must not move `latest` back.
+          newest=$(curl -fsS --retry 3 "${R2_PUBLIC_URL%/}/versions/releases.json" | jq -er '.bundles[]' | sort -V | tail -n 1)
+          if [[ $version == "$newest" ]]; then tags+=(--tag "$IMAGE:latest"); fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          platforms=$(docker buildx imagetools inspect --raw "$IMAGE:$version" |
+            jq -r '[.manifests[].platform | "\(.os)/\(.architecture)" | select(. != "unknown/unknown")] | sort | join(" ")')
+          test "$platforms" = 'linux/amd64 linux/arm64'

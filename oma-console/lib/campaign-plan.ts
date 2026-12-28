@@ -45,7 +45,9 @@ export function planStep(text: string, agentIds: string[], orchestrator?: string
     const found: { at: number; id: string }[] = [];
     for (const { id, words } of roles) {
       for (const word of words) {
-        const at = rest.toLowerCase().search(new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`));
+        // A role of two words is written "video maker" or, as in its id, "video-maker".
+        const name = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ -]");
+        const at = rest.toLowerCase().search(new RegExp(`\\b${name}s?\\b`));
         if (at < 0) continue;
         found.push({ at, id });
         rest = rest.slice(0, at) + " ".repeat(word.length) + rest.slice(at + word.length);

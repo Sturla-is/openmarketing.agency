@@ -75,6 +75,20 @@ def test_planner_sees_goals_connected_tools_and_team(home):
     assert monitoring.context_digest(ctx) == monitoring.context_digest(monitoring.context(home, "news"))
 
 
+def test_the_planner_is_told_a_launch_measures_nothing_on_youtube(home):
+    """A Product Hunt launch only uploads its film there. Any other campaign may measure its channel."""
+    record, play = home / "oma/campaigns/news/config.yaml", home / "oma/plays/product-hunt-launch"
+    config = {**CONFIG, "integrations": [*CONFIG["integrations"], "youtube"]}
+    reports = lambda: {tool["id"]: tool["reports"] for tool in monitoring.context(home, "news")["tools"]}
+    record.write_text(safe_dump(config), encoding="utf-8")
+    before = reports()
+    play.mkdir(parents=True)
+    (play / "play.yaml").write_text("id: product-hunt-launch\n", encoding="utf-8")
+    record.write_text(safe_dump({**config, "play": "product-hunt-launch"}), encoding="utf-8")
+    assert "Plan no measure and no gap for it" in reports()["youtube"] and before["youtube"] == ""
+    assert {**reports(), "youtube": ""} == before
+
+
 def test_plan_keeps_only_measures_a_connected_source_can_supply(home):
     ctx = monitoring.context(home, "news")
     plan = monitoring.validate(PLAN, ctx)

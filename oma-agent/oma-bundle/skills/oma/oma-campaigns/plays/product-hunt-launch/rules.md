@@ -151,9 +151,14 @@ OMA's own Chromium (`CHROME_PATH`), never an installed browser. After approval, 
 `<saves>/assets-seen.json` (`launch_assets.py seen`), and the gates refuse a later asset that looks the same.
 
 ## The social campaigns
-Posts on the brand's social accounts are the brand's social campaigns' work, and this campaign has no tool for them (its
-YouTube connection is for the film alone). The orchestrator asks them with `oma-campaign-comms` (load it with
+Everything on the brand's social accounts is its social campaigns' work: the posts and videos, the replies, the comments
+waiting there and the profiles. This campaign has no tool for them (its YouTube connection is for the film alone), and
+OMA refuses a draft or a planned post for them here. The orchestrator asks them with `oma-campaign-comms` (load it with
 `skill_view`), gives the facts and the times, and each writes and approves its own posts. A message is never an order.
+- **Open on Product Hunt alone.** [How a campaign starts](../../references/review-signals.md#how-a-campaign-starts)
+  covers the maker's Product Hunt account here and what the product already has on Product Hunt. Don't read or answer
+  what is on the brand's social accounts: the social campaigns do. What the team comes across there all the same, such
+  as a question about the launch or an old price in a profile, goes to the campaign with that account as a share.
 - **Find them at every review, from day 2:** `campaigns`, then `campaign-state` for each campaign whose
   `lifecycle_state` is `resumed` (running), not this one, whatever its name. A social campaign is one that can post
   for the brand: a connected X, LinkedIn, Instagram, Facebook, Threads, TikTok, YouTube, Pinterest, Bluesky,
@@ -177,12 +182,14 @@ YouTube connection is for the film alone). The orchestrator asks them with `oma-
 - **Launch-day ask (once the launch is booked), to each:** the confirmed day; the post times, 12:01 a.m. Pacific and
   the four waves, each in Pacific, UTC and the maker's time zone; the Product Hunt link; what the product is and the
   one thing the maker wants feedback on; the media it may use (the film's YouTube link, the 9:16 cut and its cover,
-  the gallery); that the film is on the brand's YouTube channel already, so a campaign with YouTube links it and never
-  uploads it again; and that no post asks for votes. This campaign writes none of the posts' words. The reply says
-  what it will post, on which account and at what time; it goes into `<saves>/social-campaigns.md` and `ready.py`'s
-  `social` input, one entry per social campaign.
-- **Keep them current:** a share when the day, a time, the link or the media change; on launch day what the
-  comments taught by wave 3; the results in the follow-up week.
+  the gallery); that the film is on the brand's YouTube channel already, so a campaign with YouTube links it, answers
+  the comments on it and never uploads it again; and that no post asks for votes. This campaign writes none of the
+  posts' words. The reply says what it will post, on which account and at what time; it goes into
+  `<saves>/social-campaigns.md` and `ready.py`'s `social` input, one entry per social campaign.
+- **Keep them current:** a share as soon as the film is public on YouTube, with its link: the comments on it are for the
+  campaign that has YouTube (when none has it, the review says so once, and nobody here answers them). Then a share
+  when the day, a time, the link or the media change; on launch day what the comments taught by wave 3; the results in
+  the follow-up week.
 - One ask to a campaign may be open at a time, so each ask carries everything for that step. While one is still
   open, wait for its reply; a reply that hasn't come by the next review is noted there, and the launch never waits
   on it.
@@ -195,6 +202,10 @@ YouTube connection is for the film alone). The orchestrator asks them with `oma-
   name what carries the asset next (the launch page, or the film's YouTube upload), never "ready for approval".
 
 ## The film on YouTube
+The film's upload is all this campaign does on YouTube. It makes no other video or Short, answers no comments, changes
+nothing on the channel and measures nothing there: OMA refuses any other YouTube draft here and sets up no activity
+watcher for the channel. The rest is for the brand's social campaigns ("The social campaigns").
+
 Product Hunt plays the film only from its YouTube link, public at least 12 hours before launch. This campaign uploads
 it to the brand's channel itself, whatever other campaigns the brand runs there:
 1. **The channel (writer, day 2, before the profile kit):** read the connected channel with `YOUTUBE_LIST_CHANNELS`
@@ -400,7 +411,8 @@ A card that still has to ask puts every question in one card, each with the answ
 - Scheduling a half-finished page because the date felt urgent.
 - Asking for votes, or a key message that reads as a call to vote.
 - The maker away during the first four hours.
-- Making social posts, Reels or Shorts in this campaign, or uploading the 9:16 cut to YouTube as well, or writing
-  their words for the social campaigns: they are the social campaigns' work.
+- Making social posts, Reels or Shorts in this campaign, reading or answering comments on the brand's accounts,
+  uploading the 9:16 cut to YouTube as well, or writing their words for the social campaigns: they are the social
+  campaigns' work.
 - A mock-up or a roadmap screen in the gallery or the film.
 - Treating rank as the only goal; an unfeatured launch can still bring users.

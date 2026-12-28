@@ -757,7 +757,7 @@ test("the draft editor draws the draft as its platform shows it, changed in plac
   assert.match(html, /43 \/ 280/);
   assert.match(html, />Ask OMA<\/button>/);
   assert.doesNotMatch(html, /Says it’s our account/, "the editor leaves out OMA's checks");
-  assert.doesNotMatch(html, /de-pill|de-strip|Add hashtag/, "a reply waiting for approval has no pill, media or hashtags");
+  assert.doesNotMatch(html, /de-pill|de-tray|de-loose|Add hashtag/, "a reply waiting for approval has no pill, media or hashtags");
   assert.doesNotMatch(editor(xReply, "approvals", false), />Shorter<|>Ask OMA</, "no chat beside the page, nothing to ask");
 
   // A listing is changed field by field, in place on the page its directory shows.
@@ -773,7 +773,7 @@ test("the draft editor draws the draft as its platform shows it, changed in plac
   assert.doesNotMatch(posted, /<textarea|de-save|de-approve|Click to change/, "what went out can't be changed");
 });
 
-test("an Instagram carousel's editor changes its caption in place and shows its slides in a strip to pick from", () => {
+test("an Instagram carousel's editor changes its caption in place, and its slides on the picture and in a row beside it", () => {
   const slide = (n: number) => ({ assetId: `ig-${n}`, kind: "image" as const, url: `/preview-files/t/0${n}.jpg`, alt: `Slide ${n}` });
   const post = publication("ig", "pending_approval", "One invitation. Two venues.\n\n#weddingguest #kathmandu", { platform: "instagram",
     content: { text: "One invitation. Two venues.\n\n#weddingguest #kathmandu", media: [1, 2, 3, 4].map(slide) } });
@@ -784,13 +784,46 @@ test("an Instagram carousel's editor changes its caption in place and shows its 
   assert.match(html, /<span class="de-title-kind">Instagram post<\/span>/);
   assert.match(html, /role="button" tabindex="0" aria-label="Change the caption" title="Click to change"/);
   assert.match(html, /#weddingguest[^]*#kathmandu/, "the hashtags stay in the caption, as Instagram shows them");
-  assert.match(html, /<div class="de-strip" role="radiogroup" aria-label="Slides">/);
-  assert.match(html, /role="radio" aria-checked="true" class="de-tile" aria-label="Slide 1"/);
-  assert.equal(html.match(/class="de-tile"/g)?.length, 4);
-  assert.match(html, /class="de-tile de-tile-add" aria-label="Add a picture or video"/, "the strip takes one more slide");
-  assert.match(html, /class="de-photo-replace">Replace photo<\/button>/, "the photo's own button opens the picker");
-  assert.match(html, /<button type="button">Replace picture<\/button>[^]*?<button type="button">Remove<\/button>/);
+  assert.match(html, /<div class="np-slides" data-held=""><img class="np-ig-photo" src="\/preview-files\/t\/01\.jpg"[^>]*><div class="de-tools"[^]*?aria-label="Replace picture 1"[^]*?aria-label="Edit with OMA: picture 1"[^]*?aria-label="Remove picture 1"/,
+    "the picture's own buttons are on it");
+  assert.match(html, /<ul class="de-tray" aria-label="Slides">/);
+  assert.match(html, /aria-label="Slide 1" aria-current="true"/);
+  assert.equal(html.match(/aria-label="Slide \d"/g)?.length, 4);
+  assert.match(html, /aria-label="Add a picture or video"/, "the row takes one more slide");
   assert.match(html, /<span class="np-slides-count" aria-hidden="true">1\/4<\/span>/);
+});
+
+test("the first picture is added in the row under a post, or in the empty place of a look that has one", () => {
+  const editor = (platform: string, media: CampaignPublication["content"]["media"] = [], extra: object = {}) => render(createElement(DraftEditor, {
+    campaign: { id: "social", name: "Social" }, item: publication("p", "pending_approval", "One line.", { platform, content: { title: "A title", text: "One line.", media }, ...extra }),
+    from: "approvals", author: { name: "Writer", role: "writer" }, hashtags: ["#ads"] }));
+  assert.match(editor("x"), /<div class="de-adds"><button type="button" class="de-add de-add-media">.*?Add a picture or video<\/button><button type="button" class="de-add">.*?Add hashtag<\/button>/,
+    "one row holds both, so they line up");
+  for (const [platform, place] of [["instagram", "np-ig-empty"], ["youtube", "np-yt-player"], ["tiktok", "np-tt-empty"], ["pinterest", "np-pin-empty"], ["wordpress", "np-blog-place"]]) {
+    const html = editor(platform);
+    assert.match(html, new RegExp(`<button type="button" class="[^"]*${place} np-add"><span class="np-add-word">.*?Add a (?:picture|video)`), platform);
+    assert.doesNotMatch(html, /de-add-media/, `${platform}: one place to add it, not two`);
+  }
+  // What went out can't take one any more.
+  assert.doesNotMatch(editor("x", [], { status: "published" }) + editor("instagram", [], { status: "published" }), /Add a picture/);
+
+  const picture = { assetId: "a", kind: "image" as const, url: "/preview-files/t/a.jpg", alt: "The board" };
+  const article = editor("wordpress", [picture]);
+  assert.match(article, /<div class="np-held" data-held=""><img class="np-blog-cover"[^>]*><div class="de-tools" role="group" aria-label="Change the picture">/, "an article's picture is changed where it stands");
+  assert.doesNotMatch(article, /de-tray|np-blog-place|Add a picture/, "it takes one");
+  assert.match(editor("ghost", [{ ...picture, role: "cover" }]), /<div class="np-held" data-held="">[^]*?aria-label="Replace the picture"[^]*?aria-label="Remove the picture"/, "saved as its thumbnail too");
+  assert.match(editor("google-business-profile", [picture]), /<ul class="de-loose"[^>]*>[^]*?<strong>The board<\/strong>[^]*?aria-label="Replace the picture"/, "a look that shows no picture has it listed under the post");
+  const file = editor("discord", [{ assetId: "d", kind: "document", url: "/preview-files/t/d.pdf", alt: "", title: "Price list" }]);
+  assert.match(file, /<strong>Price list<\/strong>[^]*<div class="de-adds"><button type="button" class="de-add de-add-media">/, "beside no picture, the button for one more is under the post");
+  assert.doesNotMatch(file, /de-tray|without a preview/, "the list names it");
+
+  // Some platforms' comments are drawn as words alone; what one carried is still on its page once it went out.
+  for (const platform of ["x", "threads", "bluesky", "mastodon", "linkedin", "facebook", "instagram", "youtube", "tiktok", "reddit", "hacker-news", "discord"]) {
+    for (const answers of ["post", "comment"] as const) {
+      const sent = editor(platform, [picture], { status: "published", kind: "reply", answers, target: target({ text: "Is there a tool for this?", authorName: "Dana", handle: "dana" }) });
+      assert.match(sent, /src="\/preview-files\/t\/a\.jpg"/, `${platform}: an answer to a ${answers}`);
+    }
+  }
 });
 
 test("a Reel shows as a playable vertical video, and a carousel can mix pictures and videos", () => {

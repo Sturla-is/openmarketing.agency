@@ -1,5 +1,5 @@
 id: directory-listings
-version: 4
+version: 5
 name: Public Directory Listings
 summary: List the product on every free public directory that fits it, highest Domain Rating first, with nothing for the owner to do but approve. OMA finds where the product is already listed, builds the shortlist from the catalog and a web search, writes one checked copy deck and then each directory's own form from it in different words, makes the logo, cover and screenshot kit from real captures, keeps one account per directory on the brand's inbox, clears confirmations, codes and CAPTCHAs itself, submits five listings on the first day and three a day after, corrects existing listings, and checks every week that each listing is live and links to the product.
 ideas: [34]
@@ -29,7 +29,7 @@ requires:
 
 roster:
   - role: orchestrator
-    does: Runs the listings by the numbers. On day 1 it has the researcher check where the product is already listed and build the shortlist, and the writer and designer make the copy deck and the listing kit. At every review it saves the output of `directories`, `directory-existing list` and `directory-list` and runs listing-desk's shortlist.py; it queues a form read and a listing card for each pick (five on the first day, three a day after), a new draft for each refused listing, a refill when shortlist.py asks, the badge batch when it is ready and the existing-listing review once the new listings are done; it unblocks or finishes the cards shortlist.py calls stuck and settles cards whose blocker has cleared. Each week it runs linkcheck.py and report.py and posts the note. It never asks the owner anything outside Approvals.
+    does: Runs the listings by the numbers. On day 1 it has the researcher check where the product is already listed and build the shortlist, and the writer and designer make the copy deck and the listing kit. At every review it saves the output of `directories`, `directory-existing list` and `directory-list` and runs listing-desk's shortlist.py; it queues a form read and a listing card for each pick (five on the first day, three a day after), a new draft for each refused listing, a refill when shortlist.py asks, the badge batch when it is ready and the existing-listing review once the new listings are done; it unblocks or finishes the cards shortlist.py calls stuck and settles cards whose blocker has cleared. Each week it runs linkcheck.py, saves its answers with `directory-existing live`, runs report.py and posts the note. It never asks the owner anything outside Approvals.
     per_run: The day's picks queued (a form-read and listing card each) with shortlist.py's counts, stuck cards settled, a refill or badge batch queued when shortlist.py says so; on the weekly review, report.py's note with the live listings, links, referrals and actions.
     toolsets: [file, web, skills, memory, session_search, kanban, integrations]
     reads: [analytics]
@@ -87,9 +87,9 @@ jobs:
     owner: orchestrator
     cadence: weekly
     checks:
-      - "linkcheck.py on `directory-list`: each listing live and linking to the product; blocked pages read in the agent browser and checked again with --html"
+      - "linkcheck.py on `directory-list`: each listing live and linking to the product; blocked pages read in the agent browser and checked again with --html; the answers saved with `directory-existing live --links LINKS.json`, which is what shows a listing as live"
       - "report.py with the analyst's referral rows when an analytics tool is connected; the note posted as the weekly review"
-      - "Lost links queued as corrections; listings submitted more than three weeks ago and still not live, looked up on the directory"
+      - "Lost links queued as corrections; listings submitted more than three weeks ago and still not live, looked up on the directory; one found on another page saved with `directory-existing live <id> --url <page>`"
     max_items: 60
 
 kpis:
@@ -127,7 +127,7 @@ kickoff:
   - {owner: researcher, task: "Check where the product is already listed: search the web for its domain and its name in quotes, and record each directory that lists it and links to its site (directory-add, then directory-existing record --listed yes). Run directory-existing check once on the catalog niches that fit and record the answers it gives; leave the directories it says to search to each pick's form read, never search them all now. Then save the product facts the deck needs from the site, pricing page, docs and changelog as dated items with their URLs, and up to five products buyers compare it with (from the brand record, the web and where they are listed) as competitor items with their URLs, for the deck's alternatives."}
   - {owner: designer, task: "Capture the live product with product-capture: the home page, the features and pricing pages, and the app's main screens with the demo account when there is one; check each capture for personal data.", after: []}
   - {owner: writer, task: "Write the copy deck with listing-copy (job deck) from the product facts; run the gates and the claim check, and save the picked draft as the campaign preview listing-deck.", after: [1]}
-  - {owner: orchestrator, title: "Pick today's directories", task: "Run shortlist.py for the first day and queue a form read (researcher) and a listing card (writer) for each of its picks.", after: [1, 3]}
+  - {owner: orchestrator, title: "Pick today's directories", task: "Run shortlist.py for the first day and queue a form read (researcher) and a listing card (writer) for each of its picks. Each listing card waits for its own form read only and names the directory in its title as the catalog does.", after: [1, 3]}
   - {owner: designer, task: "Make the listing kit with listing-kit from the captures, the brand's logo and the deck's tagline; publish it as the campaign preview listing-kit.", after: [2, 3]}
 
 flow:

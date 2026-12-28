@@ -33,8 +33,12 @@ export const mediaRules: Record<string, MediaRule> = {
   "google-business-profile": page, wordpress: page, ghost: page, webflow: page,
 };
 
-/** The post's own items: a cover belongs to its video, and the page pictures to their document. */
-export const ownMedia = (media: PostMedia[]) => media.filter(({ role }) => role !== "cover" && role !== "page");
+/** The post's own items: a cover belongs to its video, and the page pictures to their document. With no video, as on an
+ * article, a picture saved as the cover is its own. */
+export function ownMedia(media: PostMedia[]) {
+  const film = media.some(({ kind }) => kind === "video");
+  return media.filter(({ role }) => role !== "page" && !(film && role === "cover"));
+}
 export const coverOf = (media: PostMedia[]) => media.find(({ role }) => role === "cover");
 
 /** What this draft may carry; none where its pictures aren't its own to change (an email's body, a listing, a profile). */
@@ -97,17 +101,21 @@ export function addMedia(media: PostMedia[], file: PostFile | LinkedFile) {
 }
 
 export function replaceMedia(media: PostMedia[], assetId: string, file: PostFile | LinkedFile) {
-  const at = ownMedia(media).findIndex((item) => item.assetId === assetId);
+  const had = ownMedia(media);
+  const at = had.findIndex((item) => item.assetId === assetId);
+  if (at < 0) return media;
   const left = without(media, assetId);
-  return at < 0 ? media : [...ownMedia(left).slice(0, at), itemOf(file), ...ownMedia(left).slice(at), ...left.filter(({ role }) => role === "cover" || role === "page")];
+  const own = left.filter((item) => had.includes(item));
+  // An article's thumbnail stays its thumbnail.
+  return [...own.slice(0, at), itemOf(file, had[at].role === "cover" ? "cover" : undefined), ...own.slice(at), ...left.filter((item) => !own.includes(item))];
 }
 
-/** One step earlier (`by` -1) or later (1) among the post's own items. */
-export function moveMedia(media: PostMedia[], assetId: string, by: -1 | 1) {
+/** So many places earlier (`by` below 0) or later among the post's own items; the ones it passes keep their order. */
+export function moveMedia(media: PostMedia[], assetId: string, by: number) {
   const own = ownMedia(media);
   const at = own.findIndex((item) => item.assetId === assetId);
   if (at < 0 || !own[at + by]) return media;
-  [own[at], own[at + by]] = [own[at + by], own[at]];
+  own.splice(at + by, 0, ...own.splice(at, 1));
   return [...own, ...media.filter((item) => !own.includes(item))];
 }
 

@@ -83,6 +83,7 @@ The tag runs [`release.yml`](https://github.com/useoma/openmarketing.agency/blob
 3. **session-image** calls `session-image.yml` at the same time as the builds. It builds the [session sandbox](/docs/developer/session-sandbox) image on both Linux architectures, checks each in a real container, and publishes them as `ghcr.io/useoma/oma-session:vX.Y.Z`.
 4. **bundle** waits for all three. For each architecture it loads that Console image and runs `bun oma/package.ts bundle-pair`, which writes the Linux and macOS bundles for the architecture, sharing one Console image and naming the session image by digest. It then builds the CLI and runs a smoke install from the new Linux bundle (`tests/runtime/smoke-native.sh`).
 5. **release** uploads the bundles to R2 with `python3 oma/publish-release.py stack X.Y.Z DIR`, then creates the GitHub Release. The release notes link to the R2 bundles and their `.sha256` files instead of attaching them.
+6. **image** calls [`release-image.yml`](https://github.com/useoma/openmarketing.agency/blob/main/.github/workflows/release-image.yml), described below.
 
 <Callout type="warn">
 
@@ -91,6 +92,15 @@ The `oma-session` package on GHCR must be public, because installations pull it 
 </Callout>
 
 The session image is not in the bundle. The manifest holds its digest under `session`, and an installation pulls it only when the sandbox is on.
+
+### The Docker image
+
+`release-image.yml` publishes the all-in-one image from `oma/images/oma` as `ghcr.io/useoma/oma`. It packs the published bundle and CLI named in `oma/versions.yaml`, so it runs after the bundle upload and needs that CLI version to be out too. If the CLI release failed or came later, rerun the failed `image` jobs once it is out.
+
+1. **build** runs on `ubuntu-24.04` (amd64) and `ubuntu-24.04-arm` (arm64). Each builds the image natively and runs `tests/runtime/smoke-image.sh`, which installs OMA, then restarts it after a stop and after a kill. Only then does it push `X.Y.Z-amd64` or `X.Y.Z-arm64`.
+2. **publish** waits for both and creates the `X.Y.Z` tag for the two architectures. It moves `latest` only when the version is the newest stack bundle in the R2 index.
+
+To test the image without a release, run the workflow by hand. It publishes only if you select **Publish the image**. It uses the built-in Actions token with `packages: write`. GitHub creates a new package as private, so make `oma` public once in the organization's package settings after the first push.
 
 ## Cut a CLI release
 

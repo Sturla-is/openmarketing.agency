@@ -338,3 +338,23 @@ def test_a_new_approval_time_starts_posts_that_were_already_planned_in_time(dail
     preferences.set_approvals(daily, ["8:00"])
     clock.at = datetime(2035, 1, 2, 2, 15, tzinfo=UTC)  # Tuesday 08:00, a day before the new time
     assert tick(daily)
+
+
+def test_a_launch_campaign_plans_nothing_on_social_media(home, bundle):
+    """The brand's social campaigns post there, so neither the team lead nor the owner plans it here. The launch keeps its
+    own work, such as the badge on the site."""
+    path, play = bundle[1] / "campaigns/demo/config.yaml", home / "oma/plays/product-hunt-launch"
+    play.mkdir(parents=True)
+    (play / "play.yaml").write_text("id: product-hunt-launch\n", encoding="utf-8")
+    atomic_config_write(path, {**read_mapping(path), "play": "product-hunt-launch"})
+    at = "2035-01-03T09:00:00+05:45"
+    for platform, problem in (("x", "posts nothing on X"), ("youtube", "uses YouTube only to upload its launch film")):
+        with pytest.raises(PublicationError, match=problem):
+            add(home, post(at, platform=platform))
+        with pytest.raises(PublicationError, match=problem):
+            planned_posts.add_by_owner(home, "demo", post(at, platform=platform))
+    [badge] = add(home, post(at, platform="github", kind="pull-request"))
+    moved = {"platform": "linkedin", "kind": "post"}
+    for change in (planned_posts.update_planned, planned_posts.update_by_owner):
+        with pytest.raises(PublicationError, match="posts nothing on LinkedIn"):
+            change(home, "demo", badge["id"], badge["version"], moved)

@@ -51,6 +51,21 @@ def directory_names(directory_id: str) -> tuple[str, ...]:
     return (directory_id,)
 
 
+def directory_named_in(text: str) -> str | None:
+    """The directory *text* names, by its name or an ID: the longest one that stands there as whole words, so a card
+    about "SaaS AI Tools" is never taken for one about "AI Tools". None when two directories share that name."""
+    folded, longest, found = text.casefold(), 0, set()
+    for directory in (*_catalog()["directories"], *added_directories().values()):
+        for label in (directory["name"], directory["id"], directory.get("automation", {}).get("platform") or ""):
+            if (not label or len(label) < longest
+                    or not re.search(rf"(?<![\w-]){re.escape(label.casefold())}(?![\w-])", folded)):
+                continue
+            if len(label) > longest:
+                longest, found = len(label), set()
+            found.add(directory["id"])
+    return found.pop() if len(found) == 1 else None
+
+
 def excluded(directory_id: str) -> bool:
     """Whether the catalog left this directory out and no campaign has added it back."""
     return (directory_id in {item.get("id") for item in _catalog().get("excluded", [])}

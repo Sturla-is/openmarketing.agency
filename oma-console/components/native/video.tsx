@@ -9,13 +9,17 @@ import type { ReactNode } from "react";
 import { ChevronUp, Ellipsis, Heart, ListFilter, MessageCircle, Music2, Play, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
 
 import { draftShape, personName } from "@/lib/draft-identity";
-import { Face, OtherFace, Rich, Slides, Visual, Words, count, cover, images, useAgo, who, type DraftEdit, type Item, type Target, type TheirPost } from "./parts";
+import { Face, OtherFace, PicturePlace, Rich, Slides, Visual, WithTray, Words, count, cover, images, useAgo, useHeld, useMediaEdit, who, type DraftEdit, type Item, type Target,
+  type TheirPost } from "./parts";
 
 function Player({ item, poster }: { item?: Item; poster?: string }) {
   const still = poster ?? (item ? cover(item) ?? images(item)[0]?.url : undefined);
   const film = item?.content.media.find(({ kind, url }) => kind === "video" && url);
+  const { held, tools } = useHeld(film);
+  const adds = Boolean(useMediaEdit()?.add) && item && !still;
   // The player takes the video's shape: wide in the 16:9 player, vertical or square as a Short.
-  if (film) return <div className="np-yt-player" data-film=""><Visual media={film} poster={item && cover(item)} /></div>;
+  if (film) return <WithTray><div className="np-yt-player" data-film="" {...held}><Visual media={film} poster={item && cover(item)} />{tools}</div></WithTray>;
+  if (adds) return <PicturePlace className="np-yt-player" />;
   return <div className="np-yt-player" aria-hidden="true">
     {/* eslint-disable-next-line @next/next/no-img-element */}
     {still && <img src={still} alt="" referrerPolicy="no-referrer" />}
@@ -138,11 +142,13 @@ function TikTokTalk({ item, target, edit }: { item: Item; target: Target; edit?:
 function TikTokLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
   const { name, handle } = who(item);
   const film = item.content.media.find(({ kind, url }) => kind === "video" && url);
+  const { held, tools } = useHeld(film);
   return <article className="np np-tt" aria-label="Preview on TikTok">
     {/* The video plays whole on the phone; a wide one shows with bars above and below, as TikTok shows it. A photo
         post shows each photo whole, one at a time. */}
-    <div className="np-tt-phone" data-film={film ? "" : undefined}>
-      {film ? <Visual media={film} poster={cover(item)} /> : images(item).length > 0 && <Slides item={item} className="np-tt-photo" />}
+    <WithTray><div className="np-tt-phone" data-film={film ? "" : undefined} {...held}>
+      {film ? <><Visual media={film} poster={cover(item)} />{tools}</> : images(item).length > 0 ? <Slides item={item} className="np-tt-photo" />
+        : <PicturePlace className="np-tt-empty" />}
       <span className="np-tt-side" aria-hidden="true"><Face item={item} size={40} /><Heart size={26} fill="currentColor" /><MessageCircle size={26} />
         <Share2 size={26} /></span>
       <div className="np-tt-caption">
@@ -150,7 +156,7 @@ function TikTokLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
         <Words className="np-tt-words" value={item.content.text} edit={edit} label="the caption" />
         <span className="np-tt-sound" aria-hidden="true"><Music2 size={13} />original sound · {name}</span>
       </div>
-    </div>
+    </div></WithTray>
   </article>;
 }
 
