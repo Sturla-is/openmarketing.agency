@@ -97,9 +97,10 @@ function summarisePublication(campaign: { id: string; name: string }, item: Camp
 
 /** A blocked task for a list: what it asks and how to answer it, without its whole thread and previews. */
 function summariseTask(task: BlockedTask) {
-  const { comments, previews, body, reason, ...rest } = task as BlockedTask & { body?: string; comments?: unknown[] };
+  const { comments, previews, body, reason, campaign, ...rest } = task as BlockedTask & { body?: string; comments?: unknown[] };
   return {
-    ...rest, reason: excerpt(reason, 600), ...(body && { body: excerpt(body, 600) }),
+    ...rest, ...(campaign && { campaign: { id: campaign.id, name: campaign.name } }),
+    reason: excerpt(reason, 600), ...(body && { body: excerpt(body, 600) }),
     commentCount: Array.isArray(comments) ? comments.length : 0,
     ...(previews?.length && { previews: previews.length }),
     consolePath: blockedTaskPath(task.board, task.id),

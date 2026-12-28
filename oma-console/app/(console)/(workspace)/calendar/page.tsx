@@ -32,7 +32,7 @@ async function Calendar({ searchParams }: Props) {
   const query = await searchParams;
   const { mode, month, week, start, end } = shownBy(query);
   const { records } = await loadPageWorkspace();
-  const campaigns = (records?.campaigns ?? []).map(({ id, name, description }) => ({ id, name, description }));
+  const campaigns = (records?.campaigns ?? []).map(({ id, name, description, tone }) => ({ id, name, description, tone }));
   // An address can still name one campaign, as the month calendar's tabs did: the calendar starts with only it ticked.
   const campaign = campaigns.some(({ id }) => id === one(query.campaign)) ? one(query.campaign) : undefined;
   let calendar: PublicationCalendar = { publications: [], skipped: 0, truncated: false, unavailableCampaigns: [] };

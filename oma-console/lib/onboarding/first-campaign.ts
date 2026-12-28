@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 
+import type { HarborTone } from "@/components/design-system";
 import { agentLabel } from "@/lib/campaigns/campaign-agents";
 import type { CampaignSetup } from "./onboarding-progress";
 import { readSavedPlanFlow, type PlanFlow } from "@/lib/campaigns/plan-flow";
@@ -73,19 +74,19 @@ export function placeSteps<Step extends { after: number }>(steps: Step[], messag
 
 /** What the steps need to know of a campaign record. */
 type Saved = {
-  id: string; name: string; description: string; orchestrator: string; agentIds: string[]; flow?: unknown; playFlow?: unknown;
+  id: string; name: string; description: string; tone?: HarborTone; orchestrator: string; agentIds: string[]; flow?: unknown; playFlow?: unknown;
   requiredIntegrations?: { id: string; name: string; slug: string | null }[]; notice?: string; configuration?: { mode?: string };
   installationState?: string; lifecycleState?: string;
 };
 
 /** A campaign of the plan: one to pick, or one that was. */
-export type Idea = { id: string; name: string; description: string; notice?: string; picked: boolean };
+export type Idea = { id: string; name: string; description: string; tone?: HarborTone; notice?: string; picked: boolean };
 
 export type TeamMember = { id: string; role: string; does: string };
 
 /** A campaign on its way from picked to running. */
 export type GuidedCampaign = {
-  id: string; name: string; description: string;
+  id: string; name: string; description: string; tone?: HarborTone;
   /** What its owner should know before it starts, from its play. */
   notice?: string;
   setup: CampaignSetup["state"];
@@ -101,14 +102,14 @@ export type GuidedCampaign = {
 
 /** The plan's campaigns in its order: the first one nobody picked yet is what OMA suggests. */
 export function planIdeas(
-  campaigns: Pick<Saved, "id" | "name" | "description" | "notice" | "installationState">[], campaignIds: string[], setup: CampaignSetup[],
+  campaigns: Pick<Saved, "id" | "name" | "description" | "tone" | "notice" | "installationState">[], campaignIds: string[], setup: CampaignSetup[],
 ): Idea[] {
   return campaignIds.flatMap((id) => {
     const campaign = campaigns.find((item) => item.id === id);
     if (!campaign) return [];
-    const { name, description, notice, installationState } = campaign;
+    const { name, description, tone, notice, installationState } = campaign;
     const picked = installationState === "installed" || setup.some(({ campaignId }) => campaignId === id);
-    return [{ id, name, description, ...(notice ? { notice } : {}), picked }];
+    return [{ id, name, description, ...(tone ? { tone } : {}), ...(notice ? { notice } : {}), picked }];
   });
 }
 
@@ -127,7 +128,8 @@ export function guidedCampaign(saved: Saved, setup: CampaignSetup["state"]): Gui
   const plan = own?.ok ? { flow: own.flow, own: true } : play?.ok ? { flow: play.flow, own: false } : undefined;
   const installed = saved.installationState === "installed";
   return {
-    id: saved.id, name: saved.name, description: saved.description, ...(saved.notice ? { notice: saved.notice } : {}), setup, plan,
+    id: saved.id, name: saved.name, description: saved.description, ...(saved.tone ? { tone: saved.tone } : {}),
+    ...(saved.notice ? { notice: saved.notice } : {}), setup, plan,
     team: team(saved, plan?.flow), agentIds: saved.agentIds, orchestrator: saved.orchestrator,
     tools: (saved.requiredIntegrations ?? []).map(({ id, name, slug }) => ({ id, name, slug })),
     approves: saved.configuration?.mode !== "yolo",

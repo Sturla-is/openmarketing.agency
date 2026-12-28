@@ -12,6 +12,7 @@ import { loadPublicationCalendar } from "@/lib/server/publications/agent-publica
 import { loadAgentWorkspace, saveCampaignMode, workspaceId, workspaceRequest, WorkspaceRequestError, workspaceUpload,
   type AgentWorkspace, type SavedCampaign } from "@/lib/server/agent/agent-workspace";
 import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { withCampaignTones } from "@/lib/server/campaigns/campaign-tones";
 import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/onboarding/first-session";
 import { readHistory } from "@/lib/server/publications/history";
 import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
@@ -24,7 +25,8 @@ const day = 24 * 60 * 60 * 1000;
 
 /** Home's column: each installed campaign's line, as `campaign-column.tsx` builds it. */
 async function campaignColumn() {
-  const { records } = await loadAgentWorkspace();
+  const { records: loaded } = await loadAgentWorkspace();
+  const records = loaded && withCampaignTones(loaded);
   const saved = (records?.campaigns ?? []).filter(({ installationState }) => installationState === "installed");
   if (!records || !saved.length) return [];
   const now = Date.now();
@@ -42,7 +44,7 @@ async function campaignColumn() {
   const campaigns: OverviewCampaign[] = saved.map((campaign, index) => {
     const ids = agentIds(records, campaign);
     return {
-      id: campaign.id, name: campaign.name, description: campaign.description,
+      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone,
       running: campaign.lifecycleState === "resumed" || !campaign.lifecycleState,
       team: [...ids.filter((id) => id === campaign.orchestrator).map(() => "lead"), ...ids.filter((id) => id !== campaign.orchestrator).map(agentRole)],
       tasks: boards[index],

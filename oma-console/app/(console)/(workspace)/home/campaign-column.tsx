@@ -34,7 +34,7 @@ async function loadCampaignLines() {
   const campaigns: OverviewCampaign[] = saved.map((campaign, index) => {
     const ids = campaignAgentIds(records, campaign);
     return {
-      id: campaign.id, name: campaign.name, description: campaign.description,
+      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone,
       running: campaign.lifecycleState === "resumed" || !campaign.lifecycleState,
       team: [...ids.filter((id) => id === campaign.orchestrator).map(() => "lead"),
         ...ids.filter((id) => id !== campaign.orchestrator).map(agentRole)],

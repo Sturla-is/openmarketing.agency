@@ -11,6 +11,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { ArrowRight, BadgeCheck, CircleAlert, Clock } from "lucide-react";
 
 import { BrandMarks } from "@/components/brand/brand-mark";
+import type { HarborTone } from "@/components/design-system";
 import { NativePreview, PlatformMark } from "@/components/publications/native-preview";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
@@ -34,7 +35,7 @@ export function PostShell({ state, label, mark, name, campaign, where, status, s
   /** Its platform's name, or the agent a task waits with. */
   name: string;
   /** The campaign it belongs to: its colour dot and name. */
-  campaign?: { id: string; name: string } | null;
+  campaign?: { id: string; name: string; tone?: HarborTone } | null;
   /** Shown instead of the campaign's name. */
   where?: string;
   status?: string;

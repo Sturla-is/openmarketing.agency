@@ -4,7 +4,6 @@
  */
 
 import { draftLabels, waitingForYou } from "@/lib/campaigns/campaign-overview";
-import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
 import {
   campaignsUnderway, focusCampaign, openStep, reachApps, sessionDone, type FirstApproval, type FirstSessionState, type OpenStep,
@@ -17,6 +16,7 @@ import {
   loadAgentWorkspace, readCampaignToolConnections, refreshCampaignToolConnections, WorkspaceRequestError,
   type CampaignToolConnections, type SavedCampaign,
 } from "@/lib/server/agent/agent-workspace";
+import { withCampaignTones } from "@/lib/server/campaigns/campaign-tones";
 import { loadChannelSettings } from "@/lib/server/settings/channels";
 import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
 import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
@@ -97,7 +97,7 @@ export async function readFirstSession(userId: string, { refresh = true } = {}):
   ]);
   // A tool refresh can save a connection, which gives its campaign a new revision. Read the campaigns after it, so
   // Start and the ground rules name the revision the workspace has now.
-  const records = refresh ? (await loadAgentWorkspace()).records ?? onboarding : onboarding;
+  const records = withCampaignTones(refresh ? (await loadAgentWorkspace()).records ?? onboarding : onboarding);
   const toolsOf = new Map(order.map((id, index) => [id, tools[index]]));
   const listOf = new Map(order.map((id, index) => [id, lists[index] ?? []]));
   const saved = order.flatMap((id) => records.campaigns.find((campaign) => campaign.id === id) ?? []);
@@ -109,7 +109,7 @@ export async function readFirstSession(userId: string, { refresh = true } = {}):
       revision: campaign.configuration?.revision ?? null,
       mode: campaign.configuration?.mode ?? campaign.mode ?? "approve", replies: campaign.configuration?.replies ?? "approve",
       tools: status?.integrations?.map(({ id, name }) => ({ id, name, connected: !missing.has(id) })) ?? null,
-      tone: campaignTone(campaign), ...(campaign.setup && { guided: true as const }),
+      tone: campaign.tone, ...(campaign.setup && { guided: true as const }),
     };
   });
   const marks = readUserMarks(userId);

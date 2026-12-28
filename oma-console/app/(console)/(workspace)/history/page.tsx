@@ -19,7 +19,7 @@ async function History({ searchParams }: Props) {
   const user = await requireUser();
   const { campaign: campaignValue } = await searchParams;
   const { records } = await loadPageWorkspace();
-  const campaigns = (records?.campaigns ?? []).map(({ id, name }) => ({ id, name }));
+  const campaigns = (records?.campaigns ?? []).map(({ id, name, tone }) => ({ id, name, tone }));
   const campaign = typeof campaignValue === "string" && campaigns.some(({ id }) => id === campaignValue) ? campaignValue : undefined;
   let page: HistoryPage = { items: [], nextBefore: null, unavailable: [], skipped: 0 };
   let error: string | undefined;

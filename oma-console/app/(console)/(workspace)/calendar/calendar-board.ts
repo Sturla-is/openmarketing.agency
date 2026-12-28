@@ -33,7 +33,7 @@ export function boardStatus(item: Pick<CalendarPublication, "status" | "basis" |
 }
 
 export type CampaignLook = { word: string; tone: HarborTone };
-export function campaignLook(campaign: { id: string; name: string; description?: string }): CampaignLook {
+export function campaignLook(campaign: { id: string; name: string; description?: string; tone?: HarborTone }): CampaignLook {
   return { word: campaignWord(campaign.name, campaign.description), tone: campaignTone(campaign) };
 }
 

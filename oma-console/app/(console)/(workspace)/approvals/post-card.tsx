@@ -93,7 +93,7 @@ export function PostCard({ row, now, selected, asked, onOpen, onDone, pager, inC
   const [deleteError, setDeleteError] = useState("");
   const answer = useTaskAnswer(row.type === "task" ? row.task : null, onDone);
   const item = row.type === "task" ? null : row.entry.publication;
-  const campaign = row.type === "task" ? row.task.campaign : { id: row.entry.campaignId, name: row.entry.campaignName };
+  const campaign = row.type === "task" ? row.task.campaign : { id: row.entry.campaignId, name: row.entry.campaignName, tone: row.entry.campaignTone };
   const agent = row.type === "task" ? (row.task.assignee ? agentDisplayName({ id: row.task.assignee, name: row.task.assignee }) : "A task") : "";
   // A task's board says nothing new when it has its agent's name, as "Maintenance" does.
   const where = row.type === "task" ? (row.task.campaign?.name ?? (row.task.boardName.toLowerCase() === agent.toLowerCase() ? "" : row.task.boardName))

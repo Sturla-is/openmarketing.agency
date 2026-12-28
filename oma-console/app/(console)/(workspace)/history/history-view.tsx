@@ -15,6 +15,7 @@ import {
 
 import { loadMoreHistoryAction } from "@/app/actions/history";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
+import type { HarborTone } from "@/components/design-system";
 import { PlatformMark } from "@/components/publications/native-preview";
 import { PublicationNote } from "@/components/publications/publication-note";
 import { useNow } from "@/components/shared/use-now";
@@ -39,7 +40,7 @@ const links = { approval: approvalPath };
 
 type Props = {
   viewer: Viewer;
-  campaigns: { id: string; name: string }[];
+  campaigns: { id: string; name: string; tone?: HarborTone }[];
   campaign?: string;
   first: HistoryPage;
   error?: string;
@@ -143,7 +144,8 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
                 {remade.link.label}</Link></>}</p>}
               <PublicationNote note={item.note} />
               <p className="history-meta"><time dateTime={item.at}>{clock.format(new Date(item.at))}</time>
-                {!campaign && <><i className="history-dot" data-tint={campaignTone({ id: item.campaignId, name: item.campaignName })}
+                {!campaign && <><i className="history-dot" data-tint={campaignTone(campaigns.find(({ id }) => id === item.campaignId)
+                  ?? { id: item.campaignId, name: item.campaignName })}
                   aria-hidden="true" />{item.campaignName}</>}</p>
             </div>
             {action && <div className="history-act">

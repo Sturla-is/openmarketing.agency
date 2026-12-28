@@ -5,6 +5,7 @@
  * look at why they didn't go out.
  */
 
+import type { HarborTone } from "@/components/design-system";
 import { livePageEdit } from "@/lib/publications/page-edit";
 import { goesOutAt, hasReleaseTime, missedTime, shortWhen, wasDueAt } from "@/lib/campaigns/campaign-overview";
 import {
@@ -19,7 +20,7 @@ import { readyToPost, youPostApproved } from "@/lib/publications/you-post";
 
 export { readyToPost };
 
-export type Entry = { campaignId: string; campaignName: string; publication: CampaignPublication };
+export type Entry = { campaignId: string; campaignName: string; campaignTone?: HarborTone; publication: CampaignPublication };
 
 /**
  * One row of the list. A draft waits for approval; an issue is a publication held on the reviewer; a task stopped
@@ -108,7 +109,9 @@ export function openRow(rows: Row[], key: string | undefined, reopening: Row | u
 }
 
 export function queueRows(groups: CampaignPublicationGroup[], tasks: BlockedTask[], linked?: { campaignId: string; publicationId: string }) {
-  const entries: Entry[] = groups.flatMap((group) => group.items.map((publication) => ({ campaignId: group.id, campaignName: group.name, publication })));
+  const entries: Entry[] = groups.flatMap((group) => group.items.map((publication) => ({
+    campaignId: group.id, campaignName: group.name, campaignTone: group.tone, publication,
+  })));
   // A blocked delivery's card is blocked too; the publication row is the one the reviewer acts on. The card is found by
   // the publication's own task, or by the publication its title names when another card delivers it.
   const blockedCards = new Set(entries.filter(({ publication }) => publication.blocked && publication.taskId)

@@ -1389,6 +1389,10 @@ button.agc-face { padding: 0; cursor: pointer; }
 [data-tint="lilac"] .cas { --cas-on-a: #ede6fb; --cas-on-b: #d8ccf5; --cas-on-edge: #9a86d659; }
 [data-tint="coral"] .cas { --cas-on-a: #fde2dc; --cas-on-b: #f8c4b8; --cas-on-edge: #de826d59; }
 [data-tint="pink"] .cas { --cas-on-a: #fbe3ef; --cas-on-b: #f5c8de; --cas-on-edge: #d97fa859; }
+[data-tint="lime"] .cas { --cas-on-a: #ebf3d2; --cas-on-b: #d4e3a3; --cas-on-edge: #a6bb5059; }
+[data-tint="blue"] .cas { --cas-on-a: #d7eaff; --cas-on-b: #afd5fe; --cas-on-edge: #64a6e959; }
+[data-tint="orchid"] .cas { --cas-on-a: #f7e3f7; --cas-on-b: #edc4ed; --cas-on-edge: #cd88ce59; }
+[data-tint="slate"] .cas { --cas-on-a: #e1e7ed; --cas-on-b: #c4cfdb; --cas-on-edge: #8095aa59; }
 .cas-head { display: flex; flex-direction: column; gap: 4px; }
 .cas-head h2 { margin: 0; color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
 .cas-head p { margin: 0; color: #6b7680; font-size: 13.5px; line-height: 19px; }
