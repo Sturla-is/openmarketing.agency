@@ -8,8 +8,9 @@
 import { Check, ChevronLeft, Info, Plus } from "lucide-react";
 import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
-import { agents as mascots, Cushion, HarborWord } from "@/components/design-system";
+import { agents as mascots, Cushion, HarborWord, type AgentName } from "@/components/design-system";
 import { PlanWindow, type PlanDrawing } from "@/components/plan-graph";
+import { agentLabel } from "@/lib/campaign-agents";
 import { flowAgents } from "@/lib/campaign-plan";
 import { campaignTone } from "@/lib/campaign-tone";
 import { guideSteps, type GuidedCampaign, type GuideStep, type Idea } from "@/lib/first-campaign";
@@ -166,6 +167,14 @@ function usualWork(id: string, orchestrator: string) {
   return id === orchestrator ? "Owns the plan and hands out the work." : "Helps when the plan needs it.";
 }
 
+/** The mascot an agent has all over the Console, by its id or by the role name the plan uses. */
+const mascotOf = (agent: string, agents: ReturnType<typeof flowAgents>) => agents[agent.split("__").at(-1)!]?.mascot ?? "stone";
+
+function Mascot({ name, style }: { name: AgentName; style?: CSSProperties }) {
+  // eslint-disable-next-line @next/next/no-img-element -- the agent's mascot from public/
+  return <img src={mascots[name].src ?? undefined} alt="" style={style} />;
+}
+
 export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
   const { team, agentIds, orchestrator } = campaign;
   const faces = flowAgents(agentIds, orchestrator);
@@ -176,12 +185,11 @@ export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
       <p>{count === 1 ? "This agent does the work." : `These ${count} agents do the work. Each one has one job and uses the apps from your plan.`}</p>
       <ol className="fc-team">
         {team.map(({ id, role, does }, index) => {
-          const mascot = faces[id.slice(id.indexOf("__") + 2)]?.mascot ?? "stone";
+          const mascot = mascotOf(id, faces);
           return (
             <li key={id} data-mascot={mascot}>
               <span className="fc-team-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              {/* eslint-disable-next-line @next/next/no-img-element -- the agent's mascot from public/ */}
-              <img src={mascots[mascot].src ?? undefined} alt="" />
+              <Mascot name={mascot} />
               <strong>{role}</strong>
               <span>{does || usualWork(id, orchestrator)}</span>
             </li>
@@ -192,26 +200,47 @@ export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
   );
 }
 
-/** The campaign started: what happens now. */
+/** The campaign started: its team on its colour, who is on it now and who is next, and when the owner is needed. */
 export function RunningStep({ campaign }: { campaign: GuidedCampaign }) {
+  const { name, plan, team, agentIds, orchestrator, approves } = campaign;
   const draftsBy = useDraftsBy();
-  const [first, ...rest] = campaign.plan?.flow.steps.filter(({ agent }) => agent !== PERSON) ?? [];
-  const who = flowAgents(campaign.agentIds, campaign.orchestrator);
-  const label = (role: string) => who[role]?.label ?? role;
-  const next = rest.find(({ agent }) => agent !== first?.agent);
+  const word = campaignWord(name, campaign.description);
+  const tone = campaignTone(campaign);
+  const agents = flowAgents(agentIds, orchestrator);
+  const work = plan?.flow.steps.filter(({ agent }) => agent !== PERSON) ?? [];
+  // An agent can have several steps in a row, and what comes next is someone else's.
+  const turns = [work[0], work.find(({ agent }) => agent !== work[0].agent)].flatMap((step) => step ?? []);
   return (
     <section className="fc-running">
-      <span className="fc-running-mark" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
-      <div>
-        <strong>{campaign.name} is running</strong>
-        <span>{campaign.approves ? `The first drafts come to Approvals ${draftsBy}.` : "Your team is on it now."}</span>
+      <div className="fc-running-band" data-tint={tone} style={{ "--letters": word.length, "--team": team.length } as CSSProperties}>
+        <HarborWord word={word} tone={tone} />
+        <span className="fc-running-team">
+          {team.map(({ id }, index) => <Mascot key={id} name={mascotOf(id, agents)} style={{ "--turn": index } as CSSProperties} />)}
+        </span>
       </div>
-      {first && (
-        <ul>
-          <li><b>{label(first.agent)}</b> starts with {first.title}</li>
-          {next && <li><b>{label(next.agent)}</b> goes on with {next.title}</li>}
-          {campaign.approves && <li data-you=""><b>You</b> approve in Approvals</li>}
-        </ul>
+      <div className="fc-running-head">
+        <strong>{name} is <span>running<i aria-hidden="true"><Check size={12} strokeWidth={3.2} /></i></span></strong>
+        <p>{approves ? `The first drafts come to Approvals ${draftsBy}.` : "Your team is on it now."}</p>
+      </div>
+      {turns.length > 0 && (
+        <ol className="fc-running-turns">
+          {turns.map(({ agent, text }, index) => (
+            <li key={agent}>
+              <span className="fc-running-face"><Mascot name={mascotOf(agent, agents)} /></span>
+              <b>{agents[agent]?.label ?? agentLabel(agent, orchestrator)}</b>
+              <small data-now={index === 0 || undefined}>{index === 0 ? "Now" : "Next"}</small>
+              <span>{text}</span>
+            </li>
+          ))}
+          {approves && (
+            <li data-you="">
+              <span className="fc-running-face">You</span>
+              <b>Approve the drafts</b>
+              <small>{draftsBy === "today" ? "Today" : "By tomorrow"}</small>
+              <span>Nothing goes out until you do.</span>
+            </li>
+          )}
+        </ol>
       )}
     </section>
   );
