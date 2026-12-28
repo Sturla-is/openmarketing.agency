@@ -176,7 +176,7 @@ export const assetsWidget: WidgetSource = {
   }
   function campaignTone(id, name) {
     var known = WORDS.filter(function (word) { return word[0].test(name); })[0];
-    return O.campaignTone(id) || (known && WORD_TONES[known[1]]) || SPARE[hash(id) % SPARE.length];
+    return O.campaignTone(id, (known && WORD_TONES[known[1]]) || SPARE[hash(id) % SPARE.length]);
   }
 
   function icon(size, paths, attrs) {

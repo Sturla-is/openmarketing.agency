@@ -29,29 +29,38 @@ function db() {
   return database;
 }
 
-function keptTones(database: DatabaseSync): Record<string, HarborTone> {
+function keptTones(database: DatabaseSync): Map<string, HarborTone> {
   const rows = database.prepare("SELECT campaign_id, tone FROM campaign_tones").all() as { campaign_id: string; tone: HarborTone }[];
-  return Object.fromEntries(rows.filter(({ tone }) => campaignPalette.includes(tone)).map(({ campaign_id, tone }) => [campaign_id, tone]));
+  return new Map(rows.filter(({ tone }) => campaignPalette.includes(tone)).map(({ campaign_id, tone }) => [campaign_id, tone]));
 }
 
-/** Each campaign's colour by its id. Takes all of the workspace's campaigns: one left out could lose its colour to another. */
-export function workspaceTones(campaigns: SavedCampaign[]): Record<string, HarborTone> {
-  const database = db();
-  const kept = keptTones(database);
-  const tones = campaignTones(campaigns, kept);
-  if (campaigns.every(({ id }) => tones[id] === kept[id])) return tones;
-  return writeTransaction(database, () => {
-    // Read again under the lock: another page may have given out colours meanwhile.
-    const given = campaignTones(campaigns, keptTones(database));
-    const save = database.prepare(`
-      INSERT INTO campaign_tones (campaign_id, tone) VALUES (?, ?) ON CONFLICT (campaign_id) DO UPDATE SET tone = excluded.tone
-    `);
-    for (const { id } of campaigns) save.run(id, given[id]);
-    return given;
-  });
+/**
+ * Each campaign's colour by its id. Takes all of the workspace's campaigns: one left out could lose its colour to another.
+ * Where colours can't be read or saved, such as on a full disk, the campaigns still get some: no page fails over one.
+ */
+export function workspaceTones(campaigns: SavedCampaign[]): Map<string, HarborTone> {
+  let kept = new Map<string, HarborTone>();
+  try {
+    const database = db();
+    kept = keptTones(database);
+    const tones = campaignTones(campaigns, kept);
+    if (campaigns.every(({ id }) => tones.get(id) === kept.get(id))) return tones;
+    return writeTransaction(database, () => {
+      // Read again under the lock: another page may have given out colours meanwhile.
+      const given = campaignTones(campaigns, keptTones(database));
+      const save = database.prepare(`
+        INSERT INTO campaign_tones (campaign_id, tone) VALUES (?, ?) ON CONFLICT (campaign_id) DO UPDATE SET tone = excluded.tone
+      `);
+      for (const [id, tone] of given) save.run(id, tone);
+      return given;
+    });
+  } catch (error) {
+    console.error("Campaign colours not saved", error instanceof Error ? error.message : "Unknown error");
+    return campaignTones(campaigns, kept);
+  }
 }
 
 export function withCampaignTones(records: AgentWorkspace): TonedWorkspace {
   const tones = workspaceTones(records.campaigns);
-  return { ...records, campaigns: records.campaigns.map((campaign) => ({ ...campaign, tone: tones[campaign.id] })) };
+  return { ...records, campaigns: records.campaigns.map((campaign) => ({ ...campaign, tone: tones.get(campaign.id)! })) };
 }

@@ -151,6 +151,7 @@ test("a card that shows campaigns brings each one's own colour, and the words be
   assert.deepEqual([card.campaignTones.blog, card.campaignTones.posts], ["mint", "lemon"]);
   assert.equal(new Set(Object.values(card.campaignTones)).size, 3);
   assert.doesNotMatch(text, /campaignTones/);
+  assert.doesNotMatch((await call("list_approvals")).text, /"tone"/, "to a model, a campaign's tone is how it speaks");
   assert.deepEqual((await call("show_campaigns")).card.campaignTones, card.campaignTones);
   assert.equal((await call("show_tasks")).card.campaignTones, undefined);
 });

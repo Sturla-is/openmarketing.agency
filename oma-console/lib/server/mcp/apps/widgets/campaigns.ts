@@ -105,7 +105,7 @@ const SCRIPT = String.raw`
     return value;
   }
   function toneOf(campaign) {
-    return O.campaignTone(campaign.id) || WORD_TONES[campaignWord(str(campaign.name), str(campaign.description))] || SPARE[hash(str(campaign.id)) % SPARE.length];
+    return O.campaignTone(campaign.id, WORD_TONES[campaignWord(str(campaign.name), str(campaign.description))] || SPARE[hash(str(campaign.id)) % SPARE.length]);
   }
 
   // ---- Agents as mascots (components/design-system/crew.tsx).

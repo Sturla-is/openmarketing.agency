@@ -391,7 +391,11 @@ const readFirstCampaignTool = defineTool({
       const read = await readFirstCampaign(context.user.id);
       if ("next" in read) return { next: read.next };
       const { ideas, campaign, revising } = read.screen;
-      return { ideas: ideas.filter(({ picked }) => !picked), campaign: campaign ?? null, revising, next: "/onboarding/plan" };
+      // Without their colours, which are for screens: a model would read a campaign's tone as how it speaks.
+      return {
+        ideas: ideas.filter(({ picked }) => !picked).map((idea) => ({ ...idea, tone: undefined })),
+        campaign: campaign ? { ...campaign, tone: undefined } : null, revising, next: "/onboarding/plan",
+      };
     } catch (error) {
       actionFailure(error, "Couldn’t read the campaign setup. Try again.", "First campaign read failed");
     }

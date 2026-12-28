@@ -19,7 +19,7 @@ const coloured = new Set<WidgetName>(["campaigns", "publication", "calendar", "a
 /** Each campaign's own colour by its id, as Console shows it; none when the workspace can't be read. */
 async function campaignTones() {
   const { records } = await loadAgentWorkspace();
-  return records && workspaceTones(records.campaigns);
+  return records && Object.fromEntries(workspaceTones(records.campaigns));
 }
 
 const reads = [readTodayTool, ...approvals.tools, ...campaigns.tools] as ConsoleTool[];

@@ -409,7 +409,7 @@ export const calendarWidget: WidgetSource = {
   }
   function look(item) {
     var word = campaignWord(str(item.campaignName));
-    return { word: word, tone: O.campaignTone(item.campaignId) || WORD_TONES[word] || SPARE[hash(str(item.campaignId)) % SPARE.length] };
+    return { word: word, tone: O.campaignTone(item.campaignId, WORD_TONES[word] || SPARE[hash(str(item.campaignId)) % SPARE.length]) };
   }
   var PLATFORM_NAMES = { x: "X", twitter: "X", linkedin: "LinkedIn", discord: "Discord", facebook: "Facebook", instagram: "Instagram",
     github: "GitHub", reddit: "Reddit", slack: "Slack", email: "Email", wordpress: "WordPress", ghost: "Ghost", listmonk: "Listmonk",

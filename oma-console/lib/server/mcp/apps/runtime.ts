@@ -8,6 +8,8 @@
  * can become markup. The scripts are kept free of backticks and `${` so they sit safely in these template strings.
  */
 
+import { campaignPalette } from "@/lib/campaigns/campaign-tone";
+
 /** The MCP Apps protocol version this runtime speaks. */
 export const MCP_APPS_PROTOCOL_VERSION = "2026-01-26";
 
@@ -490,14 +492,21 @@ export const RUNTIME_JS = `
     syncButtons();
     queueSize();
   }
-  // Each campaign's colour by its id, as the card's own answer brings them; a follow-up read comes without.
+  // Each campaign's colour by its id, as the card's own answer brings them. A follow-up read comes without: a campaign
+  // that is new in it gets its kind's or its id's (pick), or a free one when another campaign here has that.
+  var TONES = ${JSON.stringify(campaignPalette)};
   var campaignTones = {};
-  function campaignTone(id) { return str(campaignTones[str(id)]); }
+  function campaignTone(id, pick) {
+    var known = Object.keys(campaignTones), key = str(id);
+    if (known.indexOf(key) >= 0) return campaignTones[key];
+    var free = TONES.filter(function (tone) { return !known.some(function (other) { return campaignTones[other] === tone; }); });
+    return (campaignTones[key] = free.indexOf(pick) >= 0 || !free.length ? pick : free[0]);
+  }
   /** Show a fresh tool answer in place of the original one (after a refresh or a follow-up read). */
   function show(result) {
     view.result = result;
     view.data = resultData(result);
-    if (view.data && isObject(view.data.campaignTones)) campaignTones = view.data.campaignTones;
+    if (view.data && isObject(view.data.campaignTones)) campaignTones = Object.assign({}, view.data.campaignTones);
     view.error = null;
     render();
   }

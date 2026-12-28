@@ -28,39 +28,39 @@ after(() => {
 const founder = { id: "founder-posts", name: "Founder Posts" };
 const social = { id: "product-social", name: "Product Social" };
 const named = (id: string, name = id) => ({ id, name });
+/** Each campaign's colour on a page of the workspace that has these. */
+const seen = (...campaigns: { id: string; name: string }[]) =>
+  Object.fromEntries(withCampaignTones({ campaigns } as unknown as AgentWorkspace).campaigns.map(({ id, tone }) => [id, tone]));
 
 test("two campaigns of one kind each get their own colour, and the first keeps the kind's", () => {
   const seo = named("seo-blog-engine", "SEO Blog Engine");
   const tones = campaignTones([founder, social, seo]);
-  assert.equal(tones["founder-posts"], "lemon");
-  assert.notEqual(tones["product-social"], "lemon");
+  assert.equal(tones.get("founder-posts"), "lemon");
+  assert.notEqual(tones.get("product-social"), "lemon");
   // The second one doesn't take the colour another campaign's kind has.
-  assert.equal(tones["seo-blog-engine"], "mint");
+  assert.equal(tones.get("seo-blog-engine"), "mint");
   // AI search and directory listings share a colour as kinds, not as campaigns.
   const sky = campaignTones([named("ai", "AI Search & Citations"), named("directories", "Directory Listings")]);
-  assert.notEqual(sky.ai, sky.directories);
+  assert.notEqual(sky.get("ai"), sky.get("directories"));
 });
 
 test("colours that look alike don't stand next to each other while others are free", () => {
   const tones = campaignTones([named("abm", "ABM for banks"), named("launch", "Product Hunt Launch"), named("mail", "Newsletter")]);
-  assert.equal(tones.abm, "peach");
-  assert.notEqual(tones.launch, "coral");
+  assert.equal(tones.get("abm"), "peach");
+  assert.notEqual(tones.get("launch"), "coral");
   // On its own, a launch keeps its colour.
-  assert.equal(campaignTones([named("launch", "Product Hunt Launch")]).launch, "coral");
+  assert.equal(campaignTones([named("launch", "Product Hunt Launch")]).get("launch"), "coral");
 });
 
 test("there is a colour for each of twelve campaigns, and one more still gets one", () => {
   const many = Array.from({ length: 13 }, (_, index) => named(`social-${index}`, `Social ${index}`));
-  const tones = Object.values(campaignTones(many.slice(0, 12)));
+  const tones = [...campaignTones(many.slice(0, 12)).values()];
   assert.equal(new Set(tones).size, 12);
-  assert.deepEqual([...tones].sort(), [...campaignPalette].sort());
-  assert.ok(campaignPalette.includes(campaignTones(many)["social-12"]));
+  assert.deepEqual(tones.sort(), [...campaignPalette].sort());
+  assert.ok(campaignPalette.includes(campaignTones(many).get("social-12")!));
 });
 
 test("a campaign keeps its colour when others come and go", () => {
-  const workspace = (...campaigns: { id: string; name: string }[]) => ({ campaigns }) as unknown as AgentWorkspace;
-  const seen = (...campaigns: { id: string; name: string }[]) =>
-    Object.fromEntries(withCampaignTones(workspace(...campaigns)).campaigns.map(({ id, tone }) => [id, tone]));
   const before = seen(founder, social);
   // Listed first and of the same kind, it would have taken the founder posts' yellow.
   const community = named("community", "Community Social");
@@ -72,8 +72,26 @@ test("a campaign keeps its colour when others come and go", () => {
 });
 
 test("two campaigns that were given one colour part again", () => {
-  assert.deepEqual(campaignTones([founder, social], { "founder-posts": "lemon", "product-social": "lemon" })["founder-posts"], "lemon");
-  assert.notEqual(campaignTones([founder, social], { "founder-posts": "lemon", "product-social": "lemon" })["product-social"], "lemon");
+  const tones = campaignTones([founder, social], new Map([["founder-posts", "lemon"], ["product-social", "lemon"]]));
+  assert.equal(tones.get("founder-posts"), "lemon");
+  assert.notEqual(tones.get("product-social"), "lemon");
+});
+
+test("a campaign's id can be a word every JavaScript object already has", () => {
+  const shown = Object.values(seen(named("constructor", "Constructor"), founder));
+  assert.ok(campaignPalette.includes(shown[0]));
+  assert.notEqual(shown[0], shown[1]);
+});
+
+test("a page still shows its campaigns, each in a colour of its own, when colours can't be saved", (t) => {
+  const before = seen(founder, social);
+  const logged = t.mock.method(console, "error", () => {});
+  getDb().exec("PRAGMA query_only = ON");  // as on a full disk
+  t.after(() => getDb().exec("PRAGMA query_only = OFF"));
+  const shown = seen(founder, social, named("late", "Late Social"));
+  assert.deepEqual([shown["founder-posts"], shown["product-social"]], [before["founder-posts"], before["product-social"]]);
+  assert.equal(new Set(Object.values(shown)).size, 3);
+  assert.equal(logged.mock.callCount(), 1);
 });
 
 test("a screen shows a campaign in its own colour, not its kind's", () => {
@@ -116,6 +134,12 @@ test("the chat's cards draw a campaign in the colour that came with them", () =>
   assert.deepEqual(tinted(widget("assets", { ...both, assets: [], campaigns: [social] }).tints()), ["slate"]);
   // A card from before colours were sent still shows its kind's.
   assert.deepEqual(tinted(widget("campaigns", { campaigns: [founder] }).tints()), ["lemon"]);
+  // A campaign made after they were sent, which a card's own reads can bring, doesn't take another's.
+  const older = { campaignTones: { "founder-posts": "lemon" } };
+  for (const [name, card] of [["campaigns", { campaigns: [founder, social] }], ["publication", { toApprove: [draft(founder), draft(social)], needsYou: [], campaigns: [] }],
+    ["calendar", { publications: [post(founder), post(social)], planned: [] }]] as const) {
+    assert.equal(tinted(widget(name, { ...older, ...card }).tints()).length, 2, `${name}: two campaigns in one colour`);
+  }
   // Each colour has its look in each card that draws campaigns.
   for (const [name, part] of [["campaigns", "--harbor: #"], ["campaigns", "--word-1: #"], ["calendar", "--harbor-dot: #"], ["publication", "background: #"]] as const) {
     const css = widget(name, {}).css;

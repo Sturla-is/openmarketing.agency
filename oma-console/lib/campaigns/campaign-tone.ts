@@ -31,27 +31,27 @@ export function campaignTone(campaign: Campaign & { tone?: HarborTone }): Harbor
 }
 
 /** A colour for each campaign of a workspace, by its id. `kept` holds the ones given before, which stay. */
-export function campaignTones(campaigns: Campaign[], kept: Record<string, HarborTone> = {}): Record<string, HarborTone> {
-  const tones: Record<string, HarborTone> = {};
+export function campaignTones(campaigns: Campaign[], kept: ReadonlyMap<string, HarborTone> = new Map()): Map<string, HarborTone> {
+  const tones = new Map<string, HarborTone>();
   const taken = new Set<HarborTone>();
   const free = (tone: HarborTone) => !taken.has(tone);
   const clear = (tone: HarborTone) => free(tone) && !alike[tone]?.some((other) => taken.has(other));
   /** Gives the campaigns without a colour yet the one `choose` names, where it may be had. */
   const give = (choose: (campaign: Campaign) => HarborTone | undefined, may = clear) => {
     for (const campaign of campaigns) {
-      const tone = tones[campaign.id] ? undefined : choose(campaign);
+      const tone = tones.has(campaign.id) ? undefined : choose(campaign);
       if (!tone || !may(tone)) continue;
-      tones[campaign.id] = tone;
+      tones.set(campaign.id, tone);
       taken.add(tone);
     }
   };
-  give(({ id }) => kept[id], free);
+  give(({ id }) => kept.get(id), free);
   give(kindTone);
   give(idTone);
   give(() => campaignPalette.find(clear));
   give(() => campaignPalette.find(free), free);
   // More campaigns than colours: only then do two share one.
-  campaigns.forEach(({ id }, index) => { tones[id] ??= kept[id] ?? campaignPalette[index % campaignPalette.length]; });
+  campaigns.forEach(({ id }, index) => { if (!tones.has(id)) tones.set(id, kept.get(id) ?? campaignPalette[index % campaignPalette.length]); });
   return tones;
 }
 

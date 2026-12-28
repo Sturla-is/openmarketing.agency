@@ -511,7 +511,7 @@ export const publicationWidget: WidgetSource = {
   }
   function campaignTone(id, name) {
     var known = WORDS.filter(function (pair) { return pair[0].test(str(name)); })[0];
-    return O.campaignTone(id) || (known && WORD_TONES[known[1]]) || SPARE[hash(str(id)) % SPARE.length];
+    return O.campaignTone(id, (known && WORD_TONES[known[1]]) || SPARE[hash(str(id)) % SPARE.length]);
   }
 
   // ---- Times (approvals/queue.ts, lib/campaigns/campaign-overview.ts), in the viewer's own zone.
