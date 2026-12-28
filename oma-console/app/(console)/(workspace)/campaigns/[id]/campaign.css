@@ -59,9 +59,6 @@
 .cmp-tab[aria-current="page"] { background: #fff; box-shadow: 0 1px 3px #1a1a2114; color: #14232e; font-weight: 600; }
 .cmp-badge { padding: 1px 6px; border-radius: 99px; background: #efece6; color: #6b7680; font-size: 11px; font-weight: 600; line-height: 13px; }
 .cmp-tab[aria-current="page"] .cmp-badge { background: #14232e; color: #fff; }
-.cmp-subtabs { display: flex; gap: 18px; }
-.cmp-subtabs a { padding-bottom: 4px; color: var(--ds-body); font-size: 15px; font-weight: 700; text-decoration: none; }
-.cmp-subtabs a[aria-current="page"] { border-bottom: 3px solid var(--ds-ink); color: var(--ds-ink); }
 
 .cmp-h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 .cmp-link { align-self: flex-start; color: #0a6e7e; font-size: 14px; font-weight: 700; text-decoration: none; }
@@ -92,49 +89,6 @@
 .cmp-section-head .cmp-link { margin-left: auto; font-size: 13px; }
 .cmp-head-art { display: block; flex: none; width: auto; }
 .cmp-live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
-
-/* The Overview's task tally: one quiet line under what waits for the reviewer, each count opening its tasks. */
-.cmp-tally { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--ds-muted); font-size: 13px; font-weight: 700; }
-.cmp-tally-h { color: var(--ds-ink); font-weight: 600; }
-.cmp-tally-group { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
-.cmp-tally-group:hover { color: var(--ds-ink); text-decoration: underline; }
-.cmp-tally-group i { width: 8px; height: 8px; border-radius: 50%; background: var(--harbor-sky-deep); }
-.cmp-tally-group i[data-group="done"] { background: var(--harbor-mint-deep); }
-.cmp-tally-group i[data-group="running"] { background: var(--harbor-lemon-deep); }
-.cmp-tally-group i[data-group="attention"] { background: var(--harbor-peach-deep); }
-.cmp-tally .cmp-link { margin-left: auto; align-self: center; font-size: 13px; }
-.cmp-state { display: flex; flex-direction: column; gap: 12px; }
-.cmp-state-note { margin-left: auto; color: var(--ds-muted); font-size: 13px; }
-/* One lane per status: its label on the left, its items stacked one per row as small cards. */
-.cmp-state-cols { display: flex; flex-direction: column; border: 1px solid #ece8e1; border-radius: 16px; background: #fff; }
-.cmp-state-col { --lane: var(--harbor-sky-deep); --lane-top: var(--harbor-sky-top); --lane-fill: var(--harbor-sky); --lane-shade: var(--harbor-sky-shade);
-  display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; padding: 14px 16px; }
-.cmp-state-col + .cmp-state-col { border-top: 1px solid #f1ede7; }
-.cmp-state-col[data-col="done"] { --lane: var(--harbor-mint-deep); --lane-top: var(--harbor-mint-top); --lane-fill: var(--harbor-mint); --lane-shade: var(--harbor-mint-shade); }
-.cmp-state-col[data-col="doing"] { --lane: var(--harbor-lemon-deep); --lane-top: var(--harbor-lemon-top); --lane-fill: var(--harbor-lemon); --lane-shade: var(--harbor-lemon-shade); }
-.cmp-state-h { display: flex; align-items: center; gap: 8px; margin: 0; padding-top: 8px; font-size: 14px; font-weight: 600; }
-.cmp-state-h i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--lane); }
-.cmp-state-h .cmp-glance-n { background: var(--lane-top); box-shadow: inset 0 0 0 1px var(--lane); color: var(--ds-ink); }
-.cmp-state-col ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
-/* Each item a soft pill in its lane's colour, like the header's run state. */
-.cmp-state-col li {
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, var(--lane-top) 0%, var(--lane-fill) 140%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -2px 0 rgba(10, 37, 48, 0.05), 0 4px 10px -8px var(--lane-shade), 0 1px 2px var(--lane-shade);
-  color: var(--ds-ink);
-  font-size: 13px;
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-.cmp-state-none { margin: 0; padding-top: 8px; color: var(--ds-muted); font-size: 13px; }
-.cmp-state-col li a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-/* Who, where, when and how it stands, under the item. */
-.cmp-state-meta { display: block; margin-top: 2px; color: var(--ds-muted); font-size: 12px; }
-@media (max-width: 860px) {
-  .cmp-state-col { grid-template-columns: 1fr; gap: 8px; }
-  .cmp-state-h { padding-top: 0; }
-}
 
 /* Something broke: a tool that isn't connected. A peach pill, as drawn. */
 .cmp-alert {
@@ -295,7 +249,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-count { padding: 1px 6px; border-radius: 999px; background: #efece6; color: #14232e; font-size: 11px; font-weight: 600; line-height: 13px; }
 .cmp-see-all { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: #6b7680; font-size: 12px; font-weight: 500; text-decoration: none; }
 .cmp-see-all:hover { color: #14232e; }
-.cmp-dcard-saved { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; color: #1f6b45; font-size: 14px; font-weight: 600; }
 
 /* Publisher's questions for directory listings: a card like any other that waits on the reviewer, with the same dashed
    edge, pill, fields and foot (post-card.css). Answered, it is a plain card that says so. */
@@ -338,48 +291,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-dcard-head > .apx-status { margin-left: auto; }
 .cmp-dcard-head > .apx-status + .cmp-pager { margin-left: 0; }
 .cmp-dcard-head span[data-late] { color: #8a5a12; font-weight: 600; }
-
-/* A draft as a post: who it goes out as, its first picture, its title and words, its shape and tags, OMA's note. */
-.cmp-post-face {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px;
-  border: 1px solid #ece9e4; border-radius: 14px; background: #f7f5f1;
-}
-.cmp-post-who { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.cmp-post-who strong { overflow: hidden; color: #14232e; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.cmp-post-who span { overflow: hidden; color: #9aa3aa; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.cmp-post-media { position: relative; overflow: hidden; border-radius: 10px; background: #f4f2ee; aspect-ratio: 357 / 248; }
-.cmp-post-media img, .cmp-post-media video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.cmp-post-count {
-  position: absolute; top: 8px; right: 8px; padding: 2.5px 6.5px; border-radius: 999px; background: #121212b3; color: #fff;
-  font-size: 9px; font-weight: 600;
-}
-.cmp-post-title { color: #14232e; font-size: 13px; font-weight: 600; line-height: normal; }
-.cmp-post-body {
-  display: -webkit-box; margin: 0; overflow: hidden; color: #6b7680; font-size: 12px; line-height: 17px; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-.cmp-post-meta { display: flex; align-items: center; gap: 6px; margin: 0; overflow: hidden; color: #6b7680; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.cmp-post-meta i { color: #c5c9cc; font-style: normal; font-weight: 400; }
-.cmp-post-tags { overflow: hidden; color: #2867b2; text-overflow: ellipsis; }
-.cmp-post-note { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 10px; border-radius: 8px; background: #f7f5f1; color: #6b7680; font-size: 12px; }
-.cmp-post-note svg { flex: none; color: #9aa3aa; }
-/* Approve first and Edit beside it, as two equal buttons; the card's other actions follow on a quieter row. */
-.cmp-post .cmp-dcard-actions { gap: 6px; padding: 0; }
-.cmp-post .cmp-dcard-buttons { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; margin: 0; }
-.cmp-post .cmp-dcard-buttons > form { display: flex; flex: 1 1 calc(50% - 3px); order: -2; }
-.cmp-post .cmp-dcard-buttons > form .cmp-act { flex: 1; }
-.cmp-post .cmp-dcard-buttons > a.cmp-act:first-child { flex: 1 1 calc(50% - 3px); order: -1; }
-.cmp-post .cmp-act.ds-cushion {
-  flex: 1 1 0; gap: 4px; height: 32px; padding: 0 12px; border-radius: 8px; background: #f4f2ee; box-shadow: none; color: #14232e;
-  font-size: 12px; font-weight: 500;
-}
-.cmp-post .cmp-act.ds-cushion:hover:not(:disabled) { background: #ece9e4; }
-.cmp-post .cmp-dcard-buttons > :not(form):not(:first-child) { height: 28px; background: none; color: #6b7680; }
-.cmp-post .cmp-act.ds-cushion[data-tone="navy"] {
-  background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); box-shadow: 0 3px 4px #1f33401a; color: #fff;
-}
-.cmp-post .cmp-act.ds-cushion[data-tone="navy"]:hover:not(:disabled) { filter: brightness(1.15); }
-.cmp-post .cmp-act.ds-cushion svg { width: 13px; height: 13px; }
 /* "‹ 2 of 5 ›": which card this is, with a step either way. */
 .cmp-pager {
   display: inline-flex;
@@ -412,9 +323,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 
 /* A blocked task's card: its question, the answers its agent offered as cards, and a line for anything else. */
 /* The agent writes Markdown: opened, its paragraphs, steps and links keep the card's type. */
-.cmp-dcard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding-top: 2px; }
-.cmp-dcard-buttons { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.cmp-dcard-buttons form { display: contents; }
 .cmp-act.ds-cushion { height: 42px; padding: 0 16px; border-radius: 13px; font-size: 14px; font-weight: 600; }
 /* The task as written and its whole comment thread, folded under the question until the reviewer wants it. */
 
@@ -650,105 +558,12 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-trace-top > div { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .cmp-trace-who { color: var(--ds-body); font-size: 13px; font-weight: 700; }
 
-/* Agents: how work passes through the team, then a row per agent. */
+/* Agents: how each one is doing. */
 .agt { display: flex; flex-direction: column; gap: 22px; }
-.agt-flow-section { display: flex; flex-direction: column; gap: 14px; }
-.agt-flow {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 24px 20px 18px;
-  border-radius: 24px;
-  background: #f7f5f1;
-}
-.agt-steps { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 28px; margin: 0; padding: 0; list-style: none; }
-.agt-step { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 132px; text-align: center; }
-.agt-step:has(.agt-you) { width: 110px; }
-.agt-step strong { font-size: 14px; line-height: 1.2; }
-.agt-step span:not(.agt-you) { color: var(--ds-body); font-size: 12px; line-height: 1.35; }
-.agt-step-link {
-  box-sizing: content-box;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin: -8px -6px -10px;
-  padding: 8px 6px 10px;
-  border-radius: 20px;
-  color: inherit;
-  text-decoration: none;
-  transition: background 0.2s ease;
-}
-.agt-step-link:hover { background: rgba(255, 255, 255, 0.75); }
-.agt-step-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.agt-step-link span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.agt-step-link .ds-figure, .agt-step-link .ds-avatar { height: 72px; }
-.agt-you {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, var(--harbor-lemon-top) 0%, var(--harbor-lemon) 55%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -2px 0 rgba(10, 37, 48, 0.06),
-    0 6px 12px -8px var(--harbor-lemon-shade), 0 1px 2px var(--harbor-lemon-shade);
-  font-size: 20px;
-  font-weight: 600;
-}
-.agt-aside {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: -4px -10px -4px -4px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 999px;
-  color: #3e4d53;
-  font-size: 13px;
-  text-decoration: none;
-}
-.agt-aside:hover { background: rgba(255, 255, 255, 0.75); }
-.agt-aside:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.agt-aside strong { color: var(--ds-ink); }
-.agt-step-link:focus-visible, .agt-aside:focus-visible, .agt-row-open:focus-visible, .agt-switch-item:focus-visible {
+.agt-switch-item:focus-visible {
   outline: 2px solid #0a6e7e;
   outline-offset: 2px;
 }
-
-.agt-table { display: flex; flex-direction: column; gap: 6px; }
-.agt-table ul { margin: 0; padding: 0; list-style: none; }
-.agt-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) 140px;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 0;
-  border-top: 1px solid #eeeae4;
-  transition: background 0.15s ease;
-}
-.agt-table li:first-child { border-top: 0; }
-.agt-table li.agt-row:hover { background: #fdfbf8; }
-.agt-table li.agt-row:hover .agt-who strong { text-decoration: underline; text-underline-offset: 3px; }
-.agt-head {
-  padding: 0 0 8px;
-  border-top: 0;
-  border-bottom: 1px solid #eeeae4;
-  color: var(--ds-body);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.agt-row-open { position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
-.agt-row[data-missing] { opacity: 0.7; }
-.agt-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.agt-who strong { font-size: 15px; }
-.agt-who span { color: var(--ds-body); font-size: 13px; line-height: 1.4; }
-.agt-now { font-size: 14px; }
-.agt-runs { color: var(--ds-body); font-size: 13px; }
 .agt-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ds-body); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .agt-status i, .agt-pill i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #b9b2a7; }
 .agt-status[data-status="working"] { color: var(--ds-ink); }
@@ -785,7 +600,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
   text-decoration: none;
   white-space: nowrap;
 }
-.agt-switch-item .ds-figure { height: 24px; max-width: 26px; object-fit: contain; filter: none; }
 .agt-switch-item .ds-avatar { --avatar-size: 22px !important; }
 .agt-switch-item:hover { color: var(--ds-ink); }
 .agt-switch-item[aria-current] {
@@ -812,7 +626,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
   background: var(--harbor);
   box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.7), inset 0 -10px 18px -12px rgba(10, 37, 48, 0.15);
 }
-.agt-fig .ds-figure { max-width: 88%; max-height: 112px; object-fit: contain; filter: drop-shadow(0 10px 8px rgba(10, 37, 48, 0.2)); }
 .agt-fig .ds-avatar { align-self: center; }
 .agt-hero-copy { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
 .agt-h {
@@ -874,8 +687,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .agt-schedule { display: flex; flex-direction: column; gap: 6px; }
 .agt-schedule strong { font-size: 14px; }
 .agt-activity { padding: 16px 20px; }
-.agt-activity-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.agt-activity-head span { color: var(--ds-muted); font-size: 13px; font-weight: 600; }
 .agt-activity > .cmp-note, .agt-activity > .cmp-problem { padding-top: 10px; }
 .agt-day {
   display: inline-flex;
@@ -959,9 +770,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .set-head { display: flex; flex-direction: column; gap: 2px; }
 .set-head > span { color: var(--ds-muted); font-size: 14px; }
 /* Connections' header: the title on the left, Add tool on the right. */
-.set-head.set-head-split { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.set-head-split > .set-head { flex: 1; min-width: 0; }
-.set-section .ds-cushion.set-add { flex: none; gap: 6px; }
 .set-list { margin: 0; padding: 0; list-style: none; }
 .set-tool { border-top: 1px solid #eeeae4; transition: background 0.15s ease; }
 .set-tool:first-child { border-top: 0; }
@@ -1051,8 +859,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .set-form label { display: flex; flex-direction: column; gap: 5px; color: var(--ds-body); font-size: 13px; font-weight: 700; }
 .set-form label input { font-weight: 400; }
 .set-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.set-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 14px; }
-.set-form-actions > .set-fine { margin-right: auto; }
 .set-form .set-modes { gap: 8px; }
 .set-form label.set-mode {
   position: relative;
@@ -1069,8 +875,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .set-mode:has(input:checked) { box-shadow: 0 0 0 2px var(--ds-ink); }
 .set-mode:has(input:focus-visible) { outline: 2px solid #0a6e7e; outline-offset: 2px; }
 .set-mode input { position: absolute; opacity: 0; pointer-events: none; }
-.set-radio { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--ds-well); box-shadow: inset 0 1px 2px rgba(10, 37, 48, 0.18); }
-.set-mode:has(input:checked) .set-radio { background: radial-gradient(circle, #fff 0 3px, var(--harbor-navy) 3.5px); box-shadow: none; }
 .set-mode .set-text strong { display: inline-flex; align-items: center; gap: 8px; color: var(--ds-ink); }
 .set-form label.set-check { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; padding: 4px 14px; cursor: pointer; font-weight: 400; }
 .set-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--harbor-navy); }
@@ -1123,38 +927,7 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .pln-soft:hover { background: #ebe7e0; }
 .pln-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .pln-none:empty { display: none; }
-.pln-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.pln-step { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; padding: 6px 0 18px; }
-.pln-step:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 46px;
-  bottom: -2px;
-  left: 18px;
-  width: 4px;
-  border-radius: 4px;
-  background: #ece7df;
-  box-shadow: inset 0 1px 2px rgba(10, 37, 48, 0.16);
-}
-.pln-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 28%, #fff0bf 0%, #ffe18e 52%, #f4cc5e 100%);
-  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.1), inset 0 2px 3px rgba(255, 255, 255, 0.55), 0 6px 10px -6px rgba(190, 150, 30, 0.34), 0 0 0 2px #fff;
-  color: #5c4a12;
-  font-size: 16px;
-  font-weight: 600;
-}
-.pln-step > div { min-width: 0; }
-.pln-step h3 { margin: 0; padding-top: 8px; font-size: 16px; font-weight: 600; line-height: 1.3; }
-.pln-step p { max-width: 640px; margin: 0 0 4px; color: var(--ds-muted); font-size: 14px; line-height: 1.5; }
-.pln-step p[data-untitled] { padding-top: 10px; color: var(--ds-body); }
-.pln-step a { color: var(--ds-link); }
-.pln-tags, .pln-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pln-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
 .pln-tools { margin: 0; gap: 8px; }
 .pln-tag {
   display: inline-flex;
@@ -1222,7 +995,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 }
 
 @media (max-width: 700px) {
-  .pln-bar { flex-wrap: wrap; }
   .pln-intro h2 { font-size: 26px; }
   .pln-card { padding: 18px; }
 
@@ -1231,10 +1003,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
   .cmp-dq-grid { grid-template-columns: 1fr; }
   .cmp-lrow { grid-template-columns: 44px 32px minmax(0, 1fr); column-gap: 10px; }
   .cmp-lrow:not(:last-child)::after { left: 68px; }
-  .cmp-dcard-buttons { margin-left: 0; }
-  .agt-row { grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; }
-  .agt-row > :nth-child(n + 4) { grid-column: 2; }
-  .agt-head { display: none; }
   .agt-hero { flex-direction: column; align-items: flex-start; }
   .agt-switch { margin-left: 0; }
   .agt-entry { grid-template-columns: 44px 20px minmax(0, 1fr); column-gap: 10px; }
@@ -1688,6 +1456,3 @@ button.agc-face { padding: 0; cursor: pointer; }
 .apx-card > .cmp-note { margin: 0; }
 
 /* Compact on the Overview: the blocker and the draft are short cards beside the page, their whole story one click away. */
-
-/* View in Approvals reads as a link on both compact cards. */
-a.cmp-view { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }

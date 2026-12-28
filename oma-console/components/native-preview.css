@@ -514,7 +514,6 @@ video.np-ig-photo { aspect-ratio: var(--np-ratio, 9 / 16); max-height: 560px; ba
   font-size: 12px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
 .np-blog-site { padding: 14px 28px; border-bottom: 1px solid #eee; font-size: 17px; }
 .np-blog-page { display: flex; flex-direction: column; gap: 12px; padding: 22px 28px 26px; }
-.np-blog-eyebrow { color: #6b7280; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .np-blog-title { color: #111; font-family: var(--ds-display, system-ui); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.12; }
 .np-blog-byline { display: flex; align-items: center; gap: 10px; color: #6b7280; font-size: 13px; }
 .np-blog-byline b { display: block; color: #111; font-size: 14px; }

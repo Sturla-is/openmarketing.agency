@@ -175,7 +175,6 @@
 @keyframes local-apps-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(285%); } }
 
 @media (max-width: 700px) {
-  .apps-routing { flex-basis: 100%; margin-left: 0; }
   .local-apps-runtime-features { grid-template-columns: minmax(0, 1fr); }
   .local-apps-runtime, .local-apps-progress { padding: 18px; }
 }

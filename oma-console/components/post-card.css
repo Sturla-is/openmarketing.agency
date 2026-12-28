@@ -248,7 +248,7 @@
 .apx-foot > span:not(.apx-buttons) { flex: 1 0 0; min-width: 0; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .apx-buttons { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; max-width: 100%; margin-left: auto; }
 .apx-buttons > form { display: contents; }
-.apx-soft, .apx-ink, .apx-text {
+.apx-soft, .apx-ink {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 12px; border: 0; border-radius: 999px;
   font: inherit; font-size: 12px; font-weight: 600; line-height: normal; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
@@ -262,9 +262,6 @@
 .apx-soft:hover { background: #efece6; color: #14232e; }
 .apx-ink { background: var(--apx-ink); color: #fff; }
 .apx-ink:hover { color: #fff; filter: brightness(1.15); }
-.apx-text { padding-inline: 0; background: none; color: #6b7680; }
-.apx-text:hover { color: #14232e; }
 :is(.apx-soft, .apx-text, .apx-icon):disabled { cursor: default; opacity: 0.55; }
 .apx-ink:disabled { cursor: default; opacity: 0.4; filter: none; }
 :is(.apx-soft, .apx-text) > svg { display: none; }
-

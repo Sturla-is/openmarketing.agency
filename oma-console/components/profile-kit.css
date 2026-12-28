@@ -204,9 +204,6 @@ button.pk-save:focus-visible { outline: 2px solid #3858e9; outline-offset: 2px; 
 .pk-plain :is(.pk-plain-headline, .pk-plain-bio) { font-size: 15px; line-height: 22px; }
 .pk-plain-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 
-/* The agent's steps above the profile, where the review shows them. */
-.pk-steps { color: #3a4650; font-size: 14px; }
-
 /* On a card: what to copy in a warm note, then the profile a size down, cut off above "Open preview". */
 .pk-card-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #f7f5f1; color: #6b7680;
   font-size: 13px; line-height: 18px; }

@@ -13,7 +13,6 @@
   --stg-field-inset: inset 0 -1px 1px #ffffffcc, inset 0 0 1px #3d33240f, inset 0 2px 5px #3d33241f;
   --stg-card-shadow: 0 16px 40px -12px #1f4d730d, 0 8px 20px -6px #1b1b220d, 0 1px 2px #1b1b220a;
   --stg-card-glow: inset 0 -3px 6px #8c85780f, inset 0 2px 3px #ffffffe6;
-  --stg-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
   --stg-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
   box-sizing: border-box;
   display: flex;

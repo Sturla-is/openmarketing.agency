@@ -129,7 +129,6 @@
   height: 28px; padding: 0 10px; border-radius: 8px; background: var(--stg-well); color: var(--stg-ink); font-size: 13px;
   font-weight: 500; line-height: 16px;
 }
-.agt-soft.agt-white { background: #fff; }
 .agt-soft:hover:not(:disabled) { filter: brightness(0.97); }
 .agt-primary:disabled, .agt-soft:disabled { cursor: default; opacity: 0.55; }
 .agt-primary:focus-visible, .agt-soft:focus-visible { outline: 2px solid #1f6f82; outline-offset: 2px; }

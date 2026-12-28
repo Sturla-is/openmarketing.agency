@@ -250,7 +250,7 @@
   .ap-standing { border-radius: 12px; background: #f6f5f2; font-size: 13px; font-weight: 600; }
   .ap-note { font-size: 13px; }
   .ap-note[data-tone="asked"], .ap-note[data-tone="late"] { border-radius: 12px; font-weight: 600; }
-  :is(.ap-note, .ap-standing) a, .ap-open { font-weight: 600; }
+  :is(.ap-note, .ap-standing) a { font-weight: 600; }
   .nck { height: 26px; font-size: 12px; font-weight: 600; }
   .ap-time label, .ap-account label { font-weight: 600; }
   .pg { height: 26px; margin-left: auto; border-radius: 8px; font-size: 12px; font-weight: 600; }
@@ -329,8 +329,6 @@
 .flash svg { flex: none; color: #2e9e62; }
 
 .ap-alert { color: #c2620f; }
-.qtag { display: inline-flex; flex: none; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: #ffe18e; color: #5a4508;
-  font-size: 11px; font-weight: 600; }
 
 .ap-d { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px 22px; border-radius: 24px; background: #fff;
   box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.06), 0 30px 46px -30px rgba(10, 37, 48, 0.55); }
@@ -352,7 +350,7 @@
 .ap-note, .ap-standing { margin: 0; color: var(--ds-body); font-size: 14px; line-height: 1.5; }
 .ap-standing { padding: 10px 14px; border-radius: 14px; background: var(--ds-well); font-weight: 700; }
 .ap-note[data-tone="asked"], .ap-note[data-tone="late"] { padding: 10px 14px; border-radius: 14px; background: #fff6d8; color: #5a4508; font-weight: 700; }
-.ap-note a, .ap-standing a, .ap-open { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-link); font-weight: 600; }
+.ap-note a, .ap-standing a { display: inline-flex; align-items: center; gap: 3px; color: var(--ds-link); font-weight: 600; }
 .ap-d .ds-problem { margin: 0; }
 
 .nchecks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -398,15 +396,12 @@
 /* A blocker: its question, the answers as cards, a box for anything else, and the technical facts folded away. */
 .q-h { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
 .q-p { max-width: 62ch; margin: 0; color: var(--ds-body); font-size: 15.5px; line-height: 1.6; }
-.q-latest { max-width: 62ch; margin: 0; color: var(--ds-body); font-size: 14.5px; line-height: 1.55; }
-.q-latest strong { margin-right: 6px; color: var(--ds-ink); font-weight: 600; }
 /* The agent writes Markdown: its paragraphs, steps and links keep the card's type and sit close together. */
 .q-p.doc-prose, .q-details.doc-prose { gap: 8px; }
 .q-p.doc-prose { font-size: 15.5px; line-height: 1.6; }
 .q-details.doc-prose { font-size: 14.5px; line-height: 1.55; white-space: normal; }
-.q-latest .doc-prose.doc-compact { gap: 6px; margin-top: 4px; font-size: inherit; line-height: inherit; }
 :is(.q-p, .q-details, .q-latest) p { white-space: pre-line; }
-:is(.q-p, .q-details, .q-latest).doc-prose a, .q-latest a { color: var(--ds-link); }
+:is(.q-p, .q-details, .q-latest).doc-prose a { color: var(--ds-link); }
 .q-p .mail-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ds-link); font-weight: 600; }
 .q-c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .q-o { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 0; border-radius: 18px; background: #fff; color: inherit;
@@ -422,18 +417,12 @@
 .tech[open] summary svg { transform: rotate(180deg); }
 .tech pre { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--ds-well); color: var(--ds-body);
   font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tech .ap-open { margin-top: 8px; font-size: 13px; }
 /* The task as written and its whole comment thread, folded under the question until the reviewer wants it. */
 .q-thread { max-width: 70ch; }
 .q-thread summary { display: inline-flex; align-items: center; gap: 6px; color: var(--ds-link); font-size: 13.5px; font-weight: 600; list-style: none; cursor: pointer; }
 .q-thread summary::-webkit-details-marker { display: none; }
 .q-thread[open] summary svg { transform: rotate(180deg); }
 .q-thread .task-thread { margin-top: 10px; padding: 14px 16px; border-radius: 14px; background: var(--ds-well); }
-
-/* An empty tab. */
-.ap-te strong { font-size: 22px; font-weight: 600; }
-.ap-te span { max-width: 44ch; color: var(--ds-muted); font-size: 14.5px; }
-.ap-te .cb { margin-top: 6px; }
 
 /* Nothing waits anywhere: what went out today and what comes next. */
 /* All caught up: a calm sea saying so, then what went out today and what comes next as two white cards. */
@@ -476,11 +465,6 @@
 .cu-r .t > .ds-oma-note { margin-top: 6px; font-weight: 400; }
 .cu-r .m { flex: none; padding-top: 2px; color: #9aa3aa; font-size: 12px; white-space: nowrap; }
 .cu-none { margin: 0; padding: 6px 0 10px; color: #9aa3aa; font-size: 13px; }
-
-@container (max-width: 880px) {
-  .ap-g { grid-template-columns: minmax(0, 1fr); }
-  .ap-h h1 { font-size: 32px; }
-}
 @container (max-width: 600px) {
   .q-c, .cu-cols { grid-template-columns: minmax(0, 1fr); }
   .ap-d { padding: 16px; }

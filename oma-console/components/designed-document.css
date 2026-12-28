@@ -153,8 +153,6 @@
   /* Document visuals (PullQuote, KeyFigures, ...) read these. */
   --document-band-heading: 22px;
   --document-ink: #0a2530;
-  --document-wash: color-mix(in srgb, var(--document-tint, var(--accent)) 7%, #fff);
-  --document-line: color-mix(in srgb, var(--document-tint, var(--accent)) 27%, #ece7df);
 }
 
 .openui-doc-swatches {
