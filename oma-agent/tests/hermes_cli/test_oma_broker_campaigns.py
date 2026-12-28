@@ -380,6 +380,8 @@ def test_a_file_is_asked_for_and_never_opened_by_its_path(who, ran, tmp_path):
     assert not ran
     allowed(who("writer"), CAMPAIGNS, "validate", "agent", "a.yaml", files={"a.yaml": FilePart(b"id: a")})
     allowed(who(), CAMPAIGNS, "create", "a.yaml", files={"a.yaml": FilePart(definition())})
+    allowed(who("analyst"), CAMPAIGNS, "directory-existing", "live", "--links", "LINKS.json",
+            files={"LINKS.json": FilePart(b"[]")})
     assert "stdin" in refused(who(), CAMPAIGNS, "create", "-")
     assert "stdin" in refused(who(), CAMPAIGNS, "validate", "campaign", "-")
 

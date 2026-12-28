@@ -33,7 +33,7 @@ def test_every_subcommand_is_listed_or_refused_on_purpose():
     assert all(fits_the_real_command(rule, real[words]) for words, rule in listed.items())
 
 
-@pytest.mark.parametrize("schedule", ["every 9m", "5m", "* * * * *", "*/5 * * * *", "0,5 9 * * 1", 
+@pytest.mark.parametrize("schedule", ["every 9m", "5m", "* * * * *", "*/5 * * * *", "0,5 9 * * 1",
                                       "* 9 1 1 *", "0 9 * * * *", "0,59 * * * *"])
 def test_a_schedule_that_runs_too_often_is_refused(root, ran, schedule):
     refused(ask(who(root), "cron", "create", schedule, "look"))
