@@ -11,6 +11,7 @@ import { AgentChatError, getAgentRunProgress } from "./agent-chat";
 import {
   loadAgentWorkspace, loadBrandDocument, workspaceId, workspaceRequest, WorkspaceRequestError, type AgentWorkspace,
 } from "./agent-workspace";
+import { loadPageWorkspace } from "./page-workspace";
 import { readProjectSetup } from "./project-setup";
 
 const card = z.object({
@@ -114,7 +115,7 @@ export function onboardingSite(userId: string) {
 export async function readOnboarding(userId: string): Promise<{
   progress: OnboardingProgress; records: AgentWorkspace; campaignIds: string[];
 }> {
-  const [reply, workspace] = await Promise.all([workspaceRequest("/workspace/onboarding"), loadAgentWorkspace()]);
+  const [reply, workspace] = await Promise.all([workspaceRequest("/workspace/onboarding"), loadPageWorkspace()]);
   const parsed = board.safeParse(reply);
   if (!parsed.success) throw new WorkspaceRequestError(502, "oma-agent returned an invalid onboarding board.");
   if (workspace.error || !workspace.records) {

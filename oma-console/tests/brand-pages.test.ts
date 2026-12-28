@@ -175,9 +175,10 @@ async function renderBrandRoute(t: TestContext, route: string, records: AgentWor
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  // Each route loads fresh, so it reads this test's stubs.
+  // Each route loads fresh, so it reads this test's stubs, and the read its page shares with the layout does too.
   const brandFolder = require.resolve("../app/(console)/(workspace)/brand/brand-page").replace(/brand-page\.tsx$/, "");
-  for (const file of Object.keys(require.cache)) if (file.startsWith(brandFolder)) delete require.cache[file];
+  const pageWorkspace = require.resolve("../lib/server/page-workspace");
+  for (const file of Object.keys(require.cache)) if (file.startsWith(brandFolder) || file === pageWorkspace) delete require.cache[file];
   const page = require.resolve(route);
   const { default: Page } = require(page) as { default: ComponentType<{ searchParams: Promise<Record<string, string>> }> };
   const stream = await renderToReadableStream(createElement(Page, { searchParams: Promise.resolve(query) }));

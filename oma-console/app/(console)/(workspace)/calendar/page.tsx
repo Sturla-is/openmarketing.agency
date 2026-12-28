@@ -5,8 +5,9 @@ import { CalendarSkeleton } from "@/components/page-skeletons";
 
 import { requireUser } from "@/lib/dal";
 import { loadPublicationCalendar, type PublicationCalendar } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
 import { readOpenStep } from "@/lib/server/first-session";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 
 import { CalendarView } from "./calendar-view";
 import { modeParam, monthGrid, monthParam, weekGrid, weekParam } from "./calendar-range";
@@ -30,7 +31,7 @@ async function Calendar({ searchParams }: Props) {
   const user = await requireUser();
   const query = await searchParams;
   const { mode, month, week, start, end } = shownBy(query);
-  const { records } = await loadAgentWorkspace();
+  const { records } = await loadPageWorkspace();
   const campaigns = (records?.campaigns ?? []).map(({ id, name, description }) => ({ id, name, description }));
   // An address can still name one campaign, as the month calendar's tabs did: the calendar starts with only it ticked.
   const campaign = campaigns.some(({ id }) => id === one(query.campaign)) ? one(query.campaign) : undefined;

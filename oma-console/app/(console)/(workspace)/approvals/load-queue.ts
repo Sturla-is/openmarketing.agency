@@ -5,13 +5,14 @@
 
 import { campaignBrandMarks } from "@/components/brand-assets";
 import { listCampaignPublications, readCampaignPublication, type CampaignPublicationGroup } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
 import { readBlockedTasks } from "@/lib/server/blocked-tasks";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 
 export async function loadApprovalQueue({ campaign, before, publication }: {
   campaign?: string; before?: number; publication?: string;
 }) {
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const campaigns = records?.campaigns ?? [];
   // Blocked tasks wait on a person too, so they are answered here beside the drafts.
   const blocked = readBlockedTasks(campaigns);

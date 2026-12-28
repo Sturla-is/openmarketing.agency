@@ -10,15 +10,15 @@ import { campaignAgentIds } from "@/components/workspace-records";
 import { campaignLines, mostActive, type OverviewCampaign, type OverviewPublication } from "@/lib/chat-overview";
 import { requireUser } from "@/lib/dal";
 import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
 import { readCampaignProgress } from "@/lib/server/campaign-progress";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import { surveyOpen } from "@/lib/server/survey";
 
 const day = 24 * 60 * 60 * 1000;
 
 /** Each installed campaign's line, from its board and the publications from a week ago to a fortnight ahead. */
 async function loadCampaignLines() {
-  const { records } = await loadAgentWorkspace();
+  const { records } = await loadPageWorkspace();
   const saved = (records?.campaigns ?? []).filter(({ installationState }) => installationState === "installed");
   if (!records || !saved.length) return { lines: [], published: false };
   const now = Date.now();

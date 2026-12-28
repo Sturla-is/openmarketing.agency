@@ -5,8 +5,9 @@ import { HistorySkeleton } from "@/components/page-skeletons";
 
 import { requireUser } from "@/lib/dal";
 import type { HistoryPage } from "@/lib/history";
-import { loadAgentWorkspace, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
 import { readHistory } from "@/lib/server/history";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 
 import { HistoryView } from "./history-view";
 import "./history.css";
@@ -17,7 +18,7 @@ type Props = { searchParams: Promise<{ campaign?: string | string[] }> };
 async function History({ searchParams }: Props) {
   const user = await requireUser();
   const { campaign: campaignValue } = await searchParams;
-  const { records } = await loadAgentWorkspace();
+  const { records } = await loadPageWorkspace();
   const campaigns = (records?.campaigns ?? []).map(({ id, name }) => ({ id, name }));
   const campaign = typeof campaignValue === "string" && campaigns.some(({ id }) => id === campaignValue) ? campaignValue : undefined;
   let page: HistoryPage = { items: [], nextBefore: null, unavailable: [], skipped: 0 };

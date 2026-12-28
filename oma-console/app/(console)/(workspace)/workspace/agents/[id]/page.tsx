@@ -7,7 +7,8 @@ import { ArrowLeft } from "lucide-react";
 
 import { AgentProfileDetail } from "@/components/agent-profile-detail";
 import { requireUser } from "@/lib/dal";
-import { loadAgentProfile, loadAgentWorkspace, workspaceId } from "@/lib/server/agent-workspace";
+import { loadAgentProfile, workspaceId } from "@/lib/server/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import "@/components/workspace-record-detail.css";
 import "@/components/workspace-document.css";
 import { AgentProfileSkeleton } from "@/components/page-skeletons";
@@ -24,7 +25,7 @@ async function AgentProfile({ params }: Props) {
   const { id } = await params;
   if (!workspaceId.safeParse(id).success) notFound();
   await requireUser();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const agent = records?.agents.find((item) => item.id === id);
   if (!agent) {
     if (!error) notFound();

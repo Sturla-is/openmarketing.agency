@@ -7,7 +7,7 @@ import { SandboxSettings } from "@/components/sandbox-settings";
 import { SettingsPage } from "@/components/settings-navigation";
 import { StandaloneModelSettings } from "@/components/standalone-model-settings";
 import { requireUser } from "@/lib/dal";
-import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import { readMaintenance } from "@/lib/server/apps-http";
 import { hostSuppliesKeys } from "@/lib/server/host-keys";
 import { readSandbox } from "@/lib/server/sandbox";
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 async function AgentSettings() {
   await requireUser();
-  const [{ records, error }, maintenance, sandbox] = await Promise.all([loadAgentWorkspace(), readMaintenance(), readSandbox()]);
+  const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), readMaintenance(), readSandbox()]);
   if (!records?.standaloneModels) {
     return <p className="ds-warn" role={error ? "alert" : "status"}>
       {error ?? "Start the full Open Marketing Agency stack to configure the default and maintenance agents."}

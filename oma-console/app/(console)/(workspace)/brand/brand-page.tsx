@@ -11,7 +11,8 @@ import { OmaIcon } from "@/components/oma-icons";
 import { brandRecords, brandWebsite } from "@/lib/brand-profile";
 import { followingCampaigns } from "@/lib/brand-words";
 import { requireUser } from "@/lib/dal";
-import { loadAgentWorkspace, type SavedBrand, type SavedCampaign } from "@/lib/server/agent-workspace";
+import type { SavedBrand, SavedCampaign } from "@/lib/server/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import { BrandScope } from "./brand-scope";
 
 export type BrandTab = "overview" | "channels" | "research" | "playbook" | "assets";
@@ -27,7 +28,7 @@ export const brandTabs = [
 /** The brand every campaign shares, its playbook and campaigns, or why the workspace couldn't say. */
 export async function loadBrandPage() {
   const user = await requireUser();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   return { user, ...(records ? brandRecords(records) : { brand: undefined, playbook: undefined, campaigns: [] as SavedCampaign[] }), error };
 }
 

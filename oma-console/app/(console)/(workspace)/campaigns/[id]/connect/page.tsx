@@ -14,8 +14,9 @@ import { needsAppLogin, needsBadgeChoice, unconnectedTools } from "@/lib/campaig
 import { campaignSetupPath } from "@/lib/console-links";
 import { requireUser } from "@/lib/dal";
 import {
-  loadAgentWorkspace, refreshCampaignToolConnections, workspaceId, type CampaignToolConnections,
+  refreshCampaignToolConnections, workspaceId, type CampaignToolConnections,
 } from "@/lib/server/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import "@/components/app-login.css";
 import "@/components/badge-choice.css";
 import "@/components/composio-wallet-note.css";
@@ -33,7 +34,7 @@ async function Connect({ params }: Props) {
   const { id } = await params;
   if (!workspaceId.safeParse(id).success) notFound();
   await requireUser();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const campaign = records?.campaigns.find((item) => item.id === id);
   if (!campaign) {
     if (!error) notFound();

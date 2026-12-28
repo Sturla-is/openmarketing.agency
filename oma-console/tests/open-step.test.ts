@@ -310,6 +310,7 @@ async function calendarPage(t: TestContext, calendar: PublicationCalendar | Erro
   stub(t, "../lib/server/agent-workspace.ts", {
     ...real.workspace, loadAgentWorkspace: async () => ({ records: { campaigns: [{ id: "buying-intent", name: "Buying-Intent Listening" }] } }),
   });
+  fresh(t, "../lib/server/page-workspace.ts");
   stub(t, "../lib/server/agent-publications.ts", {
     ...real.publications, loadPublicationCalendar: async () => { if (calendar instanceof Error) throw calendar; return calendar; },
   });

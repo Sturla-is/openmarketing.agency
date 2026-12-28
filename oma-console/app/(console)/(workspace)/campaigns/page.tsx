@@ -9,9 +9,10 @@ import { campaignAgentIds, campaignLifecycleLabel } from "@/components/workspace
 import { requireUser } from "@/lib/dal";
 import { agentRole } from "@/lib/onboarding-progress";
 import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace, readCampaignKanbanStatus, readCampaignToolConnections } from "@/lib/server/agent-workspace";
+import { readCampaignKanbanStatus, readCampaignToolConnections } from "@/lib/server/agent-workspace";
 import { startMissingDashboards } from "@/lib/server/analytics";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import { campaignChannels } from "@/lib/platform-look";
 import "@/components/campaign-pages.css";
 import "@/components/workspace-document.css";
@@ -52,7 +53,7 @@ export default function CampaignsPage() {
 async function Campaigns() {
   const user = await requireUser();
   const project = readProjectSetup(user.id);
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   // A started campaign's dashboard is designed as soon as its plan exists, before the owner opens Results.
   if (records) {
     const started = records.campaigns.filter((campaign) => campaign.installationState === "installed").map((campaign) => campaign.id);

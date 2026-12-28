@@ -15,7 +15,8 @@ import { requireUser } from "@/lib/dal";
 import { campaignHashtags } from "@/lib/caption-tags";
 import { listCampaignPublications, readCampaignPublication } from "@/lib/server/agent-publications";
 import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { loadAgentWorkspace, workspaceId } from "@/lib/server/agent-workspace";
+import { workspaceId } from "@/lib/server/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/page-workspace";
 import "@/components/campaign-pages.css";
 import "@/components/native-preview.css";
 import "@/components/workspace-document.css";
@@ -39,7 +40,7 @@ async function Editor({ params, searchParams }: Props) {
   requireAgentSetup(user.id);
   const [{ id, publication }, { from }] = await Promise.all([params, searchParams]);
   if (!workspaceId.safeParse(id).success) notFound();
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   const saved = records?.campaigns.find((item) => item.id === id);
   if (!saved || !records) {
     if (!error) notFound();

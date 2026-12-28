@@ -201,6 +201,7 @@ test("the page reads only the days it shows, so what waits on the owner is never
   stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
   stub(t, "../lib/server/first-session.ts", { readOpenStep: async () => null });
   stub(t, "../lib/server/agent-workspace.ts", { ...real.workspace, loadAgentWorkspace: async () => ({ records: { campaigns } }) });
+  fresh(t, "../lib/server/page-workspace.ts");
   stub(t, "../lib/server/agent-publications.ts", { ...real.publications, loadPublicationCalendar: async (range: unknown) => {
     asked.push(range);
     return { publications: [], skipped: 0, truncated: false, unavailableCampaigns: [] };
