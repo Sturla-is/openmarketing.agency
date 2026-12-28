@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test, type TestContext } from "node:test";
-import { maintenanceChatResponse } from "../lib/server/maintenance-chat";
+import { maintenanceChatResponse } from "../lib/server/chat/maintenance-chat";
 
 const origin = "http://console.test";
 const incidentId = "87fcb54d-f90d-49de-8e58-ccfa6f487571";

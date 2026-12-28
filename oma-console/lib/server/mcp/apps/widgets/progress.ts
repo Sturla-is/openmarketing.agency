@@ -1,6 +1,6 @@
 /**
  * Campaign progress: `read_campaign_progress` (tasks, jobs, budget and recent publications, or one task's activity),
- * drawn as the Console's Tasks view draws it (components/campaign-progress.tsx, campaign-pages.css).
+ * drawn as the Console's Tasks view draws it (components/campaigns/campaign-progress.tsx, campaign-pages.css).
  */
 
 import type { WidgetSource } from "./types";
@@ -30,7 +30,7 @@ export const progressWidget: WidgetSource = {
 
   // ---- Time, as the Console words it
   function toDate(value) { return O.toDate(value); }
-  /** relativeTime of lib/relative-time.ts: "5 min ago", "in 3 h". */
+  /** relativeTime of lib/shared/relative-time.ts: "5 min ago", "in 3 h". */
   function relative(value) {
     var date = toDate(value);
     if (!date) return "";
@@ -65,7 +65,7 @@ export const progressWidget: WidgetSource = {
   function problem() { return status && status.tone === "error" ? h("p", { class: "oa-problem", role: "alert", text: status.text }) : null; }
   function busy() { return Boolean(status && status.tone === "busy"); }
 
-  // ---- Progress (components/campaign-progress.tsx)
+  // ---- Progress (components/campaigns/campaign-progress.tsx)
   var NAMES = { running: "In progress", ready: "Ready", todo: "To do", triage: "Triage", review: "In review",
     pending_approval: "Needs approval", ok: "Succeeded", error: "Failed", delivery_failed: "Delivery failed",
     claimed: "Agent started", completed: "Completed", gave_up: "Retries exhausted", rate_limited: "Waiting to try again" };

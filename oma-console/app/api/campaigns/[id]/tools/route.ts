@@ -1,11 +1,11 @@
 /** Reads campaign tool sources and refreshes their connections. */
 
-import { getSessionUser } from "@/lib/dal";
+import { getSessionUser } from "@/lib/auth/dal";
 import {
   readCampaignToolConnections, refreshCampaignToolConnections, workspaceId, WorkspaceRequestError,
-} from "@/lib/server/agent-workspace";
-import { ApiError } from "@/lib/server/common/api-error";
-import { json, readText, sameOriginPost } from "@/lib/server/http";
+} from "@/lib/server/agent/agent-workspace";
+import { ApiError } from "@/lib/server/shared/api-error";
+import { json, readText, sameOriginPost } from "@/lib/server/shared/http";
 
 const headers = { "Cache-Control": "private, no-store" };
 

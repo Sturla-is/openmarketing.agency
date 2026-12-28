@@ -6,10 +6,10 @@ import { Renderer } from "@openuidev/react-lang";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { documentLibrary, swatch } from "../lib/document-library";
-import { DesignedDocument, DocumentDesignFallback } from "../components/designed-document";
-import { brandAgentLayoutPrompt, brandAgentMessage, DocumentLayoutValidationError, documentHash, documentLayoutPrompt, generateDocumentLayout, readDocumentLayout, validateDocumentLayout, type DesignEvent } from "../lib/server/document-layout";
-import spec from "../lib/server/document-library.spec.json";
+import { documentLibrary, swatch } from "../lib/documents/document-library";
+import { DesignedDocument, DocumentDesignFallback } from "../components/documents/designed-document";
+import { brandAgentLayoutPrompt, brandAgentMessage, DocumentLayoutValidationError, documentHash, documentLayoutPrompt, generateDocumentLayout, readDocumentLayout, validateDocumentLayout, type DesignEvent } from "../lib/server/documents/document-layout";
+import spec from "../lib/server/documents/document-library.spec.json";
 
 const markdown = "# Fernway\n\nPrimary #2F5D50 and cream #F4EDE1.\n\n## Voice\n\nWarm and precise. See [guide][1].\n\n[1]: https://example.com/brand\n";
 const program = [
@@ -186,7 +186,7 @@ test("renders swatches only for literal hex colors through the OpenUI library", 
 });
 
 test("trims surplus arguments in older dashboard components without splitting quoted commas", async () => {
-  const { trimArguments } = await import("../lib/server/openui-repair");
+  const { trimArguments } = await import("../lib/server/documents/openui-repair");
   assert.equal(trimArguments(`k = Kpis([Kpi("A, (b)", x.y, "number", null, null, "hint, with comma"), Kpi("B", 1)])`, { Kpi: 3 }),
     `k = Kpis([Kpi("A, (b)", x.y, "number"), Kpi("B", 1)])`);
 });

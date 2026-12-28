@@ -4,9 +4,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { EntryCard } from "@/components/auth-layout";
-import { getSessionUser } from "@/lib/dal";
-import { signInReturnPath } from "@/lib/secret-links";
+import { EntryCard } from "@/components/shell/auth-layout";
+import { getSessionUser } from "@/lib/auth/dal";
+import { signInReturnPath } from "@/lib/auth/secret-links";
 import { readSecretRequest } from "@/lib/server/mcp/secret-requests";
 
 import { SecretForm, SecretSaved } from "./secret-form";

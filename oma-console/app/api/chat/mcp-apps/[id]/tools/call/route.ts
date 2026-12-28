@@ -3,8 +3,8 @@
  * `confirmation_required` until the owner confirms it in the Console and the view's host retries with `confirmed`.
  */
 
-import { json } from "@/lib/server/http";
-import { callMcpAppTool } from "@/lib/server/mcp-apps";
+import { json } from "@/lib/server/shared/http";
+import { callMcpAppTool } from "@/lib/server/chat/mcp-apps";
 import { appRoute } from "../../../respond";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/chat/mcp-apps/[id]/tools/call">) {

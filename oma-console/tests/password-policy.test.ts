@@ -5,7 +5,7 @@ import { test } from "node:test";
 import * as argon2 from "argon2";
 import * as bcrypt from "bcryptjs";
 
-import { passwordPolicyError, passwordRequirements } from "../lib/password-policy";
+import { passwordPolicyError, passwordRequirements } from "../lib/auth/password-policy";
 import { hashPassword, validatePassword, verifyPassword } from "../lib/server/identity/password";
 
 test("new passwords need 10 characters with upper, lower, number and symbol, up to 72 bytes", () => {

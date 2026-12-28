@@ -11,7 +11,7 @@ project. Every event and property is in [Everything OMA sends to PostHog](./post
 | --- | --- | --- | --- |
 | `landing` | `oma-landing` repo: `src/components/Analytics.tsx`, Worker `/ingest` proxy in `src/worker.js` | page views, clicks, `install_command_copied` | anonymous visitor (cookie shared on `.openmarketing.agency`) |
 | `docs` | `oma-docs/lib/analytics.ts` | page views, clicks | same visitor as `landing` |
-| `console` | browser: `oma-console/components/product-analytics.tsx`; server: `oma-console/lib/server/product-analytics.ts` | route-shaped page views, masked clicks, server events | installation ID |
+| `console` | browser: `oma-console/components/shell/product-analytics.tsx`; server: `oma-console/lib/server/shared/product-analytics.ts` | route-shaped page views, masked clicks, server events | installation ID |
 | `cli` | `oma-cli/src/product-analytics.ts` (supervisor and `oma` commands) | starts, commands, app operations and incidents | installation ID |
 | `agent` | `oma-agent/hermes_cli/oma_campaigns/product_analytics.py`, `oma_workspace/owner_events.py` and `oma_workspace/usage_worker.py` beside it | campaigns and publications; every change the owner makes; finished tasks, AI usage and a daily sign of life | installation ID |
 
@@ -41,9 +41,9 @@ landing page sends through the Worker's `/ingest`, which drops cookies; the docs
 | Product | Where | Code |
 | --- | --- | --- |
 | Product analytics, web analytics | Everywhere | See above |
-| Error tracking | Console, CLI and agents | `oma-console/instrumentation.ts`, `lib/error-reports.ts` and `lib/server/error-reports.ts`; `errorEvent` in `oma-cli/src/product-analytics.ts`; `oma-agent/hermes_cli/oma_campaigns/error_reports.py` |
+| Error tracking | Console, CLI and agents | `oma-console/instrumentation.ts`, `lib/shared/error-reports.ts` and `lib/server/shared/error-reports.ts`; `errorEvent` in `oma-cli/src/product-analytics.ts`; `oma-agent/hermes_cli/oma_campaigns/error_reports.py` |
 | Session replay | Landing and docs only | `record` in each site's analytics component |
-| Surveys | One question on the Console's Home | `oma-console/lib/survey.ts`, `components/oma-survey.tsx` |
+| Surveys | One question on the Console's Home | `oma-console/lib/settings/survey.ts`, `components/shell/oma-survey.tsx` |
 
 **Errors carry no message.** A message can quote a draft, a link or a key, so a report has the error's class and the place in
 OMA's code, with `Message not sent` as its text. Files outside OMA and its libraries show as `other`. None of it goes through
@@ -62,7 +62,7 @@ for that; the Worker removes the event path from them, so events stay on `/inges
 build after the page is idle, masks every field, and stops with "Turn off". Previews on `localhost` are never recorded.
 
 **The survey** is an API survey: PostHog shows it to nobody, the Console draws it. Changing its question in PostHog changes only the
-name of the results, so change `lib/survey.ts` with it.
+name of the results, so change `lib/settings/survey.ts` with it.
 
 ## Events
 
@@ -155,5 +155,5 @@ Running it:
 
 A fork can send to its own project: `OMA_POSTHOG_KEY` and `OMA_POSTHOG_HOST` for the CLI (and the Agent and Console
 when set in their environments); `PUBLIC_POSTHOG_KEY` and `PUBLIC_POSTHOG_HOST` for the docs, and `NEXT_PUBLIC_POSTHOG_KEY`
-for the landing page, at build time. The Console's browser events always carry the key in `oma-console/lib/product-analytics.ts`, so change
+for the landing page, at build time. The Console's browser events always carry the key in `oma-console/lib/shared/product-analytics.ts`, so change
 `POSTHOG_PROJECT_KEY` there as well.

@@ -6,8 +6,8 @@ import { Renderer } from "@openuidev/react-lang";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { DocumentCoverTitle, documentLibrary } from "../lib/document-library";
-import { comparableBarValues } from "../lib/document-visual-values";
+import { DocumentCoverTitle, documentLibrary } from "../lib/documents/document-library";
+import { comparableBarValues } from "../lib/documents/document-visual-values";
 
 function render(program: string) {
   return renderToStaticMarkup(createElement(Renderer, { library: documentLibrary, response: program, isStreaming: false }));

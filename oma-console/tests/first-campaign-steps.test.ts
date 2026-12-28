@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import { getDb } from "../lib/db";
-import { currentStep } from "../lib/first-campaign";
-import { finishGuideStep, pickFirstCampaign, readFirstCampaign, screenVersion, startFirstCampaign, type FirstCampaign } from "../lib/server/first-campaign";
+import { currentStep } from "../lib/onboarding/first-campaign";
+import { finishGuideStep, pickFirstCampaign, readFirstCampaign, screenVersion, startFirstCampaign, type FirstCampaign } from "../lib/server/onboarding/first-campaign";
 import { registerUser } from "../lib/server/identity/users";
-import { readUserMarks } from "../lib/server/user-marks";
+import { readUserMarks } from "../lib/server/onboarding/user-marks";
 
 const directory = mkdtempSync(join(tmpdir(), "oma-first-campaign-"));
 process.env.OMA_DATA_DIR = directory;
@@ -163,8 +163,8 @@ test("picking a campaign sets up that one and walks through its steps in the sam
 
 test("rules stay while the owner goes back to them, and leave the campaign when they take them out", async (t) => {
   stub(t, "server-only", {});
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: userId }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: userId }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
   const { finishInstructionsAction, goBackAction } = require("../app/actions/first-campaign.ts") as typeof import("../app/actions/first-campaign");
   const now = async () => [rules, currentStep((await screen()).guide)];
   await screen();
@@ -248,7 +248,7 @@ test("a campaign picked in a chat app is gone on with, and a running one offers 
 test("the setup chat reads what OMA thinks, and after that only what is new", async (t) => {
   let person: { id: string } | undefined = { id: userId };
   stub(t, "server-only", {});
-  stub(t, "../lib/dal.ts", { getSessionUser: async () => person });
+  stub(t, "../lib/auth/dal.ts", { getSessionUser: async () => person });
   const { GET } = require("../app/api/first-campaign/thinking/route.ts") as typeof import("../app/api/first-campaign/thinking/route");
   const ask = (query: string) => GET(new Request(`http://console.test/api/first-campaign/thinking?${query}`));
 

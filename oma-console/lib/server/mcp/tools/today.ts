@@ -8,15 +8,15 @@ import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-qu
 import {
   approvesWithAll, blockedLine, cardState, cardWhen, fixLabel, isSubmission, plainWords, queueRows, rowSummary, type Row,
 } from "@/app/(console)/(workspace)/approvals/queue";
-import { missedTime } from "../../../campaign-overview";
-import { approvalPath, blockedTaskPath } from "../../../console-links";
-import { shapeLabel } from "../../../draft-identity";
-import { isLaunchFilm } from "../../../launch-film";
-import { platformName, sentListing, sentListingLine } from "../../../publication-labels";
-import { savedTimeZone } from "../../../time-zone";
-import { loadPublicationCalendar, type CalendarPublication, type CampaignPublication } from "../../agent-publications";
-import { workspaceRequest } from "../../agent-workspace";
-import { readSandboxApprovals } from "../../sandbox-approvals";
+import { missedTime } from "@/lib/campaigns/campaign-overview";
+import { approvalPath, blockedTaskPath } from "@/lib/shared/console-links";
+import { shapeLabel } from "@/lib/publications/draft-identity";
+import { isLaunchFilm } from "@/lib/publications/launch-film";
+import { platformName, sentListing, sentListingLine } from "@/lib/publications/publication-labels";
+import { savedTimeZone } from "@/lib/settings/time-zone";
+import { loadPublicationCalendar, type CalendarPublication, type CampaignPublication } from "@/lib/server/publications/agent-publications";
+import { workspaceRequest } from "@/lib/server/agent/agent-workspace";
+import { readSandboxApprovals } from "@/lib/server/sandbox/sandbox-approvals";
 import { defineTool, type ToolContext } from "../registry";
 import { ownerOrigin } from "./ask-owner";
 import { ensureAgentSetup } from "./chat-shared";

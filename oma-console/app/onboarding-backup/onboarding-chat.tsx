@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 
 import { answerSetup, finishSetup, refreshSetup, resetDevelopmentSetup, startSetup } from "./actions";
-import { maxSetupAnswerLength, type OnboardingView, type SetupQuestion } from "@/lib/onboarding";
+import { maxSetupAnswerLength, type OnboardingView, type SetupQuestion } from "@/lib/onboarding/onboarding";
 import { Input } from "@/components/ui/input";
 
 export function OnboardingChat({ initial, resetOnOpen }: { initial: OnboardingView; resetOnOpen: boolean }) {

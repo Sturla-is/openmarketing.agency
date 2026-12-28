@@ -2,28 +2,28 @@
 
 import { z } from "zod";
 
-import type { AppConfig, AppInventory } from "../../../apps";
-import { appUsage } from "../../../apps-view";
-import { defaultComposioUrl } from "../../../campaign-tools-view";
-import { channelUpdate, whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "../../../channel-settings";
+import type { AppConfig, AppInventory } from "@/lib/apps/apps";
+import { appUsage } from "@/lib/apps/apps-view";
+import { defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
+import { channelUpdate, whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/lib/settings/channel-settings";
 import { getDb } from "../../../db";
-import { takesApiKey } from "../../../model-catalog";
-import { hostKeysMessage, hostSuppliesKeys } from "../../host-keys";
-import { loadAgentWorkspace, prepareStandaloneModel, saveStandaloneModel, workspaceRequest, WorkspaceRequestError } from "../../agent-workspace";
-import { analyticsResponse, appsResponse, backupsResponse, consoleDomainResponse, hostingResponse, updatesResponse } from "../../apps-http";
-import { channelSettingsError, loadChannelSettings } from "../../channels";
-import { ApiError } from "../../common/api-error";
-import { userRead } from "../../common/serialize";
-import { defaultAgentToolsResponse } from "../../default-agent-tools-http";
-import { externalMcpResponse } from "../../external-mcp-http";
+import { takesApiKey } from "@/lib/settings/model-catalog";
+import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-keys";
+import { loadAgentWorkspace, prepareStandaloneModel, saveStandaloneModel, workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { analyticsResponse, appsResponse, backupsResponse, consoleDomainResponse, hostingResponse, updatesResponse } from "@/lib/server/settings/apps-http";
+import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
+import { ApiError } from "../../shared/api-error";
+import { userRead } from "../../shared/serialize";
+import { defaultAgentToolsResponse } from "@/lib/server/settings/default-agent-tools-http";
+import { externalMcpResponse } from "@/lib/server/settings/external-mcp-http";
 import { findUser } from "../../identity/users";
 import type { IntegrationAuth } from "../../integrations/credentials";
 import { parseMcpIntegrationCreate, parseMcpIntegrationUpdate } from "../../integrations/input";
 import { createIntegration, deleteIntegration, getIntegration, listIntegrations, updateIntegration } from "../../integrations/service";
-import { ownerTimeZoneResponse } from "../../owner-time-zone-http";
-import { rememberAnalytics } from "../../product-analytics";
-import { modelCatalogResponse, providerAuthResponse } from "../../provider-auth-http";
-import { loadSettings } from "../../settings";
+import { ownerTimeZoneResponse } from "@/lib/server/settings/owner-time-zone-http";
+import { rememberAnalytics } from "@/lib/server/shared/product-analytics";
+import { modelCatalogResponse, providerAuthResponse } from "@/lib/server/settings/provider-auth-http";
+import { loadSettings } from "@/lib/server/shared/settings";
 import { callConsoleHandler, defineTool, McpToolError, refreshConsole, type ToolArea, type ToolContext } from "../registry";
 import { readSecretRequest, secretFormToken, type SecretField } from "../secret-requests";
 import { askOwner, destinationUrl, ownerOrigin, secretInArguments } from "./ask-owner";
@@ -101,7 +101,7 @@ function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeo
   return askOwner(context, {
     title: keys.length > 1 ? "Add your API keys" : "Add your API key", fields: keys.map((key) => fields[key]), refresh: ["/settings", "/campaigns"],
     save: async (values, { user }) => {
-      const { completeAgentSetup, needsAgentSetup } = await import("../../agent-setup");
+      const { completeAgentSetup, needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
       const { models, error } = await saveStandaloneModel({ revision, provider, modelId, baseUrl, reasoningEffort, speed, composioUrl,
         modelKey: values.model ?? "", composioKey: values.composio ?? "" }, { requireKey: needsAgentSetup(user.id), requireComposio: true });
       if (models && !error) {
@@ -144,7 +144,7 @@ const saveAgentModel = defineTool({
   covers: ["action:app/actions/workspace.ts#saveStandaloneModelAction"],
   run: async (input, context) => {
     // Loaded on use: agent-setup is `server-only`, which plain Node scripts (the parity test) can't import.
-    const { completeAgentSetup, needsAgentSetup } = await import("../../agent-setup");
+    const { completeAgentSetup, needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
     if (hostSuppliesKeys()) throw new McpToolError(hostKeysMessage);
     // The Console form starts from the saved values; an omitted field keeps its saved value the same way.
     const saved = await standaloneModels();
@@ -185,7 +185,7 @@ const requestAgentKeys = defineTool({
   input: { keys: z.array(z.enum(AGENT_KEYS)).min(1).max(2).describe("Which keys to ask for: model (the provider's API key), composio, or both.") },
   covers: ["action:app/actions/workspace.ts#saveStandaloneModelAction"],
   run: async (input, context) => {
-    const { needsAgentSetup } = await import("../../agent-setup");
+    const { needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
     if (hostSuppliesKeys()) throw new McpToolError(hostKeysMessage);
     if (needsAgentSetup(context.user.id)) throw new McpToolError("Choose the model with save_agent_model first; it returns the link for the keys.");
     const saved = await standaloneModels();

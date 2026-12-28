@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ConnectToApprove } from "../components/connect-to-approve";
-import { connectToApprove } from "../lib/connect-to-approve";
-import { nativeCampaignPublication } from "../lib/server/agent-workspace";
+import { ConnectToApprove } from "../components/publications/connect-to-approve";
+import { connectToApprove } from "../lib/publications/connect-to-approve";
+import { nativeCampaignPublication } from "../lib/server/agent/agent-workspace";
 
 const waiting = { platform: "x", needsConnection: { platform: "x", connect: "own_app" as const } };
 

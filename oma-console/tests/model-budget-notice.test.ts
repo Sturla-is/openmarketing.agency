@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { plainFailure, taskFailureLine } from "../lib/campaign-overview";
+import { plainFailure, taskFailureLine } from "../lib/campaigns/campaign-overview";
 
 // The campaign page draws the Approvals cards, whose server actions need a request; these tests render without one.
 const require = createRequire(import.meta.url);
@@ -22,7 +22,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   stub.loaded = true;
   require.cache[resolved] = stub;
 }
-const { ModelBudgetAlert } = require("../components/campaign-overview.tsx") as typeof import("../components/campaign-overview");
+const { ModelBudgetAlert } = require("../components/campaigns/campaign-overview.tsx") as typeof import("../components/campaigns/campaign-overview");
 
 const budget = {
   text: "Your AI model account (OpenRouter) reached its spending limit, so campaign work is paused. "

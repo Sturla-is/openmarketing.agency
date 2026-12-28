@@ -6,8 +6,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readPreviewToken } from "../lib/server/previews";
-import { answerCampaignPublication, answerListingAccount, approveCampaignPublication, changeCampaignPublicationSchedule, deleteCampaignPublication, listCampaignPublications, postCampaignPublicationNow } from "../lib/server/agent-publications";
+import { readPreviewToken } from "../lib/server/publications/previews";
+import { answerCampaignPublication, answerListingAccount, approveCampaignPublication, changeCampaignPublicationSchedule, deleteCampaignPublication, listCampaignPublications, postCampaignPublicationNow } from "../lib/server/publications/agent-publications";
 
 test("projects native drafts and submits the displayed revision with the operator ID", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "oma-publication-"));
@@ -231,18 +231,18 @@ test("a profile change maps its fields and pictures, and the owner's button says
     { label: "Bio", value: "Open-source AI decks you can self-host.", current: "AI decks" },
     { label: "Website", value: "https://presenton.ai/", current: null }]);
   assert.equal(item.content.media[0].role, "avatar");
-  const { youPostWhy } = await import("../lib/you-post");
+  const { youPostWhy } = await import("../lib/publications/you-post");
   const { approveLabel } = await import("../app/(console)/(workspace)/approvals/queue");
-  const { draftHeadline } = await import("../lib/draft-identity");
+  const { draftHeadline } = await import("../lib/publications/draft-identity");
   assert.equal(approveLabel(item, Date.now()), "I’ll update it");
   assert.match(youPostWhy(item), /doesn’t let apps change a profile/);
   assert.equal(draftHeadline(item), "Update your X profile");
-  const { draftLabels } = await import("../lib/campaign-overview");
+  const { draftLabels } = await import("../lib/campaigns/campaign-overview");
   assert.equal(draftLabels(item).tab, "Profile update", "the tab says what it is, not just the platform");
 
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { ProfileLook } = await import("../components/native/pages");
+  const { ProfileLook } = await import("../components/publications/native/pages");
   const html = renderToStaticMarkup(createElement(ProfileLook, { item: item as never }));
   assert.doesNotMatch(html, /np-profile-banner/, "no new header image, so no empty header");
   assert.equal(html.match(/class="np-profile-copy"/g)?.length, 2, "every new value has its copy button on the card");
@@ -272,7 +272,7 @@ test("a Reel's cover reaches the reviewer as the video's cover, not as another p
     await rm(directory, { recursive: true, force: true });
   });
   const [item] = (await listCampaignPublications("demo", 5)).publications;
-  const { cover, images, visuals } = await import("../components/native/parts");
+  const { cover, images, visuals } = await import("../components/publications/native/parts");
   assert.equal(cover(item), "https://cdn.example/cover.jpg");
   assert.deepEqual(visuals(item).map(({ assetId }) => assetId), ["reel"]);
   assert.deepEqual(images(item), []);

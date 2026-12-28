@@ -70,9 +70,9 @@ A chat message becomes a run on the Agent's Gateway. The Console starts the run,
 
 ### Going in
 
-1. **The browser.** [`hermes-chat.tsx`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/components/hermes-chat.tsx) calls the server action `sendChatMessage` in [`chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/chat.ts), which checks that you are signed in.
-2. **Find the conversation.** `sendNativeChatTurn` in [`chat-history.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/chat-history.ts) works out the session ID. It starts with `oma_`, then a hash of your user and the campaign, then the thread ID. This is how the Console keeps one person's chats, and one campaign's chats, apart.
-3. **Start the run.** `startAgentRun` in [`agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-chat.ts) sends the text to `POST /v1/runs`. In a campaign chat it adds the campaign ID to the message. It also sends the reply instructions from [`chat-instructions.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/chat-instructions.ts), and the turn's ID as an idempotency key, so a retry doesn't run the message twice.
+1. **The browser.** [`hermes-chat.tsx`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/components/chat/hermes-chat.tsx) calls the server action `sendChatMessage` in [`chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/chat.ts), which checks that you are signed in.
+2. **Find the conversation.** `sendNativeChatTurn` in [`chat-history.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/chat/chat-history.ts) works out the session ID. It starts with `oma_`, then a hash of your user and the campaign, then the thread ID. This is how the Console keeps one person's chats, and one campaign's chats, apart.
+3. **Start the run.** `startAgentRun` in [`agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-chat.ts) sends the text to `POST /v1/runs`. In a campaign chat it adds the campaign ID to the message. It also sends the reply instructions from [`chat-instructions.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/chat/chat-instructions.ts), and the turn's ID as an idempotency key, so a retry doesn't run the message twice.
 4. **Accept it.** `_handle_runs` in [`api_server_runs.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/gateway/platforms/api_server_runs.py) loads the earlier messages and creates the `run_` ID. `_admit_run_to_authority` puts the turn in the session's queue. The Console gets its answer here. It doesn't wait for the model.
 
 ### Doing the work
@@ -83,7 +83,7 @@ A chat message becomes a run on the Agent's Gateway. The Console starts the run,
 
 ### Coming back
 
-8. **Watch.** The browser asks `readChatTurn` for the run's state every 1.5 seconds. For live detail, [`chat-session-activity.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/components/chat-session-activity.ts) opens a stream to [`/api/chat/activity`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/api/chat/activity/route.ts), which passes on the run's events.
+8. **Watch.** The browser asks `readChatTurn` for the run's state every 1.5 seconds. For live detail, [`chat-session-activity.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/components/chat/chat-session-activity.ts) opens a stream to [`/api/chat/activity`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/api/chat/activity/route.ts), which passes on the run's events.
 9. **Finish.** When the run ends, the page refreshes. `loadChatHistory` in `chat-history.ts` reads the saved messages from the Agent.
 
 ### Three ways to talk to a running turn
@@ -110,7 +110,7 @@ Onboarding looks like one long process, but it is a set of Kanban tasks with a s
 
 ### From the link to a plan
 
-1. **Save the link.** `submitProjectSetup` in [`project-setup.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/project-setup.ts) checks what you typed. `sendProjectSetup` in [`project-setup.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/project-setup.ts) saves it in the Console first, so it isn't lost if the Agent is down, and then calls `POST /workspace/onboarding/start`.
+1. **Save the link.** `submitProjectSetup` in [`project-setup.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/project-setup.ts) checks what you typed. `sendProjectSetup` in [`project-setup.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/onboarding/project-setup.ts) saves it in the Console first, so it isn't lost if the Agent is down, and then calls `POST /workspace/onboarding/start`.
 2. **Hand it to the Agent.** `start_onboarding` in [`oma_workspace/onboarding.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_workspace/onboarding.py) runs the script [`board.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/oma-bundle/skills/oma/oma-onboarding/scripts/board.py) with the `start` command.
 3. **Create the tasks.** `start` in `board.py` creates the `oma-onboarding` board. `first_stage` lists the tasks, and you can read the whole order there:
 
@@ -123,7 +123,7 @@ Onboarding looks like one long process, but it is a set of Kanban tasks with a s
 `start` also adds what a first campaign needs next, so you don't wait for it later: brand visuals, the design system, a refresh of the playbook, and `campaign-1`, the task that writes the full plan of the campaign OMA will suggest. The research goes first.
 
 4. **Do the research.** The Gateway's dispatcher starts each task when the ones before it are done. The last one, `playbook`, writes the strategy, and saves the proposed campaigns as drafts with the `campaigns` command of `board.py`. The first of them is the one OMA suggests.
-5. **Show the progress.** The Console reads the board through `readOnboardingProgress` in [`onboarding-progress.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/onboarding-progress.ts).
+5. **Show the progress.** The Console reads the board through `readOnboardingProgress` in [`onboarding-progress.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/onboarding/onboarding-progress.ts).
 
 If you ask for changes to the plan in the chat, OMA runs `revise` in `board.py`. This adds a `plan-revision-1` task, and the ideas update when it is done.
 
@@ -136,9 +136,9 @@ If you ask for changes to the plan in the chat, OMA runs `revise` in `board.py`.
 
 ### Starting the campaign
 
-10. **Go through the steps.** The setup chat shows the plan, the team, your instructions and the tools. [`lib/first-campaign.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/first-campaign.ts) has the steps. The campaign stays paused until you select **Start campaign** on the last one. The button appears once each tool the campaign keeps works and you gave it the test account and the badge choice it asks for.
+10. **Go through the steps.** The setup chat shows the plan, the team, your instructions and the tools. [`lib/onboarding/first-campaign.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/onboarding/first-campaign.ts) has the steps. The campaign stays paused until you select **Start campaign** on the last one. The button appears once each tool the campaign keeps works and you gave it the test account and the badge choice it asks for.
 
-    That button calls `startCampaignAction` in [`first-campaign.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/first-campaign.ts). A campaign from outside the plan, or one you paused, is started from its own page with `changeCampaignRunAction` in [`workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/workspace.ts). Both call `changeCampaignRunState` in [`agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-workspace.ts). It checks the tools again, syncs the settings to the profiles, then sends `resumed` to `/workspace/campaigns/{id}/lifecycle`.
+    That button calls `startCampaignAction` in [`first-campaign.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/first-campaign.ts). A campaign from outside the plan, or one you paused, is started from its own page with `changeCampaignRunAction` in [`workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/workspace.ts). Both call `changeCampaignRunState` in [`agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-workspace.ts). It checks the tools again, syncs the settings to the profiles, then sends `resumed` to `/workspace/campaigns/{id}/lifecycle`.
 11. **Wake it up.** `change_campaign_lifecycle` in [`oma_workspace/server.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_workspace/server.py) runs `set_lifecycle` in [`lifecycle.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_campaigns/lifecycle.py). If no model is set, the campaign stays paused. Otherwise its scheduled jobs start, and `queue_kickoff` in [`kickoff.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_campaigns/kickoff.py) puts the campaign's first tasks on the board. That happens only on the first start. If you changed the tools or wrote instructions since the plan was written, the team lead updates the plan and the team first, and the first tasks wait for that. If one of those two cards gets blocked, the first tasks start without it.
 
 <Callout type="info">

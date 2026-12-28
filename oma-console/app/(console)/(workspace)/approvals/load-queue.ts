@@ -3,11 +3,11 @@
  * older page or one exact publication of the chosen campaign.
  */
 
-import { campaignBrandMarks } from "@/components/brand-assets";
-import { listCampaignPublications, readCampaignPublication, type CampaignPublicationGroup } from "@/lib/server/agent-publications";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readBlockedTasks } from "@/lib/server/blocked-tasks";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
+import { campaignBrandMarks } from "@/components/brand/brand-assets";
+import { listCampaignPublications, readCampaignPublication, type CampaignPublicationGroup } from "@/lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readBlockedTasks } from "@/lib/server/campaigns/blocked-tasks";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 
 export async function loadApprovalQueue({ campaign, before, publication }: {
   campaign?: string; before?: number; publication?: string;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChatMessageText, markdownPreview } from "../components/chat-message-text";
+import { ChatMessageText, markdownPreview } from "../components/chat/chat-message-text";
 
 const render = (text: string) => renderToStaticMarkup(createElement(ChatMessageText, { text }));
 

@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { BlogLook } from "../components/native/pages";
-import type { Item } from "../components/native/parts";
+import { BlogLook } from "../components/publications/native/pages";
+import type { Item } from "../components/publications/native/parts";
 
 const article = {
   id: "a".repeat(32), revision: 1, status: "pending_approval", kind: "post", platform: "wordpress",

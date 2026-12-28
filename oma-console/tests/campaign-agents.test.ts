@@ -9,8 +9,8 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { crewFace } from "../components/design-system/crew";
-import { agentLabel, agentNow, agentRuns, agentTools, type TeamAgent } from "../lib/campaign-agents";
-import type { CampaignProgressSnapshot } from "../lib/server/campaign-progress";
+import { agentLabel, agentNow, agentRuns, agentTools, type TeamAgent } from "../lib/campaigns/campaign-agents";
+import type { CampaignProgressSnapshot } from "../lib/server/campaigns/campaign-progress";
 
 // The campaign page draws the Approvals cards, whose server actions need a request; these tests render without one.
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   stub.loaded = true;
   require.cache[resolved] = stub;
 }
-const { CampaignAgentsPanel } = require("../components/campaign-agents.tsx") as typeof import("../components/campaign-agents");
+const { CampaignAgentsPanel } = require("../components/campaigns/campaign-agents.tsx") as typeof import("../components/campaigns/campaign-agents");
 
 const agent = (id: string, fields: Partial<TeamAgent> = {}): TeamAgent =>
   ({ id: `bil__${id}`, name: `Buying-Intent ${id}`, description: `Does ${id} work.`, toolsets: [], jobs: [], ...fields });

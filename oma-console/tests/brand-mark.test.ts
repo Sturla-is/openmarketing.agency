@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { brandMark, campaignBrandMarks } from "../components/brand-assets";
-import type { SavedBrand } from "../lib/server/agent-workspace";
+import { brandMark, campaignBrandMarks } from "../components/brand/brand-assets";
+import type { SavedBrand } from "../lib/server/agent/agent-workspace";
 
 const asset = (id: string, category: "logos" | "icons" | "images", label: string, mediaType = "image/png") =>
   ({ id: id.repeat(32).slice(0, 32), category, label, file: `${label}.png`, sourceUrl: "", mediaType }) as NonNullable<SavedBrand["assetFiles"]>[number];

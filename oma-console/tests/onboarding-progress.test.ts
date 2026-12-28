@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mergeActivity, onboardingView, type OnboardingCard, type OnboardingSnapshot } from "../lib/onboarding-progress";
+import { mergeActivity, onboardingView, type OnboardingCard, type OnboardingSnapshot } from "../lib/onboarding/onboarding-progress";
 
 const initial: OnboardingSnapshot = {
   board: "ready", campaignIds: ["search"], cards: [],

@@ -9,11 +9,11 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ZodError } from "zod";
 
-import { AgentChatError } from "../agent-chat";
-import { WorkspaceRequestError } from "../agent-workspace";
-import { ApiError } from "../common/api-error";
+import { AgentChatError } from "@/lib/server/agent/agent-chat";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { ApiError } from "../shared/api-error";
 import { consoleOrigin, UI_EXTENSION, UI_MIME_TYPE, widgetHtml, widgetResourceMeta, widgetSource, widgetUri, type WidgetName } from "./apps";
-import { captureServerEvent } from "../product-analytics";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 import { verifyMcpCredential } from "./credentials";
 import { mcpInstructions } from "./instructions";
 import { MCP_SCOPES, mcpServerEnabled, type McpPrincipal } from "./keys";

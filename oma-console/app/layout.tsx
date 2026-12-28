@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { ProductAnalytics } from "@/components/product-analytics";
-import { browserAnalytics } from "@/lib/server/product-analytics";
+import { ProductAnalytics } from "@/components/shell/product-analytics";
+import { browserAnalytics } from "@/lib/server/shared/product-analytics";
 import "./globals.css";
 
 export const metadata: Metadata = {

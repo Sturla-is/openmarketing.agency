@@ -7,10 +7,10 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, useContext, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { CampaignKanban } from "../components/campaign-kanban";
-import { CampaignLibrary } from "../components/campaign-library";
-import { campaignAgentIds, campaignLifecycleLabel, CampaignOverview } from "../components/workspace-records";
-import { type AgentWorkspace, type SavedCampaign } from "../lib/server/agent-workspace";
+import { CampaignKanban } from "../components/campaigns/campaign-kanban";
+import { CampaignLibrary } from "../components/campaigns/campaign-library";
+import { campaignAgentIds, campaignLifecycleLabel, CampaignOverview } from "../components/documents/workspace-records";
+import { type AgentWorkspace, type SavedCampaign } from "../lib/server/agent/agent-workspace";
 
 function renderLibrary(props: ComponentProps<typeof CampaignLibrary>) {
   const noop = () => {};
@@ -243,7 +243,7 @@ test("shows the primary campaign plan and links to Tools for declared Composio c
 test("shows the saved plan with an Edit plan action instead of a hidden form", (t) => {
   const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
-  const editorsPath = require.resolve("../components/campaign-editors.tsx");
+  const editorsPath = require.resolve("../components/campaigns/campaign-editors.tsx");
   const original = require.cache[actionsPath];
   const actions = new Module(actionsPath);
   actions.exports = { saveCampaignPlanAction: async () => ({}) };
@@ -254,8 +254,8 @@ test("shows the saved plan with an Edit plan action instead of a hidden form", (
     else delete require.cache[actionsPath];
     delete require.cache[editorsPath];
   });
-  const { CampaignPlanEditor } = require(editorsPath) as typeof import("../components/campaign-editors");
-  const { PlanEdit } = require("../components/plan-history") as typeof import("../components/plan-history");
+  const { CampaignPlanEditor } = require(editorsPath) as typeof import("../components/campaigns/campaign-editors");
+  const { PlanEdit } = require("../components/campaigns/plan/plan-history") as typeof import("../components/campaigns/plan/plan-history");
   // The plan's own card shows Edit plan; the editor gives it the way to open the editor.
   const Plan = () => createElement("p", null, useContext(PlanEdit) ? "Saved plan, editable" : "Saved plan");
   const html = renderToStaticMarkup(createElement(CampaignPlanEditor, { campaign, revision: "r1" }, createElement(Plan)));
@@ -277,7 +277,7 @@ test("offers no bulk tool-plan actions on the campaigns page", () => {
 });
 
 test("derives readable agent names and initials from profile IDs", async () => {
-  const { agentDisplayName, agentInitials } = await import("../lib/agent-name");
+  const { agentDisplayName, agentInitials } = await import("../lib/campaigns/agent-name");
   assert.equal(agentDisplayName({ id: "seo__content_writer", name: "seo__content_writer" }), "Content Writer");
   assert.equal(agentDisplayName({ id: "seo__writer", name: "Editorial lead" }), "Editorial lead");
   assert.equal(agentInitials("Content Writer"), "CW");
@@ -285,7 +285,7 @@ test("derives readable agent names and initials from profile IDs", async () => {
 });
 
 test("describes activity times relative to now", async () => {
-  const { relativeTime } = await import("../lib/relative-time");
+  const { relativeTime } = await import("../lib/shared/relative-time");
   const now = 1_800_000_000_000;
   assert.equal(relativeTime(new Date(now - 10_000), now), "just now");
   assert.equal(relativeTime(new Date(now - 3 * 3600_000), now), "3 h ago");
@@ -296,7 +296,7 @@ test("describes activity times relative to now", async () => {
 test("shows the saved publishing mode, with its choices behind Change", (t) => {
   const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
-  const modePath = require.resolve("../components/campaign-mode-settings.tsx");
+  const modePath = require.resolve("../components/campaigns/campaign-mode-settings.tsx");
   const original = require.cache[actionsPath];
   const actions = new Module(actionsPath);
   actions.exports = { saveCampaignModeAction: async () => ({}) };
@@ -307,7 +307,7 @@ test("shows the saved publishing mode, with its choices behind Change", (t) => {
     else delete require.cache[actionsPath];
     delete require.cache[modePath];
   });
-  const { CampaignModeSettings } = require(modePath) as typeof import("../components/campaign-mode-settings");
+  const { CampaignModeSettings } = require(modePath) as typeof import("../components/campaigns/campaign-mode-settings");
   const html = renderToStaticMarkup(createElement(CampaignModeSettings, {
     campaignId: "seo", installed: true,
     configuration: { revision: "a".repeat(64), provider: "", modelId: "", baseUrl: "", hasModelKey: false, mode: "control" },

@@ -1,7 +1,7 @@
 /** Searches the agent's integration catalog for tools a campaign can add. */
 
-import { getSessionUser } from "@/lib/dal";
-import { searchCampaignIntegrations, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { searchCampaignIntegrations, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store" };
 

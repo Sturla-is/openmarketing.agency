@@ -3,16 +3,16 @@
  * The console shell draws the chat across the rest of the screen, with the conversation from `?chat=`.
  */
 
-import { ChatCampaigns } from "@/components/chat-campaigns";
-import { OmaSurvey } from "@/components/oma-survey";
-import { agentRole } from "@/lib/onboarding-progress";
-import { campaignAgentIds } from "@/components/workspace-records";
-import { campaignLines, mostActive, type OverviewCampaign, type OverviewPublication } from "@/lib/chat-overview";
-import { requireUser } from "@/lib/dal";
-import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { readCampaignProgress } from "@/lib/server/campaign-progress";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
-import { surveyOpen } from "@/lib/server/survey";
+import { ChatCampaigns } from "@/components/chat/chat-campaigns";
+import { OmaSurvey } from "@/components/shell/oma-survey";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { campaignAgentIds } from "@/components/documents/workspace-records";
+import { campaignLines, mostActive, type OverviewCampaign, type OverviewPublication } from "@/lib/chat/chat-overview";
+import { requireUser } from "@/lib/auth/dal";
+import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { surveyOpen } from "@/lib/server/settings/survey";
 
 const day = 24 * 60 * 60 * 1000;
 

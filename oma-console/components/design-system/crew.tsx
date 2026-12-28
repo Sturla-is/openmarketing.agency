@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 
 import { agents, type AgentName } from "./art";
 

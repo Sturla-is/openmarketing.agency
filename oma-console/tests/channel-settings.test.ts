@@ -6,8 +6,8 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ChannelGuidePanel } from "../components/channel-setup-guide";
-import { channelSettings, channelUpdate, whatsappLinkRequest, whatsappLinkStatus } from "../lib/channel-settings";
+import { ChannelGuidePanel } from "../components/channels/channel-setup-guide";
+import { channelSettings, channelUpdate, whatsappLinkRequest, whatsappLinkStatus } from "../lib/settings/channel-settings";
 
 const unconfigured = {
   configured: false,
@@ -141,7 +141,7 @@ test("Slack setup shows the app wizard and the three OMA fields before optional 
 /** Loads the Channels page without its stylesheet, which the Node test runner can't import. */
 function channelsView(t: TestContext) {
   const require = createRequire(import.meta.url);
-  const style = require.resolve("../components/channels-settings.css");
+  const style = require.resolve("../components/channels/channels-settings.css");
   const previous = require.cache[style];
   const stub = new Module(style);
   stub.exports = {};
@@ -151,7 +151,7 @@ function channelsView(t: TestContext) {
     if (previous) require.cache[style] = previous;
     else delete require.cache[style];
   });
-  return require("../components/channels-settings") as typeof import("../components/channels-settings");
+  return require("../components/channels/channels-settings") as typeof import("../components/channels/channels-settings");
 }
 
 const allChannels = channelSettings.parse({

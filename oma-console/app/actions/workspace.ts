@@ -5,16 +5,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/dal";
-import { answerCampaignPublication, answerListingAccount, approveCampaignPublication, deleteCampaignPublication, dropCampaignPublication, editCampaignPublication, finishCampaignPersonStep, changeCampaignPublicationSchedule, markCampaignPublicationPosted, postCampaignPublicationNow, restoreCampaignPublication, retryCampaignPublication, skipCampaignPublication, unapproveCampaignPublication, updatePlannedPost } from "@/lib/server/agent-publications";
-import { skippedLine } from "@/lib/skip-reasons";
-import type { ComposioSignIn } from "@/lib/campaign-tools-view";
-import { completeAgentSetup, needsAgentSetup, requireAgentSetup } from "@/lib/server/agent-setup";
-import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/host-keys";
-import { addCampaignToolWithConnection, applyCampaignInstructions, readInstructionsVersion, requestComposioSignIn, saveCampaignInstructions, saveCampaignIntegrationConnection, undoCampaignInstructions, updateCampaignAppLogin, updateCampaignIntegrations, type CampaignInstructions, type InstructionsVersionDetail, type IntegrationBinding } from "@/lib/server/agent-workspace";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
-import { prepareCampaignDashboard } from "@/lib/server/analytics";
-import { changeCampaignRunState, saveCampaignPlan, syncCampaignAgents, syncCampaignTools, workspaceId, approveWorkspacePublication, listWorkspacePublications, publicationRevision, brandUpdate, knowledgeUpdate, playbookUpdate, saveCampaignConfiguration, saveCampaignMode, saveStandaloneModel, saveWorkspaceRecord, WorkspaceRequestError, type CampaignConfigurationResult, type StandaloneModelResult, type WorkspaceEdit } from "@/lib/server/agent-workspace";
+import { requireUser } from "@/lib/auth/dal";
+import { answerCampaignPublication, answerListingAccount, approveCampaignPublication, deleteCampaignPublication, dropCampaignPublication, editCampaignPublication, finishCampaignPersonStep, changeCampaignPublicationSchedule, markCampaignPublicationPosted, postCampaignPublicationNow, restoreCampaignPublication, retryCampaignPublication, skipCampaignPublication, unapproveCampaignPublication, updatePlannedPost } from "@/lib/server/publications/agent-publications";
+import { skippedLine } from "@/lib/publications/skip-reasons";
+import type { ComposioSignIn } from "@/lib/campaigns/campaign-tools-view";
+import { completeAgentSetup, needsAgentSetup, requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-keys";
+import { addCampaignToolWithConnection, applyCampaignInstructions, readInstructionsVersion, requestComposioSignIn, saveCampaignInstructions, saveCampaignIntegrationConnection, undoCampaignInstructions, updateCampaignAppLogin, updateCampaignIntegrations, type CampaignInstructions, type InstructionsVersionDetail, type IntegrationBinding } from "@/lib/server/agent/agent-workspace";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { prepareCampaignDashboard } from "@/lib/server/results/analytics";
+import { changeCampaignRunState, saveCampaignPlan, syncCampaignAgents, syncCampaignTools, workspaceId, approveWorkspacePublication, listWorkspacePublications, publicationRevision, brandUpdate, knowledgeUpdate, playbookUpdate, saveCampaignConfiguration, saveCampaignMode, saveStandaloneModel, saveWorkspaceRecord, WorkspaceRequestError, type CampaignConfigurationResult, type StandaloneModelResult, type WorkspaceEdit } from "@/lib/server/agent/agent-workspace";
 
 export async function saveWorkspaceEdit(
   collection: WorkspaceEdit,

@@ -6,8 +6,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { FeedLook } from "../components/native/feeds";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { FeedLook } from "../components/publications/native/feeds";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const post = {
   id: "p1", revision: 1, status: "pending_approval", platform: "facebook", kind: "post", awaitingPublisher: false,
@@ -22,7 +22,7 @@ test("Facebook shows one picture whole in its own shape, and cuts only a picture
   const html = renderToStaticMarkup(createElement(FeedLook, { item: post, app: "facebook" }));
   assert.match(html, /<article class="np np-fd np-facebook"[^]*<div class="np-media np-fd-media" data-count="1"><img src="\/preview-files\/t\/01\.jpg"/);
 
-  const css = readFileSync(new URL("../components/native-preview.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readFileSync(new URL("../components/publications/native-preview.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (selector: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, name]) => name.trim() === selector)?.[2] ?? "";
   const frame = rule('.np-facebook .np-fd-media[data-count="1"]');
   const picture = rule('.np-facebook .np-fd-media[data-count="1"] img');

@@ -4,16 +4,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { requireUser } from "@/lib/dal";
-import { phaseHome } from "@/lib/onboarding-progress";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { onboardingSite, readOnboardingProgress, type OnboardingProgress } from "@/lib/server/onboarding-progress";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
+import { requireUser } from "@/lib/auth/dal";
+import { phaseHome } from "@/lib/onboarding/onboarding-progress";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { onboardingSite, readOnboardingProgress, type OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 import { ProgressView } from "./progress-view";
 import { ResearchSea } from "./research-sea";
-import "@/components/workspace-document.css";
+import "@/components/documents/workspace-document.css";
 import "./research.css";
 
 export const metadata: Metadata = { title: "Researching your brand" };

@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
 
-import { routeShape, scrubEvent } from "../lib/product-analytics";
-import { analyticsResponse, readAnalytics } from "../lib/server/apps-http";
-import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/product-analytics";
-import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched, sandboxSwitched } from "../lib/server/settings-events";
+import { routeShape, scrubEvent } from "../lib/shared/product-analytics";
+import { analyticsResponse, readAnalytics } from "../lib/server/settings/apps-http";
+import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/shared/product-analytics";
+import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched, sandboxSwitched } from "../lib/server/settings/settings-events";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
 const require = createRequire(import.meta.url);

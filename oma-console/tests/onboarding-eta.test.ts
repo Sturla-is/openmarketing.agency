@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { minutesLeft, researchRemaining, typicalMs, waitText } from "../lib/onboarding-eta";
-import type { ResearchStep, StepId } from "../lib/onboarding-progress";
+import { minutesLeft, researchRemaining, typicalMs, waitText } from "../lib/onboarding/onboarding-eta";
+import type { ResearchStep, StepId } from "../lib/onboarding/onboarding-progress";
 
 const minute = 60_000;
 const step = (id: StepId, state: ResearchStep["state"], startedAt: number | null = null): ResearchStep => ({

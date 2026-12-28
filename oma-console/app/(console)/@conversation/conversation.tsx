@@ -1,16 +1,16 @@
 /** Loads the authenticated conversation and its Hermes history for a workspace or campaign. */
 
 import { Suspense } from "react";
-import { requireUser } from "@/lib/dal";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { agentStatus } from "@/lib/server/agent-chat";
-import { workspaceId } from "@/lib/server/agent-workspace";
-import { loadChatHistory } from "@/lib/server/chat-history";
-import { HermesChat } from "@/components/hermes-chat";
-import { ChatSkeleton } from "@/components/skeleton-parts";
-import { findPreview } from "@/lib/server/previews";
-import { loadChannelSettings } from "@/lib/server/channels";
-import { onboardingUnderway } from "@/lib/server/first-session";
+import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { agentStatus } from "@/lib/server/agent/agent-chat";
+import { workspaceId } from "@/lib/server/agent/agent-workspace";
+import { loadChatHistory } from "@/lib/server/chat/chat-history";
+import { HermesChat } from "@/components/chat/hermes-chat";
+import { ChatSkeleton } from "@/components/shared/skeleton-parts";
+import { findPreview } from "@/lib/server/publications/previews";
+import { loadChannelSettings } from "@/lib/server/settings/channels";
+import { onboardingUnderway } from "@/lib/server/onboarding/first-session";
 
 /** The asset a new chat edits, from `?chat=new&asset=<campaign>/<name>/<version>`. */
 async function assetContext(asset: unknown) {

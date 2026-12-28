@@ -10,12 +10,12 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { logoutAction } from "@/app/actions/auth";
-import { OmaLogo } from "@/components/oma-logo";
-import { StandaloneModelSettings } from "@/components/standalone-model-settings";
-import { requireUser } from "@/lib/dal";
-import { needsAgentSetup } from "@/lib/server/agent-setup";
-import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
+import { OmaLogo } from "@/components/shared/oma-logo";
+import { StandaloneModelSettings } from "@/components/settings/standalone-model-settings";
+import { requireUser } from "@/lib/auth/dal";
+import { needsAgentSetup } from "@/lib/server/agent/agent-setup";
+import { loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 import { CalmSea } from "../onboarding/calm-sea";
 import "../onboarding/flow.css";

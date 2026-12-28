@@ -10,10 +10,10 @@ import { useState, useTransition, type CSSProperties, type ReactNode } from "rea
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { KitNote, ProfileKit, profileNoun, useKitSay } from "@/components/profile-kit";
-import { MarkdownContent } from "@/components/workspace-document";
-import { openWidth } from "@/lib/look-width";
-import { platformName } from "@/lib/publication-labels";
+import { KitNote, ProfileKit, profileNoun, useKitSay } from "@/components/publications/profile-kit";
+import { MarkdownContent } from "@/components/documents/workspace-document";
+import { openWidth } from "@/lib/publications/look-width";
+import { platformName } from "@/lib/publications/publication-labels";
 
 import { OpenItem } from "./open-item";
 import type { Entry } from "./queue";

@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { sandboxApproval } from "../lib/sandbox-approvals";
-import { answerSandboxRequest, readSandboxRequests } from "../lib/sandbox-approvals-client";
-import { readSandbox, sandboxResponse } from "../lib/server/sandbox";
-import { readSandboxApprovals, sandboxAnswerResponse, sandboxApprovalsResponse } from "../lib/server/sandbox-approvals";
+import { sandboxApproval } from "../lib/sandbox/sandbox-approvals";
+import { answerSandboxRequest, readSandboxRequests } from "../lib/sandbox/sandbox-approvals-client";
+import { readSandbox, sandboxResponse } from "../lib/server/sandbox/sandbox";
+import { readSandboxApprovals, sandboxAnswerResponse, sandboxApprovalsResponse } from "../lib/server/sandbox/sandbox-approvals";
 
 const origin = "http://console.test";
 const key = "d".repeat(64);

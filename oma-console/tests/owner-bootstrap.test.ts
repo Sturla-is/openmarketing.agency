@@ -10,7 +10,7 @@ import { text } from "node:stream/consumers";
 import { test, type TestContext } from "node:test";
 
 import { getDb } from "../lib/db";
-import { controlPlane } from "../lib/server/control-plane";
+import { controlPlane } from "../lib/server/shared/control-plane";
 
 const cwd = join(import.meta.dirname, "..");
 const argv = ["--import", "tsx", "scripts/owner-bootstrap.ts"];

@@ -11,14 +11,14 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ComponentType } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { CampaignChatContext, type CampaignChat } from "../components/campaign-chat-context";
-import { campaignsUnderway, sessionDone } from "../lib/first-session";
-import type { OnboardingPhase } from "../lib/onboarding-progress";
+import { CampaignChatContext, type CampaignChat } from "../components/chat/campaign-chat-context";
+import { campaignsUnderway, sessionDone } from "../lib/onboarding/first-session";
+import type { OnboardingPhase } from "../lib/onboarding/onboarding-progress";
 
 const require = createRequire(import.meta.url);
 const real = {
-  workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace"),
-  publications: require("../lib/server/agent-publications.ts") as typeof import("../lib/server/agent-publications"),
+  workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace"),
+  publications: require("../lib/server/publications/agent-publications.ts") as typeof import("../lib/server/publications/agent-publications"),
 };
 
 /** Puts `exports` in place of a module until the test ends. */
@@ -61,7 +61,7 @@ type World = {
 function stubWorkspace(t: TestContext, { phase = "saved", campaigns = plan.map((id) => saved(id)), problem = "", marks = {}, skipped, picked = [], connected, down }: World) {
   const seen = { asked: 0, marks };
   const records = { campaigns, brands: [] };
-  stub(t, "../lib/server/onboarding-progress.ts", {
+  stub(t, "../lib/server/onboarding/onboarding-progress.ts", {
     readOnboarding: async () => {
       seen.asked++;
       if (down) throw new real.workspace.WorkspaceRequestError(503, "Couldn’t reach the agent workspace.");
@@ -69,22 +69,22 @@ function stubWorkspace(t: TestContext, { phase = "saved", campaigns = plan.map((
         brandName: null, steps: [], launch: { steps: [], problem } }, records, campaignIds: plan };
     },
   });
-  stub(t, "../lib/server/project-setup.ts", { readProjectSetup: () => ({ setup: { status: skipped ? "skipped" : "done" } }) });
-  stub(t, "../lib/server/user-marks.ts", {
+  stub(t, "../lib/server/onboarding/project-setup.ts", { readProjectSetup: () => ({ setup: { status: skipped ? "skipped" : "done" } }) });
+  stub(t, "../lib/server/onboarding/user-marks.ts", {
     readUserMarks: () => ({ ...marks }), setUserMark: (_: string, mark: string, value = "1") => { marks[mark] = value; },
   });
-  stub(t, "../lib/server/agent-workspace.ts", { ...real.workspace, readCampaignToolConnections: async () => ({ integrations: [], connections: [] }) });
-  stub(t, "../lib/server/agent-publications.ts", {
+  stub(t, "../lib/server/agent/agent-workspace.ts", { ...real.workspace, readCampaignToolConnections: async () => ({ integrations: [], connections: [] }) });
+  stub(t, "../lib/server/publications/agent-publications.ts", {
     ...real.publications, listCampaignPublications: async () => ({ publications: [], skipped: 0 }),
     loadPublicationCalendar: async () => ({ publications: [] }),
   });
-  stub(t, "../lib/server/channels.ts", {
+  stub(t, "../lib/server/settings/channels.ts", {
     loadChannelSettings: async () => ({ connections: { telegram: { configured: Boolean(connected), disabled: false, state: "connected" } } }),
   });
   return seen;
 }
 
-const loadServer = (t: TestContext) => fresh<typeof import("../lib/server/first-session")>(t, "../lib/server/first-session.ts");
+const loadServer = (t: TestContext) => fresh<typeof import("../lib/server/onboarding/first-session")>(t, "../lib/server/onboarding/first-session.ts");
 
 const chat: CampaignChat = { crew: [], expanded: false, toggleExpanded: () => {} };
 /** Where the workspace chat offers a channel: Home, "Ask OMA" beside a page, and the chat's own page. */
@@ -97,11 +97,11 @@ async function renderChat(t: TestContext, panel: CampaignChat) {
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
-  stub(t, "../lib/server/agent-chat.ts", { agentStatus: async () => ({ ready: true }) });
-  stub(t, "../lib/server/chat-history.ts", { loadChatHistory: async () => ({ chats: [] }) });
-  stub(t, "../lib/server/previews.ts", { findPreview: async () => undefined });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/server/agent/agent-chat.ts", { agentStatus: async () => ({ ready: true }) });
+  stub(t, "../lib/server/chat/chat-history.ts", { loadChatHistory: async () => ({ chats: [] }) });
+  stub(t, "../lib/server/publications/previews.ts", { findPreview: async () => undefined });
   for (const actions of ["auth", "chat", "survey", "tasks", "workspace"]) stub(t, `../app/actions/${actions}.ts`, {});
   stub(t, "../app/actions/project-setup.ts", { retryProjectSetup: async () => ({}) });
   loadServer(t);

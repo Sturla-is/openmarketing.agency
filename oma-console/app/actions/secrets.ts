@@ -1,6 +1,6 @@
 "use server";
 
-import { requireUser } from "@/lib/dal";
+import { requireUser } from "@/lib/auth/dal";
 import { refreshConsole } from "@/lib/server/mcp/registry";
 import { submitSecretRequest } from "@/lib/server/mcp/secret-requests";
 

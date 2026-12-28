@@ -9,11 +9,11 @@
 import { useId, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download } from "lucide-react";
 
-import { goesOutAt, wasDueAt } from "@/lib/campaign-overview";
-import { draftShape, firstComment } from "@/lib/draft-identity";
-import { platformName } from "@/lib/publication-labels";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
-import { profileChange } from "@/lib/you-post";
+import { goesOutAt, wasDueAt } from "@/lib/campaigns/campaign-overview";
+import { draftShape, firstComment } from "@/lib/publications/draft-identity";
+import { platformName } from "@/lib/publications/publication-labels";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
+import { profileChange } from "@/lib/publications/you-post";
 
 /** The two reasons to skip, as the learn step reads them. */
 export const skipReasons = ["Skip: not a good fit", "Skip: no time"] as const;

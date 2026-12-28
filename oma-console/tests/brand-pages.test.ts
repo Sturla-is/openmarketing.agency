@@ -6,10 +6,10 @@ import { test, type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
-import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords } from "../lib/brand-profile";
-import { followingCampaigns } from "../lib/brand-words";
-import { railDestinationOf } from "../lib/console-rail";
-import type { AgentWorkspace, SavedBrand, SavedCampaign } from "../lib/server/agent-workspace";
+import { approvalWords, brandAudience, brandDifference, brandIcon, brandLinks, brandRecords } from "../lib/brand/brand-profile";
+import { followingCampaigns } from "../lib/brand/brand-words";
+import { railDestinationOf } from "../lib/shared/console-rail";
+import type { AgentWorkspace, SavedBrand, SavedCampaign } from "../lib/server/agent/agent-workspace";
 
 const knowledge = `# Fernway brand knowledge
 
@@ -159,16 +159,16 @@ function stub(t: TestContext, file: string, exports: object) {
 /** Renders a Brand route as the server would, with the workspace, the session and server actions stubbed. */
 async function renderBrandRoute(t: TestContext, route: string, records: AgentWorkspace | undefined, path: string, query: Record<string, string> = {}) {
   const require = createRequire(import.meta.url);
-  const workspaceModule = require.resolve("../lib/server/agent-workspace");
-  stub(t, require.resolve("../lib/dal"), { requireUser: async () => ({ id: "owner" }) });
+  const workspaceModule = require.resolve("../lib/server/agent/agent-workspace");
+  stub(t, require.resolve("../lib/auth/dal"), { requireUser: async () => ({ id: "owner" }) });
   stub(t, require.resolve("../app/actions/chat"), { sendChatMessage: async () => ({ ok: true }) });
   stub(t, require.resolve("../app/actions/workspace"), { saveWorkspaceEdit: async () => ({ message: "" }) });
   stub(t, require.resolve("next/navigation"), { usePathname: () => path, useRouter: () => ({ refresh() {} }) });
   stub(t, workspaceModule, { ...require(workspaceModule), loadAgentWorkspace: async () => (records ? { records } : { error: "oma-agent is offline." }) });
-  stub(t, require.resolve("../lib/server/uploads"), {
+  stub(t, require.resolve("../lib/server/agent/uploads"), {
     listUploads: async () => [{ id: "e".repeat(32), name: "press-kit.png", size: 2048, type: "image/png", createdAt: "2026-12-01T00:00:00Z" }],
   });
-  stub(t, require.resolve("../lib/server/document-layout"), {
+  stub(t, require.resolve("../lib/server/documents/document-layout"), {
     readDocumentLayout: () => ({ contentHash: "a".repeat(64), generating: false }),
   });
   // Node renders the real route and its components; Next handles these CSS imports in the app.
@@ -177,7 +177,7 @@ async function renderBrandRoute(t: TestContext, route: string, records: AgentWor
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
   // Each route loads fresh, so it reads this test's stubs, and the read its page shares with the layout does too.
   const brandFolder = require.resolve("../app/(console)/(workspace)/brand/brand-page").replace(/brand-page\.tsx$/, "");
-  const pageWorkspace = require.resolve("../lib/server/page-workspace");
+  const pageWorkspace = require.resolve("../lib/server/agent/page-workspace");
   for (const file of Object.keys(require.cache)) if (file.startsWith(brandFolder) || file === pageWorkspace) delete require.cache[file];
   const page = require.resolve(route);
   const { default: Page } = require(page) as { default: ComponentType<{ searchParams: Promise<Record<string, string>> }> };

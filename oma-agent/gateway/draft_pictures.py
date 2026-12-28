@@ -71,7 +71,7 @@ def linked(text: str) -> list[tuple[str, str]]:
 
 
 def is_html_email(text: str) -> bool:
-    """Markup that opens and closes like an email body: ``isHtmlEmail`` in oma-console/lib/email-html.ts."""
+    """Markup that opens and closes like an email body: ``isHtmlEmail`` in oma-console/lib/publications/email-html.ts."""
     return bool(_HTML_OPEN.match(text) and _HTML_CLOSE.search(text))
 
 
@@ -175,7 +175,7 @@ def render_email(html: str, folder: Path) -> list[Path]:
 
 
 def _document(html: str, nonce: str) -> str:
-    """The Console's email frame (emailDocument in oma-console/lib/email-html.ts) at phone width, plus the one
+    """The Console's email frame (emailDocument in oma-console/lib/publications/email-html.ts) at phone width, plus the one
     script of ours that fits it to the window. The email's own scripts stay blocked."""
     return ("<!doctype html><html><head><meta charset=\"utf-8\">"
             "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src https: data:; "

@@ -3,10 +3,10 @@
  * open screen can follow without reading the whole chat again.
  */
 
-import { getSessionUser } from "@/lib/dal";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readFirstCampaign, screenVersion } from "@/lib/server/first-campaign";
-import { readProjectSetup } from "@/lib/server/project-setup";
+import { getSessionUser } from "@/lib/auth/dal";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readFirstCampaign, screenVersion } from "@/lib/server/onboarding/first-campaign";
+import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 const headers = { "Cache-Control": "private, no-store" };
 

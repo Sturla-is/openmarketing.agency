@@ -14,19 +14,19 @@ import { ArrowRight, CalendarClock, Check, ChevronDown, Coins, KeyRound, Plug, R
 
 import { answerBlockedTask, operateTask } from "@/app/actions/tasks";
 import { updateAppLoginAction, updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { AppLoginAsk } from "@/components/app-login";
-import { BlockQuestionsForm } from "@/components/block-questions-form";
-import { SiteCode } from "@/components/code-block";
-import { TaskThread, threadSize } from "@/components/task-thread";
-import { MarkdownContent } from "@/components/workspace-document";
-import { agentDisplayName } from "@/lib/agent-name";
-import { dontPublishFields, dontPublishQuestion } from "@/lib/campaign-overview";
-import { campaignToolsPath } from "@/lib/console-links";
-import { asksAboutMail } from "@/lib/directory-mail";
-import { platformName } from "@/lib/publication-labels";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
-import { maxTaskComment, type TaskActionResult } from "@/lib/tasks";
+import { AppLoginAsk } from "@/components/campaigns/app-login";
+import { BlockQuestionsForm } from "@/components/publications/block-questions-form";
+import { SiteCode } from "@/components/shared/code-block";
+import { TaskThread, threadSize } from "@/components/publications/task-thread";
+import { MarkdownContent } from "@/components/documents/workspace-document";
+import { agentDisplayName } from "@/lib/campaigns/agent-name";
+import { dontPublishFields, dontPublishQuestion } from "@/lib/campaigns/campaign-overview";
+import { campaignToolsPath } from "@/lib/shared/console-links";
+import { asksAboutMail } from "@/lib/publications/directory-mail";
+import { platformName } from "@/lib/publications/publication-labels";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { maxTaskComment, type TaskActionResult } from "@/lib/campaigns/tasks";
 
 import { AskBox, Technical } from "./detail-parts";
 import { ListingPassword, ListingSignIn } from "./listing-account";

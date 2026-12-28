@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockedReason, groupTasks, isRunFailure, selectTaskBoard, stoppedSummary, type TaskBoard } from "../lib/tasks";
-import { maintenanceTasks } from "../lib/server/workspace-tasks";
+import { blockedReason, groupTasks, isRunFailure, selectTaskBoard, stoppedSummary, type TaskBoard } from "../lib/campaigns/tasks";
+import { maintenanceTasks } from "../lib/server/agent/workspace-tasks";
 
 function board(slug: string, ...tasks: { id: string; status: string }[]): TaskBoard {
   return { slug, name: slug, unavailable: false, tasks: tasks.map((task) => ({

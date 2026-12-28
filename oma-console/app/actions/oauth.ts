@@ -2,12 +2,12 @@
 
 import { redirect } from "next/navigation";
 
-import { me } from "@/lib/backend";
-import { requireAccessToken, requireUser } from "@/lib/dal";
+import { me } from "@/lib/auth/backend";
+import { requireAccessToken, requireUser } from "@/lib/auth/dal";
 import { approvedAddress, authorizeParams, checkAuthorize, connectionName, deniedAddress, type AuthorizeParams } from "@/lib/server/mcp/oauth/authorize";
 import { createCode } from "@/lib/server/mcp/oauth/grants";
 import { pageConsoleOrigin } from "@/lib/server/mcp/oauth/page";
-import { captureServerEvent } from "@/lib/server/product-analytics";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 
 export type ConnectState = { error?: string; returnTo?: string };
 

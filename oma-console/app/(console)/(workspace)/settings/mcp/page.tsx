@@ -2,11 +2,11 @@
 
 import type { Metadata } from "next";
 
-import { AiClientSettings } from "@/components/mcp-key-settings";
-import { SettingsPage } from "@/components/settings-navigation";
-import { requireUser } from "@/lib/dal";
+import { AiClientSettings } from "@/components/settings/mcp-key-settings";
+import { SettingsPage } from "@/components/settings/settings-navigation";
+import { requireUser } from "@/lib/auth/dal";
 
-import "@/components/settings-shell.css";
+import "@/components/settings/settings-shell.css";
 import "../settings.css";
 import "./mcp.css";
 

@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { NativePreview } from "../components/native-preview";
-import { ListingLook } from "../components/native/pages";
-import { listingCard } from "../lib/listing-card";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { NativePreview } from "../components/publications/native-preview";
+import { ListingLook } from "../components/publications/native/pages";
+import { listingCard } from "../lib/publications/listing-card";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 test("a listing with fields shows as a product page: name, Visit, chips, About and Details", () => {
   const text = "Name: Adlume\nWebsite URL: https://useadlume.website/\nCategories: Marketing\nIndustries: Digital Marketing, Marketing\n"

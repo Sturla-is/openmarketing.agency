@@ -1,8 +1,8 @@
 /** Reads the signed-in operator’s campaign activity through the private workspace service. */
 
-import { getSessionUser } from "@/lib/dal";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { campaignActivityQuery, readCampaignActivity } from "@/lib/server/campaign-activity";
+import { getSessionUser } from "@/lib/auth/dal";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { campaignActivityQuery, readCampaignActivity } from "@/lib/server/campaigns/campaign-activity";
 
 const headers = { "Cache-Control": "private, no-store" };
 

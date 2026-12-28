@@ -9,19 +9,19 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { changeCampaignRunAction, composioSignInAction, saveBadgeChoiceAction, saveCampaignIntegrationConnectionAction, updateAppLoginAction, updateCampaignToolAction } from "@/app/actions/workspace";
-import { CampaignConnect } from "@/components/campaign-connect";
-import { needsAppLogin, needsBadgeChoice, unconnectedTools } from "@/lib/campaign-tools-view";
-import { campaignSetupPath } from "@/lib/console-links";
-import { requireUser } from "@/lib/dal";
+import { CampaignConnect } from "@/components/campaigns/campaign-connect";
+import { needsAppLogin, needsBadgeChoice, unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { campaignSetupPath } from "@/lib/shared/console-links";
+import { requireUser } from "@/lib/auth/dal";
 import {
   refreshCampaignToolConnections, workspaceId, type CampaignToolConnections,
-} from "@/lib/server/agent-workspace";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
-import "@/components/app-login.css";
-import "@/components/badge-choice.css";
-import "@/components/composio-wallet-note.css";
-import "@/components/tool-account.css";
-import { ConnectSkeleton } from "@/components/page-skeletons";
+} from "@/lib/server/agent/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import "@/components/campaigns/app-login.css";
+import "@/components/campaigns/badge-choice.css";
+import "@/components/campaigns/composio-wallet-note.css";
+import "@/components/campaigns/tool-account.css";
+import { ConnectSkeleton } from "@/components/shell/page-skeletons";
 import "./connect.css";
 
 type Props = { params: Promise<{ id: string }> };

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { campaignLines, mostActive, publicationLabel, type OverviewCampaign } from "../lib/chat-overview";
-import { campaignTone } from "../lib/campaign-tone";
-import { greetingName } from "../lib/greeting-name";
+import { campaignLines, mostActive, publicationLabel, type OverviewCampaign } from "../lib/chat/chat-overview";
+import { campaignTone } from "../lib/campaigns/campaign-tone";
+import { greetingName } from "../lib/onboarding/greeting-name";
 
 const now = Date.parse("2026-12-18T12:00:00Z");
 const hours = (count: number) => new Date(now + count * 3_600_000).toISOString();

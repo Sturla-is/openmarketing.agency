@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { answerFailures, notSaved } from "../lib/action-failure";
+import { answerFailures, notSaved } from "../lib/shared/action-failure";
 
 type State = { message?: string; error?: string };
 

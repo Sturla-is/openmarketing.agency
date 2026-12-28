@@ -2,8 +2,8 @@
 
 import { connection } from "next/server";
 
-import { openApiDocument } from "@/lib/server/openapi";
-import { loadSettings } from "@/lib/server/settings";
+import { openApiDocument } from "@/lib/server/shared/openapi";
+import { loadSettings } from "@/lib/server/shared/settings";
 
 export async function GET() {
   await connection();

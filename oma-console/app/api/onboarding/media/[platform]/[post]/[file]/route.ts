@@ -1,8 +1,8 @@
 /** Serves the images of the brand's own collected posts to the signed-in console owner. */
 
-import { getSessionUser } from "@/lib/dal";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readOnboardingPostMedia } from "@/lib/server/onboarding-progress";
+import { getSessionUser } from "@/lib/auth/dal";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readOnboardingPostMedia } from "@/lib/server/onboarding/onboarding-progress";
 
 const headers = {
   "X-Content-Type-Options": "nosniff",

@@ -75,7 +75,7 @@
 .apx-hint { margin: 12px 0 0; color: #9aa3aa; font-size: 12.5px; }
 .apx-older { align-self: flex-start; margin-top: 16px; text-decoration: none; }
 
-/* Posts: two columns of cards. The card itself, and how a long one ends, is in components/post-card.css: the campaign
+/* Posts: two columns of cards. The card itself, and how a long one ends, is in components/publications/post-card.css: the campaign
    page and the chat draw the same one. */
 .apx-grid { margin-top: 16px; columns: 2; column-gap: 16px; }
 .apx-grid > .apx-card { margin-bottom: 16px; }

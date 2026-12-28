@@ -16,10 +16,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   approveLabel, approvedLine, approvesOnCard, approvesWithAll, blockedLine, cardWhen, queueRows, rowTimes, scheduleExpired, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
-import { missedTime } from "../lib/campaign-overview";
-import { filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/launch-film";
-import { skipChoices } from "../lib/skip-reasons";
-import type { CalendarPublication, CampaignPublication } from "../lib/server/agent-publications";
+import { missedTime } from "../lib/campaigns/campaign-overview";
+import { filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/publications/launch-film";
+import { skipChoices } from "../lib/publications/skip-reasons";
+import type { CalendarPublication, CampaignPublication } from "../lib/server/publications/agent-publications";
 import { widgetHtml } from "../lib/server/mcp/apps";
 
 const require = createRequire(import.meta.url);
@@ -29,7 +29,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
-  "../components/use-now.ts": { useNow: () => clock },
+  "../components/shared/use-now.ts": { useNow: () => clock },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -43,8 +43,8 @@ const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approv
   typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CalendarPopover } = require("../app/(console)/(workspace)/calendar/calendar-popover.tsx") as
   typeof import("../app/(console)/(workspace)/calendar/calendar-popover");
-const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
-const { SkipDraft, SkipReasons } = require("../components/skip-draft.tsx") as typeof import("../components/skip-draft");
+const { DraftEditor } = require("../components/publications/draft-editor.tsx") as typeof import("../components/publications/draft-editor");
+const { SkipDraft, SkipReasons } = require("../components/publications/skip-draft.tsx") as typeof import("../components/publications/skip-draft");
 
 const noop = () => {};
 const render = (element: ReactElement) => renderToStaticMarkup(createElement(AppRouterContext.Provider, {
@@ -164,7 +164,7 @@ test("the mark reaches the Console's drafts and its calendar", async (t) => {
   });
   await new Promise<void>((resolve) => server.listen(socket, resolve));
   process.env.OMA_WORKSPACE_SOCKET = socket;
-  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/agent-publications");
+  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/publications/agent-publications");
   for (const marked of [true, false]) {
     answer = { campaign_id: "ph", mode: "yolo", publications: [{ ...native, launch_film: marked || undefined }], next_cursor: null };
     assert.equal(isLaunchFilm(await readCampaignPublication("ph", id)), marked);

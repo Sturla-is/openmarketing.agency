@@ -10,15 +10,15 @@ import { useEffect, useMemo, useState } from "react";
 import { CircleCheck, Clock } from "lucide-react";
 
 import { CrewAvatar } from "@/components/design-system";
-import { PlatformMark } from "@/components/native-preview";
-import { OpenStepNote } from "@/components/open-step-note";
-import { PublicationNote } from "@/components/publication-note";
-import { useNow } from "@/components/use-now";
-import { campaignTone } from "@/lib/campaign-tone";
-import { comingUp, wentOutToday, type ScheduledRun } from "@/lib/campaign-overview";
-import { approvalPath } from "@/lib/console-links";
-import type { OpenStep } from "@/lib/first-session";
-import type { CampaignPublicationGroup } from "@/lib/server/agent-publications";
+import { PlatformMark } from "@/components/publications/native-preview";
+import { OpenStepNote } from "@/components/publications/open-step-note";
+import { PublicationNote } from "@/components/publications/publication-note";
+import { useNow } from "@/components/shared/use-now";
+import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { comingUp, wentOutToday, type ScheduledRun } from "@/lib/campaigns/campaign-overview";
+import { approvalPath } from "@/lib/shared/console-links";
+import type { OpenStep } from "@/lib/onboarding/first-session";
+import type { CampaignPublicationGroup } from "@/lib/server/publications/agent-publications";
 
 type Runs = Record<string, ScheduledRun[]>;
 

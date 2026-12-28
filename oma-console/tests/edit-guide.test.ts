@@ -6,8 +6,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { EditGuide } from "../components/edit-guide";
-import { demoVersions } from "../lib/edit-guide-story";
+import { EditGuide } from "../components/publications/edit-guide";
+import { demoVersions } from "../lib/publications/edit-guide-story";
 
 test("before the browser plays it, the show-how is only a How to edit button: no ring, pointer or caption", () => {
   const html = renderToStaticMarkup(createElement(EditGuide, { ready: true }));

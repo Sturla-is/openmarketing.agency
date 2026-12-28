@@ -1,8 +1,8 @@
 /**
- * Campaign list: `list_campaigns`, drawn as the Console's Campaigns page (components/campaign-library.tsx and
+ * Campaign list: `list_campaigns`, drawn as the Console's Campaigns page (components/campaigns/campaign-library.tsx and
  * app/(console)/(workspace)/campaigns/campaigns.css): the heading, the filter tabs and search, and each campaign as its
  * card in its colour. Opening a campaign reads it with `read_campaign` and shows its Overview in place, as the campaign
- * page draws it (components/campaign-overview.tsx, campaign-glance.tsx and campaigns/[id]/campaign.css).
+ * page draws it (components/campaigns/campaign-overview.tsx, campaign-glance.tsx and campaigns/[id]/campaign.css).
  *
  * Pictures (agent mascots, tool logos, channel tiles, the lifebuoy) load from the Console's own public/design-system
  * files through O.consoleLink; when OMA doesn't know the Console's address they're left out (a tool shows its letter).
@@ -15,7 +15,7 @@ const SCRIPT = String.raw`
   var opened = {}, loading = {}, problems = {};
   var filter = "all", query = "";
 
-  // ---- Icons: OmaIcon glyphs (components/oma-icons.tsx) and lucide-react paths, drawn as inline SVG.
+  // ---- Icons: OmaIcon glyphs (components/shared/oma-icons.tsx) and lucide-react paths, drawn as inline SVG.
   function stroke(d, width) {
     return s("path", { d: d, stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round" });
   }
@@ -59,7 +59,7 @@ const SCRIPT = String.raw`
   }
   function mascot(name, size, title) { return art("agents/" + name + ".webp", size, title); }
 
-  // ---- A campaign's word and colour (app/onboarding/campaign-look.ts, lib/campaign-tone.ts).
+  // ---- A campaign's word and colour (app/onboarding/campaign-look.ts, lib/campaigns/campaign-tone.ts).
   var WORDS = [
     [/\bai\b.*(search|answer|citation)|\b[ag]eo\b|citation|llm/i, "AEO"],
     [/technical|site health|crawl|index/i, "Tech SEO"],
@@ -136,7 +136,7 @@ const SCRIPT = String.raw`
   }
   function roleLabel(role) { return str(role).replace(/\b(seo|geo|pr|ai|ux|ui|cms|crm)\b/gi, function (word) { return word.toUpperCase(); }); }
 
-  // ---- Tools and channels (components/tool-logo.tsx, lib/platform-look.ts).
+  // ---- Tools and channels (components/campaigns/tool-logo.tsx, lib/brand/platform-look.ts).
   var TILES = { x: "x", twitter: "x", linkedin: "linkedin", instagram: "instagram", tiktok: "tiktok", email: "email", listmonk: "email" };
   function toolLogo(tool) {
     var name = str(tool.name) || str(tool.id);

@@ -3,18 +3,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { SandboxSettings } from "@/components/sandbox-settings";
-import { SettingsPage } from "@/components/settings-navigation";
-import { StandaloneModelSettings } from "@/components/standalone-model-settings";
-import { requireUser } from "@/lib/dal";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
-import { readMaintenance } from "@/lib/server/apps-http";
-import { hostSuppliesKeys } from "@/lib/server/host-keys";
-import { readSandbox } from "@/lib/server/sandbox";
+import { SandboxSettings } from "@/components/settings/sandbox-settings";
+import { SettingsPage } from "@/components/settings/settings-navigation";
+import { StandaloneModelSettings } from "@/components/settings/standalone-model-settings";
+import { requireUser } from "@/lib/auth/dal";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { readMaintenance } from "@/lib/server/settings/apps-http";
+import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
+import { readSandbox } from "@/lib/server/sandbox/sandbox";
 
-import "@/components/settings-shell.css";
-import "@/components/agent-settings.css";
-import { SettingsBodySkeleton } from "@/components/page-skeletons";
+import "@/components/settings/settings-shell.css";
+import "@/components/settings/agent-settings.css";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 import "./settings.css";
 import "./sandbox.css";
 

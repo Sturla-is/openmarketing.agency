@@ -6,7 +6,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 
 import { mascots, scenes } from "./art";
 

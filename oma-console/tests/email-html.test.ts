@@ -5,11 +5,11 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { HtmlArticle } from "../components/html-article";
-import { NativePreview } from "../components/native-preview";
-import { draftSummary } from "../lib/draft-identity";
-import { emailDocument, htmlText, isHtmlArticle, isHtmlEmail, plainWords } from "../lib/email-html";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { HtmlArticle } from "../components/publications/html-article";
+import { NativePreview } from "../components/publications/native-preview";
+import { draftSummary } from "../lib/publications/draft-identity";
+import { emailDocument, htmlText, isHtmlArticle, isHtmlEmail, plainWords } from "../lib/publications/email-html";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const html = `<!-- PRESENTATION PULSE - daily issue -->
 <div style="display:none">Cora rolls out today &amp; keeps everything editable.&nbsp;&#8203;</div>

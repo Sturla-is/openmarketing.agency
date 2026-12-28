@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import {
   chatFileLimit, chatFileRefusal, fileSize, isVideoFile, maxChatFileBytes, maxChatVideoBytes, splitAttachments, uploadChatFile,
   uploadChunkBytes, withAttachments,
-} from "../lib/chat-attachments";
+} from "../lib/chat/chat-attachments";
 
 const report = { name: "Q3 report (final).pdf", type: "application/pdf", size: 1_258_291, path: "/home/oma/uploads/chat/ab12/Q3 report (final).pdf" };
 const photo = { name: "shop front.jpg", type: "", size: 820, path: "/home/oma/uploads/chat/cd34/shop front.jpg" };

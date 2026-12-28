@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeSchedule, isOneTimeSchedule, localScheduleInput, readScheduleDraft, scheduleFromDraft } from "../lib/job-schedule";
+import { describeSchedule, isOneTimeSchedule, localScheduleInput, readScheduleDraft, scheduleFromDraft } from "../lib/campaigns/job-schedule";
 
 test("describes common cron schedules", () => {
   const cases: [string, string][] = [

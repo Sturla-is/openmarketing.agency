@@ -3,7 +3,7 @@
  * content blockers and strict networks don't drop them. See `ingestResponse` for what is, and isn't, passed on.
  */
 
-import { ingestResponse } from "@/lib/server/product-analytics";
+import { ingestResponse } from "@/lib/server/shared/product-analytics";
 
 export function POST(request: Request) {
   return ingestResponse(request);

@@ -11,7 +11,7 @@ import { useTransition } from "react";
 import { Ban, Trash2 } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 /** Whether the reviewer can still delete it: the publisher hasn't claimed it yet. One whose card is blocked on them is
  * dropped instead, so the campaign hears its place is free. */

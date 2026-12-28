@@ -2,11 +2,11 @@
 
 "use server";
 
-import { requireUser } from "@/lib/dal";
-import type { FileRef, PostFile } from "@/lib/post-media";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { addPostFile, linkPostFile, listPostFiles } from "@/lib/server/post-files";
+import { requireUser } from "@/lib/auth/dal";
+import type { FileRef, PostFile } from "@/lib/publications/post-media";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { addPostFile, linkPostFile, listPostFiles } from "@/lib/server/publications/post-files";
 
 export type PickerAnswer<T> = { ok: true; data: T } | { ok: false; message: string };
 

@@ -2,16 +2,16 @@ import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { ConsoleShell } from "@/components/console-shell";
-import { Loading } from "@/components/ui";
-import { OwnerTimeZoneSeed } from "@/components/owner-time-zone-seed";
-import { ChatSkeleton } from "@/components/skeleton-parts";
-import { chatMinimizedCookie } from "@/lib/chat-panel";
-import { railOpenCookie } from "@/lib/console-rail";
-import { requireUser } from "@/lib/dal";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { onboardingStep } from "@/lib/server/onboarding-gate";
-import { setupLaterCookie } from "@/lib/setup-later";
+import { ConsoleShell } from "@/components/shell/console-shell";
+import { Loading } from "@/components/ui/loading";
+import { OwnerTimeZoneSeed } from "@/components/settings/owner-time-zone-seed";
+import { ChatSkeleton } from "@/components/shared/skeleton-parts";
+import { chatMinimizedCookie } from "@/lib/chat/chat-panel";
+import { railOpenCookie } from "@/lib/shared/console-rail";
+import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { onboardingStep } from "@/lib/server/onboarding/onboarding-gate";
+import { setupLaterCookie } from "@/lib/onboarding/setup-later";
 
 // Signed-in navigation validates the session against the current request.
 export const instant = false;

@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { documentPost, pageCount } from "../lib/document-pages";
-import { feedCrops, feedFrame, feedLayout, feedShows, linkedinCollage, pairCollage, pictureFrame, type Collage } from "../lib/picture-frame";
+import { documentPost, pageCount } from "../lib/documents/document-pages";
+import { feedCrops, feedFrame, feedLayout, feedShows, linkedinCollage, pairCollage, pictureFrame, type Collage } from "../lib/publications/picture-frame";
 
 /** Every shape a maker draws, as width × height. */
 const shapes: Record<string, [width: number, height: number]> = {

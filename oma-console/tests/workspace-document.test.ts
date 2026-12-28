@@ -6,9 +6,9 @@ import type { List } from "mdast";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MarkdownContent, WorkspaceDocument } from "../components/workspace-document";
-import { DocumentReader } from "../components/document-reader";
-import { extractPalette, listLayout, markdownText, parseWorkspaceDocument, phaseLabel } from "../lib/workspace-document";
+import { MarkdownContent, WorkspaceDocument } from "../components/documents/workspace-document";
+import { DocumentReader } from "../components/documents/document-reader";
+import { extractPalette, listLayout, markdownText, parseWorkspaceDocument, phaseLabel } from "../lib/documents/workspace-document";
 
 const brand = `# Fernway Coffee
 

@@ -1,7 +1,7 @@
 /** Validates bearer tokens against the current account and its session version. */
 
-import { unauthorized } from "../common/api-error";
-import { loadSettings } from "../settings";
+import { unauthorized } from "../shared/api-error";
+import { loadSettings } from "@/lib/server/shared/settings";
 import { readAccessToken } from "./tokens";
 import { findUser } from "./users";
 

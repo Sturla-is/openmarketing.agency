@@ -1,6 +1,6 @@
 /**
  * `show_dashboard`: the few charts an MCP client ordered for the owner's question, drawn as the Console's Results page
- * draws its cards and KPI strip (components/workspace-analytics.css). Charts are inline SVG drawn from the result
+ * draws its cards and KPI strip (components/campaigns/results/workspace-analytics.css). Charts are inline SVG drawn from the result
  * itself. Other dates ask OMA for the same dashboard again, so the client's model isn't needed for them.
  */
 

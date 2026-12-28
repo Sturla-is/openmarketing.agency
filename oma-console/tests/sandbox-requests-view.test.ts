@@ -7,8 +7,8 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { SandboxSettings } from "../components/sandbox-settings";
-import type { SandboxApproval } from "../lib/sandbox-approvals";
+import { SandboxSettings } from "../components/settings/sandbox-settings";
+import type { SandboxApproval } from "../lib/sandbox/sandbox-approvals";
 
 const require = createRequire(import.meta.url);
 const now = Date.parse("2026-12-26T09:00:00Z");
@@ -16,7 +16,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}), operateTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
-  "../components/use-now.ts": { useNow: () => now },
+  "../components/shared/use-now.ts": { useNow: () => now },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);

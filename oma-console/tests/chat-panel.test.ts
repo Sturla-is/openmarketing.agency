@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chatPageHref } from "../lib/chat-panel";
+import { chatPageHref } from "../lib/chat/chat-panel";
 
 const chat = "0b7c8d5e-3f1a-4c2b-9d6e-7a8b9c0d1e2f";
 

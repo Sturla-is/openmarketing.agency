@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { draftCampaigns } from "../components/campaign-library";
-import type { LaunchStep } from "../lib/onboarding-progress";
-import type { OnboardingProgress } from "../lib/server/onboarding-progress";
+import { draftCampaigns } from "../components/campaigns/campaign-library";
+import type { LaunchStep } from "../lib/onboarding/onboarding-progress";
+import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
 
 const steps: LaunchStep[] = [
   { key: "visuals", label: "Site visuals", state: "done" },

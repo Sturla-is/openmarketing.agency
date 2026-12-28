@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { launchFormFields } from "../components/launch-preview";
-import { fieldCount, nameKey, submissionFields, submissionText } from "../lib/submission-fields";
+import { launchFormFields } from "../components/publications/launch-preview";
+import { fieldCount, nameKey, submissionFields, submissionText } from "../lib/publications/submission-fields";
 
 const hunt = {
   tagline: "Release notes your users read", description: "Demo turns changelogs into release notes.",

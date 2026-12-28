@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { me } from "@/lib/backend";
-import { brandPageFor } from "@/lib/brand-paths";
-import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "@/lib/cookies";
-import { isExpiring } from "@/lib/jwt";
-import { AUTHORIZE_PATH } from "@/lib/secret-links";
-import { setupLaterCookie } from "@/lib/setup-later";
+import { me } from "./lib/auth/backend";
+import { brandPageFor } from "./lib/brand/brand-paths";
+import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "./lib/auth/cookies";
+import { isExpiring } from "./lib/auth/jwt";
+import { AUTHORIZE_PATH } from "./lib/auth/secret-links";
+import { setupLaterCookie } from "./lib/onboarding/setup-later";
 
 /**
  * Renamed from `middleware.ts` in Next.js 16.
@@ -14,7 +14,7 @@ import { setupLaterCookie } from "@/lib/setup-later";
  * single long-lived access token, so there is nothing to renew here: an expired token
  * means signing in again.
  *
- * This is *not* the authorization boundary. `lib/dal.ts` re-checks every protected
+ * This is *not* the authorization boundary. `lib/auth/dal.ts` re-checks every protected
  * read against the API, per the Next.js guidance that proxy checks are optimistic
  * only.
  */

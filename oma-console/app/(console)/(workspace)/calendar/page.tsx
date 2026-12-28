@@ -1,13 +1,13 @@
 /** Shows every campaign's saved publications on a week or a month of the calendar, by when each goes (or went) live. */
 
 import { Suspense } from "react";
-import { CalendarSkeleton } from "@/components/page-skeletons";
+import { CalendarSkeleton } from "@/components/shell/page-skeletons";
 
-import { requireUser } from "@/lib/dal";
-import { loadPublicationCalendar, type PublicationCalendar } from "@/lib/server/agent-publications";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readOpenStep } from "@/lib/server/first-session";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
+import { requireUser } from "@/lib/auth/dal";
+import { loadPublicationCalendar, type PublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readOpenStep } from "@/lib/server/onboarding/first-session";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 
 import { CalendarView } from "./calendar-view";
 import { modeParam, monthGrid, monthParam, weekGrid, weekParam } from "./calendar-range";

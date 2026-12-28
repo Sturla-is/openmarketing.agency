@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseTaskGroup, taskGroup, taskGroupCounts } from "../lib/campaign-task-groups";
-import { campaignTasksPath } from "../lib/console-links";
+import { parseTaskGroup, taskGroup, taskGroupCounts } from "../lib/campaigns/campaign-task-groups";
+import { campaignTasksPath } from "../lib/shared/console-links";
 
 test("groups each Kanban status as done, in progress, to do or needs attention", () => {
   assert.equal(taskGroup("done"), "done");

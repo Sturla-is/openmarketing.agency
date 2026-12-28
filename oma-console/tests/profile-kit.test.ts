@@ -6,8 +6,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ProfileKit, hasProfile, isProfileKit, kitHowTo, kitMinutes, kitParts, profileKit, profileNoun } from "../components/profile-kit";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { ProfileKit, hasProfile, isProfileKit, kitHowTo, kitMinutes, kitParts, profileKit, profileNoun } from "../components/publications/profile-kit";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 // The popup's server action needs a request, and these tests render without one.
 const require = createRequire(import.meta.url);

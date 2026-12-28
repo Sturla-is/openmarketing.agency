@@ -6,11 +6,11 @@
 import { McpToolError } from "../../registry";
 
 /**
- * `needsAgentSetup` from `lib/server/agent-setup`. That module is marked `server-only`, so it is loaded when a tool
- * runs, not when the tool list is built (tests and scripts list tools outside the React server runtime).
+ * `needsAgentSetup` from `lib/server/agent/agent-setup`. That module is marked `server-only`, so it is loaded when a
+ * tool runs, not when the tool list is built (tests and scripts list tools outside the React server runtime).
  */
 export async function agentSetupNeeded(userId: string): Promise<boolean> {
-  const { needsAgentSetup } = await import("../../../agent-setup");
+  const { needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
   return needsAgentSetup(userId);
 }
 

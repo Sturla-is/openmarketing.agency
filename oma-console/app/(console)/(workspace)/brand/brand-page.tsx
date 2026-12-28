@@ -7,12 +7,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
 
-import { OmaIcon } from "@/components/oma-icons";
-import { brandRecords, brandWebsite } from "@/lib/brand-profile";
-import { followingCampaigns } from "@/lib/brand-words";
-import { requireUser } from "@/lib/dal";
-import type { SavedBrand, SavedCampaign } from "@/lib/server/agent-workspace";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { brandRecords, brandWebsite } from "@/lib/brand/brand-profile";
+import { followingCampaigns } from "@/lib/brand/brand-words";
+import { requireUser } from "@/lib/auth/dal";
+import type { SavedBrand, SavedCampaign } from "@/lib/server/agent/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import { BrandScope } from "./brand-scope";
 
 export type BrandTab = "overview" | "channels" | "research" | "playbook" | "assets";

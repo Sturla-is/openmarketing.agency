@@ -105,7 +105,7 @@ function createMcpOAuthTables(db: DatabaseSync): void {
   `);
 }
 
-/** Version 16: a row here means the hosting service supplies the agents' keys (`lib/server/host-keys.ts`); none means the owner does. */
+/** Version 16: a row here means the hosting service supplies the agents' keys (`lib/server/settings/host-keys.ts`); none means the owner does. */
 function createHostKeysTable(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS host_keys (

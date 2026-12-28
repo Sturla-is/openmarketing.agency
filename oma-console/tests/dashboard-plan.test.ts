@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { getDb } from "../lib/db";
-import { missingCheckMs, readAnalytics, readOrStartAnalytics, redesignForPlan, startMissingDashboards } from "../lib/server/analytics";
-import { measurementFieldId } from "../lib/server/campaign-observations";
+import { missingCheckMs, readAnalytics, readOrStartAnalytics, redesignForPlan, startMissingDashboards } from "../lib/server/results/analytics";
+import { measurementFieldId } from "../lib/server/results/campaign-observations";
 
 const now = Date.UTC(2026, 11, 19, 12);
 const day = 86_400_000;

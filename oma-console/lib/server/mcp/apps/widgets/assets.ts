@@ -1,5 +1,5 @@
 /**
- * Asset gallery: `list_asset_library`, drawn like a campaign's Assets tab in Console (components/campaign-assets.tsx
+ * Asset gallery: `list_asset_library`, drawn like a campaign's Assets tab in Console (components/campaigns/campaign-assets.tsx
  * and the card pictures of previews/asset-parts.tsx): the types with their counts, then a grid of cards, each the
  * asset as it will look, its type, its status and its day. Opening an asset gets a fresh signed link with
  * `get_asset_preview_link` and asks the host to open it. Pictures load from the Console's own address only when OMA
@@ -155,7 +155,7 @@ export const assetsWidget: WidgetSource = {
   var POSTERS = ["linear-gradient(135deg, #0a2530, #2e5262)", "linear-gradient(135deg, #24175e, #6b4ee6)",
     "linear-gradient(135deg, #0a6e7e, #2e5262)", "linear-gradient(135deg, #f39a78, #e2572b)"];
 
-  // The campaign's colour, as lib/campaign-tone.ts gives it: its kind's own, else one from its id.
+  // The campaign's colour, as lib/campaigns/campaign-tone.ts gives it: its kind's own, else one from its id.
   var WORDS = [
     [/\\bai\\b.*(search|answer|citation)|\\b[ag]eo\\b|citation|llm/i, "AEO"], [/technical|site health|crawl|index/i, "Tech SEO"],
     [/\\babm\\b|named account/i, "ABM"], [/\\bvs\\b|comparison pages?|alternatives to/i, "VS"], [/tutorial|\\bdocs\\b|developer/i, "Docs"],

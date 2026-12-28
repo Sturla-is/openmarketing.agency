@@ -12,10 +12,10 @@ import { NextRequest } from "next/server";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { UpdateSettings } from "../components/update-settings";
-import { readUpdates, updatesResponse } from "../lib/server/apps-http";
-import { updateStarted } from "../lib/server/settings-events";
-import { currentStep, rememberAnnounced, updateAnnounced, updateStatus, updateSteps, type UpdateStatus } from "../lib/updates";
+import { UpdateSettings } from "../components/settings/update-settings";
+import { readUpdates, updatesResponse } from "../lib/server/settings/apps-http";
+import { updateStarted } from "../lib/server/settings/settings-events";
+import { currentStep, rememberAnnounced, updateAnnounced, updateStatus, updateSteps, type UpdateStatus } from "../lib/settings/updates";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
 const require = createRequire(import.meta.url);

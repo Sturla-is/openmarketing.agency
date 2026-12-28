@@ -3,15 +3,15 @@
 import { toString } from "mdast-util-to-string";
 import { z } from "zod";
 
-import { approvalWords, brandAudience, brandDifference, brandLinks, brandRecords, brandWebsite, type BrandPoint } from "../../../brand-profile";
-import { documentRetryHints } from "../../../document-target";
-import { planLayoutMessage } from "../../../plan-layout";
+import { approvalWords, brandAudience, brandDifference, brandLinks, brandRecords, brandWebsite, type BrandPoint } from "@/lib/brand/brand-profile";
+import { documentRetryHints } from "@/lib/documents/document-target";
+import { planLayoutMessage } from "@/lib/campaigns/plan-layout";
 import {
   brandUpdate, knowledgeUpdate, loadAgentWorkspace, loadBrandAsset, loadBrandDocument, loadBrandLogo, playbookUpdate,
   saveWorkspaceRecord, workspaceId, WorkspaceRequestError, type AgentWorkspace, type BrandAsset, type SavedBrand, type WorkspaceEdit,
-} from "../../agent-workspace";
-import { documentHash, DocumentLayoutValidationError, generateDocumentLayout, readDocumentLayout, type DocumentKind, type DocumentLayout } from "../../document-layout";
-import { deleteAsset, listPreviews, validPreviewName } from "../../previews";
+} from "@/lib/server/agent/agent-workspace";
+import { documentHash, DocumentLayoutValidationError, generateDocumentLayout, readDocumentLayout, type DocumentKind, type DocumentLayout } from "@/lib/server/documents/document-layout";
+import { deleteAsset, listPreviews, validPreviewName } from "@/lib/server/publications/previews";
 import { defineTool, McpToolError, refreshConsole, type ToolArea } from "../registry";
 
 const SAVE_ACTION = "action:app/actions/workspace.ts#saveWorkspaceEdit";
@@ -160,7 +160,7 @@ const readBrandAssets = defineTool({
     const brand = findBrand(await workspaceRecords(), input.brand_id);
     // An agent built before onboarding files, or before previews, has no such list: the page shows what there is.
     // Loaded on use: uploads is `server-only`, which plain Node scripts (the parity test) can't import.
-    const { listUploads } = await import("../../uploads");
+    const { listUploads } = await import("@/lib/server/agent/uploads");
     const [uploads, previews] = await Promise.allSettled([listUploads(), listPreviews()]);
     return {
       brandId: brand.id,

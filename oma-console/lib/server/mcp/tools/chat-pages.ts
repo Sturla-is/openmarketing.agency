@@ -2,21 +2,21 @@
 
 import { z } from "zod";
 
-import { campaignLines, mostActive, type OverviewCampaign } from "../../../chat-overview";
-import { chatFileLimit, isVideoFile, maxAttachmentBytes, maxChatFileBytes, uploadChunkBytes } from "../../../chat-attachments";
+import { campaignLines, mostActive, type OverviewCampaign } from "@/lib/chat/chat-overview";
+import { chatFileLimit, isVideoFile, maxAttachmentBytes, maxChatFileBytes, uploadChunkBytes } from "@/lib/chat/chat-attachments";
 import { approvalLevel, approvalModes, approvalOptions, campaignsUnderway, rulesLine, sessionDone, sharedApprovalLevel, tips,
-  type ApprovalLevel, type TipName } from "../../../first-session";
-import { agentRole } from "../../../onboarding-progress";
-import { readDashboardAgentActivity } from "../../agent-activity";
-import { loadPublicationCalendar } from "../../agent-publications";
+  type ApprovalLevel, type TipName } from "@/lib/onboarding/first-session";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { readDashboardAgentActivity } from "@/lib/server/agent/agent-activity";
+import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
 import { loadAgentWorkspace, saveCampaignMode, workspaceId, workspaceRequest, WorkspaceRequestError, workspaceUpload,
-  type AgentWorkspace, type SavedCampaign } from "../../agent-workspace";
-import { readCampaignProgress } from "../../campaign-progress";
-import { firstSessionOver, markSessionDone, readFirstSession } from "../../first-session";
-import { readHistory } from "../../history";
-import { readOnboarding } from "../../onboarding-progress";
-import { readProjectSetup } from "../../project-setup";
-import { setUserMark } from "../../user-marks";
+  type AgentWorkspace, type SavedCampaign } from "@/lib/server/agent/agent-workspace";
+import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/onboarding/first-session";
+import { readHistory } from "@/lib/server/publications/history";
+import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
+import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { setUserMark } from "@/lib/server/onboarding/user-marks";
 import { defineTool, McpToolError, refreshConsole, type ConsoleTool } from "../registry";
 import { ensureAgentSetup } from "./chat-shared";
 
@@ -198,7 +198,7 @@ const readAgentActivity = defineTool({
   run: (_input, context) => readDashboardAgentActivity(context.user.id),
 });
 
-/* Chat attachments, as `lib/server/uploads.ts` saves them for the chat composer. */
+/* Chat attachments, as `lib/server/agent/uploads.ts` saves them for the chat composer. */
 
 const chatFiles = "/workspace/chat-files";
 const uploadId = z.string().regex(/^[a-f0-9]{16}$/);

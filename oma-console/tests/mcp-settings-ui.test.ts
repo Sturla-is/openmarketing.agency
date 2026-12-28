@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AiClientSettings, ApiKeys } from "../components/mcp-key-settings";
-import { SettingsNavigation } from "../components/settings-navigation";
-import { railGroups } from "../lib/console-rail";
+import { AiClientSettings, ApiKeys } from "../components/settings/mcp-key-settings";
+import { SettingsNavigation } from "../components/settings/settings-navigation";
+import { railGroups } from "../lib/shared/console-rail";
 
 test("Settings navigation links AI clients and marks it current on its page", () => {
   const html = renderToStaticMarkup(createElement(SettingsNavigation, { current: "mcp" }));

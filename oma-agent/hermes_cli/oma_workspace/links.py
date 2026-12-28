@@ -1,6 +1,6 @@
 """Links into the OMA Console, so a message or an agent can send someone to the exact screen they need.
 
-The paths match oma-console/lib/console-links.ts: change both together. The Console's address is
+The paths match oma-console/lib/shared/console-links.ts: change both together. The Console's address is
 ``OMA_CONSOLE_URL`` or ``gateway.oma_notifications.console_url`` in the root profile's config.yaml. Without
 one the links stay relative, which still works inside the Console's own chat.
 

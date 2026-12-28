@@ -4,7 +4,7 @@ import {
   ValidationCollector,
   isPlainObject,
   requiredString,
-} from "../common/validation";
+} from "../shared/validation";
 
 export interface LoginForm {
   username: string;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { pollPublicAccess } from "../lib/public-access-polling";
+import { pollPublicAccess } from "../lib/apps/public-access-polling";
 
 function pollClock(t: TestContext) {
   let next = 0;

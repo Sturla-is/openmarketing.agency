@@ -6,12 +6,12 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { FeedLook } from "../components/native/feeds";
-import { MicroblogLook } from "../components/native/microblog";
-import { GenericLook, PinterestLook } from "../components/native/pages";
-import { RedditLook } from "../components/native/reddit";
-import { VideoLook } from "../components/native/video";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { FeedLook } from "../components/publications/native/feeds";
+import { MicroblogLook } from "../components/publications/native/microblog";
+import { GenericLook, PinterestLook } from "../components/publications/native/pages";
+import { RedditLook } from "../components/publications/native/reddit";
+import { VideoLook } from "../components/publications/native/video";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 type Media = CampaignPublication["content"]["media"][number];
 const picture = (n: number, extra: Partial<Media> = {}): Media =>
@@ -33,7 +33,7 @@ const microblog = (platform: string, media: Media[], text?: string) =>
   renderToStaticMarkup(createElement(MicroblogLook, { item: post(platform, media, text) }));
 
 test("no shared rule cuts a picture to a strip any more", () => {
-  const css = readFileSync(new URL("../components/native-preview.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readFileSync(new URL("../components/publications/native-preview.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, name]) => /\.np-media\b/.test(name) && !/np-cell|np-facebook/.test(name));
   for (const [, name, body] of rules) {
     if (/object-fit: cover/.test(body)) assert.match(name, /\[data-frame\]/, `${name.trim()} cuts only inside a network's frame`);
@@ -102,7 +102,7 @@ test("a video shows whole, alone or with pictures, and TikTok and YouTube never 
   const tiktok = renderToStaticMarkup(createElement(VideoLook, { item: post("tiktok", pictures(3)) }));
   assert.match(tiktok, /<img class="np-tt-photo" src="\/preview-files\/t\/01\.jpg"/);
   assert.match(tiktok, /1\/3/);
-  const css = readFileSync(new URL("../components/native-preview.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/publications/native-preview.css", import.meta.url), "utf8");
   assert.match(css, /\.np-tt-photo \{[^}]*object-fit: contain/);
   assert.match(css, /\.np-yt-player img \{[^}]*object-fit: contain/);
   assert.match(css, /\.np-pin-image \{[^}]*object-fit: contain/);

@@ -6,9 +6,9 @@
 
 import { z } from "zod";
 
-import { analyticsDateRange } from "../../../analytics";
-import { campaignPath } from "../../../console-links";
-import { campaignWorkLines, readCampaignNumbers, startedCampaigns, type CampaignNumber, type CampaignNumbers } from "../../campaign-results";
+import { analyticsDateRange } from "@/lib/results/analytics";
+import { campaignPath } from "@/lib/shared/console-links";
+import { campaignWorkLines, readCampaignNumbers, startedCampaigns, type CampaignNumber, type CampaignNumbers } from "@/lib/server/results/campaign-results";
 import { defineTool, McpToolError, ShownCard } from "../registry";
 import { ownerOrigin } from "./ask-owner";
 import { ensureAgentSetup } from "./chat-shared";

@@ -1,7 +1,7 @@
 /**
  * Publication preview and approval: `read_publication`, `read_reply_publication` (one publication) and
- * `list_approvals` (the queue), drawn as Console's Approvals draws them: the board's post cards (components/post-shell.tsx,
- * post-card.css), each post the way its platform shows it (components/native-preview.tsx), a draft's review as the chat
+ * `list_approvals` (the queue), drawn as Console's Approvals draws them: the board's post cards (components/publications/post-shell.tsx,
+ * post-card.css), each post the way its platform shows it (components/publications/native-preview.tsx), a draft's review as the chat
  * opens it (approvals/draft-review.tsx in `.ap-d.rb-review`), and what waits on the owner as the Needs you blockers
  * (approvals/blockers.tsx). The owner approves, edits and approves, skips or reschedules a draft through the same write
  * tools an MCP client calls, so scopes and revision checks still apply. Blocked tasks in the queue can be answered with
@@ -10,8 +10,8 @@
 
 import {
   filmChange, filmConnect, filmNo, filmQuestion, filmSaveYes, filmWhen, filmYes,
-} from "../../../../launch-film";
-import { filmReasons, skipReasonKeys } from "../../../../skip-reasons";
+} from "@/lib/publications/launch-film";
+import { filmReasons, skipReasonKeys } from "@/lib/publications/skip-reasons";
 import type { WidgetSource } from "./types";
 
 const skipLabels: Record<(typeof skipReasonKeys)[number], string> = {
@@ -23,7 +23,7 @@ const skipChoices = JSON.stringify(skipReasonKeys.map((key) => ({ key, label: sk
 const film = JSON.stringify({ question: filmQuestion, connect: filmConnect, yes: filmYes, saveYes: filmSaveYes, no: filmNo,
   when: filmWhen, change: filmChange, reasons: filmReasons });
 
-/** Lucide icon nodes (lucide-react, ISC) and OMA's railApprovals icon (components/oma-icons.tsx), drawn with O.svg. */
+/** Lucide icon nodes (lucide-react, ISC) and OMA's railApprovals icon (components/shared/oma-icons.tsx), drawn with O.svg. */
 const iconData: Record<string, unknown> = {
   "check": [["path",{"d":"M20 6 9 17l-5-5"}]],
   "pencil": [["path",{"d":"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"}],["path",{"d":"m15 5 4 4"}]],
@@ -63,8 +63,8 @@ const iconData: Record<string, unknown> = {
 
 /**
  * Console's own rules for these screens, with the design tokens written out (the Console's variables don't exist in the
- * widget's frame): approvals.css (the board, and the compact review the chat and drawer use), components/post-card.css,
- * components/native-preview.css, and the design system's inputs, toggles, cushions and dialog (surfaces.css,
+ * widget's frame): approvals.css (the board, and the compact review the chat and drawer use), components/publications/post-card.css,
+ * components/publications/native-preview.css, and the design system's inputs, toggles, cushions and dialog (surfaces.css,
  * primitives.css). Everything is under `.omaw`, so it wins over the runtime's base button and input styles.
  */
 const widgetCss = `
@@ -98,7 +98,7 @@ const widgetCss = `
 .omaw .cu-sea strong { color: #14232e; font-size: 17px; font-weight: 600; }
 .omaw .cu-sea span { max-width: 460px; color: #46606a; font-size: 13px; line-height: 1.45; }
 
-/* The post card (components/post-card.css). */
+/* The post card (components/publications/post-card.css). */
 .omaw .apx-card { position: relative; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: hidden;
   border: 1px solid #e3e2de; border-radius: 14px; background: #fff; cursor: pointer; transition: box-shadow 0.2s ease; }
 .omaw .apx-card:hover { box-shadow: 0 6px 14px -4px #1b1b2229, 0 1px 2px #1b1b220f; }
@@ -240,7 +240,7 @@ const widgetCss = `
 .omaw .tech pre { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; background: #f6f5f2; color: #3e4d53;
   font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Skip (components/skip-draft.tsx): the dialog's body, in place under the review. */
+/* Skip (components/publications/skip-draft.tsx): the dialog's body, in place under the review. */
 .omaw .ap-skip { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid #e3e2de; border-radius: 14px; background: #fff; color: #0a2530; }
 .omaw .ds-dialog-head { display: flex; align-items: center; gap: 12px; }
 .omaw .ds-dialog-head h2 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
@@ -270,7 +270,7 @@ const widgetCss = `
 .omaw .ds-cushion[data-tone="navy"]:hover:not(:disabled) { background: #262422; }
 .omaw .ds-cushion:disabled { cursor: not-allowed; opacity: 0.6; }
 
-/* Posts as their platform draws them (components/native-preview.css). */
+/* Posts as their platform draws them (components/publications/native-preview.css). */
 .omaw .np { overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.1); color: #0f1419;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; text-align: left; }
 .omaw .np p { margin: 0; }
@@ -400,7 +400,7 @@ export const publicationWidget: WidgetSource = {
   // Logos the Console serves (the logos in components/design-system/art.ts), loaded from its own address.
   var LOGOS = ["x", "linkedin", "youtube", "github", "discord", "reddit", "ghost", "wordpress", "webflow", "elevenlabs", "listmonk", "umami",
     "openrouter", "whatsapp", "telegram", "slack", "cloudflare", "tiktok", "instagram"];
-  /** A platform's mark (components/native/mark.tsx): its logo, its coloured tile, or a globe. */
+  /** A platform's mark (components/publications/native/mark.tsx): its logo, its coloured tile, or a globe. */
   function mark(platform, size) {
     var key = str(platform) === "twitter" ? "x" : str(platform);
     var src = LOGOS.indexOf(key) >= 0 ? O.consoleLink("/design-system/logos/" + key + ".svg") : "";
@@ -418,7 +418,7 @@ export const publicationWidget: WidgetSource = {
     return icon("globe", size, 2, "np-mark np-mark-any");
   }
 
-  // ---- What a draft is (lib/draft-identity.ts, lib/publication-labels.ts).
+  // ---- What a draft is (lib/publications/draft-identity.ts, lib/publications/publication-labels.ts).
   var NAMES = { linkedin: "LinkedIn", x: "X", twitter: "X", facebook: "Facebook", instagram: "Instagram", reddit: "Reddit",
     threads: "Threads", bluesky: "Bluesky", mastodon: "Mastodon", youtube: "YouTube", tiktok: "TikTok", discord: "Discord",
     slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", pinterest: "Pinterest", wordpress: "WordPress", ghost: "Ghost",
@@ -494,7 +494,7 @@ export const publicationWidget: WidgetSource = {
   }
   function initialOf(name) { return str(name).replace(/^[@#]|^u\//, "").trim().slice(0, 1).toUpperCase() || "·"; }
 
-  // ---- A campaign's colour (lib/campaign-tone.ts, app/onboarding/campaign-look.ts).
+  // ---- A campaign's colour (lib/campaigns/campaign-tone.ts, app/onboarding/campaign-look.ts).
   var WORDS = [[/\bai\b.*(search|answer|citation)|\b[ag]eo\b|citation|llm/i, "AEO"], [/technical|site health|crawl|index/i, "Tech SEO"],
     [/\babm\b|named account/i, "ABM"], [/\bvs\b|comparison pages?|alternatives to/i, "VS"], [/tutorial|\bdocs\b|developer/i, "Docs"],
     [/\bpr\b|authority|backlink|outreach|press/i, "PR"], [/social|community|founder posts/i, "Social"], [/launch|release/i, "Launch"],
@@ -512,7 +512,7 @@ export const publicationWidget: WidgetSource = {
     return (known && WORD_TONES[known[1]]) || SPARE[hash(str(id)) % SPARE.length];
   }
 
-  // ---- Times (approvals/queue.ts, lib/campaign-overview.ts), in the viewer's own zone.
+  // ---- Times (approvals/queue.ts, lib/campaigns/campaign-overview.ts), in the viewer's own zone.
   function zone() { return O.view.context.timeZone || undefined; }
   function fmt(at, options) {
     try { return new Intl.DateTimeFormat(undefined, Object.assign({ timeZone: zone() }, options)).format(at); } catch (e) { return at.toLocaleString(); }
@@ -578,7 +578,7 @@ export const publicationWidget: WidgetSource = {
     return ["Goes live " + dayTime(at), false];
   }
 
-  // ---- Lengths (components/native-preview.tsx).
+  // ---- Lengths (components/publications/native-preview.tsx).
   var POST_LIMITS = { x: 280, twitter: 280, linkedin: 3000, instagram: 2200, threads: 500, bluesky: 300, discord: 2000, reddit: 40000,
     facebook: 63206, tiktok: 2200, youtube: 5000, pinterest: 500, telegram: 4096, whatsapp: 4096, "google-business-profile": 1500 };
   var REPLY_LIMITS = Object.assign({}, POST_LIMITS, { linkedin: 1250, facebook: 8000, reddit: 10000, youtube: 10000, "google-business-profile": 4096 });
@@ -821,7 +821,7 @@ export const publicationWidget: WidgetSource = {
     }
     return h("p", { class: "np-fd-title", text: title });
   }
-  /** The draft the way it will look where it goes out (components/native-preview.tsx). */
+  /** The draft the way it will look where it goes out (components/publications/native-preview.tsx). */
   function preview(pub, view) {
     var p = str(pub.platform);
     if (p === "linkedin" || p === "facebook") return feedLook(pub, view, p);
@@ -860,7 +860,7 @@ export const publicationWidget: WidgetSource = {
     return link ? h("button", { type: "button", class: "ap-open", opens: link }, [label || "Open in Console", icon("arrowUpRight", 13, 2)]) : null;
   }
 
-  // ---- Skip (components/skip-draft.tsx): the dialog's reasons, words and "Make a better one", in place. The launch
+  // ---- Skip (components/publications/skip-draft.tsx): the dialog's reasons, words and "Make a better one", in place. The launch
   // film's asks what to change instead, and has no box to tick: saying so is asking for it again.
   function remakeByDefault(why, text) { return why.some(function (key) { return key !== "other"; }) || Boolean(text.trim()); }
   function skipPanel(pub, key) {
@@ -1074,7 +1074,7 @@ export const publicationWidget: WidgetSource = {
     reconnect: "The account, its permissions or the app’s access need fixing in the campaign’s Tools.",
     add_badge: "Add the code below to your site, then press Try again now. OMA checks it is there before it submits."
   };
-  // A directory's mail OMA didn't open (lib/directory-mail.ts): the owner says whether it is real, in Console.
+  // A directory's mail OMA didn't open (lib/publications/directory-mail.ts): the owner says whether it is real, in Console.
   function mailWords(blocked) {
     var why = O.isObject(blocked.mail) ? str(blocked.mail.why) : "";
     var words = why === "fake" ? "This mail looks fake. OMA did not open it. If you look at it, don’t click anything in it."
@@ -1223,7 +1223,7 @@ export const publicationWidget: WidgetSource = {
     ]);
   }
 
-  // ---- The board's card (components/post-shell.tsx, approvals/post-card.tsx).
+  // ---- The board's card (components/publications/post-shell.tsx, approvals/post-card.tsx).
   var STATE_WORDS = { approval: "Needs approval", blocked: "Needs you", ready: "Ready to post", linked: "" };
   var STATUS_WORDS = { approved: "Approved", publishing: "Going out", published: "Went out", failed: "Didn’t go out", skipped: "Skipped" };
   function cardState(item, pub) {

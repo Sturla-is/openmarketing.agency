@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { boardColor, darkColor, fontName } from "../lib/brand-board";
+import { boardColor, darkColor, fontName } from "../lib/brand/brand-board";
 
 test("a brand's board sits on its main colour: the hue most of its saturated colours share, at a deep shade", () => {
   const precertly: [string, string][] = [["accent", "#e8472b"], ["background", "#ffffff"], ["cobalt", "#1d39c4"],

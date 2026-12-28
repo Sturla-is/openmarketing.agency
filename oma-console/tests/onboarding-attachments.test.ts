@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { maxAttachments } from "../lib/chat-attachments";
-import { planFiles, planRequest, planRequestLimit } from "../lib/onboarding-attachments";
+import { maxAttachments } from "../lib/chat/chat-attachments";
+import { planFiles, planRequest, planRequestLimit } from "../lib/onboarding/onboarding-attachments";
 
 const deck = {
   name: "Pitch deck.pdf", type: "application/pdf", size: 1_258_291,

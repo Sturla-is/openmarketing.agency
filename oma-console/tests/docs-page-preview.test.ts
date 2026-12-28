@@ -5,11 +5,11 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { MarkdownContent } from "../components/workspace-document";
-import { previewKind } from "../components/native-preview";
-import { BlogLook, GenericLook } from "../components/native/pages";
-import type { Item } from "../components/native/parts";
-import { articlePage, findPicture, picturesInText } from "../lib/article-page";
+import { MarkdownContent } from "../components/documents/workspace-document";
+import { previewKind } from "../components/publications/native-preview";
+import { BlogLook, GenericLook } from "../components/publications/native/pages";
+import type { Item } from "../components/publications/native/parts";
+import { articlePage, findPicture, picturesInText } from "../lib/publications/article-page";
 
 const picture = (file: string, alt: string) => ({ assetId: file, kind: "image", url: `/preview-files/t0k3n/${file}`, alt });
 

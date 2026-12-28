@@ -1,7 +1,7 @@
 /** Styles a native select while preserving browser option, label, and form behavior. Adapted from shadcn/ui’s New York registry. */
 
 import type * as React from "react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/shared/utils"
 import { ChevronDownIcon } from "lucide-react"
 
 function NativeSelect({

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { applyHosting, connectHosting, HostingEditor, HostingModeFields, HostingPlanReview, HostingSettings, planHosting, readHostingInputs, requestHosting, resumeProvisioning } from "../components/hosting-settings";
-import { SettingsNavigation } from "../components/settings-navigation";
+import { applyHosting, connectHosting, HostingEditor, HostingModeFields, HostingPlanReview, HostingSettings, planHosting, readHostingInputs, requestHosting, resumeProvisioning } from "../components/settings/hosting-settings";
+import { SettingsNavigation } from "../components/settings/settings-navigation";
 
 const local = { mode: "local", consoleUrl: "http://localhost:3000", managed: false, applied: true } as const;
 const publicUrl = "https://console.example.test";

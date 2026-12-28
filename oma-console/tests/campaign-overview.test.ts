@@ -7,18 +7,18 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AskOmaContext, type AskOma } from "../components/ask-oma";
-import type { ToolSyncNotice } from "../lib/campaign-tools-view";
-import { CampaignToolsContext, type CampaignToolsState } from "../lib/use-campaign-tools-state";
-import type { CampaignKanbanStatus } from "../lib/server/agent-workspace";
+import { AskOmaContext, type AskOma } from "../components/chat/ask-oma";
+import type { ToolSyncNotice } from "../lib/campaigns/campaign-tools-view";
+import { CampaignToolsContext, type CampaignToolsState } from "../lib/campaigns/use-campaign-tools-state";
+import type { CampaignKanbanStatus } from "../lib/server/agent/agent-workspace";
 import {
   activityDays, comingUp, draftLabels, goesOutAt, justStarted, listingAsk, publicationIssues, shortWhen, unseenBlockers,
   waitingForYou, wentOutToday,
   type CampaignBlocker,
-} from "../lib/campaign-overview";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import type { CampaignActivityEntry } from "../lib/server/campaign-activity";
-import type { BlockedTask } from "../lib/server/blocked-tasks";
+} from "../lib/campaigns/campaign-overview";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import type { CampaignActivityEntry } from "../lib/server/campaigns/campaign-activity";
+import type { BlockedTask } from "../lib/server/campaigns/blocked-tasks";
 
 // The deck draws the Approvals cards, whose server actions need a request; these tests render without one.
 const require = createRequire(import.meta.url);
@@ -34,8 +34,8 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   stub.loaded = true;
   require.cache[resolved] = stub;
 }
-const { CampaignOverviewPanel, FirstRun, draftAbout } = require("../components/campaign-overview.tsx") as
-  typeof import("../components/campaign-overview");
+const { CampaignOverviewPanel, FirstRun, draftAbout } = require("../components/campaigns/campaign-overview.tsx") as
+  typeof import("../components/campaigns/campaign-overview");
 
 const base = {
   revision: 3, scheduledAt: null, scheduleVersion: 1, scheduleEditable: false, scheduledHold: false, canPostNow: false,

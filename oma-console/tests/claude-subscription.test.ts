@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ClaudePageLink, ClaudeSubscriptionGuide } from "../components/claude-subscription";
-import { acceptsClaudeToken, keyFieldLabel } from "../components/model-picker";
-import { claudeKeyReference, claudeSignInUrl, onAgentComputer, type ClaudeSignIn } from "../lib/claude-sign-in";
-import type { ModelCatalog } from "../lib/model-catalog";
-import { claudeSignInResponse } from "../lib/server/provider-auth-http";
+import { ClaudePageLink, ClaudeSubscriptionGuide } from "../components/settings/claude-subscription";
+import { acceptsClaudeToken, keyFieldLabel } from "../components/settings/model-picker";
+import { claudeKeyReference, claudeSignInUrl, onAgentComputer, type ClaudeSignIn } from "../lib/settings/claude-sign-in";
+import type { ModelCatalog } from "../lib/settings/model-catalog";
+import { claudeSignInResponse } from "../lib/server/settings/provider-auth-http";
 
 const sessionId = "s".repeat(22);
 const waiting: ClaudeSignIn = {

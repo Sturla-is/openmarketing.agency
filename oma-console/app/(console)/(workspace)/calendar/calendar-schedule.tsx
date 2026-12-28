@@ -7,9 +7,9 @@
 
 import { useActionState, useId, useRef, useState } from "react";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { OmaIcon } from "@/components/oma-icons";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
-import { answerFailures } from "@/lib/action-failure";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
+import { answerFailures } from "@/lib/shared/action-failure";
 
 /** A `datetime-local` value for an instant, in the browser's time zone. */
 export function localInput(instant: Date) {

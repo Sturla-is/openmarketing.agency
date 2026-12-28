@@ -9,12 +9,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { WebAddressPrompt } from "@/components/web-address-prompt";
-import { HomeColumnSkeleton } from "@/components/page-skeletons";
-import { requireUser } from "@/lib/dal";
-import { campaignsUnderway, sessionDone } from "@/lib/first-session";
-import { phaseHome, type OnboardingPhase } from "@/lib/onboarding-progress";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
+import { WebAddressPrompt } from "@/components/settings/web-address-prompt";
+import { HomeColumnSkeleton } from "@/components/shell/page-skeletons";
+import { requireUser } from "@/lib/auth/dal";
+import { campaignsUnderway, sessionDone } from "@/lib/onboarding/first-session";
+import { phaseHome, type OnboardingPhase } from "@/lib/onboarding/onboarding-progress";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 
 import { CampaignColumn } from "./campaign-column";
 import { readHome } from "./home-read";

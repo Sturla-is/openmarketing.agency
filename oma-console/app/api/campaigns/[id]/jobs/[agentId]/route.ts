@@ -1,9 +1,9 @@
 /** Saves scheduling changes for an agent job in the signed-in operator's campaign. */
 
-import { getSessionUser } from "@/lib/dal";
-import { campaignJobUpdate, saveCampaignJobSchedule, workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { ApiError } from "@/lib/server/common/api-error";
-import { json, readJson } from "@/lib/server/http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { campaignJobUpdate, saveCampaignJobSchedule, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { ApiError } from "@/lib/server/shared/api-error";
+import { json, readJson } from "@/lib/server/shared/http";
 
 export async function PATCH(request: Request, { params }: RouteContext<"/api/campaigns/[id]/jobs/[agentId]">) {
   if (!await getSessionUser()) return json({ error: "Sign in to edit scheduled work." }, 401);

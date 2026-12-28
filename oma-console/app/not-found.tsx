@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
-import { EntryCard } from "@/components/auth-layout";
+import { EntryCard } from "@/components/shell/auth-layout";
 import { Cushion } from "@/components/design-system";
 
 export default function NotFound() {

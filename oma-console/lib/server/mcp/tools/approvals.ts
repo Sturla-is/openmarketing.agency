@@ -10,11 +10,11 @@ import { z } from "zod";
 import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-queue";
 import { queueRows, type Row } from "@/app/(console)/(workspace)/approvals/queue";
 import { weekGrid, weekParam } from "@/app/(console)/(workspace)/calendar/calendar-range";
-import { approvalPath, blockedTaskPath, previewPath } from "../../../console-links";
-import { maintenanceBoard } from "../../../incidents";
-import { skippedLine, skipReasonKeys } from "../../../skip-reasons";
-import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "../../../tasks";
-import { actInLiveBrowser, liveBrowserAction, readLiveBrowser } from "../../agent-live-browser";
+import { approvalPath, blockedTaskPath, previewPath } from "@/lib/shared/console-links";
+import { maintenanceBoard } from "@/lib/settings/incidents";
+import { skippedLine, skipReasonKeys } from "@/lib/publications/skip-reasons";
+import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "@/lib/campaigns/tasks";
+import { actInLiveBrowser, liveBrowserAction, readLiveBrowser } from "@/lib/server/agent/agent-live-browser";
 import {
   addPlannedPost, answerCampaignPublication, answerListingAccount, approveCampaignPublication, changeCampaignPublicationSchedule,
   deleteCampaignPublication, dropCampaignPublication, editCampaignPublication, finishCampaignPersonStep, loadPublicationCalendar,
@@ -22,15 +22,15 @@ import {
   removePlannedPost, restoreCampaignPublication, retryCampaignPublication, skipCampaignPublication, unapproveCampaignPublication,
   updatePlannedPost,
   type CampaignPublication,
-} from "../../agent-publications";
-import { listWorkspacePublications, loadAgentWorkspace, publicationRevision, WorkspaceRequestError } from "../../agent-workspace";
-import { loadAsset, loadAssetLibrary } from "../../asset-library";
-import { readBlockedTask, type BlockedTask } from "../../blocked-tasks";
-import { findPreview, loadPreviewPart, previewFileUrl, previewSandbox, previewToken, validPreviewName } from "../../previews";
+} from "@/lib/server/publications/agent-publications";
+import { listWorkspacePublications, loadAgentWorkspace, publicationRevision, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadAsset, loadAssetLibrary } from "@/lib/server/publications/asset-library";
+import { readBlockedTask, type BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { findPreview, loadPreviewPart, previewFileUrl, previewSandbox, previewToken, validPreviewName } from "@/lib/server/publications/previews";
 import {
   answerWorkspaceTask, listWorkspaceTasks, operateWorkspaceTask, postTaskComment, readTaskRun, readTaskRuns, readWorkspaceTask,
   type TaskOperation,
-} from "../../workspace-tasks";
+} from "@/lib/server/agent/workspace-tasks";
 import { defineTool, McpToolError, refreshConsole, withImages, type ToolArea, type ToolContext } from "../registry";
 import { askOwner } from "./ask-owner";
 
@@ -59,7 +59,7 @@ const CONSOLE = (path: string) => {
 /** The account must have finished agent setup, as `requireAgentSetup` checks, without Console's redirect. */
 async function ensureAgentSetup(context: ToolContext) {
   // Loaded on use: agent-setup is `server-only`, which plain Node scripts (the parity test) can't import.
-  const { needsAgentSetup } = await import("../../agent-setup");
+  const { needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
   if (needsAgentSetup(context.user.id)) {
     throw new McpToolError("Finish OMA's agent setup in Console first (Console opens it at /agent-setup).");
   }
@@ -1052,7 +1052,7 @@ const readUpload = defineTool({
   covers: ["route:app/api/uploads/[id]/route.ts#GET"],
   run: async (input) => {
     // Loaded on use: uploads is `server-only`.
-    const { loadUpload } = await import("../../uploads");
+    const { loadUpload } = await import("@/lib/server/agent/uploads");
     const result = await loadUpload(input.upload_id);
     if (!result) throw new McpToolError("This file was not found.");
     const content = Buffer.from(result.content, "base64");

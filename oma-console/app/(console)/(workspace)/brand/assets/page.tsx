@@ -2,10 +2,10 @@
 
 import { Suspense } from "react";
 
-import { assetLabel, brandAssetCards, forDark } from "@/components/brand-assets";
+import { assetLabel, brandAssetCards, forDark } from "@/components/brand/brand-assets";
 import { BrandSkeleton } from "../brand-skeleton";
-import { fileSize, maxAttachmentBytes } from "@/lib/chat-attachments";
-import { listUploads } from "@/lib/server/uploads";
+import { fileSize, maxAttachmentBytes } from "@/lib/chat/chat-attachments";
+import { listUploads } from "@/lib/server/agent/uploads";
 import { BrandFrame, BrandMissing, loadBrandPage } from "../brand-page";
 import { BrandAssetGrid, type BrandAssetItem } from "./asset-grid";
 import "../brand.css";

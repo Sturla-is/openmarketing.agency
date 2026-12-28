@@ -4,7 +4,7 @@
  * card's popover (calendar-popover.tsx), whose release-time field reschedules through `schedule_publication`.
  */
 
-import { filmQuestion, filmWhen } from "../../../../launch-film";
+import { filmQuestion, filmWhen } from "@/lib/publications/launch-film";
 import type { WidgetSource } from "./types";
 
 export const calendarWidget: WidgetSource = {

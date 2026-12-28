@@ -11,7 +11,7 @@
 import * as argon2 from "argon2";
 import * as bcrypt from "bcryptjs";
 
-import { PASSWORD_MAX_BYTES, passwordPolicyError } from "../../password-policy";
+import { PASSWORD_MAX_BYTES, passwordPolicyError } from "../../auth/password-policy";
 
 import { withPasswordWork } from "./login-throttle";
 

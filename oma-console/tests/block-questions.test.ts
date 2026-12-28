@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appName, asksForFiles, fileAsk, formAnswer, formProblem, maxQuestionFiles, settingsAnswer, skippedForm, withFileAsk, withProposed,
-  type BlockQuestion } from "../lib/block-questions";
-import type { AppConfig } from "../lib/apps";
-import { taskDetail } from "../lib/tasks";
+  type BlockQuestion } from "../lib/publications/block-questions";
+import type { AppConfig } from "../lib/apps/apps";
+import { taskDetail } from "../lib/campaigns/tasks";
 
 const intake: BlockQuestion[] = [
   { label: "What did you ship this week?", type: "text", hint: "A changelog link is enough", optional: false },

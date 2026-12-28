@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { EntryCard } from "@/components/auth-layout";
-import { getSessionUser } from "@/lib/dal";
+import { EntryCard } from "@/components/shell/auth-layout";
+import { getSessionUser } from "@/lib/auth/dal";
 import { authorizeParams, checkAuthorize } from "@/lib/server/mcp/oauth/authorize";
 import { pageConsoleOrigin } from "@/lib/server/mcp/oauth/page";
 

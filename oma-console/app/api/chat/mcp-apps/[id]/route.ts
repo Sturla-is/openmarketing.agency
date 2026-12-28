@@ -1,7 +1,7 @@
 /** The MCP App view oma-agent kept for one tool call in the owner's chat: its HTML, policy, input and result. */
 
-import { json } from "@/lib/server/http";
-import { readMcpApp } from "@/lib/server/mcp-apps";
+import { json } from "@/lib/server/shared/http";
+import { readMcpApp } from "@/lib/server/chat/mcp-apps";
 import { appRoute } from "../respond";
 
 export async function GET(request: Request, { params }: RouteContext<"/api/chat/mcp-apps/[id]">) {

@@ -5,17 +5,17 @@
  * look at why they didn't go out.
  */
 
-import { livePageEdit } from "@/lib/page-edit";
-import { goesOutAt, hasReleaseTime, missedTime, shortWhen, wasDueAt } from "@/lib/campaign-overview";
+import { livePageEdit } from "@/lib/publications/page-edit";
+import { goesOutAt, hasReleaseTime, missedTime, shortWhen, wasDueAt } from "@/lib/campaigns/campaign-overview";
 import {
   answersSomeone, draftChannel, draftPlace, draftShape, draftSummary, personName, sendVerb, shapeWord,
-} from "@/lib/draft-identity";
-import { asksAboutMail, mailTitle, mailWords } from "@/lib/directory-mail";
-import { filmApproved, filmConnect, filmWhen, filmYes, isLaunchFilm } from "@/lib/launch-film";
-import { platformName } from "@/lib/publication-labels";
-import type { CampaignPublication, CampaignPublicationGroup } from "@/lib/server/agent-publications";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
-import { readyToPost, youPostApproved } from "@/lib/you-post";
+} from "@/lib/publications/draft-identity";
+import { asksAboutMail, mailTitle, mailWords } from "@/lib/publications/directory-mail";
+import { filmApproved, filmConnect, filmWhen, filmYes, isLaunchFilm } from "@/lib/publications/launch-film";
+import { platformName } from "@/lib/publications/publication-labels";
+import type { CampaignPublication, CampaignPublicationGroup } from "@/lib/server/publications/agent-publications";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { readyToPost, youPostApproved } from "@/lib/publications/you-post";
 
 export { readyToPost };
 

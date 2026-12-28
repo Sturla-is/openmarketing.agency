@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { KanbanBody } from "../components/kanban-body";
-import { TaskComments } from "../components/task-thread";
-import { readCampaignTaskActivity } from "../lib/server/campaign-progress";
-import { readWorkspaceTask } from "../lib/server/workspace-tasks";
+import { KanbanBody } from "../components/campaigns/kanban-body";
+import { TaskComments } from "../components/publications/task-thread";
+import { readCampaignTaskActivity } from "../lib/server/campaigns/campaign-progress";
+import { readWorkspaceTask } from "../lib/server/agent/workspace-tasks";
 
 const body = "**Original task instructions**";
 const userSummary = "Please check the draft.";

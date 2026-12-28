@@ -1,13 +1,13 @@
 /** History: who did what in the campaigns, newest first. Approvals is what waits now, Calendar what comes next. */
 
 import { Suspense } from "react";
-import { HistorySkeleton } from "@/components/page-skeletons";
+import { HistorySkeleton } from "@/components/shell/page-skeletons";
 
-import { requireUser } from "@/lib/dal";
-import type { HistoryPage } from "@/lib/history";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readHistory } from "@/lib/server/history";
-import { loadPageWorkspace } from "@/lib/server/page-workspace";
+import { requireUser } from "@/lib/auth/dal";
+import type { HistoryPage } from "@/lib/publications/history";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readHistory } from "@/lib/server/publications/history";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 
 import { HistoryView } from "./history-view";
 import "./history.css";

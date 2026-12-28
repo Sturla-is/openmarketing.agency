@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import {
   approvalPath, approvalsPath, assetEditHref, blockedTaskPath, campaignPath, chatPath, helpIssueUrl, previewPath,
-} from "../lib/console-links";
+} from "../lib/shared/console-links";
 
 test("each screen has the same path the agent builds", () => {
   assert.equal(approvalPath("newsletter", "a".repeat(32)), "/approvals/newsletter/" + "a".repeat(32));

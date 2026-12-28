@@ -8,9 +8,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { approvalPath } from "@/lib/console-links";
-import { documentPost } from "@/lib/document-pages";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { approvalPath } from "@/lib/shared/console-links";
+import { documentPost } from "@/lib/documents/document-pages";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import { cardTile, destinationLabel, platformName, type CampaignLook } from "./calendar-board";
 
 type Media = { assetId: string; kind: string; url: string; alt: string; role?: string; title?: string };

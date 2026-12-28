@@ -6,9 +6,9 @@ import { useRef, useState, useTransition, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 
-import { BrandAssetPreview } from "@/components/brand-asset-preview";
-import { darkColor } from "@/lib/brand-board";
-import { uploadKeptFile } from "@/lib/chat-attachments";
+import { BrandAssetPreview } from "@/components/brand/brand-asset-preview";
+import { darkColor } from "@/lib/brand/brand-board";
+import { uploadKeptFile } from "@/lib/chat/chat-attachments";
 
 export type AssetShow = "logos" | "colours" | "images" | "fonts" | "files";
 

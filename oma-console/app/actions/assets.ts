@@ -2,9 +2,9 @@
 
 /** The owner's deletes of generated assets: one version, or the whole asset. */
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/dal";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { deleteAsset, validPreviewName } from "@/lib/server/previews";
+import { requireUser } from "@/lib/auth/dal";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { deleteAsset, validPreviewName } from "@/lib/server/publications/previews";
 
 export type AssetResult = { error?: string; versions?: number[] };
 

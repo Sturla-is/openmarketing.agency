@@ -1,7 +1,7 @@
 /** Which tool calls in a saved chat have an MCP App view, so history shows them as the live chat did. */
 
-import { json } from "@/lib/server/http";
-import { lookupMcpApps } from "@/lib/server/mcp-apps";
+import { json } from "@/lib/server/shared/http";
+import { lookupMcpApps } from "@/lib/server/chat/mcp-apps";
 import { appRoute } from "../respond";
 
 export async function POST(request: Request) {

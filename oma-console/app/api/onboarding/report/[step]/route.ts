@@ -1,10 +1,10 @@
 /** Serves a finished research step's full report to the progress screen, as Markdown. */
 
-import { getSessionUser } from "@/lib/dal";
-import type { FindingStep } from "@/lib/onboarding-findings";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readOnboardingReport } from "@/lib/server/onboarding-progress";
-import { readProjectSetup } from "@/lib/server/project-setup";
+import { getSessionUser } from "@/lib/auth/dal";
+import type { FindingStep } from "@/lib/onboarding/onboarding-findings";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readOnboardingReport } from "@/lib/server/onboarding/onboarding-progress";
+import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 const headers = { "Cache-Control": "private, no-store" };
 const steps = new Set<FindingStep>(["brand", "market", "search", "posts", "playbook"]);

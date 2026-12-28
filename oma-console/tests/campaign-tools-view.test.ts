@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TriangleAlert } from "lucide-react";
-import { ToolsChip } from "../components/campaign-tool-sync";
-import { autoSyncDue, composioConnectUrl, composioSignInLink, connectionForSource, customAuthGuide, toolkitAuthGuide, externalMcpChoices, localAppPreview, maxAutoSyncs, needsBadgeChoice, needsConnectStep, runsOnInstant, toolSourceOptions, toolState, toolStep, toolSyncNotice, toolsSummary, toolVia, toolWay, signInFallback } from "../lib/campaign-tools-view";
-import { openComposioSignIn } from "../lib/open-composio-sign-in";
-import type { CampaignToolConnections, SavedCampaign, ToolIntegration } from "../lib/server/agent-workspace";
+import { ToolsChip } from "../components/campaigns/campaign-tool-sync";
+import { autoSyncDue, composioConnectUrl, composioSignInLink, connectionForSource, customAuthGuide, toolkitAuthGuide, externalMcpChoices, localAppPreview, maxAutoSyncs, needsBadgeChoice, needsConnectStep, runsOnInstant, toolSourceOptions, toolState, toolStep, toolSyncNotice, toolsSummary, toolVia, toolWay, signInFallback } from "../lib/campaigns/campaign-tools-view";
+import { openComposioSignIn } from "../lib/campaigns/open-composio-sign-in";
+import type { CampaignToolConnections, SavedCampaign, ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 const deployment = { instance_id: "host-1", app_id: "wordpress", deployment_id: "site-1", state: "running", url: "https://blog.test/" };
 const binding = { source: "oma-managed", instance_id: "host-1", app_id: "wordpress", deployment_id: "site-1" } as const;
@@ -20,9 +20,9 @@ const status: CampaignToolConnections = { configured: true, connections: { wordp
 test("lists campaign integrations together and opens Composio Connect for missing authorization", (t) => {
   const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
-  const rowPath = require.resolve("../components/campaign-integration-row.tsx");
-  const editorsPath = require.resolve("../components/campaign-editors.tsx");
-  const toolsPath = require.resolve("../components/campaign-tools.tsx");
+  const rowPath = require.resolve("../components/campaigns/campaign-integration-row.tsx");
+  const editorsPath = require.resolve("../components/campaigns/campaign-editors.tsx");
+  const toolsPath = require.resolve("../components/campaigns/campaign-tools.tsx");
   const original = require.cache[actionsPath];
   const actions = new Module(actionsPath);
   actions.exports = {
@@ -43,8 +43,8 @@ test("lists campaign integrations together and opens Composio Connect for missin
     delete require.cache[editorsPath];
     delete require.cache[toolsPath];
   });
-  const { CampaignIntegrationRow } = require(rowPath) as typeof import("../components/campaign-integration-row");
-  const { CampaignIntegrations } = require(toolsPath) as typeof import("../components/campaign-tools");
+  const { CampaignIntegrationRow } = require(rowPath) as typeof import("../components/campaigns/campaign-integration-row");
+  const { CampaignIntegrations } = require(toolsPath) as typeof import("../components/campaigns/campaign-tools");
   const props = { status, campaignId: "demo", revision: "a".repeat(64), disabled: false, refresh() {} };
 
   // Signed in to Composio but no source saved yet: one click uses the account.

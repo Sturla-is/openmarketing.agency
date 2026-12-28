@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WorkspaceRequestError } from "../lib/server/agent-workspace";
-import { modelCatalogResponse, providerAuthResponse } from "../lib/server/provider-auth-http";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { modelCatalogResponse, providerAuthResponse } from "../lib/server/settings/provider-auth-http";
 
 const origin = "http://localhost:3000";
 const request = (body: unknown, source = origin) => new Request(`${origin}/api/agent/provider-auth`, {

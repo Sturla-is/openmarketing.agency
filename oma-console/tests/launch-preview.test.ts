@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { LaunchPreview, fieldProblem, launchDay, youtubeId } from "../components/launch-preview";
-import { NativePreview } from "../components/native-preview";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { LaunchPreview, fieldProblem, launchDay, youtubeId } from "../components/publications/launch-preview";
+import { NativePreview } from "../components/publications/native-preview";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 function launch(platform: string, fields: Record<string, unknown> | string, extra: Partial<CampaignPublication> = {}): CampaignPublication {
   return {

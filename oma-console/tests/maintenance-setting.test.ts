@@ -5,8 +5,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { maintenanceResponse, readMaintenance } from "../lib/server/apps-http";
-import { maintenanceChatResponse } from "../lib/server/maintenance-chat";
+import { maintenanceResponse, readMaintenance } from "../lib/server/settings/apps-http";
+import { maintenanceChatResponse } from "../lib/server/chat/maintenance-chat";
 
 const origin = "http://console.test";
 const key = "d".repeat(64);

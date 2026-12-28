@@ -9,14 +9,14 @@
 
 import { z } from "zod";
 
-import { analyticsDateRange } from "../../../analytics";
-import { needsConnectStep, needsAppLogin, needsBadgeChoice, appLoginProblem, unconnectedTools } from "../../../campaign-tools-view";
-import { listingAsk, publicationIssues, waitingForYou } from "../../../campaign-overview";
-import { catalogError, takesApiKey } from "../../../model-catalog";
-import { agentRole } from "../../../onboarding-progress";
-import { campaignChannels } from "../../../platform-look";
-import { campaignAgentIds, campaignLifecycleLabel } from "../../../../components/workspace-records";
-import { listCampaignPublications, loadPublicationCalendar, type CampaignPublication } from "../../agent-publications";
+import { analyticsDateRange } from "@/lib/results/analytics";
+import { needsConnectStep, needsAppLogin, needsBadgeChoice, appLoginProblem, unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { listingAsk, publicationIssues, waitingForYou } from "@/lib/campaigns/campaign-overview";
+import { catalogError, takesApiKey } from "@/lib/settings/model-catalog";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { campaignChannels } from "@/lib/brand/platform-look";
+import { campaignAgentIds, campaignLifecycleLabel } from "@/components/documents/workspace-records";
+import { listCampaignPublications, loadPublicationCalendar, type CampaignPublication } from "@/lib/server/publications/agent-publications";
 import {
   addCampaignToolWithConnection, applyCampaignInstructions, campaignJobUpdate, campaignUpdate, changeCampaignRunState, loadAgentProfile,
   loadAgentWorkspace, loadModelCatalog, readCampaignInstructions, readCampaignKanbanStatus, readCampaignToolConnections, readInstructionsVersion,
@@ -24,19 +24,19 @@ import {
   saveCampaignIntegrationConnection, saveCampaignJobSchedule, saveCampaignMode, saveCampaignPlan, searchCampaignIntegrations,
   syncCampaignAgents, syncCampaignTools, undoCampaignInstructions, updateCampaignAppLogin, updateCampaignIntegrations,
   workspaceId, workspaceRequest, WorkspaceRequestError, type AgentWorkspace, type CampaignConfigurationResult, type SavedCampaign,
-} from "../../agent-workspace";
+} from "@/lib/server/agent/agent-workspace";
 import {
   generateAnalytics, prepareCampaignDashboard, queryAnalytics, queryLegacyAnalytics, readOrStartAnalytics, readSavedAnalytics, requireAnalyticsCampaign,
-} from "../../analytics";
-import { campaignActivityQuery, readCampaignActivity } from "../../campaign-activity";
-import { readCampaignBlockers } from "../../campaign-blockers";
-import { planMonitoring, readMonitoringPlan } from "../../campaign-monitoring";
-import { readCampaignCollector, readCampaignObservations } from "../../campaign-observations";
-import { campaignTaskId, readCampaignProgress, readCampaignTaskActivity } from "../../campaign-progress";
-import { readCampaignWork } from "../../campaign-work";
-import { ApiError } from "../../common/api-error";
-import { hostKeysMessage, hostSuppliesKeys } from "../../host-keys";
-import { isProjectSetupComplete, readProjectSetup } from "../../project-setup";
+} from "@/lib/server/results/analytics";
+import { campaignActivityQuery, readCampaignActivity } from "@/lib/server/campaigns/campaign-activity";
+import { readCampaignBlockers } from "@/lib/server/campaigns/campaign-blockers";
+import { planMonitoring, readMonitoringPlan } from "@/lib/server/results/campaign-monitoring";
+import { readCampaignCollector, readCampaignObservations } from "@/lib/server/results/campaign-observations";
+import { campaignTaskId, readCampaignProgress, readCampaignTaskActivity } from "@/lib/server/campaigns/campaign-progress";
+import { readCampaignWork } from "@/lib/server/results/campaign-work";
+import { ApiError } from "../../shared/api-error";
+import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-keys";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 import { defineTool, McpToolError, refreshConsole, type ToolArea, type ToolContext } from "../registry";
 import { askOwner, destinationUrl } from "./ask-owner";
 
@@ -72,7 +72,7 @@ const integrationBinding = z.discriminatedUnion("source", [
 /** `requireAgentSetup` without its redirect: a key holder is told to finish setup in Console. */
 async function requireSetup(context: ToolContext) {
   // Loaded on use: agent-setup is `server-only`, which plain Node scripts (the parity test) can't import.
-  const { needsAgentSetup } = await import("../../agent-setup");
+  const { needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
   if (needsAgentSetup(context.user.id)) {
     throw new McpToolError("Finish agent setup in Console (/agent-setup) before changing campaigns.", { code: "agent_setup_required" });
   }

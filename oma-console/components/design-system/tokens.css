@@ -119,7 +119,7 @@
 
 /*
  * One colour per campaign, everywhere it shows: a soft row fill (filters, labels), a dot, and an ink for its word on
- * white. Set on an element with data-tint; campaignTone() in lib/campaign-tone.ts picks the tone.
+ * white. Set on an element with data-tint; campaignTone() in lib/campaigns/campaign-tone.ts picks the tone.
  */
 :root {
   --harbor-mint-row: #dcf1e1;  --harbor-mint-dot: #7dbe8e;  --harbor-mint-ink: #2f6e43;

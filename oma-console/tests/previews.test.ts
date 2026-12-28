@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import {
   previewFileHeaders, previewFileResponse, previewPartBytes, previewSandbox, previewToken, readPreviewToken, validPreviewName,
-} from "../lib/server/previews";
+} from "../lib/server/publications/previews";
 
 test("a token opens exactly the version it was minted for", () => {
   const token = previewToken("newsletter", "issue-template", 3);
@@ -31,7 +31,7 @@ test("previews run scripts but never on the Console's own origin", () => {
 });
 
 test("the modal opens only links to a preview in this Console", async () => {
-  const { previewTarget } = await import("../lib/preview-links");
+  const { previewTarget } = await import("../lib/publications/preview-links");
   const base = "https://console.example.test/chat?chat=1";
   assert.deepEqual(previewTarget("/previews/newsletter/issue-template", base), { campaign: "newsletter", name: "issue-template" });
   assert.deepEqual(previewTarget("https://console.example.test/previews/newsletter/issue-template?version=2", base),

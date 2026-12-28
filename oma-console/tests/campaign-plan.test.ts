@@ -6,13 +6,13 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { PlanChange } from "../components/plan-history";
-import { planStep, stepParts } from "../lib/campaign-plan";
+import type { PlanChange } from "../components/campaigns/plan/plan-history";
+import { planStep, stepParts } from "../lib/campaigns/campaign-plan";
 
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-const { CampaignPlan } = require("../components/campaign-plan.tsx") as typeof import("../components/campaign-plan");
-const { PlanRestore } = require("../components/plan-history.tsx") as typeof import("../components/plan-history");
+const { CampaignPlan } = require("../components/campaigns/plan/campaign-plan.tsx") as typeof import("../components/campaigns/plan/campaign-plan");
+const { PlanRestore } = require("../components/campaigns/plan/plan-history.tsx") as typeof import("../components/campaigns/plan/plan-history");
 
 const agents = ["pr__orchestrator", "pr__researcher", "pr__writer", "pr__publisher"];
 

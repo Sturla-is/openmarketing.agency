@@ -5,13 +5,13 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { withTag } from "../components/draft-tools";
-import { ReplyCanvas } from "../components/reply-canvas";
-import { SubmissionCanvas } from "../components/submission-canvas";
-import { campaignHashtags } from "../lib/caption-tags";
-import { labelledFields, withLabelledValue } from "../lib/listing-card";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import { submissionFields, submissionText, submissionValues, tidySubmission } from "../lib/submission-fields";
+import { withTag } from "../components/publications/draft-tools";
+import { ReplyCanvas } from "../components/publications/reply-canvas";
+import { SubmissionCanvas } from "../components/publications/submission-canvas";
+import { campaignHashtags } from "../lib/publications/caption-tags";
+import { labelledFields, withLabelledValue } from "../lib/publications/listing-card";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import { submissionFields, submissionText, submissionValues, tidySubmission } from "../lib/publications/submission-fields";
 
 function draft(id: string, platform: string, text: string, extra: Partial<CampaignPublication> = {}): CampaignPublication {
   return {

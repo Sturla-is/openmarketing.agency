@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { anotherAccount, askedTools, connectParam, reuseChoices, toolStep, usedIn, type ToolStep } from "../lib/campaign-tools-view";
-import { campaignToolsPath } from "../lib/console-links";
-import { addCampaignToolWithConnection, readCampaignToolConnections, type CampaignToolConnections, type ToolIntegration } from "../lib/server/agent-workspace";
+import { anotherAccount, askedTools, connectParam, reuseChoices, toolStep, usedIn, type ToolStep } from "../lib/campaigns/campaign-tools-view";
+import { campaignToolsPath } from "../lib/shared/console-links";
+import { addCampaignToolWithConnection, readCampaignToolConnections, type CampaignToolConnections, type ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 const revision = "a".repeat(64);
 const endpoint = "workspace_" + "b".repeat(32);
@@ -85,7 +85,7 @@ test("a card's Tools link names the tools it waits for, and Tools offers the one
 function withActions(t: import("node:test").TestContext, actions: Record<string, unknown>) {
   const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
-  const paths = ["../components/campaign-integration-row.tsx", "../components/campaign-tools.tsx"].map((path) => require.resolve(path));
+  const paths = ["../components/campaigns/campaign-integration-row.tsx", "../components/campaigns/campaign-tools.tsx"].map((path) => require.resolve(path));
   const original = require.cache[actionsPath];
   const mocked = new Module(actionsPath);
   mocked.exports = actions;
@@ -107,7 +107,7 @@ test("a Tools row offers the connection used elsewhere beside connecting another
   const fail = () => assert.fail("Rendering must not save or sign in");
   const require = withActions(t, { saveCampaignIntegrationConnectionAction: fail, composioSignInAction: fail,
     reuseCampaignToolAction: fail, updateCampaignToolAction: fail });
-  const { CampaignIntegrationRow } = require("../components/campaign-integration-row.tsx") as typeof import("../components/campaign-integration-row");
+  const { CampaignIntegrationRow } = require("../components/campaigns/campaign-integration-row.tsx") as typeof import("../components/campaigns/campaign-integration-row");
   const html = renderToStaticMarkup(createElement(CampaignIntegrationRow, {
     row: wordpress, status, campaignId: "demo", revision, disabled: false, refresh() {} }));
   assert.match(html, /<span>WordPress · Acme blog is connected and used in Search Content\. <button[^>]*title="Sign in with WordPress">Connect another account<\/button>/);

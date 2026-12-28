@@ -5,10 +5,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { brandChanges } from "../components/app-brand";
-import type { WordPressBrandPreview } from "../lib/apps";
-import { unwrapKeepAlive } from "../lib/keepalive";
-import { appsResponse } from "../lib/server/apps-http";
+import { brandChanges } from "../components/apps/app-brand";
+import type { WordPressBrandPreview } from "../lib/apps/apps";
+import { unwrapKeepAlive } from "../lib/shared/keepalive";
+import { appsResponse } from "../lib/server/settings/apps-http";
 
 const origin = "http://console.test";
 const key = "a".repeat(64);
@@ -111,7 +111,7 @@ test("the dialog lists exactly what the brand will change", () => {
 });
 
 test("a fresh WordPress install takes the saved brand, and no saved brand leaves the default design", async (t) => {
-  const { applyBrandAfterInstall } = await import("../lib/use-app-operation");
+  const { applyBrandAfterInstall } = await import("../lib/apps/use-app-operation");
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   const run = async (answers: Record<string, [number, unknown]>) => {

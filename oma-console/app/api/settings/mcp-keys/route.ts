@@ -1,6 +1,6 @@
-import { getSessionUser } from "@/lib/dal";
+import { getSessionUser } from "@/lib/auth/dal";
 import { mcpKeysResponse } from "@/lib/server/mcp/keys-http";
-import { aiClientsChanged, countChange } from "@/lib/server/settings-events";
+import { aiClientsChanged, countChange } from "@/lib/server/settings/settings-events";
 
 async function handle(request: Request) {
   const connection = new URL(request.url).searchParams.has("connection");

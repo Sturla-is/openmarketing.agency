@@ -9,11 +9,11 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
-import { useAskOma } from "@/components/ask-oma";
-import { OmaIcon } from "@/components/oma-icons";
-import { OpenStepNote } from "@/components/open-step-note";
-import type { OpenStep } from "@/lib/first-session";
-import type { CalendarPublication, PublicationCalendar } from "@/lib/server/agent-publications";
+import { useAskOma } from "@/components/chat/ask-oma";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { OpenStepNote } from "@/components/publications/open-step-note";
+import type { OpenStep } from "@/lib/onboarding/first-session";
+import type { CalendarPublication, PublicationCalendar } from "@/lib/server/publications/agent-publications";
 import {
   alwaysListed, boardStatus, boardStatusLabels, campaignLook, dayLine, daySlots, placeCards, togetherLine, type BoardStatus,
 } from "./calendar-board";

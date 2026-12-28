@@ -5,9 +5,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { NativePreview } from "../components/native-preview";
-import type { Item } from "../components/native/parts";
-import { cutAt, editKind, editRisks, fieldChanges, livePageEdit } from "../lib/page-edit";
+import { NativePreview } from "../components/publications/native-preview";
+import type { Item } from "../components/publications/native/parts";
+import { cutAt, editKind, editRisks, fieldChanges, livePageEdit } from "../lib/publications/page-edit";
 
 const f = (label: string, value: string, current: string | null = value) => ({ label, value, current });
 const page = (fields: ReturnType<typeof f>[], text = "One sentence on what changes.", media: unknown[] = [], title = "New title") => ({

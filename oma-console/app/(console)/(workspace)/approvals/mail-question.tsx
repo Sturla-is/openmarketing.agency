@@ -9,8 +9,8 @@ import { useState, useTransition } from "react";
 import { ArrowUpRight, Check, MailCheck, RotateCcw, X } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { wasDueAt } from "@/lib/campaign-overview";
-import { mailAnswers, mailPlace, mailWords, type MailAnswer } from "@/lib/directory-mail";
+import { wasDueAt } from "@/lib/campaigns/campaign-overview";
+import { mailAnswers, mailPlace, mailWords, type MailAnswer } from "@/lib/publications/directory-mail";
 import { blockedFields, type BlockedFacts } from "./blocked-delivery";
 
 const icons = { open: Check, confirmed: MailCheck, again: RotateCcw, stop: X };

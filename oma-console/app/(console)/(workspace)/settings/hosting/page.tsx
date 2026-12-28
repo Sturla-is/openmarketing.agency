@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { HostingSettings } from "@/components/hosting-settings";
-import { SettingsPage } from "@/components/settings-navigation";
+import { HostingSettings } from "@/components/settings/hosting-settings";
+import { SettingsPage } from "@/components/settings/settings-navigation";
 
-import "@/components/settings-shell.css";
+import "@/components/settings/settings-shell.css";
 import "../settings.css";
 
 export const metadata: Metadata = { title: "Hosting Settings" };

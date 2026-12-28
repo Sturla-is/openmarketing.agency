@@ -1,0 +1,75 @@
+/* The campaign's full plan (components/campaigns/plan/plan-design.tsx, lib/campaigns/plan-library.tsx), as the Plan design's "The plan in full"
+   card draws it: its goals as a numbered list, a rule, then the stages as accordions of numbered steps. */
+
+.pp { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* The card's top: its title, then Rearrange and the card's own buttons. */
+.pp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }
+.pp-bar > .pln-head { flex: 1 1 260px; min-width: 0; }
+.pp-status { display: inline-flex; align-items: center; gap: 7px; color: #6b7680; font-size: 13px; line-height: 16px; }
+.pp-status svg { animation: pp-spin 1s linear infinite; }
+@keyframes pp-spin { to { transform: rotate(360deg); } }
+.pp-quiet {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 4px; border: 0; border-radius: 8px;
+  background: none; color: #14232e; font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; cursor: pointer; white-space: nowrap;
+}
+.pp-quiet:hover { text-decoration: underline; text-decoration-color: #c9c4bc; text-underline-offset: 3px; }
+.pp-quiet[aria-pressed="true"] { color: #6b7680; }
+
+.pp-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; color: #14232e; }
+.pp-page a { color: var(--ds-link); }
+/* A heading inside the card, such as the goals' and "Stages". */
+.pp-page .pp-inline { display: flex; align-items: center; gap: 6px; margin: 0; color: #14232e; font-size: 14px; font-weight: 600; line-height: 18px; }
+
+/* A numbered row: the number in a soft circle, a title, and the line under it. */
+.pp-list, .pp-cards { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pp-goal, .pp-card { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 8px 10px; border-radius: 12px; }
+.pp-idx {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin-top: 1px;
+  border-radius: 999px; background: #f4f2ee; color: #6b7680; font-size: 12px; font-weight: 600; line-height: 15px;
+}
+.pp-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.pp-text > h4 { margin: 0; color: #14232e; font-size: 13.5px; font-weight: 500; line-height: 18px; overflow-wrap: anywhere; }
+.pp-text > h4 b { font-weight: 600; }
+.pp-lead { margin: 0; color: #6b7680; font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere; }
+.pp-goals { display: flex; flex-direction: column; gap: 4px; }
+
+/* What a step delivers and its fallback, quietly under its line. */
+.pp-facts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.pp-facts > li { display: flex; align-items: flex-start; gap: 6px; color: #6b7680; font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere; }
+.pp-facts > li > svg { flex: none; margin-top: 1.5px; color: #9aa3aa; }
+.pp-facts b { color: #14232e; font-weight: 500; }
+
+/* The stages: a rule, the heading, then each stage as an accordion. The first is open. */
+.pp-rule { margin: 0; border: 0; border-top: 1px solid #ece9e4; }
+.pp-page .pp-rule:first-child, .pp-page .pp-rule:first-child + .pp-inline { margin-top: 0; }
+.pp-rule + .pp-inline { margin-top: 0; }
+.pp-phase { overflow: hidden; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; }
+.pp-phase[open] { background: #fbfaf8; }
+.pp-phase + .pp-phase, .pp-inline + .pp-phase { margin-top: -10px; }
+.pp-phase-head {
+  display: flex; align-items: center; gap: 10px; padding: 13px 14px 13px 16px; border-radius: 12px; background: #fff; cursor: pointer;
+  list-style: none;
+}
+.pp-phase-head::-webkit-details-marker { display: none; }
+.pp-phase[open] > .pp-phase-head { box-shadow: 0 0 0 1px #ece9e4; }
+.pp-phase-title { flex: 1; min-width: 0; color: #14232e; font-size: 14px; font-weight: 600; line-height: 19px; white-space: pre-wrap; }
+.pp-phase-head > svg { flex: none; color: #6b7680; rotate: -90deg; transition: rotate 0.2s ease; }
+.pp-phase[open] > .pp-phase-head > svg { rotate: 0deg; }
+.pp-phase-head:focus-visible { outline: 2px solid var(--ds-link); outline-offset: -2px; }
+.pp-phase > .pp-cards { padding: 2px 12px 10px; }
+
+/* Notes: scope, rules, measures and hand-offs, as a soft box with its heading. */
+.pp-notes { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 12px; background: #f7f5f1; }
+.pp-notes .pp-inline > svg { color: #6b7680; }
+.pp-notes[data-tone="warning"] .pp-inline > svg { color: #9a6b0c; }
+.pp-notes[data-tone="success"] .pp-inline > svg { color: #3f9a5c; }
+.pp-notes ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; color: #6b7680; font-size: 12.5px; line-height: 17px; overflow-wrap: anywhere; }
+.pp-notes b { color: #14232e; font-weight: 500; }
+
+.pp-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pp-row > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pp-row > div > :last-child { flex: 1; }
+@media (max-width: 760px) {
+  .pp-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .pp-status svg { animation: none; } .pp-phase-head > svg { transition: none; } }

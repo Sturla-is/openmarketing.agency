@@ -1,6 +1,6 @@
 /**
  * A campaign's tool connections: `read_campaign_tools` (and `refresh_campaign_tools`, whose answer has the same
- * shape), drawn like the Connections card on the campaign's Setup tab in Console (components/campaign-tools.tsx and
+ * shape), drawn like the Connections card on the campaign's Setup tab in Console (components/campaigns/campaign-tools.tsx and
  * campaign-integration-row.tsx). A Composio tool that isn't connected gets a sign-in link from
  * `request_composio_sign_in`, which the host opens; "Check again" then asks Composio afresh. Steps Console takes on
  * its own pages (reusing a connection, saving a source, Apps, Settings) open those Console pages.
@@ -14,7 +14,7 @@ export const toolConnectionsWidget: WidgetSource = {
   css: `
 /* Ported from the campaign Setup tab (app/(console)/(workspace)/campaigns/[id]/campaign.css: .set-cards .set-card,
    .set-tool, .set-row, .set-logo, .set-status, .set-go, .set-again, .set-note, .set-more, .set-suggested) and
-   components/composio-wallet-note.css, with the design-system tokens written out. */
+   components/campaigns/composio-wallet-note.css, with the design-system tokens written out. */
 body { font-family: Figtree, system-ui, sans-serif; color: #3e4d53; }
 .tc-card {
   display: flex; flex-direction: column; gap: 16px; min-width: 0;
@@ -103,7 +103,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
 (function () {
   var O = window.OMA, h = O.h, str = O.str, list = O.list;
   var notes = {}, signedOut = {}, status = null, checking = false;
-  // The Console's toolSourceLabels and localReadiness (lib/campaign-tools-view.ts).
+  // The Console's toolSourceLabels and localReadiness (lib/campaigns/campaign-tools-view.ts).
   var SOURCES = { "oma-managed": "OMA-managed (Local)", composio: "Composio", "external-mcp": "External MCP" };
   var READINESS = {
     unsupported: "No local connector available", unavailable: "Couldn’t verify the local app. Refresh connections or check Apps.",

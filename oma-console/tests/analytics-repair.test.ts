@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dashboardSystemPrompt, validateAnalyticsProgram } from "../lib/server/analytics-program";
-import { compactStatCards, forOwners, measurementLabel, printDashboard, repairDashboard, starterDashboard, tooltipsFor } from "../lib/server/analytics-repair";
-import type { MeasurementField } from "../lib/server/campaign-observations";
+import { dashboardSystemPrompt, validateAnalyticsProgram } from "../lib/server/results/analytics-program";
+import { compactStatCards, forOwners, measurementLabel, printDashboard, repairDashboard, starterDashboard, tooltipsFor } from "../lib/server/results/analytics-repair";
+import type { MeasurementField } from "../lib/server/results/campaign-observations";
 
 const field = (id: string, path: MeasurementField["path"], numeric = true, metric = "search_performance", source = "google-search-console"): MeasurementField =>
   ({ id: "m" + id.repeat(16), source, account: "sc-domain:example.test", metric, unit: "count", path, numeric, periods: 1 });
@@ -106,7 +106,7 @@ test("the column kinds in the reported error are repaired, and a draft without m
 });
 
 test("measurements take one value per period, prefer the total, and compare non-overlapping periods", async () => {
-  const { observationQueryResult } = await import("../lib/server/campaign-observations");
+  const { observationQueryResult } = await import("../lib/server/results/campaign-observations");
   const row = (id: number, start: string, end: string, value: number, dimensions: Record<string, string> = {}) => ({
     id, source: "google-analytics", account: "properties/1", metric: "activeUsers", unit: "count", value, dimensions,
     period_start: start + "T00:00:00+00:00", period_end: end + "T00:00:00+00:00", collected_at: end + "T06:00:00+00:00",
@@ -130,7 +130,7 @@ test("measurements take one value per period, prefer the total, and compare non-
 });
 
 test("snapshot groups follow metric families, and the starter leads with active measurements", async () => {
-  const { snapshotGroups } = await import("../lib/server/campaign-observations");
+  const { snapshotGroups } = await import("../lib/server/results/campaign-observations");
   const social = (metric: string, active = true, source = "instagram"): MeasurementField => ({
     id: "m" + Buffer.from(metric + source).toString("hex").padEnd(16, "0").slice(0, 16), source, account: "brand", metric,
     unit: "count", path: [], numeric: true, periods: 1, active, label: measurementLabel({ metric, path: [] }),
@@ -217,7 +217,7 @@ test("a measurement shows once, in its best form: the check names the repeat and
 });
 
 test("a share reads as a percent, with no unit words in its note", async () => {
-  const { observationQueryResult } = await import("../lib/server/campaign-observations");
+  const { observationQueryResult } = await import("../lib/server/results/campaign-observations");
   const draft = program(`Section("Technical SEO", [Kpis([Kpi("Key pages in Google's index", ${share}.latest, "number")])])`);
   assert.throws(() => validateAnalyticsProgram(draft, [indexed]),
     /Kpi shows Key pages in Google's index, a ratio measurement: pass "ratio" as its format so it reads as a percent\./);

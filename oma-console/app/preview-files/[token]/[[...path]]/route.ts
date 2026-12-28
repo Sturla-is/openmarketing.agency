@@ -3,10 +3,10 @@
  * the preview's scripts away from the Console's cookies, storage and pages, whether it opens in the Console's iframe
  * or in a tab of its own. The signed token in the path authorizes it, since sandboxed requests carry no session.
  */
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import {
   findPreview, loadPreviewPart, previewFileHeaders as headers, previewFileResponse, readPreviewToken,
-} from "@/lib/server/previews";
+} from "@/lib/server/publications/previews";
 
 const text = (status: number, body: string) =>
   new Response(body, { status, headers: { ...headers, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });

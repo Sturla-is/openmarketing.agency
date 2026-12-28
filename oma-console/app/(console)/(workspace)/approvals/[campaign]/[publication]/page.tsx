@@ -2,16 +2,16 @@
 
 import { Suspense } from "react";
 
-import { requireUser } from "@/lib/dal";
-import { readSandboxApprovals } from "@/lib/server/sandbox-approvals";
+import { requireUser } from "@/lib/auth/dal";
+import { readSandboxApprovals } from "@/lib/server/sandbox/sandbox-approvals";
 
 import { ApprovalQueue } from "../../approval-queue";
 import { loadApprovalQueue } from "../../load-queue";
-import { BrandMarks } from "@/components/brand-mark";
-import "@/components/workspace-document.css";
-import "@/components/native-preview.css";
-import "@/components/task-thread.css";
-import { ApprovalsSkeleton } from "@/components/page-skeletons";
+import { BrandMarks } from "@/components/brand/brand-mark";
+import "@/components/documents/workspace-document.css";
+import "@/components/publications/native-preview.css";
+import "@/components/publications/task-thread.css";
+import { ApprovalsSkeleton } from "@/components/shell/page-skeletons";
 import "../../approvals.css";
 import "../../sandbox-requests.css";
 

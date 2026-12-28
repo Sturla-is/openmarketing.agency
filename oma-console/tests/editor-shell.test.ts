@@ -8,8 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
-import { CampaignChatContext } from "../components/campaign-chat-context";
-import { isDraftEditorPath } from "../lib/console-links";
+import { CampaignChatContext } from "../components/chat/campaign-chat-context";
+import { isDraftEditorPath } from "../lib/shared/console-links";
 
 // The shell's sign-out is a server action and its Approvals count asks the server; these tests render without either.
 const require = createRequire(import.meta.url);
@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = {}; };
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/auth.ts": { logoutAction: async () => undefined },
-  "../components/use-approvals-waiting.ts": { useApprovalsWaiting: () => 0 },
+  "../components/shell/use-approvals-waiting.ts": { useApprovalsWaiting: () => 0 },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -25,7 +25,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   stub.loaded = true;
   require.cache[resolved] = stub;
 }
-const { ConsoleShell } = require("../components/console-shell.tsx") as typeof import("../components/console-shell");
+const { ConsoleShell } = require("../components/shell/console-shell.tsx") as typeof import("../components/shell/console-shell");
 
 const noop = () => undefined;
 const router = { back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop };

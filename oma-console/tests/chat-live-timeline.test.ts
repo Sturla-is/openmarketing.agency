@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ChatMessage } from "../lib/agent-chat";
-import { liveChatTimeline, type LiveReply } from "../lib/chat-live-timeline";
+import type { ChatMessage } from "../lib/chat/agent-chat";
+import { liveChatTimeline, type LiveReply } from "../lib/chat/chat-live-timeline";
 
 const reply = (key: number, message: string): LiveReply => ({ key, phase: "update", message });
 const order = (items: ReturnType<typeof liveChatTimeline>["items"]) =>

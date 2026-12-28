@@ -10,7 +10,7 @@ import { boardStatus } from "../app/(console)/(workspace)/calendar/calendar-boar
 import {
   miniMonth, modeParam, monthGrid, monthParam, shiftMonth, weekGrid, weekOfMonth, weekParam,
 } from "../app/(console)/(workspace)/calendar/calendar-range";
-import { changeCampaignPublicationSchedule, loadPublicationCalendar, updatePlannedPost } from "../lib/server/agent-publications";
+import { changeCampaignPublicationSchedule, loadPublicationCalendar, updatePlannedPost } from "../lib/server/publications/agent-publications";
 
 test("the week view shows seven days from the picked day and reads a day either side", () => {
   // 2035-01-10 is a Wednesday: picking it shows Wednesday the 10th to Tuesday the 16th.

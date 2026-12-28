@@ -11,15 +11,15 @@ import {
   approveLabel, approvedLine, approvesOnCard, boardTabs, cardWhen, heldOnReviewer, missedTimeLine, openRow, plainWords, queueRows,
   replyItems, rowSummary, rowTimes, sameTimeAhead, taskKey, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
-import { AskOmaContext, StartChatContext } from "../components/ask-oma";
-import { fileAsk } from "../lib/block-questions";
-import { missedTime } from "../lib/campaign-overview";
-import { draftEditorPath } from "../lib/console-links";
-import { draftAboutPrefix, draftThreadId } from "../lib/draft-chat";
-import { draftHeadline, shapeLabel } from "../lib/draft-identity";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import type { BlockedTask } from "../lib/server/blocked-tasks";
-import type { TaskPreview } from "../lib/server/task-previews";
+import { AskOmaContext, StartChatContext } from "../components/chat/ask-oma";
+import { fileAsk } from "../lib/publications/block-questions";
+import { missedTime } from "../lib/campaigns/campaign-overview";
+import { draftEditorPath } from "../lib/shared/console-links";
+import { draftAboutPrefix, draftThreadId } from "../lib/chat/draft-chat";
+import { draftHeadline, shapeLabel } from "../lib/publications/draft-identity";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import type { BlockedTask } from "../lib/server/campaigns/blocked-tasks";
+import type { TaskPreview } from "../lib/server/publications/task-previews";
 
 // The pages' server actions need a request, and these tests render without one.
 const require = createRequire(import.meta.url);
@@ -30,7 +30,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
-  "../components/use-now.ts": { useNow: () => clock },
+  "../components/shared/use-now.ts": { useNow: () => clock },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -42,15 +42,15 @@ const { PublicationBlocker } = require("../app/(console)/(workspace)/approvals/b
   typeof import("../app/(console)/(workspace)/approvals/blockers");
 const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approval-queue.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/approval-queue");
-const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
-const { CampaignOverviewPanel } = require("../components/campaign-overview.tsx") as typeof import("../components/campaign-overview");
-const { videoShape } = require("../components/native/parts.tsx") as typeof import("../components/native/parts");
+const { DraftEditor } = require("../components/publications/draft-editor.tsx") as typeof import("../components/publications/draft-editor");
+const { CampaignOverviewPanel } = require("../components/campaigns/campaign-overview.tsx") as typeof import("../components/campaigns/campaign-overview");
+const { videoShape } = require("../components/publications/native/parts.tsx") as typeof import("../components/publications/native/parts");
 const { hiddenParts, kitText } = require("../app/(console)/(workspace)/approvals/task-previews.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-previews");
 const { wantsAnswer } = require("../app/(console)/(workspace)/approvals/task-answer.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-answer");
-const { cutsOnCard } = require("../components/post-shell.tsx") as typeof import("../components/post-shell");
-const { PublicationReview } = require("../components/reply-review.tsx") as typeof import("../components/reply-review");
+const { cutsOnCard } = require("../components/publications/post-shell.tsx") as typeof import("../components/publications/post-shell");
+const { PublicationReview } = require("../components/chat/reply/reply-review.tsx") as typeof import("../components/chat/reply/reply-review");
 const { longWords, taskLink } = require("../app/(console)/(workspace)/approvals/task-panel.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-panel");
 

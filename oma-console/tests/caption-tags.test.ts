@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanTag, joinTags, splitTags } from "../lib/caption-tags";
+import { cleanTag, joinTags, splitTags } from "../lib/publications/caption-tags";
 
 test("the closing hashtags split off the caption and join back to the same text", () => {
   const text = "One invitation. Two venues. Swipe for 3 ways to style one look ✨ #weddingguest #kathmandu";

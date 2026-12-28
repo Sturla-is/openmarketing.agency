@@ -10,8 +10,8 @@ import { HomeStart, HomeView } from "../app/(console)/(workspace)/home/home-view
 import {
   approvalLevel, approvalModes, checklist, firstSessionThread, focusCampaign, openStep, rulesLine, sessionDone,
   type FirstSessionState, type SessionCampaign,
-} from "../lib/first-session";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+} from "../lib/onboarding/first-session";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const campaign = (fields: Partial<SessionCampaign> & Pick<SessionCampaign, "id" | "name">): SessionCampaign => ({
   state: "ready", revision: "rev-1", mode: "approve", replies: "approve", tools: [], ...fields,

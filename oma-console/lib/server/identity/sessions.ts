@@ -2,9 +2,9 @@
 
 import { getDb, writeTransaction } from "@/lib/db";
 
-import { ApiError, ErrorCode, apiError } from "../common/api-error";
-import { tokenBody } from "../common/serialize";
-import { loadSettings } from "../settings";
+import { ApiError, ErrorCode, apiError } from "../shared/api-error";
+import { tokenBody } from "../shared/serialize";
+import { loadSettings } from "@/lib/server/shared/settings";
 import { admitLogin, isLoopback, recordLoginFailure, recordLoginSuccess } from "./login-throttle";
 import { equalizeVerificationTime, PASSWORD_MAX_LENGTH, verifyPassword } from "./password";
 import { signAccessToken } from "./tokens";

@@ -3,16 +3,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/dal";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { loadAgentWorkspace, readCampaignChanges, syncCampaignChatChanges, WorkspaceRequestError, workspaceId } from "@/lib/server/agent-workspace";
-import { AgentChatError, answerAgentPrompt, getAgentRun, steerAgentRun } from "@/lib/server/agent-chat";
-import { loadOlderChatMessages, sendNativeChatTurn } from "@/lib/server/chat-history";
-import { readReplyData } from "@/lib/server/reply-data";
-import { readCampaignPublication } from "@/lib/server/agent-publications";
-import { readBlockedTask } from "@/lib/server/blocked-tasks";
-import { captureServerEvent } from "@/lib/server/product-analytics";
-import { taskKey } from "@/lib/tasks";
+import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { loadAgentWorkspace, readCampaignChanges, syncCampaignChatChanges, WorkspaceRequestError, workspaceId } from "@/lib/server/agent/agent-workspace";
+import { AgentChatError, answerAgentPrompt, getAgentRun, steerAgentRun } from "@/lib/server/agent/agent-chat";
+import { loadOlderChatMessages, sendNativeChatTurn } from "@/lib/server/chat/chat-history";
+import { readReplyData } from "@/lib/server/chat/reply-data";
+import { readCampaignPublication } from "@/lib/server/publications/agent-publications";
+import { readBlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
+import { taskKey } from "@/lib/campaigns/tasks";
 
 async function withUser<T>(operation: (userId: string) => Promise<T>) {
   const user = await requireUser();

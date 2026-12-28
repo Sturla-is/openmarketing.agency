@@ -6,7 +6,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { CrewAvatar } from "@/components/design-system";
-import { OmaIcon } from "@/components/oma-icons";
+import { OmaIcon } from "@/components/shared/oma-icons";
 
 export type Pager = { index: number; total: number; move: (step: number) => void };
 

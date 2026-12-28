@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppDomainsView } from "../components/app-domains";
-import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/app-domains";
-import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps";
+import { AppDomainsView } from "../components/apps/app-domains";
+import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/apps/app-domains";
+import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps/apps";
 
 const HOST = "blog.example.test", SERVER = "console.example.test", GIVEN = "wordpress-k3x9.apps.example.test", REVISION = "a".repeat(64);
 type Mode = AppDomainsStatus["mode"];

@@ -8,12 +8,12 @@
 import Link from "next/link";
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import { PlatformMark, characterBudget } from "@/components/native-preview";
-import { OmaIcon } from "@/components/oma-icons";
-import { canEditCopy } from "@/lib/can-edit-copy";
-import { draftEditorPath } from "@/lib/console-links";
-import { draftPlace, personName } from "@/lib/draft-identity";
-import { platformName } from "@/lib/publication-labels";
+import { PlatformMark, characterBudget } from "@/components/publications/native-preview";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { canEditCopy } from "@/lib/publications/can-edit-copy";
+import { draftEditorPath } from "@/lib/shared/console-links";
+import { draftPlace, personName } from "@/lib/publications/draft-identity";
+import { platformName } from "@/lib/publications/publication-labels";
 
 import { useCardApprove } from "./post-card";
 import { approvesOnCard, type Row } from "./queue";

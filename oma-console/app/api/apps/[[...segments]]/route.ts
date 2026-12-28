@@ -1,5 +1,5 @@
-import { getSessionUser } from "@/lib/dal";
-import { appsResponse } from "@/lib/server/apps-http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { appsResponse } from "@/lib/server/settings/apps-http";
 
 type Context = RouteContext<"/api/apps/[[...segments]]">;
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AppInventory, LocalApp } from "../lib/apps";
-import { campaignInstallCandidate } from "../lib/campaign-tools-view";
-import type { ToolIntegration } from "../lib/server/agent-workspace";
+import type { AppInventory, LocalApp } from "../lib/apps/apps";
+import { campaignInstallCandidate } from "../lib/campaigns/campaign-tools-view";
+import type { ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 const row: ToolIntegration = {
   id: "wordpress", name: "WordPress", local: true, composio: "wordpress_com", binding: null,

@@ -4,11 +4,11 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/dal";
-import { guideSteps, type GuideStep } from "@/lib/first-campaign";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { readCampaignInstructions, saveCampaignInstructions, workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { finishGuideStep, leaveGuideStep, pickFirstCampaign, startFirstCampaign } from "@/lib/server/first-campaign";
+import { requireUser } from "@/lib/auth/dal";
+import { guideSteps, type GuideStep } from "@/lib/onboarding/first-campaign";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { readCampaignInstructions, saveCampaignInstructions, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { finishGuideStep, leaveGuideStep, pickFirstCampaign, startFirstCampaign } from "@/lib/server/onboarding/first-campaign";
 
 export type StepResult = { error?: string };
 

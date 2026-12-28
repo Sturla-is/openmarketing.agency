@@ -10,7 +10,7 @@ import {
   py,
   validationError,
   type Location,
-} from "../common/validation";
+} from "../shared/validation";
 import {
   isAuthEndpointAllowed,
   parseIntegrationAuth,

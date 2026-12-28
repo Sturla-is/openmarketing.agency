@@ -12,11 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   GRAPH_WIDTH, graphWidth, layoutPlanGraph, loopRhythm, loopStart, parsePlanFlow, type Glyph, type GraphEdge, type PlanFlow, type PlanFlowStep, type PlanGraphLayout,
-} from "@/lib/plan-flow";
+} from "../lib/campaigns/plan-flow";
 
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-const { PlanWindow } = require("../components/plan-graph.tsx") as typeof import("../components/plan-graph");
+const { PlanWindow } = require("../components/campaigns/plan/plan-graph.tsx") as typeof import("../components/campaigns/plan/plan-graph");
 
 const plays = new URL("../../oma-agent/oma-bundle/skills/oma/oma-campaigns/plays/", import.meta.url);
 const step = (title: string, glyph: Glyph, more: Partial<PlanFlowStep> = {}): PlanFlowStep => ({ title, text: `${title} in a line.`, agent: "writer", glyph, ...more });

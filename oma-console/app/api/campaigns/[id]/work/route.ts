@@ -1,8 +1,8 @@
 /** Returns what OMA did for the signed-in campaign through the private workspace API; null from an older agent. */
 
-import { getSessionUser } from "@/lib/dal";
-import { readCampaignWork } from "@/lib/server/campaign-work";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { readCampaignWork } from "@/lib/server/results/campaign-work";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 type Context = RouteContext<"/api/campaigns/[id]/work">;
 const headers = { "Cache-Control": "private, no-store" };
