@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { needsWebAddress, unencryptedPage } from "../lib/web-address";
+import { asksForWebAddress, needsWebAddress, unencryptedPage } from "../lib/web-address";
 
 test("only OMA with no lasting web address asks for one", () => {
   assert.equal(needsWebAddress("local"), true);
   assert.equal(needsWebAddress("public-http"), true);
   for (const mode of ["tunnel", "managed-tunnel", "direct", "external", undefined, 3]) assert.equal(needsWebAddress(mode), false);
+});
+
+test("Home does not ask when the host operator turned off Hosting changes", () => {
+  assert.equal(asksForWebAddress({ mode: "local" }), true);
+  assert.equal(asksForWebAddress({ mode: "public-http", editable: true }), true);
+  assert.equal(asksForWebAddress({ mode: "local", editable: false }), false);
+  assert.equal(asksForWebAddress({ mode: "tunnel", editable: true }), false);
 });
 
 test("the token warning shows on plain HTTP to another machine only", () => {

@@ -434,6 +434,39 @@ test("Cloudflare tunnel setup starts with an empty masked connector field and no
   assert.doesNotMatch(html, /name="consoleUrl"|Publish your address|Open the address on another network\. Check/);
 });
 
+test("the tunnel step offers the terminal command first, only where the command works", () => {
+  const render = (initial: Parameters<typeof HostingEditor>[0]["initial"]) =>
+    renderToStaticMarkup(createElement(HostingEditor, { initial, startTunnel: true }));
+  for (const initial of [local, publicHttp]) {
+    const html = render(initial);
+    assert.match(html, /aria-current="step"[^>]*>[^]*?<span>Configure<\/span>/);
+    assert.match(html, /checked="" value="automatic"\/><b>Automatic \(terminal\)/);
+    assert.match(html, /value="manual"\/><b>Manual \(connector token\)/);
+    assert.match(html, /Open Cloudflare API tokens.*<code>oma tunnel setup<\/code>/);
+    assert.doesNotMatch(html, /name="connectorToken"|>Connect tunnel<|>Review change</);
+  }
+  for (const mode of ["direct", "external"] as const) {
+    const html = render({ ...direct, mode });
+    assert.match(html, /name="connectorToken".*>Connect tunnel</);
+    assert.doesNotMatch(html, /oma tunnel setup|name="tunnelMethod"/);
+  }
+});
+
+test("a tunnel already being set up by hand keeps the manual steps", () => {
+  for (const connectorState of ["connected", "starting", "degraded"] as const) {
+    const html = renderToStaticMarkup(createElement(HostingEditor, { initial: { ...local, connectorState }, startTunnel: true }));
+    assert.doesNotMatch(html, /oma tunnel setup|name="tunnelMethod"/);
+  }
+});
+
+test("the tunnel link does not open setup where a tunnel cannot be set up", () => {
+  for (const initial of [{ ...local, applied: false }, { ...local, editable: false }, managedPending, byoTunnel]) {
+    const html = renderToStaticMarkup(createElement(HostingEditor, { initial, startTunnel: true }));
+    assert.doesNotMatch(html, /name="connectorToken"|name="tunnelMethod"/);
+  }
+  assert.doesNotMatch(renderToStaticMarkup(createElement(HostingEditor, { initial: local })), /oma tunnel setup/);
+});
+
 test("a failed Connect clears the field, ignores echoed credentials, and can be retried", async (t) => {
   const token = "synthetic-connector-credential";
   const credential = { value: token };

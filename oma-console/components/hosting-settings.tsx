@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Check, LockKeyhole, Route, Server, ShieldCheck, SquareTerminal, Unlock } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Check, LockKeyhole, Route, Server, ShieldCheck, SquareTerminal, TriangleAlert, Unlock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { Cushion, objects } from "@/components/design-system";
 import { usePublicAccessPolling } from "@/lib/public-access-polling";
+import { CLOUDFLARE_TOKENS_URL, TUNNEL_COMMAND, needsWebAddress, unencryptedPage } from "@/lib/web-address";
 import { CloudflareDashboardLink } from "./cloudflare-dashboard-link";
 import { SectionSkeleton } from "@/components/skeleton-parts";
 
@@ -472,6 +474,57 @@ export function HostingModeFields({ mode, status }: { mode: HostingInputMode; st
   </>;
 }
 
+type TunnelMethod = "automatic" | "manual";
+const tunnelMethods = [
+  ["automatic", "Automatic (terminal)", "One command creates the tunnel, the DNS records and an address for each app."],
+  ["manual", "Manual (connector token)", "Use a tunnel you made in Cloudflare and add each address there yourself."],
+] as const;
+
+/** Who sets up the Cloudflare side of the tunnel: `oma tunnel setup` on the server, or the owner in the dashboard. */
+function TunnelMethodPicker({ method, disabled, onPick }: { method: TunnelMethod; disabled: boolean; onPick: (method: TunnelMethod) => void }) {
+  return <div role="radiogroup" aria-label="How to set up the tunnel" className="hst-modes">
+    {tunnelMethods.map(([value, name, help]) => <label key={value} className="hst-mode" data-checked={method === value || undefined}>
+      <input type="radio" name="tunnelMethod" value={value} checked={method === value} disabled={disabled} onChange={() => onPick(value)} />
+      <b>{name}</b>
+      <span>{help}</span>
+    </label>)}
+  </div>;
+}
+
+/** The steps for `oma tunnel setup`. They send the owner to the server's terminal: the API token never goes through this page. */
+function AutomaticTunnelSteps() {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(TUNNEL_COMMAND);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch { /* The command stays on screen to copy by hand. */ }
+  }
+  return <>
+    {typeof window !== "undefined" && unencryptedPage(window.location) && <p className="form-warning hst-warning" role="note">
+      <TriangleAlert aria-hidden size={16} />
+      <span>This page is not encrypted (http). Do not paste a token here. Use the terminal on your server.</span>
+    </p>}
+    <ol>
+      <li>Your domain must be in Cloudflare (the free plan is enough). Create an API token with{" "}
+        <strong>Cloudflare Tunnel: Edit</strong> on your account, and <strong>DNS: Edit</strong> and{" "}
+        <strong>Zone: Read</strong> on your domain.{" "}
+        <a href={CLOUDFLARE_TOKENS_URL} target="_blank" rel="noopener noreferrer">Open Cloudflare API tokens</a></li>
+      <li>On your server, run:
+        <span className="claude-command">
+          <span className="claude-command-label">Terminal</span>
+          <code>{TUNNEL_COMMAND}</code>
+          <button type="button" className="hst-soft" onClick={copy} aria-label={`Copy ${TUNNEL_COMMAND}`}>{copied ? "Copied" : "Copy"}</button>
+        </span>
+      </li>
+      <li>Paste the token when it asks (it stays hidden), pick your domain and answer yes.</li>
+    </ol>
+    <p>OMA restarts once and then opens at <strong>https://oma.your-domain</strong>. Each app gets its own address, such as{" "}
+      <strong>news.your-domain</strong>.</p>
+  </>;
+}
+
 export function readHostingInputs(data: FormData, mode: HostingInputMode, trustedProvisioningUrl?: string): HostingInputs {
   if (mode === "local") return { mode };
   const get = (name: string) => String(data.get(name) ?? "").trim();
@@ -600,10 +653,13 @@ function PrivateRecovery() {
   </section>;
 }
 
-export function HostingEditor({ initial, children }: { initial: HostingStatus; children?: ReactNode }) {
+/** `startTunnel` opens the tunnel step first, when this installation can set one up. */
+export function HostingEditor({ initial, startTunnel = false, children }: { initial: HostingStatus; startTunnel?: boolean; children?: ReactNode }) {
   const [status, setStatus] = useState(initial);
-  const [mode, setMode] = useState<HostingStatus["mode"]>(editableMode(initial));
-  const [step, setStep] = useState<Exclude<SetupStep, "review">>(() => privateConnectorStage(initial) ? "configure" : "choose");
+  const [mode, setMode] = useState<HostingStatus["mode"]>(() => editableMode(initial, startTunnel));
+  const [step, setStep] = useState<Exclude<SetupStep, "review">>(() =>
+    privateConnectorStage(initial) || startTunnel && editableMode(initial, true) === "tunnel" ? "configure" : "choose");
+  const [tunnelMethod, setTunnelMethod] = useState<TunnelMethod>("automatic");
   const [formVersion, setFormVersion] = useState(0);
   const [plan, setPlan] = useState<HostingPlan>();
   const [busy, setBusy] = useState<"connect" | "plan" | "apply" | "check" | "confirm">();
@@ -620,6 +676,9 @@ export function HostingEditor({ initial, children }: { initial: HostingStatus; c
   if (!managedBlocked) editableModes.push("managed-tunnel");
   const connector = privateConnectorStage(status);
   const needsConnect = mode === "tunnel" && connector !== "connected";
+  // `oma tunnel setup` refuses Direct HTTPS and a proxy, and a connector already in use means the manual way was chosen.
+  const canAutomate = mode === "tunnel" && !connector && needsWebAddress(status.mode);
+  const automatic = canAutomate && tunnelMethod === "automatic";
   const canPreview = !needsConnect && mode !== "public-http" && (mode !== "managed-tunnel" || !!httpsOrigin(status.provisioningUrl));
   const applying = busy === "apply" || status.transition?.state === "applying";
   const canResume = !editingDisabled && status.mode === "managed-tunnel" && status.canResume === true;
@@ -821,12 +880,13 @@ export function HostingEditor({ initial, children }: { initial: HostingStatus; c
       <fieldset className={setupCard} disabled={!!busy || !!plan}>
         <h3 tabIndex={-1} ref={plan ? undefined : focusHeading}>{modeNames[mode]}</h3>
         <div className="hosting-fields">
-          <HostingModeFields key={`${mode}-${formVersion}`} mode={mode} status={status} />
+          {canAutomate && <TunnelMethodPicker method={tunnelMethod} disabled={!!busy} onPick={(method) => { setTunnelMethod(method); setError(undefined); }} />}
+          {automatic ? <AutomaticTunnelSteps /> : <HostingModeFields key={`${mode}-${formVersion}`} mode={mode} status={status} />}
           {mode === "tunnel" && connector === "starting" && <p className="ds-note">Use <strong>Check status</strong> before setting the Console URL.</p>}
         </div>
         <div className="hst-foot">
           <button type="button" className="hst-text" onClick={() => { setStep("choose"); setError(undefined); }}>Back</button>
-          {needsConnect ? connector !== "starting" &&
+          {automatic ? null : needsConnect ? connector !== "starting" &&
             <button type="submit" className="hst-primary">{busy === "connect" ? "Connecting…" : connector === "retry" || error ? "Try connecting again" : "Connect tunnel"}</button> :
             <button type="submit" className="hst-primary" disabled={!canPreview}>{busy === "plan" ? "Preparing review…" : "Review change"}</button>}
         </div>
@@ -882,7 +942,13 @@ export function HostingEditor({ initial, children }: { initial: HostingStatus; c
 
 type LoadState = { status: "loading" } | { status: "ready"; hosting: HostingStatus } | { status: "unavailable"; error: string };
 
+/** Settings → Hosting. `?setup=tunnel` (from Home's web address prompt) opens the tunnel step, with a fresh status. */
 export function HostingSettings() {
+  const startTunnel = useSearchParams()?.get("setup") === "tunnel";
+  return <HostingSection key={String(startTunnel)} startTunnel={startTunnel} />;
+}
+
+function HostingSection({ startTunnel }: { startTunnel: boolean }) {
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
 
   useEffect(() => {
@@ -905,7 +971,7 @@ export function HostingSettings() {
       <p className="hst-problem" role="alert">{load.error}</p>
       <button type="button" className="hst-soft" onClick={() => setLoad({ status: "loading" })}>Retry</button>
     </div>}
-    {load.status === "ready" ? <HostingEditor initial={load.hosting}><PrivateRecovery /></HostingEditor>
+    {load.status === "ready" ? <HostingEditor initial={load.hosting} startTunnel={startTunnel}><PrivateRecovery /></HostingEditor>
       : <div className="hst-help" aria-label="Hosting help" role="group"><PrivateRecovery /></div>}
   </section>;
 }
