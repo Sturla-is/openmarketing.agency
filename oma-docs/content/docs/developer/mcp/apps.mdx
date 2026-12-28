@@ -78,11 +78,11 @@ The date buttons call `show_dashboard` again with the same order and another `da
 
 <Screenshot src="/images/mcp-apps/publication-skip.webp" alt="Publication widget with Why skip it? open: reason toggles, a note and Make a better one" width={752} height={1118} />
 
-`show_approvals` shows the Approvals queue with its **All**, **Needs approval** and **Blocked** tabs. Drafts are cards with **Edit** and **Approve**. What needs the owner shows as in Approvals: a blocked task's question in the **WAITING ON YOU** box, the answers its agent offered (**Choose this →**), and a box to tell the agent something else. A task OMA paused offers **Try again** and **Close task**.
+`show_approvals` shows the Approvals queue with its **All**, **Needs approval** and **Waiting for you** tabs. Drafts are cards with **Edit** and **Approve**. What needs the owner shows as in Approvals, in a card with a dashed edge: a blocked task's question, the answers its agent offered (**Choose this →**), and a box to tell the agent something else. A task OMA paused offers **Try again** and **Close task**.
 
-<Screenshot src="/images/mcp-apps/approvals.webp" alt="Approvals widget: tabs with counts, draft cards with Edit and Approve, and a blocked task with its answers" width={752} height={2089} />
+<Screenshot src="/images/mcp-apps/approvals.webp" alt="Approvals widget: tabs with counts, draft cards with Edit and Approve, and a blocked task with its answers" width={752} height={1899} />
 
-<Screenshot src="/images/mcp-apps/approvals-ask.webp" alt="A blocked task in the Approvals widget: WAITING ON YOU, and a box to answer in your own words" width={752} height={574} />
+<Screenshot src="/images/mcp-apps/approvals-ask.webp" alt="A blocked task in the Approvals widget: what OMA needs, and a box to answer in your own words" width={752} height={499} />
 
 | Button | Tool it calls |
 | --- | --- |
@@ -99,9 +99,9 @@ The date buttons call `show_dashboard` again with the same order and another `da
 
 <Screenshot src="/images/mcp-apps/campaigns.webp" alt="Campaigns widget: campaign cards with colour bands, tools and agents" width={752} height={1391} />
 
-**Open campaign** reads it with `read_campaign` and shows its Overview in place: tools to connect, **At a glance**, **Approvals & blockers**, **Your agents**, **What the team is up to**, and the plan.
+**Open campaign** reads it with `read_campaign` and shows its Overview in place: tools to connect, **At a glance**, **Approvals**, **Your agents**, **What the team is up to**, and the plan.
 
-<Screenshot src="/images/mcp-apps/campaigns-open.webp" alt="A campaign's Overview in the Campaigns widget: at a glance, approvals and blockers, agents and the plan" width={752} height={3219} />
+<Screenshot src="/images/mcp-apps/campaigns-open.webp" alt="A campaign's Overview in the Campaigns widget: at a glance, approvals, agents and the plan" width={752} height={3138} />
 
 ### Progress
 
@@ -125,9 +125,9 @@ A card opens the Calendar's popover: where it goes, what OMA knows, a preview, a
 
 <Screenshot src="/images/mcp-apps/tasks.webp" alt="Tasks widget: status tiles and a list of tasks with their agents and status" width={752} height={692} />
 
-A blocked task shows the same answer UI as Approvals: the **WAITING ON YOU** box, the agent's offered answers, and a box for your own words, all with `answer_blocked_task`.
+A blocked task shows the same answer UI as Approvals: its question, the agent's offered answers, and a box for your own words, all with `answer_blocked_task`.
 
-<Screenshot src="/images/mcp-apps/task-detail.webp" alt="Tasks widget: a blocked task with WAITING ON YOU, its offered answers and an answer box" width={752} height={611} />
+<Screenshot src="/images/mcp-apps/task-detail.webp" alt="Tasks widget: a blocked task with its question, its offered answers and an answer box" width={752} height={526} />
 
 ### Assets
 

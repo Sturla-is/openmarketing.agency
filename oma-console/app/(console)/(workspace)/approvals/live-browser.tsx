@@ -42,7 +42,7 @@ export function PageReopening({ title }: { title: string }) {
   return <>
     <h2 className="q-h">{title}</h2>
     <div className="ap-waiting" role="status">
-      <b>{slow ? "STILL WORKING" : "PLEASE WAIT"}</b>
+      <b>{slow ? "Still working" : "Please wait"}</b>
       <p className="q-p">{slow ? "This takes longer than it should. You can close this. The card comes back to your list if OMA needs you."
         : "The page was closed. OMA is opening it again. It shows here in a few minutes."}</p>
       {!slow && <p className="q-details">You can also close this. The card comes back to your list.</p>}

@@ -10,7 +10,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Send, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 
 import type { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginAlert } from "@/components/app-login";
@@ -261,13 +261,14 @@ function ListingCard({ campaignId, ask, update, pager, onLater }: {
   return (
     <form className="cmp-dcard cmp-dq" aria-labelledby={`${prefix}-h`} onSubmit={send}>
       <div className="cmp-dcard-head">
-        <PlatformMark platform={first.platform} size={18} />
+        <PlatformMark platform={first.platform} size={14} />
         <strong id={`${prefix}-h`}>{single ? `List on ${platformName(first.platform)}` : `List on ${ask.listings.length} directories`}</strong>
-        <span className="cmp-dq-count">{count} {count === 1 ? "detail" : "details"} needed</span>
+        <span className="apx-status" data-state="blocked"><i aria-hidden="true" />{count} {count === 1 ? "detail" : "details"} needed</span>
         {pager}
       </div>
+      <div className="apx-rule" aria-hidden="true" />
       <div className="cmp-dq-head">
-        <span className="cmp-dq-face" aria-hidden="true"><CrewAvatar role="publisher" size={40} /></span>
+        <span className="cmp-dq-face" aria-hidden="true"><CrewAvatar role="publisher" size={26} /></span>
         <p className="cmp-dq-copy"><span>{ask.message}</span></p>
       </div>
       {ask.directories.length > 1 && (
@@ -280,20 +281,20 @@ function ListingCard({ campaignId, ask, update, pager, onLater }: {
       <div className="cmp-dq-grid">
         {ask.questions.map((question, index) => (
           <div key={question} className="cmp-dq-field">
-            <label htmlFor={`${prefix}-${index}`}>{question}<span className="cmp-dq-tag">Needed</span></label>
-            <input id={`${prefix}-${index}`} name={`answer-${index}`} className="cmp-dq-input" required maxLength={1000}
+            <label htmlFor={`${prefix}-${index}`}>{question}</label>
+            <input id={`${prefix}-${index}`} name={`answer-${index}`} className="ds-input" required maxLength={1000}
               disabled={state === "sending"} />
           </div>
         ))}
       </div>
-      {error && <p className="cmp-dq-error" role="alert"><TriangleAlert size={15} aria-hidden="true" /><span>{error}</span></p>}
-      <div className="cmp-dq-actions">
-        <Cushion type="submit" tone="navy" className="cmp-act" disabled={state === "sending"}>
-          <Send size={15} strokeWidth={2.4} aria-hidden="true" />{state === "sending" ? "Sending…" : "Send to Publisher"}
-        </Cushion>
-        {onLater && <Cushion type="button" tone="white" className="cmp-act" onClick={onLater} disabled={state === "sending"}>Later</Cushion>}
+      <footer className="apx-foot">
         <span>Saved for the campaign’s other listings too.</span>
-      </div>
+        <span className="apx-buttons">
+          {onLater && <button type="button" className="apx-soft" onClick={onLater} disabled={state === "sending"}>Later</button>}
+          <button type="submit" className="apx-ink" disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Send to Publisher"}</button>
+        </span>
+      </footer>
+      {error && <p className="ds-problem" role="alert">{error}</p>}
     </form>
   );
 }

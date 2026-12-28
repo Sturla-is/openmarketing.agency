@@ -40,6 +40,7 @@ import "./task-thread.css";
 // A reply opens Approvals' own cards, so it carries their styles.
 import "@/app/(console)/(workspace)/approvals/approvals.css";
 import "@/components/app-login.css";
+import "./block-questions-form.css";
 import "./publication-editor.css";
 import "./reply-blocks.css";
 import { CrewAvatar, CrewStack, Cushion, logos, objects } from "@/components/design-system";

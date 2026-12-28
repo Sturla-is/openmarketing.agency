@@ -297,97 +297,29 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-see-all:hover { color: #14232e; }
 .cmp-dcard-saved { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; color: #1f6b45; font-size: 14px; font-weight: 600; }
 
-/* Publisher's questions for directory listings. */
-.cmp-dq {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #fff9f3 0%, #fff 70%);
-  box-shadow: inset 0 0 0 1.5px #ffd6c6, 0 14px 28px -20px rgba(214, 110, 74, 0.45), 0 2px 6px -3px rgba(10, 37, 48, 0.1);
-}
-.cmp-dq[data-done] {
-  flex-direction: row;
-  align-items: center;
-  background: linear-gradient(180deg, #f1fbf5 0%, #fff 80%);
-  box-shadow: inset 0 0 0 1.5px var(--harbor-mint), 0 10px 20px -16px rgba(40, 140, 90, 0.45);
-}
-.cmp-dq-head { display: flex; align-items: flex-start; gap: 14px; }
+/* Publisher's questions for directory listings: a card like any other that waits on the reviewer, with the same dashed
+   edge, pill, fields and foot (post-card.css). Answered, it is a plain card that says so. */
+.cmp-dcard.cmp-dq { gap: 10px; }
+.cmp-dcard.cmp-dq:not([data-done]) { padding: 11.5px; border: 1.5px dashed #e1b187; }
+.cmp-dcard.cmp-dq[data-done] { flex-direction: row; align-items: center; gap: 12px; }
+.cmp-dq-head { display: flex; align-items: center; gap: 10px; }
 .cmp-dq-face { display: inline-flex; flex: none; }
-.cmp-dq-copy { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
-.cmp-dq-copy strong { font-size: 18px; font-weight: 600; }
-.cmp-dq-copy span { color: var(--ds-body); font-size: 14px; line-height: 1.45; }
-.cmp-dq-count {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #ffd6c6 0%, var(--harbor-peach) 55%);
-  color: #6a3320;
-  font-size: 13px;
-  font-weight: 600;
-}
-.cmp-dq-dirs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cmp-dq-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; margin: 0; }
+.cmp-dq-copy strong { color: #14232e; font-size: 14px; font-weight: 600; }
+.cmp-dq-copy span { color: #56656b; font-size: 13px; line-height: 1.5; }
+.cmp-dq-dirs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cmp-dq-dir {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.08), 0 3px 6px -4px rgba(10, 37, 48, 0.3);
-  font-size: 13px;
-  font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #ece9e4; border-radius: 999px; color: #14232e;
+  font-size: 12px; font-weight: 500; line-height: 18px;
 }
-.cmp-dq-dir em { color: var(--ds-muted); font-style: normal; font-weight: 700; }
-.cmp-dq-dir[data-state="done"] em { color: #2e9e62; }
-.cmp-dq-dir[data-state="you"] em, .cmp-dq-dir[data-state="failed"] em { color: #c2522b; }
-.cmp-dq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.cmp-dq-dir em { color: #6b7680; font-style: normal; }
+.cmp-dq-dir[data-state="done"] em { color: #2f7a45; }
+.cmp-dq-dir[data-state="you"] em { color: #a8520c; }
+.cmp-dq-dir[data-state="failed"] em { color: #c2522b; }
+.cmp-dq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding: 4px 0 6px; }
 .cmp-dq-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.cmp-dq-field label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
-.cmp-dq-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: #ffe3d6;
-  color: #6a3320;
-  font-size: 11px;
-  font-weight: 600;
-}
-.cmp-dq-input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 42px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 13px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1.5px var(--harbor-peach), 0 0 0 4px rgba(255, 181, 154, 0.18);
-  color: var(--ds-ink);
-  font: inherit;
-  font-size: 14px;
-  outline: none;
-}
-.cmp-dq-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 13px;
-  background: #fdf1ed;
-  color: #8a3520;
-  font-size: 13.5px;
-  font-weight: 700;
-}
-.cmp-dq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.cmp-dq-actions > span { color: var(--ds-muted); font-size: 12.5px; font-weight: 600; }
+.cmp-dq-field label { color: #14232e; font-size: 13px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.cmp-dq .apx-foot > span:not(.apx-buttons) { white-space: normal; }
 
 /* The deck: the open card on top. The cards still to come lie flat under it, their edges peeking out below: a neat stack,
    not a fan. */
@@ -402,7 +334,9 @@ a.cmp-tile:hover { border-color: #dedad3; }
 }
 .cmp-dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cmp-dcard-head > strong { min-width: 0; color: #14232e; font-size: 12px; font-weight: 500; }
-.cmp-dcard-head > span:not(.cmp-pager) { color: #9aa3aa; font-size: 11px; }
+.cmp-dcard-head > span:not(.cmp-pager, .apx-status) { color: #9aa3aa; font-size: 11px; }
+.cmp-dcard-head > .apx-status { margin-left: auto; }
+.cmp-dcard-head > .apx-status + .cmp-pager { margin-left: 0; }
 .cmp-dcard-head span[data-late] { color: #8a5a12; font-weight: 600; }
 
 /* A draft as a post: who it goes out as, its first picture, its title and words, its shape and tags, OMA's note. */
@@ -586,12 +520,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-steps li[data-state="next"] .cmp-glance-what { color: #8a969b; font-weight: 600; }
 .cmp-first-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 2px; }
 .cmp-first-go > span { flex: 1 1 200px; color: #8a969b; font-size: 13px; }
-
-/* The listings' details as a card in the deck: the card's own look, with the needed count in peach. */
-/* The details a listing needs wait on the reviewer too: the same dashed edge as a card that needs them (post-card.css). */
-.cmp-deck .cmp-dq:not([data-done]) { padding: 11.5px; border: 1.5px dashed #e1b187; background: #fff; box-shadow: none; }
-.cmp-dcard-head .cmp-dq-count { height: 24px; padding: 0 10px; color: #6a3320; font-size: 12px; font-weight: 600; }
-.cmp-dq-head p.cmp-dq-copy { align-self: center; margin: 0; }
 
 /* Activities: a timeline of the agents' work, threaded on a pressed groove. */
 .cmp-activities { gap: 0; }
@@ -1753,11 +1681,6 @@ button.agc-face { padding: 0; cursor: pointer; }
   .cas-pane { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .cas-card { transition: none; } .cas-card:hover { translate: none; } }
-
-/* A blocker on the campaign page, drawn like the Approvals one: a red status pill on the top row, a short title, what
-   it waits on in a pink box, answers as slim rows, a slim white box to reply in and quiet links under it. */
-.cmp-dcard-head[data-blocker] > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmp-dcard-head[data-blocker] > span:not(.cmp-pager) { flex: none; white-space: nowrap; }
 
 /* A draft in the deck is the Approvals card itself, lying on the cards still to come. */
 .cmp-deck > .apx-card { z-index: 1; margin-top: 7px; animation: cmp-deal 0.45s var(--soft) backwards; }

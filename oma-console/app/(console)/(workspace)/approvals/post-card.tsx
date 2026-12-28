@@ -2,7 +2,7 @@
  * One card on the Approvals board and in a campaign's stack: a post the way its platform will show it, with where it
  * goes and its campaign, when it goes out, and Delete, Edit and Approve. One that can't go on without the reviewer says
  * so in its head, says why in a calm note and offers what moves it on. A task that stopped for an answer is a card too,
- * its question in a warm box (task-panel.tsx) and "Send answer" in its foot. Why OMA wrote a post, and everything else,
+ * its question straight on it (task-panel.tsx) and "Send answer" in its foot. Why OMA wrote a post, and everything else,
  * is in the open view: the icon in the card's head, "See more" on a long post, or a click on the card.
  */
 

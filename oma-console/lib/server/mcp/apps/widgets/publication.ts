@@ -103,7 +103,7 @@ const widgetCss = `
   border: 1px solid #e3e2de; border-radius: 14px; background: #fff; cursor: pointer; transition: box-shadow 0.2s ease; }
 .omaw .apx-card:hover { box-shadow: 0 6px 14px -4px #1b1b2229, 0 1px 2px #1b1b220f; }
 .omaw .apx-card:focus-visible { outline: 2px solid #276392; outline-offset: 2px; }
-.omaw .apx-card[data-state="blocked"] { border-style: dashed; border-color: #e7a3ab; }
+.omaw .apx-card[data-state="blocked"] { padding: 11.5px; border: 1.5px dashed #e1b187; }
 .omaw .apx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .omaw .apx-meta > svg, .omaw .apx-meta > img { flex: none; }
 .omaw .apx-meta strong { flex: none; color: #14232e; font-size: 12px; font-weight: 600; }
@@ -115,7 +115,7 @@ const widgetCss = `
 .omaw .apx-where { flex: 1 0 40px; min-width: 0; overflow: hidden; color: #6b7680; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .omaw .apx-status { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: #e6efff; color: #1d4ed8; font-size: 10px; font-weight: 600; }
 .omaw .apx-status i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-.omaw .apx-status[data-state="blocked"] { background: #fde4e4; color: #c4272d; }
+.omaw .apx-status[data-state="blocked"] { background: #fdeedd; color: #a8520c; }
 .omaw .apx-status[data-state="ready"] { background: #e3f4e8; color: #2d6e41; }
 .omaw .apx-status[data-state="linked"] { background: #f0efeb; color: #6e6e73; }
 .omaw .apx-rule { height: 1px; background: #eff3f4; }
@@ -137,7 +137,8 @@ const widgetCss = `
 .omaw .apx-preview .np-fd-acts .np-act { padding: 8px 4px; white-space: nowrap; }
 .omaw .apx-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 8px; background: #f7f5f1; color: #56656b; font-size: 12px; line-height: 16px; }
 .omaw .apx-note > svg { flex: none; margin-top: 1px; }
-.omaw .apx-note[data-tone="red"] { background: #fdeeee; color: #c4272d; }
+.omaw .apx-note[data-tone="wait"] { gap: 8px; padding: 10px 0 0; border-top: 1px solid #eff3f4; border-radius: 0; background: none; color: #14232e; font-size: 13px; line-height: 18px; }
+.omaw .apx-note[data-tone="wait"] > svg { margin-top: 2px; color: #c2620f; }
 .omaw .apx-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; color: #6b7680; }
 .omaw .apx-foot > svg { flex: none; }
 .omaw .apx-foot > span:not(.apx-buttons) { flex: 1 0 0; min-width: 0; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -157,11 +158,12 @@ const widgetCss = `
    own a review is the whole white page, so it has no frame; in the queue it is one card among the others. */
 .omaw .ap-d { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .omaw .apx-grid > .ap-d { padding: 16px; border: 1px solid #e3e2de; border-radius: 14px; background: #fff; }
+.omaw .apx-grid > .ap-d:is([data-type="task"], [data-type="issue"]) { padding: 15.5px; border: 1.5px dashed #e1b187; }
 .omaw .ap-dh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .omaw .ap-dh > strong { color: #14232e; font-size: 14px; font-weight: 600; }
 .omaw .ap-dh > .k { color: #6e6e73; font-size: 12.5px; font-weight: 500; }
 .omaw .ap-dh > .cp { display: inline-flex; align-items: center; height: auto; padding: 4px 8px; border-radius: 8px; background: #f0efeb; color: #45515c; font-size: 11px; font-weight: 600; }
-.omaw .ap-alert { flex: none; color: #c8323a; }
+.omaw .ap-alert { flex: none; color: #c2620f; }
 .omaw .apx-close { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-left: auto; border-radius: 8px; color: #6b7680; font-size: 24px; line-height: 1; }
 .omaw .apx-close:hover:not(:disabled) { background: #f7f5f1; color: #14232e; }
 .omaw .ap-note, .omaw .ap-standing { margin: 0; color: #3e4d53; font-size: 13px; line-height: 1.5; }
@@ -210,10 +212,11 @@ const widgetCss = `
 
 /* What waits on the owner (blockers.tsx). */
 .omaw .q-h { margin: 0; color: #1a1a1a; font-size: 19px; font-weight: 600; letter-spacing: 0; line-height: 1.25; }
-.omaw .ap-waiting { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid #e5484d4d; border-radius: 12px; background: #fdeeee; }
-.omaw .ap-waiting > b { color: #c4272d; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: normal; }
-.omaw .ap-waiting .q-p { display: flex; flex-direction: column; gap: 8px; margin: 0; color: #3d3d42; font-size: 13.5px; line-height: 1.55; }
-.omaw .ap-waiting .q-details { display: flex; flex-direction: column; gap: 6px; margin: 0; color: #5a5a5f; font-size: 12.5px; line-height: 1.55; }
+.omaw .ap-waiting { display: flex; flex-direction: column; gap: 6px; }
+.omaw .q-h + .ap-waiting { margin-top: -6px; }
+.omaw .ap-waiting > b { color: #6b7680; font-size: 12.5px; font-weight: 600; line-height: normal; }
+.omaw .ap-waiting .q-p { display: flex; flex-direction: column; gap: 8px; margin: 0; color: #3d3d42; font-size: 14px; line-height: 1.55; }
+.omaw .ap-waiting .q-details { display: flex; flex-direction: column; gap: 6px; margin: 0; color: #5a5a5f; font-size: 13px; line-height: 1.55; }
 .omaw .ap-waiting p { white-space: pre-line; overflow-wrap: anywhere; }
 .omaw .q-closes { color: #56656b; font-size: 12.5px; font-weight: 500; }
 .omaw .q-c { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -221,11 +224,8 @@ const widgetCss = `
   color: inherit; text-align: left; box-shadow: none; }
 .omaw .q-o:hover:not(:disabled) { border-color: #c9c6bf; background: #f6f5f2; box-shadow: none; }
 .omaw .q-o:disabled { opacity: 0.6; }
-.omaw .q-o .qi { display: flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; color: #0a2530; }
+.omaw .q-o .qi { display: flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; color: #6b7680; }
 .omaw .q-o .qi svg { width: 17px; height: 17px; }
-.omaw .q-o .qi[data-tone="lemon"] { background: linear-gradient(180deg, #fff0bf 0%, #ffe18e 55%); }
-.omaw .q-o .qi[data-tone="mint"] { background: linear-gradient(180deg, #d3f3df 0%, #aee6c4 55%); }
-.omaw .q-o .qi[data-tone="sand"] { background: linear-gradient(180deg, #f4f2ee 0%, #e8e4dd 55%); }
 .omaw .q-o strong { flex: 1; min-width: 0; color: #1a1a1a; font-size: 14px; font-weight: 600; }
 .omaw .q-o em { flex: none; margin: 0; color: #6e6e73; font-size: 12px; font-style: normal; font-weight: 500; }
 .omaw .askb { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid #e3e2de; border-radius: 12px; background: #fff; box-shadow: inset 0 1px 2px #8c85781a; }
@@ -1125,7 +1125,7 @@ export const publicationWidget: WidgetSource = {
     return h("section", { class: "ap-d rb-review", "data-type": "issue", "aria-label": "Needs you" }, [
       detailHead(mark(pub.platform, 22), isSubmission(pub) ? directory : place(pub), "Needs you", str(pub.campaignName)),
       h("h2", { class: "q-h", text: issueTitle(pub) }),
-      explain ? h("div", { class: "ap-waiting" }, [h("b", { text: "WAITING ON YOU" }), h("p", { class: "q-p", text: explain }),
+      explain ? h("div", { class: "ap-waiting" }, [h("p", { class: "q-p", text: explain }),
         blocked && blocked.nextStep === "sender_mismatch" ? mailLink(pub) : null]) : null,
       issue && !isSubmission(pub) && !blocked ? preview(pub, { key: key, text: str(content(pub).text), cut: shortened(pub), edit: null }) : null,
       timing(pub, key, now),
@@ -1156,7 +1156,6 @@ export const publicationWidget: WidgetSource = {
     if (/^(yes|ok|approve|go ahead|continue|do it)\b/i.test(text)) return "check";
     return "arrowRight";
   }
-  var TONES = ["lemon", "mint", "sand"];
   function taskPanel(task) {
     var key = "task/" + str(task.board) + "/" + str(task.id);
     var block = O.isObject(task.block) ? task.block : null;
@@ -1199,7 +1198,7 @@ export const publicationWidget: WidgetSource = {
           event.currentTarget.querySelector("em").textContent = "Sending…";
           answer("option-" + index, { option: index });
         } }, [
-          h("span", { class: "qi", "data-tone": TONES[index % TONES.length] }, icon(answerIcon(str(option)), 22, 2)),
+          h("span", { class: "qi" }, icon(answerIcon(str(option)), 22, 2)),
           h("strong", { text: str(option) }), h("em", { "data-spin": "", text: O.held(key + "#option-" + index) ? "Sending…" : "Choose this →" })
         ]);
       })) : null,
@@ -1212,7 +1211,7 @@ export const publicationWidget: WidgetSource = {
     return h("section", { class: "ap-d rb-review", "data-type": "task", "aria-label": str(task.title) || "Blocked task" }, [
       detailHead(icon("circleAlert", 18, 2.4, "ap-alert"), stopped ? "Paused by OMA" : "Needs you", "", where),
       h("h2", { class: "q-h", text: str(task.title) || "Blocked task" }),
-      h("div", { class: "ap-waiting" }, [h("b", { text: stopped ? "WHY IT STOPPED" : "WAITING ON YOU" }),
+      h("div", { class: "ap-waiting" }, [stopped ? h("b", { text: "Why it stopped" }) : null,
         prose(str(task.summary) || reason || str(task.title), "q-p"), task.details ? prose(task.details, "q-details") : null]),
       controls,
       statusLine(notes[key]),
@@ -1225,7 +1224,7 @@ export const publicationWidget: WidgetSource = {
   }
 
   // ---- The board's card (components/post-shell.tsx, approvals/post-card.tsx).
-  var STATE_WORDS = { approval: "Needs approval", blocked: "Blocked", ready: "Ready to post", linked: "" };
+  var STATE_WORDS = { approval: "Needs approval", blocked: "Needs you", ready: "Ready to post", linked: "" };
   var STATUS_WORDS = { approved: "Approved", publishing: "Going out", published: "Went out", failed: "Didn’t go out", skipped: "Skipped" };
   function cardState(item, pub) {
     if (item.linked) return "linked";
@@ -1283,7 +1282,7 @@ export const publicationWidget: WidgetSource = {
       h("div", { class: "apx-rule", "aria-hidden": "true" }),
       h("div", { class: "apx-preview" }, preview(Object.assign({}, pub, { content: Object.assign({}, c, { text: parts[0] }) }),
         { key: key, text: parts[0], cut: parts.length === 1 && shortened(pub), edit: null })),
-      noteText ? h("p", { class: "apx-note", "data-tone": state === "blocked" ? "red" : null },
+      noteText ? h("p", { class: "apx-note", "data-tone": state === "blocked" ? "wait" : null },
         [state === "blocked" ? icon("circleAlert", 14, 2) : icon("badgeCheck", 14, 1.8), h("span", { text: noteText })]) : null,
       h("footer", { class: "apx-foot" }, [when[0] ? icon("clock", 13, 1.8) : null, when[0] ? h("span", { "data-late": when[1] ? "" : null, text: when[0] }) : null,
         h("span", { class: "apx-buttons" }, buttons)]),
@@ -1319,12 +1318,12 @@ export const publicationWidget: WidgetSource = {
         h("p", { text: "See each post the way it will look on its platform, then approve it." })])),
       problems.map(function (text) { return h("p", { role: "alert", class: "ds-problem", text: text }); }),
       hasAny ? [
-        h("div", { class: "apx-toolbar" }, h("div", { class: "apx-tabs", role: "tablist", "aria-label": "Filter posts" }, [["all", "All"], ["approval", "Needs approval"], ["blocked", "Blocked"]].map(function (tab) {
+        h("div", { class: "apx-toolbar" }, h("div", { class: "apx-tabs", role: "tablist", "aria-label": "Filter posts" }, [["all", "All"], ["approval", "Needs approval"], ["blocked", "Waiting for you"]].map(function (tab) {
           return h("button", { type: "button", role: "tab", "aria-selected": page.tab === tab[0] ? "true" : "false", "data-empty": counts[tab[0]] === 0 ? "" : null,
             text: tab[1] + " " + counts[tab[0]], onClick: function () { page.tab = tab[0]; O.render(); } });
         }))),
         shown.length ? h("div", { class: "apx-grid", role: "tabpanel" }, shown.map(function (item) { return isDraftRow(item) && item.type !== "issue" ? postCard(item) : blockerRow(item); }))
-          : h("p", { class: "apx-none", text: page.tab === "blocked" ? "Nothing is blocked. When OMA can’t finish something without you, it shows up here."
+          : h("p", { class: "apx-none", text: page.tab === "blocked" ? "Nothing waits for you. When OMA needs your answer or a hand, it shows up here."
             : "No posts waiting. New drafts show up here as soon as the agents write them." }),
         page.tab !== "approval" && more > 0 ? h("p", { class: "apx-hint", text: more + " more " + (more === 1 ? "task needs" : "tasks need") + " you. Answer these first and the rest show up here." }) : null
       ] : problems.length ? null : h("div", { class: "cu-sea", role: "status" }, [h("strong", { text: "All caught up" }),
