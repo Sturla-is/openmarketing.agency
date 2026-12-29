@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { Context, type DockerOptions } from './app-manager/core/context';
-import { inventory, migrateDeployments, type DeploymentTarget } from './app-manager/workspace-apps';
+import { adminLogins, inventory, migrateDeployments, type DeploymentTarget } from './app-manager/workspace-apps';
 import { AppBridgeError, defineCredentialAdapter, serveHostAppManager, wordpressCredentialSchema, type AppManagerBackend, type CamofoxControl, type ConsoleDomainControl, type MaintenanceControl } from './host-app-manager';
 import { readHostingEnrollment } from './hosting-enrollment';
 import { loopbackRequest } from './native-agent';
@@ -95,6 +95,12 @@ export function createNativeAppBackend(home: string, guard: (target: DeploymentT
       const result = await inventory(ctx);
       if (result.initialized) await catalogMetadata(ctx.p('catalog'));
       return result;
+    },
+    async logins() {
+      await ensureReady();
+      const ctx = context();
+      checkManagerHome(ctx);
+      return adminLogins(ctx);
     },
     async preview(request) { await ensureReady(); return ops.preview(request); },
     async execute(request, plan, report) { await ensureReady(); await ops.execute(request, plan, report); },
