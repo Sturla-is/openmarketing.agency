@@ -83,6 +83,8 @@ def validate_payload(root, target, local):
     repo = relative_path(root, runtime["repoDir"])
     license_text = (root / "notices/HERMES-LICENSE").read_bytes()
     require(license_text and license_text == (repo / "LICENSE").read_bytes(), "missing or mismatched Hermes license")
+    for name in ("index.js", "handover.js", "plugin.json", "enable.cjs"):
+        require((root / "camofox-plugin/oma-captcha" / name).is_file(), f"missing browser add-on file: {name}")
     validate_tools(repo, relative_path(root, runtime["toolsDir"]),
                    relative_path(root, runtime["storePython"]), target)
     return runtime

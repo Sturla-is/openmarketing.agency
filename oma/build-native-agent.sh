@@ -33,8 +33,8 @@ suffix=
 if [[ $mode == release ]]; then
   git -C "$root" cat-file -e "$ref:oma-agent/$workspace" 2>/dev/null ||
     fail "committed HEAD $ref lacks the OMA workspace server; use a reviewed commit or --local-candidate for build testing"
-  status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all -- oma-agent)
-  [[ -z $status ]] || fail 'release build requires oma-agent/ to match committed HEAD'
+  status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all -- oma-agent oma-captcha/camofox-plugin)
+  [[ -z $status ]] || fail 'release build requires oma-agent/ and oma-captcha/camofox-plugin/ to match committed HEAD'
   provenance=$ref
 else
   test -f "$agent/$workspace" || fail 'local workspace server is missing'
@@ -80,6 +80,12 @@ if (m["target"] != sys.argv[2] or m["repo"] != "oma-agent" or m["runtime"]["repo
 test -x "$stage/payload/bin/hermes" || fail 'missing executable Hermes launcher'
 mkdir -p "$stage/payload/notices"
 install -m 0644 "$stage/payload/oma-agent/LICENSE" "$stage/payload/notices/HERMES-LICENSE"
+# The add-on OMA's browser loads (the CLI mounts it into Camofox): the owner's tick and the CAPTCHA solver work through it.
+addon=camofox-plugin/oma-captcha
+mkdir -p "$stage/payload/$addon"
+for name in index.js handover.js plugin.json enable.cjs; do
+  install -m 0644 "$root/oma-captcha/$addon/$name" "$stage/payload/$addon/$name"
+done
 printf '%s\n' "$provenance" > "$stage/payload/oma-source-revision"
 file=oma-agent-v${version}-${platform}-${arch}${suffix}.tar.gz
 # pigz writes standard gzip on every core; single-threaded gzip dominated release builds.

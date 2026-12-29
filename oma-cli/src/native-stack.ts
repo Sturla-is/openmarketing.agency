@@ -10,7 +10,7 @@ import { createForegroundSupervisor } from './foreground-supervisor';
 import { agentSocket, queryAgentSupervisor, serveAgentSupervisor, startAgentSupervisor, stopAgentSupervisor, type AgentSupervisorStatus, type StartupScope } from './native-supervisor';
 import { addToSnapshot, discardLiveCopy, discardStagedBackup, finishLiveCopy, nativeBackup, pruneNativeSnapshots, restoreNativeState, snapshotNativeState, stageBackup, startLiveCopy, useStagedBackup, type LiveCopy, type StagedBackup } from './native-backup';
 import { removeInterruptedDownloads, removeOldReleases, removeOldSessionImages, removeSessionImages } from './old-releases';
-import { nativeComposeSpec, nativeDeploymentSettings, defaultAppManagerPort, camofoxScreenPort, dockerMemoryQuery, type NativeSettings } from './native-compose';
+import { nativeComposeSpec, nativeDeploymentSettings, releaseCaptchaPlugin, defaultAppManagerPort, camofoxScreenPort, dockerMemoryQuery, type NativeSettings } from './native-compose';
 import { startNativeAppManager } from './native-app-manager';
 import { CatalogDockerUnavailable, catalogConfigured, prepareConsoleBackend, probeConsoleIngress, stageCatalogUrlMigration, syncCatalogRuntime, validateCatalogIngress, withCatalogUpgradeLock } from './catalog-runtime';
 import { prepareRelayDirectory, startConsoleRelay, startRelayHolder } from './console-relay';
@@ -354,7 +354,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     atomic(composeFile, nativeComposeSpec({
       consoleImage: devImage ?? pin.consoleImageId ?? manifest.images.console.id ?? manifest.images.console.ref, camofox: manifest.images.camofox,
       uid: pin.consoleIdentity.uid, gid: pin.consoleIdentity.gid, settings: pin.settings, devSource: checkout ? checkoutConsoleSource(dir) : devSource,
-      bridgeDev: process.platform === 'darwin', ingressBackend, captchaPlugin: checkout ? checkoutCaptchaPlugin(dir) : undefined, logDriver, dockerMemory,
+      bridgeDev: process.platform === 'darwin', ingressBackend, logDriver, dockerMemory,
+      captchaPlugin: checkout ? checkoutCaptchaPlugin(dir) : releaseCaptchaPlugin(join(runtimeDir, 'releases', manifest.version)),
       closedBrowser: closed ? pin.identity : undefined,
     }));
   }

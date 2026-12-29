@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { isIP } from 'node:net';
 import type { InstanceConfig } from './app-manager/schemas';
@@ -126,9 +127,15 @@ export const camofoxHealthProbe = "fetch('http://127.0.0.1:9377/health').then(as
 // Watch can copy an entire changed directory without checking its descendants against ignores.
 const consoleWatchPaths = ['app', 'components', 'lib', 'public', 'scripts', 'next.config.ts', 'proxy.ts', 'instrumentation.ts', 'tsconfig.json'];
 
+/** The oma-captcha Camofox plugin in an installed release, which is verified and read-only. Older releases have none. */
+export function releaseCaptchaPlugin(release: string): string | undefined {
+  const path = join(release, 'camofox-plugin', 'oma-captcha');
+  return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ? path : undefined;
+}
+
 export function nativeComposeSpec({ consoleImage, camofox, uid, gid, settings, devSource, bridgeDev = false, ingressBackend, captchaPlugin, logDriver, dockerMemory, closedBrowser }: {
   consoleImage: string; camofox?: string; uid: number; gid: number; settings: NativeSettings; devSource?: string; bridgeDev?: boolean; ingressBackend?: ConsoleBackend;
-  /** The oma-captcha Camofox plugin folder in a source checkout: mounted read-only and switched on. */
+  /** The oma-captcha Camofox plugin folder in a source checkout or a release: mounted read-only and switched on. */
   captchaPlugin?: string;
   /** Docker's default log driver, when it could be read. */
   logDriver?: string;
