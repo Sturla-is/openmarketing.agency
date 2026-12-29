@@ -1,7 +1,7 @@
 /**
  * A site's check that refused OMA's browser. The owner ticks it on the site itself, in their own browser, and their "Send to
- * OMA" bookmark brings the tick. On a page without the box the same bookmark brings the box up. OMA keeps the filled form and
- * sends it with their tick.
+ * OMA" bookmark brings the tick. On a page without the box the same bookmark brings the box up. A check that only scores the
+ * browser has no box, so there the press is all. OMA keeps the filled form and sends it.
  */
 
 "use client";
@@ -10,7 +10,8 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 
-import { bookmarkName, firstPage, keptBookmark, onBookmarkSeen, otherPage, siteOf, tickLine, tickOver } from "@/lib/publications/send-to-oma";
+import { bookmarkName, isPlain, keptBookmark, onBookmarkSeen, pageAfter, siteOf, tickAddress, tickLine, tickOver, type OnSite }
+  from "@/lib/publications/send-to-oma";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 import { SendToOmaMark } from "./send-to-oma-mark";
@@ -20,9 +21,8 @@ const unchanging = () => () => {};
 /** A phone or tablet: no bookmarks bar, and nothing to drag with. */
 const touchOnly = () => window.matchMedia("(pointer: coarse)").matches;
 
-/** `ownPage`: the form's own page shows the box to somebody who isn't signed in there, as the owner's browser usually isn't. */
-export function TickCheck({ campaignId, taskId, url, ownPage, onDone }: {
-  campaignId: string; taskId: string; url: string; ownPage: boolean; onDone: (message: string) => void;
+export function TickCheck({ campaignId, taskId, site, onSite, onDone }: {
+  campaignId: string; taskId: string; site: string; onSite: OnSite; onDone: (message: string) => void;
 }) {
   const router = useRouter();
   const [tick, setTick] = useState<Tick>();
@@ -30,7 +30,8 @@ export function TickCheck({ campaignId, taskId, url, ownPage, onDone }: {
   const [again, setAgain] = useState(false);
   const kept = useSyncExternalStore(onBookmarkSeen, keptBookmark, () => "none" as const);
   const phone = useSyncExternalStore(unchanging, touchOnly, () => false);
-  const site = siteOf(url);
+  const { pages: [page], box, check } = onSite;
+  const plain = !box && isPlain(page), other = pageAfter(onSite, page);
 
   const finish = useEffectEvent((message: string) => {
     onDone(message);
@@ -64,14 +65,13 @@ export function TickCheck({ campaignId, taskId, url, ownPage, onDone }: {
   }
 
   const line = tick ? tickLine(tick) : "";
-  const first = tick && firstPage(tick, ownPage);
-  const page = tick?.state === "sending" ? undefined : first;
+  const sending = tick?.state === "sending";
   const [title, why] = {
     none: [phone ? `Save “${bookmarkName}” as a bookmark` : "Drag this up to your bookmarks bar", "You do this once. It works on every site."],
     old: [`Swap your “${bookmarkName}” for this one`, "Yours is from an older OMA and can show an empty card. Delete it from your bookmarks, then add this one."],
     current: [`“${bookmarkName}” is in your bookmarks`, "You do this once. It works on every site."],
   }[kept];
-  return <section className="tick-check" aria-label={`One tick on ${site}`}>
+  return <section className="tick-check" aria-label={`${check.score ? "One press" : "One tick"} on ${site}`}>
     <ol>
       <li data-done={kept === "current" || undefined}>
         <strong>{title}</strong>
@@ -80,21 +80,28 @@ export function TickCheck({ campaignId, taskId, url, ownPage, onDone }: {
       </li>
       <li>
         <strong>Open {site}</strong>
-        <a className="cb pri q-cush" href={page} target="_blank" rel="noopener noreferrer" aria-disabled={!page || undefined} onClick={open}>
+        <a className="cb pri q-cush" href={sending ? undefined : tickAddress(page, check)} target="_blank" rel="noopener noreferrer"
+          aria-disabled={sending || undefined} onClick={open}>
           Open the page<ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" /></a>
-        <p>{ownPage ? "The form there is empty. Leave it like that: OMA has filled in its own copy."
-          : "A plain text page opens, called robots.txt. That’s right: a tick counts on any page of the site, and this one never asks you to sign in. OMA has filled in the form already."}</p>
+        <p>{siteOf(page) !== site && `Its form is on ${siteOf(page)}, so that site opens. `}
+          {!plain ? "The form there is empty. Leave it like that: OMA has filled in its own copy."
+            : `${new URL(page).pathname === "/" ? "The front page opens" : "A plain text page opens, called robots.txt"}. That’s right: any page of the site will do, and this one never asks you to sign in. OMA has filled in the form already.`}</p>
       </li>
       <li>
-        <strong>{ownPage ? `Tick the box, then press “${bookmarkName}”` : `Press “${bookmarkName}” there and tick the box`}</strong>
-        {ownPage && <p>Tick “I’m not a robot” or “Verify you are human” on the page. Then press “{bookmarkName}” in your bookmarks.</p>}
-        <p className="tick-none"><b>No CAPTCHA or Turnstile on the page?</b> {!ownPage && "That’s right. "}Press “{bookmarkName}” in your
-          bookmarks: the box comes up, and you tick it there.</p>
+        <strong>{check.score ? `Press “${bookmarkName}” there` : box ? `Tick the box, then press “${bookmarkName}”`
+          : `Press “${bookmarkName}” there and tick the box`}</strong>
+        {check.score && <p>There is nothing to tick. The site only rates the browser, and yours gets a better score than OMA’s. Press
+          “{bookmarkName}” in your bookmarks, and OMA sends the form.</p>}
+        {box && <p>Tick “I’m not a robot” or “Verify you are human” on the page. Then press “{bookmarkName}” in your bookmarks.</p>}
+        {!check.score && <p className="tick-none"><b>No CAPTCHA or Turnstile on the page?</b> {!box && "That’s right. "}Press “{bookmarkName}”
+          in your bookmarks: the box comes up, and you tick it there.</p>}
         {phone && <p>To press it, type “{bookmarkName}” in the address bar of that page and tap the bookmark that shows up.</p>}
-        <div className="tick-box" aria-hidden="true"><b>Tick this box</b><span><i />Verify you are human</span></div>
-        <p>If the box ticks itself, {ownPage ? `just press “${bookmarkName}”` : "there is nothing to click"}. That’s all: OMA sends the form.</p>
-        {tick && first && <a className="tick-link" href={otherPage(tick, first.split("#")[0])} target="_blank" rel="noopener noreferrer"
-          onClick={open}>Pressed it and still no box? Try {ownPage ? "a plain page" : "the full page"} of {site}</a>}
+        {!check.score && <>
+          <div className="tick-box" aria-hidden="true"><b>Tick this box</b><span><i />Verify you are human</span></div>
+          <p>If the box ticks itself, {box ? `just press “${bookmarkName}”` : "there is nothing to click"}. That’s all: OMA sends the form.</p>
+        </>}
+        {other && <a className="tick-link" href={other} target="_blank" rel="noopener noreferrer" onClick={open}>
+          Pressed it and {check.score ? "OMA got nothing" : "still no box"}? Try {plain ? "the full page" : "a plain page"} of {siteOf(other)}</a>}
       </li>
     </ol>
     {line && <p role="status" className="tick-line">

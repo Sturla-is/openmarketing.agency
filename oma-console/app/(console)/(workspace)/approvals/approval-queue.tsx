@@ -28,6 +28,7 @@ import { approvalPath, approvalsPath, blockedTaskPath, boardApprovalPath } from 
 import { draftPlace, shapeLabel } from "@/lib/publications/draft-identity";
 import type { OpenStep } from "@/lib/onboarding/first-session";
 import { platformName } from "@/lib/publications/publication-labels";
+import { siteOf } from "@/lib/publications/send-to-oma";
 import { noSandboxApprovals, type SandboxApprovals } from "@/lib/sandbox/sandbox-approvals";
 import type { CampaignPublicationGroup } from "@/lib/server/publications/agent-publications";
 import type { BlockedTasks } from "@/lib/server/campaigns/blocked-tasks";
@@ -290,8 +291,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       const login = task.campaign && task.title === appLoginCheckTitle ? appLogins[task.campaign.id] : undefined;
       const step = task.block && task.browserStep;
       const page = task.campaign && task.block && step && (step.tick
-        ? <TickCheck key={step.askedAt} campaignId={task.campaign.id} taskId={task.id} url={step.url} ownPage={step.tick.ownPage}
-            onDone={done} />
+        ? <TickCheck key={step.askedAt} campaignId={task.campaign.id} taskId={task.id} site={siteOf(step.url)} onSite={step.tick} onDone={done} />
         : <LiveBrowser key={step.askedAt} campaignId={task.campaign.id} publicationId="" revision={0} reason={step.reason} url={step.url}
           task={{ board: task.board, id: task.id, event: task.block.event }} onReopening={() => setReopening(row)} />);
       const fix = !page && login && task.campaign && <AppLoginFix campaignId={task.campaign.id} login={login} update={updateAppLoginAction}

@@ -1,16 +1,14 @@
 /** The checks that wait for the owner's tick in their own browser, and what became of the last ones. */
 
 import { z } from "zod";
-import { taskId } from "./agent-live-browser";
+import { onSite, taskId } from "./agent-live-browser";
 import { workspaceId, workspaceRequest, WorkspaceRequestError } from "./agent-workspace";
 
 const path = "/workspace/ticks";
-const kind = z.enum(["turnstile", "recaptcha", "hcaptcha"]);
-const tick = z.object({
-  campaign: workspaceId, board: z.string(), task: taskId, asked_at: z.string(), site: z.string(), url: z.string().regex(/^https?:\/\//),
+const tick = onSite.extend({
+  campaign: workspaceId, board: z.string(), task: taskId, asked_at: z.string(), site: z.string(),
   // waiting, opening (OMA loads its page), ready, sending; then sent, refused (the site asked again) or again (OMA asks once more).
   state: z.enum(["waiting", "opening", "ready", "sending", "sent", "refused", "again"]), says: z.string(),
-  check: z.object({ kind, sitekey: z.string(), action: z.string(), cdata: z.string(), enterprise: z.boolean(), invisible: z.boolean() }),
 });
 export type Tick = z.infer<typeof tick>;
 

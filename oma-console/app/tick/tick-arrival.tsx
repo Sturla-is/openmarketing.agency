@@ -7,8 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
-import { bookmarkName, broughtTick, meantTick, otherPage, rememberBookmark, tickLine, tickOver, type BroughtTick }
-  from "@/lib/publications/send-to-oma";
+import { bookmarkName, broughtTick, nextTry, rememberBookmark, tickLine, tickOver, type BroughtTick } from "@/lib/publications/send-to-oma";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 const LOOK_MS = 1500;
@@ -29,14 +28,13 @@ async function send({ page, codes }: BroughtTick): Promise<Tick | Problem> {
   if (response?.ok && body?.tick) return body.tick;
   const text = body?.error ?? "Couldn’t reach OMA. Go back to the site and press the bookmark again.";
   if (response?.status === 401) return { text, signIn: true };
-  // Pressed without a tick: the page had no box, and the site dropped what the bookmark needs to show it. Another page helps.
-  const meant = Object.keys(codes).length ? undefined : meantTick(await readTicks(), page);
-  return meant ? { text: `That page had no box to tick. Open the next one and press “${bookmarkName}” there: the box shows up.`,
-    other: otherPage(meant, page) } : { text };
+  // Nothing OMA waits for came from that page: it had no box, or the site dropped what the bookmark needs. Another one helps.
+  const next = response?.status === 404 || response?.status === 422 ? nextTry(await readTicks(), { page, codes }) : undefined;
+  return next ? { text: next.text, other: next.page } : { text };
 }
 
 const titles: Record<Tick["state"], string> = {
-  waiting: "Not sent yet", opening: "Got your tick", ready: "Got your tick", sending: "Got your tick",
+  waiting: "Not sent yet", opening: "Got it", ready: "Got it", sending: "Got it",
   sent: "Done", refused: "The site asked again", again: "OMA asks you once more",
 };
 
@@ -86,7 +84,7 @@ export function TickArrival() {
   }, [tick]);
 
   return <div className="tick-arrival" role="status">
-    <h1>{problem ? "No tick yet" : tick ? titles[tick.state] : "Got your tick"}
+    <h1>{problem ? "One more step" : tick ? titles[tick.state] : "Got it"}
       {busy && <LoaderCircle size={22} className="spin" aria-hidden="true" />}</h1>
     <p>{problem?.text ?? (tick ? tickLine(tick) : "Bringing it to OMA…")}
       {tick && tickOver(tick) && tick.state !== "sent" && " You can close this tab."}</p>

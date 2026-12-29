@@ -7,44 +7,57 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { TickCheck } from "../app/(console)/(workspace)/approvals/tick-check";
-import { firstPage, otherPage, tickAddress, type SiteCheck } from "../lib/publications/send-to-oma";
+import { tickAddress, type OnSite, type SiteCheck } from "../lib/publications/send-to-oma";
 
-const url = "https://toolhub.example/submit";
-const check: SiteCheck = { kind: "hcaptcha", sitekey: "c184", action: "", cdata: "", enterprise: false, invisible: false };
+const own = "https://toolhub.example/submit", plain = "https://toolhub.example/robots.txt";
+const check: SiteCheck = { kind: "hcaptcha", sitekey: "c184", action: "", cdata: "", enterprise: false, invisible: false, score: false };
+const withBox: OnSite = { pages: [own, plain], box: true, check }, noBox: OnSite = { ...withBox, box: false };
+const plainFirst: OnSite = { pages: [plain, own], box: false, check }, score: OnSite = { ...noBox, check: { ...check, kind: "recaptcha", invisible: true, score: true } };
 
-/** The words of each step, as the owner reads them. */
-function steps(ownPage: boolean) {
+/** The card as the owner first gets it: the words of each step, and where its links lead. */
+function card(onSite: OnSite) {
   const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
-  const card = createElement(TickCheck, { campaignId: "listings", taskId: "t_12345678", url, ownPage, onDone: () => undefined });
-  const markup = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router as never }, card));
-  return markup.split("<li").slice(1).map((part) => `<li${part}`.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const element = createElement(TickCheck, { campaignId: "listings", taskId: "t_12345678", site: "toolhub.example", onSite, onDone: () => undefined });
+  const markup = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router as never }, element));
+  const words = markup.split("<li").slice(1).map((part) => `<li${part}`.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const step = (title: RegExp) => words.find((text) => title.test(text)) ?? assert.fail(`${title} is a step of: ${words.join(" / ")}`);
+  return { step, markup, links: [...markup.matchAll(/href="(https:[^"]+)"/g)].map(([, href]) => href.replaceAll("&amp;", "&")) };
 }
-const step = (ownPage: boolean, title: RegExp) => {
-  const found = steps(ownPage).find((words) => title.test(words));
-  assert.ok(found, `${title} is a step`);
-  return found;
-};
 
-test("the form's own page opens first where it shows the box, and the plain page is the way out", () => {
-  assert.equal(firstPage({ url, check }, true), tickAddress(url, check));
-  assert.equal(firstPage({ url, check }, false), tickAddress("https://toolhub.example/robots.txt", check));
-  for (const ownPage of [true, false]) {
-    const first = firstPage({ url, check }, ownPage), second = otherPage({ url, check }, first.split("#")[0]);
-    assert.notEqual(second, first);
-    assert.equal(otherPage({ url, check }, second.split("#")[0]), first, "from either page the other one is left to try");
+test("the card opens the best page first and leads to the other one", () => {
+  for (const onSite of [withBox, noBox, plainFirst, score]) {
+    assert.deepEqual(card(onSite).links, onSite.pages.map((page) => tickAddress(page, onSite.check)));
   }
+  assert.equal(card({ ...plainFirst, pages: [plain] }).links.length, 1, "a site with one page has no other to try");
 });
 
 test("an owner who sees no CAPTCHA or Turnstile is told to press the bookmark", () => {
-  for (const ownPage of [true, false]) {
-    assert.match(step(ownPage, /Send to OMA.*box|box.*Send to OMA/), /No CAPTCHA or Turnstile on the page\?.*Press “Send to OMA”.*comes up/);
+  for (const onSite of [withBox, noBox, plainFirst]) {
+    assert.match(card(onSite).step(/Send to OMA.*box|box.*Send to OMA/), /No CAPTCHA or Turnstile on the page\?.*Press “Send to OMA”.*comes up/);
   }
 });
 
-test("on the form's own page the owner ticks first and leaves the form alone", () => {
-  assert.match(step(true, /^Open toolhub\.example/), /form there is empty\. Leave it/);
-  assert.match(step(true, /^Tick the box, then press “Send to OMA”/), /on the page.*ticks itself, just press “Send to OMA”/);
-  // The plain page has no form and no box: it says why it opens, and pressing comes first.
-  assert.match(step(false, /^Open toolhub\.example/), /robots\.txt/);
-  assert.ok(step(false, /^Press “Send to OMA” there and tick the box/));
+test("where the form's own page shows the box, the owner ticks first and leaves the form alone", () => {
+  const { step } = card(withBox);
+  assert.match(step(/^Open toolhub\.example/), /form there is empty\. Leave it/);
+  assert.match(step(/^Tick the box, then press “Send to OMA”/), /on the page.*ticks itself, just press “Send to OMA”/);
+});
+
+test("without a box on the page, pressing comes first", () => {
+  assert.match(card(noBox).step(/^Open toolhub\.example/), /form there is empty\. Leave it/);
+  // The plain page says why it opens: it has no form, and it looks odd.
+  assert.match(card(plainFirst).step(/^Open toolhub\.example/), /robots\.txt/);
+  assert.match(card({ ...plainFirst, pages: ["https://toolhub.example/", own] }).step(/^Open toolhub\.example/), /front page/);
+  for (const onSite of [noBox, plainFirst]) assert.ok(card(onSite).step(/^Press “Send to OMA” there and tick the box/));
+});
+
+test("a check that only scores asks for no tick", () => {
+  const { step, markup } = card(score);
+  assert.match(step(/^Press “Send to OMA” there/), /nothing to tick/i);
+  assert.doesNotMatch(markup, /Verify you are human|No CAPTCHA or Turnstile|tick the box/i);
+});
+
+test("a form on another site's address says so", () => {
+  const { step } = card({ ...withBox, pages: ["https://forms.example/embed/42", "https://forms.example/robots.txt"] });
+  assert.match(step(/^Open toolhub\.example/), /forms\.example/);
 });

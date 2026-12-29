@@ -1,55 +1,75 @@
 /**
- * "Send to OMA", the bookmark an owner presses on a site whose check refuses OMA's browser. It shows the site's own check
- * in the middle of the site's own page, and once the owner has ticked it, opens OMA with the one-time code. Nothing else
- * leaves the page.
+ * "Send to OMA", the bookmark an owner presses on a site whose check refuses OMA's browser. It takes the tick from the page,
+ * or shows the site's own check in the middle of it, and opens OMA with the one-time code. Nothing else leaves the page.
  *
  * The page is opened with what the bookmark needs behind its "#" (`tickAddress`), a part browsers never send to the site.
  * The bookmark is the same for every site, so an owner adds it once per browser.
  */
 
+import type { BrowserStep } from "@/lib/server/agent/agent-live-browser";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 export const bookmarkName = "Send to OMA";
 /** Where the bookmark brings a code, behind the "#" as well: it reaches OMA only in the request the page then makes. */
 export const tickPath = "/tick";
 /** Raised whenever the bookmark's code below changes: a browser keeps the code it was given, so its owner has to add the new one. */
-const markVersion = 2;
+const markVersion = 3;
 
-export type SiteCheck = {
-  kind: "turnstile" | "recaptcha" | "hcaptcha";
-  sitekey: string; action: string; cdata: string; enterprise: boolean; invisible: boolean;
-};
+export type OnSite = NonNullable<BrowserStep["tick"]>;
+export type SiteCheck = OnSite["check"];
 
 /** The site's page, opened so that the bookmark can show its check there. */
-export function tickAddress(url: string, { kind, sitekey, action, cdata, enterprise, invisible }: SiteCheck) {
+export function tickAddress(url: string, { kind, sitekey, action, cdata, enterprise, invisible, score }: SiteCheck) {
   const address = new URL(url);
-  address.hash = `oma=${encodeURIComponent(JSON.stringify([kind, sitekey, action, cdata, enterprise, invisible]))}`;
+  address.hash = `oma=${encodeURIComponent(JSON.stringify([kind, sitekey, action, cdata, enterprise, invisible, score]))}`;
   return address.href;
 }
 
-/** A page of the same site with nothing on it, for a site that drops the "#" part or lays something over the check. */
-const plainPath = "/robots.txt";
-export const plainPage = (url: string) => new URL(plainPath, url).href;
+/** A page every site has, with no form on it and no sign-in before it. */
+export const isPlain = (page: string) => /^\/(robots\.txt)?$/.test(URL.parse(page)?.pathname ?? "");
 
-/** What the owner opens from the card: the form's own page when it shows them the box, or else the site's plain page. */
-export const firstPage = ({ url, check }: Pick<Tick, "url" | "check">, ownPage: boolean) => tickAddress(ownPage ? url : plainPage(url), check);
+const place = (page: string) => siteOf(page) + (URL.parse(page)?.pathname ?? "").replace(/\/$/, "");
 
-/** The check a bookmark was meant for that found no box: the one on that site, or else the one the owner just opened. A site
- * that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
-export const meantTick = <Own extends Pick<Tick, "site" | "state">>(ticks: Own[], page: string) =>
-  ticks.find((tick) => tick.site === siteOf(page) && !tickOver(tick)) ?? ticks.find(({ state }) => state === "opening" || state === "ready");
+/** The page to open after `page`, ready for the bookmark: the other one OMA names, or undefined when the site has none. A page
+ *  OMA doesn't name is where the site sent them from the form's own, such as its sign-in, so the plain one is next. */
+export function pageAfter({ pages, check }: Pick<OnSite, "pages" | "check">, page: string) {
+  if (pages.length < 2) return undefined;
+  const at = pages.findIndex((own) => place(own) === place(page));
+  return tickAddress(at < 0 ? pages.find(isPlain) ?? pages[1] : pages[(at + 1) % pages.length], check);
+}
 
-/** Where to press the bookmark next, when `page` had no box: the site's plain page, or its own when that was the plain one. */
-export const otherPage = ({ url, check }: Pick<Tick, "url" | "check">, page: string) =>
-  tickAddress(page === plainPage(url) ? url : plainPage(url), check);
+type Waiting = Pick<Tick, "site" | "state" | "pages" | "check">;
+
+/** The check a press was meant for that brought nothing for it: the one on that site, or else the one the owner just opened. A
+ *  site that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
+function meantTick(ticks: Waiting[], page: string) {
+  const opened = ({ state }: Waiting) => state === "opening" || state === "ready";
+  const here = ticks.filter((tick) => !tickOver(tick) && tick.pages.some((own) => siteOf(own) === siteOf(page)));
+  return here.find(opened) ?? here[0] ?? ticks.find(opened);
+}
+
+/** What the owner does next when `page` gave their bookmark nothing OMA can use: the words, and the page to open. */
+export function nextTry(ticks: Waiting[], { page, codes }: Pick<BroughtTick, "page" | "codes">): { text: string; page: string } | undefined {
+  const meant = meantTick(ticks, page);
+  const next = meant && pageAfter(meant, page);
+  if (!next) return undefined;
+  const there = `Open the next one and press “${bookmarkName}” there`;
+  if (Object.keys(codes).length) return { text: siteOf(page) === siteOf(next) ? `That was another box than the one OMA needs. ${there}: it shows up.`
+    : `That was a box on ${siteOf(page)}. OMA needs the one on ${siteOf(next)}. ${there}.`, page: next };
+  return { text: meant.check.score ? `That page gave OMA nothing. ${there}.` : `That page had no box to tick. ${there}: the box shows up.`, page: next };
+}
 
 // Text, because it runs in the site's page, where nothing can be imported. Lines are joined before use, so every statement
 // ends with its semicolon and there are no comments inside:
 // - OMA takes the site's place in the tab, because browsers let a tab with nothing to go back to close itself;
-// - a box ticked on the page itself is taken as it is, and without either OMA says what to do next;
+// - a box ticked on the page itself is taken as it is, also when the page keeps its code out of the usual field, and without
+//   either OMA says what to do next;
+// - reCAPTCHA v3 keeps the page's own score in its badge, in the same field: that is no tick;
+// - a check that only scores gives its code to the press itself, so there is nothing to draw;
 // - a site's own open dialog would keep clicks from everything else, so it is closed;
 // - hCaptcha draws only inside the page's body, so for it the card hangs there;
-// - a site can keep the check off its plain page, which has no box of its own: OMA hears that and opens the next page;
+// - a page can keep the check out, by its script's address or as a whole. One with a box of its own is ticked itself, and for
+//   any other OMA hears that and opens the next page;
 // - the card says that its box is loading, because an empty card looks broken;
 // - the puzzle pictures of reCAPTCHA and hCaptcha open beside the box at z-index 2000000000 and up, so this stays below.
 const source = String.raw`(() => {
@@ -57,30 +77,43 @@ const source = String.raw`(() => {
   const send = (codes) => { location.replace(__OMA__ + '#' + encodeURIComponent(JSON.stringify({ page: location.origin + location.pathname, codes, mark: ${markVersion} }))); };
   const codes = {};
   for (const name in names) {
-    const ticked = [...document.querySelectorAll('[name^="' + names[name] + '"],[id^="' + names[name] + '"]')].find((field) => field.value);
-    if (ticked) codes[name] = ticked.value;
+    const ticked = [...document.querySelectorAll('[name^="' + names[name] + '"],[id^="' + names[name] + '"]')].find((field) => field.value && !field.closest('.grecaptcha-badge'));
+    let code = ticked?.value;
+    if (!code && name !== 'recaptcha') { try { code = window[name]?.getResponse?.(); } catch { code = ''; } }
+    if (code) codes[name] = code;
   }
   let ask = null;
   try { if (location.hash.startsWith('#oma=')) ask = JSON.parse(decodeURIComponent(location.hash.slice(5))); } catch { ask = null; }
-  if (!ask || codes[ask[0]]) { send(codes); return; }
-  const [kind, sitekey, action, cData, enterprise, invisible] = ask;
+  if (!ask || (codes[ask[0]] && !ask[6])) { send(codes); return; }
+  const [kind, sitekey, action, cData, enterprise, invisible, score] = ask;
   document.getElementById('oma-tick')?.remove();
   for (const open of document.querySelectorAll('dialog[open]')) open.close();
   const make = (parent, tag, css, text) => { const el = document.createElement(tag); el.style.cssText = css; if (text) el.textContent = text; parent.append(el); return el; };
   const back = make(kind === 'hcaptcha' ? document.body : document.documentElement, 'div', 'position:fixed;inset:0;z-index:1999999999;display:grid;place-items:center;background:rgba(10,37,48,.6);font:16px/1.5 system-ui,sans-serif');
   back.id = 'oma-tick';
   const card = make(back, 'div', 'box-sizing:border-box;width:min(360px,96vw);padding:24px 20px;border-radius:18px;background:#fff;color:#14232e;text-align:left');
-  make(card, 'div', 'font-size:20px;font-weight:700', 'Tick this box');
-  const say = make(card, 'div', 'margin:4px 0 16px', 'OMA gets your tick and sends the form.');
-  const loading = make(card, 'div', 'min-height:66px;color:#5b6a72', 'The box is loading…');
+  make(card, 'div', 'font-size:20px;font-weight:700', score ? 'Nothing to tick here' : 'Tick this box');
+  const say = make(card, 'div', 'margin:4px 0 16px', score ? 'OMA gets what it needs from this page by itself.' : 'OMA gets your tick and sends the form.');
+  const loading = make(card, 'div', 'min-height:66px;color:#5b6a72', score ? 'One moment…' : 'The box is loading…');
   const place = make(card, 'div', '');
   const close = make(card, 'button', 'margin-top:16px;padding:0;border:0;background:none;color:#5b6a72;font:inherit;text-decoration:underline;cursor:pointer', 'Close');
   close.onclick = () => { back.remove(); };
+  const failed = () => {
+    if (score || invisible || !document.querySelector('.cf-turnstile,.g-recaptcha,.h-captcha,[name^="cf-turnstile-response"],[name^="g-recaptcha-response"],[name^="h-captcha-response"]')) { send({}); return; }
+    loading.remove();
+    say.textContent = 'This page does not let its check show here. Close this, tick the box on the page itself, then press Send to OMA again.';
+  };
+  const got = (code) => { say.textContent = 'Got it. Opening OMA…'; send({ [kind]: code }); };
   const library = () => kind === 'turnstile' ? window.turnstile : kind === 'hcaptcha' ? window.hcaptcha : enterprise ? window.grecaptcha?.enterprise : window.grecaptcha;
   const draw = () => {
     const checks = library();
+    if (score) {
+      if (!checks?.execute) return false;
+      checks.ready(() => { try { checks.execute(sitekey, action ? { action } : {}).then(got, failed); } catch { failed(); } });
+      return true;
+    }
     if (!checks?.render) return false;
-    const options = { sitekey, callback: (code) => { say.textContent = 'Got it. Opening OMA…'; send({ [kind]: code }); } };
+    const options = { sitekey, callback: got };
     if (kind === 'turnstile') { if (action) options.action = action; if (cData) options.cData = cData; }
     else if (invisible) options.size = 'invisible';
     try {
@@ -92,17 +125,15 @@ const source = String.raw`(() => {
     } catch { return false; }
   };
   if (draw()) return;
-  const failed = () => {
-    if (location.pathname === '${plainPath}') { send({}); return; }
-    loading.remove();
-    say.textContent = 'This page does not let its check show here. Close this, tick the box on the page itself, then press Send to OMA again.';
-  };
   const script = document.createElement('script');
-  script.src = { turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', hcaptcha: 'https://js.hcaptcha.com/1/api.js?render=explicit', recaptcha: 'https://www.google.com/recaptcha/' + (enterprise ? 'enterprise' : 'api') + '.js?render=explicit' }[kind];
+  const render = '?render=' + (score ? encodeURIComponent(sitekey) : 'explicit');
   let looks = 0;
   const look = setInterval(() => { looks += 1; if (draw()) clearInterval(look); else if (looks > 60) { clearInterval(look); failed(); } }, 250);
   script.onerror = () => { clearInterval(look); failed(); };
-  document.documentElement.append(script);
+  try {
+    script.src = { turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js', hcaptcha: 'https://js.hcaptcha.com/1/api.js', recaptcha: 'https://www.google.com/recaptcha/' + (enterprise ? 'enterprise.js' : 'api.js') }[kind] + render;
+    document.documentElement.append(script);
+  } catch { script.onerror(); }
 })()`;
 
 /** The bookmark's address, for the Console the owner has open now. */
@@ -138,8 +169,8 @@ export const tickOver = ({ state }: Pick<Tick, "state">) => state === "sent" || 
 
 /** Where a tick stands, in the owner's words; empty while it is simply their turn. */
 export function tickLine({ state, says, site }: Standing) {
-  if (state === "opening") return "OMA is getting its page ready. You can tick the box meanwhile.";
-  if (state === "ready") return "OMA’s page is ready and waits for your tick.";
+  if (state === "opening") return "OMA is getting its page ready. You can go on meanwhile.";
+  if (state === "ready") return "OMA’s page is ready and waits for you.";
   if (state === "sending") return `OMA is sending the form on ${site}. This can take a minute.`;
   if (state === "sent") return `OMA sent the form on ${site} and carries on from there.`;
   if (state === "refused") return `${site} asked for the check again. OMA looks at it, and asks you once more if it needs you.`;

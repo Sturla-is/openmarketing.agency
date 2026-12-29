@@ -4,17 +4,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { broughtTick, keptBookmark, meantTick, otherPage, plainPage, rememberBookmark, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
+import { broughtTick, keptBookmark, nextTry, pageAfter, rememberBookmark, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
   from "../lib/publications/send-to-oma";
 import { routeShape } from "../lib/shared/product-analytics";
 
-const check: SiteCheck = { kind: "turnstile", sitekey: "0x4AAA", action: "signup", cdata: "", enterprise: false, invisible: false };
+const check: SiteCheck = { kind: "turnstile", sitekey: "0x4AAA", action: "signup", cdata: "", enterprise: false, invisible: false, score: false };
 const code = `0.${"x".repeat(300)}`;
 
-/** Presses the bookmark on a page: what it draws, and where it goes. `ticked` are the page's own answered fields. With `blocks`
- *  the page lets no script of another company in, and with `refuses` the check won't be drawn. */
-function press(address: string, { ticked = {}, library = true, blocks = false, refuses = false }:
-  { ticked?: Record<string, string>; library?: boolean; blocks?: boolean; refuses?: boolean } = {}) {
+type Kept = { ticked?: Record<string, string>; badge?: string; answers?: string; box?: boolean; library?: boolean; blocks?: boolean;
+  throws?: boolean; refuses?: boolean };
+
+/** Presses the bookmark on a page: what it draws, and where it goes. `ticked` are the page's own answered fields, `badge` the one
+ *  of a score it asked for by itself, and `answers` what its check says when asked. `box`: the page has a check of its own. With
+ *  `blocks` it lets no script of another company in, with `throws` it forbids the address, and with `refuses` nothing is drawn. */
+function press(address: string, { ticked = {}, badge, answers, box = false, library = true, blocks = false, throws = false, refuses = false }: Kept = {}) {
   type Made = { tag: string; text: string; parent?: Made; gone?: boolean; onerror?: () => void };
   const drawn: { sitekey: string; action?: string; size?: string; callback: (code: string) => void }[] = [];
   const scripts: string[] = [];
@@ -23,12 +26,13 @@ function press(address: string, { ticked = {}, library = true, blocks = false, r
   const element = (tag: string) => {
     const made = { tag, text: "", gone: false, style: {}, parent: undefined as Made | undefined, remove() { made.gone = true; },
       append(child: Made) { child.parent = made; if (blocks && child.tag === "script") child.onerror?.(); },
-      set textContent(text: string) { made.text = text; }, set src(src: string) { scripts.push(src); } };
+      set textContent(text: string) { made.text = text; }, set src(src: string) { if (throws) throw new TypeError("TrustedScriptURL"); scripts.push(src); } };
     all.push(made);
     return made;
   };
   const within = (tag: string, place?: Made): boolean => Boolean(place) && (place!.tag === tag || within(tag, place!.parent));
   const at = new URL(address);
+  const scores: { sitekey: string; action?: string }[] = [];
   let href = address, entries = 1;
   const page = {
     location: {
@@ -37,18 +41,22 @@ function press(address: string, { ticked = {}, library = true, blocks = false, r
     },
     document: {
       documentElement: element("html"), body: element("body"), createElement: element, getElementById: () => null,
-      querySelectorAll: (selector: string) => Object.entries(ticked).filter(([name]) => selector.includes(`"${name}"`)).map(([, value]) => ({ value })),
+      querySelector: () => (box ? {} : null),
+      querySelectorAll: (selector: string) => [...(badge && selector.includes("g-recaptcha-response") ? [{ value: badge, closest: () => ({}) }] : []),
+        ...Object.entries(ticked).filter(([name]) => selector.includes(`"${name}"`)).map(([, value]) => ({ value, closest: () => null }))],
     },
     setInterval: (look: () => void) => timers.push(look), clearInterval: (timer: number) => { timers[timer - 1] = () => {}; },
     turnstile: undefined as unknown,
   };
-  const found = { render: (_: unknown, options: (typeof drawn)[0]) => { drawn.push(options); return "w"; }, execute: () => {} };
+  const found = { render: (_: unknown, options: (typeof drawn)[0]) => { drawn.push(options); return "w"; }, getResponse: () => answers,
+    ready: (then: () => void) => then(),
+    execute: (sitekey: string, options?: { action?: string }) => { scores.push({ sitekey, ...options }); return refuses ? Promise.reject(new Error("Invalid site key")) : Promise.resolve(code); } };
   // The real one says "DOM Element does not exist in body" in the page's console, and gives nothing back.
   const hcaptcha = { ...found, render: (place: Made, options: (typeof drawn)[0]) => (refuses || !within("body", place) ? undefined : found.render(place, options)) };
   if (library) page.turnstile = found;
   vm.runInNewContext(decodeURIComponent(sendToOma("https://oma.example").replace(/^javascript:/, "")),
     Object.assign(page, { window: page, hcaptcha: library ? hcaptcha : undefined, grecaptcha: { ...found, enterprise: found } }));
-  return { drawn, scripts, went: () => href, entries: () => entries,
+  return { drawn, scripts, scores, went: () => href, entries: () => entries,
     reads: () => all.filter((made) => made.text && !made.gone).map((made) => made.text).join(" | "),
     loaded: () => { page.turnstile = found; },
     later: () => { for (let looks = 0; looks < 80; looks += 1) timers.forEach((_, timer) => timers[timer]()); } };
@@ -82,6 +90,32 @@ test("a box already ticked on the page goes to OMA at once, also where the page 
   assert.deepEqual(brought(press("https://toolhub.example/signup").went()), { page: "https://toolhub.example/signup", codes: {} });
 });
 
+test("a tick is found wherever the page keeps it, and a score the page got for itself is no tick", () => {
+  const address = tickAddress("https://toolhub.example/signup", check);
+  // A page can keep the code of its check to itself, or in a field with a name of its own.
+  assert.deepEqual(brought(press(address, { answers: code }).went())?.codes.turnstile, code);
+  // reCAPTCHA v3 fills a field in its badge on every page of some sites. The box beside it is still to be ticked.
+  const both = press(tickAddress("https://toolhub.example/signup", { ...check, kind: "recaptcha" }), { badge: "0".repeat(300) });
+  assert.equal(both.drawn.length, 1);
+  assert.deepEqual(brought(press("https://toolhub.example/signup", { badge: "0".repeat(300) }).went())?.codes, {});
+});
+
+test("a check that only scores gives its code to the press alone", async () => {
+  const asked: SiteCheck = { ...check, kind: "recaptcha", sitekey: "6Lc", action: "submit_startup", invisible: true, score: true };
+  const page = press(tickAddress("https://toolhub.example/robots.txt", asked));
+  assert.match(page.reads(), /Nothing to tick/);
+  await new Promise(setImmediate);
+  assert.deepEqual([page.drawn, page.scores], [[], [{ sitekey: "6Lc", action: "submit_startup" }]]);
+  assert.deepEqual(brought(page.went())?.codes, { recaptcha: code });
+  // Its script has to name the key, and a company's own edition has a script of its own.
+  const src = (enterprise: boolean) => { const bare = press(tickAddress("https://toolhub.example/", { ...asked, enterprise }), { library: false }); return bare.scripts[0] ?? ""; };
+  assert.equal(src(false), "");                 // the fake page always has Google's, as sites with a score do
+  // The key works only on its own site: OMA hears that nothing came, and opens the next page.
+  const wrong = press(tickAddress("https://toolhub.example/signup", asked), { refuses: true, box: true });
+  await new Promise(setImmediate);
+  assert.deepEqual(brought(wrong.went()), { page: "https://toolhub.example/signup", codes: {} });
+});
+
 test("each kind of check loads its own provider's script when the page has none", () => {
   const src = (kind: SiteCheck["kind"], more: Partial<SiteCheck> = {}) => {
     const asked = tickAddress("https://toolhub.example/", { ...check, kind, ...more });
@@ -104,13 +138,13 @@ test("hCaptcha's box is drawn inside the page's body, the only place it accepts"
 test("where no box can show, the owner is led on instead of looking at an empty card", () => {
   const asked: SiteCheck = { ...check, kind: "hcaptcha" };
   const plain = tickAddress("https://toolhub.example/robots.txt", asked), own = tickAddress("https://toolhub.example/signup", asked);
-  for (const kept of [{ library: false, blocks: true }, { refuses: true }]) {
+  for (const kept of [{ library: false, blocks: true }, { library: false, throws: true }, { refuses: true }]) {
     // The plain page has no box of its own: OMA hears it and opens the site's own page next.
     const first = press(plain, kept);
     first.later();
     assert.deepEqual(brought(first.went()), { page: "https://toolhub.example/robots.txt", codes: {} });
     // The site's own page has one, so the owner ticks that.
-    const second = press(own, kept);
+    const second = press(own, { ...kept, box: true });
     second.later();
     assert.equal(second.went(), own);
     assert.match(second.reads(), /tick the box on the page itself/);
@@ -161,7 +195,7 @@ test("only a tick is taken from the address", () => {
     { page: "https://toolhub.example/", codes: { turnstile: code }, mark: 1 });
 });
 
-test("the owner reads where their tick stands, and a site that hides its box has a plain page", () => {
+test("the owner reads where their tick stands", () => {
   const at = (state: Parameters<typeof tickLine>[0]["state"], says = "") => tickLine({ state, says, site: "toolhub.example" });
   assert.equal(at("waiting"), "");
   assert.match(at("sent"), /^OMA sent the form on toolhub\.example/);
@@ -169,22 +203,37 @@ test("the owner reads where their tick stands, and a site that hides its box has
   assert.equal(at("again", "OMA asks once more."), "OMA asks once more.");
   assert.deepEqual((["waiting", "opening", "ready", "sending", "sent", "refused", "again"] as const).filter((state) => tickOver({ state })),
     ["sent", "refused", "again"]);
-  assert.equal(plainPage("https://toolhub.example/signup?plan=free"), "https://toolhub.example/robots.txt");
 });
 
-test("a bookmark pressed where there is no box leads to a page that has one", () => {
-  const waits = (site: string, state: Parameters<typeof tickLine>[0]["state"]) => ({ site, state, url: `https://${site}/submit`, check });
-  const over = waits("account.toolhub.example", "sent");
-  const other = waits("other.example", "waiting");
-  const opened = waits("account.toolhub.example", "opening");
-  const signIn = "https://auth.toolhub.example/login";
+test("a bookmark that brought nothing OMA can use leads to the site's next page", () => {
+  type State = Parameters<typeof tickLine>[0]["state"];
+  const waits = (site: string, state: State, more: Partial<SiteCheck> = {}) =>
+    ({ site, state, pages: [`https://${site}/submit`, `https://${site}/robots.txt`], check: { ...check, ...more } });
+  const over = waits("account.toolhub.example", "sent"), other = waits("other.example", "waiting"), opened = waits("account.toolhub.example", "opening");
+  const next = (ticks: ReturnType<typeof waits>[], page: string, codes = {}) => nextTry(ticks, { page, codes });
+  const [own, plain] = opened.pages.map((page) => tickAddress(page, check));
   // The site sent their browser to its sign-in, on another name and without the # part.
-  assert.equal(meantTick([over, other, opened], signIn), opened);
-  assert.equal(meantTick([over, opened, other], "https://other.example/submit"), other);
-  assert.equal(meantTick([over, other], signIn), undefined, "a check nobody opened is not guessed");
-  assert.equal(otherPage(opened, signIn), tickAddress("https://account.toolhub.example/robots.txt", check));
-  // No box on the plain page either: the site's own page is the one left to try.
-  assert.equal(otherPage(opened, "https://account.toolhub.example/robots.txt"), tickAddress("https://account.toolhub.example/submit", check));
+  const signIn = "https://auth.toolhub.example/login";
+  assert.equal(next([over, other, opened], signIn)?.page, plain);
+  assert.equal(next([over, opened, other], "https://other.example/submit")?.page, tickAddress(other.pages[1], check));
+  assert.equal(next([over, other], signIn), undefined, "a check nobody opened is not guessed");
+  // Each page leads to the other one, whichever of them had no box.
+  assert.equal(next([opened], opened.pages[0])?.page, plain);
+  assert.equal(next([opened], opened.pages[1])?.page, own);
+  assert.match(next([opened], opened.pages[0])!.text, /had no box to tick.*press “Send to OMA” there/);
+  // The bookmark names a page without what follows its "?", and a site can add its www.
+  const plan = { ...opened, pages: [opened.pages[1], `${opened.pages[0]}/?plan=free`] };
+  assert.equal(next([plan], "https://www.account.toolhub.example/submit")?.page, plain);
+  assert.equal(next([plan], signIn)?.page, plain, "only the form's own page sends a visitor away");
+  // Two campaigns can wait on one site: the one they opened is meant.
+  const second = { ...opened, state: "waiting" as const, check: { ...check, sitekey: "0x9" } };
+  assert.equal(next([second, opened], opened.pages[0])?.page, plain);
+  assert.match(next([opened], opened.pages[0], { recaptcha: code })!.text, /another box than the one OMA needs/);
+  // They ticked a box of that sign-in: it is another one than OMA needs.
+  assert.match(next([opened], signIn, { turnstile: code })!.text, /box on auth\.toolhub\.example.*the one on account\.toolhub\.example/);
+  // A score has no box anywhere, and a site with only one page leads nowhere else.
+  assert.doesNotMatch(next([waits("account.toolhub.example", "ready", { score: true })], opened.pages[0])!.text, /box|tick/);
+  assert.equal(pageAfter({ pages: [own], check }, own), undefined);
 });
 
 test("product analytics never gets the code a tick brings", () => {
