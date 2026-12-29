@@ -2,12 +2,11 @@
 
 from base64 import urlsafe_b64encode
 import json
-import stat
 
 import httpx2
 import pytest
 
-from hermes_cli.oma_campaigns import directory_azn8 as azn8
+from hermes_cli.oma_campaigns import directory_accounts, directory_azn8 as azn8
 from hermes_cli.oma_campaigns.directory_provider import DirectoryProviderError
 
 
@@ -66,9 +65,8 @@ def test_register_verify_and_publish_free_listing_on_one_pinned_mailbox(setup, m
             body = json.loads(request.content)
             assert body["email"] == _ADDRESS and body["name"] == _SUBMISSION[2]
             password = body["password"]
-            account, = private.glob("directory-azn8-*.json")
-            assert json.loads(account.read_text())["password"] == password
-            assert stat.S_IMODE(account.stat().st_mode) == 0o600
+            assert directory_accounts.account(provider.home, "azn8", _ADDRESS)["password"] == password, "saved first"
+            assert not list(private.glob("directory-azn8-*.json")), "never in plain text"
             return _json(202, {"verification_required": True, "api_key": None})
         if path == "/api/auth/verify-email":
             assert set(request.url.params) == {"token"}
@@ -130,8 +128,6 @@ def test_an_account_omas_password_cannot_sign_in_to_asks_the_person(setup):
 
 
 def test_the_persons_password_is_kept_and_shown_back(setup):
-    from hermes_cli.oma_campaigns import directory_accounts
-
     provider = setup[0](lambda request: pytest.fail("No request is sent to save a password."))
     saved = directory_accounts.save_password(provider.home, "azn8", _ADDRESS, "Their-Password-1")
     assert saved["password"] == "Their-Password-1" and saved["origin"] == "you" and not saved["reset_pending"]
@@ -140,8 +136,6 @@ def test_the_persons_password_is_kept_and_shown_back(setup):
 
 
 def test_a_reset_sets_omas_password_through_the_inbox_and_shows_it(setup, monkeypatch):
-    from hermes_cli.oma_campaigns import directory_accounts
-
     create_client, _ = setup
     calls = []
     saved = {}

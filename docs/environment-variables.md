@@ -70,7 +70,7 @@ oma-agent-workspace:
   OMA_WORKSPACE_API_KEY_FILE:     # Host path to ./.oma/agent/.oma/workspace.key, the original bearer key.
   OMA_APP_MANAGER_URL:           # oma sets http://127.0.0.1:<OMA_APP_MANAGER_PORT> for inventory and trusted app credential provisioning.
   OMA_APP_MANAGER_INVENTORY_KEY_FILE: # Read-only audience; oma supplies ./.oma/app-inventory-private/inventory.key.
-  OMA_APP_MANAGER_PROVISION_KEY_FILE: # Supervisor-managed key file for Workspace app credential provisioning, app settings and the WordPress brand design; not passed to general workers or Console.
+  OMA_APP_MANAGER_PROVISION_KEY_FILE: # Supervisor-managed key file for Workspace app credential provisioning, the installed apps' admin sign-ins (Settings → Passwords), app settings and the WordPress brand design; not passed to general workers or Console.
   OMA_CONNECTOR_PRIVATE_DIR:     # Owner-only connector state at ./.oma/connector-private, outside HERMES_HOME.
   OMA_EXTERNAL_MCP_ADMIN_KEY_FILE: # Supervisor-provisioned Console administration proof, under ./.oma/connector-private.
   OMA_EXTERNAL_MCP_ENDPOINTS_FILE: # Optional absolute path to the operator-owned external MCP registry, also readable by MCP runtimes.
@@ -124,7 +124,7 @@ For WordPress and Listmonk, the publisher's tool is the app's own REST API, serv
 
 Some catalog apps need settings that OMA can't generate, such as Listmonk's SMTP server. Open **Workspace → Apps**, then **Settings** on the app. The host app manager stores the values in that app's protected `.env` and runs the app's own configurator, which applies them through the app's API and reads them back. Listmonk's configurator first has Listmonk send a test email to the sender address; if the server refuses it, Listmonk keeps its previous settings and so does OMA. Password fields are write-only: the form shows only whether one is saved, and leaving it blank keeps it.
 
-Campaign agents can read and change the same settings with the app's settings tool on its managed MCP route (for example `listmonk_settings`). The change goes through the same configurator, for the campaign's pinned deployment only. Agents never receive a saved password; they can only set a new one. The dialog shows whether the last change came from the Console or from an agent.
+Campaign agents can read and change the same settings with the app's settings tool on its managed MCP route (for example `listmonk_settings`). The change goes through the same configurator, for the campaign's pinned deployment only. Agents never receive a saved password and can't set one: only the owner enters it, in the Console. The dialog shows whether the last change came from the Console or from an agent.
 
 A catalog app declares its settings under `config` in its manifest and names a `configure` hook. The hook receives each value as `OMA_CONFIG_<name>` through its stdin script.
 

@@ -157,6 +157,15 @@ export const Manifest = z
     }
   });
 export type AppManifest = z.infer<typeof Manifest>;
+/** An installed app's admin sign-in, as the host app manager returns it. */
+export const AdminLogin = z.strictObject({
+  app_id: AppId,
+  name: z.string().min(1),
+  url: z.url({ protocol: /^https?$/ }).nullable(),
+  identifier: z.string().min(1).max(254).regex(/^\P{Cc}+$/u),
+  password: z.string().min(1).max(1024).regex(/^\P{Cc}+$/u),
+});
+export type AdminLogin = z.infer<typeof AdminLogin>;
 export const Config = z.object({
   instance_id: z.string(),
   base_domain: z.string().min(1),

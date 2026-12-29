@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { AppProgress, ReportAppProgress } from './app-manager/core/progress';
-import { DeploymentId } from './app-manager/schemas';
+import { AdminLogin, DeploymentId } from './app-manager/schemas';
 import type { AppDomains, DomainChange } from './app-manager/apps/domains';
 import type { DomainsStatus } from './app-manager/apps/domain-status';
 import type { ConfigChange, ConfigSnapshot } from './app-manager/apps/config';
@@ -49,6 +49,7 @@ export const wordpressCredentialSchema = z.strictObject({
   application_password: z.string().regex(/^[A-Za-z0-9]{24}$/),
 });
 export type WordPressCredentials = z.infer<typeof wordpressCredentialSchema>;
+const appLogins = z.strictObject({ logins: z.array(AdminLogin).max(64) });
 type AppCredentialAdapter<App extends AppCredentialApplication> = {
   appId: App;
   issue(target: AppCredentialTarget): Promise<Record<string, string>>;
@@ -86,6 +87,8 @@ export interface AppManagerBackend {
     change(appId: string, input: ConfigChange): Promise<ConfigSnapshot>;
   };
   credentialAdapters?: AppCredentialAdapters;
+  /** The admin sign-in OMA made for each installed app, for the owner's account vault. */
+  logins?(): Promise<AdminLogin[]>;
   // Workspace applies the saved brand to the installed WordPress site. The backend validates the bundle.
   wordpressBrand?: { apply(input: Record<string, unknown>): Promise<{ status: 'applied' }> };
 }
@@ -416,12 +419,21 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
     // operations it started.
     const provisioningPath = wordpressAlias || brandPath || pathname === '/apps/credentials' || (canProvision &&
       (!!configApp || !!installApp || !!tunnelApp || (!!operationId && selfInstalls.has(operationId))));
-    if (provisioningPath !== canProvision) return errorReply(new AppBridgeError('provisionForbidden'));
+    // Workspace keeps these for the owner, and the operator may read them too. No other key can.
+    const loginsPath = pathname === '/apps/logins';
+    if (!loginsPath && provisioningPath !== canProvision) return errorReply(new AppBridgeError('provisionForbidden'));
     const isInventory = request.method === 'GET' && pathname === '/apps' && !search;
     if (!canWrite && !canProvision && !isInventory) return errorReply(new AppBridgeError('forbidden'));
     try {
       if (closing) throw new AppBridgeError('unavailable');
       if (search) throw new AppBridgeError('missing');
+      if (loginsPath) {
+        if (request.method !== 'GET' || !adapter.logins) throw new AppBridgeError('missing');
+        // A failed check must not say why: the reason could quote a password.
+        const result = appLogins.safeParse({ logins: await bounded(() => adapter.logins!()) });
+        if (!result.success) throw new AppBridgeError('unavailable');
+        return reply(result.data);
+      }
       const config = adapter.config;
       if (configApp && config && (canWrite || canProvision)) {
         if (request.method === 'GET') return reply(await bounded(() => config.read(configApp)));

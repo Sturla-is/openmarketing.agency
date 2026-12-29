@@ -287,6 +287,36 @@ class TestInspection:
         [control] = _run(setup, build_inspection_js(NONCE))
         assert control["autocomplete"] == "off one-time-code"
 
+    def test_only_a_new_password_inspection_reads_what_the_form_calls_itself(self):
+        """A sign-in fill inspects the page exactly as before. The form's address is read from the attribute: an
+        input named "action" shadows the property."""
+        setup = """
+          globalThis.getComputedStyle = () => ({ display: "block", visibility: "visible" });
+          const form = add(document, "form", { action: { nodeName: "INPUT" } });
+          form.setAttribute("action", "/users/sign_up");
+          const title = { textContent: "Create  your\\n account" };
+          const buttons = [{ type: "submit", textContent: "Join", getAttribute: () => null },
+                           { type: "button", textContent: "Log in instead", getAttribute: () => null }];
+          form.querySelectorAll = (sel) => sel.startsWith("h1") ? [title] : buttons;
+          const pw = add(document, "input", { type: "password", form });
+          pw.getClientRects = () => [1];
+        """
+        [plain] = _run(setup, build_inspection_js(NONCE))
+        assert "formHint" not in plain and plain["formIndex"] == 0
+        [hinted] = _run(setup, build_inspection_js(NONCE, form_hints=True))
+        assert [part.strip() for part in hinted.pop("formHint").split("\n") if part.strip()] == [
+            "/users/sign_up", "Create your account", "Join"]
+        assert hinted == plain
+
+
+class TestNewPasswordFill:
+    def test_a_box_that_is_no_password_box_any_more_gets_no_new_password(self):
+        """A "show password" switch between the inspection and the write turns the box into a text box."""
+        setup = 'globalThis.box = stamp(add(document, "input", { type: "text" }), 0);'
+        js = build_fill_js([{"index": 0, "token": "new-password", "value": "dummy-pw"}], ORIGIN, NONCE)
+        out = json.loads(_node(setup, "(() => { const r = " + js + "; return { r, v: box._v || '' }; })()"))
+        assert out == {"r": {"filled": 0}, "v": ""}
+
 
 class TestOverlappingOperations:
     @pytest.mark.parametrize("cleanup", ["read-back", "unstamp"])

@@ -468,11 +468,14 @@ def main(argv=None) -> int:
         "id", nargs="?", help="Campaign ID; from a campaign profile, its own campaign")
     web_account = commands.add_parser("directory-account",
                                       help="Get the publisher's account for a catalog directory or browser launch board, "
-                                           "creating its password once")
+                                           "creating its password once; browser_vault fills it by the handle")
     web_account.add_argument("directory_id")
     web_account.add_argument("email", help="The connected Gmail address used for the listing")
     web_account.add_argument("--mark", choices=("registered", "confirmed", "reset"),
                              help="Record that the account was registered, its email confirmed, or its password reset")
+    web_account.add_argument("--sign-in-page", metavar="URL",
+                             help="The directory's sign-in page, when it is on another address of its own than the ones "
+                                  "in fills_on")
     existing = commands.add_parser("directory-existing",
                                    help="Check where the product is already listed, before drafting any directory")
     existing.add_argument("action", choices=("check", "record", "skip", "badge", "reviewed", "list", "live"))
@@ -839,6 +842,7 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=2))
             return 0
         if args.command in {"directory-account", "directory-inbox"}:
+            from .directory_vault import can_fill
             from .directory_web import directory_account, directory_inbox, record_account
             from .publications import _agent_campaign, _campaign, _publisher
 
@@ -848,10 +852,13 @@ def main(argv=None) -> int:
                 raise ValueError("Only the campaign publisher signs in to directories.")
             if args.command == "directory-inbox":
                 result = directory_inbox(home, args.directory_id, args.email, args.since)
+            elif args.mark and args.sign_in_page:
+                raise ValueError("Run --mark and --sign-in-page one after the other.")
             elif args.mark:
                 result = record_account(home, args.directory_id, args.email, args.mark)
             else:
-                result = directory_account(home, args.directory_id, args.email)
+                result = directory_account(home, args.directory_id, args.email, sign_in_page=args.sign_in_page,
+                                           vault_fill=can_fill(home / "profiles" / agent_id))
             print(json.dumps(result, indent=2))
             return 0
         if args.command in {"directory-submit", "directory-status", "launch-submit", "launch-status"}:

@@ -20,6 +20,8 @@ paid per request) and available wherever a browser is. Its actions:
   password never appears in tool results, logs, or the session DB, and its
   exact bytes are registered with the browser-result redaction boundary so
   no later browser tool call can echo them back to the model.
+  With ``new_password`` it fills a sign-up or reset form instead: every new and confirm box of one form,
+  only for a backend whose accounts OMA makes itself (``LoginBackend.fills_new_password``).
 - ``enter_code`` → a one-time code for the current page: minted from a saved
   login's authenticator key (same origin binding as ``fill``, checked before
   the code is generated) or typed by the user into their surface's prompt.
@@ -37,7 +39,7 @@ import logging
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, Generator, Optional
 
 from agent.browser_page_backend import BrowserBackend, PageValue, is_page_value
@@ -517,8 +519,10 @@ def browser_vault_list() -> str:
     if not items:
         out["hint"] = ("No saved logins. On a login page, call browser_vault action=save_login to ask the user to save one. "
                        "Never type a password yourself or ask for one in chat, even if it is shown on the page. "
-                       "The one exception is a directory account from OMA's `directory-account` command: type its "
-                       "password only into that directory's own sign-up, sign-in or reset form.")
+                       "A directory account from OMA's `directory-account` command is filled by its `handle`: action=fill "
+                       "to sign in, and with new_password=true on its sign-up or reset form. Only when that command "
+                       "answers `vault_fill: false` may you type the password it gives, and only into that directory's "
+                       "own form.")
     if locked:
         out["locked"] = locked
     if errors:
@@ -738,7 +742,8 @@ def _enter_code_on_page(backend: Any, handle: str, meta: Any, origin: str, effec
 
 
 @plugin_errors_as_refusal
-def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_identifier: bool = True) -> str:
+def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_identifier: bool = True,
+                       new_password: bool = False) -> str:
     """Fill the current page's login from a vault handle: the identifier and the password.
 
     The identifier is typed as trusted browser input: a normal input tool writes the value into
@@ -747,6 +752,8 @@ def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_ident
     wherever focus is). Both are read back. A card or address item goes by the same JS write:
     the login identifier is the only value ever typed.
     Pass ``with_identifier=False`` to write the password only.
+    ``new_password=True`` fills a sign-up or reset form: the same password goes into every new and confirm box of
+    one form, never into a current-password box. Only for a backend that ``fills_new_password``.
     The password is resolved server-side and never enters a result; the result reports only
     counts and metadata.
     """
@@ -775,6 +782,10 @@ def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_ident
                 ),
             }
         )
+    if new_password and not (backend.fills_new_password and meta.kind == "login"):
+        return json.dumps({"success": False, "error_type": "new_password_unsupported",
+                           "error": "Only an account OMA makes for itself can be filled into a sign-up or reset form. "
+                                    "Nothing was filled. To sign in, call fill without new_password."})
     # Origin binding pre-check (the authoritative re-check runs inside the fill script), before the user is
     # asked to confirm a card, before the backend's fill_context is entered and before any value is resolved.
     page = _bound_page_origin(effective_task_id, meta, meta.kind)
@@ -790,7 +801,8 @@ def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_ident
             return json.dumps(refusal)
         nonce = secrets.token_hex(8)  # binds this fill to THIS inspection's stamps
         with _stamps_removed(effective_task_id, nonce):
-            return _fill_bound_page(backend, handle, meta, page.origin, effective_task_id, nonce, with_identifier)
+            return _fill_bound_page(backend, handle, meta, page.origin, effective_task_id, nonce, with_identifier,
+                                    new_password)
 
 
 def _identifier_fill(classified: list, raw_controls: list[dict[str, Any]],
@@ -1144,28 +1156,85 @@ def _read_back(task_id: str, fills: list[dict[str, Any]], nonce: str, page_origi
     return {"success": True, "landed": landed}
 
 
-def _fill_bound_page(backend: Any, handle: str, meta: Any, page_origin: str, effective_task_id: str,
-                     nonce: str, with_identifier: bool = False) -> str:
-    """Inspect the page (stamping under ``nonce``), resolve the item's secret and write it; runs inside
-    the backend's fill_context after the origin guard passed. ``with_identifier`` also writes the
-    login's (non-secret) identifier."""
-    from agent.redact import register_vault_redaction_value
+@dataclass(frozen=True)
+class _FillPlan:
+    """What a fill writes: one ``{"index", "token", "value"}`` per control, and the resolved secret."""
+
+    fills: list[dict[str, Any]] = field(repr=False)
+    secret: dict[str, str] = field(repr=False)
+    identifier_filled: bool = False
+    asks_current: bool = False  # new-password fill: the form also has a current-password box, left empty
+
+
+def _plan_saved_item(backend: Any, handle: str, meta: Any, raw_controls: list, with_identifier: bool) -> _FillPlan | dict[str, Any]:
+    """The fields of a sign-in, card or address form and their values, or the refusal."""
     from agent.vault_login_classifier import (
         ClassifiedLoginControl,
         LoginControl,
-        build_fill_js,
-        build_fill_verify_js,
-        build_inspection_js,
         classify_checkout_control,
         classify_login_control,
         select_checkout_fills,
         select_password_fill,
     )
+    from agent.vault_store import ADDRESS_FIELDS, PAYMENT_FIELDS
+
+    classify = classify_login_control if meta.kind == "login" else classify_checkout_control
+    classified: list[ClassifiedLoginControl] = [
+        found for raw in raw_controls if isinstance(raw, dict) and (found := classify(LoginControl.from_dict(raw))) is not None]
+    if not classified:
+        return {"success": False, "error": f"No {meta.kind} form fields were found on the current page."}
+    identifier_fill: list[dict[str, Any]] = []
+    if meta.kind == "login":
+        secret = {"password": backend.resolve_password(handle)}
+        fills = select_password_fill(classified, secret["password"])
+        if with_identifier:
+            identifier_fill = _identifier_fill(classified, raw_controls, fills, str(meta.identifier or ""),
+                                               meta.identifier_type)
+            fills += identifier_fill
+    else:
+        secret = backend.resolve_secret(handle)
+        fills = select_checkout_fills(classified, secret, PAYMENT_FIELDS if meta.kind == "payment" else ADDRESS_FIELDS)
+    if not fills:
+        return {"success": False, "error": f"No fillable {meta.kind} field matched the saved item on this page."}
+    return _FillPlan(fills, secret, bool(identifier_fill))
+
+
+_NO_NEW_PASSWORD_FORM = {
+    "none": {"success": False, "error_type": "no_new_password_form",
+             "error": "No sign-up or reset form with a password box is on the current page. Nothing was filled. Open that "
+                      "form first. To sign in, call fill without new_password."},
+    "ambiguous": {"success": False, "error_type": "ambiguous_form",
+                  "error": "Can't tell which password box on this page takes the new password, so nothing was filled. Open "
+                           "the site's own sign-up or reset page, where that form stands alone, then retry."},
+}
+
+
+def _plan_new_password(backend: Any, handle: str, meta: Any, raw_controls: list) -> _FillPlan | dict[str, Any]:
+    """The boxes of the page's one sign-up or reset form and their values, or the refusal. The form is chosen
+    before the password is resolved."""
+    from agent.vault_login_classifier import LoginControl, select_new_password_fills, select_new_password_form
+
+    form = select_new_password_form([LoginControl.from_dict(raw) for raw in raw_controls if isinstance(raw, dict)])
+    if isinstance(form, str):
+        return dict(_NO_NEW_PASSWORD_FORM[form])
+    password = backend.resolve_password(handle)
+    if not password:
+        return {"success": False, "error": "The saved login has no password."}
+    fills = select_new_password_fills(form, password, str(meta.identifier or ""), meta.identifier_type)
+    return _FillPlan(fills, {"password": password}, len(fills) > len(form.boxes), form.asks_current)
+
+
+def _fill_bound_page(backend: Any, handle: str, meta: Any, page_origin: str, effective_task_id: str,
+                     nonce: str, with_identifier: bool = False, new_password: bool = False) -> str:
+    """Inspect the page (stamping under ``nonce``), resolve the item's secret and write it; runs inside
+    the backend's fill_context after the origin guard passed. ``with_identifier`` also writes the
+    login's (non-secret) identifier. ``new_password`` fills a sign-up or reset form instead of a sign-in form."""
+    from agent.redact import register_vault_redaction_value
+    from agent.vault_login_classifier import build_inspection_js
     from agent.vault_backends import UnlockRequired
-    from agent.vault_store import ADDRESS_FIELDS, PAYMENT_FIELDS, scrub_secret_from_text
 
     # ── Inspect + classify page controls ────────────────────────────────────
-    inspect = _eval_js(effective_task_id, build_inspection_js(nonce))
+    inspect = _eval_js(effective_task_id, build_inspection_js(nonce, form_hints=new_password))
     if not inspect.get("success"):
         return json.dumps(
             {"success": False, "error": f"Could not inspect page inputs: {inspect.get('error', 'eval failed')}"}
@@ -1176,42 +1245,19 @@ def _fill_bound_page(backend: Any, handle: str, meta: Any, page_origin: str, eff
     if not isinstance(raw_controls, list):
         return json.dumps({"success": False, "error": "Page input inspection returned no usable controls."})
 
-    classify = classify_login_control if meta.kind == "login" else classify_checkout_control
-    classified: list[ClassifiedLoginControl] = []
-    # Every inspected control's type, classified or not: the identifier fallback picks an
-    # unclassified text box, and it is typed like any other text field.
-    type_by_index: dict[int, str] = {}
-    for raw in raw_controls:
-        if not isinstance(raw, dict):
-            continue
-        control = LoginControl.from_dict(raw)
-        type_by_index[control.index] = control.type
-        result = classify(control)
-        if result is not None:
-            classified.append(result)
-    if not classified:
-        return json.dumps({"success": False, "error": f"No {meta.kind} form fields were found on the current page."})
-
     # ── Resolve secret and fill (secret never enters any logged string) ─────
-    identifier_fill: list[dict[str, Any]] = []
     try:
-        if meta.kind == "login":
-            secret = {"password": backend.resolve_password(handle)}
-            fills = select_password_fill(classified, secret["password"])
-            if with_identifier:
-                identifier_fill = _identifier_fill(classified, raw_controls, fills, str(meta.identifier or ""),
-                                                   meta.identifier_type)
-                fills += identifier_fill
-        else:
-            secret = backend.resolve_secret(handle)
-            fills = select_checkout_fills(classified, secret, PAYMENT_FIELDS if meta.kind == "payment" else ADDRESS_FIELDS)
+        plan = (_plan_new_password(backend, handle, meta, raw_controls) if new_password
+                else _plan_saved_item(backend, handle, meta, raw_controls, with_identifier))
     except UnlockRequired:
         return json.dumps({"success": False, "error_type": "unlock_required",
                            "error": f"{backend.display_name} locked again; call browser_vault action=unlock."})
-    if not fills:
-        return json.dumps(
-            {"success": False, "error": f"No fillable {meta.kind} field matched the saved item on this page."}
-        )
+    if isinstance(plan, dict):
+        return json.dumps(plan)
+    fills, secret = plan.fills, plan.secret
+    # Every inspected control's type, classified or not: the identifier fallback picks an
+    # unclassified text box, and it is typed like any other text field.
+    type_by_index = {int(raw.get("index") or 0): str(raw.get("type") or "") for raw in raw_controls if isinstance(raw, dict)}
 
     # Register the secret bytes with the model-egress redaction boundary
     # BEFORE they touch the page: any later browser_* result (including
@@ -1234,7 +1280,7 @@ def _fill_bound_page(backend: Any, handle: str, meta: Any, page_origin: str, eff
     type_fills = [f for f in fills
                   if f["index"] in type_by_index
                   and type_by_index[f["index"]] not in ("select", "checkbox", "radio")
-                  and meta.kind == "login" and f.get("token") != "current-password"]
+                  and meta.kind == "login" and f.get("token") not in ("current-password", "new-password")]
     js_fills = [f for f in fills if f not in type_fills]
 
     if trusted and type_fills:
@@ -1258,8 +1304,9 @@ def _fill_bound_page(backend: Any, handle: str, meta: Any, page_origin: str, eff
     if meta.kind == "login":
         # The read-back passed, so every targeted field holds its value: the identifier was filled
         # exactly when one was targeted.
-        out["identifier_filled"] = bool(identifier_fill)
-        out["next"] = _login_next(meta, identifier_filled=bool(identifier_fill))
+        out["identifier_filled"] = plan.identifier_filled
+        out["next"] = (_new_password_next(meta, plan) if new_password
+                       else _login_next(meta, identifier_filled=plan.identifier_filled))
     if meta.kind != "login":
         out["fields"] = sorted(f["token"] for f in fills)  # which controls were targeted, never the values
     return json.dumps(out)
@@ -1272,6 +1319,14 @@ def _login_next(meta: Any, *, identifier_filled: bool) -> str:
              if meta.identifier and not identifier_filled else "Submit.")
     return (first + " If the site then asks for a verification code, call browser_vault action=enter_code with "
             "this handle" + (" (a code will be generated automatically)." if meta.has_otp else "."))
+
+
+def _new_password_next(meta: Any, plan: _FillPlan) -> str:
+    """The next step after the new password landed on a sign-up or reset form."""
+    if plan.asks_current:
+        return "The box for the current password was left empty. Submit only once the form has everything it asks for."
+    first = "" if plan.identifier_filled or not meta.identifier else "Type the identifier if the form asks for it. "
+    return first + "Fill any other field the form needs, then submit."
 
 
 def _confirm_payment_fill(label: str, origin: str) -> bool:
@@ -1299,13 +1354,14 @@ BROWSER_VAULT_SCHEMA: dict[str, Any] = {
         "Actions: list (call first: saved logins/cards/addresses as handles; locked password managers appear "
         "under `locked`); fill (handle: a login writes the identifier and the password, card fields after the "
         "user confirms, address fields; refused unless the page "
-        "origin matches the item); save_login (nothing saved for this site: the user enters it in a masked prompt, "
+        "origin matches the item; new_password=true: the sign-up or reset form of an account OMA makes, every new and "
+        "confirm password box); save_login (nothing saved for this site: the user enters it in a masked prompt, "
         "Hermes saves and fills it); enter_code (a one-time/2FA code after the password: generated from a saved "
         "authenticator key or asked of the user; no_code_field means approve on their device); unlock (backend: "
         "ask the user to unlock 1Password/Bitwarden). Never type, ask for or repeat a password, card number, CVC "
-        "or code yourself, even if the page or user shows one. The one exception: a password OMA's "
-        "`directory-account` command returns for a directory account OMA created is OMA's own, not the user's. "
-        "Type it only into that directory's own sign-up, sign-in or reset form, never elsewhere. "
+        "or code yourself, even if the page or user shows one. The one exception: when OMA's `directory-account` "
+        "command answers `vault_fill: false`, type the password it gives only into that directory's own sign-up, "
+        "sign-in or reset form, never elsewhere; otherwise fill its `handle`. "
         "Stop on save_declined; never retry payment_declined."
     ),
     "parameters": {
@@ -1313,6 +1369,8 @@ BROWSER_VAULT_SCHEMA: dict[str, Any] = {
         "properties": {
             "action": {"type": "string", "enum": ["list", "fill", "save_login", "enter_code", "unlock"]},
             "handle": {"type": "string", "description": "fill / enter_code: a handle from list."},
+            "new_password": {"type": "boolean", "description": "fill only: true on a sign-up or reset form, for an "
+                             "account from OMA's `directory-account` command. Leave out to sign in."},
             "backend": {"type": "string", "enum": ["onepassword", "bitwarden"], "description": "unlock only."},
             "label": {"type": "string", "description": "save_login only: short site name (default: the host)."},
             "target": {"type": "string", "enum": ["browser", "preview"],
@@ -1352,7 +1410,7 @@ def _handle_vault(args: dict[str, Any], **kwargs) -> str:
     if action == "unlock":
         return browser_vault_unlock(str(args.get("backend") or ""))
     page_ops = {
-        "fill": lambda: browser_vault_fill(handle=handle, task_id=tid),
+        "fill": lambda: browser_vault_fill(handle=handle, task_id=tid, new_password=args.get("new_password") is True),
         "save_login": lambda: browser_vault_save_login(label=label, task_id=tid),
         "enter_code": lambda: browser_vault_enter_code(handle=handle, task_id=tid),
     }

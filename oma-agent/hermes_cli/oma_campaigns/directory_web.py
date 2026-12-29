@@ -8,9 +8,11 @@ any IMAP inbox saved with ``directory-imap``).
 """
 
 from contextlib import contextmanager
+from dataclasses import replace
 from email.utils import getaddresses
 import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -20,6 +22,9 @@ import string
 from time import time
 from urllib.parse import quote, quote_plus, urlsplit
 
+from agent.vault_store import normalize_origin
+
+from . import directory_vault as vault
 from .directory_catalog import excluded, get_directory, load_catalog
 from .directory_imap import ImapMailbox, check_settings
 from .directory_mail_policy import imitates, mail_policy
@@ -29,7 +34,8 @@ from .directory_routes import DIRECTORY_ROUTES
 from .launch_catalog import browser_launch, get_launch
 from .source import _member
 
-_ACCOUNTS = "web-accounts.json"
+_LOG = logging.getLogger(__name__)
+_ACCOUNTS = "web-accounts.json"  # what happened with each account; its password is in the account vault
 _MAX_ACCOUNTS_BYTES = 1024 * 1024
 _MAX_LOOKBACK = 7 * 24 * 60 * 60
 _CODE_CONTEXT = re.compile(
@@ -82,7 +88,51 @@ def _on_domain(host: str | None, domains: set[str]) -> bool:
     return any(host == domain or host.endswith("." + domain) for domain in domains)
 
 
+def _site(host: str) -> str:
+    """The part of *host* one owner holds. On a shared host each name below it is somebody else's."""
+    host = host.lower().rstrip(".")
+    return host if _on_domain(host, _SHARED_HOSTS | SENDING_SERVICES | AUTH_SERVICES) else _registrable(host)
+
+
+def _https_host(url: object) -> str | None:
+    """The host of a plain https address, else None."""
+    try:
+        parts = urlsplit(url) if isinstance(url, str) else None
+        if parts and parts.scheme == "https" and not parts.username and not parts.password and parts.port in (None, 443):
+            return parts.hostname
+    except ValueError:
+        pass
+    return None
+
+
+def sign_in_origins(entry: dict, saved: tuple[str, ...] = (), page: str | None = None) -> tuple[str, ...]:
+    """The exact addresses this directory's password may be filled on: its submission page and its website, what an
+    earlier *page* added, and *page*, the sign-in page of a directory that has it on another host of its own.
+
+    Any agent can add a directory and later change its submission page, so an account there stays on the sites it was
+    made for."""
+    website = _https_host(entry.get("website"))
+    hosts = [host for host in (_https_host(entry.get("submission_url")), website)
+             if host and (host == website or not _on_domain(host, SENDING_SERVICES))]
+    trusted = {_site(host) for host in hosts}
+    if not trusted and (host := urlsplit(entry.get("website") or "").hostname):
+        trusted = {_site(host)}  # the catalog has it with http only
+    if entry.get("added") and saved:
+        trusted = {_site(urlsplit(origin).hostname or "") for origin in saved}
+    found = [*(f"https://{host}" for host in hosts), *saved]
+    if page is not None:
+        if not _on_domain(_https_host(page), trusted):
+            raise ValueError(f"OMA fills this password only on {entry['name']}'s own site, over https: "
+                             f"{', '.join(sorted(trusted)) or 'none is known'}.")
+        found.append(page)
+    return tuple(dict.fromkeys(normalize_origin(url) for url in found if _on_domain(urlsplit(url).hostname, trusted)))
+
+
 # Account storage -------------------------------------------------------------------------------
+
+def accounts_file(home: Path) -> Path:
+    return home / "oma" / "directory-submissions" / _ACCOUNTS
+
 
 def _store(home: Path) -> Path:
     directory = _member(_member(home, "oma"), "directory-submissions")
@@ -108,13 +158,43 @@ def _locked_accounts(home: Path):
         accounts = json.loads(raw) if raw.strip() else {}
         if not isinstance(accounts, dict):
             raise OSError("Directory account storage is unreadable.")
+        if _take_passwords(home, accounts):
+            _save_accounts(fd, accounts)
         yield accounts
-        data = json.dumps(accounts, sort_keys=True).encode()
-        os.ftruncate(fd, 0)
-        os.pwrite(fd, data, 0)
-        os.fsync(fd)
+        _save_accounts(fd, accounts)
     finally:
         os.close(fd)
+
+
+def _save_accounts(fd: int, accounts: dict) -> None:
+    data = json.dumps(accounts, sort_keys=True).encode()
+    # Spaces over the rest of the old version, then the cut: a stop in between leaves a file that still reads.
+    os.pwrite(fd, data.ljust(os.fstat(fd).st_size), 0)
+    os.ftruncate(fd, len(data))
+    os.fsync(fd)
+
+
+def _take_passwords(home: Path, accounts: dict) -> bool:
+    """Move what still stands in plain text, from before the vault or from a restored backup. True when it moved."""
+    try:
+        return vault.take_passwords(home, accounts, _in_vault)
+    except (ValueError, OSError):
+        # The file stays as it is. What needs a password is refused by the vault itself.
+        _LOG.warning("Directory passwords stay in their old file for now: OMA can't open its account vault.")
+        return False
+
+
+def _in_vault(key: str, value: dict) -> tuple[str, vault.SavedLogin]:
+    kind, _, email = key.partition(":")
+    if kind == "imap":
+        return vault.mailbox_item(email), _mailbox_login(email, value)
+    entry = web_directory(kind)
+    return vault.directory_item(kind, email), vault.SavedLogin(
+        entry["name"] if entry else kind, email, value["password"], origins=sign_in_origins(entry) if entry else ())
+
+
+def _mailbox_login(email: str, settings: dict) -> vault.SavedLogin:
+    return vault.SavedLogin(str(settings.get("host") or email), email, settings["password"])
 
 
 def _password() -> str:
@@ -128,33 +208,47 @@ def _password() -> str:
     return "".join(chars)
 
 
-def directory_account(home: Path, directory_id: str, email: str, *, gmail: DirectoryGmail | None = None) -> dict:
-    """Return the directory account for this inbox, creating its password the first time."""
+def directory_account(home: Path, directory_id: str, email: str, *, gmail: DirectoryGmail | None = None,
+                      sign_in_page: str | None = None, vault_fill: bool = True) -> dict:
+    """Return the directory account for this inbox, creating its password the first time. ``browser_vault`` fills the
+    password by the ``handle``. Only a publisher whose browser the vault can't reach (``vault_fill=False``) gets the
+    password itself."""
     entry = web_directory(directory_id)
     if entry is None:
         raise ValueError("Choose a catalog or added directory without a dedicated route (add a new one with directory-add <url>). Adapter routes manage their own accounts.")
-    email = email.strip().lower()
+    name, email = entry["name"], email.strip().lower()
     if imap_settings(home, email) is None:
         (gmail or DirectoryGmail(home)).mailbox(email)
     key = f"{directory_id}:{email}"
+    item = vault.directory_item(directory_id, email)
     with _locked_accounts(home) as accounts:
         account = accounts.get(key)
         created = account is None
+        with vault.edit(home) as logins:
+            login = logins.get(item)
+            if login is None and not created:
+                raise ValueError(f"OMA's saved password for {name} is gone. " + reset_needs_a_yes(directory_id, email))
+            login = login or vault.SavedLogin(name, email, _password())
+            login = logins[item] = replace(login, origins=sign_in_origins(entry, login.origins, sign_in_page))
         if created:
-            account = {"password": _password(), "created_at": int(time())}
-            accounts[key] = account
+            account = accounts[key] = {"created_at": int(time())}
     result = {
-        "directory": directory_id, "name": entry["name"], "email": email, "password": account["password"],
+        "directory": directory_id, "name": name, "email": email, "handle": vault.HANDLE + item, "vault_fill": vault_fill,
+        **({} if vault_fill else {"password": login.password}), "fills_on": list(login.origins),
         "created": created, "submission_url": entry.get("submission_url") or entry.get("website"),
         "sign_in": entry.get("sign_in", []), "captcha": entry.get("captcha"), "cost": entry.get("cost"),
-        # OMA made this password for this directory alone, so the vault's rule against typing passwords does not
-        # cover it. The person sees it in Approvals.
-        "use": f"Type this email and password yourself into {entry['name']}'s own sign-up, sign-in or reset form "
-               "only. It is OMA's account for this directory, not a saved login: do not use browser_vault for it.",
+        "use": f"Call browser_vault with action fill and this handle on {name}'s own sign-in form. On its sign-up or "
+               "reset form add new_password true. You never see or type this password. When the form is on another "
+               f"address of {name} than fills_on lists, run directory-account again with --sign-in-page <its address>."
+               if vault_fill else
+               # OMA made this password for this directory alone, so the vault's rule against typing passwords does
+               # not cover it. The person sees it in Approvals.
+               f"browser_vault can't reach your browser, so type this email and password yourself, into {name}'s own "
+               "sign-up, sign-in or reset form only. Don't write the password anywhere else.",
     }
     if _may_reset(account):
-        # The person chose a reset: use the directory's "Forgot password" link with the inbox command, set exactly
-        # this password, then run directory-account again with --mark reset.
+        # The person chose a reset: use the directory's "Forgot password" link with the inbox command, fill this
+        # password on its form, then run directory-account again with --mark reset.
         result["reset_password"] = True
     return result
 
@@ -184,6 +278,8 @@ def record_account(home: Path, directory_id: str, email: str, state: str) -> dic
         if state == "reset" and not accounts[key].get("reset_requested_at"):
             raise ValueError("The owner didn't say yes to a new password here. "
                              + reset_needs_a_yes(directory_id, email.strip().lower()))
+        if state == "reset":
+            vault.forget_previous(home, vault.directory_item(directory_id, email.strip().lower()))
         accounts[key][state + "_at"] = int(time())
         if state == "confirmed":
             accounts.pop(_MAIL + key, None)  # The question about its confirmation mail is settled.
@@ -204,6 +300,13 @@ SENDING_SERVICES = {
 # Sign-in services that mail a site's confirmation from the site's own project host
 # (noreply@<project>.firebaseapp.com), signed with the service's DKIM key, and link back to that host.
 AUTH_SERVICES = {"firebaseapp.com"}
+# Hosts that give each customer a name below their own: one customer's site says nothing about the next one's.
+_SHARED_HOSTS = {
+    "github.io", "gitlab.io", "github.com", "vercel.app", "netlify.app", "pages.dev", "workers.dev", "web.app",
+    "herokuapp.com", "onrender.com", "fly.dev", "azurewebsites.net", "webflow.io", "framer.website", "framer.app",
+    "notion.site", "carrd.co", "wixsite.com", "wordpress.com", "blogspot.com", "softr.app", "bubbleapps.io",
+    "lovable.app", "replit.app", "myshopify.com",
+}
 # Mail hosts that write their checks under another domain than the one people connect to.
 _STAMPS_AS = {"gmail.com": "google.com", "googlemail.com": "google.com", "fastmail.com": "messagingengine.com",
               "zoho.com": "zohomail.com", "zoho.eu": "zohomail.eu", "zoho.in": "zohomail.in", "me.com": "icloud.com", "aol.com": "yahoo.com"}
@@ -233,14 +336,24 @@ def save_imap(home: Path, email: str, settings: dict) -> dict:
     settings = check_settings(settings)
     ImapMailbox(settings).fetch(int(time()) - 3600, limit=1)
     with _locked_accounts(home) as accounts:
-        accounts["imap:" + email] = settings
+        with vault.edit(home) as logins:
+            logins[vault.mailbox_item(email)] = _mailbox_login(email, settings)
+        accounts["imap:" + email] = {**{key: value for key, value in settings.items() if key != "password"},
+                                     "saved_at": int(time())}
     return {"email": email, "imap": settings["host"], "configured": True}
 
 
 def imap_settings(home: Path, email: str) -> dict | None:
+    email = email.strip().lower()
     with _locked_accounts(home) as accounts:
-        value = accounts.get("imap:" + email.strip().lower())
-    return dict(value) if isinstance(value, dict) else None
+        value = accounts.get("imap:" + email)
+        if not isinstance(value, dict):
+            return None
+        login = vault.read(home, vault.mailbox_item(email))
+    if login is None:
+        raise ValueError(f"OMA's saved password for the inbox {email} is gone. The owner saves it again with "
+                         "`directory-imap`.")
+    return {**{key: value[key] for key in value if key != "saved_at"}, "password": login.password}
 
 
 def _wrote_checks(message: dict, name: str) -> bool:

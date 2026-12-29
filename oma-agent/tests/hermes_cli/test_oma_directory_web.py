@@ -1,12 +1,13 @@
 """Exercise browser-delivered directory accounts and the trusted inbox reader without network access."""
 
 from base64 import urlsafe_b64encode
+import json
 from pathlib import Path
 from time import time
 
 import pytest
 
-from hermes_cli.oma_campaigns import directory_mail_policy as web_policy, directory_web as web
+from hermes_cli.oma_campaigns import directory_accounts, directory_mail_policy as web_policy, directory_web as web
 
 EMAIL = "listings@demo.example"
 
@@ -52,10 +53,12 @@ def test_account_is_created_once_and_kept_private(tmp_path):
     gmail = Gmail()
     first = web.directory_account(tmp_path, "dodopayments-com", EMAIL, gmail=gmail)
     again = web.directory_account(tmp_path, "dodopayments-com", "LISTINGS@demo.example".lower(), gmail=gmail)
-    assert first["created"] and not again["created"] and first["password"] == again["password"]
-    assert len(first["password"]) == 20 and first["submission_url"].startswith("https://")
+    assert first["created"] and not again["created"] and first["handle"] == again["handle"]
+    assert first["vault_fill"] and "password" not in first and first["submission_url"].startswith("https://")
+    password = directory_accounts.account(tmp_path, "dodopayments-com", EMAIL)["password"]
     store = tmp_path / "oma" / "directory-submissions" / "web-accounts.json"
     assert store.stat().st_mode & 0o077 == 0
+    assert len(password) == 20 and password not in json.dumps([first, again]) + store.read_text()
     assert web.record_account(tmp_path, "dodopayments-com", EMAIL, "confirmed")["state"] == "confirmed"
     with pytest.raises(ValueError, match="dedicated route"):
         web.directory_account(tmp_path, "nowfound", EMAIL, gmail=gmail)

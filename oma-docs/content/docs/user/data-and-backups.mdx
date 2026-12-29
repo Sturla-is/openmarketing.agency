@@ -23,9 +23,27 @@ Everything an installation owns lives in the `.oma` folder inside its project fo
 | `compose.native.yaml` | The Docker Compose file OMA generates for the Console. |
 | `boot.log` | Output of the macOS auto-start job, if you turned it on. |
 
-Treat the whole folder as secret. It holds your model key, tool keys and the Console's keys.
+Treat the whole folder as secret. It holds your model key, tool keys, the Console's keys and the [passwords OMA keeps](#passwords-oma-keeps).
 
 The Console image itself is stored in Docker, not in `.oma`. So are the containers' logs. With Docker's default `json-file` log driver, OMA keeps at most 30 MB of logs for each container. If you set another log driver as Docker's default, OMA uses it as it is.
+
+## Passwords OMA keeps
+
+**Settings → Passwords** in the Console lists the accounts OMA has a password for. Select **Show** or **Copy** to get one. Only you, signed in, can: agents and [AI clients](/docs/user/mcp-clients) can't open this list.
+
+| Account | Where the password comes from |
+| --- | --- |
+| Directories and launch boards | OMA makes one for each site when it signs up, or you enter yours in **Approvals**. |
+| Listing inbox | The password you gave OMA to read an inbox over IMAP. An inbox connected through Composio has none here. |
+| Apps on this server | The admin sign-in OMA made when it installed WordPress, Ghost, Listmonk or Umami. |
+| Your product's test account | The one you entered in a campaign's **Setup**. The list shows the account, but never its password. |
+
+They are encrypted in `.oma/agent/vault/`. The key is in the same folder, so whoever can copy the folder or a backup of it can read them.
+
+- **After a password reset,** the list shows the new password, and also the old one until the site has accepted the new one.
+- **A password you change inside an app** isn't known here. The list keeps showing the one from the app's own settings.
+- **Agents don't see a directory password.** OMA fills it into the site's form. There is one exception: with the [session sandbox](/docs/user/session-sandbox) on and the agent browser (Camofox) off, OMA can't reach the page, so the publisher agent gets the password and types it.
+- **An upgrade moves older passwords** into the vault by itself. OMA versions from before the vault can't read them there, so go back to one with [Roll back](#roll-back), which also brings back its data.
 
 ## Backups in the Console
 

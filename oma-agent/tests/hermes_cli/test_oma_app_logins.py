@@ -66,6 +66,12 @@ def _save(home, **changes):
         "url": f"{APP}/login", "identifier": "demo@tallyloop.example", "password": PASSWORD, **changes})
 
 
+def test_a_role_whose_only_browser_is_camofox_tries_the_account(home):
+    record = home / "oma" / "agents" / "tutorials__producer" / "config.yaml"
+    record.write_text(safe_dump({"id": "tutorials__producer", "agent": {"enabled_toolsets": ["terminal", "camofox"]}}))
+    assert app_logins._signs_in(_campaign(home), home) == "tutorials__producer"
+
+
 def test_a_saved_account_is_tried_at_once_by_the_role_that_opens_the_product(home):
     assert app_logins.status(home, _campaign(home))["state"] == "missing"
     assert not store_dir(home).exists(), "reading never creates a vault"

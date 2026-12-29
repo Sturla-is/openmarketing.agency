@@ -31,6 +31,10 @@ class LoginBackend(ABC):
     display_name: str        # user-facing
     prefix: str              # handle prefix ("vault_", "op:", "bw:")
     needs_unlock: bool = False
+    # Whether ``browser_vault`` may also write this backend's password into the new/confirm boxes of a sign-up or
+    # reset form (``fill`` with ``new_password``). Only for accounts OMA makes itself: anywhere else it would set
+    # the password of somebody's existing account.
+    fills_new_password: bool = False
 
     def owns(self, handle: str) -> bool:
         return handle.startswith(self.prefix)
@@ -136,9 +140,10 @@ def _browser_profile_enabled() -> bool:
 
 
 def enabled_backends() -> list[LoginBackend]:
-    """Local first (always on), then the workspace's app logins once one is saved, then every detected external
-    manager the user has not turned off, then the read-only real-profile browser source when
-    ``browser.use_real_profile`` is on."""
+    """Local first (always on), then the workspace's app logins once one is saved, then OMA's directory accounts for
+    a campaign's publisher, then every detected external manager the user has not turned off, then the read-only
+    real-profile browser source when ``browser.use_real_profile`` is on."""
+    from agent.vault_backends import site_accounts
     from agent.vault_backends.app_logins import AppLoginBackend, has_store
     from agent.vault_backends.local import LocalLoginBackend
 
@@ -146,6 +151,8 @@ def enabled_backends() -> list[LoginBackend]:
     out: list[LoginBackend] = [LocalLoginBackend()]
     if has_store():
         out.append(AppLoginBackend())
+    if site_accounts.available():
+        out.append(site_accounts.SiteAccountBackend())
     for cls in external_backend_classes():
         if is_enabled(cls.name):
             section = cfg.get(cls.name) or {}

@@ -613,8 +613,19 @@ _LEGACY_TOOLSET_MAP = {
 }
 
 
+def _page_browser_toolsets() -> set[str]:
+    """The toolsets of plugin browsers whose page ``browser_vault`` fills (Camofox)."""
+    from agent.browser_page_registry import list_providers  # ty: ignore[missing-module-member]  # dynamically exported by ProviderRegistry.export(globals())
+    return {backend.toolset for backend in list_providers()}
+
+
 def _apply_toolset_selection(tools: set, names: list[str], quiet_mode: bool, *, disable: bool) -> None:
-    """Add (or subtract) every toolset in *names* to/from *tools*, printing the selection unless quiet."""
+    """Add (or subtract) every toolset in *names* to/from *tools*, printing the selection unless quiet.
+
+    ``browser_vault`` belongs to ``browser`` and also comes with a selected plugin browser it can fill, so a session
+    whose only browser is Camofox signs in without getting the CDP browser tools. Decided here and not in a saved
+    toolset list, so profiles made before this keep working as they are. Disabling the plugin browser takes only its
+    own tools away: the vault still serves ``browser``."""
     verb, icon = ("Disabled", "🚫") if disable else ("Enabled", "✅")
     for name in names:
         if validate_toolset(name):
@@ -643,6 +654,8 @@ def _apply_toolset_selection(tools: set, names: list[str], quiet_mode: bool, *, 
         (tools.difference_update if disable else tools.update)(resolved)
         if not quiet_mode:
             print(f"{icon} {label} '{name}': {', '.join(resolved) if resolved else 'no tools'}")
+    if not disable and _page_browser_toolsets().intersection(names):
+        tools.add("browser_vault")
 
 
 def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets: Optional[list[str]], quiet_mode: bool) -> set:

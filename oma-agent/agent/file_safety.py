@@ -15,7 +15,6 @@ import re
 import socket
 from contextlib import suppress
 from functools import lru_cache
-from itertools import pairwise
 from pathlib import Path
 from typing import Optional
 
@@ -362,13 +361,25 @@ def is_broad_root(resolved: str) -> bool:
 # Workspace and campaign sync read them directly, never through these tool guards.
 # ``workspace.key`` is the Workspace's own key, in the ``.oma`` folder of the agent's home: whoever holds it can approve
 # a post as the owner.
-OMA_PRIVATE_DIRS = ("connector-private", "app-inventory-private", "app-provision-private", "keys", "workspace.key")
+# ``console`` and ``catalog-apps`` also hold ordinary files, so only the key and the two private folders are named.
+OMA_PRIVATE_PATHS = (
+    "connector-private", "app-inventory-private", "app-provision-private", "keys", "workspace.key",
+    "camofox.key", "console/.integration-key", "catalog-apps/secrets", "catalog-apps/state")
+# Directory accounts and the submission ledger, in the ``oma`` folder of the agent's home. The images of a site's mail
+# stay open: an agent looks at them to read a code (``directory_web._save_image``).
+_DIRECTORY_SUBMISSIONS = "oma/directory-submissions"
+_DIRECTORY_IMAGES = "inbox-images"
 
 
-def _oma_private_dir(resolved: str | Path) -> Optional[str]:
-    """The OMA private folder or key that a resolved path is, or lies in (``.oma/<name>``), else None."""
-    pairs = pairwise(Path(deny_key(resolved)).parts)
-    return next((name for parent, name in pairs if parent == ".oma" and name in OMA_PRIVATE_DIRS), None)
+def _oma_private(resolved: str | Path) -> bool:
+    """Whether a resolved path is, or lies in, one of OMA's private folders or key files."""
+    parts = Path(deny_key(resolved)).parts
+    stacks = [Path(*parts[:at + 1]) for at, part in enumerate(parts) if part == ".oma"]
+    if any(deny_path_under(resolved, stack / private) for stack in stacks for private in OMA_PRIVATE_PATHS):
+        return True
+    stores = [home / _DIRECTORY_SUBMISSIONS for home in (*_hermes_dirs(), *(stack / "agent" for stack in stacks))]
+    return any(deny_path_under(resolved, store) and not deny_path_under(resolved, store / _DIRECTORY_IMAGES)
+               for store in stores)
 
 
 # What a profile keeps about the people it talks with: its chats and its memory.
@@ -515,7 +526,7 @@ def _classify_resolved_write_denial(homes: set[str], resolved: str) -> Optional[
             with suppress(Exception):
                 if deny_path_under(resolved, os.path.realpath(os.path.join(str(base), *sub.split("/")))):
                     return "credential"
-    if _oma_private_dir(resolved):
+    if _oma_private(resolved):
         return "credential"
 
     safe_roots = get_safe_write_roots()
@@ -693,9 +704,9 @@ def get_read_block_error(path: str) -> Optional[str]:
             "is a Hermes credential store and cannot be read directly. Provider tools "
             "consume these credentials through internal channels." + _DID_SUFFIX
         )
-    elif _oma_private_dir(resolved):
+    elif _oma_private(resolved):
         reason = (
-            "holds OMA's private keys and connection credentials, which only the Workspace and the Console use. "
+            "holds OMA's private keys, accounts and connection credentials, which only the Workspace and the Console use. "
             "When a check refuses an action, ask the owner to do it in the Console." + _DID_SUFFIX
         )
     elif _others_private_data(resolved):

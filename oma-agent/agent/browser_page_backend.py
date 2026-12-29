@@ -46,6 +46,11 @@ class BrowserBackend(Protocol):
 class BrowserPageBackend(ProviderBase):
     """A plugin browser whose live page ``browser_vault`` can evaluate JavaScript on."""
 
+    @property
+    def toolset(self) -> str:
+        """The toolset of this browser's own tools. A session that selects it gets ``browser_vault`` too."""
+        return self.name
+
     @abc.abstractmethod
     def has_page(self, task_id: str) -> bool:
         """True when this backend already holds a live page for ``task_id`` (the agent navigated it).
