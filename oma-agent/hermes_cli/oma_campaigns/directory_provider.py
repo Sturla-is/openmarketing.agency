@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from hermes_cli.oma_workspace.custom_mcp import COMPOSIO_CONNECTIONS, _connections_payload
+from hermes_cli.oma_workspace.custom_mcp import COMPOSIO_CONNECTIONS, _connections_payload, sole_account
 
 
 class DirectoryProviderError(ValueError):
@@ -302,12 +302,15 @@ def resolve_tracking_link(url: str, domains, *, client=None) -> str | None:
 class DirectoryGmail:
     """Read verification mail through one Gmail account on the saved Composio router."""
 
+    # The account ``mailbox`` found on a router that keeps one per app, which refuses calls that name it.
+    _sole: str | None = None
+
     def __init__(self, home: Path):
         self.home = Path(home)
 
     def _execute(self, slug, arguments, *, account=None):
         tool = {"tool_slug": slug, "arguments": arguments}
-        if account:
+        if account and account != self._sole:
             tool["account"] = account
         result = _call_router(self.home, _MULTI, {
             "tools": [tool], "sync_response_to_workbench": False,
@@ -326,7 +329,10 @@ class DirectoryGmail:
             row = _connections_payload(result).get("gmail", {})
         except (ValueError, AttributeError, TypeError):
             raise DirectoryProviderError("Could not identify the Gmail accounts in the saved Composio router.") from None
+        self._sole = sole_account(row)
         accounts = set()
+        if self._sole and _ACCOUNT.fullmatch(self._sole) and account_id in (None, self._sole):
+            accounts.add(self._sole)
         for entry in row.get("accounts", []) if isinstance(row, dict) and isinstance(row.get("accounts"), list) else []:
             if isinstance(entry, dict) and str(entry.get("status", "")).lower() == "active":
                 key = entry.get("id") or entry.get("account_id") or entry.get("connected_account_id")

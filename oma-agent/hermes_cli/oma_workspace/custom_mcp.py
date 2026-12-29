@@ -62,8 +62,20 @@ def _active_accounts(row):
             and str(account.get("status", "")).lower() == "active"] if isinstance(accounts, list) else []
 
 
+def sole_account(row):
+    """The ID of a toolkit's one signed-in account on a router that keeps a single account per toolkit, else None.
+
+    Such a router has no ``accounts`` list and gives a ``connected_account_id``. It also refuses a call that names an
+    account, even this one, so leave the account out there.
+    """
+    if not isinstance(row, dict) or "accounts" in row or str(row.get("status", "")).lower() != "active":
+        return None
+    account = row.get("connected_account_id")
+    return account if isinstance(account, str) and account else None
+
+
 def _active(row):
-    return bool(_active_accounts(row))
+    return bool(_active_accounts(row) or sole_account(row))
 
 
 COMPOSIO_SEARCH = "COMPOSIO_SEARCH_TOOLS"
