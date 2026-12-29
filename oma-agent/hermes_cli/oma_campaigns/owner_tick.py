@@ -104,8 +104,9 @@ def prepare(home: Path, campaign_id: str, url: str, submit: str = "") -> dict | 
             if check.get("later"):
                 return {"status": "fill_again", "fields": check.get("missing") or [], "message": "OMA loaded this page again for the "
                         "owner's tick, and the check is not on it yet: it comes only after a step, such as a window that a button "
-                        "opens. Take that step again in the same tab, fill in what is empty there, leave the box of the check alone, "
-                        "and run this again while that box is on the page, with `submit` set to the words on the button beside it."}
+                        "opens. Take that step again in the same tab, fill in what is empty there, and run this again right after "
+                        "it, with `submit` set to the words on the button beside the check. OMA stands in for the check there: its "
+                        "box looks different or does not show at all, so never wait for it, click it or load the page again."}
             if not check.get("id"):
                 return None  # not the add-on's answer
             if check.get("missing"):

@@ -664,6 +664,8 @@ def test_captcha_directories_are_tried_first_and_wait_for_the_end_only_after_fai
         # Neither a cookie bar over the check nor a check that asks later is a refusal: no step of the round is spent on it.
         assert "when it is `covered`, close what lies over the check" in card
         assert "when it is `not_shown`, nothing was refused" in card
+        # A box that never loads for OMA is no reason to look for it round after round (index.dodopayments.com).
+        assert "still shows no box, go to the fallback at once" in card
         # Terms that ban bots are no reason to stop either: neither a skip nor a question to the owner.
         assert publication_tasks.VENUE_TERMS_GUIDANCE in card
     claim = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)

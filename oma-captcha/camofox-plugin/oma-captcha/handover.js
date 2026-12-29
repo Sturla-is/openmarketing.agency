@@ -96,7 +96,9 @@ export function standIn(kind, address) {
         (isButton(el) ? el.parentElement ?? el : el).append(field);
       }
     }
-    if (el && !invisible && !isButton(el)) {
+    // A Turnstile that shows itself only when it needs a person needs one now. Without a box, OMA's agent waited for it
+    // to come (index.dodopayments.com, 29 December).
+    if (el && options.size !== 'invisible' && !extra.score && !isButton(el)) {
       const box = document.createElement('div');
       box.setAttribute('role', 'note');
       box.style.cssText = 'width:300px;min-height:63px;box-sizing:border-box;border:1px dashed #888;padding:10px;'
