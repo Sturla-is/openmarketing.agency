@@ -37,10 +37,6 @@ MAX_FILES = 10  # board.py's limit on files given at onboarding
 # Installing a campaign waits up to four minutes for its agents' browser alone, and board.py bounds each of its steps. The
 # minute a request gets would stop it halfway.
 INSTALL_SECONDS = 60 * 60
-# Setting a campaign up starts `hermes` once for each thing it makes, which a machine short of memory can't always do in that
-# minute either. Nobody waits for an answer when OMA goes on with one that was cut off.
-SETUP_SECONDS = 10 * 60
-_PICKING: set[str] = set()  # the campaigns that a request is setting up now
 
 
 class _CutOff(WorkspaceError):
@@ -143,15 +139,36 @@ def onboarding_progress(home: Path) -> dict:
             "provisioningFailed": any(entry["state"] == "failed" for entry in setups)}
 
 
+@contextmanager
+def _at_rest(home: Path):
+    """Whether no run of board.py is changing the plan, in any process; a new one waits meanwhile. A run holds this lock
+    until it ends, and the system frees it when the run is killed."""
+    import fcntl  # OMA runs on Linux and macOS; this module still imports on Windows.
+
+    path = managed_path(home, "oma", "brand", ".onboarding.lock")
+    if not path.is_file():  # no run yet, or the folder was restored without it
+        yield True
+        return
+    with path.open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
 def cut_off_setups(home: Path) -> list[str]:
     """The picked campaigns whose setup ended halfway. A pick is saved first; then the card that writes its plan is made, and
     its installation is scheduled. A time limit or a restart can come in between, and no plan is written until OMA goes on."""
-    exists, cards = _cards(archived=True)  # a card that was archived was made, and isn't made again
-    state = _state(home) if exists else {}
+    with _at_rest(home) as at_rest:
+        if not at_rest:  # a setup that is still under way isn't cut off
+            return []
+        exists, cards = _cards(archived=True)  # a card that was archived was made, and isn't made again
+        state = _state(home) if exists else {}
     made, scheduled = {card["key"] for card in cards}, bool(state.get("provisioning_job"))
     return [entry["campaignId"] for entry in _setups(state, _plan(state), cards)
-            if entry["state"] in ("planning", "blocked") and entry["campaignId"] not in _PICKING
-            and not (scheduled and entry["card"] in made)]
+            if entry["state"] in ("planning", "blocked") and not (scheduled and entry["card"] in made)]
 
 
 _UNPLANNED = {
@@ -330,22 +347,20 @@ def setup_campaign(home: Path, campaign_id: object) -> dict:
     progress = _plan_cards(home)
     if not isinstance(campaign_id, str) or campaign_id not in progress["campaignIds"]:
         raise WorkspaceError(422, "Pick a campaign that is in the plan.")
-    _PICKING.add(campaign_id)
     try:
         return _run(home, "setup", campaign_id)
     except _CutOff:
         # Once the pick is saved, the install worker makes what is missing: for its owner, OMA is setting it up.
         progress = onboarding_progress(home)
-        if not any(entry["campaignId"] == campaign_id and entry["state"] != "failed" for entry in progress["setup"]):
-            raise
-        return progress
-    finally:
-        _PICKING.discard(campaign_id)
+        if any(entry["campaignId"] == campaign_id and entry["state"] != "failed" for entry in progress["setup"]):
+            return progress
+        raise
 
 
 def finish_setup(home: Path, campaign_id: str) -> dict:
-    """Go on with a setup that was cut off: what was made stays, and what is missing is added."""
-    return _run(home, "setup", campaign_id, timeout=SETUP_SECONDS)
+    """Go on with a setup that was cut off: what was made stays, and what is missing is added. It gets no more time than a
+    request, because the owner's next pick waits until it ends. What it makes in that time stays for the next try."""
+    return _run(home, "setup", campaign_id)
 
 
 def install_planned(home: Path) -> dict:

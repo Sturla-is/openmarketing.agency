@@ -11,10 +11,12 @@ import os
 import re
 from pathlib import Path
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 from threading import Thread
+import time
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -22,6 +24,7 @@ from urllib.request import Request, urlopen
 import pytest
 from ruamel.yaml import YAML
 
+from hermes_cli.oma_workspace import onboarding
 from tests.oma_starters import install_oma_starters
 from tools.skills_tool import skill_view
 
@@ -645,22 +648,38 @@ def test_a_campaign_is_installed_when_its_own_card_is_done(board):
 
 
 @pytest.mark.platforms("posix")
-def test_picking_again_finishes_a_setup_that_was_cut_off(board):
-    """The pick is saved before its card is made and its installation is scheduled, so it can end in between."""
+def test_a_setup_that_is_killed_halfway_can_be_seen_and_finished(board):
+    """The pick is saved before its card is made and its installation is scheduled, so it can end in between. OMA goes on with
+    it from another process, which has to tell it from one that is still under way."""
     run, home = board.run, board.home
     _plan(board, "listings", "seo")
-    run("setup", str(home), "seo", worker=False)
-    kanban = Path(board.env["FAKE_KANBAN_STATE"])
-    data = json.loads(kanban.read_text())
-    data["tasks"] = [task for task in data["tasks"] if task["title"] != "Campaign 2: agents and plan"]
-    kanban.write_text(json.dumps({**data, "cron": []}))
+    hermes, reached = Path(board.env["PATH"].split(os.pathsep)[0], "hermes"), home / "reached"
+    real = hermes.read_text()
+    hermes.write_text(real.replace("import json, os, sys\n", "import json, os, sys, time\nif 'create' in sys.argv:\n"
+                                   f"    open({str(reached)!r}, 'w').close(); time.sleep(60)\n", 1))
+    setup = subprocess.Popen([sys.executable, str(board.script), "setup", str(home), "seo"], stdout=subprocess.DEVNULL,
+                             env={**board.env, "HERMES_HOME": str(home)}, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 60
+        while not reached.exists():
+            assert setup.poll() is None and time.monotonic() < deadline
+            time.sleep(0.02)
+        with onboarding._at_rest(home) as at_rest:
+            assert not at_rest
+    finally:
+        os.killpg(setup.pid, signal.SIGKILL)
+        setup.wait()
+    with onboarding._at_rest(home) as at_rest:
+        assert at_rest, "a run that was killed leaves nothing locked"
     picked = _state(board)["setup"]
-    _write(home / "oma/brand/.onboarding.yaml", {key: value for key, value in _state(board).items() if key != "provisioning_job"})
+    assert picked == [{"campaign": "seo", "card": "campaign-2"}]
+    assert "Campaign 2: agents and plan" not in board.tasks() and board.cron() == []
 
+    hermes.write_text(real)
     again = json.loads(run("setup", str(home), "seo", worker=False))
     assert [card["title"] for card in again["cards"]] == ["Campaign 2: agents and plan"], "only what is missing"
     assert again["provisioning_job"] == "job_1" and len(board.cron()) == 1
-    assert _state(board)["setup"] == picked == [{"campaign": "seo", "card": "campaign-2"}]
+    assert _state(board)["setup"] == picked
     assert "agents and plan for `seo`" in run("brief", str(home), "campaign-2")
 
 

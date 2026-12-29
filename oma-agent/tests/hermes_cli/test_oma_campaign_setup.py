@@ -19,6 +19,7 @@ from hermes_cli.oma_workspace import campaign_installs, onboarding, process, ser
 from hermes_cli.oma_workspace.errors import WorkspaceError
 from hermes_cli.oma_workspace.server import WorkspaceHTTPServer
 from tests import oma_campaign_fixtures
+from tools.skill_usage import skill_file_lock
 
 bundle = oma_campaign_fixtures.bundle
 KEY = "a" * 64
@@ -133,7 +134,8 @@ def test_trying_again_ends_the_wait_after_an_installation_that_failed(tmp_path, 
 
 
 def test_an_installation_gets_more_time_than_a_request(tmp_path, monkeypatch):
-    """After a minute it was cut off halfway, though its agents' browser alone may take four."""
+    """After a minute it was cut off halfway, though its agents' browser alone may take four. A setup that goes on by itself
+    gets no more than a request does: until it ends, the owner's next pick waits."""
     script = tmp_path / "skills/oma/oma-onboarding/scripts/board.py"
     script.parent.mkdir(parents=True)
     script.touch()
@@ -142,8 +144,7 @@ def test_an_installation_gets_more_time_than_a_request(tmp_path, monkeypatch):
     monkeypatch.setattr(onboarding, "onboarding_progress", lambda _home: {})
     onboarding.install_planned(tmp_path)
     onboarding.finish_setup(tmp_path, "seo")
-    assert limits == [onboarding.INSTALL_SECONDS, onboarding.SETUP_SECONDS]
-    assert onboarding.INSTALL_SECONDS >= 15 * 60 and onboarding.SETUP_SECONDS >= 5 * 60
+    assert limits[0] == onboarding.INSTALL_SECONDS >= 15 * 60 and limits[1] <= 60
 
     process.run_campaign_command(tmp_path, ["sleep", "0.1"], {}, timeout=30)
     with pytest.raises(TimeoutExpired):
@@ -180,6 +181,8 @@ def plan(tmp_path, monkeypatch):
 def test_a_setup_is_cut_off_until_its_plan_has_a_card_and_its_installation_a_job(plan):
     home, save, card = plan
     assert onboarding.cut_off_setups(home) == ["seo"], "neither the installed one nor an idea"
+    with skill_file_lock(home / "oma/brand/.onboarding.lock"):
+        assert onboarding.cut_off_setups(home) == [], "its setup is still under way"
     task = card("campaign-2")
     assert onboarding.cut_off_setups(home) == []
     save(provisioning_job="")
@@ -195,12 +198,11 @@ def test_a_pick_that_was_saved_goes_on_when_its_request_runs_out_of_time(plan, m
     home, save, card = plan
     card("campaign-2")
     monkeypatch.setattr(onboarding, "_plan_cards", onboarding.onboarding_progress)
-    setups, meanwhile = save()["setup"], []
+    setups = save()["setup"]
 
     def pick(error, **saved):
         def command(*_args, **_options):
             save(**saved)
-            meanwhile.append(onboarding.cut_off_setups(home))
             raise error
 
         monkeypatch.setattr(onboarding, "run_campaign_command", command)
@@ -216,35 +218,41 @@ def test_a_pick_that_was_saved_goes_on_when_its_request_runs_out_of_time(plan, m
         pick(late, setup=picked, provisioned={"listings": "installed", "posts": "draft"})  # a failed one, not tried again yet
     assert pick(late, setup=picked, provisioned={"listings": "installed"})["setup"][-1] == {
         "campaignId": "posts", "card": "campaign-3", "state": "planning"}
-    assert meanwhile == [[], [], [], []], "nothing is cut off while its request is still at it"
     assert onboarding.cut_off_setups(home) == ["posts"], "the install worker goes on with it"
 
 
-def test_the_worker_goes_on_with_a_setup_that_was_cut_off(tmp_path, monkeypatch):
-    """Its plan had no card, so its owner waited on a screen that could never move on."""
-    cut_off, tried, rounds, again = ["seo"], [], [], Event()
+def test_the_worker_goes_on_with_setups_that_were_cut_off(tmp_path, monkeypatch):
+    """Their plans had no card, so their owner waited on a screen that could never move on."""
+    cut_off, tried, installs = ["seo", "posts"], [], []
+    several, again = Event(), Event()
     monkeypatch.setattr(campaign_installs, "_SECONDS", 0.01)
     monkeypatch.setattr(onboarding, "cut_off_setups", lambda _home: list(cut_off))
     monkeypatch.setattr(onboarding, "onboarding_progress", lambda _home: {"setup": [
         {"campaignId": "seo", "card": "campaign-2", "state": "planning"},
         {"campaignId": "listings", "card": "campaign-1", "state": "installing"}]})
-    several = Event()
-    monkeypatch.setattr(onboarding, "install_planned", lambda _home: rounds.append(1) or len(rounds) > 5 and several.set())
+
+    def install(_home):
+        installs.append(list(tried))
+        if len(installs) > 5:
+            several.set()
 
     def finish(_home, campaign_id):
         tried.append(campaign_id)
-        if len(tried) == 1:
+        if tried.count("seo") == 2:
+            again.set()
+        if campaign_id == "seo":
             raise WorkspaceError(502, "The board is busy.")
-        cut_off.clear()
-        again.set()
+        cut_off.remove(campaign_id)
 
+    monkeypatch.setattr(onboarding, "install_planned", install)
     monkeypatch.setattr(onboarding, "finish_setup", finish)
     worker = campaign_installs.CampaignInstallWorker(tmp_path)
     try:
-        assert several.wait(5), "one that can't be finished holds up no other campaign's installation"
-        assert tried == ["seo"], "and waits before the next try"
+        assert several.wait(5)
+        assert tried == ["seo", "posts"], "one that can't be finished holds up no other, and waits before its next try"
+        assert installs[:2] == [["seo"], ["seo", "posts"]], "what is ready is installed after each of them"
         campaign_installs.look_again(picked=True)
-        assert again.wait(5) and tried == ["seo", "seo"]
+        assert again.wait(5)
     finally:
         worker.stop()
 

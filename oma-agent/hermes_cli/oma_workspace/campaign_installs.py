@@ -32,28 +32,33 @@ def look_again(picked: bool = False) -> None:
 class CampaignInstallWorker:
     def __init__(self, home: Path):
         self._stop = Event()
-        self._setup_after = self._install_after = 0.0
+        self._install_after = 0.0
+        self._setup_after: dict[str, float] = {}
         self._thread = Thread(target=self._loop, args=(home,), name="oma-campaign-installs", daemon=True)
         self._thread.start()
 
-    def _finish_setups(self, home: Path) -> None:
-        """Go on with the setups that were cut off. One that can't be finished waits before the next try, and holds up no
-        other campaign's installation."""
-        if time.monotonic() < self._setup_after or not (cut_off := onboarding.cut_off_setups(home)):
-            return
-        self._setup_after = time.monotonic() + _LATER_SECONDS
-        try:
-            for campaign_id in cut_off:
+    def _finish_a_setup(self, home: Path) -> None:
+        """Go on with one setup that was cut off, for a minute at most; the others get their turn in the next rounds, after
+        what is ready was installed. Each waits by itself before its next try, so one that can't be finished holds up no
+        other campaign."""
+        now = time.monotonic()
+        for campaign_id in onboarding.cut_off_setups(home):
+            if now < self._setup_after.get(campaign_id, 0.0):
+                continue
+            self._setup_after[campaign_id] = now + _LATER_SECONDS
+            try:
                 onboarding.finish_setup(home, campaign_id)
-        except WorkspaceError:
-            _LOG.warning("Could not finish setting up a picked campaign yet.")
+            except WorkspaceError:
+                _LOG.warning("Could not finish setting up %s yet.", campaign_id)
+            return
 
     def _install_planned(self, home: Path) -> bool:
         """Install the picked campaigns whose plan is done; true while the owner waits for one."""
         if _PICKED.is_set():
             _PICKED.clear()
-            self._setup_after = self._install_after = 0.0
-        self._finish_setups(home)
+            self._install_after = 0.0
+            self._setup_after.clear()
+        self._finish_a_setup(home)
         setups = onboarding.onboarding_progress(home)["setup"]
         if any(entry["state"] == "installing" for entry in setups) and time.monotonic() >= self._install_after:
             try:
