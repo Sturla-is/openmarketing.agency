@@ -63,8 +63,8 @@ Checked 29 December 2026. What is rising this week is not in this file: that is 
 - An idea needs what its type needs. `put-to-the-test`, `with-a-customer`, `unboxing`, `a-day`, `a-case-explained`, `what-went-wrong` and `one-question-to-camera` show something that really happened: they need the brand's own clips. Ask once for the clip. Never generate the test, the customer or the day.
 - `ranked`, `this-or-that` and `which-one-is-for-you` compare the brand's own things, never another brand's.
 - `what-it-gets-you` needs a price that was read in the brand record that day.
-- `the-series` is a promise. Start it only with four episodes that have their material. The premise and the opening stay, the subject and the type change.
-- Write the idea's name on the script card and in the post log. The same idea waits 14 days on a channel.
+- `the-series` is a promise. Start it only with four episodes that have their material. The premise and the opening stay, the subject changes. The type in the table is for the first episode. A later one takes any type of the function that suits it, never the type of the last video on the channel.
+- Write the idea's name on the script card and in the post log. The same idea waits 14 days on its channel, except `the-series`.
 
 ## What the numbers say
 Vendors counted these from public videos. They show what tends to work, not what will happen. The brand's own weekly review wins over all of them.

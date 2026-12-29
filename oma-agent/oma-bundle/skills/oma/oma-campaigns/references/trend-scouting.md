@@ -7,7 +7,7 @@ Public videos only, through GetAnyAPI in Composio (`getanyapi`, Instant: no acco
 
 | Look for | Tool | Good to know |
 |---|---|---|
-| What wins in this trade | `GETANYAPI_TIKTOK_SEARCH_KEYWORD`, `GETANYAPI_INSTAGRAM_REELS_SEARCH`, `GETANYAPI_YOUTUBE_SEARCH_SHORTS` | The main source. 3 to 5 searches in the words customers use. Results are sorted by relevance, so check the dates. |
+| What wins in this trade | `GETANYAPI_TIKTOK_SEARCH_KEYWORD`, `GETANYAPI_INSTAGRAM_REELS_SEARCH`, `GETANYAPI_YOUTUBE_SEARCH_SHORTS` | The main source, in the words customers use. Results are sorted by relevance, so check the dates. |
 | What is usual for that account | `GETANYAPI_TIKTOK_PROFILE_VIDEOS`, `GETANYAPI_INSTAGRAM_USER_REELS`, `GETANYAPI_YOUTUBE_CHANNEL_SHORTS` | Needed for the ratio below |
 | What rises everywhere | `GETANYAPI_TIKTOK_TRENDING_FEED`, `GETANYAPI_INSTAGRAM_TRENDING_REELS`, `GETANYAPI_YOUTUBE_TRENDING_SHORTS` | A sample, not a ranking. The Instagram one has no view counts. |
 | What brands pay to show | `GETANYAPI_TIKTOK_TOP_ADS_SEARCH` | Openings that sell |
@@ -15,6 +15,12 @@ Public videos only, through GetAnyAPI in Composio (`getanyapi`, Instant: no acco
 | What trackers write this week | web search: "Reels trends this week", "TikTok trends for businesses" and the month | A lead, not a proof. Find the videos. |
 
 - Each call: `max_cost_usd` of `0.02` and its own `idempotency_key`. The usual price is about $0.001. Add each paid read with `spend-record`. Stop at the play's `max_trend_reads_per_week`.
+- **Share the reads out**, so that the numbers of the accounts can still be checked. With 60 a week, for the whole scan and not for each trade:
+  1. At most 15 for searches: 5 search terms over all trades, each on the three platforms.
+  2. At most 5 for the trending feeds and the top ads.
+  3. Keep 36 for account reads: up to 3 pages for each of 12 accounts, which is 3 accounts for each of 4 formats.
+  4. The rest for transcripts.
+- Without `getanyapi`, or when its reads fail, "Use" stays empty and the list says why. A tracker's article alone is never enough.
 - Start with 2 or 3 trades beside the brand's own: a format that won with dog groomers often works for car cleaners, and there it is still new.
 
 ## What counts as rising

@@ -103,14 +103,17 @@ On the planning card, take the first line that fits:
 | An app, files or a course | `what-it-does`, `range`, `detail`, `styles`, `use`, `how-to`, `new`, `question` |
 | Work done for people | `first-visit`, `the-work`, `results`, `people`, `place`, `prices`, `question`, `care` (what to do after) |
 
-Do not use one topic for two ideas in a row. The same idea waits 30 days, apart from its cuts.
+Do not use one topic for two videos in a row. The same point about the same thing waits 30 days in the campaign, apart from its cuts.
 
 ### Then the idea
 The topic says what the video is about. The idea says why somebody watches it. Take one from:
 - **The ideas file**, for most videos: [30 ideas that work now](../../references/video-ideas.md), each with its opening, its ending and the video types that can make it.
 - **The trend list**, for at most one video idea a week (`max_trend_ideas_per_week`): an entry under "Use" in `trends.md` whose last day has not passed. The scout writes it every week ([how it works](../../references/trend-scouting.md)). An empty or old list changes nothing: take the ideas file.
 
-Then choose the video type, from the ones the idea names. Not the idea of the last two videos on the channel.
+Then choose the video type:
+- It is the type the idea names for the function. **The type rule wins:** leave out every idea whose type is the type of the last video on the channel.
+- An idea from the ideas file waits 14 days on its channel. Only `the-series` doesn't wait: each episode is a new subject, in any type of the function that suits it and that the last video did not use.
+- No idea left: take a type from the function's table that suits the topic.
 
 A 16:9 video answers one question that people search. Make it only when the facts and the pictures are there: the steps in order for a how-to, the same facts for both sides of a comparison (never another brand), real pictures of the real steps for "how it is made". A digital task that needs more than 3 steps or a voice belongs to the `tutorials` play.
 
@@ -308,7 +311,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 | Instagram or YouTube is not connected | Make and save the posts as usual. They wait for the connection in Approvals. |
 | TikTok is not connected, or its files can't be on the verified domain | Leave TikTok out, as in "TikTok". The other channels keep their week. |
 | A video tool is missing on the machine | Block the video card with the tool's name. Instagram goes on with images and carousels. YouTube waits: it takes only videos. |
-| GetAnyAPI is not connected or its reads fail | The scout searches the web for this week's trackers and lists only formats whose videos it could open. With none, the list stays empty and the ideas file fills the week. |
+| GetAnyAPI is not connected or its reads fail | The scout notes it in `trends.md` and leaves "Use" empty: without the reads it can't see a video's numbers. The ideas file fills the week. |
 | A photo can't be cut out | Use it in a close view or as a whole photo, and ask for a clean one. |
 | A screen can't be captured | Ask the owner for it once, and take a type made from files meanwhile. |
 | A `2d` or `3d` film does not pass after two rounds | Take a type made from pictures or clips for the slot. Note it in the post log. |

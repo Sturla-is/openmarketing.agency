@@ -182,7 +182,7 @@ kickoff:
   - {owner: orchestrator, title: "Collect the facts", task: "Copy the selling facts from the brand record into the facts file, each with its source and date (rules, The facts). Mark what is missing. Set online ordering and booking to no unless the record says yes. Name the function or functions this brand needs.", after: []}
   - {owner: video-maker, title: "Collect the material and check the video tools", task: "Run the photos and clips commands of physical-product-video on the brand record and look at both pictures. For an app or files, copy the original files and capture the public screens with product-capture. Save the material list: what each one shows, which video types of its function it is good for, and who has said yes. This also installs the video tools once; name any tool that is missing. Name the tier the material allows.", after: []}
   - {owner: orchestrator, title: "Look at every channel and reserve the first posts", task: "List what the Instagram and YouTube accounts already show, and the TikTok account when it is connected, so nothing is made twice, and start the post log. Send comments that still wait for an answer to the writer. Ask once for the missing material (rules, The material). Say whether TikTok is on (rules, TikTok). Then reserve the first 2 posts for each channel in the next 3 days.", after: [1, 2]}
-  - {owner: scout, title: "Find what is rising in this trade", task: "Do the first scan (references/trend-scouting.md) and write trends.md. The first posts do not wait for it.", after: [2]}
+  - {owner: scout, title: "Find what is rising in this trade", task: "Do the first scan (references/trend-scouting.md) and write trends.md. The first posts do not wait for it.", after: [1, 2]}
   - {owner: writer, title: "Suggest the profile link and bio", task: "If the Instagram, YouTube or connected TikTok profile has no link to the site or does not say what the brand sells and, for a local business, where, save one profile change for each (channels/README.md, The profile change) with the tracked link. Otherwise say that nothing is needed.", after: [1]}
 
 flow:
@@ -190,7 +190,7 @@ flow:
   loop: "Next week"
   steps:
     - {title: "Trends", text: "Finds video formats that are rising in your trade and fit your brand.", agent: scout, glyph: trends, when: "Weekly", handoff: "Formats to try"}
-    - {title: "Plan and review", text: "Collects your material, picks the ideas and learns from the results.", agent: orchestrator, glyph: results, when: "Weekly", handoff: "Ideas"}
+    - {title: "Plan", text: "Collects your material first, then picks ideas by what worked before.", agent: orchestrator, glyph: plan, when: "Daily", handoff: "Ideas"}
     - {title: "Scripts", text: "Finishes the script before any video is made.", agent: writer, glyph: script, when: "Per video", handoff: "Script"}
     - {title: "Videos and images", text: "Makes each one from your pictures and generated ones, and checks it.", agent: video-maker, glyph: video, when: "Per post", handoff: "Drafts"}
     - {title: "You approve", text: "You see each post before it goes out.", agent: you, glyph: approve, when: "Per post", handoff: "Approved posts"}
