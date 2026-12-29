@@ -88,7 +88,7 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
 
 ## 👀 See OMA at work
 
-You paste your website. OMA plans the campaigns, makes the content, posts what you approve, and learns from the results.
+OMA does the marketing work itself. It researches your market, plans the campaigns, writes the articles, makes the videos, runs the launches, answers buyers, fixes your SEO and measures what worked. You only make the decisions.
 
 <table>
   <tr>

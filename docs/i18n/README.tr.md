@@ -88,7 +88,7 @@ Kullanmak için pazarlama deneyimine ihtiyacınız yok. OMA planını sade bir d
 
 ## 👀 OMA iş başında
 
-Web sitenizi yapıştırırsınız. OMA kampanyaları planlar, içeriği hazırlar, onayladıklarınızı paylaşır ve sonuçlardan öğrenir.
+OMA pazarlama işini kendisi yapar. Pazarınızı araştırır, kampanyaları planlar, yazıları yazar, videoları hazırlar, lansmanları yürütür, alıcıları yanıtlar, SEO sorunlarınızı düzeltir ve neyin işe yaradığını ölçer. Siz yalnızca kararları verirsiniz.
 
 <table>
   <tr>

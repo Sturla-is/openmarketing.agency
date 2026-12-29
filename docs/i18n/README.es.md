@@ -88,7 +88,7 @@ No necesitas experiencia en marketing para usarla. OMA explica su plan con palab
 
 ## 👀 Mira a OMA en acción
 
-Pegas tu sitio web. OMA planifica las campañas, crea el contenido, publica lo que apruebas y aprende de los resultados.
+OMA hace ella misma el trabajo de marketing. Investiga tu mercado, planifica las campañas, escribe los artículos, crea los vídeos, lleva a cabo los lanzamientos, responde a los compradores, corrige tu SEO y mide lo que funcionó. Tú solo tomas las decisiones.
 
 <table>
   <tr>

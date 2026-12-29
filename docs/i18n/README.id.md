@@ -88,7 +88,7 @@ Anda tidak perlu pengalaman pemasaran untuk menggunakannya. OMA menjelaskan renc
 
 ## 👀 Lihat OMA bekerja
 
-Anda menempelkan situs web Anda. OMA merencanakan kampanye, membuat konten, memposting yang Anda setujui, dan belajar dari hasilnya.
+OMA sendiri yang mengerjakan pemasarannya. OMA meneliti pasar Anda, merencanakan kampanye, menulis artikel, membuat video, menjalankan peluncuran, menjawab pembeli, memperbaiki SEO Anda, dan mengukur apa yang berhasil. Anda hanya mengambil keputusan.
 
 <table>
   <tr>
