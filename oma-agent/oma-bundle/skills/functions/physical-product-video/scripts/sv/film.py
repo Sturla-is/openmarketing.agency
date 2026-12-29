@@ -23,6 +23,7 @@ CLIP_TAIL = 12  # frames a clip runs on under the next scene; more than TURN in 
 TURN_LEAD = 5  # frames a scene starts before its beat; LEAD in kit/src/timing.mjs
 TURNS = ("slab", "push", "iris", "lift")
 CUT_OUT = "1.31.1"  # onnxruntime-node (MIT)
+TYPE_FONTS = "5.3.1"  # the version of the type sets' fonts, as in the tutorial kit
 # ISNet "general use" by Xuebin Qin et al. (github.com/xuebinqin/DIS, Apache-2.0), as ONNX from the rembg project's release
 MODEL = ("https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
          "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a")
@@ -76,7 +77,9 @@ def run(args, cwd=None, what=""):
 def packages():
     kit = json.loads((cinetic() / "kit" / "package.json").read_text(encoding="utf-8"))["dependencies"]
     engine = ("hyperframes", "puppeteer-core", "esbuild", "react", "react-dom", "@fontsource-variable/inter")
-    return {"name": "oma-social-video", "private": True, "type": "module", "dependencies": {**{name: kit[name] for name in engine}, "onnxruntime-node": CUT_OUT}}
+    letters = {f"@fontsource-variable/{font}": TYPE_FONTS for font in brands.TYPE_SETS.values()}
+    return {"name": "oma-social-video", "private": True, "type": "module",
+            "dependencies": {**{name: kit[name] for name in engine}, **letters, "onnxruntime-node": CUT_OUT}}
 
 
 def kit_files():
@@ -275,6 +278,14 @@ def clip_sheet(files, out, job):
     sheet.save(out, quality=88)
 
 
+def font_of(home, brand):
+    """The font of the words: the one of the look's type set, else the brand's own, else Inter."""
+    if brand.font and not brand.type_set:
+        return brand.font
+    name = brands.TYPE_SETS.get(brand.type_set, "inter")
+    return home / "node_modules" / "@fontsource-variable" / name / "files" / f"{name}-latin-wght-normal.woff2"
+
+
 def stage(home, film, brand, photos, job):
     """A folder the film is drawn from: the built scenes with this film's font, mark and photos beside them."""
     code = hashlib.sha256(b"".join(f.read_bytes() for name, f in sorted(kit_files().items()) if name.parts[0] in {"src", "engine.mjs"})).hexdigest()[:12]
@@ -288,7 +299,7 @@ def stage(home, film, brand, photos, job):
     shutil.copytree(built, site)
     public = site / "public"
     public.mkdir(exist_ok=True)
-    font = brand.font or next((home / "node_modules" / "@fontsource-variable" / "inter" / "files").glob("inter-latin-wght-normal.woff2"))
+    font = font_of(home, brand)
     shutil.copyfile(font, public / f"font{font.suffix}")
     film["brand"]["fontFile"] = f"font{font.suffix}"
     film["brand"].update(markShape=1, markTone="dark")

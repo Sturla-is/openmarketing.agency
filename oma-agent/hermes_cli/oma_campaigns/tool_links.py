@@ -8,7 +8,8 @@ commands link the tools themselves and sync the new links into the role profiles
 from pathlib import Path
 from threading import Lock
 
-from hermes_cli.oma_campaigns.connection_state import routing_applied
+from hermes_cli.oma_campaigns import tool_groups
+from hermes_cli.oma_campaigns.connection_state import WORKSPACE_ENDPOINT, routing_applied
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, installed
 from hermes_cli.oma_campaigns.source import read_mapping
 
@@ -26,21 +27,33 @@ def _ready(row: dict, result: dict) -> bool:
     return row["local_status"] in ("ready", "running", "connected")
 
 
+def _chose_own_server(row: dict) -> bool:
+    """Whether the owner chose a registered External MCP for a tool of a group. An agent's process can't read the
+    private registry, so it can't tell whether that server works, but the owner has made their choice."""
+    return bool(row.get("group") and WORKSPACE_ENDPOINT.fullmatch(str((row["binding"] or {}).get("endpoint_id") or "")))
+
+
 def link_connected_tools(home: Path, campaign_id: str) -> dict:
     """Save Composio as the source of each tool Composio already connects, and say which tools are ready.
 
-    Never replaces a source the person chose. Returns ``connected`` and ``not_connected`` tool names, or an
-    ``error`` when OMA could not check (the campaign still works; Campaign → Tools checks again).
+    Never replaces a source the person chose, and never links a tool of a group: the person chooses among those.
+    Returns ``connected`` and ``not_connected`` tool names, or an ``error`` when OMA could not check (the campaign
+    still works; Campaign → Tools checks again). The unconnected tools of a group that needs no more, because it is
+    optional or has a connected tool, are under ``optional`` instead: nobody has to connect them.
     """
-    from hermes_cli.oma_workspace import server
+    from hermes_cli.oma_workspace import external_mcp, server
 
     try:
         result = server.campaign_tool_connections(home / "oma", campaign_id, Lock(), fresh=True)
     except server.WorkspaceError as error:
         return {"error": str(error)}
     rows = result["integrations"]
-    return {"connected": [row["name"] for row in rows if _ready(row, result)],
-            "not_connected": [row["name"] for row in rows if not _ready(row, result)]}
+    registry = external_mcp.available(home)
+    ready = {row["id"] for row in rows if _ready(row, result) or not registry and _chose_own_server(row)}
+    optional = tool_groups.optional(result.get("groups", []), ready)
+    return {"connected": [row["name"] for row in rows if row["id"] in ready],
+            "not_connected": [row["name"] for row in rows if row["id"] not in ready | optional],
+            **({"optional": [row["name"] for row in rows if row["id"] in optional]} if optional else {})}
 
 
 def resume(home: Path, campaign_id: str) -> dict:

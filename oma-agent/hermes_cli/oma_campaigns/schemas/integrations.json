@@ -906,6 +906,7 @@
   "klaviyo": {"name": "Klaviyo", "composio": "klaviyo"},
   "klaviyo-mcp": {"name": "Klaviyo MCP", "composio": "klaviyo_mcp", "auth": "dcr"},
   "klazify": {"name": "Klazify", "composio": "klazify"},
+  "kling": {"name": "Kling", "composio": null, "external_mcp": {"url": "https://kling.ai/mcp/plugin", "auth": "oauth"}},
   "klipfolio": {"name": "Klipfolio", "composio": "klipfolio"},
   "knack": {"name": "Knack", "composio": "knack"},
   "ko-fi": {"name": "Ko fi", "composio": "ko_fi"},

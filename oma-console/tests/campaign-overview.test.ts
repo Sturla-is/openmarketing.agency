@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { AskOmaContext, type AskOma } from "../components/chat/ask-oma";
 import type { ToolSyncNotice } from "../lib/campaigns/campaign-tools-view";
+import type { MissingNeed } from "../lib/campaigns/tool-groups";
 import { CampaignToolsContext, type CampaignToolsState } from "../lib/campaigns/use-campaign-tools-state";
 import type { CampaignKanbanStatus } from "../lib/server/agent/agent-workspace";
 import {
@@ -119,7 +120,7 @@ test("lays the agents' work out by day, newest first, with open sessions marked 
   assert.equal(quiet.what, "Ran a scheduled check");
 });
 
-function render(publications: CampaignPublication[], missingTools: { id: string; name: string }[] = [],
+function render(publications: CampaignPublication[], missingTools: MissingNeed[] = [],
   blockers: { items: CampaignBlocker[]; more: number; error?: string } = { items: [], more: 0 }, ask?: AskOma,
   tools?: CampaignToolsState, taskCounts?: CampaignKanbanStatus, running = false) {
   const panel = createElement(CampaignOverviewPanel, {
@@ -165,6 +166,12 @@ test("the Overview follows the campaign's live tools: what to connect, changes w
   const failed = render([published], [], undefined, undefined,
     toolsState([], { kind: "failed", title: "Tool changes didn’t reach the agents", text: "Campaign stopped. Sync to try again.", sync: true }));
   assert.match(failed, /<strong>Tool changes didn’t reach the agents<\/strong><span>Campaign stopped\. Sync to try again\.<\/span><\/div><button[^>]*>Sync tools<\/button>/);
+});
+
+test("the Overview names a group of alternatives that needs one", () => {
+  const video = { id: "group:video", name: "Video generation", chooseFrom: [{ id: "fal-ai", name: "fal.ai" }, { id: "kling", name: "Kling" }] };
+  assert.match(render([published], [video]), /<strong>Video generation: connect one<\/strong><span>Connect fal\.ai or Kling to start or resume\. You can skip the rest\.<\/span>/);
+  assert.match(render([published], [{ id: "github", name: "GitHub" }, video]), /<strong>2 tools aren’t connected<\/strong><span>GitHub, Video generation: connect one\./);
 });
 
 test("At a glance counts what waits, what went out, the tasks done and who is working, in the campaign's colour", () => {

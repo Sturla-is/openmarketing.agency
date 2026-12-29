@@ -30,6 +30,8 @@ export type PlanDrawing = {
   tools: Record<string, PlanFlowTool>;
   /** Tools the campaign uses that aren't connected yet: their steps say so. */
   unconnected?: string[];
+  /** Those of them that are alternatives for one job: connecting one is enough. */
+  chooseOne?: { name: string; tools: string[] }[];
   /** Nothing goes out before the owner approves it. */
   approves?: boolean;
 };

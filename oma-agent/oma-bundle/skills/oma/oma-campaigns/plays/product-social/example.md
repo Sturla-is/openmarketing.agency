@@ -11,17 +11,20 @@ Ideas 68 (Reels), 89 (Shorts), 84 (product close-ups), 67 (carousels), 83 (video
 ## Campaign
 ```yaml
 id: product-social
-name: Product social
-description: Reels, Shorts, YouTube videos, carousels and images of the Hobblestow Roll 18, made from the brand's own photos and a few generated scenes, and approved a day ahead.
+name: Showcase and Stories
+description: Reels, Shorts, carousels and images of the Hobblestow Roll 18, made from the brand's own photos and a few generated scenes, and approved a day ahead.
 orchestrator: product-social__orchestrator
 agents: [product-social__orchestrator, product-social__writer, product-social__video-maker, product-social__publisher]
-integrations: [instagram, youtube, gemini, google-analytics]
+integrations: [instagram, youtube, gemini, google-analytics, fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]
+integration_groups:
+  - {id: video-generation, name: Video generation, needed: none, integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]}
 integration_categories: ["social media accounts", "video & audio", analytics]
 goals:
   - People who cycle to work get to know the Roll 18 from its own pictures on Instagram and YouTube, and look up the next market date on the site; track views, watch time, saves and site visits, with targets after four weeks.
 plans:
-  - "Standard tier: 2 Reels, 2 Shorts, 1 carousel and 2 images a week, and a 16:9 video every second Thursday."
+  - "Standard tier: 2 Reels, 2 Shorts, 1 carousel and 2 images a week. Every video is vertical."
   - "Every video goes script, video, check, post. The Short is its own cut of the Reel's idea."
+  - "Story mix: some. At most 1 in 4 video ideas is a drawn story."
   - "Online ordering is not open: posts say \"See all four colours at hobblestow.example\", never buy or order."
   - "Orders, sizing and refunds go to the contact address."
   - "TikTok starts when Hobblestow adds its own TikTok app in Campaign → Tools: first a weekly photo post from the photos on hobblestow.example, and videos once the site's repository is connected."
@@ -30,13 +33,13 @@ plans:
 ## Team
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
-| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, physical-product-video |
+| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, story-video |
 | scout | trends.md with up to 5 formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | trend-jacking, hook-writer, physical-product-video |
-| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
-| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban | physical-product-video, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
+| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, story-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
+| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban | physical-product-video, story-video, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
 | publisher | each approved post live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
-Hobblestow sells one kind of thing, so the team has one of the three functions.
+Hobblestow sells one kind of thing, so the team has one of the three functions for it, and `story-video` for the stories.
 
 One maker does the videos and the stills. Both come from the same few photos, need the same tools, and together fill less than one card a day. One person at the material list also sees when a picture was used before.
 
@@ -48,12 +51,14 @@ Every idea names its video type, from the table in `physical-product-video`.
 | Monday | Facts, material list, tools checked, first posts reserved | | |
 | Tuesday | Reel: "Rain? Fine." | detail | `hero` |
 | Wednesday | Short: "Does waxed canvas keep rain out?" | detail | `hero`, its own cut |
-| Thursday | Carousel: "What fits in 18 litres?", 5 pages. 16:9 video: "How to clean a waxed canvas bag", 62 s | guide, care | `how-to` |
+| Thursday | Carousel: "What fits in 18 litres?", 5 pages | guide | |
 | Friday | Reel: "Four colours, one bag" | colours | `versions` |
 | Saturday | Short: "Which colour would you carry?" | colours | `versions`, its own cut |
 | Sunday | Image: the bag on the bike | in-use | |
 
-Later weeks take other types: `collage` for the market season, `inside` for what goes in 18 litres, a `tour` of the four colours, and once a month a `model-3d` of the roll-top closing, checked against the photos of the bag from the front and the back.
+Later weeks take other types: a `how-to` of 40 seconds, "How to clean a waxed canvas bag", `collage` for the market season, `inside` for what goes in 18 litres, a `tour` of the four colours, and once a month a `model-3d` of the roll-top closing, checked against the photos of the bag from the front and the back.
+
+In week 3 one video idea is a story, 24 seconds: a paper map rides to work in an open basket and sees a cloud. Rain comes, and the map gets soft at the corners. It climbs into the olive Roll 18, the top rolls shut, and the drops run off. Then comes the brand's own photo of the bag on the bike. At the end the map lies dry on the desk and shows the way home. The shape is `rescue`, and the turn is line 5 of the product facts, "rain runs off". The next three ideas are not stories.
 
 ### Tuesday's script (made up)
 ```md
@@ -70,15 +75,17 @@ Mood: acoustic uplifting carefree
 | 4 | 18 litres on your back | in use, on the bike | roll-bike |
 | 5 | Pick your colour | changes from olive to rust to sand | roll-olive, roll-rust, roll-sand |
 Use: beat 4, roll-bike
-Closing: Which one is yours? + hobblestow.example
+Closing: Roll 18: which is yours? + hobblestow.example
 ```
 
 - **Video card:** `drop`, `closeup`, `step` with `wipe`, `photo`, `swap`, `end`. Every line of the check says PASS. Opening `drop` with roll-olive; the track needs no credit line.
+- **Look and voice:** the type set is `friendly`, the colours are the olive and sand of the shop. `brand-voice.md` says: short, dry, no exclamation marks, "bag" and never "backpack solution". So the first line is "Rain? Fine." and not "Say goodbye to wet stuff!"
 - **Caption:** "Rain runs off it. Mud wipes off with a damp cloth. The Roll 18 is waxed cotton canvas, in four colours. Which one would you carry? See them all: link in bio."
 - **The Short on Wednesday:** the same facts, a new cut. It opens on the word WAXED with roll-rust, uses another track and shows the seam. Title: "Does waxed canvas keep rain out? The Roll 18 bag". The description names hobblestow.example in words.
 - **A comment on Tuesday:** "How much and do you ship to Leeds?" Public reply: "Thanks for asking! Send us a message and we'll help you there." One private reply gives what the product facts hold. The reply log has both.
 - **TikTok, from week 5:** Hobblestow connects its app with hobblestow.example verified. The site shows 6 of the photos, so the first photo post is "What fits in 18 litres?" with 4 of them by their links. The site is not on GitHub, so no TikTok videos are made, and the review note says so once.
 - **Generated:** Thursday's carousel opens on a street in the rain, made with Gemini's image tool in the grey light of the brand's photos. Every page that shows the bag has the brand's own photo of it. The caption ends with "Made with AI."
+- **Video tools:** Hobblestow has connected none of the five. Nothing waits for one.
 - **Not made:** "How the Roll 18 is made". The record says who sews it, but has no photos of the work. The card asks for three.
 
 ## The same play for other brands

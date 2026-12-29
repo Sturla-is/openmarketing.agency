@@ -53,10 +53,13 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # What a play's rules have the team keep beside the campaign's own records: single files, then folders.
 _PLAYS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "founder-posts": (("voice.md",), ()),
-    "product-social": (("product-facts.md", "post-log.md", "reply-log.md"), ("generated",)),
+    "product-social": (("product-facts.md", "post-log.md", "reply-log.md", "trends.md", "brand-voice.md"), ("generated", "look")),
+    "ugc": (("product-facts.md", "post-log.md", "reply-log.md", "trends.md", "brand-voice.md", "take-ledger.md"), ("generated", "look")),
     "buying-intent-listening": ((), ("listening",)),
     "technical-seo-sweep": ((), ("site-health",)),
 }
+# Plays that post video: they hand recordings over and book each video's day on the brand's shelf (``media-shelf``).
+_SHELF_PLAYS = frozenset({"clips", "product-social", "tutorials", "ugc"})
 _PRIVATE_NAMES = frozenset({".env", "config.yaml", "state.db", "auth.json"})
 _WEB = {"default": "public", "campaign": "public", "maintenance": "public+apps"}
 
@@ -274,16 +277,20 @@ def _running_cards(root: Path, who: Who) -> Iterator[tuple[tuple[str, ...], str]
         yield from ((parts, card.id) for card in cards if _ID.fullmatch(card.id))
 
 
-def _play_files(root: Path, campaign_id: str) -> tuple[list[str], list[str]]:
-    """The notes and folders the campaign's play keeps, also when a play of the owner's own was made from ours."""
+def _campaign_plays(root: Path, campaign_id: str) -> set[str | None]:
+    """The campaign's play, and ours when a play of the owner's own was made from it."""
     from hermes_cli.oma_campaigns.kickoff import _play, campaign_play
 
     try:
         config = read_mapping(_inside(root, "oma", "campaigns", campaign_id, "config.yaml"))
         based_on = str(_play(root, config).get("based_on") or "").partition("@")[0]
-        plays = {campaign_play(root, config), based_on}
+        return {campaign_play(root, config), based_on}
     except (OSError, ValueError):
-        plays = set()
+        return set()
+
+
+def _play_files(root: Path, campaign_id: str, plays: set[str | None]) -> tuple[list[str], list[str]]:
+    """The notes and folders the campaign's plays keep."""
     here = root / "oma" / "campaigns" / campaign_id
     files, folders = [], []
     for play, (notes, places) in _PLAYS.items():
@@ -322,7 +329,10 @@ def _wanted(root: Path, who: Who, task_id: str | None) -> Iterator[tuple[Callabl
 
         yield note(LEARNINGS_FILE, True)
         yield note(SKIPS, False)
-        files, folders = _play_files(root, who.campaign_id)
+        plays = _campaign_plays(root, who.campaign_id)
+        if plays & _SHELF_PLAYS:
+            yield folder("oma", "brand", "media", write=True)
+        files, folders = _play_files(root, who.campaign_id, plays)
         for name in files:
             yield note(name, True)
         for name in folders:

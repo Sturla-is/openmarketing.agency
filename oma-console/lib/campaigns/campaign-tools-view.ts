@@ -1,5 +1,7 @@
 import type { AppInventory } from "../apps/apps";
 import type { CampaignToolConnections, ElsewhereTool, IntegrationBinding, ToolIntegration } from "../server/agent/agent-workspace";
+import { externalMcpSetupPath } from "../settings/external-mcp";
+import { startNeeds, toolGroups, type MissingNeed, type StartNeed } from "./tool-groups";
 
 type Source = IntegrationBinding["source"] | "none";
 export type ToolSourceSelection = { source: "" | Exclude<Source, "external-mcp"> }
@@ -117,7 +119,7 @@ export function connectionForSource(
 
 /**
  * Whether a campaign tool is ready for the agents: it has a saved source, and that source works now. A campaign needs
- * every one of its tools connected before it starts.
+ * every one of its tools connected before it starts, except those of a group (`unconnectedTools`).
  */
 export function toolConnected(row: ToolIntegration, status: Pick<CampaignToolConnections, "configured" | "connections">) {
   const binding = row.binding;
@@ -136,9 +138,53 @@ export function toolConnected(row: ToolIntegration, status: Pick<CampaignToolCon
   }
 }
 
-/** The campaign's tools that still need connecting, in their saved order. */
+/**
+ * The campaign's tools that still hold back the start, in their saved order. A group's tools do only while it needs one
+ * and none is connected, and then all of them do: to count or name what is missing, use `missingNeeds`.
+ */
 export function unconnectedTools(status: CampaignToolConnections) {
-  return (status.integrations ?? []).filter((row) => !toolConnected(row, status));
+  const free = new Set(toolGroups(status)
+    .filter(({ needed, rows }) => needed === "none" || rows.some((row) => toolConnected(row, status)))
+    .flatMap(({ rows }) => rows.map(({ id }) => id)));
+  return (status.integrations ?? []).filter((row) => !free.has(row.id) && !toolConnected(row, status));
+}
+
+/** What the campaign needs before it starts, a needed group counting as one thing. */
+export function campaignNeeds(status: CampaignToolConnections): StartNeed[] {
+  return startNeeds(status, new Set(unconnectedTools(status).map(({ id }) => id)));
+}
+
+/** What still holds back the start: `campaignNeeds` that aren't connected. */
+export function missingNeeds(status: CampaignToolConnections): MissingNeed[] {
+  return campaignNeeds(status).filter(({ connected }) => !connected)
+    .map(({ id, name, chooseFrom }) => ({ id, name, ...(chooseFrom && { chooseFrom }) }));
+}
+
+/** A missing thing by name: "GitHub", or "Video generation: connect one". */
+export function needLabel({ name, chooseFrom }: MissingNeed) {
+  return chooseFrom ? `${name}: connect one` : name;
+}
+
+/** The tools of a group as a choice: "fal.ai, Higgsfield or Kling". */
+export function eitherOf(tools: { name: string }[]) {
+  return new Intl.ListFormat("en-GB", { type: "disjunction" }).format(tools.map(({ name }) => name));
+}
+
+/** Why a campaign can't start yet, and what to do about each missing thing. */
+export function connectBeforeStart(missing: MissingNeed[]) {
+  const tools = missing.filter(({ chooseFrom }) => !chooseFrom);
+  return [
+    ...(tools.length ? [`Connect ${names.format(tools.map(({ name }) => name))} before starting, or remove ${tools.length === 1 ? "it" : "them"} from the campaign’s tools.`] : []),
+    ...missing.flatMap(({ name, chooseFrom }) => chooseFrom ? [`${name}: connect one before starting (${eitherOf(chooseFrom)}).`] : []),
+  ].join(" ");
+}
+
+/** What a plan's drawing says about missing tools: which ones, and which of them are a choice of one. */
+export function planConnections(missing: MissingNeed[]) {
+  return {
+    unconnected: missing.flatMap(({ id, chooseFrom }) => chooseFrom ? chooseFrom.map((tool) => tool.id) : [id]),
+    chooseOne: missing.flatMap(({ name, chooseFrom }) => chooseFrom ? [{ name, tools: chooseFrom.map(({ id }) => id) }] : []),
+  };
 }
 
 /**
@@ -248,8 +294,28 @@ export function toolkitAuthGuide(slug: string | null | undefined) {
   return slug && /^[a-z0-9_]+$/.test(slug) ? `https://docs.composio.dev/toolkits/${slug}` : customAuthGuide;
 }
 
+/** Whether a tool connects through its provider's own MCP server, whose address OMA knows, rather than Composio. */
+export function connectsByMcp(row: ToolIntegration) {
+  return Boolean(row.external_mcp && !row.composio && (!row.binding || row.binding.source === "external-mcp"));
+}
+
+/** Whether a tool is one of several for the same job, so the owner can skip it rather than remove it. */
+export function isAlternative(row: ToolIntegration, status: CampaignToolConnections) {
+  return toolGroups(status).some(({ rows }) => rows.some(({ id }) => id === row.id));
+}
+
 export function toolStep(row: ToolIntegration, status: CampaignToolConnections, campaignId: string, way: ToolWay): ToolStep {
   const name = row.name;
+  if (connectsByMcp(row)) {
+    if (row.external_match) {
+      return { note: `${name} is already added to OMA. Use it for this campaign.`, label: `Use ${name}`,
+        binding: { source: "external-mcp", endpoint_id: row.external_match } };
+    }
+    return { note: row.external_mcp?.auth === "oauth" ? `Uses your own ${name} account. You sign in on the next page.`
+      : `Uses your own ${name} account. You add its key on the next page.`,
+      label: `Connect ${name}`, href: externalMcpSetupPath(campaignId, row.id) };
+  }
+  const alternative = isAlternative(row, status);
   if (way === "connect") {
     if (status.hostKeys && !status.configured) return { note: `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
     if (!status.configured) return { note: `Add your Composio key in Settings to connect ${name}.`, label: "Open Settings", href: "/settings#composio-url" };
@@ -263,8 +329,8 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
     }
     if (row.connectable === false) {
       // The credentials would go in the host's Composio project, which the owner can't open.
-      if (status.hostKeys) return { note: `${name} can’t be connected here yet. Remove it to run this campaign without it.`, unavailable: true };
-      return { note: `Composio has no one-click sign-in for ${name}. Add your own ${name} credentials as a custom auth config in Composio, or remove ${name} from this campaign.`,
+      if (status.hostKeys) return { note: `${name} can’t be connected here yet. ${alternative ? "You can skip it." : "Remove it to run this campaign without it."}`, unavailable: true };
+      return { note: `Composio has no one-click sign-in for ${name}. Add your own ${name} credentials as a custom auth config in Composio, or ${alternative ? "skip it" : `remove ${name} from this campaign`}.`,
         label: "Add your own credentials", href: toolkitAuthGuide(row.composio) };
     }
     if (row.account_missing) {
@@ -343,8 +409,10 @@ export type ToolSyncNotice = { kind: "applying" | "failed" | "waiting"; title: s
  * What a started campaign says about its saved tool changes: they're syncing (or about to), the sync failed, or they
  * wait because a tool isn't connected. Nothing once the agents have them, or before the first start.
  */
-export function toolSyncNotice({ started, waiting, connected, due, apply, running, missing }: {
-  started: boolean; waiting: boolean; connected: boolean; due: boolean; apply: ToolsApply; running: boolean; missing: string[];
+export function toolSyncNotice({ started, waiting, connected, due, apply, running, missing, groups = [] }: {
+  started: boolean; waiting: boolean; connected: boolean; due: boolean; apply: ToolsApply; running: boolean;
+  /** The names of the tools that aren't connected, and of the groups that need one. */
+  missing: string[]; groups?: string[];
 }): ToolSyncNotice | undefined {
   if (!started || !waiting) return;
   if (apply.applying || due) {
@@ -357,6 +425,11 @@ export function toolSyncNotice({ started, waiting, connected, due, apply, runnin
   }
   if (!connected) {
     const one = missing.length === 1;
+    if (groups.length) {
+      return { kind: "waiting", title: "Tool changes are waiting to sync", sync: true,
+        text: `${missing.length ? `${names.format(missing)} ${one ? "isn’t" : "aren’t"} connected yet. ` : ""}`
+          + `${groups.map((group) => `${group}: connect one.`).join(" ")} Then the changes sync by themselves, or sync now.` };
+    }
     return { kind: "waiting", title: "Tool changes are waiting to sync", sync: true,
       text: `${names.format(missing)} ${one ? "isn’t" : "aren’t"} connected yet. Connect ${one ? "it" : "them"} and the `
         + "changes sync by themselves, or sync now." };

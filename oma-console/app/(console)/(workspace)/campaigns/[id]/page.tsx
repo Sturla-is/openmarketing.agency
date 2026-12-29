@@ -20,7 +20,7 @@ import { campaignAgentIds, campaignLifecycleLabel, CampaignOverview } from "@/co
 import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
 import { requireUser } from "@/lib/auth/dal";
 import { listingAsk, publicationIssues, unseenBlockers, waitingForYou } from "@/lib/campaigns/campaign-overview";
-import { appLoginProblem, needsAppLogin, needsBadgeChoice, needsConnectStep, unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { appLoginProblem, needsAppLogin, needsBadgeChoice, missingNeeds, needsConnectStep } from "@/lib/campaigns/campaign-tools-view";
 import { campaignPath, campaignSetupPath } from "@/lib/shared/console-links";
 import { listCampaignPublications, type CampaignPublication } from "@/lib/server/publications/agent-publications";
 import { loadAssetLibrary } from "@/lib/server/publications/asset-library";
@@ -95,7 +95,7 @@ async function Detail({ params, searchParams }: Props) {
   // Its dashboard is designed as soon as its plan exists, so Results is ready when the owner opens it.
   if (started) after(() => startMissingDashboards(user.id, [id]));
   if (tools && needsConnectStep({
-    started, later, unconnected: unconnectedTools(tools).length, appLogin: needsAppLogin(saved.appLogin),
+    started, later, unconnected: missingNeeds(tools).length, appLogin: needsAppLogin(saved.appLogin),
     badges: needsBadgeChoice(saved.configuration),
   })) redirect(`/campaigns/${id}/connect`);
 
@@ -140,7 +140,7 @@ async function Detail({ params, searchParams }: Props) {
         }} />}
       dashboard={<BrandMarks marks={campaignBrandMarks(records)} campaign={saved.id}><CampaignOverviewPanel campaignId={saved.id} publications={published.items} publicationsError={published.error}
         running={running} approves={saved.mode !== "yolo"}
-        missingTools={tools ? unconnectedTools(tools).map(({ id: tool, name }) => ({ id: tool, name })) : []}
+        missingTools={tools ? missingNeeds(tools) : []}
         connectHref={started ? campaignPath(saved.id, "tools") : `/campaigns/${saved.id}/connect`}
         appLogin={saved.appLogin && { login: saved.appLogin,
           href: started ? `${campaignPath(saved.id, "settings")}#app-sign-in` : `/campaigns/${saved.id}/connect` }}

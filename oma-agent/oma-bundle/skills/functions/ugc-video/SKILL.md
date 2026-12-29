@@ -1,0 +1,136 @@
+---
+name: ugc-video
+version: 1
+description: >-
+  Makes a creator-style vertical video of a product, 12 to 60 seconds: hands or a presenter show it and explain one
+  true thing, from generated takes, the brand's own clips and its real photos, with 2 or 3 different openings on the
+  same film. Has the video types, who does what, how to make and check the takes, and the honesty rules. It does not post.
+humanize: false
+---
+
+# UGC video (v1)
+
+Somebody holds the product up to a phone camera, does one thing with it and says one true thing about it. It looks like a creator's video, and it never pretends to be a customer's. The same film goes out with 2 or 3 openings, so the brand learns which first 3 seconds make people stay.
+
+- **Use it** for a product people can hold, with clean photos in the brand record and a connection that makes video ([Which connection](../../oma/oma-campaigns/references/generated-video.md#which-connection)), or with real clips of somebody showing it.
+- **Take another function** for product scenes with music and few words (`physical-product-video`), an app or files (`digital-product-video`), work done for people (`service-video`), or a whole task on a screen (`screen-tutorial`).
+- **Never** for health, money or legal claims, or for a product with no real photo.
+
+## Two versions of one script
+| Version | On screen | Who speaks | Say that it is AI |
+|---|---|---|---|
+| `hands`, the default | Only hands and the product | A voice-over, or nobody: the words on screen carry it | The platform's AI setting, or "Made with AI." in the caption |
+| `presenter` | A person shows it and talks, for at most half of the film; the product fills the rest | The presenter, in one voice | The same, **and** the label "AI presenter", readable from the first frame to the last |
+
+- **`hands` first.** Ads that open on a demonstration last longer than most, and nobody has found an AI presenter that lasted ([the numbers](references/takes.md#what-the-numbers-say)). Make `presenter` the default only when the brand's own review says so.
+- **A real person wins.** When the owner, or a creator with a written yes, has filmed a clip, use it in place of a generated presenter (`Version: presenter, a real person`). It has no AI label. A creator who was paid or got the product free: the post says so.
+- Never put a generated voice or new words on a real person.
+
+## Video types
+Never the same type twice in a row on a channel. "Scenes" are those of `physical-product-video`; [which tool](#the-film) says when they are enough.
+
+| Type | Source, made with | What happens | Needs | Not for |
+|---|---|---|---|---|
+| `show-it` | clips, `cinetic` or scenes | The one thing it does, done by hand in the first second, then the detail that makes it work, then its place at home | An action the record describes, 2 photos | A thing that does nothing you can see |
+| `answer` | clips, `cinetic` | A question buyers often have, "yes", "no" or "yes, but", the proof, the condition | The question, the answer and its limit in the record | Advice for one person's case |
+| `mistake` | clips, `cinetic` | One thing people do wrong with it, why it fails, the right way once | The right way in the record | Blaming the viewer, or a fault of the product |
+| `test` | clips, `cinetic` | One honest test with a clock or a ruler in the picture, the true result, its limit | **A real, filmed test.** No generated take shows any part of it | A test nobody has done |
+| `compare-own` | clips, assets, `cinetic` | Two of the brand's own, held up together, the same fact for both, who each is for | The same facts for both, a photo of each | Another brand, or a loser |
+| `three-things` | clips, assets, `cinetic` | Three things to know before buying, counted, and one of them is a limit | Three facts, each with its own picture | Three ways to say "good" |
+| `moments` | clips, assets, `cinetic` or scenes | The same product at three times of a day, in three places | Three uses the record names | A made-up person's "my day" |
+| `reply` | clips, `cinetic` | A real question from the brand's comments, in the team's own words, answered with a picture as proof | A question somebody asked, a real clip or photo that proves the answer | A made-up comment, a name or a screenshot of one |
+
+**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its product, words and order: a recipe is a start, not a template.
+
+Left out on purpose: unboxing as a buyer, "my honest review", reactions, confessions and before-and-after. A made-up person can do none of them honestly.
+
+## Honesty
+1. **The presenter is made up,** a grown-up who looks like no known person. They show and explain. They are never a customer, a member of the team, a doctor or another expert.
+2. **They say "this", "it" and "you", never "I", "my", "we" or "our".** So no "I bought", "I use it every day" or "it changed my life", also not in other words, and not in the voice-over or the caption.
+3. **Every claim has its line in the brand record.** No result, number, review or rating that the record doesn't hold.
+4. **A take shows how. It never proves.** That something is strong, dry, fast, quiet or clean is shown with a real clip or photo, or it is not said. The sound a product makes is real too, or left out.
+5. **The product's look comes from its real photos,** given to the tool as references. Each shot is compared with them. A wrong shape, colour, label or logo: cut to the real photo or clip.
+6. **A screen is never generated.** Turn it away from the camera, or show a real capture full frame.
+
+## Openings
+One body, 2 or 3 openings. **Only the first 3 seconds differ,** or nobody knows what made the difference.
+
+- Each opening is one shot of its own with its own first line, 5 words or fewer, and its own kind: `proof-first` (the product does its thing), `question` or `mistake`. One of them is always `proof-first`, and a result in it is a real clip. No "Tired of...?".
+- The body has to pay off all of them, so its first line stands alone. An opening the body doesn't answer is bait: change it.
+- All openings run 3 seconds, the same to the frame, with the same cut into the body. From there the picture, words, voice, music and label are the same.
+- Each cut is a file of its own, `<planned id>-a`, `-b`, `-c`, with its own cover and its own check. The play says when each goes out, and what else changes for another account.
+
+## Steps
+The role with a terminal never reads what strangers wrote, and has no connected apps. So the work has two owners.
+
+**`writer`** (connected apps and vision, no terminal)
+1. **Read the card** (type, version, question or point, facts, budget) and the recipe. A question from a comment is written down in the team's own words.
+2. **Write the script** in the play's format, with a `Version:` line, the spoken line and the seconds of each beat under the table, and the openings ([how it looks](references/example.md#the-script)). At most 5 spoken words in 2 seconds. Real photos and clips first; a take only for what is missing.
+3. **Make the takes** with the connected video tool: [how to write them](references/takes.md), and the shared guide for the tool, the model and the price. Quote first, write the quote in the ledger, and stop at the budget.
+4. **Check each take** ([the list](references/takes.md#checking-a-take)) beside the real photos, before the next one is paid for. `vision_analyze` opens no video: without `video_analyze`, the `video-maker` makes a picture sheet of the take first. Write the verdict in the ledger.
+5. **Hand over the script** with the name and link of every approved take, and which seconds to use.
+
+**`video-maker`** (terminal and vision, no connected apps)
+1. **Help with the takes:** put the reference photos at a public link when the tool needs one ([how](../../oma/oma-campaigns/references/generated-video.md#references-need-a-public-link)), make the sheet of a take the writer can't open, and record what was paid.
+2. **Download** the approved takes into the campaign's `generated/` folder, under their names. A link that no longer opens goes back to the writer. So does a script without its takes: make nothing in its place.
+3. **Look again:** `social_video.py clips <files> --out OUT/clips.jpg`, in the scripts of `physical-product-video`, next to the real photos. A wrong product or hand is not used: cut to the photo the script names, or send the beat back.
+4. **Make the film** ([below](#the-film)), once for each opening.
+5. **Run the check** on every file and make the frame sheets ([below](#the-check)).
+6. **Hand over.** This function does not post.
+
+**`writer`, at the end:** look at every sheet as a stranger would, do the honesty check, write the caption and switch on the AI setting ([where](../../oma/oma-campaigns/references/social-publishing.md#ai-made-images-and-video)).
+
+## The film
+- **Size and length:** 1080 × 1920, 12 to 60 seconds, best 15 to 20, 4 to 8 beats. Over 30 seconds only when the point needs it, such as an answer with its proof and its limit, or three things: then up to 16 beats, and each one shows something new.
+- **Takes:** 4 to 8 seconds each, or the shortest the model makes; 2 to 4 of them are used, up to 6 in a film over 30 seconds. Fill the rest with real clips and photos: a longer film has the same budget. One action and one spoken line in each. The same character still, voice sample, room and light for all takes of a film.
+- **Change:** something new every 2 to 4 seconds. At least 4 different pictures, none for more than half of the film.
+
+| The film has | Make it with |
+|---|---|
+| Words on screen, no voice, and a product scene between two clips | The scenes of `physical-product-video`, takes as `clip` |
+| A voice, a presenter, or clips one after another | `cinetic`; load it and `cinetic-studio`. The `clip` scene plays no sound of its own, allows no two clips in a row, and has no place for the label or captions. |
+
+**With `cinetic`:** a take goes in as `<Footage>`, which is picture only. Save its voice as a file of its own and place it with `<Cues>` on the same frame:
+`ffmpeg -v error -y -ss <start> -t <seconds> -i take.mp4 -vn -ar 48000 public/voice/<take>.wav`
+Its rule against generated pictures doesn't count for approved takes. Keep the opening in one constant, and render once for each value.
+
+**With the scenes:** copy the storyboard for each opening and change only scene 1. It stays a `clip` with the same `seconds`. Name the track by its id, and a `set` for every scene, so that nothing else is picked anew.
+
+- **Words on screen** stand in the upper part, under the label, never over a face, a hand at work or the product's label.
+- **Captions** carry every spoken word, 2 to 4 words at a time, bold and white with a dark edge, just above the bottom fifth. When the spoken line is the line on screen, show it once.
+- **When a voice starts and stops:** `ffmpeg -hide_banner -nostats -i take.mp4 -af silencedetect=noise=-35dB:d=0.25 -f null -`. Spread the caption's groups between the two times by their length.
+- **Label:** "AI presenter", 40 px or larger, on a plain dark plate, just below the top 12 % of the frame. The same place in every frame, also over photos, the closing and the cover.
+- **Sound:** the voice leads; the music sits about 10 dB under it ([sound](../physical-product-video/references/sound.md)). All openings on one account share one track. From a take, use only the speech. Never a silent film.
+
+## The check
+1. `check_video.py <video> --format reel --credits CREDITS.md --cover cover.jpg`, in the scripts of `physical-product-video` (`short` for Shorts and TikTok), on every cut. For a FAIL, change the film and make it again. It cannot see a wrong product, a wrong hand or a missing label.
+2. **The frame sheets, the joins and the closing** of every cut, frame by frame ([how](../../oma/oma-campaigns/references/video-types.md#the-check-by-somebody-else)).
+3. **Only the opening differs:** `ffmpeg -hide_banner -nostats -ss 4 -i a.mp4 -ss 4 -i b.mp4 -lavfi ssim -an -f null -`. `All` has to be 0.98 or higher. Lower: the body moved, so render it again.
+4. **The honesty check,** by the writer. Every answer is yes, or the film goes back:
+
+| Ask | Look at |
+|---|---|
+| Is the product the real one in shape, colour, label and logo, in every shot? | The sheets beside the photos |
+| With a made-up presenter: is "AI presenter" readable in every frame, also the first and the last? | The sheets, `closing.jpg`, the cover |
+| Is every spoken and written claim in the record? | The script beside the facts |
+| Is nobody a customer, a colleague or an expert, and does nobody give a result as their own? | Every spoken line, the words on screen, the caption |
+| Is everything that proves something a real clip or photo? | The ledger beside the script |
+| Has every real person said yes, in writing? | The material list |
+
+## Hand over
+For each opening: `video.mp4`, `cover.jpg`, `frames-*.jpg`, `joins-*.jpg`, `closing.jpg` and the lines of the check. Once for the film: `CREDITS.md` (the music, every generated take with its model, "The presenter is made with AI"), the ledger, the paths of the real photos and clips it shows, what differs between the openings, and whether the AI setting has to be on.
+
+## When there is no take
+No connection, no budget left, or a second failed take: use the brand's clips and photos, and change the beat, not the truth. With fewer than 2 good clips left, give the slot to `physical-product-video`. [When it does not work](../../oma/oma-campaigns/references/generated-video.md#when-it-does-not-work) has the rest.
+
+## Failure modes
+- A perfect presenter, and a product with the wrong lid.
+- The face for fifteen seconds, and the product for two.
+- "I love this", because it sounded natural.
+- The label comes in after two seconds, or goes away over the photos.
+- Openings with another length or track on one account, so the numbers say nothing.
+- A generated "test".
+- A take is made again and again because it could be nicer.
+- The voice changes from take to take.
+
+[A worked example](references/example.md): one film with three openings, from the card to the hand-over.

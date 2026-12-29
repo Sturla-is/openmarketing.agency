@@ -1,6 +1,6 @@
 # Video ideas that work now
 
-30 formats that did well on TikTok, Reels and Shorts in 2026, written so that any brand can fill them. A **video type** says how a video is made. An **idea** says why somebody watches: its opening, its turn and its ending. Choose the topic first, then an idea, then the type its column names.
+30 formats that did well on TikTok, Reels and Shorts in 2026, written so that any brand can fill them. A **video type** says how a video is made. An **idea** says why somebody watches: its opening, its turn and its ending. Choose the subject first (one product, feature or service, by its name), then the topic, then an idea, then the type its column names.
 
 Checked 29 December 2026. What is rising this week is not in this file: that is the trend list (`trends.md` in the campaign folder), which the scout keeps.
 
@@ -16,8 +16,8 @@ Checked 29 December 2026. What is rising this week is not in this file: that is 
 | `what-it-gets-you` | "What 40 € gets you": one price, all that is in it | the price, large | everything side by side | `collage` | `new` | `offer` |
 | `speed-tour` | The whole range, shop or library in ten seconds | already moving through the door | it stops at the one people ask about | `tour` | `styles` | `place` |
 | `ranked` | Its own versions in order of one thing that can be measured, such as weight or size | number five, on its way out | number one, twice as long | `collage` | `styles` | - |
-| `this-or-that` | Two of its own, people pick in the comments | both at once, no hello | "Which one?" and the first picture again | `versus` | `side-by-side` | `question` |
-| `guess-first` | A detail so close that nobody knows what it is | the riddle, a second to guess | the camera pulls back | `hero` | `solid-3d` | `job` |
+| `this-or-that` | Two of its own in one moment where the choice matters, and one of them fails there | the moment it goes wrong with one | the other one in the same moment, then "Which one do you have?" | `versus` | `side-by-side` | `question` |
+| `guess-first` | A riddle or a game: a detail so close that nobody knows what it is, or the one in a group that doesn't belong | the riddle, a few seconds to solve it | the answer, and why | `hero` | `solid-3d` | `job` |
 | `unboxing` | First look, from the closed box to the thing in use | the knife is already in the tape | in its place at home | `in-use` | - | - |
 
 ### Prove it
@@ -58,9 +58,11 @@ Checked 29 December 2026. What is rising this week is not in this file: that is 
 | `one-question-to-camera` | The owner answers one question in one breath, no hello | the answer, not the question | one thing to do next | - | - | `team` |
 
 ## How to use one
+- **An idea is a start, not a reason to watch.** The filled idea has to pass [Worth watching](video-types.md#worth-watching): what does a stranger get out of it?
 - Read the recipe of the type too (`references/types/<type>.md` in the function). The idea gives the opening and the ending, the recipe gives the beats between.
 - Fill it with one true thing about this brand. If another brand could post the same film, take another idea.
 - An idea needs what its type needs. `put-to-the-test`, `with-a-customer`, `unboxing`, `a-day`, `a-case-explained`, `what-went-wrong` and `one-question-to-camera` show something that really happened: they need the brand's own clips. Ask once for the clip. Never generate the test, the customer or the day.
+- An idea under "Tell a story" whose type is drawn (`story-2d`, `story`, `guide-2d`) can also be a whole story with `story-video`, when the play has that function and its story mix allows one. So can `pov`, when the brand has no picture of the moment.
 - `ranked`, `this-or-that` and `which-one-is-for-you` compare the brand's own things, never another brand's.
 - `what-it-gets-you` needs a price that was read in the brand record that day.
 - `the-series` is a promise. Start it only with four episodes that have their material. The premise and the opening stay, the subject changes. The type in the table is for the first episode. A later one takes any type of the function that suits it, never the type of the last video on the channel.

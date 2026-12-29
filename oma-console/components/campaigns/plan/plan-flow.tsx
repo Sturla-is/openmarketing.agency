@@ -59,7 +59,8 @@ function StepDialog({ campaignId, step, plan, items, children }: {
 }) {
   const tools = stepTools(step);
   const names = (ids: string[]) => ids.map((id) => toolOf(id, plan.tools).name);
-  const missing = names(tools.filter((id) => plan.unconnected?.includes(id)));
+  const groups = plan.chooseOne?.filter((group) => group.tools.some((id) => tools.includes(id))) ?? [];
+  const missing = names(tools.filter((id) => plan.unconnected?.includes(id) && !groups.some((group) => group.tools.includes(id))));
   const approval = isApproval(step);
   const quoted = (step.from ?? []).filter((item) => items[item - 1]);
   return (
@@ -77,8 +78,9 @@ function StepDialog({ campaignId, step, plan, items, children }: {
           </div>
           <div className="pf-says">
             <p>{step.text}{!approval && step.handoff && <> Passes on: {step.handoff}.</>}</p>
-            {missing.length > 0 && (
-              <p>{list.format(missing)} {missing.length === 1 ? "isn’t" : "aren’t"} connected yet. <Dialog.Close asChild><Link href={campaignToolsPath(campaignId)}>Connect in Setup</Link></Dialog.Close></p>
+            {(missing.length > 0 || groups.length > 0) && (
+              <p>{missing.length > 0 && <>{list.format(missing)} {missing.length === 1 ? "isn’t" : "aren’t"} connected yet. </>}
+                {groups.map(({ name }) => `${name}: connect one. `)}<Dialog.Close asChild><Link href={campaignToolsPath(campaignId)}>Connect in Setup</Link></Dialog.Close></p>
             )}
             {approval && plan.approves !== false && <p><Link href={approvalsPath(campaignId)}>Open Approvals</Link></p>}
           </div>

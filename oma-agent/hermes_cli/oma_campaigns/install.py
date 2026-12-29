@@ -23,8 +23,8 @@ from hermes_cli.config_backend import require_file_tooling
 from hermes_cli.config_credential_values import refuse_redacted_env_value
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 from hermes_cli.config_home import OMA_CAMPAIGN_SKILL
-from hermes_cli.oma_campaigns import product_analytics
-from hermes_cli.oma_campaigns.kickoff import campaign_play, play_dir, play_kickoff
+from hermes_cli.oma_campaigns import product_analytics, tool_groups
+from hermes_cli.oma_campaigns.kickoff import campaign_play, play_dir, play_groups, play_kickoff
 from hermes_cli.oma_campaigns.bundle import (
     HUMANIZER_SKILL, bundle_dir, seed_analytics_skills, seed_humanizer, seed_lead_skills,
 )
@@ -123,6 +123,7 @@ def _status(home: Path, campaign_id: str, config: dict) -> dict:
             "required_roles": required_roles,
             "lifecycle_state": lifecycle, "mode": config.get("mode", DEFAULT_CAMPAIGN_MODE),
             "integrations": config.get("integrations", []),
+            **({tool_groups.FIELD: groups} if (groups := tool_groups.groups(config)) else {}),
             "kanban_board": board if recorded else None,
             "kanban_board_name": metadata["name"] if metadata else None}
 
@@ -852,6 +853,11 @@ def create(home: Path, definition: Path) -> dict:
     if "kickoff" not in config and (items := play_kickoff(home, str(config.get("play") or config.get("id", "")))):
         # A definition staged before kickoff existed (an older onboarding draft) still gets its play's first tasks.
         config = {**config, "kickoff": items}
+    if tool_groups.FIELD not in config and (offered := play_groups(home, config)):
+        # Left out of the definition, the play's alternatives would not be offered, and a named Instant one would link itself.
+        config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
+            [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
+    tool_groups.check(config)
     validate_record("campaign", config, definition)
     managed = {"installation_state", "lifecycle_state", "kanban_board", "kanban_board_name", "all-keys", "available-keys"}
     if fields := managed & config.keys():
@@ -864,7 +870,8 @@ def create(home: Path, definition: Path) -> dict:
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "
-            "with a connectable or native tool.")
+            "with a connectable or native tool. A Composio toolkit that needs the operator's own key can stay only in "
+            "an `integration_groups` group beside a tool they can connect.")
     created = _install(home, config["id"], definition=config)
     product_analytics.campaign_created(home, config)
     return created
@@ -900,14 +907,18 @@ def _gendered_words(home: Path, config: dict) -> list[str]:
 def _unconnectable_tools(config: dict) -> list[str]:
     """Return the declared tools an operator can't connect, unless the campaign already routes them. A social platform
     the brand connects with its own developer app (X, Threads, TikTok) can be connected in Campaign → Tools, so the
-    campaign plans it from the start and its posts wait in Approvals for that connection."""
+    campaign plans it from the start and its posts wait in Approvals for that connection. A tool that needs the owner's
+    own key may stand in a group beside one they can connect: it is one of several choices, so nothing waits for it."""
     from hermes_cli.oma_campaigns import platform_rules
 
     catalog = integration_catalog()
     routed = {key for key, binding in saved_bindings(config).items() if binding}
-    return [key for key in selected_ids(config)
-            if key not in routed and not (key in catalog and connectable(catalog[key]))
-            and platform_rules.connect_route(key) != "own_app"]
+    blocked = [key for key in selected_ids(config)
+               if key not in routed and not (key in catalog and connectable(catalog[key]))
+               and platform_rules.connect_route(key) != "own_app"]
+    choices = {tool for group in tool_groups.groups(config) if not set(group["integrations"]) <= set(blocked)
+               for tool in group["integrations"] if tool in catalog}
+    return [key for key in blocked if key not in choices]
 
 
 def install(home: Path, campaign_id: str) -> dict:
@@ -958,6 +969,7 @@ def _install(home: Path, campaign_id: str, *, definition: dict | None = None) ->
             if record["state"] == "incomplete" and not resuming:
                 raise ValueError(f"Campaign {campaign_id!r} has an incomplete installation; no profiles were changed")
             validate_record("campaign", config, config_path)
+            tool_groups.check(config, minimum=1)
         seed_humanizer(home)
         seed_lead_skills(home)
         board = f"campaign-{campaign_id}"

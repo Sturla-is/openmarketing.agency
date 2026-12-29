@@ -103,6 +103,7 @@ export function CampaignToolPicker({ campaignId, revision, added, disabled, host
               {tool.name}
               {tool.instant && <span className="ds-status" data-tone="good">{hostKeys ? "No account needed" : "Instant · no account needed"}</span>}
               {tool.local && <span className="ds-status">OMA local app</span>}
+              {tool.external_mcp && !tool.slug && <span className="ds-status">Uses your own account</span>}
               {!tool.connectable && <span className="ds-status" data-tone="warn">{hostKeys ? "Can’t be connected here yet" : "Needs your own credentials in Composio"}</span>}
             </strong>
             {tool.slug && <code className="campaign-tools-status">{tool.slug}</code>}

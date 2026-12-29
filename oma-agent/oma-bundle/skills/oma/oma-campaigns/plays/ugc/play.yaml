@@ -1,0 +1,246 @@
+id: ugc
+version: 1
+name: Creator-Style Product Videos
+summary: Make short vertical videos in which hands or a made-up presenter show the product to the camera, for Instagram Reels, TikTok and YouTube Shorts. Each idea is one body with 2 or 3 different openings that go out as separate posts days apart; the review names the opening that held people, and the ideas after it start from it. The first video is a trial in both versions with a written quote, and nothing is paid for before the owner says yes. A folder of finished files is kept for the owner's own ads; the play never buys ads.
+notice: Making the videos costs money. You see a price and set a monthly budget before anything is paid for.
+ideas: [68, 77, 83, 84, 85, 89]
+example: example.md
+
+fits:
+  product_types: [ecommerce, creator, local]
+  stages: [launch, early, growth]
+  best_when:
+    - The product does something a person can show in a few seconds, and the brand has real photos of it from more than one side, or clips of it in use.
+    - The owner can set a monthly budget for generated video, or has people who film the product themselves.
+    - The owner wants to learn which opening works, for posts now and for ads they buy themselves later.
+  avoid_when:
+    - The product makes a promise about health, money or the law, or can only be sold with results or reviews. A made-up person must not carry such a promise.
+    - The brand has no real photo of the product and nobody can take one, or the product is made for children to buy.
+    - "What the brand sells is an app, files or work done for people: use `product-social`."
+    - "The brand wants carousels, images and videos without a person: use `product-social`. Both can run together (rules, Shared accounts)."
+
+outcome: "{audience} see {product} by {brand} shown to the camera on Instagram, TikTok and YouTube, and go on to {next_step}."
+horizon: ongoing
+time_to_signal: Views and watch time from the first week; the first comparison of openings about 2 weeks after an idea's first post; which kind of opening works after 4 ideas; hands against presenter after 6 ideas; visits from the profile links over 4 to 8 weeks.
+
+requires:
+  - {channel: instagram, mode: write, fallback: assisted, note: "Reels with their covers, and comment replies, from a professional account."}
+  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each Reel where the connection gives them. The scout reads public videos, ads and comments of all three platforms through GetAnyAPI in Composio (Instant: no sign-in, about $0.001 a read). Declare `getanyapi` in the campaign's integrations."}
+  - {channel: youtube, mode: write, fallback: assisted, note: "Shorts with their covers, and comment replies."}
+  - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "New comments, views and average view duration."}
+  - {channel: tiktok, mode: write, fallback: assisted, optional: true, note: "Vertical videos. The brand connects its own TikTok app, and TikTok takes files only from a link on the domain verified in that app (rules, TikTok)."}
+  - {channel: tiktok, mode: read, fallback: research_only, optional: true, note: "The numbers of each video, and new comments where the connection gives them. A person posts the replies."}
+  - {channel: github, mode: write, fallback: assisted, optional: true, note: "Only for TikTok: an approved pull request that puts the file on the brand's own site."}
+  - {channel: analytics, mode: read, fallback: research_only, optional: true, note: "Visits from the profile links, by the link's name (references/tracked-links.md). When the brand's site was checked and has no analytics, list OMA's own app `umami` in the integrations, connected or not (references/umami.md)."}
+  - {channel: storefront, mode: read, fallback: research_only, optional: true, note: "Orders that came from the tracked links. Prices and stock in posts still come from the brand record."}
+
+integration_groups:
+  - {id: video-generation, name: Video generation, needed: one, integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]}
+
+tools: [video_render]
+
+roster:
+  - role: orchestrator
+    does: Keeps the facts file, the brand's voice, the post log and the budget question. Books the days so that all campaigns together post one video a day on an account. Picks each idea with its type, its version and its 2 or 3 openings, from the last winner, the questions people ask, the scout's list and the ideas file, and queues the cards in the fixed order (script, takes, sheets, verdicts, cuts, post). Asks the owner for the yes to the quote and for the choice after the trial. Runs the weekly review and names the winning opening by the one rule in rules.md.
+    per_run: "The next 3 days' posts reserved and booked and each due post's cards queued in order, or one question to the owner with its quote or its two videos, or the weekly review with a verdict for each idea whose openings are old enough."
+    toolsets: [file, web, skills, memory, session_search, kanban, integrations]
+    reads: [instagram, youtube, tiktok, analytics, storefront]
+    untrusted_input: true
+    skills: [ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting]
+  - role: scout
+    does: "Every day, finds creator-style videos and ads that are rising in the brand's trade and in 2 or 3 trades beside it, from public TikTok, Reels and Shorts through GetAnyAPI (references/trend-scouting.md): openings of the first 3 seconds, ways to show a product, the questions and mistakes people write in public comments, and the openings that brands keep paying for. When product-social runs for the same brand, starts from its list instead of paying for the same reads twice. Drops every idea that needs a customer, a test or a claim we don't have. Copies nothing, posts nothing, makes nothing."
+    per_run: "trends.md with up to 5 ideas to use, each with its opening, body and ending in our own words, 3 links that were opened with their numbers, the ugc-video type and version, the real product material it needs, and a last day to use it; or an empty list that says what was searched."
+    toolsets: [file, web, vision, skills, memory, kanban, integrations]
+    reads: [instagram, youtube, tiktok]
+    untrusted_input: true
+    skills: [ugc-video, trend-jacking, hook-writer]
+  - role: writer
+    does: Writes the script of every idea, one body and 2 or 3 openings, before anything is made. Asks the connected video tool for the price, makes the takes inside the limits, judges each one beside the brand's real photos, and writes every paid call in the take ledger. When the cuts are back, watches them as a stranger would, writes the caption or title, and saves the post for approval. Answers comments where this campaign is the one that answers.
+    per_run: "One finished script with its quote, or the takes of one idea with their links and costs in the ledger, or a verdict for each take with the seconds to use, or one post saved for approval with its cut, words and AI disclosure, or a reply, a skip or a hand-over for every comment on the card."
+    toolsets: [file, web, vision, skills, memory, kanban, integrations]
+    reads: [instagram, youtube, tiktok]
+    untrusted_input: true
+    skills: [ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer]
+  - role: video-maker
+    does: Makes the brand's look once with brand-look. Keeps the material list, puts the product photos where the video tool can read them, downloads the takes, makes a picture sheet of each for the writer, and records what they cost. Cuts every video from its script with the takes, the brand's own photos and clips, words on screen, licensed music and the presenter's label. Makes one file for each opening and each account from the same body. Runs the final check, looks at the frames next to the original photos, hands the file over as a campaign preview, and keeps the folder of files for the owner's ads. Reads no comments, no messages and no trends.md, and opens nothing but the links of the takes.
+    per_run: "The cuts on the card, each passed by the check, with cover, CREDITS.md, frame sheets, original photos and track id; or the takes on the card downloaded, with a picture sheet of each and its cost recorded; or the updated folder of files for the owner's ads."
+    toolsets: [file, terminal, vision, skills, memory, kanban]
+    untrusted_input: false
+    skills: [ugc-video, physical-product-video, brand-look, cinetic, cinetic-studio, thumbnail-design]
+  - role: publisher
+    does: Publishes each approved video at its time through the connected Instagram, YouTube or TikTok account, with its cover and the platform's AI setting where there is one, and posts approved replies under the comment they answer. Reads each post back, records its URL, and reports a refusal by its kind. Buys and boosts nothing.
+    per_run: Every assigned publication live with its URL recorded, or finished with its refusal kind and next step.
+    toolsets: [file, web, skills, memory, kanban, integrations]
+    reads: [instagram, youtube, tiktok]
+    writes: [instagram, youtube, tiktok, github]
+    untrusted_input: true
+    skills: [scheduling-and-queue, platform-specs-and-validation]
+
+deliverables:
+  - {id: trial, what: "One script made in both versions, hands and presenter, after the owner said yes to the written quote; the owner keeps one", cadence: once, owner: video-maker, approval: per_item}
+  - {id: trends, what: "The creator-style openings and formats rising now with links and numbers, each with how this brand would fill it", cadence: daily, owner: scout, approval: none}
+  - {id: script, what: "The script of one idea: one body, 2 or 3 openings, facts with sources, type and version, the real material it uses, and the quote", cadence: 1/week, owner: writer, approval: none}
+  - {id: takes, what: "The generated takes of one idea, each compared with the real photos and written in the take ledger", cadence: 1/week, owner: writer, approval: none}
+  - {id: reel, what: "Instagram Reel, 9:16, 12 to 60 seconds: the body with one of its openings", cadence: 3/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: short, what: "YouTube Short, 9:16, 12 to 60 seconds: its own cut with one of the openings", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: tiktok-video, what: "TikTok video, 9:16, 12 to 60 seconds: its own cut with one of the openings; only when TikTok is on (rules, TikTok)", cadence: 3/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: ad-files, what: "The folder of finished files the owner can use as ads themselves, each with its result, its credits and what to say about AI", cadence: monthly, owner: video-maker, approval: none}
+  - {id: comment-reply, what: "Short reply to a comment on this campaign's videos, on accounts where this campaign answers", cadence: per_event, owner: writer, approval: per_item, standing_ok: true}
+  - {id: weekly-review, what: "The openings of each idea against each other at the same age, the winner by the one rule, hands against presenter, money spent, and the plan changes", cadence: weekly, owner: orchestrator, approval: none}
+
+jobs:
+  - id: campaign-review
+    owner: orchestrator
+    cadence: 2/day
+    checks:
+      - Planned posts of the next 3 days against the tier's week, each with its day booked on the shelf
+      - "The cards of each idea hang on each other in the fixed order: script with its quote, takes, sheets, verdicts, cuts, post"
+      - Money spent this month and on the idea in progress, against the limits and the owner's budget
+      - "The two questions to the owner: the quote (nothing paid before the yes) and the choice after the trial (hands after 3 days without an answer)"
+      - Publications refused, waiting or failed since the last review, and posts past their go-live time
+      - Products, versions and colours that are new since the last review, each with its own photos or one question for them (rules, Picking the idea)
+      - Facts that changed since the last review (price, stock, colours, whether ordering is open), and live videos or files for ads that still say the old one
+      - "When `umami_tracking` is among the tools and the notes have no first day of data or no `signups_since` yet: the open step in references/umami.md"
+    max_items: 30
+  - id: trend-scan
+    owner: scout
+    cadence: daily
+    checks:
+      - The list of the brand's product-social campaign, when there is one, before any paid read
+      - Rising creator-style openings and ways to show a product in the day's trade (the brand's own, or one beside it), each against its account's usual views
+      - Openings in the top ads that brands have kept running
+      - Questions and mistakes that people write in public comments under such videos
+      - The "Watching" entries, and entries whose last day has passed or that were used
+    max_items: 25
+  - id: comment-check
+    owner: writer
+    cadence: daily
+    checks:
+      - Comments on this campaign's videos of the last 14 days that are not in the reply log yet (the activity watchers bring most of them first)
+    max_items: 25
+  - id: weekly-review
+    owner: orchestrator
+    cadence: weekly
+    checks:
+      - "Saved results since last week: views, average view duration, saves and shares of each video; visits and orders from the profile links"
+      - Each idea whose openings are all 7 days old, by the one winner rule
+      - Hands against presenter, once 3 ideas of each have numbers
+      - What the last idea cost against its quote, and what is left of the month's budget
+      - Questions people asked twice or more, as ideas for the next videos
+    max_items: 40
+
+kpis:
+  leading:
+    - "Average view duration of each video as a share of its length, 7 days after it went live, where the connection gives it"
+    - "Views of each video 7 days after it went live"
+    - "Ideas with a winning opening, out of the ideas whose openings are all old enough"
+    - "Saves and shares of each video after 7 days"
+    - "What one finished idea cost, from the take ledger"
+  lagging:
+    - "Visits to the site from the profile links: one row for each link, dimensions {link: the link's name} (references/tracked-links.md)"
+    - "Orders, signups or bookings from those links, where the brand tracks them"
+  targets: after_baseline
+  baseline_weeks: 4
+
+limits:
+  max_videos_per_account_per_day_all_campaigns: 1
+  max_instagram_posts_per_day: 1
+  max_youtube_uploads_per_day: 1
+  max_tiktok_posts_per_day: 1
+  max_reels_per_week: 3
+  max_shorts_per_week: 2
+  max_tiktok_videos_per_week: 3
+  max_new_ideas_per_week: 1
+  max_new_ideas_per_month: 4
+  ideas_in_progress: 1
+  min_openings_per_idea: 2
+  max_openings_per_idea: 3
+  max_openings_per_idea_on_youtube: 2
+  opening_seconds: 3
+  min_days_between_openings_of_one_idea: 2
+  same_video_type_in_a_row: 1
+  min_video_seconds: 12
+  max_video_seconds: 60
+  max_usd_per_video: 8
+  max_credits_per_video: 300
+  max_usd_per_month: 40
+  max_credits_per_month: 1200
+  stop_at_percent_of_budget: 90
+  max_takes_per_video: 8
+  max_retakes_per_video: 2
+  days_to_wait_for_the_trial_choice: 3
+  max_trend_reads_per_day: 25
+  max_trend_reads_per_day_with_a_shared_list: 12
+  max_trend_ideas_per_month: 2
+  max_scout_openings_per_idea: 1
+  max_fix_rounds_per_video: 3
+  max_send_backs_per_video: 2
+  max_posts_waiting_for_approval: 6
+  max_messages_per_campaign_per_week: 2
+  days_before_an_opening_is_read: 7
+  min_views_per_opening: 300
+  winner_ratio_view_duration: 1.2
+  winner_ratio_views: 1.5
+  max_ideas_without_a_winner: 4
+  ideas_per_version_before_a_verdict: 3
+  days_before_a_topic_repeats: 30
+  ideas_per_brand_video: 4
+  ideas_compared_per_video: 3
+  days_before_a_brand_message_repeats: 60
+  max_preview_file_mb: 100
+  ai_presenter_label_percent_of_the_video: 100
+  made_up_customer_claims: 0
+  ads_bought: 0
+
+slots:
+  - {id: brand, required: true, source: brand, ask: "The brand's name as customers see it, and its site."}
+  - {id: product, required: true, source: brand, ask: "The one product people can hold that the videos start with, in a few plain words, such as a chain-mail scrubber for cast iron pans."}
+  - {id: audience, required: true, source: playbook, ask: "Who it is for, in one line."}
+  - {id: product_material, required: true, source: brand, ask: "Real photos of the product: the whole of it from the front, the side and the back, a close detail, and in a hand for its size. The video tool copies the product from them."}
+  - {id: selling_facts, required: true, source: brand, ask: "What a buyer asks, each with where it was read: price with currency, sizes, colours, materials, what it does, how it is used, care and stock."}
+  - {id: monthly_video_budget, required: true, source: user, ask: "How much may generated video cost in a month, in dollars or in credits of the service you connect? OMA asks for it with the first quote, and pays for nothing before the answer."}
+  - {id: preferred_video_tool, required: false, source: user, ask: "When you connect more than one video tool: which one should be used first?"}
+  - {id: own_clips, required: false, source: user, ask: "Clips of a real person with the product (you, your staff, a creator you hired), and their written yes to being shown in posts and in ads. They come before anything generated."}
+  - {id: common_questions, required: false, source: research, ask: "What people ask before they buy, and what they often do wrong with it, each with where it was read."}
+  - {id: ordering_open, required: true, source: brand, ask: "Can people order online today? Yes only when the brand record says so."}
+  - {id: next_step, required: true, source: playbook, ask: "What a viewer should do next. When ordering is not open: see it on the site, or visit the shop."}
+  - {id: tier, required: true, source: research, ask: "Light or standard, chosen from the budget and the other campaigns on the accounts (rules, The week)."}
+  - {id: accounts, required: true, source: integration, ask: "The accounts to post on, and which other campaigns post video or answer comments there."}
+  - {id: tiktok_media, required: false, source: brand, ask: "The site address (domain) verified in the brand's TikTok app, and the site's connected GitHub repository, if there is one."}
+  - {id: support_contact, required: true, source: brand, ask: "Where orders and complaints are handled in private: the help page, the phone number or the contact address."}
+
+kickoff:
+  - {owner: orchestrator, title: "Collect the facts", task: "Copy the selling facts from the brand record into the facts file, each with its source and date. Mark what is missing, and write down what we may not say (rules, Honesty). Set online ordering to no unless the record says yes. List the questions and mistakes people have with the product, each with where it was read. Write brand-voice.md from the brand's own words (rules, The brand's look and voice).", after: []}
+  - {owner: video-maker, title: "Collect the material and check the video tools", task: "Run brand-look on the brand folder and save the look in look/. Run the photos and clips commands of physical-product-video on the brand record and look at both pictures. Save the material list: what each photo and clip shows, which sides of the product are there, and who in it has said yes in writing. Say which photos the brand's own site shows at a link, and which photo is missing for a video tool to copy the product. This also installs the video tools once; name any tool that is missing.", after: []}
+  - {owner: orchestrator, title: "Look at the accounts and agree on the days", task: "List what the Instagram and YouTube accounts already show, and the TikTok account when it is connected, and start the post log. Find the other campaigns that post there, read the booked days, and settle in one message to each which days are ours and who answers comments (rules, Shared accounts). Choose the tier. Say whether TikTok is on (rules, TikTok).", after: [1]}
+  - {owner: scout, title: "Find what is rising in creator-style videos", task: "Do the first scan (rules, The scout's list) and write trends.md. The trial and the first posts do not wait for it.", after: [1, 2]}
+  - {owner: writer, title: "Write the trial script and its price", task: "Write one script of 12 to 20 seconds with one body and one opening that shows the proof first, so that hands and a presenter can both do it word for word. Then find out which versions the connected video tool can make, and get the price of each. Asking for a price is free: make nothing yet. Save the script and the quote (rules, The trial).", after: [1, 2]}
+  - {owner: orchestrator, title: "Ask for the budget and the yes to the quote", task: "Ask the owner on this card, in one question: the price of each trial video, the total, what a month could cost at most, which monthly budget they set, and whether the tool may get the photos that are not on the site yet. Block this card with needs_input until they answer. Nothing is paid for before the yes. When the answer is no, write it on the card and follow the rules for a no (rules, The trial).", after: [5]}
+  - {owner: video-maker, title: "Put the product photos where the video tool can read them", task: "Read the owner's answer on the card before this one. Only after a yes: give each photo the script names a public link (rules, The takes), and write the links on this card with the hour they end. A photo that is not public yet needs the owner's yes. After a no: publish nothing, and complete this card saying so.", after: [6]}
+  - {owner: writer, title: "Make the takes for the trial videos", task: "Only after the owner's yes to the quote: make the takes for the versions they agreed to, inside the limits, the shot where the product is largest first. Write each paid call in the take ledger, and each link and cost on this card. After a no: pay for nothing, and complete this card saying so.", after: [7]}
+  - {owner: video-maker, title: "Make a picture sheet of each trial take", task: "Download the takes the same day, make a picture sheet of each next to the real photos, and record what each one cost. After a no there are none: complete this card saying so.", after: [8]}
+  - {owner: writer, title: "Judge the trial takes", task: "Look at each sheet beside the real photos and write a verdict with the seconds to use. A hard fault gets one second try, or the real photo in its place. Hand over the script with the name of every take, photo and clip it uses.", after: [9]}
+  - {owner: video-maker, title: "Cut the trial videos", task: "Cut one video for each version from the same script, run the check, and publish each as a campaign preview, so that the owner can watch them side by side. After a no, cut the same script from the brand's own clips when there are enough.", after: [10]}
+  - {owner: orchestrator, title: "Show the trial videos and ask which one to keep", task: "Ask the owner on this card: hands only, or presenter in turn with hands for the first 6 ideas. Give both links, what each cost, and the reason we suggest hands. Block this card with needs_input. Without an answer after 3 days, write on it that hands is taken and go on. With only one version there is nothing to ask. Then reserve the first posts: the chosen trial video first, and its other openings after it.", after: [3, 11]}
+  - {owner: writer, title: "Suggest the profile link and bio", task: "If the Instagram, YouTube or connected TikTok profile has no link to the site or does not say what the brand sells, and no other campaign takes care of that profile, save one profile change for each (channels/README.md, The profile change) with the tracked link. Otherwise say that nothing is needed.", after: [3]}
+
+flow:
+  goal: "People see your product shown to the camera, and you learn which opening makes them stay."
+  loop: "Next idea"
+  steps:
+    - {title: "Scouting", text: "Finds openings and formats that are rising in your trade.", agent: scout, glyph: trends, when: "Daily", handoff: "Openings to try"}
+    - {title: "Next idea", text: "Picks one idea with 2 or 3 openings, starting from what held people.", agent: orchestrator, glyph: experiment, when: "Weekly", handoff: "The idea"}
+    - {title: "Script and takes", text: "Writes the script, then films it with your video tool in your budget.", agent: writer, glyph: script, when: "Per idea", handoff: "Checked takes"}
+    - {title: "Videos", text: "Cuts one video for each opening and checks it against your photos.", agent: video-maker, glyph: video, when: "Per post", handoff: "Drafts"}
+    - {title: "You approve", text: "You say yes to the price once, then see each video before it goes out.", agent: you, glyph: approve, when: "Per post", handoff: "Approved videos"}
+    - {title: "Posting", text: "The openings go out days apart on Instagram, YouTube and TikTok.", agent: publisher, glyph: publish, when: "On approval", handoff: "Live videos"}
+
+plan:
+  - "Collect the facts, the real photos and any clips of real people with their written yes; agree with the other campaigns on the accounts who posts on which day and who answers comments."
+  - "Trial: one script in both versions, `hands` and `presenter`. The written quote and the monthly budget go to the owner first; nothing is paid for before the yes. The owner keeps one; without a choice it is `hands`."
+  - "Each week one new idea at most: script, takes, check, cuts, post. One body with 2 or 3 openings, each opening its own post, at least 2 days apart on an account, and never the same file twice."
+  - "Every day the scout looks for rising openings; at most one of an idea's openings and two ideas a month come from its list. An empty list holds nothing back."
+  - "Each week, compare the openings of one idea with each other at 7 days, name the winner by the one rule, and start a coming idea from it. After 4 ideas without a winner, change the idea, not the opening."
+  - "Stay inside the owner's budget: a price before each paid call, a line in the log after it, stop at 90 %. Keep the finished files in a folder for the owner's own ads, and buy none."
+
+rules: rules.md

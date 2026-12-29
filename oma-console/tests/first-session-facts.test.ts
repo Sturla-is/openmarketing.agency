@@ -58,10 +58,13 @@ type World = {
   later?: string;
   /** What the calendar holds for today. */
   calendar?: object[];
+  /** What the campaign's tools answer, and which of them hold back its start. */
+  tools?: object; held?: string[];
 };
 
 /** Stubs the workspace the session reads: one confirmed campaign, its publications, and the person's marks. */
-function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed", publications = [], marks = {}, later, calendar = [] }: World = {}) {
+function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed", publications = [], marks = {}, later, calendar = [], held = [],
+  tools = { integrations: [{ id: "reddit", name: "Reddit" }], connections: [] } }: World = {}) {
   const campaign = (revision: string) => ({
     id: "buying-intent", name: "Buying-Intent Listening", installationState: "installed", lifecycleState: lifecycle,
     configuration: { revision, mode: "approve", replies: "approve" },
@@ -76,7 +79,6 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
       };
     },
   });
-  const tools = { integrations: [{ id: "reddit", name: "Reddit" }], connections: [] };
   stub(t, "../lib/server/agent/agent-workspace.ts", {
     ...real.workspace,
     refreshCampaignToolConnections: async () => { seen.calls.push("refresh"); return tools; },
@@ -86,7 +88,7 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
       return { records: { campaigns: [campaign(later ?? "rev-1")], brands: [] } };
     },
   });
-  stub(t, "../lib/campaigns/campaign-tools-view.ts", { unconnectedTools: () => [] });
+  stub(t, "../lib/campaigns/campaign-tools-view.ts", { unconnectedTools: () => held.map((id) => ({ id })) });
   stub(t, "../lib/server/publications/agent-publications.ts", {
     ...real.publications,
     listCampaignPublications: async () => {
@@ -117,6 +119,16 @@ test("a campaign that ran keeps Connect accounts done after it is paused", async
   assert.equal(paused.started, true, "the kept fact stands");
   assert.equal(checklist(paused).find(({ key }) => key === "connect")?.state, "done");
   assert.deepEqual(later.writes, [], "nothing new to keep");
+});
+
+test("Home asks for one tool of a group, once", async (t) => {
+  const tools = { connections: {}, integrations: [{ id: "reddit", name: "Reddit" }, { id: "fal-ai", name: "fal.ai", group: "video" }, { id: "kling", name: "Kling", group: "video" }],
+    groups: [{ id: "video", name: "Video generation", needed: "one", integrations: ["fal-ai", "kling"] }] };
+  stubWorkspace(t, { tools, held: ["fal-ai", "kling"] });
+  assert.deepEqual((await load(t).readFirstSession("owner")).campaigns[0].tools,
+    [{ id: "reddit", name: "Reddit", connected: true }, { id: "group:video", name: "one Video generation tool", connected: false }]);
+  stubWorkspace(t, { tools });
+  assert.equal((await load(t).readFirstSession("owner")).campaigns[0].tools?.every(({ connected }) => connected), true);
 });
 
 test("before the plan is confirmed, nothing is kept", async (t) => {

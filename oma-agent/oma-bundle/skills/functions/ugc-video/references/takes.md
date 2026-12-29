@@ -1,0 +1,89 @@
+# Takes
+
+A take is one short clip from the connected video tool: one action, one camera, at most one spoken line. The `writer` makes and checks it. Tool names, models and prices are in the shared guide and nowhere else: [which connection](../../../oma/oma-campaigns/references/generated-video.md#which-connection), [which model for which shot](../../../oma/oma-campaigns/references/generated-video.md#which-model-for-which-shot), [making a take](../../../oma/oma-campaigns/references/generated-video.md#making-a-take), [money](../../../oma/oma-campaigns/references/generated-video.md#money).
+
+## Before the first take
+Collect the references once. Every take of the film gets the same ones.
+
+| Reference | What | Rule |
+|---|---|---|
+| Product | 2 to 4 real photos: the whole, the side people will see, the label, the size in a hand | From the brand record. Never a competitor's picture, or one saved for research. |
+| Character (`presenter`) | One still of a made-up grown-up, plain clothes, no logo, no uniform | Looks like no known person. Kept for the whole campaign. |
+| Hands (`hands`) | One still of the hands: skin, sleeves, no rings | The same hands in every take |
+| Voice | One short sample | The same file in every take with speech, and it says the brand's name right |
+| Place | One still, or one sentence | An ordinary room, daylight from one side, no screens, no logos |
+
+[A presenter](../../../oma/oma-campaigns/references/generated-video.md#a-presenter) and [the product in the picture](../../../oma/oma-campaigns/references/generated-video.md#the-product-in-the-picture) say how each connection takes them.
+
+**The voice-over of a `hands` film** is one file for each line, in the voice of the brand's look ([voiceover](../../physical-product-video/references/sound.md#6-voiceover-is-optional)), or the speech of a take made with the voice sample. No speech tool, or no transcript to check it: `Version: hands, words only`.
+
+## The prompt
+Write full sentences, in this order. Leave out what a beat doesn't need.
+
+1. **The shot:** upright phone video, how near, and that the camera is held still or by hand.
+2. **Who:** the character or the hands "from the reference image", in the same words every time.
+3. **The product:** "the <product> from the reference photos, unchanged", then its shape, colour and size in plain words.
+4. **One action,** with its start and its end: "picks up", "presses", "holds up". Not two.
+5. **Place and light,** the same sentence in every take.
+6. **The line,** when somebody speaks: `Says, in a calm voice: "..."`. Spell a hard name the way it sounds, only here.
+7. **What must not be there:** "No text, no captions, no logos other than the one on the product, no screens, no other people."
+
+- **Length:** the beat plus 1 second, so there is room to cut. About 5 words in 2 seconds.
+- **Keep fingers easy:** a flat hand, a full grip, one hand where one will do. Small buttons, threads, knots and pouring near a label go wrong most. Film those, or use the photo.
+- Ask for no words in the picture. Captions, the label and the brand's mark are set later.
+
+### Worked examples
+The products are made up.
+
+**Hands, no speech** (the opening of [show-it](types/show-it.md)):
+> Upright phone video, close, the camera held still above a kitchen counter. The two hands from the reference image, grey sleeves, no rings. In front of them stands the steel dish rack from the reference photos, unchanged: ten thin bars, black rubber feet, 40 cm wide. Both hands press the top bar down and the rack folds flat on the counter. Ordinary kitchen, pale wood, daylight from the left. No text, no captions, no logos, no screens, no other people.
+
+**A presenter with a line** (the opening of [reply](types/reply.md)):
+> Upright phone video at arm's length, chest and head in the frame, the camera held by hand and nearly still. The woman from the reference image, about 40, short dark hair, green jumper. She sets the folding stool from the reference photos, unchanged, on the floor: birch seat, two black legs, knee high. She taps the seat once and looks into the camera. Says, in a calm voice: "Somebody asked: will it hold a grown-up?" Hallway with a white wall, daylight from the left. No text, no captions, no logos, no screens, no other people.
+
+**The same shot, badly asked:**
+> A happy customer unboxes her amazing new stool, stands on it, folds it and tells us why she loves it.
+
+Four actions in one take, a customer who doesn't exist, a load that nobody tested, and nothing that says how the stool looks.
+
+## The ledger
+One table for the campaign, `take-ledger.md` in the campaign folder. Write the line **before** the paid call and finish it after. Two attempts are two lines.
+
+| Take | Film, beat | Try | Connection, model | Seconds, size | Quote | Charged | References | Verdict | Link |
+|---|---|---|---|---|---|---|---|---|---|
+| `take-rack-fold` | rack, opening a | 1 | as chosen | 4 s, 9:16 | from the tool | after the call | photo-rack-open, photo-rack-flat, still-hands | fail: 9 bars, not 10 | - |
+
+- `Quote` and `Charged` are in the tool's own unit, as it gives them. Never fill in a price from memory.
+- `Verdict` is `pass, use 0:01 to 0:04`, or `fail:` and the one reason.
+- Add up `Charged` before each call. The budget and its reserve for second tries are on the card; stop at the limit and say so on the card.
+
+## Checking a take
+Open it as the shared guide says ([checking a take](../../../oma/oma-campaigns/references/generated-video.md#checking-a-take)), beside the real photos. One wrong line is a fail for those seconds.
+
+| Look at | It passes when |
+|---|---|
+| **Product** | Shape, number of parts, colour, label and logo are those of the photos, from the first used frame to the last. The size in the hand is right. It works the way the record says. |
+| **Hands** | Five fingers each, a grip that could hold it, nothing passes through anything |
+| **Face** | The same person as in the still, steady eyes and teeth, no likeness to somebody known |
+| **Words** | A transcript of the take matches the line word for word, with the brand's name right. Nobody on the team can hear, so without a transcript the voice is not used: take the `hands` version with words on screen. |
+| **Voice** | Made with the voice sample. The tool's record of the call names the file. |
+| **Picture** | No letters, marks, screens or people that were not asked for, and the light of the other takes |
+| **Honesty** | It shows nothing that has to be proved, and nobody seems to be a customer |
+
+## When to try again
+- **Only for a hard fail:** a wrong product, a broken hand or face, wrong words, the wrong voice. "Could be nicer" is not one.
+- **First look for good seconds.** Two clean seconds of a bad take are enough for most beats.
+- **One second try, with one change:** another angle, a simpler grip, one more product photo. Name the fault in the prompt.
+- **Then stop.** Use the real photo or clip in that beat, or ask the owner once for a phone clip of 5 seconds.
+- **Cheap draft first,** where the tool can finish that same draft. Check the product and the hands in it.
+- A call that is slow is waited for. Never start the same take twice.
+
+## What the numbers say
+Both studies count how long ads kept running, which is a sign that they worked, not proof. They looked at paid ads, not at posts. The brand's own review wins over both.
+
+- **Open on the thing working.** Of ads that open on a demonstration, 43 % were still running after 90 days. Of ads that name the pain ("Tired of...?"), 20 %. A generated voice over real footage lasted well too (39 %). [UGC Factory, 3,941 ads of 193 brands](https://ugcfactory.io/reports/state-of-ugc-ads-q4-2026)
+- **AI pictures seldom last.** They were in 6 of 142 long-running Meta ads (4 %), and no AI presenter had lasted. Ads that open by answering a question lasted best, but only 18 were counted. [She Converts, October 2026](https://sheconverts.com/best-ugc-ads)
+
+So `hands` with real footage comes first. Try `presenter` as a film of its own beside a `hands` film of the same script, and let the play's review compare them.
+
+Checked 29 December 2026. Read both again every three months.

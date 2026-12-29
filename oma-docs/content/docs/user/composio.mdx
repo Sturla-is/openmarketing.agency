@@ -75,13 +75,31 @@ Instant apps carry a note, **Paid from your Composio wallet.**, with the **Turn 
 
 If you sign in to your own account for an app that also supports Instant, OMA uses your account instead.
 
+## Connect a video tool
+
+Two campaign types can use a tool that generates video: [UGC](/docs/user/plays#ugc) needs one, and for [Showcase and Stories](/docs/user/plays#showcase-and-stories) it is optional. All five show in the campaign's **Setup → Connections** from the start. Connect one. The others never hold back the start, and OMA never connects one by itself, because it could spend your money.
+
+| Tool | How you connect it | Who pays |
+| --- | --- | --- |
+| fal.ai | Your own fal.ai key in Composio, or Composio Instant without an account | Your fal.ai account, or your Composio wallet |
+| Higgsfield | Sign in through Composio | Your Higgsfield credits |
+| Kling | Sign in to Kling's own MCP server. **Connect** opens the form with the address filled in. This needs a native OMA installation. | Your Kling credits |
+| Seedance on BytePlus | Your own BytePlus key in Composio. The connection must be in the Johor region. | Your BytePlus account |
+| OpenRouter | Your own OpenRouter key in Composio | Your OpenRouter credits |
+
+- **You already have credits:** connect that service, and OMA spends those first. Credits of one service don't work in another.
+- **You have none:** fal.ai with Composio Instant is pay as you go. It offers fewer models than your own fal.ai key: it can start from one photo of your product, but it can't make a presenter.
+- **You connect more than one:** tell OMA in the chat which one to use first.
+
+The result depends on the model. For UGC, OMA makes a trial first and asks you to approve its price.
+
 ## How a campaign gets access
 
 Your Composio key is saved once, for the default agent. A campaign's agents get the Composio connection only when at least one of the campaign's tools uses Composio.
 
 You choose where each tool comes from in the campaign's **Setup → Connections**. Composio is one of the choices, next to **OMA-managed (Local)** and **External MCP**. See [Connect a campaign's tools](/docs/user/models-and-tools#connect-a-campaigns-tools).
 
-When a tool has no source yet, and its Composio account is already signed in or it is an Instant app, OMA chooses Composio for it the next time it checks the campaign's tools. It never replaces a source you chose. For an Instant app, this means the campaign can spend wallet credits on it.
+When a tool has no source yet, and its Composio account is already signed in or it is an Instant app, OMA chooses Composio for it the next time it checks the campaign's tools. It never replaces a source you chose, and it never does this for a [video tool](#connect-a-video-tool). For an Instant app, this means the campaign can spend wallet credits on it.
 
 ## Apps that need your own credentials
 

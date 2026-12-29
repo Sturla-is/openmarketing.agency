@@ -9,15 +9,17 @@ import Link from "next/link";
 import { Check, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
-import { toolsSummary } from "@/lib/campaigns/campaign-tools-view";
+import { toolConnected, toolsSummary } from "@/lib/campaigns/campaign-tools-view";
 import { useCampaignToolsContext, type CampaignToolsState } from "@/lib/campaigns/use-campaign-tools-state";
 
 const icons = { sky: RefreshCw, peach: TriangleAlert, mint: Check } as const;
 
 /** The header's tools chip; it opens the Setup tab, where each tool connects. */
 export function ToolsChip({ tools, href }: { tools: CampaignToolsState; href: string }) {
-  const rows = tools.status.data?.integrations ?? [];
-  const summary = toolsSummary({ checked: Boolean(tools.status.data), total: rows.length, missing: tools.missing.length, notice: tools.notice });
+  const { data } = tools.status;
+  // An alternative the owner skipped is neither connected nor missing, so it doesn't count.
+  const connected = data?.integrations?.filter((row) => toolConnected(row, data)).length ?? 0;
+  const summary = toolsSummary({ checked: Boolean(data), total: connected + tools.missing.length, missing: tools.missing.length, notice: tools.notice });
   if (!summary) return null;
   const Icon = icons[summary.tone];
   return (

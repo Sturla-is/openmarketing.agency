@@ -92,6 +92,30 @@
       },
       "description": "Integration IDs declared for workspace setup."
     },
+    "integration_groups": {
+      "type": "array",
+      "description": "Alternative tools for one job, such as video generation. The owner connects one or more; the others never hold back the start, and OMA links none of them by itself. Every member is also in integrations, and a tool is in one group at most.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "needed", "integrations"],
+        "properties": {
+          "id": {"$ref": "#/properties/id", "maxLength": 64},
+          "name": {"$ref": "#/$defs/text", "maxLength": 60},
+          "needed": {
+            "enum": ["one", "none"],
+            "description": "one: at least one member is connected before the start. none: the whole group is optional."
+          },
+          "integrations": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"$ref": "#/properties/id"},
+            "description": "Two or more at creation; one may be left after the owner removes tools."
+          }
+        }
+      }
+    },
     "integration_connections": {
       "$ref": "#/$defs/integration_connections"
     },

@@ -5,7 +5,8 @@ or on a card ``kanban_create`` makes blocked. A tool the campaign doesn't have y
 campaign or OMA itself connects it: the owner adds it in Campaign → Tools, reusing that connection or connecting
 another account. The block keeps each named tool's connection as it was then. A campaign
 sync is what gives the roles a new connection, so after every sync OMA resumes each card whose named tools are all
-connected and whose connections changed since its block. It comments which tools are connected now, so the card
+connected and whose connections changed since its block. Of the named tools that are alternatives for one job
+(``integration_groups``), one connected is enough. It comments which tools are connected now, so the card
 leaves Approvals without a person's answer and its worker reads why it carries on.
 """
 
@@ -17,6 +18,7 @@ from agent.runtime_scope import bind_profile_scope
 from hermes_constants import get_default_hermes_root
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.board_team import board_team
 from hermes_cli.oma_campaigns.connection_state import selected_ids
 from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
@@ -100,7 +102,7 @@ def resume_connected(home: Path, board: str | None, config: dict) -> list[str]:
     """
     if not board:
         return []
-    connected = _connected(config)
+    connected, groups = _connected(config), tool_groups.groups(config)
     resumed = []
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
         for task in kanban_db.list_tasks(conn, status="blocked"):
@@ -109,9 +111,11 @@ def resume_connected(home: Path, board: str | None, config: dict) -> list[str]:
                 continue
             event_id, waited = wait
             now = {tool: connected.get(tool) for tool in waited}
-            if None in now.values() or now == waited:
+            ready = [tool for tool in waited if now[tool]]
+            enough = {tool for group in groups if set(ready) & set(group["integrations"]) for tool in group["integrations"]}
+            if waited.keys() - {*ready, *enough} or now == waited:
                 continue
-            text = (f"{_names(waited)} {'is' if len(waited) == 1 else 'are'} connected to the campaign now. "
+            text = (f"{_names(ready)} {'is' if len(ready) == 1 else 'are'} connected to the campaign now. "
                     "Carry on with the step this card waited for.")
             try:
                 with kanban_db.write_txn(conn):

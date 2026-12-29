@@ -1,7 +1,8 @@
 /**
  * Connect a campaign's tools before it starts. Each tool is a card: connect it through Composio, run it on your own
  * server, or keep the External MCP it already uses. A tool the campaign shouldn't use is removed from it; every tool
- * that stays is needed, and Start opens once they are all connected. A campaign that lists on badge directories also
+ * that stays is needed, and Start opens once they are all connected. Alternatives for one job, such as video
+ * generation, stand together in their own section: one is enough, and the rest can be skipped. A campaign that lists on badge directories also
  * asks once how badges go; choosing GitHub adds it to the tools.
  */
 
@@ -19,8 +20,9 @@ import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note"
 import { confirmAction, Cushion, objects, type HarborTone } from "@/components/design-system";
 import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-account";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
-import { anotherAccount, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, toolWay, type ToolWay } from "@/lib/campaigns/campaign-tools-view";
+import { anotherAccount, campaignNeeds, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, toolWay, type ToolWay } from "@/lib/campaigns/campaign-tools-view";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
+import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import { readToolsLaterCookie, toolsLaterCookieValue } from "@/lib/campaigns/tools-later";
 import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
 import type { BadgeHandling, CampaignAppLogin, CampaignConfigurationResult, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -34,6 +36,9 @@ export type ConnectCampaign = { id: string; name: string; revision?: string; ins
 
 /** Each card's ring, in turn. */
 const tones: HarborTone[] = ["peach", "lilac", "sky", "mint", "lemon"];
+
+/** What a group of alternatives asks of the owner, in one line. */
+const groupLines: Record<ToolGroup["needed"], string> = { one: "Connect one or more. You can skip the rest.", none: "Optional." };
 
 export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadges, save, signIn, remove, startRun, updateAppLogin }: {
   campaign: ConnectCampaign;
@@ -55,12 +60,14 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
   const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial,
     "Couldn’t check the tools. Check that oma-agent is running, then try again.");
 
-  const { data } = status;
-  const rows = data?.integrations ?? [];
-  const connected = data ? rows.filter((row) => toolConnected(row, data)) : [];
+  const { data, loading } = status;
+  const rows = data ? ungroupedTools(data) : [];
+  const groups = data ? toolGroups(data) : [];
+  // A group that needs one tool counts as one thing, and an optional group not at all.
+  const needs = data ? campaignNeeds(data) : [];
   const signsIn = appLogin && !needsAppLogin(appLogin);
-  const total = rows.length + (appLogin ? 1 : 0) + (badges ? 1 : 0);
-  const done = connected.length + (signsIn ? 1 : 0) + (badges?.chosen ? 1 : 0);
+  const total = needs.length + (appLogin ? 1 : 0) + (badges ? 1 : 0);
+  const done = needs.filter(({ connected }) => connected).length + (signsIn ? 1 : 0) + (badges?.chosen ? 1 : 0);
   // A choice adds GitHub to the tools (OMA adds the badges), so the list is read again once it is saved.
   const badgesSaved = useCallback(() => { void refresh(true); router.refresh(); }, [refresh, router]);
   const ready = Boolean(data) && done === total;
@@ -72,6 +79,10 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
     router.push(`/campaigns/${campaign.id}`);
   }
   const revision = data?.revision ?? campaign.revision;
+  const cards = (tools: ToolIntegration[], status: CampaignToolConnections, from = 0) => tools.map((row, index) => (
+    <ConnectCard key={row.id} row={row} status={status} tone={tones[(from + index) % tones.length]} campaignId={campaign.id}
+      revision={revision} busy={loading} save={save} signIn={signIn} remove={remove} refresh={refresh} expectSignIn={expectSignIn} />
+  ));
 
   return (
     <div className="cnx-page">
@@ -94,26 +105,29 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
             <button type="button" className="ds-quiet-link" onClick={() => void refresh(true)}>Try again</button></p>
         )}
 
-        {total > 0 && data && (
+        {rows.length + (appLogin ? 1 : 0) + (badges ? 1 : 0) > 0 && data && (
           <section className="cnx-group" aria-labelledby="cnx-needed">
             <h2 id="cnx-needed">Needed to start</h2>
             <div className="cnx-cards">
-              {rows.map((row, index) => (
-                <ConnectCard key={row.id} row={row} status={data} tone={tones[index % tones.length]} campaignId={campaign.id}
-                  revision={revision} busy={status.loading} save={save} signIn={signIn} remove={remove} refresh={refresh}
-                  expectSignIn={expectSignIn} />
-              ))}
+              {cards(rows, data)}
               {appLogin && <AppLoginCard campaignId={campaign.id} login={appLogin} update={updateAppLogin} />}
               {badges && saveBadges && <BadgeChoiceCard campaignId={campaign.id} revision={revision} mode={badges.mode}
                 chosen={badges.chosen} save={saveBadges} onSaved={badgesSaved} />}
             </div>
           </section>
         )}
+        {data && groups.map((group) => (
+          <section key={group.id} className="cnx-group" aria-labelledby={`cnx-group-${group.id}`} aria-describedby={`cnx-line-${group.id}`}>
+            <h2 id={`cnx-group-${group.id}`}>{group.name}</h2>
+            <p id={`cnx-line-${group.id}`} className="cnx-group-line">{groupLines[group.needed]}</p>
+            <div className="cnx-cards">{cards(group.rows, data, rows.length)}</div>
+          </section>
+        ))}
 
         {data && (
           <>
             <div className="cnx-pebbles" role="status">
-              {rows.map((row) => <span key={row.id} className="cnx-pebble" data-on={toolConnected(row, data) || undefined} aria-hidden="true" />)}
+              {needs.map(({ id, connected }) => <span key={id} className="cnx-pebble" data-on={connected || undefined} aria-hidden="true" />)}
               {appLogin && <span className="cnx-pebble" data-on={signsIn || undefined} aria-hidden="true" />}
               {badges && <span className="cnx-pebble" data-on={badges.chosen ? true : undefined} aria-hidden="true" />}
               <span>{ready ? "All set" : appLogin || badges ? `${done} of ${total} ready` : `${done} of ${total} connected`}</span>

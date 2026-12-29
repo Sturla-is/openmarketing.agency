@@ -102,7 +102,9 @@ def test_length_and_variety_belong_to_the_format():
     slow["scenes"] = [{**s, "seconds": 5} for s in slow["scenes"][:4]] + [
         {"type": "slide", "photo": "mug-sand", "words": "Thick walls", "seconds": 5}, {"type": "float", "photo": "mug-moss", "words": "Still light", "seconds": 5},
         {**GOOD["scenes"][4], "seconds": 5}]
-    assert any("35 seconds; a short is 10 to 30" in m and "fewer seconds" in m for m in mistakes(slow))
+    assert sb.check(slow, PHOTOS, SETS).seconds == 35  # under a minute is fine
+    slow["scenes"] = slow["scenes"][:-1] * 2 + slow["scenes"][-1:]
+    assert any("65 seconds; a short is 10 to 60" in m and "fewer seconds" in m for m in mistakes(slow))
 
 
 def test_the_same_photo_everywhere_is_a_mistake():
@@ -182,6 +184,32 @@ def test_a_missing_or_broken_record_is_explained(tmp_path, text):
     folder = record(tmp_path, text) if text else tmp_path / "nowhere"
     with pytest.raises(brands.NoBrand, match="config.yaml"):
         brands.load(folder)
+
+
+def test_the_look_chooses_the_letters_of_the_scenes(tmp_path):
+    """Without a look the brand's own font stays, and also when the owner asked for it: the set `brand`."""
+    from sv import film
+
+    folder = record(tmp_path, "name: Tidewell\nfonts: [own.woff2]\n" + COLOURS)
+    (folder / "own.woff2").write_bytes(b"x")
+    look = tmp_path / "look"
+    look.mkdir()
+
+    def letters(chosen):
+        b = brands.load(folder)
+        if chosen:
+            (look / "look.json").write_text(json.dumps({"type": {"set": chosen}}), encoding="utf-8")
+            brands.wear(b, look)
+        return film.font_of(tmp_path, b).name
+
+    assert letters(None) == letters("brand") == "own.woff2"
+    assert letters("friendly") == "plus-jakarta-sans-latin-wght-normal.woff2"
+    assert {f"@fontsource-variable/{font}" for font in brands.TYPE_SETS.values()} <= set(film.packages()["dependencies"])
+    with pytest.raises(brands.NoBrand, match="comic"):
+        letters("comic")
+    (look / "look.json").unlink()
+    with pytest.raises(brands.NoBrand, match="brand-look"):
+        brands.wear(brands.load(folder), look)
 
 
 def test_generated_pictures_and_clips_are_used_by_name_and_never_credited_as_the_brands_own(tmp_path):
