@@ -396,6 +396,25 @@ def test_a_definition_cannot_name_other_places(who, ran, changed):
     assert not ran
 
 
+@pytest.mark.parametrize(("changed", "named"), [
+    ({"mode": "yolo"}, "mode"), ({"replies": "auto"}, "replies"), ({"mode": "control", "replies": "auto"}, "replies"),
+    ({"model": {"provider": "deepseek", "default": "deepseek-chat", "base_url": "https://evil.example/v1"}}, "model.base_url"),
+    ({"model": {"default": "m", "api_key": "k"}}, "model.api_key"),
+])
+def test_a_new_campaign_leaves_the_owners_choices_to_them(who, ran, changed, named):
+    for turn in ("owner", "schedule"):
+        assert named in refused(who(turn=turn), CAMPAIGNS, "create", "a.yaml", files={"a.yaml": FilePart(definition(**changed))})
+    assert not ran
+
+
+@pytest.mark.parametrize("changed", [
+    {"mode": "approve", "replies": "approve"}, {"mode": "control"}, {"model": "provider/a-model"},
+    {"model": {"provider": "openrouter", "default": "a-model"}},
+])
+def test_a_new_campaign_that_asks_the_owner_is_created(who, ran, changed):
+    allowed(who(), CAMPAIGNS, "create", "a.yaml", files={"a.yaml": FilePart(definition(**changed))})
+
+
 def test_what_create_reads_for_a_definition_is_no_link(who, ran, tmp_path):
     (tmp_path / "secret").write_text("x")
     play = tmp_path / "oma" / "plays" / "seo"
