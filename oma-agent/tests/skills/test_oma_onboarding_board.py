@@ -645,6 +645,26 @@ def test_a_campaign_is_installed_when_its_own_card_is_done(board):
 
 
 @pytest.mark.platforms("posix")
+def test_picking_again_finishes_a_setup_that_was_cut_off(board):
+    """The pick is saved before its card is made and its installation is scheduled, so it can end in between."""
+    run, home = board.run, board.home
+    _plan(board, "listings", "seo")
+    run("setup", str(home), "seo", worker=False)
+    kanban = Path(board.env["FAKE_KANBAN_STATE"])
+    data = json.loads(kanban.read_text())
+    data["tasks"] = [task for task in data["tasks"] if task["title"] != "Campaign 2: agents and plan"]
+    kanban.write_text(json.dumps({**data, "cron": []}))
+    picked = _state(board)["setup"]
+    _write(home / "oma/brand/.onboarding.yaml", {key: value for key, value in _state(board).items() if key != "provisioning_job"})
+
+    again = json.loads(run("setup", str(home), "seo", worker=False))
+    assert [card["title"] for card in again["cards"]] == ["Campaign 2: agents and plan"], "only what is missing"
+    assert again["provisioning_job"] == "job_1" and len(board.cron()) == 1
+    assert _state(board)["setup"] == picked == [{"campaign": "seo", "card": "campaign-2"}]
+    assert "agents and plan for `seo`" in run("brief", str(home), "campaign-2")
+
+
+@pytest.mark.platforms("posix")
 def test_the_next_campaign_can_be_picked_while_one_is_installed(board, monkeypatch):
     """Installing takes minutes. The owner's pick used to wait for all of it, and ran out of time."""
     run, home = board.run, board.home

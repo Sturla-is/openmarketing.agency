@@ -1,6 +1,7 @@
-"""Install each picked campaign of the onboarding plan as soon as its own plan is written.
+"""Install each picked campaign of the onboarding plan as soon as its own plan is written, and go on with a setup that was
+cut off before that plan had a card.
 
-The onboarding job does the same every ten minutes, but here the owner is waiting on the screen. A campaign is installed
+The onboarding job installs too, every ten minutes, but here the owner is waiting on the screen. A campaign is installed
 paused: only its owner starts it.
 """
 
@@ -31,15 +32,28 @@ def look_again(picked: bool = False) -> None:
 class CampaignInstallWorker:
     def __init__(self, home: Path):
         self._stop = Event()
-        self._install_after = 0.0
+        self._setup_after = self._install_after = 0.0
         self._thread = Thread(target=self._loop, args=(home,), name="oma-campaign-installs", daemon=True)
         self._thread.start()
+
+    def _finish_setups(self, home: Path) -> None:
+        """Go on with the setups that were cut off. One that can't be finished waits before the next try, and holds up no
+        other campaign's installation."""
+        if time.monotonic() < self._setup_after or not (cut_off := onboarding.cut_off_setups(home)):
+            return
+        self._setup_after = time.monotonic() + _LATER_SECONDS
+        try:
+            for campaign_id in cut_off:
+                onboarding.finish_setup(home, campaign_id)
+        except WorkspaceError:
+            _LOG.warning("Could not finish setting up a picked campaign yet.")
 
     def _install_planned(self, home: Path) -> bool:
         """Install the picked campaigns whose plan is done; true while the owner waits for one."""
         if _PICKED.is_set():
             _PICKED.clear()
-            self._install_after = 0.0
+            self._setup_after = self._install_after = 0.0
+        self._finish_setups(home)
         setups = onboarding.onboarding_progress(home)["setup"]
         if any(entry["state"] == "installing" for entry in setups) and time.monotonic() >= self._install_after:
             try:

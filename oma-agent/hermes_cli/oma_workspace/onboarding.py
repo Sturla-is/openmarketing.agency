@@ -37,6 +37,14 @@ MAX_FILES = 10  # board.py's limit on files given at onboarding
 # Installing a campaign waits up to four minutes for its agents' browser alone, and board.py bounds each of its steps. The
 # minute a request gets would stop it halfway.
 INSTALL_SECONDS = 60 * 60
+# Setting a campaign up starts `hermes` once for each thing it makes, which a machine short of memory can't always do in that
+# minute either. Nobody waits for an answer when OMA goes on with one that was cut off.
+SETUP_SECONDS = 10 * 60
+_PICKING: set[str] = set()  # the campaigns that a request is setting up now
+
+
+class _CutOff(WorkspaceError):
+    """The onboarding script ran out of the time it was given."""
 
 
 def revision_keys(cards: list[dict]) -> tuple[str, ...]:
@@ -71,7 +79,7 @@ def _block_reason(conn: sqlite3.Connection, task: kanban_db.Task) -> str:
     return ""
 
 
-def _cards() -> tuple[bool, list[dict]]:
+def _cards(archived: bool = False) -> tuple[bool, list[dict]]:
     board = kanban_db.board_dir(BOARD)
     files = (board, board / "board.json", kanban_db.kanban_db_path(board=BOARD))
     if any(path.is_symlink() for path in files):
@@ -81,7 +89,7 @@ def _cards() -> tuple[bool, list[dict]]:
             return False, []
         with connect_closing(board=BOARD) as conn:
             cards = []
-            for task in kanban_db.list_tasks(conn):
+            for task in kanban_db.list_tasks(conn, include_archived=archived):
                 key = KEY.fullmatch(task.idempotency_key or "")
                 if task.created_by == BOARD and key:
                     cards.append({"key": key[1], "status": task.status, "startedAt": task.started_at,
@@ -117,17 +125,33 @@ def _setups(state: dict, ids: list[str], cards: list[dict]) -> list[dict]:
     return setups
 
 
+def _plan(state: dict) -> list[str]:
+    """The IDs of the plan's campaigns, in its order."""
+    plan = state.get("campaigns")
+    return [cid for cid in plan if isinstance(cid, str) and len(cid) <= 64 and CAMPAIGN_ID.fullmatch(cid)] if isinstance(plan, list) else []
+
+
 def onboarding_progress(home: Path) -> dict:
     exists, cards = _cards()
     state = _state(home) if exists else {}
-    plan = state.get("campaigns")
-    ids = [cid for cid in plan if isinstance(cid, str) and len(cid) <= 64 and CAMPAIGN_ID.fullmatch(cid)] if isinstance(plan, list) else []
+    ids = _plan(state)
     setups = _setups(state, ids, cards)
     return {"state": "ready" if exists else "missing", "cards": cards, "campaignIds": ids, "setup": setups,
             "confirmed": bool(state.get("provisioning_job")) or isinstance(state.get("provisioned"), dict),
             # Of the campaigns the user picked: the ideas they left for later are not being set up.
             "provisioningComplete": bool(setups) and all(entry["state"] == "installed" for entry in setups),
             "provisioningFailed": any(entry["state"] == "failed" for entry in setups)}
+
+
+def cut_off_setups(home: Path) -> list[str]:
+    """The picked campaigns whose setup ended halfway. A pick is saved first; then the card that writes its plan is made, and
+    its installation is scheduled. A time limit or a restart can come in between, and no plan is written until OMA goes on."""
+    exists, cards = _cards(archived=True)  # a card that was archived was made, and isn't made again
+    state = _state(home) if exists else {}
+    made, scheduled = {card["key"] for card in cards}, bool(state.get("provisioning_job"))
+    return [entry["campaignId"] for entry in _setups(state, _plan(state), cards)
+            if entry["state"] in ("planning", "blocked") and entry["campaignId"] not in _PICKING
+            and not (scheduled and entry["card"] in made)]
 
 
 _UNPLANNED = {
@@ -177,8 +201,9 @@ def _run(home: Path, action: str, *args: str, timeout: int = 60) -> dict:
         python = str(interpreter) if interpreter.is_file() else sys.executable
         run_campaign_command(home / "oma", [python, str(script), action, str(home), *args],
                              {"HERMES_HOME": str(home)}, timeout=timeout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise WorkspaceError(502, "oma-agent couldn’t update onboarding. Try again.") from None
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        failure = _CutOff if isinstance(error, subprocess.TimeoutExpired) else WorkspaceError
+        raise failure(502, "oma-agent couldn’t update onboarding. Try again.") from None
     return onboarding_progress(home)
 
 
@@ -305,7 +330,22 @@ def setup_campaign(home: Path, campaign_id: object) -> dict:
     progress = _plan_cards(home)
     if not isinstance(campaign_id, str) or campaign_id not in progress["campaignIds"]:
         raise WorkspaceError(422, "Pick a campaign that is in the plan.")
-    return _run(home, "setup", campaign_id)
+    _PICKING.add(campaign_id)
+    try:
+        return _run(home, "setup", campaign_id)
+    except _CutOff:
+        # Once the pick is saved, the install worker makes what is missing: for its owner, OMA is setting it up.
+        progress = onboarding_progress(home)
+        if not any(entry["campaignId"] == campaign_id and entry["state"] != "failed" for entry in progress["setup"]):
+            raise
+        return progress
+    finally:
+        _PICKING.discard(campaign_id)
+
+
+def finish_setup(home: Path, campaign_id: str) -> dict:
+    """Go on with a setup that was cut off: what was made stays, and what is missing is added."""
+    return _run(home, "setup", campaign_id, timeout=SETUP_SECONDS)
 
 
 def install_planned(home: Path) -> dict:

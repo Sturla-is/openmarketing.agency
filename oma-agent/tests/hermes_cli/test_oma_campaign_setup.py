@@ -5,12 +5,14 @@ Until that plan is there, the apps its play always uses can already be connected
 
 from http.client import HTTPConnection
 import json
-from subprocess import TimeoutExpired
+from subprocess import CalledProcessError, TimeoutExpired
 from threading import Event, Lock, Thread
 
 import pytest
 
+from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_write
+from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.kickoff import play_tools
 from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_workspace import campaign_installs, onboarding, process, server
@@ -139,11 +141,112 @@ def test_an_installation_gets_more_time_than_a_request(tmp_path, monkeypatch):
     monkeypatch.setattr(onboarding, "run_campaign_command", lambda *_args, timeout: limits.append(timeout))
     monkeypatch.setattr(onboarding, "onboarding_progress", lambda _home: {})
     onboarding.install_planned(tmp_path)
-    assert limits == [onboarding.INSTALL_SECONDS] and onboarding.INSTALL_SECONDS >= 15 * 60
+    onboarding.finish_setup(tmp_path, "seo")
+    assert limits == [onboarding.INSTALL_SECONDS, onboarding.SETUP_SECONDS]
+    assert onboarding.INSTALL_SECONDS >= 15 * 60 and onboarding.SETUP_SECONDS >= 5 * 60
 
     process.run_campaign_command(tmp_path, ["sleep", "0.1"], {}, timeout=30)
     with pytest.raises(TimeoutExpired):
         process.run_campaign_command(tmp_path, ["sleep", "30"], {}, timeout=0.1)
+
+
+@pytest.fixture
+def plan(tmp_path, monkeypatch):
+    """A plan of three campaigns on a real board: listings is installed, seo was picked, and posts is still an idea."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    script = tmp_path / "skills/oma/oma-onboarding/scripts/board.py"
+    script.parent.mkdir(parents=True)
+    script.touch()
+    kanban_db.create_board(onboarding.BOARD)
+    state = {"campaigns": ["listings", "seo", "posts"], "provisioning_job": "job_1", "provisioned": {"listings": "installed"},
+             "setup": [{"campaign": "listings", "card": "campaign-1"}, {"campaign": "seo", "card": "campaign-2"}]}
+
+    def save(**changes):
+        state.update(changes)
+        path = tmp_path / "oma/brand/.onboarding.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(state))
+        return state
+
+    def card(key):
+        with connect_closing(board=onboarding.BOARD) as conn:
+            return kanban_db.create_task(conn, title=key, created_by=onboarding.BOARD, idempotency_key=f"onboarding:{key}")
+
+    save()
+    card("campaign-1")
+    return tmp_path, save, card
+
+
+def test_a_setup_is_cut_off_until_its_plan_has_a_card_and_its_installation_a_job(plan):
+    home, save, card = plan
+    assert onboarding.cut_off_setups(home) == ["seo"], "neither the installed one nor an idea"
+    task = card("campaign-2")
+    assert onboarding.cut_off_setups(home) == []
+    save(provisioning_job="")
+    assert onboarding.cut_off_setups(home) == ["seo"], "nothing would install it"
+    save(provisioning_job="job_1")
+    with connect_closing(board=onboarding.BOARD) as conn:
+        assert kanban_db.archive_task(conn, task)
+    assert onboarding.cut_off_setups(home) == [], "a card that somebody archived isn't made again"
+
+
+def test_a_pick_that_was_saved_goes_on_when_its_request_runs_out_of_time(plan, monkeypatch):
+    """Its owner saw an error, and the campaign waited for a plan that nobody would write."""
+    home, save, card = plan
+    card("campaign-2")
+    monkeypatch.setattr(onboarding, "_plan_cards", onboarding.onboarding_progress)
+    setups, meanwhile = save()["setup"], []
+
+    def pick(error, **saved):
+        def command(*_args, **_options):
+            save(**saved)
+            meanwhile.append(onboarding.cut_off_setups(home))
+            raise error
+
+        monkeypatch.setattr(onboarding, "run_campaign_command", command)
+        return onboarding.setup_campaign(home, "posts")
+
+    picked = [*setups, {"campaign": "posts", "card": "campaign-3"}]
+    late = TimeoutExpired("board.py", 60)
+    with pytest.raises(WorkspaceError):
+        pick(late)  # before the pick was saved
+    with pytest.raises(WorkspaceError):
+        pick(CalledProcessError(1, "board.py"), setup=picked)  # a step was refused
+    with pytest.raises(WorkspaceError):
+        pick(late, setup=picked, provisioned={"listings": "installed", "posts": "draft"})  # a failed one, not tried again yet
+    assert pick(late, setup=picked, provisioned={"listings": "installed"})["setup"][-1] == {
+        "campaignId": "posts", "card": "campaign-3", "state": "planning"}
+    assert meanwhile == [[], [], [], []], "nothing is cut off while its request is still at it"
+    assert onboarding.cut_off_setups(home) == ["posts"], "the install worker goes on with it"
+
+
+def test_the_worker_goes_on_with_a_setup_that_was_cut_off(tmp_path, monkeypatch):
+    """Its plan had no card, so its owner waited on a screen that could never move on."""
+    cut_off, tried, rounds, again = ["seo"], [], [], Event()
+    monkeypatch.setattr(campaign_installs, "_SECONDS", 0.01)
+    monkeypatch.setattr(onboarding, "cut_off_setups", lambda _home: list(cut_off))
+    monkeypatch.setattr(onboarding, "onboarding_progress", lambda _home: {"setup": [
+        {"campaignId": "seo", "card": "campaign-2", "state": "planning"},
+        {"campaignId": "listings", "card": "campaign-1", "state": "installing"}]})
+    several = Event()
+    monkeypatch.setattr(onboarding, "install_planned", lambda _home: rounds.append(1) or len(rounds) > 5 and several.set())
+
+    def finish(_home, campaign_id):
+        tried.append(campaign_id)
+        if len(tried) == 1:
+            raise WorkspaceError(502, "The board is busy.")
+        cut_off.clear()
+        again.set()
+
+    monkeypatch.setattr(onboarding, "finish_setup", finish)
+    worker = campaign_installs.CampaignInstallWorker(tmp_path)
+    try:
+        assert several.wait(5), "one that can't be finished holds up no other campaign's installation"
+        assert tried == ["seo"], "and waits before the next try"
+        campaign_installs.look_again(picked=True)
+        assert again.wait(5) and tried == ["seo", "seo"]
+    finally:
+        worker.stop()
 
 
 def test_the_console_reads_what_oma_thinks(tmp_path, monkeypatch):
