@@ -210,6 +210,10 @@ def test_the_publisher_first_completes_a_page_that_did_not_come_back_whole(home,
     assert ask("Join")["status"] == "name_the_button"
     browser.ready, browser.refuse = {}, {"captcha/handover": (410, "loaded again, this page asks for no check")}
     assert ask()["status"] == "fill_again"
+    # The check of a sign-in window is there only once the window is open again (index.dodopayments.com).
+    browser.ready, browser.refuse = {"id": None, "later": True, "missing": ["Email"]}, {}
+    later = ask("Send me a magic link")
+    assert (later["status"], later["fields"]) == ("fill_again", ["Email"]) and "comes only after a step" in later["message"]
     assert browser.tabs == {"t-1": SIGN_UP} and owner_ticks.listing(home) == {"ticks": []}
     with pytest.raises(publications.PublicationError, match="words on the form's button"):
         ask("x" * 121)

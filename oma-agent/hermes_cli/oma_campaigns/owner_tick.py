@@ -101,6 +101,11 @@ def prepare(home: Path, campaign_id: str, url: str, submit: str = "") -> dict | 
     try:
         with browser:
             check = browser.post(f"/tabs/{tab}/captcha/handover", {"submit": submit})
+            if check.get("later"):
+                return {"status": "fill_again", "fields": check.get("missing") or [], "message": "OMA loaded this page again for the "
+                        "owner's tick, and the check is not on it yet: it comes only after a step, such as a window that a button "
+                        "opens. Take that step again in the same tab, fill in what is empty there, leave the box of the check alone, "
+                        "and run this again while that box is on the page, with `submit` set to the words on the button beside it."}
             if not check.get("id"):
                 return None  # not the add-on's answer
             if check.get("missing"):

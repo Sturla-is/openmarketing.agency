@@ -6,7 +6,8 @@
  * gets the code. Nothing else moves: the sign-in, the cookies and the filled form stay here, and OMA sends the form.
  *
  *   prepare   load the page again with a stand-in for the check's script and put back what was filled in. The stand-in has
- *             the script's own functions but runs no check: it says what the page asked for and waits for a code
+ *             the script's own functions but runs no check: it says what the page asked for and waits for a code. A page
+ *             that shows its check only after a step answers `later`: the agent takes the step again and asks once more
  *   restore   the same in a new tab, seconds before the owner's code comes. A page can stay closed while it waits for them
  *   finish    give the code to the page the way the real script does, then press the form's own button
  *
@@ -16,6 +17,8 @@
 
 const KEEP_MS = 26 * 60 * 60 * 1000;
 const KEEP_MOST = 40;
+const HOPELESS_MS = 60 * 60 * 1000;
+const MISSES = 3;
 const ASK_TIMEOUT_MS = 15000;
 const FIELD_TIMEOUT_MS = 4000;
 const RESULT_TIMEOUT_MS = 20000;
@@ -332,11 +335,14 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
   const saved = new Map();          // handover id -> what it needs to come back
   const guarded = new WeakSet();    // pages whose check scripts are replaced
   const uploads = new WeakMap();    // page -> the files the agent gave it, in order
+  const missed = new WeakMap();     // page -> how often it had no check to tick when it was asked for one
+  const hopeless = new Map();       // role and address -> when no check to tick came up there
 
   const fail = (status, message) => Object.assign(new Error(message), { statusCode: status });
 
   function tidy() {
     for (const [id, item] of saved) if (now() - item.at > KEEP_MS) saved.delete(id);
+    for (const [place, at] of hopeless) if (now() - at > HOPELESS_MS) hopeless.delete(place);
     while (saved.size > KEEP_MOST) saved.delete(saved.keys().next().value);
   }
 
@@ -386,19 +392,25 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     }
   }
 
-  /** Open the page with the stand-ins in place, up to the moment it has asked for its check. */
+  /** The page as the site sends it, with its own checks. */
+  async function letGo(page, url) {
+    await unguard(page);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+  }
+
+  /** Open the page with the stand-ins in place, up to the moment it has asked for its check; false when it asks for none yet. */
   async function open(page, url, wants) {
+    const wall = () => page.mainFrame().evaluate(isWall).catch(() => false);
     await guard(page);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await until(page, ASK_TIMEOUT_MS, async () => chosen(await asked(page), wants) ?? await page.mainFrame().evaluate(isWall).catch(() => false));
-    if (!chosen(await asked(page), { kind: wants.kind }) || await page.mainFrame().evaluate(isWall).catch(() => false)) {
-      const wall = await page.mainFrame().evaluate(isWall).catch(() => false);
-      await unguard(page);
-      if (wall) await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
-      throw wall ? fail(409, 'Cloudflare now checks this whole page before it shows the form. A code can\'t pass that check, only a browser can')
-        : fail(410, 'loaded again, this page asks for no Turnstile, reCAPTCHA or hCaptcha that a person could tick');
+    await until(page, ASK_TIMEOUT_MS, async () => chosen(await asked(page), wants) ?? await wall());
+    if (await wall()) {
+      await letGo(page, url);
+      throw fail(409, 'Cloudflare now checks this whole page before it shows the form. A code can\'t pass that check, only a browser can');
     }
+    if (!chosen(await asked(page), { kind: wants.kind })) return false;
     await settle(page, 600);
+    return true;
   }
 
   async function forms(page) {
@@ -484,16 +496,28 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     if (kind && !SCRIPTS[kind]) throw fail(422, `a person's code is for ${Object.keys(SCRIPTS).join(', ')}`);
     const form = await forms(page);
     const files = uploads.get(page) ?? [];
+    const place = `${userId} ${url.split('#')[0]}`;
     let missing = [];
     if (!again) {
       // Another kind of check is left alone, with the form as it is: a person then works in the page itself.
       const here = await Promise.all(page.frames().filter((frame) => !frame.isDetached()).map((frame) => frame.evaluate(hasCheck).catch(() => false)));
-      if (!here.some(Boolean)) throw fail(404, 'this page has no Turnstile, reCAPTCHA or hCaptcha');
+      if (!here.some(Boolean) || now() - (hopeless.get(place) ?? -Infinity) < HOPELESS_MS) throw fail(404, 'this page has no Turnstile, reCAPTCHA or hCaptcha that a person could tick');
       await open(page, url, { kind });
       missing = await refill(page, form, files);
     }
-    const check = chosen(await asked(page), { kind });
-    if (!check) throw fail(404, 'the page asks for no check that a person could tick now');
+    const checks = await asked(page), check = chosen(checks, { kind });
+    if (!check) {
+      // Some pages show their check only after a step: in a window that a button opens (index.dodopayments.com), or on the
+      // form's next page. The agent takes that step again with the stand-in in place. A check with only a score never comes.
+      const times = (missed.get(page) ?? 0) + 1;
+      missed.set(page, times);
+      if (times < MISSES && !checks.some((own) => own.score)) return { later: true, missing };
+      missed.delete(page);
+      hopeless.set(place, now());
+      await letGo(page, url);
+      throw fail(410, 'no Turnstile, reCAPTCHA or hCaptcha that a person could tick came up on this page');
+    }
+    missed.delete(page);
     const pressed = await button(page, submit);
     const item = { id: makeId(), userId, url, at: now(), kind: check.kind, sitekey: check.sitekey, action: check.action, cdata: check.cdata,
       invisible: check.invisible, enterprise: check.enterprise, submit: submit || pressed?.text || '', form, files, missing,
@@ -514,7 +538,7 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
   async function restore({ page, userId, id }) {
     const item = known(id, userId);
     if (!item.closes) throw fail(409, 'this page has to be filled in again by hand');
-    await open(page, item.url, item);
+    if (!await open(page, item.url, item)) throw fail(409, 'the page asks for no check now');
     const missing = await refill(page, item.form, item.files);
     if (missing.length) throw fail(409, `the page did not take these again: ${missing.join(', ').slice(0, 200)}`);
     return view(item, { ready: true });

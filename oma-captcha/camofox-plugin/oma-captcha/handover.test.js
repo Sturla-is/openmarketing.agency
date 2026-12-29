@@ -49,15 +49,16 @@ test('a page that did not take everything again says what is missing', () => {
 
 /**
  * A page whose frames answer the functions sent into them. `checks` is what the stand-ins were asked for, `button` the
- * form's own one ({ text, off }), and `answers` what the page shows at each look after it was pressed.
+ * form's own one ({ text, off }), and `answers` what the page shows at each look after it was pressed. `script`: the page
+ * brings the check's script, whatever it asks for.
  */
-function fakePage({ checks = [], wall = false, button = null, answers = [] } = {}) {
+function fakePage({ checks = [], wall = false, button = null, answers = [], script = false } = {}) {
   const frame = { isDetached: () => false, url: () => 'https://tools.example/submit', given: [],
     evaluate: async (fn, arg) => {
       if (fn === readChecks) return { kinds: [], checks };
       if (fn === fieldsOf) return { fields: [], hidden: [] };
       if (fn === isWall) return wall;
-      if (fn === hasCheck) return wall || checks.length > 0;
+      if (fn === hasCheck) return script || wall || checks.length > 0;
       if (arg?.slot) { frame.given.push(arg); checks[0].given = true; }
       return undefined;
     },
@@ -102,9 +103,31 @@ test('a page with nothing to tick is left as it was', async () => {
   const other = fakePage();                     // a text CAPTCHA, say: loading the page again would empty its form
   await assert.rejects(desk().prepare({ page: other, userId: 'publisher' }), { statusCode: 404 });
   assert.deepEqual([other.visits, other.routes], [0, 0]);
-  const page = fakePage({ checks: [check({ score: true })] });
-  await assert.rejects(desk().prepare({ page, userId: 'publisher' }), { statusCode: 410 });
-  assert.equal(page.routes, 0);
+  // Only a score: the page is loaded once more with its own check, and not asked for a tick again soon.
+  const handovers = desk(), page = fakePage({ checks: [check({ score: true })] });
+  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 410 });
+  assert.deepEqual([page.visits, page.routes], [2, 0]);
+  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 404 });
+  assert.equal(page.visits, 2);
+});
+
+test('a check that comes only after a step is asked for once the agent took it again', async () => {
+  // index.dodopayments.com, 29 December: Submit opens a sign-in window, and the check is in there.
+  const checks = [], handovers = desk(), page = fakePage({ checks, script: true, button: { text: 'Send me a magic link', off: false } });
+  assert.deepEqual(await handovers.prepare({ page, userId: 'publisher', submit: 'Send me a magic link' }), { later: true, missing: [] });
+  assert.deepEqual([page.visits, page.routes], [1, 1]);          // the stand-in stays, so the window opens with it
+  checks.push(check({ kind: 'turnstile' }));
+  const ready = await handovers.prepare({ page, userId: 'publisher', submit: 'Send me a magic link' });
+  assert.deepEqual([ready.kind, ready.button, ready.closes, page.visits], ['turnstile', 'Send me a magic link', false, 1]);
+});
+
+test('a page whose check never comes is given back instead of asked for ever', async () => {
+  const handovers = desk(), page = fakePage({ script: true });
+  for (let round = 0; round < 2; round += 1) assert.equal((await handovers.prepare({ page, userId: 'publisher' })).later, true);
+  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 410 });
+  assert.deepEqual([page.visits, page.routes], [2, 0]);
+  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 404 });
+  assert.equal(page.visits, 2);
 });
 
 test("the form is sent with its own button, and the answer read is the site's", async () => {

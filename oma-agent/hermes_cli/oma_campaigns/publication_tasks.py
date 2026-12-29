@@ -135,7 +135,8 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                            "person once whether to clear these. ")
     return question + (f"fill in the whole form, leave the page open and run `{command} person-step "
                        f"{publication_id} {revision}` with JSON `{{claim_token, url, reason, submit}}` on stdin: `url` is "
-                       "the page's address, `submit` the exact words on the form's send button, and `reason` says what to "
+                       "the page's address, `submit` the exact words on the button that goes with the check (a sign-in "
+                       "window has its own), and `reason` says what to "
                        "do (\"Solve the CAPTCHA on <directory>, then press Done\"). Its `status` says what comes next. "
                        "`asked`: the owner ticks the check in their own browser and OMA sends your filled form with it, so "
                        "block this card with `kanban_block` exactly as `block_card` says and end the run. When the card "
