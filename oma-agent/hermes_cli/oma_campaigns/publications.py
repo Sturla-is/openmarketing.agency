@@ -2280,7 +2280,10 @@ def _close_finished_tabs(home: Path, campaign_id: str, directory: Path, config: 
     _, board = _publisher(home, config)
     for task_id, step in _browser_steps(directory).items():
         card, run_id = _publisher_card(home, board, task_id) if TASK_ID.fullmatch(task_id) else (None, None)
-        if card is not None and card[1] == "blocked" and isinstance(step, dict) and run_id == step.get("run_id"):
+        if card is None or not isinstance(step, dict):
+            continue
+        # After the owner's tick the site can go on in that page, which stays open for the card's next run.
+        if (card[1] == "blocked" and run_id == step.get("run_id")) or (card[1] in ("ready", "running") and step.get("sent_at")):
             keep.add(urlsplit(str(step.get("url", ""))).hostname or "")
     with connect_campaign_data(directory) as conn:
         for row in (conn.execute("SELECT * FROM publications WHERE status = 'publishing'") if conn else []):

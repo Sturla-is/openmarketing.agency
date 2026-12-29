@@ -230,7 +230,10 @@ def finish(home: Path, campaign_id: str, step: dict, tab: str, code: str) -> dic
         answer = browser.post(f"/tabs/{tab}/captcha/handover/finish", {"id": step["check"]["id"], "code": code})
         if answer.get("sent"):
             mark_sent(home, campaign_id, step)
-            browser.close(tab)
+            if answer.get("fields") and not answer.get("asked_again"):
+                answer["open_tab"] = tab  # the site goes on in this page, often with a code it just emailed
+            else:
+                browser.close(tab)
         return answer
 
 
@@ -247,7 +250,14 @@ def comment(step: dict, answer: dict) -> str:
         return (sent + " The site asked for the check again, so it may not have taken the form. Look on the site first; when "
                 "it isn't there, fill in the form and ask the owner once more. When a second tick is refused too, stop asking: "
                 "finish with the CAPTCHA fallback of your task." + says)
-    return sent + " Don't fill it in or send it again. Judge from the page whether the site took it, and carry on from there." + says
+    sent += " Don't fill it in or send it again. Judge from the page whether the site took it, and carry on from there."
+    if tab := answer.get("open_tab"):
+        sent += (" The page asks for something more, so OMA left it open for you. Do that in this page: a new one starts over and "
+                 f"asks for the check again. It is tab {tab} of your own session in OMA's browser. Your browser tools open a tab "
+                 f"of their own, so use the browser's API from the terminal for this one, with your userId: GET /tabs/{tab}/snapshot, "
+                 f"then POST /tabs/{tab}/type, /click or /press. When it wants a code from an email, read that with "
+                 "`directory-inbox` first. It closes after 30 minutes without use.")
+    return sent + says
 
 
 def _board(home: Path, campaign_id: str) -> str:

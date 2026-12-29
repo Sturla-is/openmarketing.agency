@@ -280,9 +280,24 @@ def test_a_form_that_went_out_is_over_even_when_its_card_cannot_go_on(home, brow
 
 def test_the_site_asking_again_is_not_a_success(home, browser):
     card_id = _asked_sign_up(home)
-    browser.answer = {**browser.answer, "asked_again": True}
+    browser.answer = {**browser.answer, "asked_again": True, "fields": ["Email"]}
     assert _tick(home)["state"] == "refused"
     assert "asked for the check again" in _card(card_id)[1][-1]
+    assert browser.tabs == {}
+
+
+def test_a_page_that_wants_an_emailed_code_stays_open_for_the_cards_next_run(home, browser):
+    # auth.webcatalog.io emails a code after the tick. Only the page that asked for it takes it: a new one starts over.
+    card_id = _asked_sign_up(home)
+    browser.answer = {**browser.answer, "fields": ["Code"], "page": {"url": SIGN_UP, "title": "Sign in", "text": "Enter the code we sent."}}
+    assert _tick(home)["state"] == "sent"
+    assert browser.tabs == {"t-2": SIGN_UP}
+    said = _card(card_id)[1][-1]
+    assert "It is tab t-2 of your own session" in said and "a new one starts over" in said and "`directory-inbox`" in said
+    # Another card asks for a person meanwhile, which closes the pages nobody needs any more.
+    browser.tabs["t-3"] = "https://elsewhere.example/"
+    publications._close_finished_tabs(home, "demo", *publications._campaign(home, "demo"), SUBMIT)
+    assert browser.tabs == {"t-2": SIGN_UP}
 
 
 def test_nothing_goes_out_while_the_campaign_is_paused(home, browser, monkeypatch):

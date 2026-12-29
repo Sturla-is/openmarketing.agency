@@ -24,6 +24,8 @@ const FIELD_TIMEOUT_MS = 4000;
 const RESULT_TIMEOUT_MS = 20000;
 const STEADY_TIMEOUT_MS = 9000;
 const TEXT_MAX = 1500;
+// The stand-in's own words on the page, which change as the code comes: no part of what the site says.
+const BOX = /The owner ticks this check in their own browser\. OMA adds it here\. Leave this box alone\.|The check is done\./g;
 
 const SCRIPTS = {
   turnstile: /^https:\/\/challenges(?:\.fed)?\.cloudflare\.com\/turnstile\/v0\/(?:[^?#]*\/)?api\.js(?:[?#]|$)/i,
@@ -301,6 +303,7 @@ export function findButton(words) {
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const words = (seen) => seen.text.replace(BOX, '').replace(/\s+/g, ' ').trim();
 const name = (path) => String(path).split('/').at(-1);
 
 /** What of the saved form is not on the page now, by label. */
@@ -552,20 +555,34 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     return { url: page.url(), title: await page.title().catch(() => ''), text };
   }
 
-  /** The page once its words stay the same for a moment: a "Sending..." is not its answer yet. */
-  async function steady(page) {
+  /** What the page asks its site from now on: `pending` while an answer is due. Pictures, fonts and beacons don't count. */
+  function requestsOf(page) {
+    const open = new Set();
+    const watch = { request: (request) => { if (/^(document|xhr|fetch)$/.test(request.resourceType())) open.add(request); },
+      requestfinished: (request) => open.delete(request), requestfailed: (request) => open.delete(request) };
+    for (const [event, seen] of Object.entries(watch)) page.on(event, seen);
+    return { pending: () => open.size > 0, stop: () => { for (const [event, seen] of Object.entries(watch)) page.off(event, seen); } };
+  }
+
+  /** The page once its site answered and its words stay the same for a moment: a "Sending..." is not the answer yet. */
+  async function steady(page, pending) {
     const end = now() + STEADY_TIMEOUT_MS;
     let last = await outcome(page), since = now();
-    while (now() < end && now() - since < 1800) {
+    for (let busy = pending(); now() < end && (busy || now() - since < 1800); busy = pending()) {
       await settle(page, 300);
       const next = await outcome(page);
-      if (next.text !== last.text || next.url !== last.url) since = now();
+      if (busy || next.text !== last.text || next.url !== last.url) since = now();
       last = next;
     }
     return last;
   }
 
-  async function finish({ page, userId, id, code, send = true }) {
+  async function finish(request) {
+    const requests = requestsOf(request.page);
+    try { return await sendWith(request, requests.pending); } finally { requests.stop(); }
+  }
+
+  async function sendWith({ page, userId, id, code, send = true }, pending) {
     const item = known(id, userId);
     if (typeof code !== 'string' || code.length < 20 || code.length > 8192 || !/^[\w.\-+/=|:]+$/.test(code)) throw fail(422, 'that is not a check code');
     if (!guarded.has(page)) throw fail(409, 'this page is not waiting for a code');
@@ -584,32 +601,42 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     let before = await outcome(page);
     await check.frame.evaluate(({ slot, text }) => document.documentElement.setAttribute(slot, text),
       { slot: `data-oma-code-${check.kind}`, text: JSON.stringify({ n: check.n, code }) });
-    // Some pages take the code and put the widget away at once.
-    const taken = !!await until(page, 3000, async () => { const own = await again(); return own ? own.given || own.gone : page.url() !== start; });
+    // Some pages take the code and put the widget away, or back as it was, at once.
+    const taken = !!await until(page, 3000, async () => { const own = await again(); return own ? own.given || own.gone || own.resets > check.resets : page.url() !== start; });
     if (!send) {
       const after = await button(page, item.submit);
       return { ...view(item), taken, sent: false, button: after ? { text: after.text, off_before: offBefore, off_after: after.off } : null };
     }
     if (press && !pressed) {
       press = await until(page, 6000, async () => { const found = await button(page, item.submit); return found && !found.off ? found : null; });
-      if (!press) throw fail(409, `the page took the code, but its ${item.submit || 'send'} button stays off`);
-      before = await outcome(page);            // read here: the stand-in's own box changes its words as the code comes
-      await press.element.click({ timeout: 8000 });
+      // A check in a window of its own can send the form as the code comes. The form's button is then gone, not off.
+      const wentOn = !press && !await button(page, item.submit) && (page.url() !== start || words(await outcome(page)) !== words(before));
+      if (!press && !wentOn) throw fail(409, `the page took the code, but its ${item.submit || 'send'} button stays off`);
+      if (press) {
+        before = await outcome(page);            // read here: the stand-in's own box changes its words as the code comes
+        await press.element.click({ timeout: 8000 });
+      }
       pressed = true;
     }
     // Some pages send their form as the code comes. One without such a button that stayed where it was has sent nothing.
     if (!pressed && page.url() === start) {
-      return { ...view(item), taken, sent: false, page: await steady(page), next: `The page has the code, but no ${item.submit ? `"${item.submit}"` : 'send'} `
+      return { ...view(item), taken, sent: false, page: await steady(page, pending), next: `The page has the code, but no ${item.submit ? `"${item.submit}"` : 'send'} `
         + "button was found on it. Press the form's own button in this tab now: the code is good for a few minutes only." };
     }
     // Sent. The page answers with another address, other words, or by asking for the check again.
     await until(page, RESULT_TIMEOUT_MS, async () => page.url() !== start || (await again())?.resets > check.resets
       || (await outcome(page)).text !== before.text);
     await page.waitForLoadState('domcontentloaded', { timeout: 8000 }).catch(() => {});
-    const after = await steady(page), last = await again();
+    const after = await steady(page, pending), last = await again();
+    // Some pages put their check back as soon as its code is used, also when all goes well (auth.webcatalog.io). The site
+    // asks again when the check is on show once more, or when the page says what it said before.
+    const asksAgain = last?.resets > check.resets && after.url === start && (last.shown || words(after) === words(before));
+    // What to fill in next, such as a code the site just emailed. Often only this page takes it, and a new one starts over.
+    const next = (await forms(page)).flatMap((frame) => frame.form.fields)
+      .filter((field) => (field.sort === 'text' || field.sort === 'rich') && field.value === '').map((field) => field.label);
     saved.delete(item.id);
     await unguard(page);
-    return { ...view(item), taken, sent: true, asked_again: last?.resets > check.resets && after.url === start, page: after };
+    return { ...view(item), taken, sent: true, asked_again: asksAgain, fields: [...new Set(next)].slice(0, 8), page: after };
   }
 
   return { prepare, restore, finish, uploaded, asked, waits: (page) => guarded.has(page), drop: (id) => saved.delete(String(id)), size: () => saved.size };
