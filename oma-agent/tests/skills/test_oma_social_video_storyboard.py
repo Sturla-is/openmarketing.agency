@@ -322,6 +322,24 @@ def test_the_skill_documents_every_scene_and_its_example_passes():
     sb.check(data, sorted(names), [])
 
 
+def test_every_type_made_with_scenes_has_a_recipe_whose_storyboards_pass():
+    """The table and the recipes name the same types, and an agent that starts from a recipe starts from a storyboard
+    that can be made: it opens on the point in five words or fewer and closes with the brand."""
+    table = (FUNCTION / "SKILL.md").read_text(encoding="utf-8").split("## Video types\n")[1].split("\n## ")[0]
+    made_with_scenes = {name for name, how in re.findall(r"(?m)^\| `([\w-]+)` \| ([^|]+) \|", table) if "scenes" in how}
+    recipes = {file.stem: file.read_text(encoding="utf-8") for file in (FUNCTION / "references" / "types").glob("*.md")}
+    assert made_with_scenes and made_with_scenes <= set(recipes)
+    assert set(recipes) <= set(re.findall(r"(?m)^\| `([\w-]+)` \|", table))
+    for name in made_with_scenes:
+        boards = [json.loads(text) for text in re.findall(r"```json\n(.*?)```", recipes[name], re.DOTALL)]
+        assert boards, name
+        for data in boards:
+            shown = [s["photo"] for s in data["scenes"] if "photo" in s]
+            photos = {n for photo in shown for n in ([photo] if isinstance(photo, str) else photo)}
+            board = sb.check(data, sorted(photos), [])
+            assert sb.spoken(board.scenes[0].words) <= 5, name
+
+
 def test_the_checker_and_the_storyboard_agree_on_length_and_size():
     pytest.importorskip("numpy")
     import importlib.util

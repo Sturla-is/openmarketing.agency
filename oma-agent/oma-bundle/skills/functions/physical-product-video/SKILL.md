@@ -42,7 +42,7 @@ The type is the idea of the whole video; the scenes below are its parts. Never t
 - A `model-3d` or `story-2d` shows the pattern and the colours of a real version. The caption never says "photo" or "real".
 - 16:9 videos use `how-to`, `versus`, `hero` or `made`.
 
-Scenes to build each type from, with no scene type twice in a row: `versions` from `swap` and `bands`; `collage` from `drop`, `pile` and `word`; `hero` from `drop`, `closeup` and `photo`; `versus` from `duo` and `split`; `inside` and `how-to` from `step`, `closeup` and `photo`; `in-use` and `made` from `clip` and `photo`, with a product scene between them. The last one is always `end`. When `check` asks for more scene types, add a `closeup`, `photo` or `word` that says something new.
+**Each type has a recipe:** `references/types/<type>.md`, with a storyboard that passes the check (a finished script for the `cinetic` types), other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its product, words and order: a recipe is a start, not a template. The last scene is always `end`. When `check` asks for more scene types, add a `closeup`, `photo` or `word` that says something new.
 
 ## Steps
 
