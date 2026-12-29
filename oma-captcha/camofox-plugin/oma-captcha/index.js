@@ -14,8 +14,16 @@
  *   POST /tabs/:tabId/captcha/fetch    download a URL from inside a frame (its origin and cookies), e.g. challenge audio
  *   GET  /tabs/:tabId/captcha/media    challenge audio and images the page loaded since the first scan
  *
+ * A check that refuses this browser is ticked by the owner in their own (handover.js):
+ *
+ *   POST /tabs/:tabId/captcha/handover          get the page ready for the owner's code, its fields kept
+ *   POST /tabs/:tabId/captcha/handover/restore  open such a page again, filled in as it was
+ *   POST /tabs/:tabId/captcha/handover/finish   give the page the code, and press its own button
+ *
  * Enabled by OMA_CAPTCHA_PLUGIN=1 (plugin.json). Every route sits behind Camofox's own API key.
  */
+
+import { createHandovers } from './handover.js';
 
 const MAX_FRAMES = 40;
 const PROBE_TIMEOUT_MS = 2500;
@@ -388,6 +396,24 @@ export async function register(app, ctx) {
   const { sessions, normalizeUserId, log } = ctx;
   const auth = typeof ctx.auth === 'function' ? ctx.auth() : (_req, _res, next) => next();
   const media = new WeakMap();
+  const handovers = createHandovers({ log });
+  const turns = new WeakMap();
+
+  function tabOf(userId, tabId) {
+    const session = userId ? sessions.get(normalizeUserId(userId)) : null;
+    if (session) for (const group of session.tabGroups.values()) if (group.has(tabId)) return group.get(tabId);
+    return null;
+  }
+
+  // A page the owner's code brings back needs the files it had: the server says which ones an agent gave it.
+  ctx.events?.on('tab:upload', ({ userId, tabId, paths }) => handovers.uploaded(tabOf(userId, tabId)?.page, paths ?? []));
+
+  /** One hand-over step at a time on a page: the code can come while the page is still being filled in again. */
+  function inTurn(page, work) {
+    const turn = (turns.get(page) ?? Promise.resolve()).then(work, work);
+    turns.set(page, turn.catch(() => {}));
+    return turn;
+  }
 
   /**
    * One movement of the mouse. All tabs of the browser share one input queue, so a movement it never answers would stop
@@ -592,6 +618,15 @@ export async function register(app, ctx) {
     return { media: kept.filter((item) => item.at > since && (!kind || item.type.startsWith(kind)
       || (kind === 'audio' && /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(item.url)))) };
   });
+
+  route('post', 'handover', (req, tab) => inTurn(tab.page, () => handovers.prepare({ page: tab.page, userId: normalizeUserId(req.body.userId),
+    submit: String(req.body.submit ?? '').slice(0, 120), kind: String(req.body.kind ?? '') })));
+
+  route('post', 'handover/restore', (req, tab) => inTurn(tab.page, () => handovers.restore({ page: tab.page,
+    userId: normalizeUserId(req.body.userId), id: req.body.id })));
+
+  route('post', 'handover/finish', (req, tab) => inTurn(tab.page, () => handovers.finish({ page: tab.page,
+    userId: normalizeUserId(req.body.userId), id: req.body.id, code: req.body.code, send: req.body.send !== false })));
 
   log('info', 'oma-captcha plugin ready');
 }

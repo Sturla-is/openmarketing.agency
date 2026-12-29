@@ -1,7 +1,7 @@
 /** Exercises restart and cancellation of local development sessions with isolated sockets and child processes. */
 
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,7 +171,8 @@ test.skipIf(!supported || process.getuid?.() === 0)('dev-install removes group w
     const dir = realpathSync(cwd), plugin = join(dir, 'oma-captcha', 'camofox-plugin', 'oma-captcha'), outside = join(dir, 'outside.js');
     mkdirSync(plugin, { recursive: true });
     chmodSync(plugin, 0o775);
-    for (const name of ['index.js', 'plugin.json', 'enable.cjs']) {
+    const files = ['index.js', 'handover.js', 'plugin.json', 'enable.cjs'];
+    for (const name of files) {
       writeFileSync(join(plugin, name), '');
       chmodSync(join(plugin, name), 0o664);
     }
@@ -181,9 +182,14 @@ test.skipIf(!supported || process.getuid?.() === 0)('dev-install removes group w
     expect(checkoutCaptchaPlugin(dir)).toBeUndefined();
     expect(secureCaptchaPlugin(dir)).toBe(plugin);
     expect(statSync(plugin).mode & 0o777).toBe(0o755);
-    for (const name of ['index.js', 'plugin.json', 'enable.cjs']) expect(statSync(join(plugin, name)).mode & 0o777).toBe(0o644);
+    for (const name of files) expect(statSync(join(plugin, name)).mode & 0o777).toBe(0o644);
     expect(statSync(outside).mode & 0o777).toBe(0o664);
     expect(checkoutCaptchaPlugin(dir)).toBe(plugin);
     expect(secureCaptchaPlugin(dir)).toBeUndefined();
+    // Every file the browser server loads counts: one that others can write, or that is missing, leaves the plugin out.
+    chmodSync(join(plugin, 'handover.js'), 0o664);
+    expect(checkoutCaptchaPlugin(dir)).toBeUndefined();
+    unlinkSync(join(plugin, 'handover.js'));
+    expect(checkoutCaptchaPlugin(dir)).toBeUndefined();
   });
 });
