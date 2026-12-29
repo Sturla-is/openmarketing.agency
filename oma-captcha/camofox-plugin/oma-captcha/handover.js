@@ -231,6 +231,13 @@ export function isWall() {
     || !!document.querySelector('#challenge-form, #challenge-stage, #challenge-running, #cf-challenge-running');
 }
 
+/** Whether the page has one of the checks at all (self-contained). Asked first, because loading a page again empties its form. */
+export function hasCheck() {
+  return !!document.querySelector('.cf-turnstile, .g-recaptcha, .h-captcha, [name="cf-turnstile-response"], [name^="g-recaptcha-response"], '
+    + '[name="h-captcha-response"], script[src*="challenges.cloudflare.com/turnstile/"], script[src*="/recaptcha/"], script[src*="hcaptcha.com/"], '
+    + 'iframe[src*="challenges.cloudflare.com/"], iframe[src*="/recaptcha/"], iframe[src*="hcaptcha.com/"]');
+}
+
 /**
  * What is filled in on this page; or, given the key and place of one of those fields, its element as the page is now.
  * Self-contained: it is sent into the page. Values stay in this process.
@@ -389,7 +396,7 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
       await unguard(page);
       if (wall) await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
       throw wall ? fail(409, 'Cloudflare now checks this whole page before it shows the form. A code can\'t pass that check, only a browser can')
-        : fail(404, 'this page asks for no Turnstile, reCAPTCHA or hCaptcha that a person could tick');
+        : fail(410, 'loaded again, this page asks for no Turnstile, reCAPTCHA or hCaptcha that a person could tick');
     }
     await settle(page, 600);
   }
@@ -479,6 +486,9 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     const files = uploads.get(page) ?? [];
     let missing = [];
     if (!again) {
+      // Another kind of check is left alone, with the form as it is: a person then works in the page itself.
+      const here = await Promise.all(page.frames().filter((frame) => !frame.isDetached()).map((frame) => frame.evaluate(hasCheck).catch(() => false)));
+      if (!here.some(Boolean)) throw fail(404, 'this page has no Turnstile, reCAPTCHA or hCaptcha');
       await open(page, url, { kind });
       missing = await refill(page, form, files);
     }
@@ -491,7 +501,7 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
       closes: !again && !missing.length };
     saved.set(item.id, item);
     log('info', 'oma-captcha: a check waits for the owner', { kind: item.kind, closes: item.closes, missing: missing.length });
-    return view(item, { closes: item.closes });
+    return view(item, { closes: item.closes, button: pressed?.text ?? '' });
   }
 
   function known(id, userId) {

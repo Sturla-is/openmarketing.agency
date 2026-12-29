@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkOf, chosen, createHandovers, fieldsOf, findButton, isWall, missingFrom, readChecks, standIn } from './handover.js';
+import { checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isWall, missingFrom, readChecks, standIn } from './handover.js';
 
 test("only the checks' own scripts are replaced", () => {
   assert.equal(checkOf('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready'), 'turnstile');
@@ -14,7 +14,7 @@ test("only the checks' own scripts are replaced", () => {
 });
 
 test('what runs in the page is self-contained', () => {
-  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall]) {
+  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck]) {
     assert.doesNotMatch(fn.toString(), /\bimport\b|\brequire\(/);
     assert.doesNotThrow(() => new Function(`return (${fn})`));
   }
@@ -57,6 +57,7 @@ function fakePage({ checks = [], wall = false, button = null, answers = [] } = {
       if (fn === readChecks) return { kinds: [], checks };
       if (fn === fieldsOf) return { fields: [], hidden: [] };
       if (fn === isWall) return wall;
+      if (fn === hasCheck) return wall || checks.length > 0;
       if (arg?.slot) { frame.given.push(arg); checks[0].given = true; }
       return undefined;
     },
@@ -98,8 +99,11 @@ test("Cloudflare's page in front of the whole site is no check a code can pass",
 });
 
 test('a page with nothing to tick is left as it was', async () => {
+  const other = fakePage();                     // a text CAPTCHA, say: loading the page again would empty its form
+  await assert.rejects(desk().prepare({ page: other, userId: 'publisher' }), { statusCode: 404 });
+  assert.deepEqual([other.visits, other.routes], [0, 0]);
   const page = fakePage({ checks: [check({ score: true })] });
-  await assert.rejects(desk().prepare({ page, userId: 'publisher' }), { statusCode: 404 });
+  await assert.rejects(desk().prepare({ page, userId: 'publisher' }), { statusCode: 410 });
   assert.equal(page.routes, 0);
 });
 
@@ -117,7 +121,8 @@ test("the form is sent with its own button, and the answer read is the site's", 
 test('without a button to press nothing counts as sent', async () => {
   // launched.tools has no form of its own around its button: only the agent knows which one sends it.
   const handovers = desk(), page = fakePage({ checks: [check({ kind: 'turnstile' })] });
-  await handovers.prepare({ page, userId: 'publisher', submit: 'List my tool' });
+  // OMA asks the agent for the button's words when it finds none.
+  assert.equal((await handovers.prepare({ page, userId: 'publisher', submit: 'List my tool' })).button, '');
   const done = await handovers.finish({ page, userId: 'publisher', id: 'h1', code });
   assert.deepEqual([done.taken, done.sent], [true, false]);
   assert.match(done.next, /"List my tool" button.*Press the form's own button/);
