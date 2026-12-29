@@ -62,7 +62,9 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
   }
 
   const line = tick ? tickLine(tick) : "";
-  const page = tick && tick.state !== "sending" ? tickAddress(tick.url, tick.check) : undefined;
+  // The plain page first: OMA is signed in on the site and the owner's browser usually isn't, so the site's own page could
+  // send them to its sign-in, which has no check to show.
+  const page = tick && tick.state !== "sending" ? tickAddress(plainPage(tick.url), tick.check) : undefined;
   return <section className="tick-check" aria-label={`One tick on ${site}`}>
     <ol>
       <li data-done={seen || undefined}>
@@ -74,15 +76,16 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
         <strong>Open {site}</strong>
         <a className="cb pri q-cush" href={page} target="_blank" rel="noopener noreferrer" aria-disabled={!page || undefined} onClick={open}>
           Open the page<ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" /></a>
+        <p>The page is almost empty. That’s right: OMA has filled in the form already.</p>
       </li>
       <li>
         <strong>Press “{bookmarkName}” there and tick the box</strong>
         {phone && <p>To press it, type “{bookmarkName}” in the address bar of that page and tap the bookmark that shows up.</p>}
-        <p>No box on the page? Just press “{bookmarkName}”. It puts the site’s own box on top of the page.</p>
+        <p>There is no box until you press “{bookmarkName}”. Then the site’s own box comes up.</p>
         <div className="tick-box" aria-hidden="true"><b>Tick this box</b><span><i />Verify you are human</span></div>
-        <p>If the box ticks itself, there is nothing to click. That’s all: OMA has filled in the form and sends it.</p>
-        {tick && <a className="tick-link" href={tickAddress(plainPage(tick.url), tick.check)} target="_blank" rel="noopener noreferrer"
-          onClick={open}>Pressed it and still no box? Try a plain page of {site}</a>}
+        <p>If the box ticks itself, there is nothing to click. That’s all: OMA sends the form.</p>
+        {tick && <a className="tick-link" href={tickAddress(tick.url, tick.check)} target="_blank" rel="noopener noreferrer"
+          onClick={open}>Pressed it and still no box? Try the full page of {site}</a>}
       </li>
     </ol>
     {line && <p role="status" className="tick-line">
