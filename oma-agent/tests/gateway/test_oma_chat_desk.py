@@ -155,7 +155,7 @@ async def test_a_solved_task_is_never_mentioned(desk, workspace):
 @pytest.mark.asyncio
 async def test_a_tick_only_the_owner_can_give_comes_at_once_as_its_own_message(desk, monkeypatch):
     tick = _block("Submit to Toolhub")
-    monkeypatch.setattr(attention, "_tick_site", lambda _conn, task: "toolhub.example" if task.id == tick else "")
+    monkeypatch.setattr(attention, "_asked_tick", lambda _conn, task: {"tick": "toolhub.example"} if task.id == tick else {})
     await desk.pass_()
     await desk.pass_(60)
     [message] = [text for text in desk.texts if "toolhub.example" in text]

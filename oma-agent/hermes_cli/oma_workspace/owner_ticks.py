@@ -65,11 +65,9 @@ def _known(home: Path) -> tuple[list[_Tick], list[_Tick]]:
 
 
 def _view(tick: _Tick) -> dict:
-    step, check = tick.step, tick.step["check"]
+    step = tick.step
     return {"campaign": tick.campaign, "board": step["board"], "task": step["task_id"], "asked_at": step["asked_at"],
-            "site": owner_tick.site_of(step["url"]), "url": step["url"], "state": tick.state, "says": tick.says,
-            "check": {"kind": check["kind"], "sitekey": check["sitekey"] or "", "action": check["action"] or "",
-                      "cdata": check["cdata"] or "", "enterprise": bool(check["enterprise"]), "invisible": bool(check["invisible"])}}
+            "site": owner_tick.site_of(step["url"]), "state": tick.state, "says": tick.says, **owner_tick.on_site(step)}
 
 
 def listing(home: Path) -> dict:
@@ -99,15 +97,14 @@ def _open(home: Path, tick: _Tick) -> None:
 
 
 def _send(home: Path, tick: _Tick, code: str) -> None:
-    site = owner_tick.site_of(tick.step["url"])
     if owner_tick.paused(home, tick.campaign):
-        return tick.now("waiting", "This campaign is paused, so OMA sent nothing. Resume it, then tick the box again.")
+        return tick.now("waiting", "This campaign is paused, so OMA sent nothing. Resume it, then open the page again.")
     _bring_back(home, tick)
     try:
         answer = owner_tick.finish(home, tick.campaign, tick.step, tick.tab, code)
     except (LiveBrowserError, OSError) as error:
         if isinstance(error, LiveBrowserError) and error.status < 500:  # refused before the button was pressed
-            return _again(home, tick, f"The owner ticked the check on {site}, but OMA could not send the form: {error}. Nothing "
+            return _again(home, tick, f"{owner_tick.passed(tick.step)}, but OMA could not send the form: {error}. Nothing "
                           "was sent. Open the page, fill it in again, make sure its button can be pressed, and ask again the "
                           "same way.", "OMA couldn't send the form with it. It fills in the page again and asks you once more.")
         owner_tick.mark_sent(home, tick.campaign, tick.step)
@@ -126,7 +123,7 @@ def _work(home: Path, tick: _Tick, job, *args) -> None:
             _again(home, tick, owner_tick.LOST, "OMA's page had closed. It fills in the form again and asks you here in a few minutes.")
         except Exception as error:  # the owner looks at this tick: it must never stay on "sending"
             logger.warning("The owner's tick was not handled: %s", type(error).__name__, exc_info=True)
-            tick.now("waiting", "Something went wrong in OMA. Tick the box again in a minute.")
+            tick.now("waiting", "Something went wrong in OMA. Open the page again in a minute.")
 
 
 def _beside(work) -> None:
@@ -145,7 +142,8 @@ def _start(home: Path, tick: _Tick, state: str, job, *args) -> None:
 
 def _for_page(ticks: list[_Tick], page: object) -> _Tick:
     host = (urlsplit(page).hostname or "") if isinstance(page, str) and len(page) <= 2048 else ""
-    here = [tick for tick in ticks if host and _same_site(urlsplit(tick.step["url"]).hostname or "", host)]
+    here = [tick for tick in ticks if host and any(_same_site(urlsplit(own).hostname or "", host)
+                                                   for own in owner_tick.on_site(tick.step)["pages"])]
     if not here:
         raise WorkspaceError(404, f"No check on {host.removeprefix('www.') or 'that page'} waits for you now.")
     # Two campaigns can wait on one site: the one the owner opened is the one they ticked.
@@ -166,7 +164,9 @@ def update(home: Path, request: object) -> dict:
     tick = _for_page(ticks, request["page"])
     code = request["codes"].get(tick.step["check"]["kind"])
     if not isinstance(code, str) or not _CODE[0] <= len(code) <= _CODE[1]:
-        raise WorkspaceError(422, "That page's check wasn't ticked yet. Tick the box, then press Send to OMA again.")
+        raise WorkspaceError(422, "That page gave OMA nothing. Open it from the card in Approvals, then press Send to OMA there."
+                             if tick.step["check"].get("score") else
+                             "That page's check wasn't ticked yet. Tick the box, then press Send to OMA again.")
     _start(home, tick, "sending", _send, code)
     return _view(tick)
 

@@ -115,6 +115,8 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                 "check and run it again; when it is `not_shown`, nothing was refused and there is nothing to clear yet, so "
                 "fill in the form and submit it, and run it again if a box appears; when the site turns the form down and still "
                 "shows no box, go to the fallback at once, because the owner's own browser loads the box by itself; "
+                "when it is `score_only`, the site has no box and rates the browser as the form is sent, so submit it, and "
+                "when the site turns the form down go to the fallback at once: the owner's own browser gets the better score; "
                 "(3) scroll the widget into view and click its checkbox in Camofox (it may "
                 "sit inside the widget's frame; Turnstile's box is at its left edge), then wait and look again, up to "
                 "three clicks with a reload between; (4) solve a picture or text puzzle by reading it with vision "

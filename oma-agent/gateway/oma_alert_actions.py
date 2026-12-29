@@ -221,11 +221,15 @@ def build_alert(kind: AlertKind, item: AttentionItem, url: str, *, details_above
         )
     if item.tick:
         # Nothing to answer here: only the tick itself lets OMA go on, and that happens on the site.
-        lines = [f"☑️ One tick needed: {item.tick}",
-                 "OMA filled in the form there, but the site wants a person to tick one box. It takes a few seconds, and OMA "
-                 "sends the form right after.",
-                 'No CAPTCHA or Turnstile on the site? Press your "Send to OMA" bookmark there, and the box comes up.',
-                 "Tick it here: " + link if link else "Open Approvals in OMA to tick it."]
+        lines = ([f"☑️ One press needed: {item.tick}",
+                  "OMA filled in the form there, but the site takes it only with a person's browser behind it. There is nothing to "
+                  'tick: open the page, press your "Send to OMA" bookmark there, and OMA sends the form right after.',
+                  "Open it here: " + link if link else "Open Approvals in OMA to do it."] if item.press else
+                 [f"☑️ One tick needed: {item.tick}",
+                  "OMA filled in the form there, but the site wants a person to tick one box. It takes a few seconds, and OMA "
+                  "sends the form right after.",
+                  'No CAPTCHA or Turnstile on the site? Press your "Send to OMA" bookmark there, and the box comes up.',
+                  "Tick it here: " + link if link else "Open Approvals in OMA to tick it."])
         return OmaAlert(kind, code, "\n\n".join(lines), (), "", "")
     lines = ["⛔ A task is blocked", "", item.label]
     if details_above:

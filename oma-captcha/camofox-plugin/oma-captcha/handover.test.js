@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isWall, missingFrom, readChecks, standIn } from './handover.js';
+import { checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isWall, letsIn, missingFrom, readChecks, standIn } from './handover.js';
 
 test("only the checks' own scripts are replaced", () => {
   assert.equal(checkOf('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready'), 'turnstile');
@@ -14,7 +14,7 @@ test("only the checks' own scripts are replaced", () => {
 });
 
 test('what runs in the page is self-contained', () => {
-  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck]) {
+  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck, letsIn]) {
     assert.doesNotMatch(fn.toString(), /\bimport\b|\brequire\(/);
     assert.doesNotThrow(() => new Function(`return (${fn})`));
   }
@@ -32,7 +32,10 @@ test('the code goes to the check of the form that was filled in', () => {
   assert.equal(chosen([newsletter, form], { kind: 'turnstile' }), newsletter);
   // The page drew its widget again after a code: the new one is the one that waits.
   assert.equal(chosen([check({ given: true }), check({ n: 1 })]).n, 1);
-  assert.equal(chosen([check({ gone: true }), check({ score: true })]), null);
+  assert.equal(chosen([check({ gone: true })]), null);
+  // A check that only scores comes last: it is used where nothing can be ticked.
+  const score = check({ score: true, n: 3 }), hidden = check({ n: 1, shown: false, asked: false });
+  assert.deepEqual([chosen([score, hidden]), chosen([score]), chosen([score], { score: false })], [hidden, score, null]);
 });
 
 const field = (label, value, more = {}) => ({ key: `text|INPUT|text|${label}|||`, nth: 0, sort: 'text', label, value, ...more });
@@ -55,8 +58,10 @@ const [boxWaits, boxDone] = [/textContent = '(The owner ticks[^']+)'/, /textCont
  * form's own one ({ text, off }; off: 'always' stays off with the code too), and `answers` what the page shows at each look
  * after it was pressed. `script`: the page brings the check's script, whatever it asks for. `asks`: the empty fields it then
  * shows. `busy`: at how many looks its request is still out. `coded` and `pressed` run as the code comes and at the press.
+ * `sends`: where the site sends whoever opens an address, and `lets`: whether the page there lets a check in.
  */
-function fakePage({ checks = [], wall = false, button = null, answers = [], script = false, asks = [], busy = 0, coded, pressed } = {}) {
+function fakePage({ checks = [], wall = false, button = null, answers = [], script = false, asks = [], busy = 0, coded, pressed,
+  sends = (address) => address, lets = () => true } = {}) {
   const seen = {}, request = { resourceType: () => 'xhr' };
   const tell = (event) => { for (const listener of seen[event] ?? []) listener(request); };
   const frame = { isDetached: () => false, url: () => 'https://tools.example/submit', given: [],
@@ -75,15 +80,18 @@ function fakePage({ checks = [], wall = false, button = null, answers = [], scri
     if (page.presses && page.looks === busy) tell('requestfinished');
     return `${checks[0]?.given ? boxDone : boxWaits} ${page.says} ${page.presses ? answers[Math.min(page.looks++, answers.length - 1)] : ''}`.trim();
   };
-  const page = { frames: () => [frame], mainFrame: () => frame, url: () => 'https://tools.example/submit', routes: 0, visits: 0, presses: 0, looks: 0,
+  let at = 'https://tools.example/submit';
+  const page = { frames: () => [frame], mainFrame: () => frame, url: () => at, routes: 0, visits: 0, presses: 0, looks: 0, held: [],
     button, says: '', on: (event, listener) => { (seen[event] ??= new Set()).add(listener); }, off: (event, listener) => { seen[event].delete(listener); },
     heard: () => Object.values(seen).reduce((sum, listeners) => sum + listeners.size, 0), waitForLoadState: async () => {},
-    route: async () => { page.routes += 1; }, unroute: async () => { page.routes -= 1; }, goto: async () => { page.visits += 1; },
-    waitForTimeout: async () => {}, evaluate: async () => text(), title: async () => 'Submit' };
+    route: async (what, handler) => { page.routes += 1; page.held.push({ what, handler }); }, unroute: async () => { page.routes -= 1; },
+    goto: async (address) => { page.visits += 1; at = sends(address); },
+    waitForTimeout: async () => {}, evaluate: async (fn) => (fn === letsIn ? lets(at) : text()), title: async () => 'Submit' };
   return Object.assign(page, { frame });
 }
 
-const desk = () => { let time = 0; return createHandovers({ log: () => {}, now: () => { time += 500; return time; }, makeId: () => 'h1' }); };
+/** `facts`: what the solver's probe finds in every frame. */
+const desk = (facts = {}) => { let time = 0; return createHandovers({ log: () => {}, probe: async () => facts, now: () => { time += 500; return time; }, makeId: () => 'h1' }); };
 const code = `0.${'x'.repeat(300)}`;
 
 test('a code reaches the check it is for, once, and only from the role whose page it is', async () => {
@@ -108,33 +116,105 @@ test("Cloudflare's page in front of the whole site is no check a code can pass",
   assert.equal(page.visits, 2);
 });
 
-test('a visitor finds the box only on a page that shows this very one', async () => {
-  const wanted = { kind: 'turnstile', sitekey: '0x4' }, url = 'https://tools.example/submit';
-  const look = async (checks) => {
-    const handovers = desk(), page = fakePage({ checks });
-    const { shown, url: landed } = await handovers.look({ page, url, ...wanted });
-    // Opened once and with the stand-ins, so no check runs for it, and nothing is kept.
-    assert.deepEqual([page.visits, page.routes, handovers.size(), landed], [1, 1, 0, url]);
-    return shown;
-  };
-  assert.equal(await look([check(wanted)]), true);
-  // Nothing to tick, the sign-in's own check, one without a box, one in a closed window, and a score.
-  for (const other of [null, { sitekey: '0x9' }, { kind: 'hcaptcha' }, { invisible: true }, { shown: false }, { score: true }]) {
-    assert.equal(await look(other ? [check({ ...wanted, ...other })] : []), false, JSON.stringify(other));
+const wanted = { kind: 'turnstile', sitekey: '0x4' }, form = 'https://tools.example/submit';
+const look = async (more) => {
+  const handovers = desk(), page = fakePage(more), seen = await handovers.look({ page, url: form, ...wanted });
+  assert.equal(handovers.size(), 0, 'nothing is kept');
+  return seen;
+};
+
+test('a visitor finds the check only on a page that has this very one', async () => {
+  assert.deepEqual(await look({ checks: [check(wanted)] }), { there: true, shown: true, plain: 'https://tools.example/robots.txt' });
+  // It is there without a box to see: one that runs by itself, one in a closed window, and a score.
+  for (const other of [{ invisible: true }, { shown: false }, { score: true }]) {
+    const { there, shown } = await look({ checks: [check({ ...wanted, ...other })] });
+    assert.deepEqual([there, shown], [true, false], JSON.stringify(other));
   }
+  // Nothing at all, and the sign-in's own check.
+  for (const other of [[], [check({ ...wanted, sitekey: '0x9' })], [check({ ...wanted, kind: 'hcaptcha' })]]) assert.equal((await look({ checks: other })).there, false);
+  // The site sends them to another one, whose page has the same check: the owner's code is good only on its own.
+  assert.equal((await look({ checks: [check(wanted)], sends: () => 'https://id.example/login' })).there, false);
+  assert.equal((await look({ checks: [check(wanted)], sends: (address) => address.replace('//', '//www.') })).there, true);
   await assert.rejects(desk().look({ page: fakePage(), url: 'file:///etc/passwd', ...wanted }), { statusCode: 422 });
+});
+
+test('the plain page is one that lets the check in', async () => {
+  // pypi.org's robots.txt forbids every script, so its box never came up there.
+  const front = 'https://tools.example/';
+  assert.equal((await look({ lets: (address) => address === front })).plain, front);
+  assert.equal((await look({ sends: (address) => (address.endsWith('.txt') ? 'https://help.example/' : address) })).plain, front);
+  assert.equal((await look({ lets: () => false })).plain, '');
 });
 
 test('a page with nothing to tick is left as it was', async () => {
   const other = fakePage();                     // a text CAPTCHA, say: loading the page again would empty its form
   await assert.rejects(desk().prepare({ page: other, userId: 'publisher' }), { statusCode: 404 });
   assert.deepEqual([other.visits, other.routes], [0, 0]);
-  // Only a score: the page is loaded once more with its own check, and not asked for a tick again soon.
-  const handovers = desk(), page = fakePage({ checks: [check({ score: true })] });
-  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 410 });
-  assert.deepEqual([page.visits, page.routes], [2, 0]);
-  await assert.rejects(handovers.prepare({ page, userId: 'publisher' }), { statusCode: 404 });
-  assert.equal(page.visits, 2);
+});
+
+test('a check that only scores is asked for as the form is sent, and nothing leaves the page while OMA finds out what for', async () => {
+  // ebool.com and localmote.com, 29 December: reCAPTCHA v3 has no box. Pages name what they ask for (its action) at the press.
+  const widget = check({ sitekey: '6Lc', score: true, shown: false, asked: false, action: '' });
+  const names = () => { widget.asked = true; widget.action = 'submit_startup'; };
+  const handovers = desk(), page = fakePage({ checks: [widget], button: { text: 'Submit', off: false }, answers: ['Thanks.'], pressed: names });
+  const ready = await handovers.prepare({ page, userId: 'publisher' });
+  assert.deepEqual([ready.kind, ready.score, ready.action, ready.closes, page.presses], ['recaptcha', true, 'submit_startup', true, 1]);
+  const hold = page.held.at(-1).handler;
+  const meets = (type) => { let did = ''; hold({ request: () => ({ resourceType: () => type }), abort: () => { did = 'stopped'; }, fallback: () => { did = 'let on'; } }); return did; };
+  assert.deepEqual(['document', 'xhr', 'fetch', 'ping', 'script', 'image'].map(meets), ['stopped', 'stopped', 'stopped', 'stopped', 'let on', 'let on']);
+  // Back in a new tab, the page waits for the press again.
+  Object.assign(widget, { asked: false, action: '' });
+  await handovers.restore({ page, userId: 'publisher', id: 'h1' });
+  const done = await handovers.finish({ page, userId: 'publisher', id: 'h1', code });
+  assert.deepEqual([done.taken, done.sent, page.presses, page.frame.given.length], [true, true, 2, 1]);
+});
+
+test('a score beside another puzzle is not what stops the form', async () => {
+  // Many sites score every page. With letters in a picture there too, a person has to read those in OMA's own page.
+  const page = (more = { score: true, shown: false, asked: false }) => fakePage({ checks: [check(more)], button: { text: 'Submit', off: false } });
+  const letters = { images: [{ hint: 'captcha.php' }], inputs: [{ name: 'code' }] };
+  for (const facts of [letters, { pressHold: true }, { geetest: { panel: true } }, { slider: true, phrases: ['slide to'] }, { widgets: [{ kind: 'yandex', visible: true }] }]) {
+    const handovers = desk(facts), left = page();
+    await assert.rejects(handovers.prepare({ page: left, userId: 'publisher' }), { statusCode: 410 }, JSON.stringify(facts));
+    assert.deepEqual([left.presses, left.routes, handovers.size()], [0, 0, 0]);
+    await assert.rejects(handovers.prepare({ page: left, userId: 'publisher' }), { statusCode: 404 });
+  }
+  // A carousel has buttons too, a badge is no picture to read, and some checks work by themselves.
+  const others = [{ kind: 'altcha', visible: true }, { kind: 'recaptcha', visible: true }, { kind: 'yandex', visible: false }];
+  for (const facts of [{}, { slider: true }, { images: letters.images }, { widgets: others }]) {
+    assert.equal((await desk(facts).prepare({ page: page(), userId: 'publisher' })).score, true, JSON.stringify(facts));
+  }
+  assert.equal((await desk(letters).prepare({ page: page({}), userId: 'publisher' })).score, false, 'a box is still theirs to tick');
+});
+
+test('a press that sends the form without asking for its check counts as sent', async () => {
+  // A site can have a score on every page and not use it for this form. Asked again, the form would go out twice.
+  const widget = check({ score: true, shown: false, asked: false });
+  const page = fakePage({ checks: [widget], button: { text: 'Submit', off: false }, answers: ['Thanks, we have it.'] });
+  const handovers = desk();
+  await handovers.prepare({ page, userId: 'publisher' });
+  page.presses = 0;
+  const done = await handovers.finish({ page, userId: 'publisher', id: 'h1', code });
+  assert.deepEqual([done.sent, done.taken, done.asked_again, page.presses], [true, false, false, 1]);
+  assert.match(done.page.text, /Thanks, we have it\.$/);
+  // Nothing happened at the press: then nothing went out.
+  const stuck = fakePage({ checks: [check({ score: true, shown: false, asked: false })], button: { text: 'Submit', off: false }, answers: [''] });
+  const again = desk();
+  await again.prepare({ page: stuck, userId: 'publisher' });
+  await assert.rejects(again.finish({ page: stuck, userId: 'publisher', id: 'h1', code }), { statusCode: 409 });
+});
+
+test("a check in another site's frame is ticked on that site", async () => {
+  const page = fakePage({ checks: [check({ kind: 'turnstile' })] }), copy = { ...page.frame };
+  const inner = { ...copy, url: () => 'https://forms.example/embed/42?x=1#top' }, blank = { ...copy, url: () => 'about:srcdoc', parentFrame: () => inner };
+  const at = async (frame) => {
+    page.frames = () => [page.mainFrame(), frame];
+    page.mainFrame().evaluate = async (fn) => (fn === readChecks ? { kinds: [], checks: [] } : fn === fieldsOf ? { fields: [], hidden: [] } : false);
+    return (await desk().prepare({ page, userId: 'publisher' })).at;
+  };
+  assert.equal(await at(inner), 'https://forms.example/embed/42?x=1');
+  assert.equal(await at(blank), 'https://forms.example/embed/42?x=1');
+  assert.equal(await at({ ...copy, url: () => 'https://tools.example/form' }), '');
 });
 
 test('a check that comes only after a step is asked for once the agent took it again', async () => {

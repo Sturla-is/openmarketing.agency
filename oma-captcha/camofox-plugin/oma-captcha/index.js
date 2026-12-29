@@ -19,7 +19,7 @@
  *   POST /tabs/:tabId/captcha/handover          get the page ready for the owner's code, its fields kept
  *   POST /tabs/:tabId/captcha/handover/restore  open such a page again, filled in as it was
  *   POST /tabs/:tabId/captcha/handover/finish   give the page the code, and press its own button
- *   POST /tabs/:tabId/captcha/handover/look     whether a page shows a check's box to whoever opens it in this tab
+ *   POST /tabs/:tabId/captcha/handover/look     on which pages of its site a check can be ticked by whoever opens this tab
  *
  * Enabled by OMA_CAPTCHA_PLUGIN=1 (plugin.json). Every route sits behind Camofox's own API key.
  */
@@ -265,6 +265,8 @@ function withTimeout(promise, ms, label) {
   })]).finally(() => clearTimeout(timer));
 }
 
+const probe = (frame) => withTimeout(frame.evaluate(PROBE_SOURCE), PROBE_TIMEOUT_MS, 'probe');
+
 async function frameBox(frame, page) {
   if (frame === page.mainFrame()) return null;
   try {
@@ -404,7 +406,7 @@ export async function register(app, ctx) {
   const { sessions, normalizeUserId, log } = ctx;
   const auth = typeof ctx.auth === 'function' ? ctx.auth() : (_req, _res, next) => next();
   const media = new WeakMap();
-  const handovers = createHandovers({ log });
+  const handovers = createHandovers({ log, probe });
   const turns = new WeakMap();
 
   function tabOf(userId, tabId) {
@@ -494,7 +496,7 @@ export async function register(app, ctx) {
       const item = { index, url: frame.url().slice(0, 500), name: frame.name(), main: frame === page.mainFrame(),
         box: await frameBox(frame, page) };
       try {
-        item.facts = await withTimeout(frame.evaluate(PROBE_SOURCE), PROBE_TIMEOUT_MS, 'probe');
+        item.facts = await probe(frame);
       } catch (error) {
         item.error = String(error.message || error).slice(0, 200);
       }

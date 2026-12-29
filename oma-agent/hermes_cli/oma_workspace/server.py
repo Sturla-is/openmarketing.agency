@@ -1831,7 +1831,7 @@ def campaign_live_browser(root, campaign_id, publication_id, action=None):
 
 def campaign_browser_step(root, campaign_id, task_id):
     """The step a blocked publisher card asks of a person in its browser, from campaign data alone (no browser)."""
-    from hermes_cli.oma_campaigns import publications
+    from hermes_cli.oma_campaigns import owner_tick, publications
 
     if not re.fullmatch(r"t_[0-9a-f]{8}", task_id):
         raise WorkspaceError(404, "Task not found.")
@@ -1839,7 +1839,7 @@ def campaign_browser_step(root, campaign_id, task_id):
     if step is None or step.get("sent_at"):
         raise WorkspaceError(404, "This task is not waiting for you in the browser.")
     return {"url": step["url"], "reason": step["reason"], "asked_at": step["asked_at"],
-            **({"tick": True, "own_page": bool(step.get("own_page"))} if step.get("kind") == "tick" else {})}
+            **({"tick": owner_tick.on_site(step)} if step.get("kind") == owner_tick.KIND else {})}
 
 
 def campaign_live_screen(root, campaign_id, publication_id):

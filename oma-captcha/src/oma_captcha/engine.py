@@ -160,8 +160,9 @@ def _next_step(status: str, left: list[Challenge], attempts: list[Outcome]) -> s
     if status == "no_captcha":
         return "No human check is on this page. Carry on."
     if status == "score_only":
-        return ("Only a score-based check is on the page (no puzzle to solve). Submit; if the site refuses, its trust "
-                "in this browser is low: hold the task and try again later.")
+        return ("Only a score-based check is on the page (no puzzle to solve). Submit the form. If the site turns it down, its "
+                "trust in this browser is low and another try brings the same score: go to the CAPTCHA steps' fallback, where "
+                "the owner's own browser gets the score.")
     if status == "blocked":
         reason = next((c.facts.get("reason") for c in left if c.kind == "blocked"), "") or "a firewall block page"
         return (f"The site refuses this browser outright (\"{reason}\"). That is a firewall block, not a check: there "

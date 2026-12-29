@@ -4,13 +4,14 @@
  * Turnstile, reCAPTCHA and hCaptcha end the same way: the widget gives the page a one-time code, and the page sends that
  * code with its form. When a check refuses OMA's browser, the owner ticks it on the same site in their own browser and OMA
  * gets the code. Nothing else moves: the sign-in, the cookies and the filled form stay here, and OMA sends the form.
+ * reCAPTCHA v3 has no widget: it only scores the browser. Its code comes from the owner's the same way, without a tick.
  *
  *   prepare   load the page again with a stand-in for the check's script and put back what was filled in. The stand-in has
  *             the script's own functions but runs no check: it says what the page asked for and waits for a code. A page
  *             that shows its check only after a step answers `later`: the agent takes the step again and asks once more
  *   restore   the same in a new tab, seconds before the owner's code comes. A page can stay closed while it waits for them
  *   finish    give the code to the page the way the real script does, then press the form's own button
- *   look      whether a page shows a check's box to whoever opens it, asked for somebody who isn't signed in
+ *   look      on which pages of the site the owner can tick a check, asked for somebody who isn't signed in
  *
  * What was typed (a password too) stays in this process and is never part of an answer. It is gone when the browser server
  * restarts; OMA then has the page filled in again by the agent.
@@ -25,6 +26,7 @@ const FIELD_TIMEOUT_MS = 4000;
 const RESULT_TIMEOUT_MS = 20000;
 const STEADY_TIMEOUT_MS = 9000;
 const LOOK_TIMEOUT_MS = 12000;
+const NAMED_TIMEOUT_MS = 1500;
 const TEXT_MAX = 1500;
 // The stand-in's own words on the page, which change as the code comes: no part of what the site says.
 const BOX = /The owner ticks this check in their own browser\. OMA adds it here\. Leave this box alone\.|The check is done\./g;
@@ -34,6 +36,15 @@ const SCRIPTS = {
   recaptcha: /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i,
   hcaptcha: /^https:\/\/(?:js\.|www\.)?hcaptcha\.com\/1\/(?:secure-)?api\.js(?:[?#]|$)/i,
 };
+
+// What a page has to let in for a check: its script, and the frame that holds its box.
+const PARTS = {
+  turnstile: { script: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', frame: 'https://challenges.cloudflare.com/cdn-cgi/oma-look' },
+  recaptcha: { script: 'https://www.google.com/recaptcha/api.js?render=explicit', frame: 'https://www.google.com/recaptcha/oma-look' },
+  hcaptcha: { script: 'https://js.hcaptcha.com/1/api.js?render=explicit', frame: 'https://newassets.hcaptcha.com/captcha/oma-look' },
+};
+// Pages every site has and shows without a sign-in.
+const PLAIN = ['/robots.txt', '/'];
 
 /** The check a script address belongs to, or null. */
 export function checkOf(url) {
@@ -50,7 +61,7 @@ export function standIn(kind, address) {
   const root = document.documentElement;
   // A page can load the script twice (its theme and its form plugin each bring one): one stand-in keeps all the widgets.
   const key = Symbol.for(`oma-check-${kind}`);
-  if (window[key]) { window[key](query); return; }
+  if (window[key]) { window[key](query, address); return; }
 
   const widgets = [];
   const compat = kind === 'turnstile' && query.get('compat') === 'recaptcha';
@@ -72,7 +83,7 @@ export function standIn(kind, address) {
     try { return document.querySelector(at); } catch { return null; }
   };
   const pick = (id) => {
-    if (id === undefined || id === null) return widgets.filter((w) => !w.gone)[0];
+    if (id === undefined || id === null) return widgets.find((w) => !w.gone && !w.score) ?? widgets.find((w) => !w.gone);
     return widgets.find((w) => w.id === id || String(w.id) === String(id) || (w.el && (w.el === id || w.el === place(id))));
   };
   const isButton = (el) => /^(BUTTON|INPUT)$/.test(el.tagName);
@@ -82,7 +93,9 @@ export function standIn(kind, address) {
     const n = widgets.length;
     const invisible = options.size === 'invisible' || !!extra.score
       || (kind === 'turnstile' && (options.appearance === 'interaction-only' || options.execution === 'execute'));
-    const w = { n, id: kind === 'recaptcha' ? n : `oma-check-${n}`, el, options, sitekey: String(options.sitekey ?? ''),
+    // Pages count on reCAPTCHA's own numbers: its first box is 0, whatever scores beside it.
+    const id = kind !== 'recaptcha' ? `oma-check-${n}` : extra.score ? 100000 + n : widgets.filter((other) => !other.score).length;
+    const w = { n, id, el, options, sitekey: String(options.sitekey ?? ''),
       action: String(options.action ?? ''), cdata: String(options.cData ?? options.cdata ?? ''), invisible,
       // A widget that is on show asks at once; one that runs on demand asks when the page starts it.
       asked: !(options.size === 'invisible' || options.execution === 'execute' || extra.score), waiting: [], fields: [],
@@ -114,6 +127,13 @@ export function standIn(kind, address) {
     // The invisible kind can sit on the form's own button: the press starts the check, and its answer sends the form.
     if (el && isButton(el)) el.addEventListener('click', (event) => { if (!w.code) { event.preventDefault(); start(w); } });
     tell();
+    return w;
+  }
+
+  /** The score a page asks for by its site key. It says what for (its action) as it asks, often only as the form is sent. */
+  function scored(sitekey, enterprise, action) {
+    const w = widgets.find((own) => own.score && own.sitekey === sitekey) ?? add(null, { sitekey, size: 'invisible' }, { enterprise, score: true });
+    if (action) w.action = String(action);
     return w;
   }
 
@@ -178,7 +198,7 @@ export function standIn(kind, address) {
       execute: (id, options) => {
         // reCAPTCHA v3 names a site key and an action: no widget, only a score. The invisible v2 names its widget.
         const byKey = typeof id === 'string' && !pick(id);
-        const w = byKey ? add(null, { sitekey: id, action: options?.action, size: 'invisible' }, { enterprise, score: true }) : pick(id);
+        const w = byKey ? scored(id, enterprise, options?.action) : pick(id);
         return w ? soon(w) : Promise.reject(new Error('No reCAPTCHA clients exist.'));
       } });
     window.grecaptcha = Object.assign(window.grecaptcha ?? {}, make(/\/enterprise\.js/i.test(address)), { enterprise: make(true) });
@@ -195,7 +215,10 @@ export function standIn(kind, address) {
       add(el, options);
     }
   }
-  const begin = (asked) => {
+  const begin = (asked, from) => {
+    // The address of reCAPTCHA v3's script brings its site key, long before the page asks for a score.
+    const named = kind === 'recaptcha' ? asked.get('render') : null;
+    if (named && !/^(explicit|onload)$/.test(named)) scored(named, /\/enterprise\.js/i.test(from));
     const go = () => {
       if (asked.get('render') !== 'explicit') own();
       if (asked.get('onload')) run(asked.get('onload'));
@@ -205,7 +228,7 @@ export function standIn(kind, address) {
   };
   window[key] = begin;
   tell();                                      // the kinds without a box ask only as the form is sent: say it is here
-  begin(query);
+  begin(query, address);
 
   new MutationObserver(() => {
     const text = root.getAttribute(`data-oma-code-${kind}`);
@@ -294,8 +317,10 @@ export function findButton(words) {
   const shown = (el) => { const box = el.getBoundingClientRect(); return box.width > 0 && box.height > 0; };
   const all = Array.from(document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]')).filter(shown);
   const fields = Array.from(document.querySelectorAll('[name="cf-turnstile-response"], [name="g-recaptcha-response"], [name="h-captcha-response"]'));
+  // A check that only scores has no field in its form, so without one it is the form that was filled in.
+  const typed = (el) => Array.from(el.elements).filter((field) => /^(text|email|url|tel|textarea)$/.test(field.type) && field.value).length;
   const form = [...fields, document.querySelector('input[type="password"]')].map((el) => el?.closest('form'))
-    .find((el) => el && shown(el)) ?? null;
+    .find((el) => el && shown(el)) ?? Array.from(document.forms).filter((el) => shown(el) && typed(el)).sort((a, b) => typed(b) - typed(a))[0] ?? null;
   const near = (list) => list.find((el) => form && (form.contains(el) || el.form === form)) ?? list[0] ?? null;
   const wanted = String(words ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (wanted) {
@@ -330,15 +355,43 @@ export function missingFrom(saved, now, uploads = []) {
 
 /**
  * The check a person's code is for, among all the page asked for: one a person can tick, not given yet, on show, started,
- * and in the form that was filled in. A page can hold the same check twice, or a second kind for its newsletter.
+ * and in the form that was filled in. A page can hold the same check twice, or a second kind for its newsletter. One that
+ * only scores comes last: many sites have it on every page, beside the check that matters.
  */
-export function chosen(checks, { kind = '', sitekey = '' } = {}) {
-  const worth = (check) => [!check.given, check.sitekey === sitekey, check.shown, check.asked, check.typed, check.n].map(Number);
-  return checks.filter((check) => !check.gone && !check.score && (!kind || check.kind === kind))
+export function chosen(checks, { kind = '', sitekey = '', score } = {}) {
+  const worth = (check) => [!check.score, !check.given, check.sitekey === sitekey, check.shown, check.asked, check.typed, check.n].map(Number);
+  return checks.filter((check) => !check.gone && (!kind || check.kind === kind) && (score === undefined || !!check.score === score))
     .sort((a, b) => worth(b).map((value, i) => value - worth(a)[i]).find((step) => step !== 0) ?? 0)[0] ?? null;
 }
 
-export function createHandovers({ log, now = Date.now, makeId = () => crypto.randomUUID().replace(/-/g, '') }) {
+/** Whether this page lets a check's script and frame in (self-contained). A site can forbid what comes from other companies. */
+export function letsIn({ script, frame }) {
+  return new Promise((done) => {
+    const made = ['script', 'iframe'].map((tag) => document.createElement(tag));
+    const end = (answer) => { for (const el of made) el.remove(); done(answer); };
+    document.addEventListener('securitypolicyviolation', () => end(false), { once: true });
+    made[0].onerror = () => end(false);
+    made[1].style.display = 'none';
+    try {
+      [made[0].src, made[1].src] = [script, frame];
+      document.documentElement.append(...made);
+    } catch { end(false); }                   // a page can also forbid addresses it did not make itself
+    setTimeout(() => end(true), 1500);
+  });
+}
+
+/**
+ * Whether a frame's facts (`probeFrame` in index.js) show a puzzle that no code from the owner's browser answers. A carousel
+ * has buttons too, so a slider counts only where the page says to slide.
+ */
+export function hasPuzzle({ widgets = [], images = [], inputs = [], phrases = [], geetest = {}, slider, pressHold }) {
+  const coded = /^(recaptcha|hcaptcha|turnstile|friendly|altcha|cap)$/;   // the owner's to tick, or done by themselves
+  return Boolean(pressHold || geetest.panel || (images.length && inputs.length) || (slider && phrases.some((words) => /^(slide|drag)/.test(words)))
+    || widgets.some(({ kind, visible }) => visible && !coded.test(kind)));
+}
+
+/** `probe` reads a frame's facts. */
+export function createHandovers({ log, probe, now = Date.now, makeId = () => crypto.randomUUID().replace(/-/g, '') }) {
   const saved = new Map();          // handover id -> what it needs to come back
   const guarded = new WeakSet();    // pages whose check scripts are replaced
   const uploads = new WeakMap();    // page -> the files the agent gave it, in order
@@ -348,7 +401,7 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
   const fail = (status, message) => Object.assign(new Error(message), { statusCode: status });
 
   function tidy() {
-    for (const [id, item] of saved) if (now() - item.at > KEEP_MS) saved.delete(id);
+    for (const [id, item] of saved) if (now() - item.since > KEEP_MS) saved.delete(id);
     for (const [place, at] of hopeless) if (now() - at > HOPELESS_MS) hopeless.delete(place);
     while (saved.size > KEEP_MOST) saved.delete(saved.keys().next().value);
   }
@@ -410,12 +463,13 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     const wall = () => page.mainFrame().evaluate(isWall).catch(() => false);
     await guard(page);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await until(page, ASK_TIMEOUT_MS, async () => chosen(await asked(page), wants) ?? await wall());
+    // A score is there at once and a box can take seconds, so without a word on which of them the box is waited for.
+    await until(page, ASK_TIMEOUT_MS, async () => chosen(await asked(page), { ...wants, score: !!wants.score }) ?? await wall());
     if (await wall()) {
       await letGo(page, url);
       throw fail(409, 'Cloudflare now checks this whole page before it shows the form. A code can\'t pass that check, only a browser can');
     }
-    if (!chosen(await asked(page), { kind: wants.kind })) return false;
+    if (!chosen(await asked(page), { kind: wants.kind, score: wants.score })) return false;
     await settle(page, 600);
     return true;
   }
@@ -491,8 +545,23 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
   }
 
   function view(item, extra = {}) {
-    return { id: item.id, kind: item.kind, url: item.url, sitekey: item.sitekey, action: item.action, cdata: item.cdata,
-      invisible: item.invisible, enterprise: item.enterprise, submit: item.submit, missing: item.missing, ...extra };
+    return { id: item.id, kind: item.kind, url: item.url, at: item.at, sitekey: item.sitekey, action: item.action, cdata: item.cdata,
+      invisible: item.invisible, enterprise: item.enterprise, score: item.score, submit: item.submit, missing: item.missing, ...extra };
+  }
+
+  /** The address of a check in another site's frame, such as a form service's: its site key works only there. */
+  function frameOf(page, frame) {
+    let own = frame;
+    while (own !== page.mainFrame() && !/^https?:/i.test(own.url())) own = own.parentFrame() ?? page.mainFrame();
+    return new URL(own.url()).hostname === new URL(page.url()).hostname ? '' : own.url().split('#')[0];
+  }
+
+  /** A check that only scores, as the page names it once its form is sent. Nothing leaves this page any more: it is closed next. */
+  async function asSent(page, press, check) {
+    await page.route('**/*', (route) => (/^(script|stylesheet|image|font|media)$/.test(route.request().resourceType()) ? route.fallback() : route.abort('aborted')));
+    await press.element.click({ timeout: 8000 }).catch(() => {});
+    await settle(page, NAMED_TIMEOUT_MS);
+    return chosen(await asked(page), check) ?? check;
   }
 
   async function prepare({ page, userId, submit = '', kind = '' }) {
@@ -512,24 +581,27 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
       await open(page, url, { kind });
       missing = await refill(page, form, files);
     }
-    const checks = await asked(page), check = chosen(checks, { kind });
-    if (!check) {
+    let check = chosen(await asked(page), { kind });
+    // Many sites score every page. Where another puzzle shows, such as letters in a picture, that one stops the form.
+    const other = check?.score && (await Promise.all(page.frames().map((frame) => probe(frame).then(hasPuzzle).catch(() => false)))).some(Boolean);
+    if (!check || other) {
       // Some pages show their check only after a step: in a window that a button opens (index.dodopayments.com), or on the
-      // form's next page. The agent takes that step again with the stand-in in place. A check with only a score never comes.
+      // form's next page. The agent takes that step again with the stand-in in place.
       const times = (missed.get(page) ?? 0) + 1;
       missed.set(page, times);
-      if (times < MISSES && !checks.some((own) => own.score)) return { later: true, missing };
+      if (!other && times < MISSES) return { later: true, missing };
       missed.delete(page);
       hopeless.set(place, now());
       await letGo(page, url);
       throw fail(410, 'no Turnstile, reCAPTCHA or hCaptcha that a person could tick came up on this page');
     }
     missed.delete(page);
-    const pressed = await button(page, submit);
-    const item = { id: makeId(), userId, url, at: now(), kind: check.kind, sitekey: check.sitekey, action: check.action, cdata: check.cdata,
-      invisible: check.invisible, enterprise: check.enterprise, submit: submit || pressed?.text || '', form, files, missing,
-      // A page the agent filled in by hand after the reload can't be trusted to come back by itself.
-      closes: !again && !missing.length };
+    const pressed = await button(page, submit), at = frameOf(page, check.frame);
+    // A page the agent filled in by hand after the reload can't be trusted to come back by itself.
+    const closes = !again && !missing.length;
+    if (check.score && closes && pressed && !pressed.off) check = await asSent(page, pressed, check);
+    const item = { id: makeId(), userId, url, at, since: now(), kind: check.kind, sitekey: check.sitekey, action: check.action, cdata: check.cdata,
+      invisible: check.invisible, enterprise: check.enterprise, score: !!check.score, submit: submit || pressed?.text || '', form, files, missing, closes };
     saved.set(item.id, item);
     log('info', 'oma-captcha: a check waits for the owner', { kind: item.kind, closes: item.closes, missing: missing.length });
     return view(item, { closes: item.closes, button: pressed?.text ?? '' });
@@ -551,14 +623,34 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     return view(item, { ready: true });
   }
 
-  /** Whether the page at `url` shows this very box in this tab, and where it ended up. No check runs, and nothing is kept. */
+  /**
+   * On which pages the owner can tick this very check, for whoever opens them in this tab. `there`: the one at `url` has it,
+   * and `shown`: with a box to tick. `plain`: the first other page of the site that lets the check in, or ''. No check runs
+   * for this, and nothing is kept.
+   */
   async function look({ page, url, kind, sitekey }) {
-    if (!/^https?:/i.test(String(url))) throw fail(422, 'give the address of the page');
+    if (!/^https?:/i.test(String(url)) || !PARTS[kind]) throw fail(422, 'give the address of the page and the kind of its check');
     await guard(page);
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: LOOK_TIMEOUT_MS });
-    const box = (check) => check.kind === kind && check.sitekey === sitekey && check.shown && !check.invisible && !check.score && !check.gone;
-    const shown = await until(page, LOOK_TIMEOUT_MS, async () => (await asked(page)).some(box));
-    return { shown, url: page.url() };
+    await page.route(PARTS[kind].frame, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
+    const site = (address) => new URL(address).hostname.replace(/^www\./, '');
+    // A site key works only on its own site, and a site can send a visitor to another one, such as its sign-in.
+    const opens = (address) => page.goto(address, { waitUntil: 'domcontentloaded', timeout: LOOK_TIMEOUT_MS })
+      .then(() => site(page.url()) === site(url), () => false);
+    const box = (check) => check.shown && !check.invisible && !check.score;
+    let own = null;
+    if (await opens(url)) {
+      await until(page, LOOK_TIMEOUT_MS, async () => {
+        const here = (await asked(page)).filter((check) => check.kind === kind && check.sitekey === sitekey && !check.gone);
+        own = here.find(box) ?? here[0] ?? null;
+        return own && (box(own) || own.invisible || own.score);
+      });
+    }
+    let plain = '';
+    for (const path of PLAIN) {
+      const address = new URL(path, url).href;
+      if (!plain && await opens(address) && await page.evaluate(letsIn, PARTS[kind]).catch(() => false)) plain = address;
+    }
+    return { there: !!own, shown: !!own && box(own), plain };
   }
 
   /** What the page says now, for the agent that carries on from it. */
@@ -600,17 +692,19 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     if (!guarded.has(page)) throw fail(409, 'this page is not waiting for a code');
     const start = page.url();
     let check = await until(page, ASK_TIMEOUT_MS, async () => chosen(await asked(page), item));
-    let press = await button(page, item.submit), pressed = false;
+    let press = await button(page, item.submit), pressed = false, before = await outcome(page);
     // A check that runs on demand (the invisible kinds) is asked for by the press itself: the page then waits for the code.
     if (check && !check.asked && send && press) {
       await press.element.click({ timeout: 8000 });
       check = await until(page, 8000, async () => { const found = chosen(await asked(page), item); return found?.asked ? found : null; });
       pressed = true;
+      // The press can send the form without asking for the check. It went out then, whatever the site makes of it.
+      if (!check && (page.url() !== start || words(await outcome(page)) !== words(before))) return sent(page, item, pending);
     }
     if (!check) throw fail(409, 'the page asks for no check now');
     const again = async () => (await asked(page)).find((other) => other.kind === check.kind && other.n === check.n);
     const offBefore = press?.off ?? false;
-    let before = await outcome(page);
+    before = await outcome(page);
     await check.frame.evaluate(({ slot, text }) => document.documentElement.setAttribute(slot, text),
       { slot: `data-oma-code-${check.kind}`, text: JSON.stringify({ n: check.n, code }) });
     // Some pages take the code and put the widget away, or back as it was, at once.
@@ -638,17 +732,24 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     // Sent. The page answers with another address, other words, or by asking for the check again.
     await until(page, RESULT_TIMEOUT_MS, async () => page.url() !== start || (await again())?.resets > check.resets
       || (await outcome(page)).text !== before.text);
-    await page.waitForLoadState('domcontentloaded', { timeout: 8000 }).catch(() => {});
-    const after = await steady(page, pending), last = await again();
     // Some pages put their check back as soon as its code is used, also when all goes well (auth.webcatalog.io). The site
     // asks again when the check is on show once more, or when the page says what it said before.
-    const asksAgain = last?.resets > check.resets && after.url === start && (last.shown || words(after) === words(before));
-    // What to fill in next, such as a code the site just emailed. Often only this page takes it, and a new one starts over.
+    return sent(page, item, pending, { taken, asksAgain: async (after) => {
+      const last = await again();
+      return last?.resets > check.resets && after.url === start && (last.shown || words(after) === words(before));
+    } });
+  }
+
+  /** The form is out: what the page says now, and what it wants filled in next. */
+  async function sent(page, item, pending, { taken = false, asksAgain = async () => false } = {}) {
+    await page.waitForLoadState('domcontentloaded', { timeout: 8000 }).catch(() => {});
+    const after = await steady(page, pending), refused = await asksAgain(after);
+    // Such as a code the site just emailed. Often only this page takes it, and a new one starts over.
     const next = (await forms(page)).flatMap((frame) => frame.form.fields)
       .filter((field) => (field.sort === 'text' || field.sort === 'rich') && field.value === '').map((field) => field.label);
     saved.delete(item.id);
     await unguard(page);
-    return { ...view(item), taken, sent: true, asked_again: asksAgain, fields: [...new Set(next)].slice(0, 8), page: after };
+    return { ...view(item), taken, sent: true, asked_again: refused, fields: [...new Set(next)].slice(0, 8), page: after };
   }
 
   return { prepare, restore, finish, look, uploaded, asked, waits: (page) => guarded.has(page), drop: (id) => saved.delete(String(id)), size: () => saved.size };
