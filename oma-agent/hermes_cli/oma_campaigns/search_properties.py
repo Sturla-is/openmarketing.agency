@@ -26,7 +26,7 @@ import anyio
 
 from hermes_cli.oma_campaigns.directory_provider import DirectoryProviderError, _tool_response
 from hermes_cli.oma_workspace.custom_mcp import (COMPOSIO_CONNECTIONS, _active_accounts, _connections_payload,
-                                                 _router_session)
+                                                 _router_session, sole_account)
 from hermes_cli.oma_workspace.paths import make_folders, open_directory, open_relative_file, replace_file
 from hermes_cli.oma_workspace.server import composio_credentials
 
@@ -170,7 +170,7 @@ async def _read(session, slug: str, arguments: dict, account: str | None) -> dic
 
 def _account_ids(row) -> list[str | None]:
     """Each active account's id; None asks Composio for the toolkit's default account."""
-    ids = []
+    ids = [None] if sole_account(row) else []
     for account in _active_accounts(row):
         key = account.get("id") or account.get("account_id") or account.get("connected_account_id")
         ids.append(key if isinstance(key, str) and ACCOUNT.match(key) else None)

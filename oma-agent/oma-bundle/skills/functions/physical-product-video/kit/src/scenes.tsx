@@ -596,7 +596,8 @@ const End: View = ({ s }) => {
   const { brand } = useFilm();
   const { land: [land], hops } = useEvents(s);
   const p = s.photos[0];
-  const at = tall ? { x: W / 2, y: H * 0.775, w: fit(p, W, H * 0.42) } : { x: W * 0.695, y: H * 0.88, w: fit(p, W * 0.6, H * 0.76) };
+  // in a tall frame the product stays under the last line, also when that has two rows and the product hops
+  const at = tall ? { x: W / 2, y: H * 0.775, w: fit(p, W, H * 0.38) } : { x: W * 0.695, y: H * 0.88, w: fit(p, W * 0.6, H * 0.76) };
   const h = at.w / aspect(p);
   const t = Math.min(1, (f + 2) / (land + 2));
   const hop = hopping(f, hops);
@@ -629,7 +630,7 @@ const End: View = ({ s }) => {
           ? <Img src={staticFile(brand.mark)} style={{ width: wide, height: wide / brand.markShape, display: 'block', filter: tint }} />
           : <div style={{ fontFamily: brand.font, fontWeight: 700, fontSize: tall ? 150 : 130, lineHeight: 1, letterSpacing: '-0.04em', color: s.set.ink }}>{brand.name}</div>}
       </div>
-      <Words text={s.words} at={LEAD + 6} align={tall ? 'center' : 'left'} max={tall ? 150 : 128} box={tall ? { x: 72, y: 470, w: W - 144, h: 260 } : { x: 104, y: H * 0.42, w: W * 0.325, h: H * 0.3 }} color={s.set.ink} accent={s.set.accent} onAccent={s.set.onAccent} />
+      <Words text={s.words} at={LEAD + 6} align={tall ? 'center' : 'left'} max={tall ? 150 : 128} box={tall ? { x: 72, y: 470, w: W - 144, h: 200 } : { x: 104, y: H * 0.42, w: W * 0.325, h: H * 0.3 }} color={s.set.ink} accent={s.set.accent} onAccent={s.set.onAccent} />
       {s.more ? <Words text={s.more} at={LEAD + 14} align={tall ? 'center' : 'left'} max={tall ? 92 : 70} min={tall ? 72 : 52} weight={600} plate={s.set.ink} box={tall ? { x: 72, y: H * 0.8, w: W - 144, h: 120 } : { x: 112, y: H * 0.74, w: W * 0.35, h: 110 }} color={dark ? '#111111' : s.set.wall} accent={s.set.accent} onAccent={s.set.onAccent} /> : null}
     </AbsoluteFill>
   );

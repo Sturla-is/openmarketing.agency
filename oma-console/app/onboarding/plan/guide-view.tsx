@@ -16,7 +16,7 @@ import { CampaignChatContext, type ChatGuide } from "@/components/chat/campaign-
 import { HermesChat } from "@/components/chat/hermes-chat";
 import type { AgentStatus, ChatHistory } from "@/lib/chat/agent-chat";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
-import { unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { missingNeeds, planConnections } from "@/lib/campaigns/campaign-tools-view";
 import { afterStep, beforeStep, currentStep, guidePrefix, type GuideStep } from "@/lib/onboarding/first-campaign";
 import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections } from "@/lib/server/agent/agent-workspace";
 import type { FirstCampaign } from "@/lib/server/onboarding/first-campaign";
@@ -133,7 +133,7 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
   const drawing = useMemo(() => campaign?.plan && {
     flow: campaign.plan.flow, agents: flowAgents(campaign.agentIds, campaign.orchestrator),
     tools: Object.fromEntries(campaign.tools.map(({ id, name, slug }) => [id, { name, slug }])),
-    unconnected: tools && unconnectedTools(tools).map(({ id }) => id), approves: campaign.approves,
+    ...(tools && planConnections(missingNeeds(tools))), approves: campaign.approves,
   }, [campaign, tools]);
 
   const error = problem?.at === at && <p className="fc-problem" role="alert">{problem.text}</p>;

@@ -5,6 +5,7 @@
 
 import { draftLabels, waitingForYou } from "@/lib/campaigns/campaign-overview";
 import { unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { startNeeds } from "@/lib/campaigns/tool-groups";
 import {
   campaignsUnderway, focusCampaign, openStep, reachApps, sessionDone, type FirstApproval, type FirstSessionState, type OpenStep,
   type ReachApp, type SessionCampaign, type ShortPublication,
@@ -103,12 +104,14 @@ export async function readFirstSession(userId: string, { refresh = true } = {}):
   const saved = order.flatMap((id) => records.campaigns.find((campaign) => campaign.id === id) ?? []);
   const campaigns = saved.map((campaign): SessionCampaign => {
     const status = toolsOf.get(campaign.id) ?? null;
-    const missing = new Set(status ? unconnectedTools(status).map(({ id }) => id) : []);
+    const held = new Set(status ? unconnectedTools(status).map(({ id }) => id) : []);
     return {
       id: campaign.id, name: campaign.name, state: campaignState(campaign, settingUp),
       revision: campaign.configuration?.revision ?? null,
       mode: campaign.configuration?.mode ?? campaign.mode ?? "approve", replies: campaign.configuration?.replies ?? "approve",
-      tools: status?.integrations?.map(({ id, name }) => ({ id, name, connected: !missing.has(id) })) ?? null,
+      // A group of alternatives is one thing to connect, said as "one Video generation tool"; an optional one isn't asked for.
+      tools: status?.integrations ? startNeeds(status, held).map(({ id, name, connected, chooseFrom }) =>
+        ({ id, name: chooseFrom ? `one ${name} tool` : name, connected })) : null,
       tone: campaign.tone, ...(campaign.setup && { guided: true as const }),
     };
   });

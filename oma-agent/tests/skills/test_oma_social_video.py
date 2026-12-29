@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -261,8 +262,14 @@ def test_the_file_gate_names_each_thing_to_encode_again(checker, film, tmp_path)
     _ffmpeg("-i", film, "-t", "6", "-r", "25", "-vf", "scale=540:960", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt",
             "yuv444p", "-c:a", "copy", out)
     why = _reasons(checker.check_file(checker.probe(str(out)), checker.VERTICAL, None))
-    for reason in ("540x960", "yuv444p", "25.00 fps", "+faststart", "10 to 30 s"):
+    for reason in ("540x960", "yuv444p", "25.00 fps", "+faststart", "10 to 60 s"):
         assert reason in why
+
+
+@pytest.mark.parametrize(("seconds", "fits"), [(9, False), (10, True), (45, True), (60, True), (61, False)])
+def test_a_vertical_film_runs_up_to_a_minute(checker, film, seconds, fits):
+    info = replace(checker.probe(str(film)), seconds=seconds)
+    assert ("10 to 60 s" in _reasons(checker.check_file(info, checker.VERTICAL, None))) is not fits
 
 
 def test_a_vertical_film_is_no_youtube_film(film):

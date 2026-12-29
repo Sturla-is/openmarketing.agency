@@ -19,6 +19,16 @@
   border: 1px solid var(--stg-edge); border-radius: 12px; background: #fff; box-shadow: var(--stg-card-shadow), var(--stg-card-glow);
 }
 
+/* Connecting one campaign tool: what comes next, the way back, and the one step to take. */
+.mcp-setup {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; padding: 16px 20px;
+  border: 1px solid var(--stg-edge); border-radius: 12px; background: #fff; box-shadow: var(--stg-card-shadow), var(--stg-card-glow);
+}
+.mcp-setup > :first-child { flex: 1 1 260px; min-width: 0; }
+.mcp-setup h2 { margin: 0; color: var(--chn-ink); font-size: 16px; font-weight: 600; line-height: 21px; }
+.mcp-setup p { margin: 0; color: var(--chn-body); font-size: 13.5px; line-height: 19px; overflow-wrap: anywhere; }
+.mcp-setup > a { text-decoration: none; }
+
 /* A socket: a service's blue tile, or an empty dashed one with a plug */
 .mcp-face {
   position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center;

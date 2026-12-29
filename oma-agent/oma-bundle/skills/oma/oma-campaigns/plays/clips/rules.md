@@ -16,7 +16,8 @@ This campaign owns no topics and makes no recordings. It depends on other teams,
 | A recording is marked outdated or withdrawn | In the same review: cancel waiting clips made from it. For live clips, check each against the reason; save an unlisting for approval where the clip says the thing that changed. |
 | Two campaigns want the same day or topic | Take the next free day, or `ask` with one proposal. The recording's maker has first right to its own topic in its launch week. |
 
-- At most 2 messages a week to one campaign: put everything for that team in one.
+- At most 2 messages a week to one campaign: put everything for that team in one. Only a comment about somebody who could be hurt goes out at once.
+- This campaign answers no comments. Which campaign does, and what to pass on to it: [One campaign answers the comments](../../references/social-publishing.md#one-campaign-answers-the-comments).
 - Another campaign's files, schedule and accounts are never changed from here.
 - No campaign makes recordings: the owner's own recordings are the source, and everything else here stays the same.
 
@@ -87,7 +88,7 @@ A feed shows one clip after the other, so a brand whose clips all look the same 
 - The claim check passes on the hook, the title, the scenes and the text before the clip goes on a card.
 
 ## Publishing
-- Book the day on the shelf first, then save the same time on the publication. One video a day on an account counts for all campaigns together.
+- At most one video a day on an account, for all campaigns together: [Several campaigns on one account](../../references/social-publishing.md#several-campaigns-on-one-account). Book the day on the shelf first, then save the same time on the publication.
 - Strongest clip first, and a trailer before all clips of its recording. Keep two or three days between two clips of the same recording, and put clips of other recordings in between.
 - The parts of a series go out one a day, in their order, on the same account, when all of them are approved. The text of each part links to the part before it.
 - OMA takes the same clip on several accounts only as one post with the same words and several destinations. So write one text for Instagram, Facebook and TikTok together. For LinkedIn and X, where the words must differ, use another clip of the recording, or the second edit of the strongest moment.

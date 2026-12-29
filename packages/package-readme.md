@@ -29,7 +29,7 @@ It is also open. Each campaign type is a written play that you can read and chan
 1. **Paste a link:** your website or GitHub repo.
 2. **Research:** OMA studies your brand, market, buyers and the places where they talk.
 3. **Plan:** it proposes a playbook and draft campaigns for you to confirm.
-4. **Work:** it makes the content and publishes it on a schedule.
+4. **Work:** it does the marketing work itself: articles, social posts, videos, carousels, tutorials, launches, directory listings, replies to buyers, newsletters and SEO fixes.
 5. **Measure:** it reads the results and adjusts the plan.
 
 ## Install

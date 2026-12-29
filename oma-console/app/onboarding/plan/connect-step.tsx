@@ -22,8 +22,9 @@ import { PlanDialog, type PlanDrawing } from "@/components/campaigns/plan/plan-g
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/campaigns/tool-account";
 import {
-  anotherAccount, appHost, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
+  anotherAccount, appHost, choosesAccount, connectsByMcp, isAlternative, localAppPreview, missingNeeds, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
 } from "@/lib/campaigns/campaign-tools-view";
+import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
 import { stepTools } from "@/lib/campaigns/plan-flow";
@@ -85,22 +86,28 @@ function ComposioKeyNote({ hostKeys }: { hostKeys?: boolean }) {
 function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; setup: "planning" | "installing"; initial?: CampaignToolConnections }) {
   const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
   const rows = data?.early ? data.integrations ?? [] : [];
-  const apps = names.format(rows.map(({ name }) => name));
+  const alone = data ? ungroupedTools(data) : [];
+  const groups = data ? toolGroups(data) : [];
+  const apps = names.format(alone.map(({ name }) => name));
+  const connected = data && alone.every((row) => signedIn(row, data));
+  const tiles = (tools: ToolIntegration[], status: CampaignToolConnections) => tools.map((row) => (
+    <ToolTile key={row.id} campaign={campaign} row={row} status={status} revision={status.revision} checking={loading}
+      refresh={refresh} expectSignIn={expectSignIn} />
+  ));
   return (
     <>
       <p>
         Last step. {!data || !rows.length ? setup === "planning" ? "I need the full plan first, because it says which tools the campaign uses."
           : "The tools the campaign uses show up here once it is set up."
-          : rows.every((row) => signedIn(row, data)) ? `${apps} ${rows.length === 1 ? "is" : "are"} connected.`
-            : `This campaign always uses ${apps}, so you can connect ${rows.length === 1 ? "it" : "them"} now.`}
+          : !alone.length ? "You can choose some of its tools now."
+          : connected ? `${apps} ${alone.length === 1 ? "is" : "are"} connected.`
+            : `This campaign always uses ${apps}, so you can connect ${alone.length === 1 ? "it" : "them"} now.`}
       </p>
       {data && rows.length > 0 && (
         <>
           {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} />}
-          <div className="fc-tools">
-            {rows.map((row) => <ToolTile key={row.id} campaign={campaign} row={row} status={data} revision={data.revision} checking={loading}
-              refresh={refresh} expectSignIn={expectSignIn} />)}
-          </div>
+          {alone.length > 0 && <div className="fc-tools">{tiles(alone, data)}</div>}
+          {groups.map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
         </>
       )}
       <Thinking campaignId={campaign.id} setup={setup} />
@@ -121,12 +128,19 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
   const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
-  const { data } = status;
+  const { data, loading } = status;
   const rows = data?.integrations ?? [];
   const revision = data?.revision ?? savedRevision;
-  const tools = rows.filter((row) => !toolConnected(row, data!)).map(({ name }) => name);
+  const needs = data ? missingNeeds(data) : [];
+  const tools = needs.filter(({ chooseFrom }) => !chooseFrom).map(({ name }) => name);
+  const skipped = data && toolGroups(data).some((group) => group.rows.some((row) => !toolConnected(row, data)));
+  const tiles = (rows: ToolIntegration[], status: CampaignToolConnections) => rows.map((row) => (
+    <ToolTile key={row.id} campaign={campaign} row={row} status={status} revision={revision} checking={loading}
+      refresh={refresh} expectSignIn={expectSignIn} />
+  ));
   const missing = [
     ...(tools.length ? [`${tools.length > 4 ? "they" : names.format(tools)} ${tools.length === 1 ? "is" : "are"} connected`] : []),
+    ...needs.flatMap(({ name, chooseFrom }) => chooseFrom ? [`you connect one tool for ${name}`] : []),
     ...(needsAppLogin(appLogin) ? ["you add the test account"] : []), ...(badges && !badges.chosen ? ["you choose what to do with badges"] : []),
   ];
   const ready = Boolean(data) && !missing.length;
@@ -135,7 +149,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
   const steps = drawing?.flow.steps.length ?? 0;
   return (
     <>
-      {ready ? <p>Everything is connected. Start the campaign when you’re ready.</p> : (
+      {ready ? <p>{skipped ? "Everything the campaign needs is connected." : "Everything is connected."} Start the campaign when you’re ready.</p> : (
         <p>
           Last step. These are the tools I suggest. Click Connect to add one, or × to remove any you don’t need. You can also add your own
           tools and they show up here.{missing.length > 0 && ` Once ${names.format(missing)}, you can start the campaign.`}
@@ -150,8 +164,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
       {status.error && <p className="fc-problem" role="alert">{status.error} <button type="button" className="ds-quiet-link" onClick={() => void refresh(true)}>Try again</button></p>}
       {data && (
         <div className="fc-tools">
-          {rows.map((row) => <ToolTile key={row.id} campaign={campaign} row={row} status={data} revision={revision} checking={status.loading}
-            refresh={refresh} expectSignIn={expectSignIn} />)}
+          {tiles(ungroupedTools(data), data)}
           {appLogin && <LoginTile campaignId={campaign.id} login={appLogin} />}
           {badges && <BadgeTile campaignId={campaign.id} badges={badges} revision={revision}
             onSaved={() => { void refresh(true); router.refresh(); }} />}
@@ -162,6 +175,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
           </button>
         </div>
       )}
+      {data && toolGroups(data).map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
       {adding && (
         <HarborDialog title="Add tools" description="Search for an app, add it to the campaign, then connect it here." width="wide" onClose={() => setAdding(false)}>
           <CampaignToolPicker campaignId={campaign.id} revision={revision} added={new Set(rows.map(({ id }) => id))} disabled={status.loading} hostKeys={data?.hostKeys}
@@ -169,6 +183,17 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
         </HarborDialog>
       )}
     </>
+  );
+}
+
+/** Several tools for one job, such as video generation, of which one is enough. */
+function Alternatives({ group: { id, name, needed }, children }: { group: ToolGroup; children: ReactNode }) {
+  return (
+    <section className="fc-group" aria-labelledby={`fc-group-${id}`}>
+      <h3 id={`fc-group-${id}`}>{name}</h3>
+      <p>{needed === "one" ? "Connect one or more. You can skip the rest." : "Optional."}</p>
+      <div className="fc-tools">{children}</div>
+    </section>
   );
 }
 
@@ -197,6 +222,10 @@ function Tile({ logo, name, title = name, note, done, action, remove, problem, a
 
 /** Whether the owner's account of a tool is there for the campaign to use, before the campaign can have a link to it. */
 const signedIn = (row: ToolIntegration, { connections }: CampaignToolConnections) => connections[row.composio ?? ""] === true;
+
+/** Whether connecting a tool starts with a sign-in, which can be done before the campaign can keep a choice. */
+const signedInFirst = (row: ToolIntegration, status: CampaignToolConnections, campaign: string) =>
+  Boolean(row.composio && toolStep(row, status, campaign, "connect").composio);
 
 /** One way to connect a tool, to choose from when there is more than one, or when it costs something or leads elsewhere. */
 type Way = { label: string; note: string; href?: string; press?: () => void };
@@ -256,16 +285,18 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   // A connection another campaign or OMA has for this tool comes first, then an account of its own, then the owner's server.
   const choices = done || early ? [] : reuseChoices(status, row.id, row.binding);
   const way = (next: ToolStep, label = next.label ?? `Connect ${name}`): Way => ({ label, note: next.note, ...(next.href ? { href: next.href } : { press: () => act(next) }) });
+  // Before the plan is written nothing can be saved, so a tool that needs a choice rather than a sign-in waits for it.
+  const later = early && !done && (connectsByMcp(row) || (isAlternative(row, status) && !signedInFirst(row, status, campaign.id)));
   const signIn = row.composio ? toolStep(row, status, campaign.id, "connect") : undefined;
   const another = signIn && !signIn.unavailable && (choices.length ? anotherAccount(signIn, choices) : signIn);
   const hosted = row.local && localAppPreview(row).state !== "unsupported";
-  const ways: Way[] = done ? [] : [
+  const ways: Way[] = done || later ? [] : [
     ...choices.map(({ label, note, binding }) => ({ label, note, press: () => { setChoosing(false); void connect(binding); } })),
     ...(another ? [way(another, choices.length ? "Connect another account" : undefined)] : []),
     ...(hosted || !row.composio ? [way(toolStep(row, status, campaign.id, "self"))] : []),
   ];
   // A tool the hosting service can't connect yet has nothing to press: its tile says so, and it can be removed.
-  const unavailable = !done && !ways.length && signIn?.unavailable ? signIn.note : undefined;
+  const unavailable = later ? `You can choose ${name} once the plan is ready.` : !done && !ways.length && signIn?.unavailable ? signIn.note : undefined;
   const paid = !done && spendsOwnWallet(row, status);
   const only = ways.length === 1 && !paid ? ways[0].press : undefined;
   // A connected tool says which account it works on; with several, the picker does. A tile has room for four short lines.

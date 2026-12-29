@@ -1,5 +1,5 @@
 id: clips
-version: 3
+version: 4
 name: Clips
 summary: Take the long recordings that the brand's other campaigns and the owner make (podcasts, interviews, talks, webinars, tutorials, demos), cut the few moments worth retelling or worth seeing, post them as vertical clips, trailers and recaps that lead back to the full recording, and tell the team that made the recording what viewers watched and asked.
 ideas: [6, 88]
@@ -72,7 +72,7 @@ jobs:
       - New recordings on the shelf, and questions and shares from other team leads
       - Recordings marked outdated or withdrawn since the last review, and the live clips made from them
       - The recording in progress, its card and its age; clips refused, waiting or failed, and the next step each needs
-      - New comments under the clips, for questions that another campaign can answer with a recording
+      - New comments under the clips, for questions that another campaign can answer with a recording, or that the campaign that answers on the account should see
       - When no recording is in progress and fewer than 6 clips wait for approval, the next recording (order in rules.md), queued as one job
       - "When `umami_tracking` is among the tools and the notes have no first day of data or no `signups_since` yet: the open step in references/umami.md"
     max_items: 30

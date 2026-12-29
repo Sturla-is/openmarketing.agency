@@ -70,6 +70,7 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.cnx-group-line { margin: -6px 0 0; color: var(--ds-body); font-size: 14px; line-height: 1.4; }
 .cnx-cards { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 18px; }
 
 /* A tool: its logo on a ring, its name, how to connect it, and one action. */
@@ -214,7 +215,7 @@
 .cnx-remove:disabled { cursor: default; opacity: 0.6; }
 .cnx-card-problem { margin: 0; color: #a33a1a; font-size: 13px; font-weight: 700; line-height: 1.4; }
 
-/* One pebble per tool, filled when it's connected. */
+/* One pebble per tool, or per group that needs one, filled when it's connected. */
 .cnx-pebbles {
   display: inline-flex;
   align-items: center;

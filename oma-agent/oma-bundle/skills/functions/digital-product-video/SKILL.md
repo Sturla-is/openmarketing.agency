@@ -1,6 +1,6 @@
 ---
 name: digital-product-video
-version: 3
+version: 4
 description: >-
   Makes a Reel, Short, TikTok or 16:9 video of a digital product (an app, a tool, icons, templates, a course, a
   game) from its real files and real screens: one file in every style, one job in three steps, two versions side by
@@ -8,7 +8,7 @@ description: >-
 humanize: false
 ---
 
-# Digital product video (v3)
+# Digital product video (v4)
 
 People see the real thing they would get, large and moving, and learn one true thing about it in 10 to 20 seconds. An icon has its exact shape, a screen is the real screen. The scene around them can be generated.
 
@@ -20,9 +20,9 @@ All are made with `cinetic`. Never the same type twice in a row on a channel.
 
 | Type | Source | What happens | Needs | Not for |
 |---|---|---|---|---|
-| `styles` | assets | One file, very large, changes style in place, on the beat, with its name, **at most 3 times in a row**. The other styles come in other views: a close-up of a corner, a group, a row side by side. Then real use. | A real file in each style | One style only |
+| `styles` | assets | **The style changes what the thing says or does,** and that is the joke, the game or the tip. One file, very large, changes style in place, on the beat, **at most 3 times in a row**. The other styles come in other views: a close-up of a corner, a group, a row side by side. Then real use. | A real file in each style, and a moment in which the style matters | Showing that styles exist: thin, then bold, then the name of each |
 | `built` | assets, 2d | The finished piece first. It falls apart into its lines, a grid snaps in, and it is drawn again in a natural order. Ends in real use at a small size. | Vector files, best with strokes | Saying it shows the designer at work: it is a reconstruction |
-| `side-by-side` | assets | Two versions at once with "Which one?", two or three rounds, 4 seconds each. Loops well. | Two honest examples from the brand's own product | Mocking a rival, or differences too small for a phone |
+| `side-by-side` | assets | A moment that goes wrong with one version and right with the other, two or three rounds, 4 seconds each. The viewer learns when to take which. | Two honest examples from the brand's own product | Mocking a rival, differences too small for a phone, or two versions that are only different |
 | `demo` | clips | **One job, at most 3 steps:** the result, then search, choose, copy. Each step is zoomed in until its control fills most of the width. | Real captures of each step | A tour of the whole page, or two jobs |
 | `question` | assets or clips | A real question on screen, the proof, the condition | A question somebody asked, true terms | Made-up comments |
 | `new` | assets | The number, then the new things come alive in groups of 4 to 9, large | A release and its true count | Weeks with nothing new |
@@ -30,10 +30,10 @@ All are made with `cinetic`. Never the same type twice in a row on a channel.
 | `story` | 2d | A joke or small story told with the brand's own files or mascot, one a beat, with a last line that lands | A script that is funny when read aloud | Serious news |
 | `solid-3d` | 3d | Flat files become solid objects: one big hero moves, a few fall and land, then the hero again | Vector files | Explaining a feature |
 
-- `demo`: show the page only as long as a person needs to know where they are, then go close. Cut no word at the edge. Hold the result for half a second, not for two. End on the result or the site, never on an app that does not exist.
-- `styles`: six styles are not six times the same picture with another colour behind it. After 3 changes in one place the file moves, grows past the edge, or makes way for a group. Every style is still shown and named once.
+**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its subject, words and order: a recipe is a start, not a template.
+
 - `styles` and `new`: big things first, a wall for a moment only. The change must be easy to see on a phone, so take files where it is large. The label and the file change on the same frame.
-- `solid-3d`: the hero fills half of the frame. No wall of small solid icons: the depth is lost. Wide, smooth bevels and light from the side make it look solid. At most twice a month.
+- `solid-3d`: at most twice a month.
 - 16:9 videos use `question`, `side-by-side` or `new`.
 
 ## Real use
@@ -74,6 +74,7 @@ Never build a menu, an app or a page around the file to show it in use.
 - The product scenes of `physical-product-video`: they cut out and shade flat files, and thin lines and second tones get lost.
 
 ## Failure modes
+- **An icon in thin, then in bold, for ten seconds.** It is true and sharp, and nobody wants to see it ([Worth watching](../../oma/oma-campaigns/references/video-types.md#worth-watching)).
 - One icon in the middle for nine seconds while only the colour behind it and the label change.
 - A film that shows how the thing looks and never what it is for.
 - A tool that is made for photos cuts out or shades a flat file, and its thin lines or second tone are gone.

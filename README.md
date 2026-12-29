@@ -1,4 +1,17 @@
 <p align="center">
+  <a href="README.md"><b>🇺🇸 EN</b></a> ·
+  <a href="docs/i18n/README.zh-CN.md">🇨🇳 简中</a> ·
+  <a href="docs/i18n/README.ja.md">🇯🇵 日本語</a> ·
+  <a href="docs/i18n/README.ko.md">🇰🇷 한국어</a> ·
+  <a href="docs/i18n/README.fr.md">🇫🇷 FR</a> ·
+  <a href="docs/i18n/README.pt-BR.md">🇧🇷 PT-BR</a> ·
+  <a href="docs/i18n/README.tr.md">🇹🇷 TR</a> ·
+  <a href="docs/i18n/README.id.md">🇮🇩 ID</a> ·
+  <a href="docs/i18n/README.es.md">🇪🇸 ES</a> ·
+  <a href="docs/i18n/README.ar-EG.md">🇪🇬 العربية</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/readme/banner.webp" alt="OMA: marketing on autopilot. An open source marketing agency that runs on your server" width="100%">
 </p>
 
@@ -11,6 +24,7 @@
 
 <p align="center">
   <a href="#-quick-start"><b>Quick start</b></a> ·
+  <a href="#-see-oma-at-work">Screens</a> ·
   <a href="#-what-it-can-run">Campaigns</a> ·
   <a href="#-autopilot-your-way">Autopilot</a> ·
   <a href="#-apps-it-hosts-for-you">Apps</a> ·
@@ -62,11 +76,40 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Paste a link</b><br><sub>Your website or GitHub repo</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Research</b><br><sub>Brand, market, buyers and channels</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>A playbook and draft campaigns for you to confirm</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Work</b><br><sub>Content made and published on a schedule</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Measure</b><br><sub>Results read, and the plan adjusted</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Paste a link</b><br><sub>Your website or GitHub repo</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Research</b><br><sub>Brand, market, buyers and channels</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>A playbook and draft campaigns for you to confirm</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Work</b><br><sub>Articles, social posts, videos, carousels, tutorials, launches, directory listings, replies to buyers, newsletters and SEO fixes, all done for you</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Measure</b><br><sub>Results read, and the plan adjusted</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 See OMA at work
+
+OMA does the marketing work itself. It researches your market, plans the campaigns, writes the articles and social posts, makes the videos, carousels and tutorials, runs the launches, lists you in directories, answers buyers, sends the newsletters, fixes your SEO and measures what worked. You only make the decisions.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/05-paste-your-website.webp" width="100%" alt="Paste your website"><br><sub><b>Paste your website</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="It writes your marketing plan"><br><sub><b>It writes your marketing plan</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="Pick a campaign"><br><sub><b>Pick a campaign</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="Each campaign has its own team"><br><sub><b>Each campaign has its own team</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="What the agents made"><br><sub><b>What the agents made</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="Every draft waits for your OK"><br><sub><b>Every draft waits for your OK</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="Your whole week, planned"><br><sub><b>Your whole week, planned</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="Ask for a change"><br><sub><b>Ask for a change</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/39-it-measures.webp" width="100%" alt="It measures the results"><br><sub><b>It measures the results</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="It learns and changes its plan"><br><sub><b>It learns and changes its plan</b></sub></td>
   </tr>
 </table>
 
@@ -127,14 +170,20 @@ Each campaign type is a **play**: a tested routine with its own roles, schedule,
       <sub><b>Formats</b> a YouTube video, a vertical Short, slides and a written guide</sub>
     </td>
     <td width="50%" valign="top">
-      <h3>📸 Product and service social</h3>
+      <h3>📸 Showcase and Stories</h3>
       <sub><code>product-social</code></sub><br><br>
-      For a product, an app or a service. OMA turns your own photos, files, screens and phone clips, and pictures it generates, into videos, carousels and images for Instagram, TikTok and YouTube. Each video is a different type from the last, has licensed music, and is checked against your own pictures before you see it.<br><br>
-      <sub><b>Formats</b> Reels, Shorts, TikToks, 16:9 videos, carousels and single images</sub>
+      For a product, an app or a service. Most videos are about one named thing, such as a new feature or one product, with new things first and no repeats. OMA turns your own photos, files, screens and phone clips, and pictures it generates, into videos, carousels and images for Instagram, TikTok and YouTube. Each video is a different type from the last, has licensed music, and is checked against your own pictures before you see it.<br><br>
+      <sub><b>Formats</b> Reels, Shorts, TikToks, carousels and single images</sub>
     </td>
   </tr>
   <tr>
-    <td colspan="2" valign="top">
+    <td width="50%" valign="top">
+      <h3>🤳 Creator-style product videos</h3>
+      <sub><code>ugc</code></sub><br><br>
+      For a product people can hold. OMA makes short videos that show it to the camera, with hands only or with a presenter labelled as AI, and tests two or three openings against each other. You connect one video tool, see a price and set a monthly budget before anything is paid for.<br><br>
+      <sub><b>Formats</b> Reels, Shorts and TikToks, plus finished files for your own ads</sub>
+    </td>
+    <td width="50%" valign="top">
       <h3>🧪 Custom campaigns</h3>
       <sub>designed for your business</sub><br><br>
       Describe what you need in the chat. OMA designs a campaign from its catalog of marketing ideas, and uses the plays above as references.<br><br>

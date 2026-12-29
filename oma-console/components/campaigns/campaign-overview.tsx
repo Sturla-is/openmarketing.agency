@@ -36,6 +36,8 @@ import { draftAboutPrefix } from "@/lib/chat/draft-chat";
 import { answersSomeone, draftShape } from "@/lib/publications/draft-identity";
 import { agentRole } from "@/lib/onboarding/onboarding-progress";
 import { platformName } from "@/lib/publications/publication-labels";
+import { eitherOf, needLabel, toolConnected } from "@/lib/campaigns/campaign-tools-view";
+import type { MissingNeed } from "@/lib/campaigns/tool-groups";
 import { useCampaignToolsContext, type CampaignToolsState } from "@/lib/campaigns/use-campaign-tools-state";
 import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 import type { BlockedTask, BlockedTasks } from "@/lib/server/campaigns/blocked-tasks";
@@ -66,7 +68,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   publications: CampaignPublication[];
   publicationsError?: string;
   /** Tools the campaign uses that aren't connected. */
-  missingTools: { id: string; name: string }[];
+  missingTools: MissingNeed[];
   /** Where Connect goes: the connect step before the campaign runs, its Setup tab once it does. */
   connectHref?: string;
   /** The product's test account, when the campaign opens the product, and where to add or fix it. */
@@ -99,7 +101,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   const waiting = waitingForYou(publications);
   // The campaign's live tools state, once its page has checked; the page's own check until then.
   const tools = useCampaignToolsContext();
-  const missing = tools?.status.data ? tools.missing.map(({ id, name }) => ({ id, name })) : missingTools;
+  const missing = tools?.status.data ? tools.missing : missingTools;
   const listing = listingAsk(publications);
   const issues = publicationIssues(publications);
   // Tasks and held publications wait on the reviewer like drafts do, so they share one deck and count.
@@ -113,8 +115,8 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   const progress = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaignId)}/progress`, 0, false);
   const modelBudget = progress?.data?.modelBudget;
   const jobs = progress?.data?.schedule.jobs ?? noJobs;
-  const connected = (tools?.status.data?.integrations ?? [])
-    .filter(({ id }) => !tools?.missing.some((tool) => tool.id === id)).map(({ name }) => name);
+  const toolData = tools?.status.data;
+  const connected = toolData?.integrations?.filter((row) => toolConnected(row, toolData)).map(({ name }) => name) ?? [];
   const ids = team?.ids ?? Object.keys(agents);
 
   if (trace) return <div className="cmp-overview"><Trace row={trace} campaignId={campaignId} onBack={() => setTrace(undefined)} /></div>;
@@ -182,16 +184,18 @@ export function ModelBudgetAlert({ budget }: { budget: ModelBudget }) {
 }
 
 /** Tools that aren't connected. `held`: saved tool changes wait for them, and can sync now instead. */
-function ToolsAlert({ href, tools, held }: { href: string; tools: { id: string; name: string }[]; held?: CampaignToolsState }) {
+function ToolsAlert({ href, tools, held }: { href: string; tools: MissingNeed[]; held?: CampaignToolsState }) {
   const names = tools.length === 1 ? tools[0].name : `${tools.length} tools`;
+  const choice = tools.length === 1 ? tools[0].chooseFrom : undefined;
   return (
     <section className="cmp-alert" role="alert">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="ds-wake" src={objects.lifebuoy.src ?? undefined} alt="" aria-hidden="true" />
       <div>
-        <strong>{tools.length === 1 ? `${names} isn’t connected` : `${names} aren’t connected`}</strong>
-        <span>{tools.length === 1 ? "Connect it, or remove it from the campaign, to start or resume."
-          : `${tools.map(({ name }) => name).join(", ")}. Connect them, or remove them from the campaign, to start or resume.`}</span>
+        <strong>{choice ? needLabel(tools[0]) : tools.length === 1 ? `${names} isn’t connected` : `${names} aren’t connected`}</strong>
+        <span>{choice ? `Connect ${eitherOf(choice)} to start or resume. You can skip the rest.`
+          : tools.length === 1 ? "Connect it, or remove it from the campaign, to start or resume."
+          : `${tools.map(needLabel).join(", ")}. Connect them, or remove them from the campaign, to start or resume.`}</span>
         {held && <span className="cmp-alert-held">
           Your saved tool changes sync once {tools.length === 1 ? "it’s" : "they’re"} connected.{" "}
           <button type="button" className="ds-quiet-link" disabled={held.applying} onClick={held.syncNow}>Sync now</button>

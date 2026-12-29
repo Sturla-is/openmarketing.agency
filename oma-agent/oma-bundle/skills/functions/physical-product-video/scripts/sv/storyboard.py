@@ -19,7 +19,7 @@ class Format:
     photos: int  # showing at least this many different photos
 
 
-VERTICAL = Format(1080, 1920, (10, 30), 5, 4, 3)
+VERTICAL = Format(1080, 1920, (10, 60), 5, 4, 3)
 FORMATS = {"reel": VERTICAL, "short": VERTICAL, "youtube": Format(1920, 1080, (30, 180), 10, 6, 5)}
 
 
@@ -62,7 +62,7 @@ ACTIONS = {
     "dry": "drops dry in moving air and leaf shade", "avoid": "a hot sun is crossed out and shade comes over",
     "measure": "a ruler slides in under the product", "squeeze": "the product is pressed and springs back",
 }
-BOARD_FIELDS = ("format", "brand", "generated", "music", "scenes")
+BOARD_FIELDS = ("format", "brand", "look", "generated", "music", "scenes")
 LABEL = 14  # characters
 ON_SCREEN_TWICE = 2  # a scene type may come back this often in a short video (3 times in a long one, a step as often as needed)
 

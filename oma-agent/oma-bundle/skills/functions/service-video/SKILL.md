@@ -32,9 +32,9 @@ All are made with `cinetic`. Never the same type twice in a row on a channel. Ta
 | `guide-2d` | 2d | The services as drawn actions, one a scene, then how to book | The list of services | Proving quality |
 | `inside-3d` | 3d | A look inside what the customer cannot see: a pipe, a tooth, a boiler, an engine | Steps checked by the owner, marked as an illustration | Work on people, such as hair or skin, and any step that needs a person |
 
-- `steps`: write the steps from the clips that exist, 3 to 5 of them. "We talk first" needs a clip of people talking, "The mirror" needs a mirror. Open on the tool in motion.
+**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its subject, words and order: a recipe is a start, not a template.
+
 - A person goes in a clip or a whole photo, never on a coloured set with product shadows.
-- `question`: keep one large drawing in place and change the answer on it. Do not show many small ones.
 - `guide-2d` and `inside-3d` explain. They are the choice when no picture can show it, not the first choice. `inside-3d` at most once a month.
 - 16:9 videos use `question`, `job` or `steps`.
 

@@ -102,7 +102,9 @@ def test_length_and_variety_belong_to_the_format():
     slow["scenes"] = [{**s, "seconds": 5} for s in slow["scenes"][:4]] + [
         {"type": "slide", "photo": "mug-sand", "words": "Thick walls", "seconds": 5}, {"type": "float", "photo": "mug-moss", "words": "Still light", "seconds": 5},
         {**GOOD["scenes"][4], "seconds": 5}]
-    assert any("35 seconds; a short is 10 to 30" in m and "fewer seconds" in m for m in mistakes(slow))
+    assert sb.check(slow, PHOTOS, SETS).seconds == 35  # under a minute is fine
+    slow["scenes"] = slow["scenes"][:-1] * 2 + slow["scenes"][-1:]
+    assert any("65 seconds; a short is 10 to 60" in m and "fewer seconds" in m for m in mistakes(slow))
 
 
 def test_the_same_photo_everywhere_is_a_mistake():
@@ -182,6 +184,32 @@ def test_a_missing_or_broken_record_is_explained(tmp_path, text):
     folder = record(tmp_path, text) if text else tmp_path / "nowhere"
     with pytest.raises(brands.NoBrand, match="config.yaml"):
         brands.load(folder)
+
+
+def test_the_look_chooses_the_letters_of_the_scenes(tmp_path):
+    """Without a look the brand's own font stays, and also when the owner asked for it: the set `brand`."""
+    from sv import film
+
+    folder = record(tmp_path, "name: Tidewell\nfonts: [own.woff2]\n" + COLOURS)
+    (folder / "own.woff2").write_bytes(b"x")
+    look = tmp_path / "look"
+    look.mkdir()
+
+    def letters(chosen):
+        b = brands.load(folder)
+        if chosen:
+            (look / "look.json").write_text(json.dumps({"type": {"set": chosen}}), encoding="utf-8")
+            brands.wear(b, look)
+        return film.font_of(tmp_path, b).name
+
+    assert letters(None) == letters("brand") == "own.woff2"
+    assert letters("friendly") == "plus-jakarta-sans-latin-wght-normal.woff2"
+    assert {f"@fontsource-variable/{font}" for font in brands.TYPE_SETS.values()} <= set(film.packages()["dependencies"])
+    with pytest.raises(brands.NoBrand, match="comic"):
+        letters("comic")
+    (look / "look.json").unlink()
+    with pytest.raises(brands.NoBrand, match="brand-look"):
+        brands.wear(brands.load(folder), look)
 
 
 def test_generated_pictures_and_clips_are_used_by_name_and_never_credited_as_the_brands_own(tmp_path):
@@ -320,6 +348,24 @@ def test_the_skill_documents_every_scene_and_its_example_passes():
     data = json.loads(re.search(r"```json\n(.*?)```", text, re.DOTALL).group(1))
     names = {n for s in data["scenes"] for n in ([s["photo"]] if isinstance(s["photo"], str) else s["photo"])}
     sb.check(data, sorted(names), [])
+
+
+def test_every_type_made_with_scenes_has_a_recipe_whose_storyboards_pass():
+    """The table and the recipes name the same types, and an agent that starts from a recipe starts from a storyboard
+    that can be made: it opens on the point in five words or fewer and closes with the brand."""
+    table = (FUNCTION / "SKILL.md").read_text(encoding="utf-8").split("## Video types\n")[1].split("\n## ")[0]
+    made_with_scenes = {name for name, how in re.findall(r"(?m)^\| `([\w-]+)` \| ([^|]+) \|", table) if "scenes" in how}
+    recipes = {file.stem: file.read_text(encoding="utf-8") for file in (FUNCTION / "references" / "types").glob("*.md")}
+    assert made_with_scenes and made_with_scenes <= set(recipes)
+    assert set(recipes) <= set(re.findall(r"(?m)^\| `([\w-]+)` \|", table))
+    for name in made_with_scenes:
+        boards = [json.loads(text) for text in re.findall(r"```json\n(.*?)```", recipes[name], re.DOTALL)]
+        assert boards, name
+        for data in boards:
+            shown = [s["photo"] for s in data["scenes"] if "photo" in s]
+            photos = {n for photo in shown for n in ([photo] if isinstance(photo, str) else photo)}
+            board = sb.check(data, sorted(photos), [])
+            assert sb.spoken(board.scenes[0].words) <= 5, name
 
 
 def test_the_checker_and_the_storyboard_agree_on_length_and_size():

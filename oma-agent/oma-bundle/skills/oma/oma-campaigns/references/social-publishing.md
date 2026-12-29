@@ -31,6 +31,37 @@ Every `publications save` needs `scheduled_at`, including updates with `--id`/`-
 
 OMA holds delivery until that time and shows it on the Console Calendar. A publication approved after its time goes out once it is approved.
 
+## Several campaigns on one account
+
+Two campaigns of one brand can post on the same account, such as tutorials, clips and showcase videos on one YouTube channel. People see one account, so these campaigns share one count and one voice.
+
+### One video a day
+
+**At most one video a day on an account, for all campaigns together** (`max_videos_per_account_per_day_all_campaigns: 1` in the play), with 4 hours between two. A Reel, a Short, a TikTok, a clip, a tutorial, a video made again and a 16:9 video count as one each. Carousels, images and photo posts don't count here; the play's own limits hold for them.
+
+The team lead does this for every video, also when no other campaign posts there yet:
+
+1. **Find who else posts there:** `campaigns`, then `campaign-state <id>` for each one that could (`oma-campaign-comms`). Compare the platform, the account and the day of the posts in its `next`. That list holds only its next 2 items, so the book in step 2 decides.
+2. **Read the booked days** on the brand's shelf: `bookings --account <platform>:<handle>` (the `media-shelf` skill). Take a day that is free in both.
+3. **Reserve the post, and book its day at once:** `book --account <platform>:<handle> --at <go-live time> --by <campaign id> --as <planned post id>` (a post without a planned one: its publication ID). Refused: another campaign has the day. Move the post to the next free day and book that.
+4. **Keep the book true.** A post that moves is booked again under the same name. A post that is dropped, refused or skipped: `unbook`.
+
+- **Who has the day:** the campaign that booked it. Nobody moves another campaign's post. When only that day will do, such as a launch, the team lead sends the other one an `ask` with one proposal.
+- **No free day this week:** the video waits for the next one. Never post two.
+- **The shelf can't be opened or written:** send the other team leads one `share` with your days, and keep the days in their `next` free.
+
+### One campaign answers the comments
+
+Two answers to one comment look like a machine. So one campaign answers on an account, under every video there. The first line that is true decides:
+
+1. `product-social`, when it runs on the account.
+2. Of the campaigns with a role that answers comments, the one that was on the account first.
+3. No such campaign: nobody answers. A question becomes a topic for the next posts.
+
+- The answering team writes its campaign's name at the top of its reply log. When it is paused or ends, the next line takes over.
+- **The others write and save no reply.** Their team lead passes on the open questions under their videos: one `share` with the links and the facts that answer them, at most 2 a week to one campaign. When somebody could be hurt, send it at once.
+- The answering team reads what was passed on like any other comment: once in the reply log, and one reply for each comment.
+
 ## Media before words
 
 Check the channel's rules for compatible media. Instagram, TikTok and Pinterest require media in every post; YouTube requires a video, not a still image. If only stills are available for YouTube, make a motion film from them ([Reels and short video](#reels-and-short-video)), never a slideshow.
@@ -90,7 +121,7 @@ The owner sees the pages in Approvals. The publisher sends the PDF and never the
 
 Instagram, Facebook, TikTok, YouTube Shorts and Threads reward short vertical video, so a social plan mixes it in: on Instagram, about one post in three is a Reel alongside carousels and single images. A campaign never runs on one format just because stills are easier to make. The campaign's [video maker](video-production.md#set-up-the-video-maker) makes the video itself; no person edits or assembles it, and it never waits for footage. When the brand sends clips of somebody using the product, they go in. These steps cover Reels, Shorts and ordinary 16:9 YouTube videos.
 
-1. **Script first:** the writer finishes the script before anyone makes a shot: a hook in the first second, 3 to 6 beats whose on-screen words carry the point without sound, the music's mood, and the caption. For each beat it says what happens to the product, never panels, positions or widths. A Reel or Short runs 10 to 30 seconds; a 16:9 YouTube video runs as long as its script needs.
+1. **Script first:** the writer finishes the script before anyone makes a shot: a hook in the first second, 3 to 6 beats whose on-screen words carry the point without sound, the music's mood, and the caption. For each beat it says what happens to the product, never panels, positions or widths. A Reel or Short runs 10 to 60 seconds, best 10 to 20; a 16:9 YouTube video runs as long as its script needs.
 2. **Make the shots:** render a motion film, 1080 × 1920, or 1920 × 1080 for a 16:9 YouTube video: with `physical-product-video` for a physical product, `digital-product-video` for an app or files, `service-video` for work done for people, otherwise with `cinetic`. For footage, use the connected video tool when there is one (find it with `COMPOSIO_SEARCH_TOOLS`), or verified product recordings. Design the cover frame with `thumbnail-design`. Where a video skill says otherwise, these rules win:
    - Take only colours, fonts, logo and tone from the brand's design system, never its layout. A still post's card, with the product in a rounded panel, is not a video shot.
    - The product fills the frame. Leave no third of the frame empty.

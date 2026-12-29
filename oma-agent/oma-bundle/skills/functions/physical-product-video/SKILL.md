@@ -1,6 +1,6 @@
 ---
 name: physical-product-video
-version: 5
+version: 6
 description: >-
   Makes a finished Reel, Short or YouTube video of a physical product from the brand's own photos, with
   generated pictures and clips around it: you pick full-screen scenes and write a few words in a storyboard,
@@ -9,14 +9,14 @@ description: >-
 humanize: false
 ---
 
-# Physical product video (v5)
+# Physical product video (v6)
 
 You choose the scenes and the words. The program does the rest: sets, light, motion, cut-outs, music, effects, cuts on
 the beat, loudness, cover, credits and checks. You write no code and no coordinates.
 
 ## When to use it
 
-- An ad, Reel or Short (10 to 30 seconds, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
+- An ad, Reel or Short (10 to 60 seconds, best 10 to 20, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
   that has photos in the brand record.
 - For an app, files or a course use `digital-product-video`; for work done for people, `service-video`; for a launch, `short-video` or `launch-film`.
 - When the idea needs a shot no scene here can show, build that video with `cinetic`.
@@ -26,10 +26,10 @@ The type is the idea of the whole video; the scenes below are its parts. Never t
 
 | Type | Source, made with | What happens | Needs | Not for |
 |---|---|---|---|---|
-| `versions` | assets, scenes | The frame stays, only the product changes, one a second, on the beat. Ends on all of them: "Which one is yours?" | A clean photo of each colour or version, 3 or more | One product in one colour |
+| `versions` | assets, scenes | The frame stays, only the product changes, one a second, on the beat. Each change brings its own moment, person or place. Ends on all of them | A clean photo of each colour or version, 3 or more, and a reason why the choice matters | One product in one colour |
 | `collage` | assets, scenes | Products fall in, stack up and burst out around one big word, then the pack shot | 3 or more clean photos | Something that needs proof |
 | `hero` | assets, scenes | The whole product lands, then two or three close views that each show one detail, then the whole again | 1 clean photo, 2 or more sharp details | Plain packaging |
-| `versus` | assets, scenes | Two of the brand's own products, sizes or materials, two or three rounds with one fact each | The same facts for both | Another brand, or "better quality" |
+| `versus` | assets, scenes | Two of the brand's own products, sizes or materials, two or three rounds. Each is a moment in which one fits and the other doesn't | The same facts for both | Another brand, or "better quality" |
 | `inside` | assets, scenes or a carousel | What fits in it, or what is in the box, one thing at a time, at its true size | Photos of the things, sizes from the record | Single things |
 | `tour` | assets, `cinetic` | One camera move past the range, each product in its own colour, its name large behind it, with a different close view for each | 3 to 5 clean photos | Fewer than 3 products |
 | `how-to` | clips or assets, scenes | The question, the steps in order, the right result | The steps in the record; clips or a photo of each | What nobody asks |
@@ -42,7 +42,7 @@ The type is the idea of the whole video; the scenes below are its parts. Never t
 - A `model-3d` or `story-2d` shows the pattern and the colours of a real version. The caption never says "photo" or "real".
 - 16:9 videos use `how-to`, `versus`, `hero` or `made`.
 
-Scenes to build each type from, with no scene type twice in a row: `versions` from `swap` and `bands`; `collage` from `drop`, `pile` and `word`; `hero` from `drop`, `closeup` and `photo`; `versus` from `duo` and `split`; `inside` and `how-to` from `step`, `closeup` and `photo`; `in-use` and `made` from `clip` and `photo`, with a product scene between them. The last one is always `end`. When `check` asks for more scene types, add a `closeup`, `photo` or `word` that says something new.
+**Each type has a recipe:** `references/types/<type>.md`, with a storyboard that passes the check (a finished script for the `cinetic` types), other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its product, words and order: a recipe is a start, not a template. The last scene is always `end`. When `check` asks for more scene types, add a `closeup`, `photo` or `word` that says something new.
 
 ## Steps
 
@@ -73,6 +73,7 @@ Commands run in `terminal`. `<skill>` is this skill's folder, `<brand>` the bran
 |---|---|
 | `format` | `reel`, `short` or `youtube` |
 | `brand` | the brand record's folder; colours, font, mark and photos come from there |
+| `look` | when the campaign has one: the folder with the brand's `look.json` (`brand-look`). Its type set replaces the font, so that all videos of the brand have the same letters |
 | `generated` | only when there are any: the folder with the generated pictures and clips. Use them by their file names, like the brand's own |
 | `music` | 2 or 3 mood words (`"warm acoustic relaxed"`), or a track id from `social_video.py music "<mood words>"` |
 | `scenes` | the scenes in order; the last one is `end` |

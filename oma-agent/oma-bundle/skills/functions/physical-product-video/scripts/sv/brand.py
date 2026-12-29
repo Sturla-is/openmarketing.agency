@@ -1,5 +1,6 @@
 """What the video takes from the OMA brand record: name, colours, font, mark and photos. And the set colours made from it."""
 import colorsys
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,7 @@ VIDEOS = (".mp4", ".mov", ".m4v", ".webm")
 FONTS = (".woff2", ".woff", ".ttf", ".otf")
 NOT_A_SET = re.compile(r"danger|error|warning|success|line|border|muted|ink|text", re.I)  # colours with another job
 WANT_TEXT = 4.5  # contrast of the words against their set
+TYPE_SETS = {"clean": "inter-tight", "friendly": "plus-jakarta-sans", "technical": "geist", "editorial": "source-serif-4"}  # brand-look's sets: the font of their titles
 
 
 class NoBrand(Exception):
@@ -30,6 +32,7 @@ class Brand:
     sets: dict = field(default_factory=dict)  # the colours a set may have
     videos: dict = field(default_factory=dict)  # name -> file, its own footage
     generated: set = field(default_factory=set)  # the files among them that an image or video tool made
+    type_set: str = ""  # the type set of the brand's look, which replaces its own font
 
     def add_generated(self, folder):
         """Put the pictures and clips made for this campaign beside the brand's own, by their file names."""
@@ -44,6 +47,18 @@ class Brand:
                 raise NoBrand(f"{file} has the same name as {names[file.stem]}. Give it another name.")
             names[file.stem] = file
             self.generated.add(file)
+
+
+def wear(brand, folder):
+    """Take the type set from the brand's look (`look.json`, made by brand-look), so that these scenes have the same
+    letters as every other video of the brand. The set `brand` keeps the brand's own font: the owner asked for it."""
+    try:
+        chosen = json.loads((folder / "look.json").read_text(encoding="utf-8"))["type"]["set"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise NoBrand(f'There is no look.json with a type set in {folder}. Make it with brand-look, or leave "look" out.') from None
+    if chosen not in TYPE_SETS and chosen != "brand":
+        raise NoBrand(f'{folder / "look.json"} has the type set "{chosen}". Use one of: {", ".join(TYPE_SETS)}, brand.')
+    brand.type_set = "" if chosen == "brand" else chosen
 
 
 def rgb(color):

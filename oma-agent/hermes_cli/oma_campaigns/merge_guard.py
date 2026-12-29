@@ -10,9 +10,10 @@ The one exception is the person's own order. On the card that asks them to merge
 it": then the publisher working on that card may merge that pull request, in that repository, and nothing else.
 """
 
-import json
 import logging
 import re
+
+from hermes_cli.oma_campaigns.tool_accounts import CARRIERS, parsed
 
 _LOG = logging.getLogger(__name__)
 
@@ -22,13 +23,13 @@ REFUSED = ("Refused: only the person merges. OMA opens the pull request and leav
 
 # Tools that run text as a command, as code or as a raw API request.
 _RUNS_TEXT = re.compile(r"terminal|bash|shell|process|execute_code|code_execution|workbench|proxy_execute", re.IGNORECASE)
-_MERGE_TOOL = re.compile(r"^(MERGE_|ENABLE_\w*MERGE|\w*AUTO_?MERGE|UPDATE_A_PULL_REQUEST_BRANCH_AND_MERGE)", re.IGNORECASE)
+_MERGE_TOOL = re.compile(r"^(MERGE_|PULLS_MERGE|AGENT_MERGE_PUT|ENABLE_\w*MERGE|\w*AUTO_?MERGE|UPDATE_A_PULL_REQUEST_BRANCH_AND_MERGE)", re.IGNORECASE)
 _WRITE_TOOL = re.compile(r"CREATE_OR_UPDATE_FILE|COMMIT_MULTIPLE_FILES|PUSH_FILES|DELETE_A?_?FILE|UPDATE_A_REFERENCE|"
                          r"CREATE_A_COMMIT_ON_BRANCH", re.IGNORECASE)
 _MAIN = re.compile(r"^(refs/)?(heads/)?(main|master|trunk|production)$", re.IGNORECASE)
 _MERGE_TEXT = re.compile(
     r"\bgh\s+pr\s+merge\b|/pulls/\d+/merge\b|/repos/[^\s\"']+/merges\b|mergePullRequest|"
-    r"enablePullRequestAutoMerge|GITHUB_(MERGE_|ENABLE_\w*MERGE|\w*AUTO_MERGE)\w*|\bmerge_pull_request\b|"
+    r"enablePullRequestAutoMerge|GITHUB_(MERGE_|PULLS_MERGE|AGENT_MERGE_PUT|ENABLE_\w*MERGE|\w*AUTO_MERGE|UPDATE_A_PULL_REQUEST_BRANCH_AND_MERGE)\w*|\bmerge_pull_request\b|"
     r"\bgit\s+push\b[^\n;&|]*?[\s:](refs/heads/)?(main|master)(?=$|[\s;&|\"'])", re.IGNORECASE)
 _ORDER = re.compile(r"\bmerge\s+(it|this|that|#?\d+|pr|pull\s+request|the\s+(pr|pull\s+request))\b", re.IGNORECASE)
 _NOT_AN_ORDER = re.compile(r"\b(not|never|don'?t|won'?t|wait|before|until|i'?ll|i\s+will|we'?ll|i\s+want\s+to)\b[^.\n]*\bmerge\b", re.IGNORECASE)
@@ -57,7 +58,7 @@ def _call(name, arguments) -> list[tuple[str, str]]:
     action = slug.removeprefix("GITHUB_")
     if _MERGE_TOOL.match(action) and (slug != action or "PULL" in action or "AUTO" in action or "BRANCH" in action):
         # Auto-merge is never the person's "merge it": it merges later, without them.
-        return [("", "")] if "AUTO" in action or "ENABLE" in action else [(_repository(arguments), _number(arguments))]
+        return [("", "")] if re.search("AUTO|ENABLE|AGENT", action) else [(_repository(arguments), _number(arguments))]
     if _WRITE_TOOL.search(action) and (slug != action or _repository(arguments)):
         branch = str(arguments.get("branch") or arguments.get("ref") or "").strip()
         # GitHub writes to the default branch when no branch is named.
@@ -66,25 +67,31 @@ def _call(name, arguments) -> list[tuple[str, str]]:
     return []
 
 
-def _wanted(name: str, value, *, runs: bool = False) -> list[tuple[str, str]]:
-    """Every merge in a call, also inside wrappers that carry other calls."""
-    found = _call(name, value)
+def _wanted(name: str, value, *, runs: bool = False, carries: bool = False) -> list[tuple[str, str]]:
+    """Every merge in a call, also inside wrappers that carry other calls. *carries*: the value is a wrapper's list of
+    calls, which may come as JSON text that OMA reads as a list only after this check."""
+    found = []
+    if carries and isinstance(value, str):
+        if runs and _MERGE_TEXT.search(value):
+            found.append(("", ""))
+        value = parsed(value)
+    found += _call(name, value)
     runs = runs or bool(_RUNS_TEXT.search(str(name)))
     if isinstance(value, dict):
         inner = next((value[key] for key in ("tool_slug", "tool_name", "name", "slug") if isinstance(value.get(key), str)), None)
         if inner:
             arguments = next((value[key] for key in ("arguments", "args", "input", "params") if key in value), {})
+            arguments = parsed(arguments)
             if isinstance(arguments, str):
-                try:
-                    arguments = json.loads(arguments)
-                except ValueError:
-                    arguments = {"text": arguments}
-            return found + _wanted(inner, arguments, runs=runs)
-        for item in value.values():
-            found += _wanted("", item, runs=runs)
+                arguments = {"text": arguments}
+            found += _wanted(inner, arguments, runs=runs)
+        # A wrapper with a name of its own still runs the calls it carries.
+        for key, item in value.items():
+            if not inner or key in ("tools", "calls"):
+                found += _wanted("", item, runs=runs, carries=key in CARRIERS)
     elif isinstance(value, (list, tuple)):
         for item in value:
-            found += _wanted("", item, runs=runs)
+            found += _wanted("", item, runs=runs, carries=carries)
     elif isinstance(value, str) and runs:
         # A command can hide what it merges, so it is refused even after the person's order.
         found += [("", "") for _ in _MERGE_TEXT.finditer(value)]
@@ -121,7 +128,11 @@ def _ordered() -> tuple[str, str] | None:
 
 def refusal(tool_name: str, args) -> str | None:
     """Why this call may not run, or None. A check that fails refuses: a merge cannot be taken back."""
-    wanted = _wanted(tool_name, args)
+    try:
+        wanted = _wanted(tool_name, args)
+    except RecursionError:  # Nested too deep to read. The tool would run if this got out.
+        _LOG.warning("Refused a call that is nested too deep to read: %s", tool_name)
+        return REFUSED
     if not wanted:
         return None
     try:

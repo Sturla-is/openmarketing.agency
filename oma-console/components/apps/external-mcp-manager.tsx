@@ -1,17 +1,23 @@
 /**
  * Settings → External MCP: outside services your agents can use, drawn as sockets round OMA's face. A plugged-in
  * service shows whether it works; hovering it tells more, and an empty socket (or "Add a service") opens the form.
+ * Opened from a campaign's tool (`setup`), it connects that one: the form comes filled in, then the campaign uses it.
  */
 
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 
+import type { saveCampaignIntegrationConnectionAction } from "@/app/actions/workspace";
 import { emptyTiles, mapMiddle } from "@/components/channels/channels-settings";
 import { objects } from "@/components/design-system";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import type { ExternalMcpFlow, ExternalMcps } from "@/lib/server/settings/external-mcp-http";
+import type { ExternalMcpSetup, ExternalMcpSetupResult } from "@/lib/server/settings/external-mcp-setup";
+import { endpointAt, externalMcpSetupPath, signedInToMcp } from "@/lib/settings/external-mcp";
 import "./external-mcp-manager.css";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 
@@ -177,12 +183,14 @@ function McpDialog({ title, lead, icon, centre, busy, onClose, children }: {
   );
 }
 
-function AddService({ centre, busy, error, onClose, onAdd }: {
+export function AddService({ centre, busy, error, setup, onClose, onAdd }: {
   centre?: number; busy: boolean; error: string; onClose: () => void;
+  /** The campaign tool to connect: its name, address and sign-in come filled in. */
+  setup?: ExternalMcpSetup;
   onAdd: (body: object, oauth: boolean, form: HTMLFormElement) => Promise<void>;
 }) {
-  const [authMode, setAuthMode] = useState<"headers" | "oauth">("headers");
-  const [headerCount, setHeaderCount] = useState(0);
+  const [authMode, setAuthMode] = useState<"headers" | "oauth">(setup?.auth ?? "headers");
+  const [headerCount, setHeaderCount] = useState(setup?.auth === "headers" ? 1 : 0);
   const [problem, setProblem] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -201,19 +209,21 @@ function AddService({ centre, busy, error, onClose, onAdd }: {
   }
 
   return (
-    <McpDialog title="Add a service" icon="plug" centre={centre} busy={busy} onClose={onClose}
-      lead="OMA checks the connection and lists its tools. It won’t run any.">
+    <McpDialog title={setup ? `Connect ${setup.tool.name}` : "Add a service"} icon="plug" centre={centre} busy={busy} onClose={onClose}
+      lead={!setup ? "OMA checks the connection and lists its tools. It won’t run any."
+        : setup.auth === "oauth" ? `OMA filled this in. You only sign in to ${setup.tool.name}.` : `OMA filled this in. You only add your ${setup.tool.name} key.`}>
       <form onSubmit={submit} className="chn-form" autoComplete="off">
         <fieldset className="chn-fields" disabled={busy}>
           <div className="chn-field">
             <label className="chn-label" htmlFor="external-mcp-name">Name</label>
-            <input id="external-mcp-name" className="chn-input" name="name" required maxLength={120} placeholder="e.g. Marketing analytics" aria-describedby="external-mcp-name-help" />
+            <input id="external-mcp-name" className="chn-input" name="name" required maxLength={120} defaultValue={setup?.tool.name} placeholder="e.g. Marketing analytics" aria-describedby="external-mcp-name-help" />
             <small id="external-mcp-name-help">You’ll see this name in each campaign’s Tools.</small>
           </div>
           <div className="chn-field">
             <label className="chn-label" htmlFor="external-mcp-url">MCP URL</label>
-            <input id="external-mcp-url" className="chn-input" name="url" type="url" required maxLength={2048} placeholder="https://example.com/mcp" aria-describedby="external-mcp-url-help" />
-            <small id="external-mcp-url-help">Public HTTPS only. Leave out keys and passwords. You can’t edit it later.</small>
+            <input id="external-mcp-url" className="chn-input" name="url" type="url" required maxLength={2048} defaultValue={setup?.url} readOnly={Boolean(setup)}
+              placeholder="https://example.com/mcp" aria-describedby="external-mcp-url-help" />
+            <small id="external-mcp-url-help">{setup ? `The official ${setup.tool.name} address.` : "Public HTTPS only. Leave out keys and passwords. You can’t edit it later."}</small>
           </div>
           <fieldset className="mcp-auth">
             <legend className="chn-label">How it signs in</legend>
@@ -226,7 +236,8 @@ function AddService({ centre, busy, error, onClose, onAdd }: {
           {authMode === "headers" && Array.from({ length: headerCount }, (_, index) => <div className="mcp-header" key={index}>
             <div className="chn-field">
               <label className="chn-label" htmlFor={`external-mcp-header-name-${index}`}>Header {index + 1} name</label>
-              <input id={`external-mcp-header-name-${index}`} className="chn-input" name={`header-name-${index}`} required maxLength={64} placeholder="Authorization" />
+              <input id={`external-mcp-header-name-${index}`} className="chn-input" name={`header-name-${index}`} required maxLength={64}
+                defaultValue={index === 0 ? setup?.header : undefined} placeholder="Authorization" />
             </div>
             <div className="chn-field">
               <label className="chn-label" htmlFor={`external-mcp-header-value-${index}`}>Header {index + 1} value</label>
@@ -245,7 +256,7 @@ function AddService({ centre, busy, error, onClose, onAdd }: {
           {authMode === "headers" && headerCount > 0 && <button type="button" className="mcp-quiet" disabled={busy} onClick={() => setHeaderCount(headerCount - 1)}>Remove last header</button>}
           <span className="chn-foot-space" />
           <button type="button" className="chn-tertiary" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" className="chn-primary" disabled={busy}>{busy ? "Adding…" : "Add service"}</button>
+          <button type="submit" className="chn-primary" disabled={busy}>{busy ? "Adding…" : setup && authMode === "oauth" ? "Add and sign in" : "Add service"}</button>
         </div>
       </form>
     </McpDialog>
@@ -286,20 +297,75 @@ function ManageService({ entry, centre, busy, error, onClose, onTest, onAuthoriz
   );
 }
 
-export function ExternalMcpManager() {
+/** Connecting one campaign tool, from adding its server to using it in the campaign, with the way back always in view. */
+export function SetupPanel({ setup, data, busy, onAdd, onAuthorize, onUse }: {
+  setup: ExternalMcpSetup; data?: ExternalMcps; busy: boolean;
+  onAdd: () => void; onAuthorize: (entry: Endpoint) => void; onUse: (entry: Endpoint) => void;
+}) {
+  const { campaign, tool, back } = setup;
+  const entry = data && endpointAt(data.endpoints, setup.url);
+  const ready = entry && signedInToMcp(entry);
+  const linked = ready && setup.linked === entry.id;
+  const line = !data ? "Checking…"
+    : !data.available ? `${tool.name} can’t be added on this installation.`
+      : linked ? `${campaign.name} uses ${tool.name}.`
+        : ready ? `${tool.name} is ready. Use it in ${campaign.name}.`
+          : entry ? `${tool.name} is added. Sign in to finish.`
+            : setup.auth === "oauth" ? `Add ${tool.name}, then sign in to your account.` : `Add ${tool.name} with the key from your account.`;
+  return (
+    <section className="mcp-setup" aria-labelledby="mcp-setup-title">
+      <div>
+        <h2 id="mcp-setup-title">Connect {tool.name}</h2>
+        <p role="status">{line}</p>
+      </div>
+      <Link className="chn-secondary" href={back}>Back to {campaign.name}</Link>
+      {data?.available && !linked && (ready
+        ? <button type="button" className="chn-primary" disabled={busy} onClick={() => onUse(entry)}>Use {tool.name}</button>
+        : entry ? <button type="button" className="chn-primary" disabled={busy} onClick={() => onAuthorize(entry)}>Sign in to {tool.name}</button>
+          : <button type="button" className="chn-primary" disabled={busy} onClick={onAdd}>Add {tool.name}</button>)}
+    </section>
+  );
+}
+
+export function ExternalMcpManager({ setup, setupProblem, connect }: {
+  /** The campaign tool to connect, when a campaign sent the owner here; or why it can't be. */
+  setup?: ExternalMcpSetup;
+  setupProblem?: ExternalMcpSetupResult["problem"];
+  /** Saves which source a campaign's tool uses. */
+  connect: typeof saveCampaignIntegrationConnectionAction;
+}) {
+  const router = useRouter();
   const [data, setData] = useState<ExternalMcps>();
   const [error, setError] = useState("");
   const [working, setWorking] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState("");
-  const [dialog, setDialog] = useState<{ kind: "add" } | { kind: "manage"; id: string }>();
+  const [dialog, setDialog] = useState<{ kind: "add"; setup?: ExternalMcpSetup } | { kind: "manage"; id: string }>();
   const [centre, setCentre] = useState<number>();
   const page = useRef<HTMLDivElement>(null);
   const busy = Boolean(working);
+  const toolName = setup?.tool.name;
+  // The form opens by itself once, for a tool whose server isn't added yet.
+  const offered = useRef(false);
+
+  const open = useCallback((next: NonNullable<typeof dialog>) => {
+    const box = page.current?.closest(".stg-page")?.getBoundingClientRect();
+    setCentre(box ? box.left + box.width / 2 : undefined);
+    setError("");
+    setDialog(next);
+  }, []);
+  const offer = useEffectEvent((found: ExternalMcps) => {
+    if (!setup || offered.current) return;
+    offered.current = true;
+    if (found.available && !endpointAt(found.endpoints, setup.url)) open({ kind: "add", setup });
+  });
 
   useEffect(() => {
     const controller = new AbortController();
-    void registry(controller.signal).then(setData, (cause) => {
+    void registry(controller.signal).then((found) => {
+      setData(found);
+      offer(found);
+    }, (cause) => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Couldn’t load External MCPs.");
     });
     return () => controller.abort();
@@ -317,7 +383,7 @@ export function ExternalMcpManager() {
         setData(result);
         current = result.flow ?? current;
       }
-      if (current.status === "approved") setNotice("Endpoint authorized and given to the default agent. Choose it by name in Campaign Tools for a campaign.");
+      if (current.status === "approved") setNotice(toolName ? `You’re signed in to ${toolName}.` : "Endpoint authorized and given to the default agent. Choose it by name in Campaign Tools for a campaign.");
       else setError(current.status === "error" ? "Authorization failed. The endpoint must support MCP OAuth with dynamic client registration."
         : "Authorization is taking longer than expected. Refresh to check its status.");
     } catch (cause) {
@@ -325,18 +391,25 @@ export function ExternalMcpManager() {
     } finally {
       setWorking("");
     }
-  }, []);
+  }, [toolName]);
 
   useEffect(() => {
     // Deferred so React's development double-run of effects reads the return state once.
     const timer = setTimeout(() => {
-      const result = new URLSearchParams(window.location.search).get("oauth");
+      const query = new URLSearchParams(window.location.search);
+      const result = query.get("oauth");
       if (!result) return;
       const pending = sessionStorage.getItem(pendingFlowKey);
+      let saved: { id?: string; flow_id?: string; campaign?: string; tool?: string } = {};
+      try { saved = JSON.parse(pending ?? "{}") ?? {}; } catch { /* treated as no pending flow */ }
+      if (saved.campaign && saved.tool && !query.has("campaign")) {
+        // The provider sends the owner back without the campaign tool they came for: open the page for it again.
+        window.location.replace(`${externalMcpSetupPath(saved.campaign, saved.tool)}&${new URLSearchParams({ oauth: result })}`);
+        return;
+      }
       sessionStorage.removeItem(pendingFlowKey);
-      window.history.replaceState(null, "", window.location.pathname);
-      let saved: { id?: string; flow_id?: string } = {};
-      try { saved = JSON.parse(pending ?? "{}"); } catch { /* treated as no pending flow */ }
+      query.delete("oauth");
+      window.history.replaceState(null, "", window.location.pathname + (query.size ? `?${query}` : ""));
       if (result === "returned" && saved.id && saved.flow_id) {
         void finish(saved.id, { flow_id: saved.flow_id, status: "starting", authorization_url: null });
       } else if (returnCopy[result]) {
@@ -355,7 +428,8 @@ export function ExternalMcpManager() {
       setData(result);
       const flow = result.flow;
       if (flow?.status === "authorization_required" && flow.authorization_url) {
-        sessionStorage.setItem(pendingFlowKey, JSON.stringify({ id: entry.id, flow_id: flow.flow_id }));
+        sessionStorage.setItem(pendingFlowKey, JSON.stringify({ id: entry.id, flow_id: flow.flow_id,
+          ...(setup && { campaign: setup.campaign.id, tool: setup.tool.id }) }));
         window.location.assign(flow.authorization_url);
         return;
       }
@@ -373,27 +447,48 @@ export function ExternalMcpManager() {
     setError("");
     setNotice("");
     try {
-      setData(await registry(undefined, body));
-      return true;
+      const result = await registry(undefined, body);
+      setData(result);
+      return result;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Couldn’t update External MCPs.");
-      return false;
     } finally {
       setWorking("");
     }
   }
 
-  function open(next: NonNullable<typeof dialog>) {
-    const box = page.current?.closest(".stg-page")?.getBoundingClientRect();
-    setCentre(box ? box.left + box.width / 2 : undefined);
+  /** Saves the server as the campaign tool's source, then goes back to the campaign. */
+  async function use(entry: Endpoint) {
+    if (!setup) return;
+    if (!setup.revision) return setError("OMA couldn’t read the campaign. Reload this page and try again.");
+    setWorking(`Connecting ${setup.tool.name}…`);
     setError("");
-    setDialog(next);
+    setNotice("");
+    try {
+      const result = await connect(setup.campaign.id, setup.tool.id, { source: "external-mcp", endpoint_id: entry.id }, setup.revision);
+      if (result.staged) return router.push(setup.back);
+      setError(result.error ?? "Couldn’t save the connection. Try again.");
+      // The campaign may have changed meanwhile: read it again for the next try.
+      router.refresh();
+    } catch {
+      setError("Couldn’t save the connection. Try again.");
+    } finally {
+      setWorking("");
+    }
   }
 
   async function add(body: object, oauth: boolean, form: HTMLFormElement) {
-    if (!await act(body, "Adding External MCP…")) return;
+    const forTool = dialog?.kind === "add" ? dialog.setup : undefined;
+    const result = await act(body, "Adding External MCP…");
+    if (!result) return;
     form.reset();
     setDialog(undefined);
+    const added = forTool && endpointAt(result.endpoints, forTool.url);
+    if (added) {
+      // The owner came to connect this one, so its sign-in opens right away.
+      if (!signedInToMcp(added)) return authorize(added);
+      return setNotice(`${forTool.tool.name} is added.`);
+    }
     setNotice(oauth ? "External MCP added. Authorize it to give it to the default agent."
       : "External MCP added and given to the default agent. Choose it by name in Campaign Tools to use it in a campaign.");
   }
@@ -406,6 +501,12 @@ export function ExternalMcpManager() {
     <span aria-hidden="true">+</span> Add a service</button>;
 
   return <SettingsPage current="mcps" className="external-mcps" action={addButton || undefined}>
+    {setupProblem && <section className="mcp-setup" aria-label="Connect a campaign tool">
+      <p role="alert">{setupProblem.text}</p>
+      <Link className="chn-secondary" href={setupProblem.back ?? "/campaigns"}>{setupProblem.back ? "Back to the campaign" : "Open campaigns"}</Link>
+    </section>}
+    {setup && <SetupPanel setup={setup} data={data} busy={busy} onAdd={() => open({ kind: "add", setup })}
+      onAuthorize={(entry) => void authorize(entry)} onUse={(entry) => void use(entry)} />}
     <section className="mcp-card" aria-label="Your services" ref={page}>
       <div className="chn-card-top">
         <p>Plug in outside services, and your agents can use their tools.</p>
@@ -431,7 +532,7 @@ export function ExternalMcpManager() {
         </div>
       </>}
     </section>
-    {dialog?.kind === "add" && <AddService centre={centre} busy={busy} error={error} onClose={() => setDialog(undefined)} onAdd={add} />}
+    {dialog?.kind === "add" && <AddService setup={dialog.setup} centre={centre} busy={busy} error={error} onClose={() => setDialog(undefined)} onAdd={add} />}
     {managed && <ManageService entry={managed} centre={centre} busy={busy} error={error} onClose={() => setDialog(undefined)}
       onTest={() => test(managed)} onAuthorize={() => void authorize(managed)}
       onRevoke={async () => {

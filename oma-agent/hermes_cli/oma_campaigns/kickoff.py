@@ -172,15 +172,29 @@ _CHANNEL_APPS = {"inbox": "gmail", "product_hunt": "product-hunt-mcp", "search_c
 
 def play_tools(home: Path, config: dict) -> list[str]:
     """The apps every campaign of this play signs in to, so the owner can connect them before the campaign's own plan
-    names all its tools. A channel the brand has an app of its choice for, such as its blog, waits for that plan."""
-    from hermes_cli.oma_campaigns.integrations import connectable, integration_catalog
+    names all its tools. A channel the brand has an app of its choice for, such as its blog, waits for that plan. The
+    alternatives of the play's groups come last (``play_groups``)."""
+    from hermes_cli.oma_campaigns.integrations import integration_catalog, one_click
 
     requires = _play(home, config).get("requires")
     core = [item.get("channel") for item in (requires if isinstance(requires, list) else [])
             if isinstance(item, dict) and not item.get("optional")]
     catalog = integration_catalog()
     apps = dict.fromkeys(_CHANNEL_APPS.get(channel, channel) for channel in core if isinstance(channel, str))
-    return [app for app in apps if (row := catalog.get(app)) and row.get("composio") and connectable(row)]
+    core = [app for app in apps if (row := catalog.get(app)) and row.get("composio") and one_click(row)]
+    return list(dict.fromkeys([*core, *(tool for group in play_groups(home, config) for tool in group["integrations"])]))
+
+
+def play_groups(home: Path, config: dict) -> list[dict]:
+    """The play's ``integration_groups``: alternative tools for one job, all shown to the owner from the start."""
+    from hermes_cli.oma_campaigns import tool_groups
+    from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
+
+    groups = _play(home, config).get(tool_groups.FIELD)
+    listed = [tool for group in (groups if isinstance(groups, list) else []) if isinstance(group, dict)
+              for tool in (group.get("integrations") if isinstance(group.get("integrations"), list) else [])
+              if isinstance(tool, str) and canonical_integration_id(tool) in integration_catalog()]
+    return tool_groups.groups({"integrations": listed, tool_groups.FIELD: groups})
 
 
 def play_kickoff(home: Path, play_id: str) -> list[dict]:

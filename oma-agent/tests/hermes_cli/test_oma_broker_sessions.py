@@ -284,6 +284,20 @@ def test_the_files_a_play_keeps_are_there_and_the_campaigns_records_are_not(stor
     assert mine == {"learnings.md": True, "listening": True, "voice.md": True, "skipped-publications.jsonl": False}
 
 
+def test_only_plays_that_post_video_write_the_brands_shelf(store, root):
+    """All campaigns book the day of a video there. The rest of the brand record stays read-only for them."""
+    assert "oma/brand/media" not in _mounts(store, "seo__writer")
+    campaign = root / "oma/campaigns/seo/config.yaml"
+    record = json.loads(campaign.read_text())
+    for play in ("clips", "product-social", "tutorials", "ugc"):
+        _write(campaign, json.dumps({**record, "play": play}))
+        _write(root / f"oma-bundle/skills/oma/oma-campaigns/plays/{play}/play.yaml", f"id: {play}")
+        mounts = _mounts(store, "seo__writer")
+        assert mounts["oma/brand/media"] is True and mounts["oma/brand"] is False, play
+        assert list(mounts).index("oma/brand") < list(mounts).index("oma/brand/media")
+    assert mounts["oma/campaigns/seo/trends.md"] is True and mounts["oma/campaigns/seo/take-ledger.md"] is True
+
+
 def test_external_skills_are_read_only_and_only_skills(store, root, tmp_path, caplog):
     good = _write(tmp_path / "team/skills/writing/SKILL.md", "skill").parents[1]
     _write(tmp_path / ".ssh/id_ed25519", PRIVATE)

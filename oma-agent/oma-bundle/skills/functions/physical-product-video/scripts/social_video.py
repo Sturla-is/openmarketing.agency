@@ -57,6 +57,8 @@ def brand_of(data, file):
     if not isinstance(folder, str) or not folder:
         raise brand.NoBrand('Set "brand" to the folder that holds the brand\'s config.yaml.')
     record = brand.load(file.parent / Path(folder).expanduser())
+    if look := data.get("look"):
+        brand.wear(record, file.parent / Path(str(look)).expanduser())
     if generated := data.get("generated"):
         record.add_generated(file.parent / Path(str(generated)).expanduser())
     return record

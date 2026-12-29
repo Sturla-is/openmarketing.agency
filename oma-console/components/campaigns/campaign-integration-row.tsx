@@ -18,7 +18,7 @@ import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-a
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import type { LocalApp } from "@/lib/apps/apps";
 import { appsClient, appsError } from "@/lib/apps/apps-client";
-import { anotherAccount, campaignAppMissing, campaignInstallCandidate, choosesAccount, composioConnectUrl, connectionForSource, externalMcpChoices, localAppPreview, localReadiness, reuseChoices, signInFallback, spendsOwnWallet, toolSourceLabels, toolSourceOptions, toolState, toolStep, toolVia, toolWay, type ToolSourceSelection } from "@/lib/campaigns/campaign-tools-view";
+import { anotherAccount, isAlternative, campaignAppMissing, campaignInstallCandidate, choosesAccount, composioConnectUrl, connectionForSource, externalMcpChoices, localAppPreview, localReadiness, reuseChoices, signInFallback, spendsOwnWallet, toolSourceLabels, toolSourceOptions, toolState, toolStep, toolVia, toolWay, type ToolSourceSelection } from "@/lib/campaigns/campaign-tools-view";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
 import { appProgressTitle, useAppOperation } from "@/lib/apps/use-app-operation";
 import type { CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -46,7 +46,7 @@ function composioStatus(status: CampaignToolConnections, toolkit: string | null,
 }
 
 const stateLabels = {
-  connected: "Connected", attention: "Needs attention", missing: "Not connected", off: "Not used",
+  connected: "Connected", attention: "Needs attention", missing: "Not connected", off: "Not used", optional: "Not connected",
 } as const;
 
 export function CampaignIntegrationRow({ row, status, campaignId, revision, disabled, refresh, expectSignIn }: {
@@ -80,6 +80,8 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
   const externalChoices = externalMcpChoices(row);
   const sources = toolSourceOptions(row).filter(({ source: option }) => option !== "external-mcp" || !externalChoices.length);
   const state = toolState(row, status);
+  // One of several tools for the same job may stay unconnected, so it isn't marked as a problem.
+  const shown = state === "missing" && isAlternative(row, status) ? "optional" : state;
   const step = state === "attention" || state === "missing" ? toolStep(row, status, campaignId, toolWay(row)) : undefined;
   // The same tool connected in another campaign or by OMA: the person can reuse it here, or connect another account.
   const choices = step ? reuseChoices(status, row.id, current) : [];
@@ -213,12 +215,12 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
     : source === "external-mcp" ? "Checking External MCP…" : "Checking connection…";
 
   return (
-    <li className="set-tool" data-state={state}>
+    <li className="set-tool" data-state={shown}>
       <div className="set-row">
         <span className="set-logo"><ToolLogo row={row} letterClass="set-letter" /></span>
         <span className="set-text">
           <span className="set-name"><strong>{row.name}</strong>
-            <span className="set-status" data-state={state}><i aria-hidden="true" />{stateLabels[state]}</span></span>
+            <span className="set-status" data-state={shown}><i aria-hidden="true" />{stateLabels[shown]}</span></span>
           {/* A connected tool with several accounts names its account in the picker, so the line would say it twice. */}
           {!(state === "connected" && choosesAccount(row)) && <span>{detail}{another && <> {another.href
             ? <Link className="set-quiet set-other" href={another.href} prefetch={false} title={another.label}>Connect another account</Link>
@@ -243,7 +245,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
           ) : (
             <Cushion type="button" tone="navy" className="set-go" disabled={!canEdit} onClick={() => void act()} title={step.label}>
               {pending ? <span className="ds-ring" style={{ "--ring-size": "16px" } as CSSProperties} aria-hidden="true" />
-                : state === "attention" ? "Reconnect" : "Connect"}
+                : row.external_match ? step.label : state === "attention" ? "Reconnect" : "Connect"}
             </Cushion>
           ))}
           {/* Managing the connection is in the row's menu, as the design draws it. */}
