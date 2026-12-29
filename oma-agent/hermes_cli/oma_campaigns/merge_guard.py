@@ -10,7 +10,6 @@ The one exception is the person's own order. On the card that asks them to merge
 it": then the publisher working on that card may merge that pull request, in that repository, and nothing else.
 """
 
-import json
 import logging
 import re
 
@@ -30,7 +29,7 @@ _WRITE_TOOL = re.compile(r"CREATE_OR_UPDATE_FILE|COMMIT_MULTIPLE_FILES|PUSH_FILE
 _MAIN = re.compile(r"^(refs/)?(heads/)?(main|master|trunk|production)$", re.IGNORECASE)
 _MERGE_TEXT = re.compile(
     r"\bgh\s+pr\s+merge\b|/pulls/\d+/merge\b|/repos/[^\s\"']+/merges\b|mergePullRequest|"
-    r"enablePullRequestAutoMerge|GITHUB_(MERGE_|PULLS_MERGE|AGENT_MERGE_PUT|ENABLE_\w*MERGE|\w*AUTO_MERGE)\w*|\bmerge_pull_request\b|"
+    r"enablePullRequestAutoMerge|GITHUB_(MERGE_|PULLS_MERGE|AGENT_MERGE_PUT|ENABLE_\w*MERGE|\w*AUTO_MERGE|UPDATE_A_PULL_REQUEST_BRANCH_AND_MERGE)\w*|\bmerge_pull_request\b|"
     r"\bgit\s+push\b[^\n;&|]*?[\s:](refs/heads/)?(main|master)(?=$|[\s;&|\"'])", re.IGNORECASE)
 _ORDER = re.compile(r"\bmerge\s+(it|this|that|#?\d+|pr|pull\s+request|the\s+(pr|pull\s+request))\b", re.IGNORECASE)
 _NOT_AN_ORDER = re.compile(r"\b(not|never|don'?t|won'?t|wait|before|until|i'?ll|i\s+will|we'?ll|i\s+want\s+to)\b[^.\n]*\bmerge\b", re.IGNORECASE)
@@ -71,18 +70,20 @@ def _call(name, arguments) -> list[tuple[str, str]]:
 def _wanted(name: str, value, *, runs: bool = False, carries: bool = False) -> list[tuple[str, str]]:
     """Every merge in a call, also inside wrappers that carry other calls. *carries*: the value is a wrapper's list of
     calls, which may come as JSON text that OMA reads as a list only after this check."""
-    value = parsed(value) if carries and not runs else value
-    found = _call(name, value)
+    found = []
+    if carries and isinstance(value, str):
+        if runs and _MERGE_TEXT.search(value):
+            found.append(("", ""))
+        value = parsed(value)
+    found += _call(name, value)
     runs = runs or bool(_RUNS_TEXT.search(str(name)))
     if isinstance(value, dict):
         inner = next((value[key] for key in ("tool_slug", "tool_name", "name", "slug") if isinstance(value.get(key), str)), None)
         if inner:
             arguments = next((value[key] for key in ("arguments", "args", "input", "params") if key in value), {})
+            arguments = parsed(arguments)
             if isinstance(arguments, str):
-                try:
-                    arguments = json.loads(arguments)
-                except ValueError:
-                    arguments = {"text": arguments}
+                arguments = {"text": arguments}
             found += _wanted(inner, arguments, runs=runs)
         # A wrapper with a name of its own still runs the calls it carries.
         for key, item in value.items():
@@ -127,7 +128,11 @@ def _ordered() -> tuple[str, str] | None:
 
 def refusal(tool_name: str, args) -> str | None:
     """Why this call may not run, or None. A check that fails refuses: a merge cannot be taken back."""
-    wanted = _wanted(tool_name, args)
+    try:
+        wanted = _wanted(tool_name, args)
+    except RecursionError:  # Nested too deep to read. The tool would run if this got out.
+        _LOG.warning("Refused a call that is nested too deep to read: %s", tool_name)
+        return REFUSED
     if not wanted:
         return None
     try:

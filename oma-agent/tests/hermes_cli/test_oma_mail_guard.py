@@ -61,6 +61,9 @@ SENDS = [
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"name": "x", **_multi("GMAIL_SEND_EMAIL", SEND)}),
     ("tool_call", {"calls": json.dumps([{"name": "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", "arguments": {
         "tools": json.dumps(_multi("GMAIL_SEND_EMAIL", SEND)["tools"])}}])}),
+    *(("mcp__composio__COMPOSIO_REMOTE_WORKBENCH", {"code_to_execute": f"run_composio_tool('{slug}', {{}})"})
+      for slug in ("OUTLOOK_ME_SEND_MAIL", "SENDGRID_BATCH_SEND")),
+    ("mcp__composio__COMPOSIO_REMOTE_WORKBENCH", {"tools": json.dumps(_multi("GMAIL_SEND_EMAIL", SEND)["tools"])}),
 ]
 
 
@@ -82,6 +85,20 @@ def test_a_campaign_agent_sends_no_mail_the_owner_did_not_approve(publisher, too
 ])
 def test_reading_drafting_and_other_channels_go_on(publisher, tool, arguments):
     assert mail_guard.refusal(tool, arguments) is None
+
+
+def _nested(depth):
+    value = []
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+def test_a_call_nested_too_deep_to_read_is_refused(publisher):
+    wrapper = "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+    for arguments in ("[" * 200_000 + "]" * 200_000, {**SEND, "x": _nested(5_000)}, {**SEND, "to": _nested(5_000)}):
+        assert mail_guard.refusal(wrapper, _multi("GMAIL_SEND_EMAIL", arguments)) == mail_guard.UNAPPROVED
+    assert mail_guard.refusal(wrapper, {"x": _nested(5_000), **_multi("GMAIL_SEND_EMAIL", SEND)}) == mail_guard.UNAPPROVED
 
 
 def test_the_owners_own_chat_is_not_a_campaign(tmp_path, monkeypatch):

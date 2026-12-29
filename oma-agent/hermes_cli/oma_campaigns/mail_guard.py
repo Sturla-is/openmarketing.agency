@@ -35,7 +35,7 @@ _MAIL_SERVER = re.compile(r"gmail|outlook|e?mail", re.IGNORECASE)
 _SEND_TOOL = re.compile(r"^(?:SEND|REPLY|FORWARD)(?:_|$)", re.IGNORECASE)
 # Tools that run text as a command, as code or as a raw API request, and how such text sends mail.
 _RUNS_TEXT = re.compile(r"terminal|bash|shell|process|execute_code|code_execution|workbench|proxy_execute", re.IGNORECASE)
-_SEND_TEXT = re.compile(rf"\b(?:{_APPS})_(?:MCP_|MESSAGES?_)?(?:SEND|REPLY|FORWARD)_\w+|/(?:messages|drafts)/send\b|/sendMail\b|"
+_SEND_TEXT = re.compile(rf"\b(?:{_APPS})_(?:MCP_|ME_|USERS?_|BATCH_|MESSAGES?_)?(?:SEND|REPLY|FORWARD)(?:_\w+|\b)|/(?:messages|drafts)/send\b|/sendMail\b|"
                         r"\bsmtplib\b|\bsendmail\b", re.IGNORECASE)
 _TO = re.compile(r"recipient|^to(?:_|$)|^b?cc", re.IGNORECASE)
 _ADDRESS = re.compile(r"[^\s<>\"',;:()\[\]]+@[^\s<>\"',;:()\[\]]+\.[^\s<>\"',;:()\[\]]+")
@@ -79,7 +79,10 @@ def _calls(name: str, value, *, runs: bool = False, carries: bool = False) -> It
     """Every call that sends mail, also inside wrappers that carry other calls: its arguments, or None for text that a
     command or code runs. *carries*: the value is a wrapper's list of calls, which may come as JSON text that OMA reads
     as a list only after this check."""
-    value = parsed(value) if carries and not runs else value
+    if carries and isinstance(value, str):
+        if runs and _SEND_TEXT.search(value):
+            yield None
+        value = parsed(value)
     server, _, tool = str(name).replace("-", "_").rpartition("__")
     if _sends(tool, server=server):
         yield value if isinstance(value, dict) else {}
@@ -89,11 +92,9 @@ def _calls(name: str, value, *, runs: bool = False, carries: bool = False) -> It
         inner = next((value[key] for key in ("tool_slug", "tool_name", "name", "slug") if isinstance(value.get(key), str)), None)
         if inner:
             arguments = next((value[key] for key in ("arguments", "args", "input", "params") if key in value), {})
+            arguments = parsed(arguments)
             if isinstance(arguments, str):
-                try:
-                    arguments = json.loads(arguments)
-                except ValueError:
-                    arguments = {"text": arguments}
+                arguments = {"text": arguments}
             yield from _calls(inner, arguments, runs=runs)
         # A wrapper with a name of its own still runs the calls it carries.
         for key, item in value.items():
@@ -138,6 +139,14 @@ def _in_campaign() -> bool:
 
 def refusal(tool_name: str, args) -> str | None:
     """Why this call may not run, or None. A check that fails refuses: a mail cannot be taken back."""
+    try:
+        return _refusal(tool_name, args)
+    except RecursionError:  # Nested too deep to read. The tool would run if this got out.
+        _LOG.warning("Could not read a call that is nested too deep: %s", tool_name)
+        return UNAPPROVED if _in_campaign() else None
+
+
+def _refusal(tool_name: str, args) -> str | None:
     calls = list(_calls(tool_name, args))
     if not calls or not _in_campaign():
         return None

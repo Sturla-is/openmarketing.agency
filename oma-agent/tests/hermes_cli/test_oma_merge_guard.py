@@ -37,6 +37,8 @@ def _multi(slug, arguments):
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": json.dumps(_multi("GITHUB_MERGE_A_PULL_REQUEST", MERGE)["tools"])}),
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": [json.dumps({"tool_slug": "GITHUB_MERGE_A_PULL_REQUEST", "arguments": MERGE})]}),
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"name": "x", **_multi("GITHUB_MERGE_A_PULL_REQUEST", MERGE)}),
+    ("mcp__composio__COMPOSIO_REMOTE_WORKBENCH", {"code_to_execute": "run_composio_tool('GITHUB_UPDATE_A_PULL_REQUEST_BRANCH_AND_MERGE', {})"}),
+    ("mcp__composio__COMPOSIO_REMOTE_WORKBENCH", {"tools": json.dumps(_multi("GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS", {**MERGE, "branch": "main"})["tools"])}),
 ])
 def test_a_merge_is_refused_before_the_tool_runs(tool, arguments):
     message, changed = plugins._dispatch_pre_tool_call_hooks(tool, arguments)
@@ -57,6 +59,15 @@ def test_a_merge_is_refused_before_the_tool_runs(tool, arguments):
 ])
 def test_opening_reading_and_writing_about_it_go_on(tool, arguments):
     assert merge_guard.refusal(tool, arguments) is None
+
+
+def test_a_call_nested_too_deep_to_read_is_refused():
+    wrapper, nested = "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", []
+    for _ in range(5_000):
+        nested = [nested]
+    for arguments in ("[" * 200_000 + "]" * 200_000, {**MERGE, "x": nested}):
+        assert merge_guard.refusal(wrapper, _multi("GITHUB_MERGE_A_PULL_REQUEST", arguments)) == merge_guard.REFUSED
+    assert merge_guard.refusal(wrapper, {"x": nested, **_multi("GITHUB_MERGE_A_PULL_REQUEST", MERGE)}) == merge_guard.REFUSED
 
 
 @pytest.fixture
