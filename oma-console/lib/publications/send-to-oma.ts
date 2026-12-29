@@ -28,6 +28,15 @@ export function tickAddress(url: string, { kind, sitekey, action, cdata, enterpr
 /** A page of the same site with nothing on it, for a site that drops the "#" part or lays something over the check. */
 export const plainPage = (url: string) => new URL("/robots.txt", url).href;
 
+/** The check a bookmark was meant for that found no box: the one on that site, or else the one the owner just opened. A site
+ * that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
+export const meantTick = <Own extends Pick<Tick, "site" | "state">>(ticks: Own[], page: string) =>
+  ticks.find((tick) => tick.site === siteOf(page) && !tickOver(tick)) ?? ticks.find(({ state }) => state === "opening" || state === "ready");
+
+/** Where to press the bookmark next, when `page` had no box: the site's plain page, or its own when that was the plain one. */
+export const otherPage = ({ url, check }: Pick<Tick, "url" | "check">, page: string) =>
+  tickAddress(page === plainPage(url) ? url : plainPage(url), check);
+
 // Text, because it runs in the site's page, where nothing can be imported. Lines are joined before use, so every statement
 // ends with its semicolon and there are no comments inside:
 // - a box ticked on the page itself is taken as it is, and without either OMA says what to do next;

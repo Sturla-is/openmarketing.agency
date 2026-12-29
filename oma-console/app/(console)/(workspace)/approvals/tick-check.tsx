@@ -78,10 +78,11 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
       <li>
         <strong>Press “{bookmarkName}” there and tick the box</strong>
         {phone && <p>To press it, type “{bookmarkName}” in the address bar of that page and tap the bookmark that shows up.</p>}
+        <p>No box on the page? Just press “{bookmarkName}”. It puts the site’s own box on top of the page.</p>
         <div className="tick-box" aria-hidden="true"><b>Tick this box</b><span><i />Verify you are human</span></div>
-        <p>The site’s own box shows on top of its page. That’s all: OMA has filled in the form and sends it after your tick.</p>
+        <p>If the box ticks itself, there is nothing to click. That’s all: OMA has filled in the form and sends it.</p>
         {tick && <a className="tick-link" href={tickAddress(plainPage(tick.url), tick.check)} target="_blank" rel="noopener noreferrer"
-          onClick={open}>No box there? Try a plain page of {site}</a>}
+          onClick={open}>Pressed it and still no box? Try a plain page of {site}</a>}
       </li>
     </ol>
     {line && <p role="status" className="tick-line">

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { broughtTick, plainPage, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck } from "../lib/publications/send-to-oma";
+import { broughtTick, meantTick, otherPage, plainPage, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
+  from "../lib/publications/send-to-oma";
 import { routeShape } from "../lib/shared/product-analytics";
 
 const check: SiteCheck = { kind: "turnstile", sitekey: "0x4AAA", action: "signup", cdata: "", enterprise: false, invisible: false };
@@ -96,6 +97,21 @@ test("the owner reads where their tick stands, and a site that hides its box has
   assert.deepEqual((["waiting", "opening", "ready", "sending", "sent", "refused", "again"] as const).filter((state) => tickOver({ state })),
     ["sent", "refused", "again"]);
   assert.equal(plainPage("https://toolhub.example/signup?plan=free"), "https://toolhub.example/robots.txt");
+});
+
+test("a bookmark pressed where there is no box leads to a page that has one", () => {
+  const waits = (site: string, state: Parameters<typeof tickLine>[0]["state"]) => ({ site, state, url: `https://${site}/submit`, check });
+  const over = waits("account.toolhub.example", "sent");
+  const other = waits("other.example", "waiting");
+  const opened = waits("account.toolhub.example", "opening");
+  const signIn = "https://auth.toolhub.example/login";
+  // The site sent their browser to its sign-in, on another name and without the # part.
+  assert.equal(meantTick([over, other, opened], signIn), opened);
+  assert.equal(meantTick([over, opened, other], "https://other.example/submit"), other);
+  assert.equal(meantTick([over, other], signIn), undefined, "a check nobody opened is not guessed");
+  assert.equal(otherPage(opened, signIn), tickAddress("https://account.toolhub.example/robots.txt", check));
+  // No box on the plain page either: the site's own page is the one left to try.
+  assert.equal(otherPage(opened, "https://account.toolhub.example/robots.txt"), tickAddress("https://account.toolhub.example/submit", check));
 });
 
 test("product analytics never gets the code a tick brings", () => {

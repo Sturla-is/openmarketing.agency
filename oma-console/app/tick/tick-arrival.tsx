@@ -7,14 +7,14 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
-import { bookmarkName, broughtTick, plainPage, rememberBookmark, siteOf, tickAddress, tickLine, tickOver, type BroughtTick }
+import { bookmarkName, broughtTick, meantTick, otherPage, rememberBookmark, tickLine, tickOver, type BroughtTick }
   from "@/lib/publications/send-to-oma";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 const LOOK_MS = 1500;
 
 /** Why there is no tick: in words, and with what helps next. */
-type Problem = { text: string; signIn?: boolean; plain?: string };
+type Problem = { text: string; signIn?: boolean; other?: string };
 
 async function readTicks(): Promise<Tick[]> {
   const response = await fetch("/api/ticks", { cache: "no-store" }).catch(() => null);
@@ -29,9 +29,10 @@ async function send(brought: BroughtTick): Promise<Tick | Problem> {
   if (response?.ok && body?.tick) return body.tick;
   const text = body?.error ?? "Couldn’t reach OMA. Go back to the site and press the bookmark again.";
   if (response?.status === 401) return { text, signIn: true };
-  // Pressed without a tick: the site may have dropped what the bookmark needs, or covered its box. A plain page helps.
-  const here = Object.keys(brought.codes).length ? undefined : (await readTicks()).find(({ site }) => site === siteOf(brought.page));
-  return { text, ...(here && { plain: tickAddress(plainPage(here.url), here.check) }) };
+  // Pressed without a tick: the page had no box, and the site dropped what the bookmark needs to show it. Another page helps.
+  const meant = Object.keys(brought.codes).length ? undefined : meantTick(await readTicks(), brought.page);
+  return meant ? { text: `That page had no box to tick. Open the next one and press “${bookmarkName}” there: the box shows up.`,
+    other: otherPage(meant, brought.page) } : { text };
 }
 
 const titles: Record<Tick["state"], string> = {
@@ -75,9 +76,9 @@ export function TickArrival() {
       {busy && <LoaderCircle size={22} className="spin" aria-hidden="true" />}</h1>
     <p>{problem?.text ?? (tick ? tickLine(tick) : "Bringing it to OMA…")}{tick && tickOver(tick) && " You can close this tab."}</p>
     {!busy && <div className="tick-ways">
-      {problem?.plain && <Cushion asChild tone="coal" size="sm"><a href={problem.plain}>Show the box on a plain page</a></Cushion>}
+      {problem?.other && <Cushion asChild tone="coal" size="sm"><a href={problem.other}>Open the next page</a></Cushion>}
       {problem?.signIn && <Cushion asChild tone="coal" size="sm"><Link href="/login">Sign in</Link></Cushion>}
-      {problem?.plain || problem?.signIn ? <Link href="/approvals">Approvals</Link>
+      {problem?.other || problem?.signIn ? <Link href="/approvals">Approvals</Link>
         : <Cushion asChild tone="coal" size="sm"><Link href="/approvals">Back to Approvals</Link></Cushion>}
     </div>}
   </div>;
