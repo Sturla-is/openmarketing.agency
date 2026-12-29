@@ -236,7 +236,8 @@ function CampaignCard({ campaign, changeRun, draft }: { campaign: SavedCampaignS
             <Link className="camp-go" href={setup} aria-label={`${campaign.setup === "idea" ? "Set up" : "Continue setup of"} ${name}`}>
               {campaign.setup === "idea" ? "Set it up" : "Continue setup"}<OmaIcon name="arrowRight" /></Link>
             {campaign.setup === "idea" ? <span>An idea from your plan</span>
-              : campaign.setup === "blocked" || campaign.setup === "failed" ? <span>Setup stopped</span>
+              : campaign.setup === "blocked" ? <span>Needs you</span>
+              : campaign.setup === "failed" ? <span>Setup stopped</span>
               : draft && <span className="camp-drafting" title={draftText[draft]}><OmaIcon name="planning" className="camp-spin" />Writing its plan</span>}
           </div>
         ) : running ? (

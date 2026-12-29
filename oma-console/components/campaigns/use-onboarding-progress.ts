@@ -10,14 +10,14 @@ import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-prog
 const pollMs = 5_000;
 
 /**
- * Whether a campaign's setup moved on between two looks, so its card, which the page read before, is out of date. An
- * older agent names no campaigns: there it is the end of the whole setup.
+ * Whether a campaign's setup moved on between two looks, so its card, which the page read before, is out of date. A
+ * changed plan can also leave a campaign out. An older agent names no campaigns: there it is the end of the whole setup.
  */
 export function setupMovedOn(before: OnboardingProgress | undefined, now: OnboardingProgress) {
   if (!before) return false;
   if (before.phase === "launching" && now.phase === "saved") return true;
   const states = new Map(before.setup.map(({ campaignId, state }) => [campaignId, state]));
-  return now.setup.some(({ campaignId, state }) => states.get(campaignId) !== state);
+  return now.setup.length !== before.setup.length || now.setup.some(({ campaignId, state }) => states.get(campaignId) !== state);
 }
 
 /**

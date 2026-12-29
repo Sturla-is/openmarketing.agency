@@ -53,6 +53,7 @@ test("the page reads the campaigns again when the setup of one moves on, whateve
   assert.equal(setupMovedOn(before, picked({ launch: "installed", social: "installing", seo: "planning" })), false);
   assert.equal(setupMovedOn(before, picked({ launch: "installed", social: "installed", seo: "planning" })), true);
   assert.equal(setupMovedOn(picked({ launch: "installed" }), picked({ launch: "installed", social: "planning" })), true, "another one was picked");
+  assert.equal(setupMovedOn(picked({ launch: "installed", social: "planning" }), picked({ launch: "installed" })), true, "a changed plan left one out");
   // An agent that names no picks sets up the whole plan at once, so its end is what counts.
   assert.equal(setupMovedOn(progress(), progress({ done: 5 })), false);
   assert.equal(setupMovedOn(progress(), progress({}, "saved")), true);
