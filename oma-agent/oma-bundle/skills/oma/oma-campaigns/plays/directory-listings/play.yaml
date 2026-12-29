@@ -1,5 +1,5 @@
 id: directory-listings
-version: 6
+version: 7
 name: Public Directory Listings
 summary: List the product on every free public directory that fits it, highest Domain Rating first, with nothing for the owner to do but approve. OMA finds where the product is already listed, builds the shortlist from the catalog and a web search, writes one checked copy deck and then each directory's own form from it in different words, makes the logo, cover and screenshot kit from real captures, keeps one account per directory on the brand's inbox, clears confirmations, codes and CAPTCHAs itself, submits five listings on the first day and three a day after, corrects existing listings, and checks every week that each listing is live and links to the product.
 ideas: [34]
@@ -54,7 +54,7 @@ roster:
     untrusted_input: false
     skills: [product-capture, listing-kit, platform-specs-and-validation]
   - role: publisher
-    does: Delivers each approved listing from its own card. A directory with an API route goes through `directory-submit`; every other directory is filled in the agent browser with the account `directory-account` keeps on the brand's inbox, confirmed with `directory-inbox`, with the files uploaded from the listing kit, and every CAPTCHA cleared by OMA itself. Does what a directory's free tier asks first (such as commenting on other products), corrects existing listings to the deck through their edit pages, saves the message a directory without an edit page needs for approval and sends it after the owner's yes, opens the approved pull requests, and records every listing link and refusal with its next step.
+    does: Delivers each approved listing from its own card. A directory with an API route goes through `directory-submit`; every other directory is filled in the agent browser with the account `directory-account` keeps on the brand's inbox (its password filled by `browser_vault`, never typed), confirmed with `directory-inbox`, with the files uploaded from the listing kit, and every CAPTCHA cleared by OMA itself. Does what a directory's free tier asks first (such as commenting on other products), corrects existing listings to the deck through their edit pages, saves the message a directory without an edit page needs for approval and sends it after the owner's yes, opens the approved pull requests, and records every listing link and refusal with its next step.
     per_run: Every assigned listing submitted with its link or review state recorded, or finished with the refusal kind and next step; every assigned correction made through the directory's edit page, or its message saved for approval; every approved pull request opened; or, for a directory whose submit form sits behind a sign-in, the live form read with OMA's own account (signed up on the listing inbox if needed) as listing-copy's `directory` input, stopping before submit.
     toolsets: [file, web, skills, memory, kanban, integrations]
     reads: [inbox]

@@ -164,6 +164,7 @@ def test_options_and_arguments_are_the_real_ones(real):
     ("analyst", CAMPAIGNS, ("analytics-plan-save", "spring")),
     ("publisher", CAMPAIGNS, ("directory-submit", POST, "2")),
     ("publisher", CAMPAIGNS, ("directory-account", "toolhub", "me@example.com", "--mark", "reset")),
+    ("publisher", CAMPAIGNS, ("directory-account", "toolhub", "me@example.com", "--sign-in-page", "https://id.toolhub.example/")),
     ("publisher", PUBLICATIONS, ("claim", POST, "1")),
     ("publisher", PUBLICATIONS, ("browser-step", CARD)),
     ("publisher", MEDIA, ("upload", POST, "1", "--files", "--pages")),

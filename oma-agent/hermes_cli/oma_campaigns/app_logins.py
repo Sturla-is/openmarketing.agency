@@ -250,7 +250,7 @@ def _signs_in(campaign: dict, home: Path) -> str:
         with suppress(ValueError, OSError):
             config = read_mapping(home / "oma" / "agents" / agent_id / "config.yaml")
             toolsets = (config.get("agent") or {}).get("enabled_toolsets") or []
-            if "browser" in toolsets and "terminal" in toolsets:
+            if {"browser", "camofox"} & set(toolsets) and "terminal" in toolsets:
                 return agent_id
     return campaign["orchestrator"]
 

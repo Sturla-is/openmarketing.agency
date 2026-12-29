@@ -259,7 +259,8 @@ class TestClassifier:
         assert "data-vault-secret" not in js
         assert "elements[f.index]" not in js
         assert '"data-hermes-vault-slot-" + nonce' in js and """'="' + f.index""" in js
-        assert 'f.token === "current-password" && el.type !== "password"' in js  # a password fill never lands in a text box
+        # a password fill, saved or new, never lands in a text box
+        assert '(f.token === "current-password" || f.token === "new-password") && el.type !== "password"' in js
         # unmasking moved to build_fill_verify_js: the fill cannot know what the page kept
         assert "removeAttribute(" not in js
 

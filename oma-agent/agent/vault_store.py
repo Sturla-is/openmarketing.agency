@@ -19,6 +19,7 @@ Design notes:
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -30,7 +31,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional
 from urllib.parse import urlsplit
 from hermes_dir_acl import make_user_dir
 
@@ -226,7 +227,7 @@ class VaultItemMeta:
     identifier_type: Optional[str] = None
     identifier: Optional[str] = None
     has_otp: bool = False  # a TOTP seed is stored: 2FA codes can be minted without asking the user
-    # Every origin the password manager bound to this item (manager backends only;
+    # Every origin bound to this item (password managers and OMA's directory accounts;
     # ``origin`` is the first/primary one). Fill matching stays exact-origin against
     # this list — no wildcard or subdomain inference is ever derived from it.
     allowed_origins: tuple = ()
@@ -312,7 +313,10 @@ class VaultStore:
     def _fernet(self):
         from cryptography.fernet import Fernet
 
-        return Fernet(self._key())
+        try:
+            return Fernet(self._key())
+        except ValueError as exc:
+            raise VaultError("the vault key is damaged") from exc
 
     def _has_ciphertext(self) -> bool:
         return self._vault_path.exists() and self._vault_path.stat().st_size > 0
@@ -589,6 +593,20 @@ class VaultStore:
         # fsync_dir: the directory entry must be durable too (power loss between rename and next sync).
         atomic_write_bytes(self._vault_path, blob, mode=0o600, fsync_dir=True)
 
+    @contextmanager
+    def edit_records(self) -> Generator[list[dict[str, Any]]]:
+        """The stored records, to change in place: one locked read-modify-write for callers that keep their own
+        record shape (``agent/vault_backends/site_accounts.py``). What was written is read back before the lock
+        goes; an exception inside the block writes nothing. Server-side only: the records hold secrets."""
+        with self._locked():
+            records = self._read_all()
+            before = copy.deepcopy(records)
+            yield records
+            if records != before:
+                self._write_all(records)
+                if self._read_all() != records:
+                    raise VaultError("the vault did not keep what was saved")
+
     # -- public API ----------------------------------------------------------
 
     def add_item(
@@ -785,6 +803,7 @@ class VaultStore:
             identifier_type=rec.get("identifier_type") if identifier else None,
             identifier=identifier or None,
             has_otp=bool((rec.get("secret") or {}).get("otp_secret")),
+            allowed_origins=tuple(rec.get("allowed_origins") or ()),
         )
 
 

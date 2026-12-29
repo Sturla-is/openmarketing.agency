@@ -127,6 +127,26 @@ def identify(root: Path, profile: object) -> Who:
     return Who(profile, home, "campaign", campaign_id, agent_role, team)
 
 
+def is_publisher(home: Path) -> bool:
+    """Whether the agent whose Hermes home is *home* is a campaign's publisher: the broker's own answer for the
+    commands only a publisher may run, for code that runs in the agent's process instead of behind a pass. Anything
+    unclear is a no."""
+    from hermes_cli.oma_broker.table import agent_roles
+
+    try:
+        home = home.resolve()
+        if home.parent.name != "profiles":
+            return False
+        who = identify(home.parent.parent, home.name)
+        session = Session(id="", profile=who.profile, home=who.home, role=who.role, campaign_id=who.campaign_id,
+                          agent_role=who.agent_role, chat_session_id="")
+        return agent_roles("publisher")(Caller(session=session, turn="oma", pass_id=""))
+    except (Exception, SystemExit) as error:  # an unreadable config ends in SystemExit
+        if not isinstance(error, SessionError):
+            logger.warning("Could not tell which agent this is: %s", type(error).__name__)
+        return False
+
+
 # ---------------------------------------------------------------------------- what it may see
 
 def _inside(root: Path, *parts: str) -> Path:

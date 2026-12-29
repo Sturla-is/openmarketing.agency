@@ -14,6 +14,9 @@ Scoring:
 Hard exclusions: autocomplete ``new-password`` / ``one-time-code`` (checked
 first), and label/name text matching ``(new|confirm|create|repeat)\\s*password``
 (checked after a declared login token, which outranks the label).
+
+``select_new_password_form`` is the opposite choice, for the sign-up or reset form of an account OMA
+makes: the new and confirm boxes of one form, never a current-password box.
 """
 
 from __future__ import annotations
@@ -74,6 +77,7 @@ class LoginControl:
     name: str
     type: str
     max_length: Optional[int] = None
+    form_hint: str = ""  # what the control's form says it does; only inspected for a new-password fill
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> LoginControl:
@@ -87,6 +91,7 @@ class LoginControl:
             name=str(raw.get("name") or ""),
             type=str(raw.get("type") or ""),
             max_length=int(max_length) if max_length is not None else None,
+            form_hint=str(raw.get("formHint") or ""),
         )
 
 
@@ -186,6 +191,142 @@ def select_password_fill(
     ]
 
 
+# ---------------------------------------------------------------------------
+# New-password boxes: the sign-up or reset form of an account OMA makes
+# ---------------------------------------------------------------------------
+
+_PASSWORD_WORD = r"(?:password|passwd|passphrase|pass|pwd|pw)"
+_FILLER = r"(?:(?:a|an|the|your|my|new|user|account|strong|secure)\s*)*"
+_RE_CURRENT_PASSWORD = re.compile(
+    rf"\b(?:current|curr?|old|existing|previous|prev|original)\s*{_FILLER}{_PASSWORD_WORD}\d*\b"
+    rf"|\b{_PASSWORD_WORD}\s*(?:current|old|existing|previous)\b")
+_RE_CONFIRM_PASSWORD = re.compile(
+    rf"\b(?:confirm\w*|repeat\w*|re(?:\s*(?:type|enter)\w*)?|verify|second)\s*{_FILLER}{_PASSWORD_WORD}\d*\b"
+    rf"|\b{_PASSWORD_WORD}\s*(?:confirm\w*|repeat\w*|re\s*(?:type|enter)\w*|verif\w*|again|check|second|2)\b")
+_RE_NEW_PASSWORD = re.compile(
+    rf"\b(?:new|create|choose|set|pick)\s*{_FILLER}{_PASSWORD_WORD}\d*\b|\b{_PASSWORD_WORD}\s*new\b")
+_RE_CONFIRM_FIELD = re.compile(r"\b(?:confirm|repeat|re\s*(?:type|enter)|verify|again)")
+_RE_USER_NAME = re.compile(r"\b(?:user\s*name|handle|nick\s*name)\b")
+# What a form that sets a password, and one that signs in, call themselves.
+_RE_SETS_PASSWORD = re.compile(
+    r"\b(?:sign\s*up|register\b|registration|join\b|get\s*started|create\s*(?:\w+\s*){0,2}account|new\s*(?:user|account)|"
+    r"(?:reset|set|change|create|choose|new|update|save)\s*(?:\w+\s*){0,2}password|(?:password\s*)?reset\b)")
+_RE_SIGNS_IN = re.compile(r"\b(?:sign\s*in|log\s*in|sessions?\b)")
+
+
+def _words(value: str) -> str:
+    """``value`` for matching, with ``currentPassword`` read as two words."""
+    return _normalize_text(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", value))
+
+
+def _password_role(control: LoginControl) -> Optional[str]:
+    """What a password box asks for: ``current``, ``new``, ``confirm``, ``plain`` (it doesn't say), or None for
+    any other box. ``current`` wins over every other sign: sites put ``autocomplete=new-password`` on that box
+    only to keep a password manager out of it."""
+    tokens = control.autocomplete.lower().split()
+    if control.type != "password" or "one-time-code" in tokens:
+        return None
+    confirms = news = False
+    for text in (_words(control.name), _words(control.label)):
+        current, confirm, new = (p.search(text) for p in (_RE_CURRENT_PASSWORD, _RE_CONFIRM_PASSWORD, _RE_NEW_PASSWORD))
+        # "New password (not your old password)" asks for the new one: the first mention names the box.
+        if current and all(other is None or current.start() <= other.start() for other in (confirm, new)):
+            return "current"
+        confirms, news = confirms or bool(confirm), news or bool(new)
+    if "current-password" in tokens:
+        return "current"
+    if confirms or news or "new-password" in tokens:
+        return "confirm" if confirms else "new"
+    return None if classify_otp_controls([control]) else "plain"
+
+
+@dataclass(frozen=True)
+class NewPasswordForm:
+    """The one form a new password goes into, and the boxes that take it."""
+
+    controls: tuple[LoginControl, ...]  # every control of the form
+    boxes: tuple[LoginControl, ...]
+    asks_current: bool
+
+
+def _new_password_form(controls: list[LoginControl]) -> tuple[Optional[str], NewPasswordForm]:
+    """``(kind, form)`` of one form's controls. ``clear``: its wording or a second box says it sets a password.
+    ``plain``: one unlabelled-as-new password box, as on many sign-up forms and every sign-in form. ``unclear``:
+    a box that may ask for the current password can't be told from the new one. None: nothing to set here."""
+    by_role: dict[Optional[str], list[LoginControl]] = {}
+    for control in controls:
+        by_role.setdefault(_password_role(control), []).append(control)
+    new, confirm, plain, current = (by_role.get(role, []) for role in ("new", "confirm", "plain", "current"))
+    boxes = tuple(sorted((*new, *confirm, *plain), key=lambda c: c.index))
+    form = NewPasswordForm(tuple(controls), boxes, bool(current))
+    if not boxes:
+        return None, form
+    if len(boxes) <= 2 and ((new and not plain) or (confirm and len(plain) == 1 and not current)):
+        return "clear", form
+    return "plain" if len(boxes) == len(plain) == 1 and not current else "unclear", form
+
+
+def _form_says(form: NewPasswordForm, pattern: re.Pattern[str]) -> bool:
+    return any(pattern.search(_words(part)) for part in form.controls[0].form_hint.split("\n"))
+
+
+def select_new_password_form(controls: list[LoginControl]) -> NewPasswordForm | str:
+    """The one form on the page that sets a password, else why there is none: ``none`` or ``ambiguous``.
+
+    Controls outside a ``<form>`` count as one form, so a sign-in and a sign-up that share it are ambiguous unless
+    their boxes say which is which. A form with one plain password box is taken only when it can't be the sign-in
+    form beside it: its heading, button or address says so, or the other one says it signs in."""
+    groups: dict[Optional[int], list[LoginControl]] = {}
+    for control in controls:
+        groups.setdefault(control.form_index, []).append(control)
+    found: dict[Optional[str], list[NewPasswordForm]] = {}
+    for group in groups.values():
+        kind, form = _new_password_form(group)
+        found.setdefault(kind, []).append(form)
+    clear, unclear = found.get("clear", []), found.get("unclear", [])
+    if clear:
+        return clear[0] if len(clear) == 1 else "ambiguous"
+    if unclear:
+        return "ambiguous"
+    plain = found.get("plain", [])
+    candidates = ([form for form in plain if _form_says(form, _RE_SETS_PASSWORD)]
+                  or [form for form in plain if not _form_says(form, _RE_SIGNS_IN)])
+    if not candidates:
+        return "none"
+    return candidates[0] if len(candidates) == 1 else "ambiguous"
+
+
+def _takes_identifier(control: LoginControl, identifier_type: Optional[str]) -> bool:
+    """Whether a box asks for this kind of identifier. A sign-up form often has an email and a username box, and
+    an email must not land in the second."""
+    tokens, text = control.autocomplete.lower().split(), _words(f"{control.name} {control.label}")
+    if (control.type not in ("text", "email", "tel", "") or _RE_CONFIRM_FIELD.search(text)
+            or classify_otp_controls([control])):
+        return False
+    email = control.type == "email" or "email" in tokens or bool(_RE_EMAIL.search(text))
+    phone = control.type == "tel" or "tel" in tokens or bool(_RE_TEL.search(text))
+    if identifier_type == "email":
+        return email or ("username" in tokens and not phone and not _RE_USER_NAME.search(text))
+    if identifier_type == "phone":
+        return phone
+    return not email and not phone and ("username" in tokens or bool(_RE_USERNAME.search(text)))
+
+
+def select_new_password_fills(form: NewPasswordForm, password: str, identifier: str,
+                              identifier_type: Optional[str]) -> list[dict[str, Any]]:
+    """The new password for each of the form's boxes, and the identifier for the box that asks for it. No identifier
+    when the form also asks for the current password: that account exists, and its form may be a settings page."""
+    fills = [{"index": box.index, "token": "new-password", "value": password} for box in form.boxes]
+    if not identifier or form.asks_current:
+        return fills
+    boxes = [control for control in form.controls if _takes_identifier(control, identifier_type)]
+    # Outside a <form> the first of several email boxes may belong to the sign-in or newsletter beside it.
+    if boxes and (len(boxes) == 1 or form.controls[0].form_index is not None):
+        token = {"email": "email", "phone": "tel"}.get(identifier_type or "", "username")
+        fills.append({"index": boxes[0].index, "token": token, "value": identifier})
+    return fills
+
+
 def classify_checkout_control(control: LoginControl) -> Optional[ClassifiedLoginControl]:
     """Classify one control as a payment/address fill target (autocomplete token exact match 100,
     label/name heuristic 70), or None. Password/email inputs are never checkout targets."""
@@ -251,8 +392,21 @@ def build_otp_fills(otp_controls: list[ClassifiedLoginControl], code: str) -> li
     return [{"index": best.control.index, "token": "one-time-code", "value": code}]
 
 
-def build_inspection_js(nonce: str) -> str:
-    return _LOGIN_CONTROL_INSPECTION_JS_TEMPLATE.replace("__NONCE__", json.dumps(nonce))
+def build_inspection_js(nonce: str, *, form_hints: bool = False) -> str:
+    """Build the inspection script. ``form_hints`` adds what each control's form calls itself (its address and
+    names, headings and submit buttons), which a new-password fill needs to tell a sign-up from a sign-in form."""
+    return (_LOGIN_CONTROL_INSPECTION_JS_TEMPLATE.replace("__NONCE__", json.dumps(nonce))
+            .replace("__FORM_HINT__", _FORM_HINT_JS if form_hints else ""))
+
+
+# Attributes are read with getAttribute: an input named "id" or "action" shadows the form's own property.
+_FORM_HINT_JS = r"""
+      formHint: !element.form ? "" : [
+        ...["id", "name", "action", "aria-label"].map((a) => element.form.getAttribute(a) || ""),
+        ...Array.from(element.form.querySelectorAll("h1, h2, h3, legend"), (n) => n.textContent || ""),
+        ...Array.from(element.form.querySelectorAll("button, input")).filter((b) => b.type === "submit")
+          .map((b) => (b.getAttribute("value") || "") + " " + (b.textContent || "")),
+      ].map((t) => t.replace(/\s+/g, " ").slice(0, 200)).join("\n"),"""
 
 
 _LOGIN_CONTROL_INSPECTION_JS_TEMPLATE = """(() => {
@@ -298,7 +452,7 @@ _LOGIN_CONTROL_INSPECTION_JS_TEMPLATE = """(() => {
         element.getAttribute("title") || "",
       ].join(" "),
       name: [element.name, element.id].join(" "),
-      type: element.tagName === "SELECT" ? "select" : (element.type || ""),
+      type: element.tagName === "SELECT" ? "select" : (element.type || ""),__FORM_HINT__
     }];
   });
   return JSON.stringify(out);
@@ -313,7 +467,7 @@ def build_fill_js(fills: list[dict[str, Any]], expected_origin: str, nonce: str 
     evaluated script, immediately before any write. If the page navigated between inspection and fill
     (TOCTOU), the script writes nothing and returns ``{"refused": "origin_changed", "found": <actual>}``:
     proof scope equals mutation scope (#88706). Targets resolve by the stamp of THIS inspection
-    (``data-hermes-vault-slot-<nonce>="<index>"``); a ``current-password`` fill additionally
+    (``data-hermes-vault-slot-<nonce>="<index>"``); a ``current-password`` or ``new-password`` fill additionally
     requires ``type=password``; ``<select>`` controls (country, state, expiry month) match an option by value or visible text. The stamps stay
     for the read-back; every caller removes them afterwards (``build_unstamp_js``) so later
     model-driven DOM reads cannot address the filled controls deterministically.
@@ -378,7 +532,7 @@ __ORIGIN_GUARD__
 __OPTION_MATCH__
   for (const f of fills) {
     const el = find("[" + slot + '="' + f.index + '"]')[0];
-    if (!el || (f.token === "current-password" && el.type !== "password")) continue;
+    if (!el || ((f.token === "current-password" || f.token === "new-password") && el.type !== "password")) continue;
     try {
       if (el.tagName === "SELECT") {
         const opt = Array.from(el.options).find((o) => optionMatches(o, f.value));

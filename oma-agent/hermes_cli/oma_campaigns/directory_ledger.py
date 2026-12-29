@@ -233,6 +233,13 @@ def get(home: Path, publication_id: str, *, campaign_id: str | None = None) -> d
         return _row(conn, publication_id, campaign_id) if conn is not None else None
 
 
+def mailboxes(home: Path, platform: str) -> set[str]:
+    """Every listing inbox OMA ever used on this platform."""
+    with _connect(home) as conn:
+        rows = conn.execute("SELECT DISTINCT mailbox FROM attempts WHERE platform = ?", (platform,)) if conn else ()
+        return {row["mailbox"] for row in rows}
+
+
 def for_publications(home: Path, publication_ids: list[str], *, campaign_id: str) -> dict[str, dict]:
     """Read the saved attempts of several publications at once. Callers exclude private columns."""
     ids = [value for value in publication_ids if isinstance(value, str) and _ID.fullmatch(value)][:500]

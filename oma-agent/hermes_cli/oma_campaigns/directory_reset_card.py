@@ -10,13 +10,15 @@ import sqlite3
 
 from hermes_constants import get_default_hermes_root
 
-from .directory_accounts import account, save_password, supports_account
+from .directory_accounts import reset_pending, save_password, supports_account
 from .directory_mail_card import directory_name, publisher_question
 
-_RESET = ("The owner says yes: set a new password for {name}. Run `directory-account {directory} {email}`: it returns the "
-          "new password with `reset_password: true`. Use the site's \"Forgot password\" link, read the mail with "
-          "`directory-inbox`, set exactly that password, sign in, and run `directory-account {directory} {email} --mark "
-          "reset`. Then carry on with this card.")
+_RESET = ("The owner says yes: set a new password for {name}. Run `directory-account {directory} {email}`: it returns "
+          "`reset_password: true` and the `handle` of the new password. Use the site's \"Forgot password\" link, read "
+          "the mail with `directory-inbox`, fill the new password on the reset form with `browser_vault` (action fill, "
+          "the handle, new_password true) and submit it. Sign in with `browser_vault` fill and the same handle, then run "
+          "`directory-account {directory} {email} --mark reset`. Type the password yourself only when the result has "
+          "`vault_fill: false`. Then carry on with this card.")
 _STOP = ("The owner does not want a new password at {name}. Don't reset it and don't sign in there again. When this card "
          "reads the form for a new listing, record `directory-existing skip {directory} --reason not_a_fit --detail "
          "\"The owner stopped it\"` and say so on its listing card. Then finish what else this card holds.")
@@ -29,7 +31,7 @@ def ask_to_reset(conn: sqlite3.Connection, task_id: str, value: object) -> dict:
                                                 about="a directory's password", step="account_password")
     if not supports_account(directory):
         raise ValueError(f"OMA keeps no account for {directory}, so there is no password to reset")
-    if (saved := account(home, directory, email)) and saved["reset_pending"]:
+    if reset_pending(home, directory, email):
         raise ValueError("the owner said yes to this already: run directory-account and reset it")
     name = directory_name(directory)
     return {"reason": f"Can OMA set a new password for your {name} account?\n\n"

@@ -2122,7 +2122,10 @@ def listing_account(home: Path, campaign_id: str, publication_id: str) -> dict:
         raise PublicationError(404, "This listing does not use an account OMA keeps.")
     waiting = _awaits_owner(draft["status"], draft.get("result")) and draft["result"].get("next_step") == "account_password"
     # A password the directory just refused is not one to save: the person enters theirs, or asks for a reset.
-    found = None if waiting else directory_accounts.account(home, draft["platform"], _listing_mailbox(draft))
+    try:
+        found = None if waiting else directory_accounts.account(home, draft["platform"], _listing_mailbox(draft))
+    except directory_accounts.AccountVaultError as exc:
+        raise PublicationError(503, str(exc)) from None
     return {"publication_id": publication_id, "platform": draft["platform"], "account": found,
             "needs_password": waiting}
 
@@ -2149,6 +2152,8 @@ def answer_account(home: Path, campaign_id: str, publication_id: str, revision: 
         draft = _view(row)
         try:
             directory_accounts.save_password(home, draft["platform"], _listing_mailbox(draft), password, reset=reset)
+        except directory_accounts.AccountVaultError as exc:
+            raise PublicationError(503, str(exc)) from None
         except ValueError as exc:
             raise PublicationError(422, str(exc)) from None
         directory_ledger.release_blocked(home, publication_id)

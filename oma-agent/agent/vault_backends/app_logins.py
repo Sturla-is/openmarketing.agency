@@ -31,13 +31,16 @@ def has_store(home: Path | str | None = None) -> bool:
 
 
 def private_dir(home: Path | str | None = None) -> Path:
-    """Make the store's folder and the root's ``vault/`` above it owner-only before anything is written there.
+    return owner_only(store_dir(home))
+
+
+def owner_only(folder: Path) -> Path:
+    """Make a store's *folder* and the root's ``vault/`` above it owner-only before anything is written there.
 
     ``VaultStore`` secures only its own folder; created through it, the ``vault/`` above would keep the default mode.
     """
     from hermes_dir_acl import make_user_dir
 
-    folder = store_dir(home)
     for path in (folder.parent, folder):
         make_user_dir(path, mode=0o700, parents=True, exist_ok=True)
         try:

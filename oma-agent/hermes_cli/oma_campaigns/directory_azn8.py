@@ -1,12 +1,15 @@
 """Deliver free AZN8 listings via its documented API and the workspace's pinned Gmail inbox.
 
-Account secrets are private to the Workspace. Public receipts never contain mailbox
-messages, verification tokens, or account credentials.
+The account's password, API key and progress are one item in the account vault. Public receipts never contain
+mailbox messages, verification tokens, or account credentials.
 """
 
 from base64 import urlsafe_b64decode
+from collections.abc import Iterable
+from dataclasses import replace
 from hashlib import sha256
 import json
+import logging
 from pathlib import Path
 import re
 from secrets import token_urlsafe
@@ -16,10 +19,11 @@ from urllib.parse import parse_qs, urlsplit
 from hermes_cli.oma_workspace.external_mcp import _private_diagnostics
 from hermes_cli.oma_workspace.integration_bindings import _read_private, private_directory
 from tools.skill_usage import skill_file_lock
-from utils import atomic_write_text
 
+from . import directory_vault as vault
 from .directory_provider import DirectoryGmail, DirectoryProviderError, _message_body, _trusted_verification
 
+_LOG = logging.getLogger(__name__)
 _ORIGIN = "https://azn8.com"
 _LISTINGS = "/api/v1/listings"
 _VERIFY = "/api/auth/verify-email"
@@ -31,6 +35,7 @@ _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _API_KEY = re.compile(r"azn8_[A-Za-z0-9_-]{12,256}\Z")
 _JWT = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}\Z")
 _SESSION_RETRY_MINIMUM = 120
+_FILE = "directory-azn8-"
 
 
 def _client():
@@ -102,16 +107,17 @@ def _verification_token(link: str, address: str) -> str:
         raise DirectoryProviderError("The AZN8 email does not contain a matching account verification link.") from None
 
 
+def _digest(email: str) -> str:
+    return sha256(email.lower().encode()).hexdigest()
+
+
 def _credential_path(home: Path, email: str) -> Path:
-    return private_directory(home) / ("directory-azn8-" + sha256(email.lower().encode()).hexdigest() + ".json")
+    """Where the account stood in plain text before the vault. Its lock is still the one every run takes."""
+    return private_directory(home) / f"{_FILE}{_digest(email)}.json"
 
 
-def _load(path: Path) -> dict | None:
-    raw = _read_private(path, limit=1024)
+def _checked(state: object) -> dict:
     try:
-        if raw is None:
-            return None
-        state = json.loads(raw)
         if (not isinstance(state, dict) or not isinstance(state.get("password"), str)
                 or type(state.get("requested_at")) is not int or type(state.get("registered")) is not bool
                 or type(state.get("last_sign_in_at", 0)) is not int
@@ -122,28 +128,94 @@ def _load(path: Path) -> dict | None:
         raise DirectoryProviderError("The Workspace could not read its saved AZN8 credentials.") from None
 
 
-def _save(path: Path, state: dict) -> None:
-    atomic_write_text(path, json.dumps(state), mode=0o600, fsync_dir=True)
+def _login(email: str, state: dict) -> vault.SavedLogin:
+    return vault.SavedLogin("AZN8", email.lower(), state["password"], origins=(_ORIGIN,),
+                            extra={key: value for key, value in state.items() if key != "password"})
+
+
+def _state(login: vault.SavedLogin | None) -> dict | None:
+    return None if login is None else _checked({**login.extra, "password": login.password})
+
+
+def _take(home: Path, path: Path, email: str) -> None:
+    """Move an account that still stands in plain text into the vault; its file goes once the vault has it."""
+    if _read_private(path, limit=1024) is None:
+        return
+    item = vault.item_id("azn8", path.stem.removeprefix(_FILE))
+    with vault.edit(home) as logins:
+        raw = _read_private(path, limit=1024)  # again, under the vault's lock: another run may have moved it
+        if raw is None:
+            return
+        try:
+            state = _checked(json.loads(raw))
+        except json.JSONDecodeError:
+            state = _checked(None)
+        logins[item] = vault.restored(logins.get(item), _login(email, state))
+    path.unlink(missing_ok=True)
+
+
+def take_passwords(home: Path, emails: Iterable[str]) -> None:
+    """Move every AZN8 account that still stands in plain text. Its file is named after a digest, so *emails* are the
+    inboxes to look for; an account on another one gets its inbox when it is next used."""
+    named = {_digest(email): email for email in emails}
+    for path in sorted(private_directory(home).glob(f"{_FILE}*.json")):
+        try:
+            _take(home, path, named.get(path.stem.removeprefix(_FILE), ""))
+        except DirectoryProviderError:
+            _LOG.warning("A saved AZN8 account can't be read, so it stays where it is.")
+
+
+def _load(home: Path, email: str) -> dict | None:
+    _take(home, _credential_path(home, email), email)
+    return _state(vault.read(home, vault.item_id("azn8", _digest(email))))
+
+
+def _save(home: Path, email: str, state: dict) -> None:
+    """Keep how far the account is. Only ``save_password`` changes a password that is saved."""
+    item = vault.item_id("azn8", _digest(email))
+    with vault.edit(home) as logins:
+        old = logins.get(item)
+        if old and old.password != state["password"]:
+            raise DirectoryProviderError("The AZN8 password changed while OMA used the old one. OMA tries again.")
+        previous = None if old is None or state.get("reset_done_at") else old.previous_password
+        logins[item] = replace(_login(email, state), previous_password=previous)
+
+
+def save_password(home: Path, email: str, password: str, *, reset: bool, now: int) -> None:
+    """Keep the owner's password, or the new one a reset sets, and start the account over with it."""
+    path, item = _credential_path(home, email), vault.item_id("azn8", _digest(email))
+    try:
+        _take(home, path, email)
+    except DirectoryProviderError:
+        pass  # what stood there can't be read; it goes below, once the new password is saved
+    state = {"password": password, "registered": True, "requested_at": now, "changed_at": now,
+             "origin": "oma-reset" if reset else "you", **({"reset_requested_at": now} if reset else {})}
+    with vault.edit(home) as logins:
+        old = logins.get(item)
+        if old:
+            state["created_at"] = old.extra.get("created_at", old.extra.get("requested_at", now))
+        logins[item] = vault.changed(old, _login(email, state), reset=reset)
+    path.unlink(missing_ok=True)
 
 
 def _bearer(key: str) -> dict:
     return {"Authorization": f"Bearer {key}"}
 
 
-def _save_key(path: Path, state: dict, key: object) -> None:
+def _save_key(home: Path, email: str, state: dict, key: object) -> None:
     if not isinstance(key, str) or not _API_KEY.fullmatch(key):
         raise DirectoryProviderError("AZN8 did not return a valid API key for the approved inbox.")
     state.update(registered=True, key=key)
-    _save(path, state)
+    _save(home, email, state)
 
 
-def _establish_key(client, path: Path, state: dict, email: str) -> bool:
+def _establish_key(client, home: Path, state: dict, email: str) -> bool:
     state["last_sign_in_at"] = int(time())
-    _save(path, state)
+    _save(home, email, state)
     status, session = _request(client, "POST", "/api/auth/sign-in/email", json={"email": email, "password": state["password"]})
     if status == 403 and session.get("code") == "EMAIL_NOT_VERIFIED":
         state.update(registered=True, requested_at=state["last_sign_in_at"])
-        _save(path, state)
+        _save(home, email, state)
         return False
     if status == 401:
         # The account exists, but not with this password: OMA did not create it, or someone changed it. Ask the
@@ -157,7 +229,7 @@ def _establish_key(client, path: Path, state: dict, email: str) -> bool:
     status, data = _request(client, "POST", "/api/v1/api-keys", json={"name": "Open Marketing Agency"})
     if status not in {200, 201}:
         raise DirectoryProviderError("AZN8 could not create an API key for the verified inbox.")
-    _save_key(path, state, data.get("key"))
+    _save_key(home, email, state, data.get("key"))
     return True
 
 
@@ -224,13 +296,14 @@ def _reset_pending(state: dict) -> bool:
     return bool(state.get("reset_requested_at")) and not state.get("reset_done_at")
 
 
-def _send_reset(client, path: Path, state: dict, email: str) -> None:
+def _send_reset(client, home: Path, state: dict, email: str) -> None:
     status, _ = _request(client, "POST", _RESET_REQUEST,
                          json={"email": email, "redirectTo": _ORIGIN + "/reset-password"})
     if status not in {200, 201, 202}:
         raise DirectoryProviderError("AZN8 did not accept the password reset request.")
     state["reset_sent_at"] = int(time())
-    _save(path, state)
+    _save(home, email, state)
+
 
 class AZN8Provider:
     """Use an account created by this Workspace to publish one approved AZN8 listing per domain."""
@@ -244,7 +317,7 @@ class AZN8Provider:
 
     def status(self, url: str, submission_id: str | None = None, *, email: str | None = None) -> dict:
         host = _product_host(url)
-        state = _load(_credential_path(self.home, email)) if email else None
+        state = _load(self.home, email) if email else None
         key = state.get("key") if state else None
         if email and not key:
             raise DirectoryProviderError("OMA could not confirm the listing without its AZN8 account key.", needs_action=True)
@@ -264,66 +337,69 @@ class AZN8Provider:
         _payload(url, name, tagline, description)
         path = _credential_path(self.home, email)
         with skill_file_lock(path.with_suffix(".lock")), _client() as client:
-            state = _load(path)
+            try:
+                state = _load(self.home, email)
+            except vault.AccountVaultError as error:
+                raise DirectoryProviderError(str(error), needs_action=True) from None
             if state and state.get("key"):
                 return {"status": "ready"}
             if state and _reset_pending(state):
                 # The person chose a reset: AZN8 mails a link to the pinned inbox, and OMA sets its saved password.
                 if not state.get("reset_sent_at"):
-                    _send_reset(client, path, state, email)
+                    _send_reset(client, self.home, state, email)
                 return {"status": "awaiting_email"}
             if state and state["registered"]:
                 return {"status": "awaiting_email"}
             if state is None:
                 state = {"password": token_urlsafe(32), "registered": False, "requested_at": int(time())}
-                _save(path, state)
+                _save(self.home, email, state)
             status, data = _request(client, "POST", "/api/v1/agents/register",
                                     json={"name": name, "email": email, "password": state["password"]})
             if status == 202 and data.get("verification_required") is True:
                 state["registered"] = True
-                _save(path, state)
+                _save(self.home, email, state)
                 return {"status": "awaiting_email"}
             if status == 201 and isinstance(data.get("api_key"), dict):
-                _save_key(path, state, data["api_key"].get("key"))
+                _save_key(self.home, email, state, data["api_key"].get("key"))
                 return {"status": "ready"}
             if status == 409 and data.get("code") == "account_exists":
-                return {"status": "ready" if _establish_key(client, path, state, email) else "awaiting_email"}
+                return {"status": "ready" if _establish_key(client, self.home, state, email) else "awaiting_email"}
             raise DirectoryProviderError("AZN8 did not accept registration for the approved inbox.",
                                          needs_action=status in {400, 401, 403, 422})
 
     def verify_from_inbox(self, account_id, address, url, started_at, submission_id=None) -> bool:
         path = _credential_path(self.home, address)
         with skill_file_lock(path.with_suffix(".lock")), _client() as client:
-            state = _load(path)
+            state = _load(self.home, address)
             if state is None:
                 raise DirectoryProviderError("The Workspace has no saved AZN8 registration for this inbox.")
             if state.get("key"):
                 return True
             if _reset_pending(state):
-                return self._finish_reset(client, path, state, account_id, address)
+                return self._finish_reset(client, state, account_id, address)
             if not state["registered"]:
                 # A lost register response is safe to recover only with OMA's own saved password.
-                return _establish_key(client, path, state, address)
+                return _establish_key(client, self.home, state, address)
             link = self.gmail.find_verification_url(account_id, address, state["requested_at"], venue="azn8.com", paths=(_VERIFY,))
             if link:
                 token = _verification_token(link, address)
                 digest = sha256(token.encode()).hexdigest()
                 if state.get("verification_digest") != digest:
                     state["verification_digest"] = digest
-                    _save(path, state)
+                    _save(self.home, address, state)
                     # AZN8's Better Auth URL can include a callback. Redeem only its token, with no redirect.
                     status, data = _request(client, "GET", _VERIFY, params={"token": token})
                     if status == 200 and data.get("status") is True:
-                        return _establish_key(client, path, state, address)
+                        return _establish_key(client, self.home, state, address)
             # If verification already succeeded outside this run, sign-in recovers it. An unverified sign-in
             # can trigger a fresh email, so keep it infrequent even if the Workspace is restarted.
             if int(time()) - max(state["requested_at"], state.get("last_sign_in_at", 0)) >= _SESSION_RETRY_MINIMUM:
-                return _establish_key(client, path, state, address)
+                return _establish_key(client, self.home, state, address)
             return False
 
-    def _finish_reset(self, client, path: Path, state: dict, account_id: str, address: str) -> bool:
+    def _finish_reset(self, client, state: dict, account_id: str, address: str) -> bool:
         if not state.get("reset_sent_at"):
-            _send_reset(client, path, state, address)
+            _send_reset(client, self.home, state, address)
             return False
         tokens = set()
         for message in self.gmail._newest_first(self.gmail._verification_messages(
@@ -341,16 +417,16 @@ class AZN8Provider:
             raise DirectoryProviderError("AZN8 did not accept the password reset. Ask for a new reset in Approvals.",
                                          needs_action=True, next_step="account_password")
         state["reset_done_at"] = int(time())
-        _save(path, state)
+        _save(self.home, address, state)
         # Signing in with the new password finishes, or asks AZN8 to mail, the email verification.
-        return _establish_key(client, path, state, address)
+        return _establish_key(client, self.home, state, address)
 
     def publish(self, url: str, email: str, name: str, description: str, *, tagline: str) -> dict:
         data = _payload(url, name, tagline, description)
         host = _product_host(url)
         path = _credential_path(self.home, email)
         with skill_file_lock(path.with_suffix(".lock")), _client() as client:
-            state = _load(path)
+            state = _load(self.home, email)
             if not state or not state.get("key"):
                 raise DirectoryProviderError("AZN8 email verification is required before publishing.")
             key = state["key"]

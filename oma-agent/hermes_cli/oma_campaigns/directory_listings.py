@@ -11,7 +11,7 @@ from threading import Event, Thread
 from time import time
 from urllib.parse import urlsplit
 
-from . import connection_state, directory_ledger as ledger, publications
+from . import connection_state, directory_accounts, directory_ledger as ledger, publications
 from .directory_catalog import directory_names
 from .directory_provider import DirectoryProviderError
 from .directory_routes import DIRECTORY_ROUTES
@@ -562,6 +562,7 @@ class DirectoryRecoveryWorker:
         self._thread.start()
 
     def _loop(self, home: Path) -> None:
+        directory_accounts.move_passwords(home)  # an upgrade or a restored backup brought them back in plain text
         while not self._stop.is_set():
             try:
                 for attempt in ledger.due(home, int(time()), limit=5):

@@ -62,15 +62,23 @@ CAMOFOX_BROWSER_GUIDANCE = (
     "most bot checks by itself, and it is the browser the person step shows in Approvals. Never start any other "
     "browser; if the Camofox tools are missing or Camofox is down, say so on the task and hold it with `retry`. ")
 
+ACCOUNT_FILL_GUIDANCE = (
+    "`directory-account` returns a `handle`, not a password. On the site's own sign-in form call `browser_vault` with "
+    "action `fill` and that `handle`; on its sign-up form add `new_password` true, which also fills a repeat-password "
+    "box. When the form is on another address of the site than `fills_on` lists, run `directory-account` again with "
+    "`--sign-in-page <its address>`. Only when the result has `vault_fill: false` does it hold a `password`: then type "
+    "it yourself, into the site's own form only. ")
+
 ACCOUNT_RESET_GUIDANCE = (
-    "When sign-in with that password fails, or sign-up says the email is already registered, never register again and "
+    "When sign-in with that account fails, or sign-up says the email is already registered, never register again and "
     "never ask the site for a password reset on your own, not even to see whether an account exists: only the owner "
     "says yes to a new password. Finish with `error`, one short sentence (\"OMA can't sign in to Toolhub.\"), and "
     "`next_step` `account_password`: the card itself lets the owner enter the password or have OMA reset it. When "
     "`directory-account` returns `reset_password: true`, the owner said yes: reset it with the site's \"Forgot "
-    "password\" link, the reset mail or code from `directory-inbox`, and exactly the password `directory-account` "
-    "returned, then run `directory-account` again with `--mark reset`. When the site offers no reset, no reset mail "
-    "arrives after one resend, or the reset needs a phone, finish with `error` saying so and the same `next_step`. ")
+    "password\" link and the reset mail or code from `directory-inbox`, fill the new password with `browser_vault`, the "
+    "`handle` and `new_password` true, sign in, then run `directory-account` again with `--mark reset`. When the site "
+    "offers no reset, no reset mail arrives after one resend, or the reset needs a phone, finish with `error` saying so "
+    "and the same `next_step`. ")
 
 # A venue's terms are the owner's risk to take, and approving the campaign's listings takes it. Without this a careful
 # model reads "no bots" in the terms, stops before the sign-up and hands the work back to the owner.
@@ -173,7 +181,8 @@ def _web_listing_body(publication_id: str, revision: int, captcha: str = "ask", 
             f"`{tools} directory-account <directory-id> <email>`, sign up or sign in, read confirmation links "
             f"and codes with `{tools} directory-inbox <directory-id> <email> --since <unix-time>`, submit the approved "
             "copy on the free tier, and record the listing or submission URL with "
-            f"`{command} finish {publication_id} {revision}`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"`{command} finish {publication_id} {revision}`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
             f"{_listing_form_guidance(command, 'the directory')}{_badge_guidance(command, tools, badges)}"
             f"{_captcha_guidance(command, publication_id, revision, 'the directory', captcha)}Never pay and never ask whether to pay: when the directory offers only a paid "
             "listing, finish at once with `error` \"Paid listing only on <directory>: <price>\" and `next_step` "
@@ -196,7 +205,8 @@ def _web_launch_body(publication_id: str, revision: int, platform: str, captcha:
             f"{CAMOFOX_BROWSER_GUIDANCE}"
             f"Claim it with `{command} claim {publication_id} {revision}`. {entry.get('delivery', '')} "
             f"Get the account with `{tools} directory-account {platform} <email>` and read magic links and codes with "
-            f"`{tools} directory-inbox {platform} <email> --since <unix-time>`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"`{tools} directory-inbox {platform} <email> --since <unix-time>`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
             f"{_listing_form_guidance(command, name)}Choose only the free launch, on the earliest free launch day or "
             "week unless the copy names one; never pay, boost, or buy a placement, and never ask anyone for upvotes or "
             "comments. When the free launch needs a badge or backlink on the product site, sign in first and open the "

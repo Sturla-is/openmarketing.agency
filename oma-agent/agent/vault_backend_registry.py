@@ -27,8 +27,9 @@ def _builtin_namespaces() -> tuple[set[str], tuple[str, ...]]:
     from agent.vault_backends.app_logins import AppLoginBackend
     from agent.vault_backends.base import external_backend_classes
     from agent.vault_backends.local import LocalLoginBackend
+    from agent.vault_backends.site_accounts import SiteAccountBackend
 
-    classes = (LocalLoginBackend, AppLoginBackend, *external_backend_classes())
+    classes = (LocalLoginBackend, AppLoginBackend, SiteAccountBackend, *external_backend_classes())
     names = {cls.name for cls in classes} | {cls.prefix.rstrip(":_") for cls in classes}
     return names, tuple(cls.prefix for cls in classes)
 

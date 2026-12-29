@@ -116,8 +116,10 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
   `redraft`; a parked one keeps its own card.
 
 ## What the publisher does without anyone
-- **Accounts:** one per directory, on the listing inbox, from `directory-account`. Never a second account, and never a
-  password reset without the owner's yes ([existing account](../../references/directory-listings.md#any-other-catalog-directory)).
+- **Accounts:** one per directory, on the listing inbox, from `directory-account`. `browser_vault` fills the password by
+  the `handle` it returns, with `new_password: true` on a sign-up or reset form; the publisher types a password only
+  when the result has `vault_fill: false`. Never a second account, and never a password reset without the owner's yes
+  ([existing account](../../references/directory-listings.md#any-other-catalog-directory)).
 - **Mail:** confirmation links and codes from `directory-inbox`, every folder, Spam included; a code in an image is
   read with vision.
 - **CAPTCHAs:** cleared by OMA in the agent browser, in the order

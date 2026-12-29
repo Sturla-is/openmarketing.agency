@@ -163,6 +163,42 @@ def load_inventory() -> dict:
         raise ConnectionError("Could not read the host app inventory.") from None
 
 
+@dataclass(frozen=True)
+class AppLogin:
+    """The admin login OMA made when it installed an app on this host."""
+
+    app_id: str
+    name: str
+    url: str | None
+    identifier: str
+    password: str = field(repr=False)
+
+
+def _parse_app_login(value: object) -> AppLogin:
+    if not isinstance(value, dict):
+        raise ValueError
+    url = value.get("url")
+    words = [word for key in ("app_id", "name", "identifier", "password")
+             if isinstance(word := value.get(key), str) and 0 < len(word) <= 512]
+    if (len(words) != 4 or not IDENTIFIER.fullmatch(words[0])
+            or not (url is None or isinstance(url, str) and url.startswith(("https://", "http://")))):
+        raise ValueError
+    app_id, name, identifier, password = words
+    return AppLogin(app_id, name, url, identifier, password)
+
+
+def load_app_logins() -> list[AppLogin]:
+    """The admin logins of the installed apps, from the host app manager. Each app's own settings stay their source."""
+    try:
+        result = _bridge_json("GET", "/apps/logins", "OMA_APP_MANAGER_PROVISION_KEY_FILE", limit=64 * 1024, timeout=5,
+                              provision=True)
+        if not isinstance(result, dict) or not isinstance(result.get("logins"), list):
+            raise ValueError
+        return [_parse_app_login(login) for login in result["logins"]]
+    except (OSError, ValueError, http.client.HTTPException, RecursionError):
+        raise ConnectionError("Could not read the apps' admin logins.") from None
+
+
 def _provision_app_credentials(binding: Mapping) -> dict:
     result = _bridge_json("POST", "/apps/credentials", "OMA_APP_MANAGER_PROVISION_KEY_FILE",
                           limit=_MAX_CREDENTIAL, timeout=70 if binding["app_id"] == "listmonk" else 30, provision=True,
