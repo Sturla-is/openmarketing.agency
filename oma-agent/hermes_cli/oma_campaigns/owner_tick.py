@@ -6,6 +6,7 @@ here. The sign-in and the filled form never leave OMA's browser: it puts the cod
 button (``oma-captcha/camofox-plugin/oma-captcha/handover.js`` keeps the form and knows the checks).
 
 The publisher asks from its card, which then blocks: the page closes and the run ends, so nothing waits in the browser.
+The owner starts on the form's own page when it shows them the box (``shows_visitors``), else on a plain page of the site.
 ``open_page`` brings the page back when the owner opens the site, ``finish`` gives it their code, and ``settle`` puts what
 the site answered on the card, whose next run carries on from there.
 """
@@ -17,7 +18,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
@@ -104,6 +105,33 @@ class _Page(_Camofox):
             pass  # gone already, or Camofox closes it as idle
 
 
+class _Visitor(_Page):
+    """Somebody who isn't signed in anywhere: a session beside the publisher's, closed again after one look."""
+
+    def __init__(self, home: Path, campaign_id: str):
+        super().__init__(home, campaign_id)
+        self._user += "-visitor"
+
+    def __exit__(self, *_):
+        try:
+            self._call("DELETE", f"/sessions/{quote(self._user, safe='')}")
+        except (LiveBrowserError, OSError):
+            pass  # Camofox closes it as idle
+
+
+def shows_visitors(home: Path, campaign_id: str, url: str, check: dict) -> bool:
+    """Whether the form's own page shows this box to somebody who isn't signed in, as the owner's browser usually isn't. A site
+    can send them to its sign-in instead, which has no box, or one of its own that says nothing for this form."""
+    try:
+        with _Visitor(home, campaign_id) as browser:
+            seen = browser.post(f"/tabs/{browser.new_tab()}/captcha/handover/look",
+                                {"url": url, "kind": check["kind"], "sitekey": check["sitekey"]})
+    except (LiveBrowserError, OSError, KeyError) as error:
+        _LOG.info("Nobody could look at the page for the owner's tick: %s", type(error).__name__)
+        return False
+    return seen.get("shown") is True and _same_site(urlsplit(str(seen.get("url", ""))).hostname or "", urlsplit(url).hostname or "")
+
+
 def prepare(home: Path, campaign_id: str, url: str, submit: str = "") -> dict | None:
     """Keep the filled page on ``url`` for the owner's tick: its check as the add-on saw it, or ``status`` and ``message``
     when the publisher has something to do first. None when a tick elsewhere can't work, because the page has another kind
@@ -157,8 +185,12 @@ def ask(home: Path, campaign_id: str, directory: Path, task_id: str, run_id: int
     check = prepare(home, campaign_id, url, submit.strip())
     if check is None or "status" in check:
         return check
+    # A site can use the code up as soon as the box on its own page is ticked. After a refusal the owner gets the plain page,
+    # where OMA brings the box up and is the only one to get the code.
+    refused = (publications._browser_steps(directory).get(task_id) or {}).get("refused")
+    own_page = not refused and shows_visitors(home, campaign_id, url, check)
     publications.save_browser_step(directory, task_id, {
-        "kind": KIND, "url": url, "reason": reason, "asked_at": publications._now(), "run_id": run_id,
+        "kind": KIND, "url": url, "own_page": own_page, "reason": reason, "asked_at": publications._now(), "run_id": run_id,
         "check": {key: check.get(key) for key in _CHECK}})
     words = (f"{site_of(url)} wants a person to tick one box before it takes the form. Tick it from this card in Approvals: "
              "OMA has filled in the form and sends it right after.")
@@ -174,11 +206,12 @@ def asks(step: dict | None) -> bool:
     return isinstance(step, dict) and step.get("kind") == KIND and not step.get("sent_at")
 
 
-def mark_sent(home: Path, campaign_id: str, step: dict) -> None:
-    """Write down that the form went out, or may have: whatever happens to the card, it is never sent a second time."""
+def mark_sent(home: Path, campaign_id: str, step: dict, refused: bool = False) -> None:
+    """Write down that the form went out, or may have: whatever happens to the card, it is never sent a second time. ``refused``:
+    the site asked for the check again."""
     kept = {key: value for key, value in step.items() if key not in ("campaign_id", "task_id", "board", "waits")}
     publications.save_browser_step(publications._campaign(home, campaign_id)[0], step["task_id"],
-                                   {**kept, "sent_at": publications._now()})
+                                   {**kept, "sent_at": publications._now(), "refused": refused})
 
 
 def waiting(home: Path) -> list[dict]:
@@ -248,7 +281,7 @@ def finish(home: Path, campaign_id: str, step: dict, tab: str, code: str) -> dic
     with _Page(home, campaign_id) as browser:
         answer = browser.post(f"/tabs/{tab}/captcha/handover/finish", {"id": step["check"]["id"], "code": code})
         if answer.get("sent"):
-            mark_sent(home, campaign_id, step)
+            mark_sent(home, campaign_id, step, refused=bool(answer.get("asked_again")))
             if answer.get("fields") and not answer.get("asked_again"):
                 answer["open_tab"] = tab  # the site goes on in this page, often with a code it just emailed
             else:

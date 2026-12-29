@@ -19,6 +19,7 @@
  *   POST /tabs/:tabId/captcha/handover          get the page ready for the owner's code, its fields kept
  *   POST /tabs/:tabId/captcha/handover/restore  open such a page again, filled in as it was
  *   POST /tabs/:tabId/captcha/handover/finish   give the page the code, and press its own button
+ *   POST /tabs/:tabId/captcha/handover/look     whether a page shows a check's box to whoever opens it in this tab
  *
  * Enabled by OMA_CAPTCHA_PLUGIN=1 (plugin.json). Every route sits behind Camofox's own API key.
  */
@@ -634,6 +635,9 @@ export async function register(app, ctx) {
 
   route('post', 'handover/finish', (req, tab) => inTurn(tab.page, () => handovers.finish({ page: tab.page,
     userId: normalizeUserId(req.body.userId), id: req.body.id, code: req.body.code, send: req.body.send !== false })));
+
+  route('post', 'handover/look', (req, tab) => inTurn(tab.page, () => handovers.look({ page: tab.page, url: req.body.url,
+    kind: req.body.kind, sitekey: req.body.sitekey })));
 
   log('info', 'oma-captcha plugin ready');
 }

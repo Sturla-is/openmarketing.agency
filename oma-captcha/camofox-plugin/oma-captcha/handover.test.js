@@ -108,6 +108,23 @@ test("Cloudflare's page in front of the whole site is no check a code can pass",
   assert.equal(page.visits, 2);
 });
 
+test('a visitor finds the box only on a page that shows this very one', async () => {
+  const wanted = { kind: 'turnstile', sitekey: '0x4' }, url = 'https://tools.example/submit';
+  const look = async (checks) => {
+    const handovers = desk(), page = fakePage({ checks });
+    const { shown, url: landed } = await handovers.look({ page, url, ...wanted });
+    // Opened once and with the stand-ins, so no check runs for it, and nothing is kept.
+    assert.deepEqual([page.visits, page.routes, handovers.size(), landed], [1, 1, 0, url]);
+    return shown;
+  };
+  assert.equal(await look([check(wanted)]), true);
+  // Nothing to tick, the sign-in's own check, one without a box, one in a closed window, and a score.
+  for (const other of [null, { sitekey: '0x9' }, { kind: 'hcaptcha' }, { invisible: true }, { shown: false }, { score: true }]) {
+    assert.equal(await look(other ? [check({ ...wanted, ...other })] : []), false, JSON.stringify(other));
+  }
+  await assert.rejects(desk().look({ page: fakePage(), url: 'file:///etc/passwd', ...wanted }), { statusCode: 422 });
+});
+
 test('a page with nothing to tick is left as it was', async () => {
   const other = fakePage();                     // a text CAPTCHA, say: loading the page again would empty its form
   await assert.rejects(desk().prepare({ page: other, userId: 'publisher' }), { statusCode: 404 });

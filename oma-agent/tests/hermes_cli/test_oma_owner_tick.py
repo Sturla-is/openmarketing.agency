@@ -17,6 +17,7 @@ from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_workspace import owner_ticks
 from hermes_cli.oma_workspace.attention import read_attention
 from hermes_cli.oma_workspace.errors import WorkspaceError
+from hermes_cli.oma_workspace.server import campaign_browser_step
 from tests.hermes_cli.test_oma_directory_listings import PUBLISHER, _claimed_browser_listing, directory_campaign
 from tests.oma_campaign_fixtures import bundle
 
@@ -42,6 +43,8 @@ class Browser:
         self.ready = {}   # what the add-on says of the page, beside the usual
         self.refuse = {}  # door -> (status, words) or the error the request ends with
         self.warming = 0  # how often it still answers that it is only starting
+        self.visits = []  # who looked at the form's own page, and at which
+        self.shows = {"shown": True}  # what somebody who isn't signed in finds there
         self.answer = {"taken": True, "sent": True, "asked_again": False,
                        "page": {"url": "https://toolhub.example/welcome", "title": "Welcome", "text": "Check your inbox."}}
 
@@ -53,8 +56,13 @@ class Browser:
             if self.warming:
                 self.warming -= 1
                 return Reply({"error": "Browser is warming up, retry shortly", "code": "tab_create_warming", "retryable": True}, 503)
-            self.tabs["t-2"] = "about:blank"
-            return Reply({"tabId": "t-2"})
+            tab = "t-2" if json["userId"] == "oma-demo__publisher" else "v-1"
+            self.tabs[tab] = "about:blank"
+            return Reply({"tabId": tab})
+        if path.startswith("/sessions/"):
+            assert method == "DELETE" and not path.endswith("/oma-demo__publisher"), "the publisher's sign-ins are in its session"
+            self.tabs.pop("v-1", None)
+            return Reply({"ok": True})
         tab, _, door = path.removeprefix("/tabs/").partition("/")
         if tab not in self.tabs:
             return Reply({"error": "tab not found"}, 404)
@@ -70,6 +78,9 @@ class Browser:
             return Reply({"id": "h1", "kind": "turnstile", "sitekey": "0x4AAA", "action": "signup", "cdata": "", "enterprise": False,
                           "invisible": False, "submit": json["submit"], "button": json["submit"], "closes": True, "missing": [],
                           **self.ready})
+        if door == "captcha/handover/look":
+            self.visits.append((json["userId"], json["url"], json["sitekey"]))
+            return Reply({"url": json["url"], **self.shows})
         if door == "captcha/handover/restore":
             if json["id"] not in self.kept:
                 return Reply({"error": "this check is not kept any more"}, 404)
@@ -187,6 +198,44 @@ def test_a_listing_gives_its_claim_back_while_the_owner_is_asked(home, browser):
         assert kanban_db.get_task(conn, card_id).status == "running"
     again = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)
     assert again["status"] == "publishing" and again["claim_token"] != token
+
+
+def _own_page(home, card_id):
+    return campaign_browser_step(home / "oma", "demo", card_id)["own_page"]
+
+
+def test_the_owner_starts_on_the_forms_own_page_when_it_shows_them_the_box(home, browser):
+    card_id = _asked_sign_up(home)
+    assert _own_page(home, card_id) is True
+    # Somebody without the publisher's sign-ins looked, once, and left nothing open.
+    [(who, url, sitekey)] = browser.visits
+    assert who != "oma-demo__publisher" and (url, sitekey) == (SIGN_UP, "0x4AAA") and browser.tabs == {}
+
+
+@pytest.mark.parametrize("finds", [
+    {"shown": False},                                             # a sign-in, or a step before the box
+    {"shown": True, "url": "https://id.example/login"},           # sent elsewhere, to a page with the same box
+    (500, "timed out"), requests.ConnectionError(),               # nobody could look
+])
+def test_the_owner_starts_on_the_plain_page_when_the_forms_own_has_no_box_for_them(home, browser, finds):
+    if isinstance(finds, dict):
+        browser.shows = finds
+    else:
+        browser.refuse = {"captcha/handover/look": finds}
+    card_id = _asked_sign_up(home)
+    assert _own_page(home, card_id) is False and browser.tabs == {}
+
+
+def test_after_a_refused_tick_the_owner_starts_on_the_plain_page(home, browser):
+    # A site can use the code up as soon as the box on its own page is ticked. The box OMA brings up gives it to OMA alone.
+    card_id = _asked_sign_up(home)
+    browser.answer = {**browser.answer, "asked_again": True}
+    assert _tick(home)["state"] == "refused"
+    with connect_closing(board=BOARD) as conn:
+        dispatch_once(conn, board=BOARD, spawn_fn=lambda *_, **__: None)
+    browser.tabs["t-1"] = SIGN_UP
+    _block(publications.ask_browser_step(home, "demo", PUBLISHER, card_id, SIGN_UP, "Solve the Turnstile", "Create account"))
+    assert _own_page(home, card_id) is False and len(browser.visits) == 1
 
 
 @pytest.mark.parametrize("refused", [(404, "this page has no Turnstile, reCAPTCHA or hCaptcha"), (409, "Cloudflare now checks this whole page")])
@@ -405,5 +454,6 @@ def test_the_chat_message_is_one_link_to_the_tick(home, browser):
     alert = build_alert("blocker", item, "https://console.example")
     assert not partial and alert.text.startswith("☑️ One tick needed: toolhub.example\n\n")
     assert alert.text.endswith(f"Tick it here: https://console.example{item.path}")
+    assert 'No CAPTCHA or Turnstile on the site? Press your "Send to OMA" bookmark there' in alert.text
     # Answering or unblocking the card from the chat would not tick anything.
     assert alert.buttons == () and "blocked" not in alert.text

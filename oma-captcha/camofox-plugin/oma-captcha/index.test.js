@@ -240,7 +240,7 @@ test('routes register behind the API key and find tabs in the session', async ()
   await register(app, { sessions, normalizeUserId: (u) => u, log: () => {}, auth: () => guard });
   assert.equal(routes['POST /tabs/:tabId/captcha/mouse'].auth, guard);
   for (const name of ['scan', 'media']) assert.ok(routes[`GET /tabs/:tabId/captcha/${name}`]);
-  for (const name of ['eval', 'locate', 'click', 'mouse', 'shot', 'fetch']) assert.ok(routes[`POST /tabs/:tabId/captcha/${name}`]);
+  for (const name of ['eval', 'locate', 'click', 'mouse', 'shot', 'fetch', 'handover/look']) assert.ok(routes[`POST /tabs/:tabId/captcha/${name}`]);
 
   const reply = {};
   const res = { status(code) { reply.status = code; return this; }, json(body) { reply.body = body; } };

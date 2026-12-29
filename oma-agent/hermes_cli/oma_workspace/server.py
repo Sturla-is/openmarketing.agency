@@ -1837,7 +1837,7 @@ def campaign_browser_step(root, campaign_id, task_id):
     if step is None or step.get("sent_at"):
         raise WorkspaceError(404, "This task is not waiting for you in the browser.")
     return {"url": step["url"], "reason": step["reason"], "asked_at": step["asked_at"],
-            **({"tick": True} if step.get("kind") == "tick" else {})}
+            **({"tick": True, "own_page": bool(step.get("own_page"))} if step.get("kind") == "tick" else {})}
 
 
 def campaign_live_screen(root, campaign_id, publication_id):

@@ -10,6 +10,7 @@
  *             that shows its check only after a step answers `later`: the agent takes the step again and asks once more
  *   restore   the same in a new tab, seconds before the owner's code comes. A page can stay closed while it waits for them
  *   finish    give the code to the page the way the real script does, then press the form's own button
+ *   look      whether a page shows a check's box to whoever opens it, asked for somebody who isn't signed in
  *
  * What was typed (a password too) stays in this process and is never part of an answer. It is gone when the browser server
  * restarts; OMA then has the page filled in again by the agent.
@@ -23,6 +24,7 @@ const ASK_TIMEOUT_MS = 15000;
 const FIELD_TIMEOUT_MS = 4000;
 const RESULT_TIMEOUT_MS = 20000;
 const STEADY_TIMEOUT_MS = 9000;
+const LOOK_TIMEOUT_MS = 12000;
 const TEXT_MAX = 1500;
 // The stand-in's own words on the page, which change as the code comes: no part of what the site says.
 const BOX = /The owner ticks this check in their own browser\. OMA adds it here\. Leave this box alone\.|The check is done\./g;
@@ -549,6 +551,16 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     return view(item, { ready: true });
   }
 
+  /** Whether the page at `url` shows this very box in this tab, and where it ended up. No check runs, and nothing is kept. */
+  async function look({ page, url, kind, sitekey }) {
+    if (!/^https?:/i.test(String(url))) throw fail(422, 'give the address of the page');
+    await guard(page);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: LOOK_TIMEOUT_MS });
+    const box = (check) => check.kind === kind && check.sitekey === sitekey && check.shown && !check.invisible && !check.score && !check.gone;
+    const shown = await until(page, LOOK_TIMEOUT_MS, async () => (await asked(page)).some(box));
+    return { shown, url: page.url() };
+  }
+
   /** What the page says now, for the agent that carries on from it. */
   async function outcome(page) {
     const text = await page.evaluate((most) => (document.body?.innerText ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, most), TEXT_MAX).catch(() => '');
@@ -639,5 +651,5 @@ export function createHandovers({ log, now = Date.now, makeId = () => crypto.ran
     return { ...view(item), taken, sent: true, asked_again: asksAgain, fields: [...new Set(next)].slice(0, 8), page: after };
   }
 
-  return { prepare, restore, finish, uploaded, asked, waits: (page) => guarded.has(page), drop: (id) => saved.delete(String(id)), size: () => saved.size };
+  return { prepare, restore, finish, look, uploaded, asked, waits: (page) => guarded.has(page), drop: (id) => saved.delete(String(id)), size: () => saved.size };
 }
