@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-mulai-cepat"><b>Mulai cepat</b></a> ·
+  <a href="#-sekilas-isi-oma">Tampilan</a> ·
   <a href="#-apa-saja-yang-bisa-dijalankan">Kampanye</a> ·
   <a href="#-autopilot-sesuai-keinginan-anda">Autopilot</a> ·
   <a href="#-aplikasi-yang-di-host-untuk-anda">Aplikasi</a> ·
@@ -80,6 +81,35 @@ Anda tidak perlu pengalaman pemasaran untuk menggunakannya. OMA menjelaskan renc
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Rencana</b><br><sub>Playbook dan draf kampanye untuk Anda konfirmasi</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Pelaksanaan</b><br><sub>Konten dibuat dan diterbitkan sesuai jadwal</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Pengukuran</b><br><sub>Hasil dibaca, dan rencana disesuaikan</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 Sekilas isi OMA
+
+Tampilan ini mengikuti satu bisnis contoh: Rotafox, aplikasi rekaan yang menyusun jadwal kerja staf untuk kafe kecil. Klik sebuah tampilan untuk memperbesarnya.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="Tempel situs web Anda"><br><sub><b>Tempel situs web Anda</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="OMA menulis rencana pemasaran Anda"><br><sub><b>OMA menulis rencana pemasaran Anda</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="Pilih kampanye"><br><sub><b>Pilih kampanye</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="Setiap kampanye punya timnya sendiri"><br><sub><b>Setiap kampanye punya timnya sendiri</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="Yang dibuat para agen"><br><sub><b>Yang dibuat para agen</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="Setiap draf menunggu persetujuan Anda"><br><sub><b>Setiap draf menunggu persetujuan Anda</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="Seluruh minggu Anda, terencana"><br><sub><b>Seluruh minggu Anda, terencana</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="Minta perubahan"><br><sub><b>Minta perubahan</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="OMA mengukur hasilnya"><br><sub><b>OMA mengukur hasilnya</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="OMA belajar dan mengubah rencananya"><br><sub><b>OMA belajar dan mengubah rencananya</b></sub></td>
   </tr>
 </table>
 

@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-quick-start"><b>Quick start</b></a> ·
+  <a href="#-a-look-inside">Screens</a> ·
   <a href="#-what-it-can-run">Campaigns</a> ·
   <a href="#-autopilot-your-way">Autopilot</a> ·
   <a href="#-apps-it-hosts-for-you">Apps</a> ·
@@ -80,6 +81,35 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
     <td align="center" width="20%"><img src="oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>A playbook and draft campaigns for you to confirm</sub></td>
     <td align="center" width="20%"><img src="oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Work</b><br><sub>Content made and published on a schedule</sub></td>
     <td align="center" width="20%"><img src="oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Measure</b><br><sub>Results read, and the plan adjusted</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 A look inside
+
+These screens follow one example business: Rotafox, a made-up app that writes staff rotas for small cafés. Click a screen to see it larger.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/05-paste-your-website.webp" width="100%" alt="Paste your website"><br><sub><b>Paste your website</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="It writes your marketing plan"><br><sub><b>It writes your marketing plan</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="Pick a campaign"><br><sub><b>Pick a campaign</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="Each campaign has its own team"><br><sub><b>Each campaign has its own team</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="What the agents made"><br><sub><b>What the agents made</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="Every draft waits for your OK"><br><sub><b>Every draft waits for your OK</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="Your whole week, planned"><br><sub><b>Your whole week, planned</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="Ask for a change"><br><sub><b>Ask for a change</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/39-it-measures.webp" width="100%" alt="It measures the results"><br><sub><b>It measures the results</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="docs/assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="It learns and changes its plan"><br><sub><b>It learns and changes its plan</b></sub></td>
   </tr>
 </table>
 

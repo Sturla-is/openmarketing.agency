@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-빠른-시작"><b>빠른 시작</b></a> ·
+  <a href="#-화면으로-보는-oma">화면</a> ·
   <a href="#-실행할-수-있는-캠페인">캠페인</a> ·
   <a href="#-원하는-방식의-오토파일럿">오토파일럿</a> ·
   <a href="#-대신-호스팅해-주는-앱">앱</a> ·
@@ -80,6 +81,35 @@ OMA에 웹사이트나 GitHub 저장소를 알려 주세요. OMA는 제품과 �
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 계획</b><br><sub>확인할 플레이북과 캠페인 초안</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 실행</b><br><sub>일정에 맞춰 콘텐츠 제작 및 게시</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 측정</b><br><sub>결과를 읽고 계획을 조정</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 화면으로 보는 OMA
+
+이 화면들은 하나의 예시 비즈니스를 따라갑니다. Rotafox는 작은 카페의 직원 근무표를 만드는 가상의 앱입니다. 화면을 클릭하면 크게 볼 수 있습니다.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="웹사이트 붙여넣기"><br><sub><b>웹사이트 붙여넣기</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="마케팅 계획을 작성합니다"><br><sub><b>마케팅 계획을 작성합니다</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="캠페인 고르기"><br><sub><b>캠페인 고르기</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="캠페인마다 전담 팀이 있습니다"><br><sub><b>캠페인마다 전담 팀이 있습니다</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="에이전트가 만든 것"><br><sub><b>에이전트가 만든 것</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="모든 초안은 내 승인을 기다립니다"><br><sub><b>모든 초안은 내 승인을 기다립니다</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="한 주 전체의 계획"><br><sub><b>한 주 전체의 계획</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="변경 요청하기"><br><sub><b>변경 요청하기</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="결과를 측정합니다"><br><sub><b>결과를 측정합니다</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="배우고 계획을 바꿉니다"><br><sub><b>배우고 계획을 바꿉니다</b></sub></td>
   </tr>
 </table>
 

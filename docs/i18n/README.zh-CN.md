@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-快速开始"><b>快速开始</b></a> ·
+  <a href="#-界面一览">界面</a> ·
   <a href="#-它能开展哪些营销活动">营销活动</a> ·
   <a href="#-自动驾驶由你掌控">自动驾驶</a> ·
   <a href="#-它为你托管的应用">应用</a> ·
@@ -80,6 +81,35 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 计划</b><br><sub>一份营销手册（playbook）和营销活动草案，由你确认</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 执行</b><br><sub>按日程制作并发布内容</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 衡量</b><br><sub>读取结果，并调整计划</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 界面一览
+
+这些截图展示的是一家示例企业：Rotafox，一款虚构的应用，为小型咖啡馆编排员工班表。点击截图可查看大图。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="粘贴你的网站"><br><sub><b>粘贴你的网站</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="它撰写你的营销计划"><br><sub><b>它撰写你的营销计划</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="选择一个营销活动"><br><sub><b>选择一个营销活动</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="每个营销活动都有自己的团队"><br><sub><b>每个营销活动都有自己的团队</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="智能体制作的内容"><br><sub><b>智能体制作的内容</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="每份草稿都等你批准"><br><sub><b>每份草稿都等你批准</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="整周安排，一目了然"><br><sub><b>整周安排，一目了然</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="提出修改"><br><sub><b>提出修改</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="它衡量结果"><br><sub><b>它衡量结果</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="它不断学习并调整计划"><br><sub><b>它不断学习并调整计划</b></sub></td>
   </tr>
 </table>
 

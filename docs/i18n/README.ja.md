@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-クイックスタート"><b>クイックスタート</b></a> ·
+  <a href="#-画面で見るoma">画面</a> ·
   <a href="#-実行できるキャンペーン">キャンペーン</a> ·
   <a href="#-オートパイロットをあなたのやり方で">オートパイロット</a> ·
   <a href="#-omaがホストするアプリ">アプリ</a> ·
@@ -80,6 +81,35 @@ OMAに、ウェブサイトかGitHubリポジトリを渡します。OMAは、�
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 計画</b><br><sub>あなたが確認するプレイブックとキャンペーンの下書き</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 実行</b><br><sub>スケジュールに沿ってコンテンツを作成し、公開</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 測定</b><br><sub>結果を読み取り、計画を調整</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 画面で見るOMA
+
+これらの画面は、1つの例を追ったものです。Rotafoxは、小さなカフェのシフト表を作る架空のアプリです。画面をクリックすると拡大表示できます。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="ウェブサイトを貼り付ける"><br><sub><b>ウェブサイトを貼り付ける</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="マーケティング計画を書く"><br><sub><b>マーケティング計画を書く</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="キャンペーンを選ぶ"><br><sub><b>キャンペーンを選ぶ</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="キャンペーンごとに専属チーム"><br><sub><b>キャンペーンごとに専属チーム</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="エージェントが作ったもの"><br><sub><b>エージェントが作ったもの</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="すべての下書きがあなたの承認を待つ"><br><sub><b>すべての下書きがあなたの承認を待つ</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="1週間の予定をまとめて計画"><br><sub><b>1週間の予定をまとめて計画</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="変更を頼む"><br><sub><b>変更を頼む</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="結果を測定"><br><sub><b>結果を測定</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="学んで計画を変える"><br><sub><b>学んで計画を変える</b></sub></td>
   </tr>
 </table>
 

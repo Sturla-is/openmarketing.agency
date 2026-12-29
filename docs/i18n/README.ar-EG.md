@@ -26,6 +26,7 @@
 
 <p align="center">
   <a href="#-البدء-السريع"><b>البدء السريع</b></a> ·
+  <a href="#-نظرة-من-الداخل">الشاشات</a> ·
   <a href="#-ما-الذي-يمكنها-تشغيله">الحملات</a> ·
   <a href="#-الطيار-الآلي-على-طريقتك">الطيار الآلي</a> ·
   <a href="#-تطبيقات-تستضيفها-لك">التطبيقات</a> ·
@@ -82,6 +83,35 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. الخطة</b><br><sub>دليل تسويق (playbook) ومسودات حملات لتؤكدها</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. التنفيذ</b><br><sub>محتوى يُصنع ويُنشر وفق جدول زمني</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. القياس</b><br><sub>تُقرأ النتائج وتُعدَّل الخطة</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 نظرة من الداخل
+
+تتابع هذه الشاشات نشاطًا تجاريًا كمثال: Rotafox، وهو تطبيق خيالي يُعدّ جداول ورديات الموظفين للمقاهي الصغيرة. انقر على أي شاشة لعرضها بحجم أكبر.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="الصق موقعك"><br><sub><b>الصق موقعك</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="تكتب خطتك التسويقية"><br><sub><b>تكتب خطتك التسويقية</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="اختر حملة"><br><sub><b>اختر حملة</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="لكل حملة فريقها الخاص"><br><sub><b>لكل حملة فريقها الخاص</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="ما صنعه الوكلاء"><br><sub><b>ما صنعه الوكلاء</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="كل مسودة تنتظر موافقتك"><br><sub><b>كل مسودة تنتظر موافقتك</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="أسبوعك كله مخطط"><br><sub><b>أسبوعك كله مخطط</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="اطلب تغييرًا"><br><sub><b>اطلب تغييرًا</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="تقيس النتائج"><br><sub><b>تقيس النتائج</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="تتعلم وتغيّر خطتها"><br><sub><b>تتعلم وتغيّر خطتها</b></sub></td>
   </tr>
 </table>
 

@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-início-rápido"><b>Início rápido</b></a> ·
+  <a href="#-uma-olhada-por-dentro">Telas</a> ·
   <a href="#-o-que-ela-pode-fazer">Campanhas</a> ·
   <a href="#-piloto-automático-do-seu-jeito">Piloto automático</a> ·
   <a href="#-apps-que-ela-hospeda-para-você">Apps</a> ·
@@ -80,6 +81,35 @@ Você não precisa de experiência em marketing para usar. A OMA explica o plano
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plano</b><br><sub>Um playbook e rascunhos de campanhas para você confirmar</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Execução</b><br><sub>Conteúdo criado e publicado conforme um cronograma</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Medição</b><br><sub>Os resultados são lidos e o plano é ajustado</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 Uma olhada por dentro
+
+Estas telas acompanham um negócio de exemplo: o Rotafox, um app fictício que monta as escalas da equipe de pequenos cafés. Clique em uma tela para ampliá-la.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="Cole o seu site"><br><sub><b>Cole o seu site</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="Ela escreve o seu plano de marketing"><br><sub><b>Ela escreve o seu plano de marketing</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="Escolha uma campanha"><br><sub><b>Escolha uma campanha</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="Cada campanha tem sua própria equipe"><br><sub><b>Cada campanha tem sua própria equipe</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="O que os agentes criaram"><br><sub><b>O que os agentes criaram</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="Cada rascunho espera o seu OK"><br><sub><b>Cada rascunho espera o seu OK</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="Sua semana inteira, planejada"><br><sub><b>Sua semana inteira, planejada</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="Peça uma mudança"><br><sub><b>Peça uma mudança</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="Ela mede os resultados"><br><sub><b>Ela mede os resultados</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="Ela aprende e muda o plano"><br><sub><b>Ela aprende e muda o plano</b></sub></td>
   </tr>
 </table>
 

@@ -24,6 +24,7 @@
 
 <p align="center">
   <a href="#-hızlı-başlangıç"><b>Hızlı başlangıç</b></a> ·
+  <a href="#-omaya-içeriden-bakış">Ekranlar</a> ·
   <a href="#-neler-yürütebilir">Kampanyalar</a> ·
   <a href="#-otomatik-pilot-sizin-istediğiniz-gibi">Otomatik pilot</a> ·
   <a href="#-sizin-için-barındırdığı-uygulamalar">Uygulamalar</a> ·
@@ -80,6 +81,35 @@ Kullanmak için pazarlama deneyimine ihtiyacınız yok. OMA planını sade bir d
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>Onayınıza sunulan bir playbook ve kampanya taslakları</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Çalışma</b><br><sub>Bir takvime göre hazırlanan ve yayımlanan içerik</sub></td>
     <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Ölçüm</b><br><sub>Sonuçlar okunur ve plan ayarlanır</sub></td>
+  </tr>
+</table>
+
+<br>
+
+## 👀 OMA'ya içeriden bakış
+
+Bu ekranlar örnek bir işletmeyi izler: Rotafox, küçük kafeler için personel vardiya çizelgeleri hazırlayan hayalî bir uygulamadır. Büyük hâlini görmek için bir ekrana tıklayın.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/05-paste-your-website.webp" width="100%" alt="Web sitenizi yapıştırın"><br><sub><b>Web sitenizi yapıştırın</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/08-it-writes-your-marketing-plan.webp" width="100%" alt="Pazarlama planınızı yazar"><br><sub><b>Pazarlama planınızı yazar</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/09-pick-a-campaign.webp" width="100%" alt="Bir kampanya seçin"><br><sub><b>Bir kampanya seçin</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/19-each-one-has-its-own-team.webp" width="100%" alt="Her kampanyanın kendi ekibi vardır"><br><sub><b>Her kampanyanın kendi ekibi vardır</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/20-what-the-agents-made.webp" width="100%" alt="Ajanların hazırladıkları"><br><sub><b>Ajanların hazırladıkları</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/22-every-draft-waits-for-your-ok.webp" width="100%" alt="Her taslak onayınızı bekler"><br><sub><b>Her taslak onayınızı bekler</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/32-your-whole-week-planned.webp" width="100%" alt="Tüm haftanız planlı"><br><sub><b>Tüm haftanız planlı</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/34-ask-for-a-change.webp" width="100%" alt="Değişiklik isteyin"><br><sub><b>Değişiklik isteyin</b></sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/39-it-measures.webp" width="100%" alt="Sonuçları ölçer"><br><sub><b>Sonuçları ölçer</b></sub></td>
+    <td width="50%" align="center" valign="top"><img src="../assets/readme/screens/41-it-learns-and-changes-its-plan.webp" width="100%" alt="Öğrenir ve planını değiştirir"><br><sub><b>Öğrenir ve planını değiştirir</b></sub></td>
   </tr>
 </table>
 
