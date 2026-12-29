@@ -1,18 +1,27 @@
 import { Suspense } from "react";
 import { ConsoleShell } from "@/components/shell/console-shell";
 import { ExternalMcpManager } from "@/components/apps/external-mcp-manager";
+import { saveCampaignIntegrationConnectionAction } from "@/app/actions/workspace";
 import { requireUser } from "@/lib/auth/dal";
+import { externalMcpSetup } from "@/lib/server/settings/external-mcp-setup";
 import "@/components/settings/settings-shell.css";
 import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 
 export const metadata = { title: "External MCPs" };
 export const instant = false;
 
-async function SignedInExternalMcps() {
+/** `?campaign=…&tool=…` connects that campaign tool to its provider's own server; the address comes from OMA's catalog. */
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+async function SignedInExternalMcps({ searchParams }: Props) {
   const user = await requireUser();
-  return <ConsoleShell email={user.email}><ExternalMcpManager /></ConsoleShell>;
+  const { setup, problem } = await externalMcpSetup(await searchParams);
+  return <ConsoleShell email={user.email}>
+    <ExternalMcpManager key={setup ? `${setup.campaign.id}/${setup.tool.id}` : ""} setup={setup} setupProblem={problem}
+      connect={saveCampaignIntegrationConnectionAction} />
+  </ConsoleShell>;
 }
 
-export default function ExternalMcpsPage() {
-  return <Suspense fallback={<ConsoleShell><SettingsSkeleton current="mcps" label="Loading External MCPs…" /></ConsoleShell>}><SignedInExternalMcps /></Suspense>;
+export default function ExternalMcpsPage(props: Props) {
+  return <Suspense fallback={<ConsoleShell><SettingsSkeleton current="mcps" label="Loading External MCPs…" /></ConsoleShell>}><SignedInExternalMcps {...props} /></Suspense>;
 }

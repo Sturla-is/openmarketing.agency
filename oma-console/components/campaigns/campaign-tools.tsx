@@ -15,10 +15,11 @@ import { SetupSyncNotice } from "@/components/campaigns/campaign-tool-sync";
 import { SuggestedTools } from "@/components/campaigns/campaign-suggested-tools";
 import { Cushion } from "@/components/design-system";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
-import { askedTools, connectParam } from "@/lib/campaigns/campaign-tools-view";
+import { askedTools, connectParam, toolConnected } from "@/lib/campaigns/campaign-tools-view";
+import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import { useCampaignToolsContext } from "@/lib/campaigns/use-campaign-tools-state";
 import type { CampaignToolsStatus } from "@/lib/campaigns/use-campaign-tools";
-import type { CampaignConfigurationResult, SavedCampaign } from "@/lib/server/agent/agent-workspace";
+import type { CampaignConfigurationResult, CampaignToolConnections, SavedCampaign, ToolIntegration } from "@/lib/server/agent/agent-workspace";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 
 export function CampaignTools({ campaign, disabled }: { campaign: SavedCampaign; disabled: boolean }) {
@@ -29,7 +30,13 @@ export function CampaignTools({ campaign, disabled }: { campaign: SavedCampaign;
     refresh={tools.refresh} expectSignIn={tools.expectSignIn} />;
 }
 
-const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
+const nameList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** What a group of alternatives still asks for: one of them until one is connected, and nothing when it is optional. */
+function groupLine({ needed, rows }: ToolGroup, status: CampaignToolConnections) {
+  if (needed === "none") return "Optional.";
+  return rows.some((row) => toolConnected(row, status)) ? "You can connect more, or skip the rest." : "Connect one or more. You can skip the rest.";
+}
 
 export function CampaignIntegrations({ campaign, status, disabled, refresh, expectSignIn }: {
   campaign: SavedCampaign;
@@ -49,13 +56,23 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
   // A card's Connect link names the tools it waits for; one the campaign doesn't have yet is offered here to add.
   const query = useSearchParams();
   const asked = data ? askedTools(data, connectParam(query?.get("connect"))) : [];
+  const alone = data ? ungroupedTools(data) : [];
+  const groups = data ? toolGroups(data) : [];
+  // An alternative the owner hasn't connected isn't one the campaign uses.
+  const used = data ? rows.filter((row) => alone.includes(row) || toolConnected(row, data)) : [];
+  const list = (tools: ToolIntegration[], status: CampaignToolConnections) => (
+    <ul className="set-list">
+      {tools.map((row) => <CampaignIntegrationRow key={row.id} row={row} campaignId={campaign.id}
+        revision={revision} status={status} disabled={busy} refresh={refresh} expectSignIn={expectSignIn} />)}
+    </ul>
+  );
 
   return (
     <section className="set-section set-card" aria-labelledby="set-connections">
       <div className="set-card-top">
         <div className="set-head">
           <h2 id="set-connections" className="cmp-h2">Connections</h2>
-          {rows.length > 0 && <span>This campaign uses {list.format(rows.map(({ name }) => name))}.</span>}
+          {used.length > 0 && <span>This campaign uses {nameList.format(used.map(({ name }) => name))}.</span>}
         </div>
         {/* Adding is the section's own action, so it sits in its header rather than under every tool. */}
         <button type="button" className="set-soft" disabled={!canAdd} aria-expanded={adding} onClick={() => setAdding(!adding)}>
@@ -75,12 +92,14 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
             disabled={!canAdd} refresh={refresh} />)}
         </ul>
       )}
-      {rows.length > 0 && data && (
-        <ul className="set-list">
-          {rows.map((row) => <CampaignIntegrationRow key={row.id} row={row} campaignId={campaign.id}
-            revision={revision} status={data} disabled={busy} refresh={refresh} expectSignIn={expectSignIn} />)}
-        </ul>
-      )}
+      {alone.length > 0 && data && list(alone, data)}
+      {data && groups.map((group) => (
+        <div key={group.id} className="set-group" role="group" aria-labelledby={`set-group-${group.id}`}>
+          <h3 id={`set-group-${group.id}`} className="set-overline">{group.name}</h3>
+          <p className="set-fine">{groupLine(group, data)}</p>
+          {list(group.rows, data)}
+        </div>
+      ))}
       {data?.integrations && !rows.length && !error && !campaign.integrationConfigInvalid
         && <p className="cmp-note">This campaign doesn’t use any tools yet.</p>}
       {started && <SetupSyncNotice />}

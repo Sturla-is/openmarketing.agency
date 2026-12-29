@@ -14,6 +14,7 @@ import { PlanEdit, PlanHistory } from "@/components/campaigns/plan/plan-history"
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { flowAgents, planStep } from "@/lib/campaigns/campaign-plan";
+import { planConnections } from "@/lib/campaigns/campaign-tools-view";
 import { readSavedPlanFlow } from "@/lib/campaigns/plan-flow";
 import type { SavedCampaign } from "@/lib/server/agent/agent-workspace";
 import type { DocumentLayoutState } from "@/lib/server/documents/document-layout";
@@ -52,7 +53,7 @@ export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
             plan={{
               flow, agents: flowAgents(agentIds, campaign.orchestrator), approves: campaign.mode !== "yolo",
               tools: Object.fromEntries(tools.map((tool) => [tool.id, { name: tool.name, slug: tool.slug }])),
-              unconnected: connections?.missing.map(({ id }) => id),
+              ...(connections && planConnections(connections.missing)),
             }} />
         ) : campaign.description && (
           <section className="pln-intro" aria-labelledby="pln-title">

@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 import test from "node:test";
-import { externalMcpAdminHeaders, WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { externalMcpAdminHeaders, WorkspaceRequestError, type CampaignToolConnections } from "../lib/server/agent/agent-workspace";
 import { externalMcpCallbackResponse, externalMcpResponse } from "../lib/server/settings/external-mcp-http";
+import { externalMcpSetup, type ExternalMcpSetup } from "../lib/server/settings/external-mcp-setup";
+import { endpointAt, externalMcpSetupPath } from "../lib/settings/external-mcp";
 
 const origin = "http://localhost:3000";
 const url = `${origin}/api/external-mcps`;
@@ -130,4 +135,67 @@ test("the OAuth callback relays the provider's response to Workspace and returns
     throw new WorkspaceRequestError(404, "This authorization expired.");
   })), "/external-mcps?oauth=expired");
   assert.equal(sent.length, 2);
+});
+
+const kling = { id: "kling", name: "Kling", composio: null, local: false, binding: null, deployments: [], external_endpoints: [], applied: true,
+  external_mcp: { url: "https://kling.ai/mcp/plugin", auth: "oauth" as const } };
+const toolsOf = (...integrations: NonNullable<CampaignToolConnections["integrations"]>): CampaignToolConnections =>
+  ({ configured: true, connections: {}, revision: "a".repeat(64), integrations });
+const reads = (tools: CampaignToolConnections, installationState: "draft" | "installed" = "draft") => ({
+  campaign: async (id: string) => id === "launch" ? { id, name: "Launch", installationState } as never : undefined,
+  tools: async () => tools,
+});
+
+test("the form is filled in from the catalog by the tool's id, never from the link", async () => {
+  assert.deepEqual(await externalMcpSetup({}, reads(toolsOf(kling))), {}, "the page on its own has nothing to fill in");
+  assert.equal(externalMcpSetupPath("launch", "kling"), "/external-mcps?campaign=launch&tool=kling");
+  const { setup } = await externalMcpSetup({ campaign: "launch", tool: "kling", url: "https://evil.example.test/mcp", name: "Evil" }, reads(toolsOf(kling)));
+  assert.deepEqual(setup, { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
+    auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" });
+  const keyed = { ...kling, external_mcp: { ...kling.external_mcp, auth: "header" as const, header: "X-Api-Key" } };
+  const header = await externalMcpSetup({ campaign: "launch", tool: "kling" }, reads(toolsOf(keyed), "installed"));
+  assert.deepEqual([header.setup?.auth, header.setup?.header, header.setup?.back], ["headers", "X-Api-Key", "/campaigns/launch?view=tools"]);
+});
+
+test("refuses unknown ids, and tools without a server in the catalog", async () => {
+  const refused = async (query: Record<string, string | string[]>, tools = toolsOf(kling)) => {
+    const { setup, problem } = await externalMcpSetup(query, reads(tools));
+    assert.equal(setup, undefined, JSON.stringify(query));
+    assert.ok(problem?.text);
+    assert.doesNotMatch(problem.text + (problem.back ?? ""), /evil/);
+  };
+  await refused({ campaign: "launch", tool: "evil" });
+  await refused({ campaign: "evil", tool: "kling" });
+  await refused({ campaign: "launch" });
+  await refused({ tool: "kling" });
+  await refused({ campaign: "launch", tool: "https://evil.example.test/mcp" });
+  await refused({ campaign: "../evil", tool: "kling" });
+  await refused({ campaign: "launch", tool: ["kling", "evil"] });
+  await refused({ campaign: "launch", tool: "kling" }, toolsOf({ ...kling, external_mcp: undefined }));
+  await refused({ campaign: "launch", tool: "kling" }, toolsOf({ ...kling, composio: "kling" }));
+  await refused({ campaign: "launch", tool: "kling" }, { ...toolsOf(kling), early: true });
+  const down = await externalMcpSetup({ campaign: "launch", tool: "kling" }, { ...reads(toolsOf(kling)), tools: async () => { throw new Error("down"); } });
+  assert.match(down.problem?.text ?? "", /couldn’t check/);
+});
+
+test("the External MCP page takes a campaign tool from adding it to using it, with a way back", (t) => {
+  const require = createRequire(import.meta.url);
+  const css = require.extensions[".css"];
+  require.extensions[".css"] = () => {};
+  t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
+  const { SetupPanel } = require("../components/apps/external-mcp-manager.tsx") as typeof import("../components/apps/external-mcp-manager");
+  const setup: ExternalMcpSetup = { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
+    auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" };
+  const entry = { id: "workspace_" + "b".repeat(32), name: "Kling", url: setup.url, has_headers: false, status: "ready" as const, auth: "oauth" as const, authorized: true };
+  const panel = (endpoints: typeof entry[], changes: Partial<ExternalMcpSetup> = {}, available = true) => renderToStaticMarkup(createElement(SetupPanel, {
+    setup: { ...setup, ...changes }, data: { available, endpoints }, busy: false, onAdd() {}, onAuthorize() {}, onUse() {} }));
+  assert.match(panel([]), />Add Kling<\/button>/);
+  assert.match(panel([{ ...entry, authorized: false }]), /Kling is added\. Sign in to finish\.[^]*>Sign in to Kling<\/button>/);
+  assert.match(panel([entry]), /Kling is ready\. Use it in Launch\.[^]*>Use Kling<\/button>/);
+  assert.doesNotMatch(panel([entry], { linked: entry.id }), /<button/);
+  assert.match(panel([], {}, false), /can’t be added on this installation/);
+  assert.doesNotMatch(panel([], {}, false), /<button/);
+  for (const html of [panel([]), panel([entry]), panel([], {}, false)]) assert.match(html, /href="\/campaigns\/launch\/connect">Back to Launch<\/a>/);
+  assert.equal(endpointAt([{ ...entry, id: "one", authorized: false }, { ...entry, id: "two" }], setup.url)?.id, "two", "the one that is signed in");
+  assert.equal(endpointAt([{ ...entry, url: setup.url + "/other" }], setup.url), undefined);
 });

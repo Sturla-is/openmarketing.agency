@@ -10,7 +10,8 @@
 import { z } from "zod";
 
 import { analyticsDateRange } from "@/lib/results/analytics";
-import { needsConnectStep, needsAppLogin, needsBadgeChoice, appLoginProblem, unconnectedTools } from "@/lib/campaigns/campaign-tools-view";
+import { needsConnectStep, needsAppLogin, needsBadgeChoice, appLoginProblem, connectBeforeStart, missingNeeds } from "@/lib/campaigns/campaign-tools-view";
+import type { MissingNeed } from "@/lib/campaigns/tool-groups";
 import { listingAsk, publicationIssues, waitingForYou } from "@/lib/campaigns/campaign-overview";
 import { catalogError, takesApiKey } from "@/lib/settings/model-catalog";
 import { agentRole } from "@/lib/onboarding/onboarding-progress";
@@ -214,7 +215,8 @@ const readCampaign = defineTool({
     const playbook = records.playbooks.find((item) => item.id === campaign.playbookId);
     const brand = records.brands.find((item) => item.id === playbook?.brandId);
     const crew = team(records, campaign);
-    const unconnected = tools ? unconnectedTools(tools).map(({ id: tool, name }) => ({ id: tool, name })) : undefined;
+    // A group of alternatives that needs one is one item, with the tools to choose from.
+    const unconnected = tools ? missingNeeds(tools) : undefined;
     const waiting = waitingForYou(published.items);
     const issues = publicationIssues(published.items);
     // The plan's flow diagram is the page's drawing of `plans`; the steps themselves are returned.
@@ -346,17 +348,15 @@ const sameModel = (a?: ModelSettings, b?: ModelSettings) =>
 
 /** A first start needs every tool connected; say so before the owner is asked for a key. Starting checks again. */
 async function requireConnectedTools(id: string) {
-  let missing: Array<{ name: string }> = [];
+  let missing: MissingNeed[] = [];
   try {
-    missing = unconnectedTools(await readCampaignToolConnections(id));
+    missing = missingNeeds(await readCampaignToolConnections(id));
     // As starting does, let the agent link a tool that was connected in Composio meanwhile.
-    if (missing.length) missing = unconnectedTools(await refreshCampaignToolConnections(id, true));
+    if (missing.length) missing = missingNeeds(await refreshCampaignToolConnections(id, true));
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
   }
-  if (!missing.length) return;
-  const names = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(missing.map(({ name }) => name));
-  throw new McpToolError(`Connect ${names} before starting, or remove ${missing.length === 1 ? "it" : "them"} from the campaign’s tools.`);
+  if (missing.length) throw new McpToolError(connectBeforeStart(missing));
 }
 
 /** Ask for a campaign's own model key; the settings (and the first start) wait for it. */
@@ -585,6 +585,8 @@ const readCampaignTools = defineTool({
   description: "Read a campaign's tools and how each connects: saved source (`binding`), Composio connection state, the "
     + "`accounts` signed in to a Composio tool (`binding.account` is the one the owner chose), local app deployments, approved external MCP endpoints and connections other campaigns or OMA have that can be reused "
     + "(`elsewhere`). Ids here feed save_campaign_tool_connection, reuse_campaign_tool_connection and update_campaign_tool. "
+    + "`groups` are alternatives for one job: with `needed` \"one\" one connected tool is enough to start, with \"none\" the group is optional; "
+    + "never connect one without the owner's choice, since some spend their Composio wallet. "
     + "`early` means the campaign's own plan is still being written: these are the apps it always uses, to sign in to with "
     + "request_composio_sign_in meanwhile, and nothing can be saved on it yet.",
   access: "read",

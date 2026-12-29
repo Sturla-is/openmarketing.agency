@@ -8,7 +8,8 @@ import { z } from "zod";
 // Relative: the owner bootstrap compiles this file for plain Node, without the `@/` alias.
 import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
-import { composioSignInLink, unconnectedTools } from "../../campaigns/campaign-tools-view";
+import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
+import { endpointAt, signedInToMcp } from "../../settings/external-mcp";
 import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
 import { hostKeysMessage, hostSuppliesKeys } from "../settings/host-keys";
@@ -750,6 +751,17 @@ const deployment = localIdentity.extend({
     return url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash ? value : null;
   }),
 });
+/**
+ * The provider's own MCP server for a tool, from OMA's catalog: its address, and how it signs in. Older agents send none.
+ * Anything but a plain public HTTPS address is left out, and the tool then connects as before.
+ */
+const externalMcp = z.object({
+  url: z.string().max(2048).refine((value) => {
+    const url = URL.parse(value);
+    return url?.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash;
+  }),
+  auth: z.enum(["oauth", "header"]), header: z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/).optional(),
+}).optional().catch(undefined);
 const toolIntegration = z.object({
   id: workspaceId, name: z.string(), composio: toolkitSlug.nullable(), local: z.boolean(),
   binding: integrationBinding.nullable(), deployments: z.array(deployment), local_status: z.string().nullish(),
@@ -768,8 +780,12 @@ const toolIntegration = z.object({
   account_missing: z.boolean().optional(),
   // False when Composio has no managed sign-in for the toolkit and OMA no local app: it needs the person's own credentials.
   connectable: z.boolean().optional(),
+  // The group of alternatives it belongs to, by id.
+  group: z.string().min(1).max(64).optional().catch(undefined),
+  external_mcp: externalMcp,
 }).transform((row) => row.id === "wordpress" && row.name.toLowerCase() === "wordpress" ? { ...row, name: "WordPress" } : row);
-export type ToolIntegration = z.infer<typeof toolIntegration>;
+/** `external_match`: the registered server at the tool's own MCP address, signed in and ready to use. The Console finds it. */
+export type ToolIntegration = z.infer<typeof toolIntegration> & { external_match?: string };
 /**
  * A connection another campaign or OMA itself has for a tool: what the person can reuse for this campaign. `used_in`
  * names the campaigns ("OMA" for its own Settings); `working` is null when OMA couldn't check it.
@@ -790,6 +806,10 @@ const toolConnections = z.object({
   early: z.boolean().optional(),
   // Older agents send none; a shape this Console doesn't know leaves the reuse choices out, never the tools.
   elsewhere: z.array(elsewhereTool).max(256).optional().catch(undefined),
+  // Alternative tools for one job. Older agents send none; without groups that read, every tool is needed on its own.
+  groups: z.array(z.object({
+    id: z.string().min(1).max(64), name: z.string().trim().min(1).max(120), needed: z.enum(["one", "none"]), integrations: z.array(z.string()).max(256),
+  })).max(64).optional().catch(undefined),
   // Old Agents included undeclared recommendations; do not render them or treat them as required for start.
   integrations: z.preprocess(
     (rows) => Array.isArray(rows)
@@ -799,12 +819,12 @@ const toolConnections = z.object({
   ),
 });
 /** `hostKeys`: the hosting service runs Composio with its own key, so its project, wallet and credentials aren't the owner's to set up. */
-export type CampaignToolConnections = z.infer<typeof toolConnections> & { hostKeys?: boolean };
+export type CampaignToolConnections = Omit<z.infer<typeof toolConnections>, "integrations"> & { integrations?: ToolIntegration[]; hostKeys?: boolean };
 
 /** Read saved source and per-source readiness; older agents return only the Composio check. */
 export async function readCampaignToolConnections(id: string): Promise<CampaignToolConnections> {
   if (!workspaceId.safeParse(id).success) throw new WorkspaceRequestError(404, "Campaign not found.");
-  return parseCampaignToolConnections(await workspaceRequest(`/workspace/campaigns/${id}/tool-connections`));
+  return withRegisteredServers(parseCampaignToolConnections(await workspaceRequest(`/workspace/campaigns/${id}/tool-connections`)));
 }
 
 /**
@@ -829,7 +849,8 @@ export async function requestComposioSignIn(id: string, integrationId: string, a
 export async function refreshCampaignToolConnections(id: string, fresh = false): Promise<CampaignToolConnections> {
   if (!workspaceId.safeParse(id).success) throw new WorkspaceRequestError(404, "Campaign not found.");
   try {
-    return parseCampaignToolConnections(await workspaceRequest(`/workspace/campaigns/${id}/tool-connections`, fresh ? { fresh } : {}, "POST"));
+    return await withRegisteredServers(parseCampaignToolConnections(
+      await workspaceRequest(`/workspace/campaigns/${id}/tool-connections`, fresh ? { fresh } : {}, "POST")));
   } catch (error) {
     // An agent from before the cache always asks Composio, and turns down the fresh flag.
     if (fresh && error instanceof WorkspaceRequestError && error.status === 422) return refreshCampaignToolConnections(id);
@@ -848,8 +869,30 @@ function parseCampaignToolConnections(value: unknown): CampaignToolConnections {
 }
 
 /**
+ * Mark each tool whose own MCP server is registered already, so the owner uses it with one click. The registry with the
+ * addresses answers only the Console's admin proof; where there is none, the tool offers its form instead.
+ */
+async function withRegisteredServers(tools: CampaignToolConnections): Promise<CampaignToolConnections> {
+  const open = (tools.integrations ?? []).filter((row) => connectsByMcp(row) && row.external_endpoints.some(({ id }) => id.startsWith("workspace_")));
+  if (!open.length) return tools;
+  const registry = z.object({ endpoints: z.array(z.object({
+    id: connectionId, url: z.string(), auth: z.enum(["headers", "oauth"]).default("headers"), authorized: z.boolean().default(false),
+  })) });
+  let endpoints: z.infer<typeof registry>["endpoints"];
+  try {
+    endpoints = registry.parse(await workspaceRequest("/workspace/external-mcps", undefined, "GET", externalMcpAdminHeaders())).endpoints;
+  } catch {
+    return tools;
+  }
+  return { ...tools, integrations: tools.integrations?.map((row) => {
+    const match = open.includes(row) && row.external_mcp ? endpointAt(endpoints, row.external_mcp.url) : undefined;
+    return match && signedInToMcp(match) && row.external_endpoints.some(({ id }) => id === match.id) ? { ...row, external_match: match.id } : row;
+  }) };
+}
+
+/**
  * Check saved connections before a start or resume. Every tool the campaign keeps must be connected; a tool the person
- * doesn't want is removed from the campaign instead.
+ * doesn't want is removed from the campaign instead. Of a group of alternatives one is enough, or none when it is optional.
  */
 async function campaignToolReadiness(campaign: SavedCampaign, start: boolean): Promise<{ error?: string; revision?: string }> {
   if (!start) return {};
@@ -866,9 +909,8 @@ async function campaignToolReadiness(campaign: SavedCampaign, start: boolean): P
       if (!(readError instanceof WorkspaceRequestError)) throw readError;
     }
   }
-  const selected = tools?.integrations;
-  if (!selected || !tools) return { error: "Couldn’t verify the campaign’s tool connections. Open the campaign and try again." };
-  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints } of selected) {
+  if (!tools?.integrations) return { error: "Couldn’t verify the campaign’s tool connections. Open the campaign and try again." };
+  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints } of unconnectedTools(tools)) {
     if (binding?.source === "oma-managed" && !deployments.some((deployment) =>
       deployment.instance_id === binding.instance_id && deployment.app_id === binding.app_id
       && deployment.deployment_id === binding.deployment_id && deployment.state === "running" && deployment.url
@@ -886,12 +928,8 @@ async function campaignToolReadiness(campaign: SavedCampaign, start: boolean): P
       return { error: `${name}: Select an approved external endpoint in Tools before starting the campaign.` };
     }
   }
-  const missing = unconnectedTools(tools);
-  if (!missing.length) return { revision: tools.revision };
-  const names = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(missing.map(({ name }) => name));
-  return {
-    error: `Connect ${names} before starting, or remove ${missing.length === 1 ? "it" : "them"} from the campaign’s tools.`,
-  };
+  const missing = missingNeeds(tools);
+  return missing.length ? { error: connectBeforeStart(missing) } : { revision: tools.revision };
 }
 
 const catalogTool = z.object({
@@ -899,6 +937,7 @@ const catalogTool = z.object({
   local: z.boolean().optional(),
   // Older agents don't report it; treat their tools as connectable.
   connectable: z.boolean().default(true),
+  external_mcp: externalMcp,
   logo: z.string().nullish().transform((value) => {
     const url = URL.parse(value ?? "");
     return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;

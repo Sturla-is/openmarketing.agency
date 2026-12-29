@@ -88,6 +88,8 @@ button.tc-quiet {
 button.tc-quiet:hover:not(:disabled) { background: none; color: #0a2530; text-decoration: underline; }
 button.tc-quiet:disabled { opacity: 0.55; cursor: default; }
 button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:focus-visible { outline: 2px solid #0a6e7e; outline-offset: 3px; border-radius: 4px; }
+.tc-group { display: flex; flex-direction: column; gap: 6px; }
+.tc-group > .tc-overline { margin: 0; }
 .tc-suggested { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #ece9e4; }
 .tc-overline { margin: 8px 0 0; color: #6b7680; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
 .tc-tool[data-state="suggested"] { border: 1px dashed #cfccc5; background: none; }
@@ -167,6 +169,24 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     if (connected(row, data)) return "connected";
     return O.isObject(row.binding) ? "attention" : row.explicit ? "off" : "missing";
   }
+  // Console's toolGroups (lib/campaigns/tool-groups.ts): alternatives for one job, each tool in one group at most.
+  function toolGroups(data) {
+    var taken = {};
+    return list(data.groups).map(function (group) {
+      var rows = list(data.integrations).filter(function (row) {
+        return !taken["#" + row.id] && (row.group ? row.group === group.id : list(group.integrations).indexOf(row.id) >= 0);
+      });
+      rows.forEach(function (row) { taken["#" + row.id] = true; });
+      return { id: str(group.id), name: str(group.name), needed: group.needed, rows: rows };
+    }).filter(function (group) { return group.rows.length; });
+  }
+  // Console's unconnectedTools, for one group: it holds back the start only while it needs a tool and has none.
+  function waits(group, data) {
+    return group.needed !== "none" && !group.rows.some(function (row) { return connected(row, data); });
+  }
+  function groupOf(row, data) {
+    return toolGroups(data).filter(function (group) { return group.rows.some(function (item) { return item.id === row.id; }); })[0];
+  }
   function signedInTo(row, data) { return Boolean(row.composio && O.isObject(data.connections) && data.connections[row.composio] === true); }
   // Console's localAppPreview, reduced to the state and the site address.
   function localPreview(row) {
@@ -201,6 +221,14 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
   function toolStep(row, data) {
     var name = str(row.name) || str(row.id);
     var binding = O.isObject(row.binding) ? row.binding : null;
+    var alternative = Boolean(groupOf(row, data));
+    // Console's connectsByMcp: the provider's own MCP server, added on Console's External MCP page.
+    if (O.isObject(row.external_mcp) && !row.composio && (!binding || binding.source === "external-mcp")) {
+      if (data.early) return { note: "You can choose " + name + " once the plan is ready." };
+      if (row.external_match) return { note: name + " is already added to OMA. Use it for this campaign.", save: true };
+      return { note: "Uses your own " + name + " account. " + (row.external_mcp.auth === "oauth" ? "You sign in" : "You add its key") + " on the next page.",
+        href: "/external-mcps?campaign=" + encodeURIComponent(campaignId()) + "&tool=" + encodeURIComponent(str(row.id)) };
+    }
     if (!(binding && binding.source === "oma-managed") && row.composio) {
       if (data.hostKeys && !data.configured) return { note: name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
       if (!data.configured) return { note: "Add your Composio key in Settings to connect " + name + ".", href: "/settings#composio-url" };
@@ -211,9 +239,9 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
             : name + " runs on Composio Instant: no account needed, each call is paid from your Composio wallet.", save: true };
       }
       if (row.connectable === false) {
-        if (data.hostKeys) return { note: name + " can't be connected here yet. Remove it to run this campaign without it." };
+        if (data.hostKeys) return { note: name + " can't be connected here yet. " + (alternative ? "You can skip it." : "Remove it to run this campaign without it.") };
         // Console links Composio's own guide here; widgets carry no outside addresses, so Connect opens the Setup tab.
-        return { note: "Composio has no one-click sign-in for " + name + ". Add your own " + name + " credentials as a custom auth config in Composio, or remove " + name + " from this campaign.",
+        return { note: "Composio has no one-click sign-in for " + name + ". Add your own " + name + " credentials as a custom auth config in Composio, or " + (alternative ? "skip it." : "remove " + name + " from this campaign."),
           setup: true };
       }
       if (row.account_missing) return { note: "The " + name + " account this campaign uses isn't signed in any more. Sign in again.", composio: true };
@@ -364,11 +392,13 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       ? h("button", { type: "button", class: "tc-other", busy: setup + "#" + key + "-account", title: "Choose the " + name + " account on the Setup tab",
         text: "Switch account", opens: setup }) : null;
     var note = notes[key];
-    return h("li", { class: "tc-tool", "data-state": state }, [
+    // One of several tools for the same job may stay unconnected, so it isn't marked as a problem.
+    var shownState = state === "missing" && groupOf(item, data) ? "optional" : state;
+    return h("li", { class: "tc-tool", "data-state": shownState, "data-tool": key }, [
       h("div", { class: "tc-row" }, [
         logo(item),
         h("span", { class: "tc-text" }, [
-          h("span", { class: "tc-name" }, [h("strong", { text: name }), statusPill(state, STATE_LABELS[state])]),
+          h("span", { class: "tc-name" }, [h("strong", { text: name }), statusPill(shownState, STATE_LABELS[state])]),
           h("span", {}, [detail, another ? " " : "", another, change ? " " : "", change])
         ]),
         action || reuse.length ? h("span", { class: "tc-actions" }, [reuse, action]) : null
@@ -397,6 +427,9 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
   O.start("tool-connections", function (view) {
     var data = O.isObject(view.data) ? view.data : {};
     var rows = list(data.integrations);
+    var groups = toolGroups(data);
+    var alone = rows.filter(function (item) { return !groupOf(item, data); });
+    var used = rows.filter(function (item) { return alone.indexOf(item) >= 0 || connected(item, data); });
     var shown = {};
     rows.forEach(function (item) {
       var state = toolState(item, data);
@@ -407,12 +440,20 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     return h("section", { class: "tc-card", "aria-labelledby": "tc-title" }, [
       h("div", { class: "tc-head" }, [
         h("h2", { id: "tc-title", text: "Connections" }),
-        rows.length ? h("span", { text: "This campaign uses " + joinNames(rows.map(function (r) { return str(r.name) || str(r.id); })) + "." }) : null
+        used.length ? h("span", { text: "This campaign uses " + joinNames(used.map(function (r) { return str(r.name) || str(r.id); })) + "." }) : null
       ]),
       data.configured === false ? h("p", { class: "tc-problem", role: "alert", text: data.hostKeys
         ? "Your hosting service hasn't turned on app sign-ins yet." : "Composio isn't set up for OMA yet. Add its key in Console settings." }) : null,
-      rows.length ? h("ul", { class: "tc-list" }, rows.map(function (item) { return row(item, data); }))
-        : h("p", { class: "tc-empty", text: "This campaign doesn’t use any tools yet." }),
+      alone.length ? h("ul", { class: "tc-list" }, alone.map(function (item) { return row(item, data); }))
+        : rows.length ? null : h("p", { class: "tc-empty", text: "This campaign doesn’t use any tools yet." }),
+      groups.map(function (group, index) {
+        var waiting = waits(group, data);
+        return h("div", { class: "tc-group", role: "group", "aria-labelledby": "tc-group-" + index, "data-group": group.id, "data-waits": waiting ? "true" : null }, [
+          h("h3", { class: "tc-overline", id: "tc-group-" + index, text: group.name }),
+          h("p", { class: "tc-fine", text: group.needed === "none" ? "Optional." : waiting ? "Connect one or more. You can skip the rest." : "You can connect more, or skip the rest." }),
+          h("ul", { class: "tc-list" }, group.rows.map(function (item) { return row(item, data); }))
+        ]);
+      }),
       waiting ? h("p", { class: "tc-fine", text: "Some tool changes haven’t reached the agents yet." }) : null,
       rows.some(function (item) { return O.isObject(item.binding) && item.binding.source === "composio"; })
         ? h("p", { class: "tc-note" }, [infoIcon(), "Composio uses a shared router, so it can reach apps beyond the ones listed here."]) : null,

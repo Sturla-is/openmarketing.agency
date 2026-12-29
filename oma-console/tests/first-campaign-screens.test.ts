@@ -171,3 +171,29 @@ test("on a hosted install, connecting never sends the owner to Composio's key, c
     assert.match(without(), /href="\/settings#composio-url"[^>]*>Add your Composio key</);
   }
 });
+
+test("alternatives for one job stand together, and one of them is enough", () => {
+  const video = { id: "video", name: "Video generation", needed: "one" as const, integrations: ["fal-ai", "higgsfield", "kling"] };
+  const fal = row("fal-ai", "fal.ai", { group: "video", composio_instant: true });
+  const higgsfield = row("higgsfield", "Higgsfield", { group: "video" });
+  const kling = row("kling", "Kling", { composio: null, group: "video", external_mcp: { url: "https://kling.ai/mcp/plugin", auth: "oauth" } });
+  const github = row("github", "GitHub", { binding: { source: "composio" } });
+  const waiting = connect("installed", tools([github, fal, higgsfield, kling], { github: true }, { groups: [video] }));
+  assert.match(text(waiting), /Once you connect one tool for Video generation, you can start the campaign\./);
+  const [alone, group] = waiting.split('<section class="fc-group"');
+  assert.match(alone, /aria-label="GitHub"/);
+  assert.doesNotMatch(alone, /aria-label="Kling"/);
+  assert.match(text(group), /Video generation Connect one or more\. You can skip the rest\./);
+  assert.equal(group.match(/<article class="fc-tool"/g)?.length, 3);
+
+  const ready = connect("installed", tools([github, { ...fal, binding: { source: "composio" } }, higgsfield, kling], { github: true }, { groups: [video] }));
+  assert.match(text(ready), /Everything the campaign needs is connected\. Start the campaign when you’re ready\./);
+  assert.match(text(connect("installed", tools([github, kling], { github: true }, { groups: [{ ...video, needed: "none" }] }))), /Everything the campaign needs is connected\./);
+
+  // Before the plan is written only a sign-in can be done; the choices that have to be saved wait for it.
+  const early = connect("planning", tools([row("gmail", "Gmail"), fal, higgsfield, kling], { gmail: false }, { early: true, groups: [video] }));
+  assert.match(text(early), /This campaign always uses Gmail, so you can connect it now\./);
+  assert.match(early, /aria-label="Connect: Higgsfield"/);
+  assert.doesNotMatch(early, /aria-label="Connect: (?:Kling|fal\.ai)"/);
+  assert.match(text(early), /You can choose Kling once the plan is ready\./);
+});

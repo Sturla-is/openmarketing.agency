@@ -367,6 +367,9 @@ const SCRIPT = String.raw`
     var started = data.started === true;
     var tools = O.isObject(data.tools) ? data.tools : {};
     var unconnected = list(tools.unconnected);
+    // Console's needLabel: a group of alternatives needs one of its tools.
+    var needLabel = function (need) { return str(need.name) + (list(need.chooseFrom).length ? ": connect one" : ""); };
+    var choice = unconnected.length === 1 ? list(unconnected[0].chooseFrom).map(function (tool) { return str(tool.name); }) : [];
     var publications = O.isObject(data.publications) ? data.publications : {};
     var waiting = list(publications.waitingForApproval);
     var blockers = O.isObject(data.blockers) ? data.blockers : {};
@@ -404,9 +407,10 @@ const SCRIPT = String.raw`
         description ? h("p", { class: "cmp-sub", text: description }) : null
       ]),
       unconnected.length ? alert(
-        unconnected.length === 1 ? str(unconnected[0].name) + " isn’t connected" : unconnected.length + " tools aren’t connected",
-        unconnected.length === 1 ? "Connect it, or remove it from the campaign, to start or resume."
-          : unconnected.map(function (tool) { return str(tool.name); }).join(", ") + ". Connect them, or remove them from the campaign, to start or resume.",
+        choice.length ? needLabel(unconnected[0]) : unconnected.length === 1 ? str(unconnected[0].name) + " isn’t connected" : unconnected.length + " tools aren’t connected",
+        choice.length ? "To start or resume, connect one of these: " + choice.join(", ") + ". You can skip the rest."
+          : unconnected.length === 1 ? "Connect it, or remove it from the campaign, to start or resume."
+          : unconnected.map(needLabel).join(", ") + ". Connect them, or remove them from the campaign, to start or resume.",
         cushion("Connect", connectPath)) : null,
       data.appLoginProblem && login ? alert(
         data.appLoginProblem === "missing" ? host(login.url) + " needs a test account" : "OMA couldn’t sign in to " + host(login.url),

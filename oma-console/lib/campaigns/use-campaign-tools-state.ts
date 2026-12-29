@@ -12,9 +12,10 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import type { syncCampaignToolsAction } from "@/app/actions/workspace";
-import { autoSyncDue, toolSyncNotice, unconnectedTools, type ToolSyncNotice, type ToolsApply } from "@/lib/campaigns/campaign-tools-view";
+import { autoSyncDue, missingNeeds, toolSyncNotice, type ToolSyncNotice, type ToolsApply } from "@/lib/campaigns/campaign-tools-view";
+import type { MissingNeed } from "@/lib/campaigns/tool-groups";
 import { useCampaignTools, type CampaignToolsStatus } from "@/lib/campaigns/use-campaign-tools";
-import type { CampaignToolConnections, SavedCampaign, ToolIntegration } from "@/lib/server/agent/agent-workspace";
+import type { CampaignToolConnections, SavedCampaign } from "@/lib/server/agent/agent-workspace";
 
 export type CampaignToolsState = {
   status: CampaignToolsStatus;
@@ -22,8 +23,8 @@ export type CampaignToolsState = {
   refresh: (fresh?: boolean) => void;
   /** The person went to Composio to sign in, so coming back asks Composio afresh. */
   expectSignIn: () => void;
-  /** The tools that aren't connected; empty until the first check answers. */
-  missing: ToolIntegration[];
+  /** What isn't connected and has to be, a group of alternatives as one; empty until the first check answers. */
+  missing: MissingNeed[];
   /** What to say about saved changes the agents don't have yet, if anything. */
   notice?: ToolSyncNotice;
   /** A sync is running. */
@@ -61,7 +62,7 @@ export function useCampaignToolsState({ campaign, initial, busy, sync }: {
 
   const started = campaign.installationState === "installed";
   const waiting = Boolean(data?.integrations?.some(({ applied }) => !applied));
-  const missing = data ? unconnectedTools(data) : [];
+  const missing = data ? missingNeeds(data) : [];
   const revision = seen ?? saved;
   const [apply, setApply] = useState<ToolsApply>({ applying: false, syncs: 0 });
   if (!waiting && apply.syncs && !apply.applying) setApply({ applying: false, syncs: 0 });
@@ -94,7 +95,9 @@ export function useCampaignToolsState({ campaign, initial, busy, sync }: {
     status, refresh, expectSignIn, missing, applying: apply.applying,
     notice: toolSyncNotice({
       started, waiting, connected: missing.length === 0, due, apply,
-      running: campaign.lifecycleState === "resumed", missing: missing.map(({ name }) => name),
+      running: campaign.lifecycleState === "resumed",
+      missing: missing.filter(({ chooseFrom }) => !chooseFrom).map(({ name }) => name),
+      groups: missing.filter(({ chooseFrom }) => chooseFrom).map(({ name }) => name),
     }),
     // Syncing by hand starts the count of automatic syncs over.
     syncNow: () => { if (revision && !apply.applying) void run(revision, 0); },
