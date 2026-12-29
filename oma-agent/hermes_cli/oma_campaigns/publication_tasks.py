@@ -92,7 +92,8 @@ VENUE_MAIL_GUIDANCE = (
     "When `directory-inbox` answers with `mails`, it found no link or code it can vouch for, but mail about the venue, "
     "often from another address, as small venues mail. Read it and decide yourself, as the answer's `hint` says, which "
     "one is the venue's. Never ask the owner about a mail, and don't open it through another tool. A mail that only "
-    "says the submission arrived or is in review needs nothing more. Name the mail you went by in this card's summary. ")
+    "says the submission arrived or is in review needs nothing more. One that turns it down means it isn't in: finish "
+    "with the venue's reason as `error`. Name the mail you went by in this card's summary. ")
 
 
 def _captcha_guidance(command: str, publication_id: str, revision: int, venue: str, captcha: str) -> str:

@@ -451,12 +451,29 @@ def test_code_shown_only_as_an_image_is_handed_to_vision(tmp_path):
                        parts=[{"mimeType": "image/png", "filename": "code.png", "body": {"data": png}},
                               {"mimeType": "image/png", "filename": "x.png", "body": {"attachmentId": "att1"}}])
     result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=Gmail([message]))
-    assert result["code"] is None and "vision_analyze" in result["hint"]
-    images = result["images"]
+    [mail] = result["mails"]
+    assert mail["words"] == "Here is your code:" and "vision_analyze" in result["hint"]
+    images = mail["images"]
     assert images[0] == "https://cdn.dodopayments.com/code.png" and "open.gif" not in "".join(images)
     saved = [path for path in images if path.startswith(str(tmp_path))]
     assert saved and all(Path(path).stat().st_mode & 0o077 == 0 for path in saved)
     assert "https://files.composio.dev/attachment.png" in images
+
+
+def test_a_directorys_answer_is_read_by_its_words_though_it_shows_a_logo(tmp_path):
+    # WebCatalog's own mail, minutes after it took the form.
+    refusal = _message('<img src="https://dodopayments.com/logo.png" alt="Index"><p>After reviewing the app, we are '
+                       "unable to approve it: we do not accept URLs that end with .github.io.</p>",
+                       subject="Anicon was rejected")
+    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, gmail=Gmail([refusal]))
+    [mail] = result["mails"]
+    assert mail["subject"] == "Anicon was rejected" and mail["words"].endswith("URLs that end with .github.io.")
+    assert "turned down" in result["hint"]
+    # A stranger's pictures are not opened.
+    stranger = _message('Index by Dodo Payments <img src="https://dodopayments-mail.com/code.png">',
+                        sender="Dodo <hi@dodopayments-mail.com>", dmarc="dodopayments-mail.com")
+    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, gmail=Gmail([stranger]))
+    assert "images" not in result["mails"][0]
 
 
 def test_imap_inbox_reads_inbox_and_junk_with_the_same_checks(tmp_path):
