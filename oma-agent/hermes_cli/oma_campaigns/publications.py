@@ -1533,6 +1533,13 @@ def _active_publisher_task(home: Path, board: str, publisher: str, row: sqlite3.
     return task[4]
 
 
+def _run_started_at(home: Path, board: str, run_id: int) -> int:
+    with bind_profile_scope(home, hydrate_secrets=False):
+        path = kanban_db.kanban_db_path(board=board).resolve()
+    with closing(connect_tracked(path.as_uri() + "?mode=ro", uri=True, timeout=0.25, tracking_path=path)) as conn:
+        return conn.execute("SELECT started_at FROM task_runs WHERE id = ?", (run_id,)).fetchone()[0]
+
+
 def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, *,
                       directory_listing: bool = False) -> dict:
     directory, config = _campaign(home, campaign_id)
@@ -2289,24 +2296,31 @@ def _ask_for_a_tick(home: Path, campaign_id: str, directory: Path, config: dict,
 
     The claim goes back and the publisher blocks its card, so it is free for its other cards; the card's next run claims
     the listing again. None when a person has to work in the publisher's own page, as ``ask_person`` then has them do.
+    A step that an earlier run asked for is over: OMA restarted since, for an update say, and nobody works in its page.
     """
     from .owner_tick import ask
 
     publisher, board = _publisher(home, config)
     with connect_campaign_data(directory, write=True) as conn:
         row = _owned_claim(conn, publication_id, revision, token)
-        if _person_step(row):
-            return None  # someone is at work in the open page, or done with it
+    step = _person_step(row)
+    if step and step.get("done_at"):
+        return None  # they are done with the open page
     try:
         run_id = _active_publisher_task(home, board, publisher, row)
+        if step and datetime.fromisoformat(step["asked_at"]).timestamp() >= _run_started_at(home, board, run_id):
+            return None  # they are at work in it
     except (PublicationError, OSError, sqlite3.Error):
         return None
     asked = ask(home, campaign_id, directory, row["task_id"], run_id, url, reason, submit)
-    if asked and asked["status"] == "asked":
+    if asked:
         with connect_campaign_data(directory, write=True) as conn:
             _owned_claim(conn, publication_id, revision, token)
-            conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
-                         (_now(), publication_id))
+            _clear_person_step(conn, publication_id)
+            if asked["status"] == "asked":
+                conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
+                             (_now(), publication_id))
+    if asked and asked["status"] == "asked":
         _close_finished_tabs(home, campaign_id, directory, config, url)
     return asked
 

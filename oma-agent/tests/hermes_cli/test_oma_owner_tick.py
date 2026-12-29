@@ -198,6 +198,27 @@ def test_any_other_check_is_still_solved_in_the_publishers_page(home, browser, r
     assert browser.kept == {}
 
 
+def test_a_step_from_before_oma_restarted_gives_way_to_the_tick(home, browser):
+    # Index by Dodo Payments, 29 December: OMA was updated while the owner was asked in its own page. The card's next run
+    # asked again, and Approvals kept showing that page instead of the bookmark.
+    publication_id, token = _claimed_browser_listing(home)
+    browser.tabs, browser.refuse = {"t-1": SUBMIT}, {"captcha/handover": (404, "an OMA that knows no tick yet")}
+
+    def ask():
+        return publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Solve the CAPTCHA on Tracxn",
+                                       "Submit", wait=0)
+
+    assert ask()["status"] == "waiting"
+    with connect_closing(board=BOARD) as conn, kanban_db.write_txn(conn):
+        conn.execute("UPDATE task_runs SET started_at = started_at + 60 WHERE ended_at IS NULL")  # the card's next run
+    browser.refuse, browser.ready = {}, {"missing": ["Company size"]}
+    assert ask()["status"] == "fill_again"
+    assert publications.active_person_step(home, "demo", publication_id) is None
+    browser.ready = {}
+    _block(ask())
+    assert _states(home) == [("tracxn.com", "waiting")]
+
+
 def test_the_publisher_first_completes_a_page_that_did_not_come_back_whole(home, browser):
     card_id = _sign_up_card()
 
