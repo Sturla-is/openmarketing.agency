@@ -1,4 +1,17 @@
 <p align="center">
+  <a href="README.md"><b>🇺🇸 EN</b></a> ·
+  <a href="docs/i18n/README.zh-CN.md">🇨🇳 简中</a> ·
+  <a href="docs/i18n/README.ja.md">🇯🇵 日本語</a> ·
+  <a href="docs/i18n/README.ko.md">🇰🇷 한국어</a> ·
+  <a href="docs/i18n/README.fr.md">🇫🇷 FR</a> ·
+  <a href="docs/i18n/README.pt-BR.md">🇧🇷 PT-BR</a> ·
+  <a href="docs/i18n/README.tr.md">🇹🇷 TR</a> ·
+  <a href="docs/i18n/README.id.md">🇮🇩 ID</a> ·
+  <a href="docs/i18n/README.es.md">🇪🇸 ES</a> ·
+  <a href="docs/i18n/README.ar-EG.md">🇪🇬 العربية</a>
+</p>
+
+<p align="center">
   <img src="docs/assets/readme/banner.webp" alt="OMA: marketing on autopilot. An open source marketing agency that runs on your server" width="100%">
 </p>
 
