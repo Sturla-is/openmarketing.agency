@@ -6509,9 +6509,9 @@
       "cost": "free",
       "domain_rating": 67,
       "sign_in": [
-        "Yes"
+        "Email"
       ],
-      "captcha": "None seen",
+      "captcha": "Cloudflare Turnstile",
       "account_requirements": [
         "Sign in"
       ],
@@ -6520,11 +6520,15 @@
       "agent_api": null,
       "paid_upgrades": false,
       "review": "Manual",
-      "notes": "No fee and no paid plan; needs a WebCatalog account and a review.",
+      "notes": "No fee and no paid plan; needs a WebCatalog account with an organization, and a review. The form takes an address on a free host, then a mail refuses it.",
       "evidence": {
         "checked_on": "2026-12-28",
         "url": "https://webcatalog.io/en/developers/app-listing",
         "source": "Owner's list"
+      },
+      "free_terms": {
+        "requires": "an address on the product's own domain (ones ending in .vercel.app, .github.io or .netlify.app refused)",
+        "checked_on": "2026-12-29"
       }
     },
     {
