@@ -22,17 +22,17 @@ async function readTicks(): Promise<Tick[]> {
   return body?.ticks ?? [];
 }
 
-async function send(brought: BroughtTick): Promise<Tick | Problem> {
+async function send({ page, codes }: BroughtTick): Promise<Tick | Problem> {
   const response = await fetch("/api/ticks", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "code", ...brought }) }).catch(() => null);
+    body: JSON.stringify({ action: "code", page, codes }) }).catch(() => null);
   const body = await response?.json().catch(() => null);
   if (response?.ok && body?.tick) return body.tick;
   const text = body?.error ?? "Couldn’t reach OMA. Go back to the site and press the bookmark again.";
   if (response?.status === 401) return { text, signIn: true };
   // Pressed without a tick: the page had no box, and the site dropped what the bookmark needs to show it. Another page helps.
-  const meant = Object.keys(brought.codes).length ? undefined : meantTick(await readTicks(), brought.page);
+  const meant = Object.keys(codes).length ? undefined : meantTick(await readTicks(), page);
   return meant ? { text: `That page had no box to tick. Open the next one and press “${bookmarkName}” there: the box shows up.`,
-    other: otherPage(meant, brought.page) } : { text };
+    other: otherPage(meant, page) } : { text };
 }
 
 const titles: Record<Tick["state"], string> = {
@@ -67,7 +67,7 @@ export function TickArrival() {
     window.history.replaceState(null, "", window.location.pathname);
     void (async () => {
       if (!brought) return setProblem({ text: `Open the site from its card in Approvals, then press “${bookmarkName}” there.` });
-      rememberBookmark();
+      rememberBookmark(brought.mark);
       const outcome = await send(brought);
       if ("state" in outcome) setTick(outcome);
       else setProblem(outcome);

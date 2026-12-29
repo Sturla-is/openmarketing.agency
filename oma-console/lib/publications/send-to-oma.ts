@@ -12,6 +12,8 @@ import type { Tick } from "@/lib/server/agent/agent-ticks";
 export const bookmarkName = "Send to OMA";
 /** Where the bookmark brings a code, behind the "#" as well: it reaches OMA only in the request the page then makes. */
 export const tickPath = "/tick";
+/** Raised whenever the bookmark's code below changes: a browser keeps the code it was given, so its owner has to add the new one. */
+const markVersion = 2;
 
 export type SiteCheck = {
   kind: "turnstile" | "recaptcha" | "hcaptcha";
@@ -45,10 +47,11 @@ export const otherPage = ({ url, check }: Pick<Tick, "url" | "check">, page: str
 // - a site's own open dialog would keep clicks from everything else, so it is closed;
 // - hCaptcha draws only inside the page's body, so for it the card hangs there;
 // - a site can keep the check off its plain page, which has no box of its own: OMA hears that and opens the next page;
+// - the card says that its box is loading, because an empty card looks broken;
 // - the puzzle pictures of reCAPTCHA and hCaptcha open beside the box at z-index 2000000000 and up, so this stays below.
 const source = String.raw`(() => {
   const names = { turnstile: 'cf-turnstile-response', recaptcha: 'g-recaptcha-response', hcaptcha: 'h-captcha-response' };
-  const send = (codes) => { location.replace(__OMA__ + '#' + encodeURIComponent(JSON.stringify({ page: location.origin + location.pathname, codes }))); };
+  const send = (codes) => { location.replace(__OMA__ + '#' + encodeURIComponent(JSON.stringify({ page: location.origin + location.pathname, codes, mark: ${markVersion} }))); };
   const codes = {};
   for (const name in names) {
     const ticked = [...document.querySelectorAll('[name^="' + names[name] + '"],[id^="' + names[name] + '"]')].find((field) => field.value);
@@ -66,7 +69,8 @@ const source = String.raw`(() => {
   const card = make(back, 'div', 'box-sizing:border-box;width:min(360px,96vw);padding:24px 20px;border-radius:18px;background:#fff;color:#14232e;text-align:left');
   make(card, 'div', 'font-size:20px;font-weight:700', 'Tick this box');
   const say = make(card, 'div', 'margin:4px 0 16px', 'OMA gets your tick and sends the form.');
-  const place = make(card, 'div', 'min-height:66px');
+  const loading = make(card, 'div', 'min-height:66px;color:#5b6a72', 'The box is loading…');
+  const place = make(card, 'div', '');
   const close = make(card, 'button', 'margin-top:16px;padding:0;border:0;background:none;color:#5b6a72;font:inherit;text-decoration:underline;cursor:pointer', 'Close');
   close.onclick = () => { back.remove(); };
   const library = () => kind === 'turnstile' ? window.turnstile : kind === 'hcaptcha' ? window.hcaptcha : enterprise ? window.grecaptcha?.enterprise : window.grecaptcha;
@@ -78,13 +82,16 @@ const source = String.raw`(() => {
     else if (invisible) options.size = 'invisible';
     try {
       const widget = checks.render(place, options);
+      if (widget === undefined) return false;
+      loading.remove();
       if (options.size) checks.execute(widget);
-      return widget !== undefined;
+      return true;
     } catch { return false; }
   };
   if (draw()) return;
   const failed = () => {
     if (location.pathname === '${plainPath}') { send({}); return; }
+    loading.remove();
     say.textContent = 'This page does not let its check show here. Close this, tick the box on the page itself, then press Send to OMA again.';
   };
   const script = document.createElement('script');
@@ -101,7 +108,8 @@ export function sendToOma(origin: string) {
   return `javascript:${encodeURIComponent(text)}`;
 }
 
-export type BroughtTick = { page: string; codes: Partial<Record<SiteCheck["kind"], string>> };
+/** `mark` is the version of the bookmark that brought it. The first bookmarks did not say theirs. */
+export type BroughtTick = { page: string; codes: Partial<Record<SiteCheck["kind"], string>>; mark: number };
 
 /** What the bookmark brought, from the "#" part of the address; null when the page was opened without it. */
 export function broughtTick(hash: string): BroughtTick | null {
@@ -111,7 +119,7 @@ export function broughtTick(hash: string): BroughtTick | null {
     const { page, codes } = value;
     if (typeof page !== "string" || !/^https?:\/\//.test(page) || !codes || typeof codes !== "object") return null;
     const kept = Object.entries(codes).filter(([kind, code]) => /^(turnstile|recaptcha|hcaptcha)$/.test(kind) && typeof code === "string" && code);
-    return { page, codes: Object.fromEntries(kept) };
+    return { page, codes: Object.fromEntries(kept), mark: "mark" in value && typeof value.mark === "number" ? value.mark : 1 };
   } catch {
     return null;
   }
@@ -137,13 +145,17 @@ export function tickLine({ state, says, site }: Standing) {
 
 const seenKey = "oma-send-to-oma";
 
-/** This browser has brought a tick before, so the bookmark is in it. */
-export function rememberBookmark() {
-  try { window.localStorage.setItem(seenKey, "1"); } catch { /* A private window forgets it: the card then shows the bookmark again. */ }
+/** This browser has brought a tick, so a bookmark of this version is in it. */
+export function rememberBookmark(version: number) {
+  try { window.localStorage.setItem(seenKey, String(version)); } catch { /* A private window forgets it: the card then shows the bookmark again. */ }
 }
 
-export function bookmarkSeen() {
-  try { return window.localStorage.getItem(seenKey) === "1"; } catch { return false; }
+/** What this browser has: today's bookmark, one from an older OMA, or none that ever brought a tick. */
+export function keptBookmark(): "none" | "old" | "current" {
+  try {
+    const version = Number(window.localStorage.getItem(seenKey));
+    return !version ? "none" : version < markVersion ? "old" : "current";
+  } catch { return "none"; }
 }
 
 /** Calls back when another tab of this browser brought a tick. */

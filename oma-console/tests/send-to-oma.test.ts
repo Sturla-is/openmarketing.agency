@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { broughtTick, meantTick, otherPage, plainPage, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
+import { broughtTick, keptBookmark, meantTick, otherPage, plainPage, rememberBookmark, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
   from "../lib/publications/send-to-oma";
 import { routeShape } from "../lib/shared/product-analytics";
 
@@ -15,15 +15,16 @@ const code = `0.${"x".repeat(300)}`;
  *  the page lets no script of another company in, and with `refuses` the check won't be drawn. */
 function press(address: string, { ticked = {}, library = true, blocks = false, refuses = false }:
   { ticked?: Record<string, string>; library?: boolean; blocks?: boolean; refuses?: boolean } = {}) {
-  type Made = { tag: string; parent?: Made; onerror?: () => void };
+  type Made = { tag: string; text: string; parent?: Made; gone?: boolean; onerror?: () => void };
   const drawn: { sitekey: string; action?: string; size?: string; callback: (code: string) => void }[] = [];
   const scripts: string[] = [];
-  const texts: string[] = [];
+  const all: Made[] = [];
   const timers: (() => void)[] = [];
   const element = (tag: string) => {
-    const made = { tag, style: {}, parent: undefined as Made | undefined, remove() {},
+    const made = { tag, text: "", gone: false, style: {}, parent: undefined as Made | undefined, remove() { made.gone = true; },
       append(child: Made) { child.parent = made; if (blocks && child.tag === "script") child.onerror?.(); },
-      set textContent(text: string) { texts.push(text); }, set src(src: string) { scripts.push(src); } };
+      set textContent(text: string) { made.text = text; }, set src(src: string) { scripts.push(src); } };
+    all.push(made);
     return made;
   };
   const within = (tag: string, place?: Made): boolean => Boolean(place) && (place!.tag === tag || within(tag, place!.parent));
@@ -47,11 +48,17 @@ function press(address: string, { ticked = {}, library = true, blocks = false, r
   if (library) page.turnstile = found;
   vm.runInNewContext(decodeURIComponent(sendToOma("https://oma.example").replace(/^javascript:/, "")),
     Object.assign(page, { window: page, hcaptcha: library ? hcaptcha : undefined, grecaptcha: { ...found, enterprise: found } }));
-  return { drawn, scripts, texts, went: () => href, entries: () => entries,
+  return { drawn, scripts, went: () => href, entries: () => entries,
+    reads: () => all.filter((made) => made.text && !made.gone).map((made) => made.text).join(" | "),
+    loaded: () => { page.turnstile = found; },
     later: () => { for (let looks = 0; looks < 80; looks += 1) timers.forEach((_, timer) => timers[timer]()); } };
 }
 
-const brought = (address: string) => broughtTick(new URL(address).hash);
+/** What came to OMA from the site. */
+function brought(address: string) {
+  const all = broughtTick(new URL(address).hash);
+  return all && { page: all.page, codes: all.codes };
+}
 
 test("the bookmark draws the site's own check on its page and brings the code to OMA", () => {
   const address = tickAddress("https://toolhub.example/signup?plan=free#top", check);
@@ -106,8 +113,36 @@ test("where no box can show, the owner is led on instead of looking at an empty 
     const second = press(own, kept);
     second.later();
     assert.equal(second.went(), own);
-    assert.match(second.texts.at(-1)!, /tick the box on the page itself/);
+    assert.match(second.reads(), /tick the box on the page itself/);
+    assert.doesNotMatch(second.reads(), /loading/, "nothing is on its way any more");
   }
+});
+
+test("the card says that its box is loading until it is there", () => {
+  const page = press(tickAddress("https://toolhub.example/robots.txt", check), { library: false });
+  assert.match(page.reads(), /The box is loading/);
+  page.loaded();
+  page.later();
+  assert.equal(page.drawn.length, 1);
+  assert.doesNotMatch(page.reads(), /loading/);
+});
+
+test("an owner with a bookmark from an older OMA is asked to swap it", (t) => {
+  const store = new Map<string, string>();
+  const localStorage = { getItem: (name: string) => store.get(name) ?? null, setItem: (name: string, value: string) => void store.set(name, value) };
+  Object.assign(globalThis, { window: { localStorage } });
+  t.after(() => { Reflect.deleteProperty(globalThis, "window"); });
+  assert.equal(keptBookmark(), "none");
+  // The first bookmarks did not say which one they are, and a browser keeps the code it was given.
+  const first = broughtTick(`#${encodeURIComponent(JSON.stringify({ page: "https://toolhub.example/robots.txt", codes: { recaptcha: code } }))}`);
+  rememberBookmark(first!.mark);
+  assert.equal(keptBookmark(), "old");
+  const page = press(tickAddress("https://toolhub.example/robots.txt", check));
+  page.drawn[0].callback(code);
+  rememberBookmark(broughtTick(new URL(page.went()).hash)!.mark);
+  assert.equal(keptBookmark(), "current");
+  Object.assign(globalThis, { window: {} });
+  assert.equal(keptBookmark(), "none", "a browser that can't remember is shown the bookmark each time");
 });
 
 test("the bookmark is one line that any browser keeps", () => {
@@ -123,7 +158,7 @@ test("only a tick is taken from the address", () => {
   assert.equal(broughtTick(hash({ page: "javascript:alert(1)", codes: {} })), null);
   assert.equal(broughtTick(hash({ page: "https://toolhub.example/", codes: null })), null);
   assert.deepEqual(broughtTick(hash({ page: "https://toolhub.example/", codes: { turnstile: code, recaptcha: "", other: "x", hcaptcha: 5 } })),
-    { page: "https://toolhub.example/", codes: { turnstile: code } });
+    { page: "https://toolhub.example/", codes: { turnstile: code }, mark: 1 });
 });
 
 test("the owner reads where their tick stands, and a site that hides its box has a plain page", () => {

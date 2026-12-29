@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 
-import { bookmarkName, bookmarkSeen, onBookmarkSeen, plainPage, siteOf, tickAddress, tickLine, tickOver } from "@/lib/publications/send-to-oma";
+import { bookmarkName, keptBookmark, onBookmarkSeen, plainPage, siteOf, tickAddress, tickLine, tickOver } from "@/lib/publications/send-to-oma";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 import { SendToOmaMark } from "./send-to-oma-mark";
@@ -26,7 +26,7 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
   const [tick, setTick] = useState<Tick>();
   const [problem, setProblem] = useState("");
   const [again, setAgain] = useState(false);
-  const seen = useSyncExternalStore(onBookmarkSeen, bookmarkSeen, () => false);
+  const kept = useSyncExternalStore(onBookmarkSeen, keptBookmark, () => "none" as const);
   const phone = useSyncExternalStore(unchanging, touchOnly, () => false);
   const site = siteOf(url);
 
@@ -65,18 +65,24 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
   // The plain page first: OMA is signed in on the site and the owner's browser usually isn't, so the site's own page could
   // send them to its sign-in, which has no check to show.
   const page = tick && tick.state !== "sending" ? tickAddress(plainPage(tick.url), tick.check) : undefined;
+  const [title, why] = {
+    none: [phone ? `Save “${bookmarkName}” as a bookmark` : "Drag this up to your bookmarks bar", "You do this once. It works on every site."],
+    old: [`Swap your “${bookmarkName}” for this one`, "Yours is from an older OMA and can show an empty card. Delete it from your bookmarks, then add this one."],
+    current: [`“${bookmarkName}” is in your bookmarks`, "You do this once. It works on every site."],
+  }[kept];
   return <section className="tick-check" aria-label={`One tick on ${site}`}>
     <ol>
-      <li data-done={seen || undefined}>
-        <strong>{seen ? `“${bookmarkName}” is in your bookmarks` : phone ? `Save “${bookmarkName}” as a bookmark` : "Drag this up to your bookmarks bar"}</strong>
-        {seen && !again ? <button type="button" className="tick-link" onClick={() => setAgain(true)}>Show it again</button>
-          : <><p>You do this once. It works on every site.</p><SendToOmaMark phone={phone} /></>}
+      <li data-done={kept === "current" || undefined}>
+        <strong>{title}</strong>
+        {kept === "current" && !again ? <button type="button" className="tick-link" onClick={() => setAgain(true)}>Show it again</button>
+          : <><p>{why}</p><SendToOmaMark phone={phone} /></>}
       </li>
       <li>
         <strong>Open {site}</strong>
         <a className="cb pri q-cush" href={page} target="_blank" rel="noopener noreferrer" aria-disabled={!page || undefined} onClick={open}>
           Open the page<ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" /></a>
-        <p>The page is almost empty. That’s right: OMA has filled in the form already.</p>
+        <p>A plain text page opens, called robots.txt. That’s right: a tick only counts on the site’s own address, and there
+          nothing covers the box. OMA has filled in the form already.</p>
       </li>
       <li>
         <strong>Press “{bookmarkName}” there and tick the box</strong>
