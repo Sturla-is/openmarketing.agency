@@ -85,8 +85,9 @@ No solver clears every check on its own, and this one says so in its report rath
 * **"Try again later"** from reCAPTCHA means Google stopped serving this browser puzzles for a while. The agent holds
   the task and a later run passes.
 * **Picture sets change.** The vision loop adapts to new layouts, but a model can misread a puzzle or decline to
-  answer. Then the report says `unsolved`, and the agent follows the CAPTCHA steps' fallback: hold and retry, then
-  the person's live browser in Approvals.
+  answer. Then the report says `unsolved`, and the agent follows the CAPTCHA steps' fallback: hold and retry, then the
+  owner. They tick Turnstile, reCAPTCHA and hCaptcha in their own browser, and any other check in the publisher's live
+  browser in Approvals.
 
 ## Developing
 

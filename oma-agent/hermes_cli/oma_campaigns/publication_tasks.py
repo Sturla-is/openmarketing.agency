@@ -133,10 +133,18 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                            f"\"{venue} needs a person for its CAPTCHA: <kind>; tried: <steps>\" and `next_step` "
                            "`captcha_only`. OMA skips it for now and, once every other listing is done, asks the "
                            "person once whether to clear these. ")
-    return question + (f"keep the page open in the browser and run `{command} person-step "
-                       f"{publication_id} {revision}` with JSON `{{claim_token, url, reason}}` on stdin, where `url` is "
-                       "the page's address and `reason` says what to do (\"Solve the CAPTCHA on <directory>, then "
-                       "press Done\"). Approvals shows the person your tab live. The command returns `done` when they "
+    return question + (f"fill in the whole form, leave the page open and run `{command} person-step "
+                       f"{publication_id} {revision}` with JSON `{{claim_token, url, reason, submit}}` on stdin: `url` is "
+                       "the page's address, `submit` the exact words on the form's send button, and `reason` says what to "
+                       "do (\"Solve the CAPTCHA on <directory>, then press Done\"). Its `status` says what comes next. "
+                       "`asked`: the owner ticks the check in their own browser and OMA sends your filled form with it, so "
+                       "block this card with `kanban_block` exactly as `block_card` says and end the run. When the card "
+                       "runs again, claim the listing again and read the newest comment first: it says whether the form "
+                       "went out and what the site answered. When no comment says that the form went out, it did not: open "
+                       "the page, fill it in and ask again. Never fill in or send a form again that went out; look for "
+                       "the result on the site and finish from that. `fill_again` or `name_the_button`: do what `message` "
+                       "says in the same tab, then run it again. The other answers are for a check that works only in "
+                       "your own page, which Approvals then shows the person live: `done` when they "
                        "finish, `waiting` after about two minutes (run it again, up to 8 times; it keeps the tab open "
                        "meanwhile), or `tab_closed` if the browser closed the tab (open the page again, fill it again "
                        "and ask again). After `done`, look at the page again and continue from where it is. If it is "
@@ -144,7 +152,7 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                        "\"Solve the CAPTCHA on <directory>\") while the step is still asked: that hold doesn't count "
                        "against the limit, so keep asking this way until the person answers, and never finish the "
                        "listing as failed or manual only because nobody has answered yet. Never ask the person to "
-                       "submit the form, sign up or confirm an email by hand: they do only the check, in your browser. ")
+                       "submit the form, sign up or confirm an email by hand: they do only the check. ")
 
 
 def _badge_guidance(command: str, tools: str, badges: str) -> str:

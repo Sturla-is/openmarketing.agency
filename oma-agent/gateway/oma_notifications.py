@@ -511,7 +511,9 @@ class OmaNotifications:
                     await asyncio.to_thread(add_chat_note, self.home, target.platform, target.chat_id, "assistant", text)
                 discord_dm = target.discord_dm_approval(kind)
                 personal = target.personal_actions(kind)
-                if kind not in _INFO_KINDS and not item.operator_handoff and (target.actionable or discord_dm or personal):
+                # A reply can't tick a site's check, so it never counts as the answer to that alert.
+                if (kind not in _INFO_KINDS and not item.operator_handoff and not item.tick
+                        and (target.actionable or discord_dm or personal)):
                     await asyncio.to_thread(
                         remember_alert, self.home, kind, item, target.platform, target.chat_id, sent_id,
                         discord_dm_user=target.user_id if discord_dm else "",
@@ -572,7 +574,8 @@ class OmaNotifications:
             if personal:
                 metadata["oma_personal_alert"] = True
             details, sent_before = "", False
-            if kind in _ACTION_KINDS and (target.has_private_details() or personal) and not transport.is_relay:
+            if (kind in _ACTION_KINDS and not item.tick and (target.has_private_details() or personal)
+                    and not transport.is_relay):
                 details = await asyncio.to_thread(self._private_details, kind, item)
                 if details is None:
                     return None  # Refresh a stale snapshot before sending the corresponding controls.

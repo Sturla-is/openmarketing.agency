@@ -1,0 +1,332 @@
+"""A check the owner ticks in their own browser: OMA keeps the filled page, takes the code and sends the form once."""
+
+import json
+from pathlib import Path
+
+import pytest
+import requests
+
+from gateway.oma_alert_actions import build_alert
+from hermes_cli import kanban_db
+from hermes_cli.config import atomic_config_replace
+from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.kanban_db_dispatch import dispatch_once
+from hermes_cli.oma_campaigns import directory_live, owner_tick, publication_tasks, publications
+from hermes_cli.oma_campaigns.block_triage import TRIAGE_AUTHOR
+from hermes_cli.oma_campaigns.source import read_mapping
+from hermes_cli.oma_workspace import owner_ticks
+from hermes_cli.oma_workspace.attention import read_attention
+from hermes_cli.oma_workspace.errors import WorkspaceError
+from tests.hermes_cli.test_oma_directory_listings import PUBLISHER, _claimed_browser_listing, directory_campaign
+from tests.oma_campaign_fixtures import bundle
+
+BOARD = "campaign-demo"
+SIGN_UP = "https://toolhub.example/signup"
+SUBMIT = "https://tracxn.com/submit"
+CODE = "0." + "x" * 300
+
+
+class Reply:
+    def __init__(self, body, status=200):
+        self.status_code, self.ok, self._body = status, status < 400, body
+
+    def json(self):
+        return self._body
+
+
+class Browser:
+    """OMA's browser with the add-on that hands a check over, answering as the add-on's own tests pin it."""
+
+    def __init__(self, url):
+        self.tabs, self.kept, self.codes = {"t-1": url}, {}, []
+        self.ready = {}   # what the add-on says of the page, beside the usual
+        self.refuse = {}  # door -> (status, words) or the error the request ends with
+        self.answer = {"taken": True, "sent": True, "asked_again": False,
+                       "page": {"url": "https://toolhub.example/welcome", "title": "Welcome", "text": "Check your inbox."}}
+
+    def request(self, method, url, *, json=None, **_):
+        path = url.removeprefix("http://127.0.0.1:9377")
+        if path == "/tabs":
+            if method == "GET":
+                return Reply({"tabs": [{"tabId": tab, "url": at} for tab, at in self.tabs.items()]})
+            self.tabs["t-2"] = "about:blank"
+            return Reply({"tabId": "t-2"})
+        tab, _, door = path.removeprefix("/tabs/").partition("/")
+        if tab not in self.tabs:
+            return Reply({"error": "tab not found"}, 404)
+        if method == "DELETE":
+            del self.tabs[tab]
+            return Reply({"ok": True})
+        if refused := self.refuse.get(door):
+            if isinstance(refused, Exception):
+                raise refused
+            return Reply({"error": refused[1]}, refused[0])
+        if door == "captcha/handover":
+            self.kept["h1"] = self.tabs[tab]
+            return Reply({"id": "h1", "kind": "turnstile", "sitekey": "0x4AAA", "action": "signup", "cdata": "", "enterprise": False,
+                          "invisible": False, "submit": json["submit"], "button": json["submit"], "closes": True, "missing": [],
+                          **self.ready})
+        if door == "captcha/handover/restore":
+            if json["id"] not in self.kept:
+                return Reply({"error": "this check is not kept any more"}, 404)
+            self.tabs[tab] = self.kept[json["id"]]
+        if door == "captcha/handover/finish":
+            self.codes.append(json["code"])
+            if self.answer["sent"]:
+                self.kept.pop(json["id"], None)
+            return Reply(self.answer)
+        return Reply({"ok": True})
+
+
+@pytest.fixture
+def home(directory_campaign):
+    root, _ = directory_campaign
+    profile = root / "profiles" / PUBLISHER
+    atomic_config_replace(profile / "config.yaml", {**read_mapping(profile / "config.yaml"),
+                                                    "browser": {"camofox": {"user_id": "oma-demo__publisher"}}})
+    with (profile / ".env").open("a", encoding="utf-8") as env:
+        env.write("CAMOFOX_URL=http://127.0.0.1:9377\nCAMOFOX_API_KEY=fixture-camofox-key\n")
+    return root
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    fake = Browser(SIGN_UP)
+    monkeypatch.setattr(requests, "request", fake.request)
+    monkeypatch.setattr(owner_ticks, "_ticks", {})
+    monkeypatch.setattr(owner_ticks, "_beside", lambda work: work())  # it runs beside the request; here at once
+    return fake
+
+
+def _sign_up_card():
+    with connect_closing(board=BOARD) as conn:
+        for card in kanban_db.list_tasks(conn, status="running", assignee=PUBLISHER):
+            assert kanban_db.complete_task(conn, card.id, summary="Done.", expected_run_id=card.current_run_id)
+        card_id = kanban_db.create_task(conn, title="Sign up on Toolhub and read its form", assignee=PUBLISHER,
+                                        created_by="demo__orchestrator")
+        dispatch_once(conn, board=BOARD, spawn_fn=lambda *_, **__: None)
+        assert kanban_db.get_task(conn, card_id).status == "running"
+    return card_id
+
+
+def _block(asked):
+    """What the publisher does with the answer: block its own card, and end the run."""
+    assert asked["status"] == "asked"
+    card = asked["block_card"]
+    with connect_closing(board=BOARD) as conn:
+        run_id = kanban_db.get_task(conn, card["task_id"]).current_run_id
+        assert kanban_db.block_task(conn, card["task_id"], reason=card["reason"], kind=card["kind"], expected_run_id=run_id)
+    return card["task_id"]
+
+
+def _asked_sign_up(home):
+    return _block(publications.ask_browser_step(home, "demo", PUBLISHER, _sign_up_card(), SIGN_UP, "Solve the Turnstile", "Create account"))
+
+
+def _card(card_id):
+    with connect_closing(board=BOARD) as conn:
+        comments = [row["body"] for row in conn.execute("SELECT body FROM task_comments WHERE task_id = ? ORDER BY id", (card_id,))]
+        return kanban_db.get_task(conn, card_id).status, comments
+
+
+def _open(home, card_id):
+    return owner_ticks.update(home, {"action": "open", "campaign": "demo", "task": card_id})
+
+
+def _tick(home, page=SIGN_UP, **codes):
+    return owner_ticks.update(home, {"action": "code", "page": page, "codes": codes or {"turnstile": CODE}})
+
+
+def _states(home):
+    return [(tick["site"], tick["state"]) for tick in owner_ticks.listing(home)["ticks"]]
+
+
+def test_a_sign_up_goes_out_with_the_owners_tick_and_the_card_carries_on(home, browser):
+    card_id = _asked_sign_up(home)
+    assert browser.tabs == {}  # no page waits in OMA's browser for the owner
+    [tick] = owner_ticks.listing(home)["ticks"]
+    assert (tick["campaign"], tick["board"], tick["task"], tick["state"]) == ("demo", BOARD, card_id, "waiting")
+    # What the owner's bookmark needs to show the site's own check on the site's own page.
+    assert tick["check"] == {"kind": "turnstile", "sitekey": "0x4AAA", "action": "signup", "cdata": "", "enterprise": False, "invisible": False}
+
+    assert _open(home, card_id)["state"] == "ready"
+    assert browser.tabs == {"t-2": SIGN_UP}
+    # The site can send them on to its www address, or to another page of it.
+    done = _tick(home, "https://www.toolhub.example/signup/step-2", recaptcha="z" * 40, turnstile=CODE)
+    assert done["state"] == "sent"
+    assert browser.codes == [CODE] and browser.tabs == {}
+    status, comments = _card(card_id)
+    assert status in ("ready", "running")
+    assert "OMA sent the form with it (\"Create account\")" in comments[-1] and "Don't fill it in or send it again" in comments[-1]
+    assert "https://toolhub.example/welcome" in comments[-1] and "Check your inbox." in comments[-1]
+    # The Console still shows how it ended, a code is used once, and it is kept nowhere.
+    assert _states(home) == [("toolhub.example", "sent")]
+    with pytest.raises(WorkspaceError, match="No check on toolhub.example waits"):
+        _tick(home)
+    kept = "".join(path.read_text(encoding="utf-8") for path in (home / "oma/campaigns/demo").glob("*.json"))
+    assert CODE not in kept + json.dumps(owner_ticks.listing(home)) + "".join(comments)
+
+
+def test_a_listing_gives_its_claim_back_while_the_owner_is_asked(home, browser):
+    publication_id, token = _claimed_browser_listing(home)
+    browser.tabs = {"t-1": SUBMIT}
+    asked = publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Solve the CAPTCHA on Tracxn", "Submit")
+    card_id = _block(asked)
+    waiting = publications.get_publication(home, "demo", PUBLISHER, publication_id)
+    assert waiting["status"] == "approved" and "person_step" not in waiting
+    with pytest.raises(publications.PublicationError, match="does not own this claim"):
+        publications.finish_publication(home, "demo", PUBLISHER, publication_id, 1, token, {"error": "x"})
+    # Without "Open the page" first, the code alone brings OMA's page back.
+    assert _tick(home, SUBMIT)["state"] == "sent"
+    with connect_closing(board=BOARD) as conn:
+        dispatch_once(conn, board=BOARD, spawn_fn=lambda *_, **__: None)
+        assert kanban_db.get_task(conn, card_id).status == "running"
+    again = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)
+    assert again["status"] == "publishing" and again["claim_token"] != token
+
+
+@pytest.mark.parametrize("refused", [(404, "this page has no Turnstile, reCAPTCHA or hCaptcha"), (409, "Cloudflare now checks this whole page")])
+def test_any_other_check_is_still_solved_in_the_publishers_page(home, browser, refused):
+    publication_id, token = _claimed_browser_listing(home)
+    browser.tabs, browser.refuse = {"t-1": SUBMIT}, {"captcha/handover": refused}
+    answer = publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Read the letters", "Submit", wait=0)
+    assert answer["status"] == "waiting" and browser.tabs == {"t-1": SUBMIT}
+    assert publications.active_person_step(home, "demo", publication_id)["kind"] == "captcha"
+    # Asked again, the page someone may be working in is left alone.
+    browser.refuse = {}
+    assert publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Read the letters", "Submit", wait=0)["status"] == "waiting"
+    assert browser.kept == {}
+
+
+def test_the_publisher_first_completes_a_page_that_did_not_come_back_whole(home, browser):
+    card_id = _sign_up_card()
+
+    def ask(submit="Create account"):
+        return publications.ask_browser_step(home, "demo", PUBLISHER, card_id, SIGN_UP, "Solve the Turnstile", submit)
+
+    browser.ready = {"missing": ["Company size"]}
+    assert (ask()["status"], ask()["fields"]) == ("fill_again", ["Company size"])
+    browser.ready = {"button": ""}
+    assert ask("Join")["status"] == "name_the_button"
+    browser.ready, browser.refuse = {}, {"captcha/handover": (410, "loaded again, this page asks for no check")}
+    assert ask()["status"] == "fill_again"
+    assert browser.tabs == {"t-1": SIGN_UP} and owner_ticks.listing(home) == {"ticks": []}
+    with pytest.raises(publications.PublicationError, match="words on the form's button"):
+        ask("x" * 121)
+    # Filled in by hand, the page can't come back by itself: it stays open for the owner's tick.
+    browser.ready, browser.refuse = {"closes": False}, {}
+    _block(ask())
+    assert browser.tabs == {"t-1": SIGN_UP}
+    assert _open(home, card_id)["state"] == "ready" and _tick(home)["state"] == "sent"
+
+
+def test_a_page_oma_lost_is_filled_in_again_before_the_owner_ticks_for_nothing(home, browser):
+    card_id = _asked_sign_up(home)
+    browser.kept.clear()  # its browser restarted
+    tick = _open(home, card_id)
+    assert tick["state"] == "again" and "asks you here in a few minutes" in tick["says"]
+    status, comments = _card(card_id)
+    assert status in ("ready", "running") and comments[-1] == owner_tick.LOST
+    assert browser.tabs == {}
+
+
+@pytest.mark.parametrize(("ends", "words", "sent"), [
+    (requests.ReadTimeout(), "may have gone out", True),
+    ((500, "timed out"), "may have gone out", True),
+    ((409, "the page took the code, but its Create account button stays off"), "button stays off. Nothing was sent.", False),
+])
+def test_a_form_that_may_have_gone_out_is_never_sent_twice(home, browser, ends, words, sent):
+    card_id = _asked_sign_up(home)
+    browser.refuse = {"captcha/handover/finish": ends}
+    assert _tick(home)["state"] == "again"
+    assert words in _card(card_id)[1][-1]
+    step = json.loads((home / "oma/campaigns/demo" / publications.BROWSER_STEPS).read_text(encoding="utf-8"))[card_id]
+    assert bool(step.get("sent_at")) is sent
+
+
+def test_a_form_that_went_out_is_over_even_when_its_card_cannot_go_on(home, browser, monkeypatch):
+    card_id = _asked_sign_up(home)
+    monkeypatch.setattr(owner_tick, "settle", lambda *_: False)
+    assert _tick(home)["state"] == "sent"
+    monkeypatch.setattr(owner_ticks, "_ticks", {})  # OMA restarted
+    assert _card(card_id)[0] == "blocked" and owner_ticks.listing(home) == {"ticks": []}
+
+
+def test_the_site_asking_again_is_not_a_success(home, browser):
+    card_id = _asked_sign_up(home)
+    browser.answer = {**browser.answer, "asked_again": True}
+    assert _tick(home)["state"] == "refused"
+    assert "asked for the check again" in _card(card_id)[1][-1]
+
+
+def test_nothing_goes_out_while_the_campaign_is_paused(home, browser, monkeypatch):
+    card_id = _asked_sign_up(home)
+    monkeypatch.setattr(owner_tick, "paused", lambda *_: True)
+    tick = _tick(home)
+    assert tick["state"] == "waiting" and "paused" in tick["says"]
+    assert browser.codes == [] and _card(card_id)[0] == "blocked"
+
+
+def test_only_the_check_that_waits_takes_a_code(home, browser):
+    _asked_sign_up(home)
+    with pytest.raises(WorkspaceError, match="No check on toolhub.example.evil.example waits"):
+        _tick(home, "https://toolhub.example.evil.example/signup")
+    with pytest.raises(WorkspaceError, match="wasn't ticked yet"):
+        _tick(home, recaptcha=CODE)
+    for request in ({"action": "code", "page": SIGN_UP}, {"action": "drop"}, [], {"action": "open", "campaign": "demo", "task": "t_00000000"}):
+        with pytest.raises(WorkspaceError):
+            owner_ticks.update(home, request)
+    assert browser.codes == [] and _states(home) == [("toolhub.example", "waiting")]
+
+
+def test_a_page_closed_on_purpose_is_not_opened_again_by_itself(home, browser):
+    card_id = _asked_sign_up(home)
+    for _ in range(2):  # a page is opened again at the second look that finds it closed
+        directory_live.keep_asked_pages_open(home)
+    assert _card(card_id)[0] == "blocked" and browser.tabs == {}
+
+
+def test_no_teammate_looks_at_the_card_before_the_owner(home, browser):
+    # The team lead checks every other block first, and may unblock it: here that would only take the tick away.
+    card_id = _asked_sign_up(home)
+    with connect_closing(board=BOARD) as conn:
+        assert owner_tick.asked_on(conn, card_id)["url"] == SIGN_UP
+        assert not [card for card in kanban_db.list_tasks(conn) if card.created_by == TRIAGE_AUTHOR]
+        # Once the card blocks for something else, the old tick is over.
+        assert kanban_db.unblock_task(conn, card_id)
+        dispatch_once(conn, board=BOARD, spawn_fn=lambda *_, **__: None)
+        run_id = kanban_db.get_task(conn, card_id).current_run_id
+        assert kanban_db.block_task(conn, card_id, reason="Which category fits?", kind="needs_input", expected_run_id=run_id)
+        assert owner_tick.asked_on(conn, card_id) is None
+
+
+def test_the_publisher_reads_how_a_tick_goes_and_never_sends_a_form_twice():
+    skill = Path(publications.__file__).parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    card = publication_tasks._task_body("a" * 32, 1, web_listing=True)
+    readme = (skill / "channels/README.md").read_text(encoding="utf-8")
+    listings = (skill / "references/directory-listings.md").read_text(encoding="utf-8")
+    # What it hands in, and that it ends its run instead of holding the page open.
+    assert "{claim_token, url, reason, submit}" in card and "block this card with `kanban_block` exactly as `block_card` says" in card
+    assert "`browser-step <your task id>`" in readme.replace("publications browser-step", "browser-step") and "{url, reason, submit}" in readme
+    assert '{"claim_token", "url", "reason", "submit"}' in listings
+    # What it reads when its card runs again.
+    assert "read the newest comment first" in card and "Never fill in or send a form again that went out" in card
+    assert "never send a form that went out a second time" in readme and "Never send a form that went out a second time" in listings
+    for text in (card, readme):
+        assert "hen no comment says that the form went out, it did not" in text
+    # The two answers that are for the publisher itself.
+    for text in (card, listings):
+        assert "`fill_again`" in text and "`name_the_button`" in text
+    # The owner ticks; the rest stays OMA's work.
+    assert "they do only the check" in card and "A person only ever does the check" in readme
+
+
+def test_the_chat_message_is_one_link_to_the_tick(home, browser):
+    card_id = _asked_sign_up(home)
+    items, partial = read_attention(home, "blocker", for_notification=True)
+    [item] = [item for item in items if item.key[1] == card_id]
+    alert = build_alert("blocker", item, "https://console.example")
+    assert not partial and alert.text.startswith("☑️ One tick needed: toolhub.example\n\n")
+    assert alert.text.endswith(f"Tick it here: https://console.example{item.path}")
+    # Answering or unblocking the card from the chat would not tick anything.
+    assert alert.buttons == () and "blocked" not in alert.text

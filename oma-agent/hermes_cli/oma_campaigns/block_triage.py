@@ -38,6 +38,10 @@ def queue_block_triage(conn: sqlite3.Connection, task_id: str) -> None:
     team = board_team(conn)
     if team is None or task.assignee == team.orchestrator or task.assignee not in team.roster:
         return
+    from hermes_cli.oma_campaigns.owner_tick import asked_on
+
+    if asked_on(conn, task_id):  # only the owner can tick a site's check, so no teammate looks at it first
+        return
     triage_id = _join_waiting_triage(conn, task_id, team.orchestrator) or _create_triage(
         conn, task_id, task.assignee, team.orchestrator)
     kanban_db._append_event(conn, task_id, QUEUED_EVENT, {"triage": triage_id})

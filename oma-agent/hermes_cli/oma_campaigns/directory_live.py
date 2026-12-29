@@ -368,6 +368,8 @@ def _step(home: Path, campaign_id: str, publication_id: str) -> dict:
         step = publications.active_browser_step(home, campaign_id, publication_id)
         if step is None:
             raise LiveBrowserError(409, "This task is not waiting for you in the browser.")
+        if step.get("kind") == "tick":
+            raise LiveBrowserError(409, "This check is ticked in the owner's own browser, from its card in Approvals.")
         return step
     step = publications.active_person_step(home, campaign_id, publication_id)
     if step is None:
@@ -418,6 +420,8 @@ def keep_asked_pages_open(home: Path) -> None:
             steps = publications.open_browser_steps(home, campaign_id, since)
         except (OSError, ValueError, sqlite3.Error):
             continue  # one campaign's unreadable record never costs another its page
+        # A check the owner ticks in their own browser comes back by itself (``owner_tick``): its page is closed on purpose.
+        steps = [step for step in steps if not (step.get("check") or {}).get("closes")]
         if steps and not real_browser(home, campaign_id):
             waiting += [(step["asked_at"], campaign_id, step) for step in steps]
     closed = {}

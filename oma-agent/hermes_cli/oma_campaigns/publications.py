@@ -2283,12 +2283,42 @@ def _close_finished_tabs(home: Path, campaign_id: str, directory: Path, config: 
     close_finished_tabs(home, campaign_id, keep - {""})
 
 
-def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, token: str,
-               url: str, reason: str, *, wait: float = PERSON_WAIT_SECONDS, sleep=time.sleep) -> dict:
-    """Ask a person to do one step (a CAPTCHA) in the publisher's open browser tab, and wait for them.
+def _ask_for_a_tick(home: Path, campaign_id: str, directory: Path, config: dict, publication_id: str, revision: int,
+                    token: str, url: str, reason: str, submit: str) -> dict | None:
+    """Ask the owner to tick the page's check in their own browser, where its kind allows that (``owner_tick``).
 
-    The tab stays open while this run waits. Approvals shows it live; the person works in it and presses
-    Done. Returns ``done`` once they have, or ``waiting`` after ``wait`` seconds so the publisher can ask again.
+    The claim goes back and the publisher blocks its card, so it is free for its other cards; the card's next run claims
+    the listing again. None when a person has to work in the publisher's own page, as ``ask_person`` then has them do.
+    """
+    from .owner_tick import ask
+
+    publisher, board = _publisher(home, config)
+    with connect_campaign_data(directory, write=True) as conn:
+        row = _owned_claim(conn, publication_id, revision, token)
+        if _person_step(row):
+            return None  # someone is at work in the open page, or done with it
+    try:
+        run_id = _active_publisher_task(home, board, publisher, row)
+    except (PublicationError, OSError, sqlite3.Error):
+        return None
+    asked = ask(home, campaign_id, directory, row["task_id"], run_id, url, reason, submit)
+    if asked and asked["status"] == "asked":
+        with connect_campaign_data(directory, write=True) as conn:
+            _owned_claim(conn, publication_id, revision, token)
+            conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
+                         (_now(), publication_id))
+        _close_finished_tabs(home, campaign_id, directory, config, url)
+    return asked
+
+
+def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, token: str,
+               url: str, reason: str, submit: str = "", *, wait: float = PERSON_WAIT_SECONDS, sleep=time.sleep) -> dict:
+    """Ask a person to clear a CAPTCHA the publisher can't.
+
+    The owner ticks Turnstile, reCAPTCHA and hCaptcha in their own browser: this then answers ``asked`` and the publisher
+    blocks its card. Any other check they solve in the publisher's open tab, which stays open while this run waits:
+    Approvals shows it live, and they press Done. Returns ``done`` once they have, or ``waiting`` after ``wait`` seconds
+    so the publisher can ask again.
     """
     directory, config = _campaign(home, campaign_id)
     if agent_id != _publisher(home, config)[0]:
@@ -2298,6 +2328,9 @@ def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str,
         raise PublicationError(422, "Give the http(s) address of the page the person should work on.")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 300 or not reason.isprintable():
         raise PublicationError(422, "Say what the person should do, in at most 300 characters.")
+    if asked := _ask_for_a_tick(home, campaign_id, directory, config, publication_id, revision, token, url, reason.strip(),
+                                submit):
+        return asked
     with connect_campaign_data(directory, write=True) as conn:
         row = _owned_claim(conn, publication_id, revision, token)
         step = _person_step(row)
@@ -2393,12 +2426,23 @@ def _browser_steps(directory: Path) -> dict:
     return steps if isinstance(steps, dict) else {}
 
 
-def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, url: str, reason: str) -> dict:
-    """Ask a person to do one step (a CAPTCHA) in the publisher's browser for a card with no publication yet.
+def save_browser_step(directory: Path, task_id: str, step: dict) -> None:
+    steps = {key: value for key, value in _browser_steps(directory).items() if TASK_ID.fullmatch(key)}
+    steps[task_id] = step
+    temporary = directory / f".{BROWSER_STEPS}.{uuid4().hex}"
+    temporary.write_text(json.dumps(steps), encoding="utf-8")
+    os.replace(temporary, directory / BROWSER_STEPS)
+
+
+def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, url: str, reason: str,
+                     submit: str = "") -> dict:
+    """Ask a person to clear a CAPTCHA for a card with no publication yet.
 
     The card then blocks (the publisher's own kanban_block, as the answer says) and its run ends, so the publisher
-    works on other cards meanwhile. Approvals shows the blocked card with the publisher's real browser on that page;
-    the person does the step there and answers Done, and the card's next run carries on in the same browser session.
+    works on other cards meanwhile. The owner ticks Turnstile, reCAPTCHA and hCaptcha in their own browser, and OMA sends
+    the form (``owner_tick``). For any other check Approvals shows the blocked card with the publisher's real browser on
+    that page; the person does the step there and answers Done. Either way the card's next run carries on in the same
+    browser session.
     """
     directory, config = _campaign(home, campaign_id)
     publisher, board = _publisher(home, config)
@@ -2416,12 +2460,14 @@ def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, 
         raise PublicationError(422, "Give the http(s) address of the page the person should work on.")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 300 or not reason.isprintable():
         raise PublicationError(422, "Say what the person should do, in at most 300 characters.")
+    from .owner_tick import ask
+
+    if asked := ask(home, campaign_id, directory, task_id, run_id, url, reason.strip(), submit):
+        if asked["status"] == "asked":
+            _close_finished_tabs(home, campaign_id, directory, config, url)
+        return asked
     step = {"kind": "captcha", "url": url, "reason": reason.strip(), "asked_at": _now(), "run_id": run_id}
-    steps = {key: value for key, value in _browser_steps(directory).items() if TASK_ID.fullmatch(key)}
-    steps[task_id] = step
-    temporary = directory / f".{BROWSER_STEPS}.{uuid4().hex}"
-    temporary.write_text(json.dumps(steps), encoding="utf-8")
-    os.replace(temporary, directory / BROWSER_STEPS)
+    save_browser_step(directory, task_id, step)
     _close_finished_tabs(home, campaign_id, directory, config, url)
     # A solved check lasts about two minutes and this card resumes later than that, so the person finishes the page's
     # own button too (Create account, Sign up): OMA clicking it on its next run comes too late.
@@ -2551,14 +2597,15 @@ def main(argv=None) -> int:
             result = claim_publication(*scope, args.id, args.revision)
         elif args.command == "person-step":
             data = _input()
-            if not isinstance(data, dict) or set(data) != {"claim_token", "url", "reason"}:
-                raise PublicationError(422, "Supply {claim_token, url, reason} on stdin.")
-            result = ask_person(*scope, args.id, args.revision, data["claim_token"], data["url"], data["reason"])
+            if not isinstance(data, dict) or set(data) - {"submit"} != {"claim_token", "url", "reason"}:
+                raise PublicationError(422, "Supply {claim_token, url, reason, submit} on stdin.")
+            result = ask_person(*scope, args.id, args.revision, data["claim_token"], data["url"], data["reason"],
+                                data.get("submit", ""))
         elif args.command == "browser-step":
             data = _input()
-            if not isinstance(data, dict) or set(data) != {"url", "reason"}:
-                raise PublicationError(422, "Supply {url, reason} on stdin.")
-            result = ask_browser_step(*scope, args.task_id, data["url"], data["reason"])
+            if not isinstance(data, dict) or set(data) - {"submit"} != {"url", "reason"}:
+                raise PublicationError(422, "Supply {url, reason, submit} on stdin.")
+            result = ask_browser_step(*scope, args.task_id, data["url"], data["reason"], data.get("submit", ""))
         elif args.command == "found":
             data = _input()
             if not isinstance(data, dict) or set(data) != {"url"}:

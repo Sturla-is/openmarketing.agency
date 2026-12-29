@@ -1695,9 +1695,9 @@ def test_asking_a_person_closes_finished_cards_tabs_but_keeps_every_asked_page(d
         def json(self):
             return self._body
 
-    def fake(method, url, *, headers, timeout, **kwargs):
+    def fake(method, url, *, headers, timeout, params=None, json=None, **_):
         path = url.removeprefix("http://127.0.0.1:9377")
-        assert kwargs["params"] == {"userId": "oma-demo__publisher"}
+        assert (params or json)["userId"] == "oma-demo__publisher"  # the add-on takes the session in the body
         if method == "DELETE":
             tabs[:] = [tab for tab in tabs if f"/tabs/{tab['tabId']}" != path]
         return Reply({"tabs": list(tabs)})
@@ -1779,7 +1779,8 @@ def test_the_page_behind_a_blocked_card_stays_open_until_the_person_comes(direct
             return {"tabs": [{"tabId": "t-1", "url": "https://alternativeto.net/account/signup"}]}
 
     def fake(method, url, **_):
-        if method == "POST":
+        # Asking first looks for a check the owner can tick in their own browser; this page has another kind.
+        if method == "POST" and not url.endswith("/captcha/handover"):
             used.append(url.removeprefix("http://127.0.0.1:9377"))
         return Reply()
 
