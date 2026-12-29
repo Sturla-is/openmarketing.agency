@@ -18,6 +18,7 @@ from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_replace
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.campaign_status import campaign_status
+from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.connection_state import PLAN_TOOLS, PLAN_TOOLS_AT, effective_sources, plan_review_fields
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _install_lock
 from hermes_cli.oma_campaigns.instructions import saved_text as read_instructions
@@ -66,7 +67,7 @@ def _describe(changes: dict) -> str:
                      for kind, keys in changes.items() if keys)
 
 
-def _card_body(changes: dict) -> str:
+def _card_body(changes: dict, *, grouped: bool = False) -> str:
     return "\n".join([
         "The campaign's tools changed since its plan was last reviewed:",
         _describe(changes),
@@ -77,7 +78,9 @@ def _card_body(changes: dict) -> str:
         "2. Check with your own tools which of them you can actually use. A tool with no source isn't connected yet. "
         "The connected tools decide which channels the campaign works on, and they win over the play: when the play "
         "calls for a tool that was removed or isn't connected, leave that part out, even if the play requires it. "
-        "Don't keep it as a step a person does by hand, whatever fallback the play gives.",
+        "Don't keep it as a step a person does by hand, whatever fallback the play gives."
+        + (" The tools of one entry in `groups` are alternatives for the same job: one connected tool is enough for its "
+           "steps, and the others are not missing." if grouped else ""),
         "3. Rewrite only the plan steps a changed or unconnected tool affects. Use a newly added tool where it serves "
         "the step. Take a channel whose tool was removed or isn't connected out of the step, with its cadence, and "
         "keep the rest: \"3 posts a week on LinkedIn and 5 on X\" with only X connected becomes \"5 posts a week on X\". "
@@ -119,7 +122,7 @@ def on_resume(home: Path, campaign: dict, board: str) -> dict:
         if open_review(conn, orchestrator) is None:
             kanban_db.create_task(
                 conn, board=board, assignee=orchestrator, created_by=AUTHOR,
-                title="Update the plan for the campaign's changed tools", body=_card_body(changes),
+                title="Update the plan for the campaign's changed tools", body=_card_body(changes, grouped=bool(tool_groups.groups(campaign))),
                 user_summary="Revise the campaign plan to use the tools it has now.", workspace_kind="scratch",
                 idempotency_key=f"{AUTHOR}:{campaign['id']}:{_digest(effective_sources(campaign))}")
     return campaign
@@ -141,6 +144,7 @@ def plan_tools(home: Path, campaign_id: str) -> dict:
         "campaign_id": campaign_id,
         "tools": [{"id": key, "name": names.get(key, {}).get("name", key), "source": source}
                   for key, source in sources.items()],
+        **({"groups": groups} if (groups := tool_groups.groups(config)) else {}),
         "tools_digest": _digest(sources),
         "reviewed_at": config.get(PLAN_TOOLS_AT),
         "changes": tool_changes(config) if PLAN_TOOLS in config else None,

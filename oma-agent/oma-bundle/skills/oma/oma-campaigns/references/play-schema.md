@@ -18,6 +18,7 @@ A play is a folder with a `play.yaml`, a `rules.md` and an `example.md`. Bundled
 | `time_to_signal` | yes | When leading signals should appear, so reviews don't judge too early. |
 | `requires` | yes | Channels the play reads or writes. See below. |
 | `tools` | no | Extra capabilities such as `video_render`. |
+| `integration_groups` | no | Alternative tools for one job, such as video generation. See below. |
 | `roster` | yes | Roles. Must include `orchestrator` and `publisher`. See below. |
 | `deliverables` | yes | What the campaign ships and how often. See below. |
 | `jobs` | yes | Scheduled work. Must include `campaign-review` owned by the orchestrator. |
@@ -43,6 +44,22 @@ Unknown fields fail validation, so typos are caught. `TODO` anywhere in `play.ya
 - `fallback`: what happens when the channel is not connected. `assisted` (writes only): OMA prepares the work, a person publishes it, and the publisher reads it back and records the URL. `research_only` (reads only): the campaign runs on public data and makes no performance claims. `none`: the play is not eligible without this access.
 - Plan writes based on the authorized connector, account permissions, and the platform's rules for the action and destination. `write_policy` labels are planning metadata, not gates. Use `assisted` only as a fallback where a person is both available and permitted to act.
 - `optional: true` means the play uses the channel when it is there. Non-optional entries are the play's core channels. The Console offers their apps to connect while the campaign's own plan is being written, so mark a channel some campaigns leave out as optional.
+
+## `integration_groups`
+
+```yaml
+integration_groups:
+  - id: video-generation        # lowercase, hyphen-separated slug
+    name: Video generation      # at most 60 characters; the owner reads it
+    needed: one                 # one: at least one tool is connected before the start; none: optional
+    integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]
+```
+
+- Use a group when several tools do the same job and any of them will do. The owner sees all of them from the start, also while the campaign's own plan is being written, and connects one or more. The others never hold back the start.
+- OMA never links a tool of a group by itself, not even one that needs no account, because it could spend the owner's Composio balance.
+- List 2 or more tools by their IDs in the integration catalog. A tool is in one group at most.
+- A tool that needs the owner's own key, such as `byte-plus-ark`, may be in a group when another tool of it can be connected without one.
+- Write no keys or accounts here. A tool's own MCP address and sign-in are in the catalog (`external_mcp`), not in the play.
 
 ## `roster`
 
@@ -143,6 +160,7 @@ Additions can't redefine existing values. For new channels, use `write_policy: a
 | `plan` with slots filled | `plans` |
 | `deliverables` | Outcomes to ship in `plans` and outputs in the owning agent's SOUL |
 | `requires` (minus unused optional channels) | Declared connector IDs in `integrations` (also each Composio toolkit a `requires` note names as the way to read or write, such as `getanyapi`), catalog category labels in `integration_categories`, prerequisites in `plans` |
+| `integration_groups` | The same `integration_groups`, copied whole, with every tool of each group in `integrations` too |
 | `roster` | One existing agent record per role: verified toolsets and skill IDs, plus a SOUL with the role, per-run output, applicable rules and business limits, and saves path |
 | `jobs` | The owning agent's `jobs` list, drafted with `scripts/plays.py jobs` |
 | `kickoff` | The campaign's `kickoff` list, each task adapted and owned by its role; OMA queues it at the first start |

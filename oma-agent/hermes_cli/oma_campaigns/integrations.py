@@ -20,8 +20,8 @@ def composio_integration_ids(catalog: dict) -> set[str]:
     return {key for key, row in catalog.items() if key != "composio" and row.get("composio")}
 
 
-def connectable(row: dict) -> bool:
-    """Whether the operator can connect a catalog tool without bringing their own credentials.
+def one_click(row: dict) -> bool:
+    """Whether OMA or Composio connects a catalog tool without the operator's own developer credentials.
 
     True for an OMA local app, a Composio Instant toolkit (runs on the Composio balance), a
     toolkit with Composio-managed sign-in (``managed``, from ``managedAuth`` in Composio's public
@@ -30,6 +30,12 @@ def connectable(row: dict) -> bool:
     Composio toolkits need an auth config with the operator's own credentials.
     """
     return bool(row.get("local") or row.get("instant") or row.get("managed") or row.get("auth") in ("none", "dcr"))
+
+
+def connectable(row: dict) -> bool:
+    """Whether the operator can connect a catalog tool in Campaign → Tools without their own developer credentials:
+    ``one_click``, or the provider's official remote MCP server (``external_mcp``: its address and sign-in)."""
+    return one_click(row) or bool(row.get("external_mcp"))
 
 
 @lru_cache(maxsize=1)
@@ -96,12 +102,19 @@ def local_apps(record: dict, observed: set[str]) -> list[dict]:
     ]
 
 
+def external_mcp_tools() -> list[dict]:
+    """The tools the owner connects through the provider's own MCP server, with the sign-in each one asks for."""
+    return [{"id": key, "name": row["name"], "auth": row["external_mcp"]["auth"]}
+            for key, row in integration_catalog().items() if row.get("external_mcp")]
+
+
 def brand_candidates(home: Path) -> dict:
     path = _member(_member(_member(home, "oma"), "brand"), "config.yaml")
     try:
         record = read_mapping(path)
     except FileNotFoundError:
-        return {"candidates": [], "unmapped": [], "own_credentials": [], "local_apps": local_apps({}, set())}
+        return {"candidates": [], "unmapped": [], "own_credentials": [], "local_apps": local_apps({}, set()),
+                "external_mcp": external_mcp_tools()}
     validate_record("brand", record, path)
     catalog = integration_catalog()
     aliases = {
@@ -113,8 +126,9 @@ def brand_candidates(home: Path) -> dict:
     observed.update(row["platform"] for row in record.get("channels", {}).get("social", ())
                     if row["status"] == "verified")
     canonical = {aliases.get(key, key.replace("_", "-")) for key in observed}
-    known = canonical & (composio_integration_ids(catalog) | {key for key, row in catalog.items() if row.get("local")})
+    known = canonical & (composio_integration_ids(catalog)
+                         | {key for key, row in catalog.items() if row.get("local") or row.get("external_mcp")})
     supported = {key for key in known if connectable(catalog[key])}
     return {"candidates": sorted(supported), "unmapped": sorted(canonical - known),
             "own_credentials": sorted(known - supported),
-            "local_apps": local_apps(record, canonical)}
+            "local_apps": local_apps(record, canonical), "external_mcp": external_mcp_tools()}

@@ -35,9 +35,9 @@ from hermes_yaml import YAMLError, roundtrip_yaml, safe_load
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
-from hermes_cli.oma_campaigns import connection_state, error_reports, workspace_tools
-from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, integration_catalog
-from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_notice, play_tools
+from hermes_cli.oma_campaigns import connection_state, error_reports, tool_groups, workspace_tools
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, integration_catalog, one_click
+from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
 from tools.mcp_approved_http import DIRECT_MCP_ENV_PREFIX, POLICY_KEY, load_endpoints
 
 from . import DEFAULT_WORKSPACE_PORT
@@ -332,6 +332,8 @@ def _catalog_tool(key, item):
         tool["instant"] = True
     if item.get("managed") is True:
         tool["managed"] = True
+    if item.get("external_mcp"):
+        tool["external_mcp"] = dict(item["external_mcp"])
     return tool
 
 
@@ -1159,6 +1161,7 @@ def update_campaign_configuration(root, campaign_id, update):
         document = yaml.load(source)
         if integrations is not None:
             document["integrations"] = integrations
+            tool_groups.prune(document)
             if connection_state.CONNECTIONS in document:
                 try:
                     saved = connection_state.saved_bindings(document)
@@ -1996,14 +1999,15 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
     """Report each integration's source and status. ``fresh`` asks Composio again instead of a cached answer.
 
     With ``edit_lock``, an integration that has no saved source and whose Composio toolkit has an
-    active connection defaults to Composio: the binding is saved like a Change source choice.
+    active connection defaults to Composio: the binding is saved like a Change source choice. A tool of a group never
+    does: the owner chooses among its alternatives, and an Instant one would spend their Composio balance.
     While the campaign's own plan is being written the answer is ``early``, and nothing is saved.
     """
     result = _campaign_tool_connections(root, campaign_id, fresh=fresh)
     if edit_lock is None or not result["configured"] or result.get("early"):
         return result
     defaults = [row["id"] for row in result["integrations"]
-                if not row["explicit"] and row["composio"]
+                if not row["explicit"] and row["composio"] and not row.get("group")
                 and (result["connections"].get(row["composio"]) is True or result["instant"].get(row["composio"]) is True)]
     if defaults and default_composio_bindings(root, campaign_id, defaults, edit_lock):
         result = _campaign_tool_connections(root, campaign_id, probe=(True, result["connections"], None))
@@ -2011,7 +2015,8 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
 
 
 def default_composio_bindings(root, campaign_id, keys, edit_lock):
-    """Save Composio as the source of each integration that still has no saved source. Never overrides a choice."""
+    """Save Composio as the source of each integration that still has no saved source. Never overrides a choice, and
+    never makes one among the alternatives of a group."""
     binding = {"source": connection_state.COMPOSIO}
     saved_any = False
     for key in keys:
@@ -2020,7 +2025,7 @@ def default_composio_bindings(root, campaign_id, keys, edit_lock):
             selected = connection_state.selected_ids(current)
             try:
                 saved = connection_state.saved_bindings(current)
-                if key not in selected or key in saved:
+                if key not in selected or key in saved or key in tool_groups.members(current):
                     raise WorkspaceError(409, "This campaign changed. Reload its tools and try again.")
                 proposed = {**current, "integrations": selected,
                             connection_state.CONNECTIONS: connection_state.pack_bindings({**saved, key: binding})}
@@ -2044,7 +2049,8 @@ def _campaign_tool_connections(root, campaign_id, *, probe=None, fresh=False):
     # The plan that names its tools isn't there yet. The owner can already sign in to the apps its play always uses.
     early = unwritten_plan(root.parent, campaign_id) is not None
     if early and not connection_state.selected_ids(data):
-        data = {**data, "integrations": play_tools(root.parent, data)}
+        data = {**data, "integrations": play_tools(root.parent, data), tool_groups.FIELD: play_groups(root.parent, data)}
+    groups, group_of = tool_groups.groups(data), tool_groups.members(data)
     try:
         saved = connection_state.saved_bindings(data)
         effective = connection_state.effective_sources(data)
@@ -2095,12 +2101,15 @@ def _campaign_tool_connections(root, campaign_id, *, probe=None, fresh=False):
                                    **{key: account[key] for key in ("title", "picture") if account.get(key)}} for account in accounts],
                      **({"account_missing": True} if missing else {}),
                      "connectable": connectable(item),
+                     **({"group": group_of[key]} if key in group_of else {}),
+                     **({"external_mcp": dict(item["external_mcp"])} if item.get("external_mcp") else {}),
                      "deployments": deployments, "local_status": local_status,
                      "applied": applied, "external_endpoints": external_endpoints})
     shared = workspace_tools.describe(elsewhere, saved, composio=(configured, connections, error), accounts=signed_in,
                                       endpoints=endpoints, inventory=inventory)
     return {"revision": sha256(source).hexdigest(), "configured": configured, "connections": connections,
-            "instant": instant, "integrations": rows, "elsewhere": shared, **({"early": True} if early else {})}
+            "instant": instant, "integrations": rows, "elsewhere": shared,
+            **({"groups": groups} if groups else {}), **({"early": True} if early else {})}
 
 
 def _external_endpoint_choices(home):
@@ -2151,7 +2160,7 @@ def composio_instant(slugs):
 
 
 def update_campaign_integrations(root, campaign_id, request, edit_lock):
-    """Add a Composio toolkit to the campaign's integrations, or remove an integration and its source."""
+    """Add a Composio toolkit to the campaign's integrations, or remove an integration, its source and its place in a group."""
     if (not isinstance(request, dict) or request.keys() != {"revision", "integration_id", "action"}
             or request["action"] not in ("add", "remove") or not valid_migration_id(request["revision"])
             or not connection_state.matches(INTEGRATION_ID, request["integration_id"])):
@@ -2183,6 +2192,8 @@ def update_campaign_integrations(root, campaign_id, request, edit_lock):
             saved.pop(key, None)
         proposed = {**current, "integrations": selected,
                     connection_state.CONNECTIONS: connection_state.pack_bindings(saved)}
+        if add:
+            tool_groups.rejoin(proposed, key, play_groups(root.parent, current))
         try:
             connection_state.validate_routing(proposed)
         except ValueError as error:
@@ -2237,7 +2248,7 @@ def campaign_tool_sign_in(root, campaign_id, request):
     wanted = row.get("account_missing") or (request.get("another") and row["accounts"])
     if status["connections"].get(slug) and not wanted:
         raise WorkspaceError(409, f"Your {name} account is already signed in. Use it for this campaign.", code="signed_in")
-    if not row["connectable"]:
+    if not one_click(integration_catalog().get(key, {})):  # ``connectable`` may only mean its own MCP server
         raise WorkspaceError(409, f"{name} can’t be connected here yet." if host_keys.supplied(root)
                              else f"Composio has no one-click sign-in for {name}. Add your own credentials in Composio.")
     try:
@@ -2375,6 +2386,9 @@ def persist_integration_connection(root, campaign_id, edit_lock, revised, key, b
         prior = connection_state.saved_bindings(document)
         document["integrations"] = proposed["integrations"]
         document[connection_state.CONNECTIONS] = proposed[connection_state.CONNECTIONS]
+        if proposed.get(tool_groups.FIELD) != document.get(tool_groups.FIELD):
+            document[tool_groups.FIELD] = proposed[tool_groups.FIELD]
+        tool_groups.prune(document)
         text = StringIO()
         yaml.dump(document, text)
         updated = text.getvalue().encode()
