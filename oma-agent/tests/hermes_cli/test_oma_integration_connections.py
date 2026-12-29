@@ -1077,6 +1077,18 @@ def test_a_sign_in_link_is_composios_own_link_for_the_one_toolkit(monkeypatch):
             custom_mcp.toolkit_sign_in_link("https://router.example.test/mcp", {}, "gmail")
 
 
+def test_toolkit_connections_reads_a_router_that_keeps_one_account_per_app(monkeypatch):
+    from hermes_cli.oma_workspace import custom_mcp
+
+    calls = _fake_router(monkeypatch, {"successful": True, "data": {"results": {
+        "gmail": {"toolkit": "gmail", "status": "active", "connected_account_id": "ca_only"},
+        "notion": {"toolkit": "notion", "status": "initiated", "redirect_url": "https://connect.composio.dev/link/lk_x"},
+    }}})
+    assert custom_mcp.toolkit_connections("https://router.example.test/mcp", {}, ["gmail", "notion"]) == {
+        "gmail": True, "notion": False}
+    assert calls[1] == (custom_mcp.COMPOSIO_SEARCH, {"queries": [{"use_case": "use the notion toolkit"}]})
+
+
 def test_toolkit_connections_counts_a_toolkit_that_needs_no_sign_in(monkeypatch):
     """Composio lists no accounts for a no-sign-in toolkit; its search says it's ready, and only that adds a connection."""
     import contextlib

@@ -135,6 +135,21 @@ def test_connected_properties_cover_hosts_and_their_queries_are_saved_without_se
     assert KEY not in saved and not any(code in saved for code in BING_CODES)
 
 
+def test_a_router_with_one_account_per_app_is_read_without_naming_the_account(tmp_path, monkeypatch):
+    calls = _router(monkeypatch, {
+        "google_search_console": {"toolkit": "google_search_console", "status": "active", "connected_account_id": "ca_only"},
+        "bing_webmaster_tools": {"toolkit": "bing_webmaster_tools", "status": "initiated"},
+    }, {
+        "GOOGLE_SEARCH_CONSOLE_LIST_SITES": _executed("GOOGLE_SEARCH_CONSOLE_LIST_SITES", {
+            "siteEntry": [{"siteUrl": "sc-domain:example.com", "permissionLevel": "siteOwner"}]}),
+        "GOOGLE_SEARCH_CONSOLE_SEARCH_ANALYTICS_QUERY": _executed("GOOGLE_SEARCH_CONSOLE_SEARCH_ANALYTICS_QUERY", {"rows": []}),
+    })
+    [host] = search_properties.check(tmp_path, ["example.com"], today=date(2026, 12, 20))["hosts"]
+    assert (host["search_console"], host["bing"]) == ("verified", "not_connected")
+    tools = [arguments["tools"][0] for name, arguments in calls if name == search_properties.MULTI]
+    assert len(tools) == 2 and not any("account" in tool for tool in tools)
+
+
 def test_a_connected_tool_that_does_not_answer_is_unknown_and_an_unconnected_one_is_not_connected(tmp_path, monkeypatch):
     _router(monkeypatch, {
         "google_search_console": _account("google_search_console", "gsc_main"),

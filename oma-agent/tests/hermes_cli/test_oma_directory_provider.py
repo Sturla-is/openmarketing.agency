@@ -239,3 +239,44 @@ def test_verification_distinguishes_read_failures_from_uncertain_write(tmp_path,
     with pytest.raises(provider.DirectoryProviderError, match="uncertain result") as verify:
         service.verify_from_inbox("ca_work", EMAIL, PRODUCT, STARTED)
     assert verify.value.may_have_written is True and TOKEN not in str(verify.value)
+
+
+@pytest.fixture
+def one_account_router(router, monkeypatch):
+    """A router that keeps one account per app: no ``accounts`` list, and a call that names an account is refused."""
+    calls, results = router
+    row = {"toolkit": "gmail", "status": "active", "has_active_connection": True, "connected_account_id": "ca_only",
+           "current_user_info": {"email": EMAIL}}
+    shared = provider._call_router
+
+    def call(home, name, arguments):
+        if name == "COMPOSIO_MANAGE_CONNECTIONS":
+            calls.append((home, name, arguments))
+            return _response({"results": {"gmail": row}})
+        if any("account" in tool for tool in arguments["tools"]):
+            return SimpleNamespace(isError=True, content=[SimpleNamespace(text="Invalid arguments: account")])
+        arguments["tools"][0].setdefault("account", None)  # The shared fake reads it.
+        return shared(home, name, arguments)
+
+    monkeypatch.setattr(provider, "_call_router", call)
+    return row, results
+
+
+def test_a_router_with_one_account_per_app_reads_that_inbox(tmp_path, one_account_router):
+    assert provider.DirectoryGmail(tmp_path).mailbox(EMAIL) == "ca_only"
+    # A later process has only the saved account ID.
+    assert provider.ToolfoundProvider(tmp_path).verify_from_inbox("ca_only", EMAIL, PRODUCT, STARTED)
+
+
+@pytest.mark.parametrize(("change", "pinned", "inbox"), [
+    ({}, "ca_before", EMAIL),
+    ({}, None, "someone@example.com"),
+    ({"status": "initiated"}, None, EMAIL),
+    ({"connected_account_id": None}, None, EMAIL),
+])
+def test_a_router_with_one_account_per_app_still_needs_the_right_active_inbox(tmp_path, one_account_router, change, pinned, inbox):
+    row, results = one_account_router
+    row.update(change)
+    results["GMAIL_GET_PROFILE"] = {"emailAddress": inbox}
+    with pytest.raises(provider.DirectoryProviderError, match="matches the submission address"):
+        provider.DirectoryGmail(tmp_path).mailbox(EMAIL, pinned)
