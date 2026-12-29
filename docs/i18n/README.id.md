@@ -76,11 +76,11 @@ Anda tidak perlu pengalaman pemasaran untuk menggunakannya. OMA menjelaskan renc
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Tempel tautan</b><br><sub>Situs web atau repo GitHub Anda</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Riset</b><br><sub>Merek, pasar, pembeli, dan saluran</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Rencana</b><br><sub>Playbook dan draf kampanye untuk Anda konfirmasi</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Pelaksanaan</b><br><sub>Konten dibuat dan diterbitkan sesuai jadwal</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Pengukuran</b><br><sub>Hasil dibaca, dan rencana disesuaikan</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Tempel tautan</b><br><sub>Situs web atau repo GitHub Anda</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Riset</b><br><sub>Merek, pasar, pembeli, dan saluran</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Rencana</b><br><sub>Playbook dan draf kampanye untuk Anda konfirmasi</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Pelaksanaan</b><br><sub>Artikel, postingan, video, carousel, tutorial, peluncuran, pendaftaran direktori, jawaban untuk pembeli, newsletter, dan perbaikan SEO, semuanya dikerjakan untuk Anda</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Pengukuran</b><br><sub>Hasil dibaca, dan rencana disesuaikan</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ Anda tidak perlu pengalaman pemasaran untuk menggunakannya. OMA menjelaskan renc
 
 ## 👀 Lihat OMA bekerja
 
-OMA sendiri yang mengerjakan pemasarannya. OMA meneliti pasar Anda, merencanakan kampanye, menulis artikel, membuat video, menjalankan peluncuran, menjawab pembeli, memperbaiki SEO Anda, dan mengukur apa yang berhasil. Anda hanya mengambil keputusan.
+OMA sendiri yang mengerjakan pemasarannya. OMA meneliti pasar Anda, merencanakan kampanye, menulis artikel dan postingan, membuat video, carousel, dan tutorial, menjalankan peluncuran, mendaftarkan Anda di direktori, menjawab pembeli, mengirim newsletter, memperbaiki SEO Anda, dan mengukur apa yang berhasil. Anda hanya mengambil keputusan.
 
 <table>
   <tr>

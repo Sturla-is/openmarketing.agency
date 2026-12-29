@@ -76,11 +76,11 @@ OMA에 웹사이트나 GitHub 저장소를 알려 주세요. OMA는 제품과 �
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. 링크 붙여넣기</b><br><sub>웹사이트 또는 GitHub 저장소</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 조사</b><br><sub>브랜드, 시장, 구매자, 채널</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 계획</b><br><sub>확인할 플레이북과 캠페인 초안</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 실행</b><br><sub>일정에 맞춰 콘텐츠 제작 및 게시</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 측정</b><br><sub>결과를 읽고 계획을 조정</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. 링크 붙여넣기</b><br><sub>웹사이트 또는 GitHub 저장소</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 조사</b><br><sub>브랜드, 시장, 구매자, 채널</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 계획</b><br><sub>확인할 플레이북과 캠페인 초안</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 실행</b><br><sub>글, 소셜 게시물, 동영상, 캐러셀, 튜토리얼, 출시, 디렉터리 등록, 구매자 답변, 뉴스레터, SEO 수정까지 모두 대신 합니다</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 측정</b><br><sub>결과를 읽고 계획을 조정</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ OMA에 웹사이트나 GitHub 저장소를 알려 주세요. OMA는 제품과 �
 
 ## 👀 OMA가 일하는 모습
 
-OMA가 마케팅 업무를 직접 합니다. 시장을 조사하고, 캠페인을 계획하고, 글을 쓰고, 동영상을 만들고, 출시를 진행하고, 구매자의 질문에 답하고, SEO를 고치고, 무엇이 효과가 있었는지 측정합니다. 사용자는 결정만 하면 됩니다.
+OMA가 마케팅 업무를 직접 합니다. 시장을 조사하고, 캠페인을 계획하고, 글과 소셜 게시물을 쓰고, 동영상과 캐러셀과 튜토리얼을 만들고, 출시를 진행하고, 디렉터리에 등록하고, 구매자의 질문에 답하고, 뉴스레터를 보내고, SEO를 고치고, 무엇이 효과가 있었는지 측정합니다. 사용자는 결정만 하면 됩니다.
 
 <table>
   <tr>

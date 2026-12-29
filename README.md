@@ -76,11 +76,11 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Paste a link</b><br><sub>Your website or GitHub repo</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Research</b><br><sub>Brand, market, buyers and channels</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>A playbook and draft campaigns for you to confirm</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Work</b><br><sub>Content made and published on a schedule</sub></td>
-    <td align="center" width="20%"><img src="oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Measure</b><br><sub>Results read, and the plan adjusted</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Paste a link</b><br><sub>Your website or GitHub repo</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Research</b><br><sub>Brand, market, buyers and channels</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>A playbook and draft campaigns for you to confirm</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Work</b><br><sub>Articles, social posts, videos, carousels, tutorials, launches, directory listings, replies to buyers, newsletters and SEO fixes, all done for you</sub></td>
+    <td align="center" valign="top" width="20%"><img src="oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Measure</b><br><sub>Results read, and the plan adjusted</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
 
 ## 👀 See OMA at work
 
-OMA does the marketing work itself. It researches your market, plans the campaigns, writes the articles, makes the videos, runs the launches, answers buyers, fixes your SEO and measures what worked. You only make the decisions.
+OMA does the marketing work itself. It researches your market, plans the campaigns, writes the articles and social posts, makes the videos, carousels and tutorials, runs the launches, lists you in directories, answers buyers, sends the newsletters, fixes your SEO and measures what worked. You only make the decisions.
 
 <table>
   <tr>

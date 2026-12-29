@@ -76,11 +76,11 @@ OMAに、ウェブサイトかGitHubリポジトリを渡します。OMAは、�
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. リンクを貼り付ける</b><br><sub>ウェブサイトまたはGitHubリポジトリ</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 調査</b><br><sub>ブランド、市場、買い手、チャネル</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 計画</b><br><sub>あなたが確認するプレイブックとキャンペーンの下書き</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 実行</b><br><sub>スケジュールに沿ってコンテンツを作成し、公開</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 測定</b><br><sub>結果を読み取り、計画を調整</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. リンクを貼り付ける</b><br><sub>ウェブサイトまたはGitHubリポジトリ</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 調査</b><br><sub>ブランド、市場、買い手、チャネル</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 計画</b><br><sub>あなたが確認するプレイブックとキャンペーンの下書き</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 実行</b><br><sub>記事、SNS投稿、動画、カルーセル、チュートリアル、ローンチ、ディレクトリ掲載、買い手への返信、ニュースレター、SEOの修正まで、すべてOMAが行います</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 測定</b><br><sub>結果を読み取り、計画を調整</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ OMAに、ウェブサイトかGitHubリポジトリを渡します。OMAは、�
 
 ## 👀 OMAが働く様子
 
-OMAがマーケティングの仕事そのものを行います。市場を調べ、キャンペーンを計画し、記事を書き、動画を作り、ローンチを実行し、買い手の質問に答え、SEOを修正し、何が効果を上げたかを測定します。あなたは決めるだけです。
+OMAがマーケティングの仕事そのものを行います。市場を調べ、キャンペーンを計画し、記事とSNS投稿を書き、動画、カルーセル、チュートリアルを作り、ローンチを実行し、ディレクトリに掲載し、買い手の質問に答え、ニュースレターを送り、SEOを修正し、何が効果を上げたかを測定します。あなたは決めるだけです。
 
 <table>
   <tr>

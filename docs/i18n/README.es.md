@@ -76,11 +76,11 @@ No necesitas experiencia en marketing para usarla. OMA explica su plan con palab
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Pega un enlace</b><br><sub>Tu sitio web o repositorio de GitHub</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Investigación</b><br><sub>Marca, mercado, compradores y canales</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>Un playbook y borradores de campañas para que los confirmes</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Ejecución</b><br><sub>Contenido creado y publicado según un calendario</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Medición</b><br><sub>Se leen los resultados y se ajusta el plan</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Pega un enlace</b><br><sub>Tu sitio web o repositorio de GitHub</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Investigación</b><br><sub>Marca, mercado, compradores y canales</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>Un playbook y borradores de campañas para que los confirmes</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Ejecución</b><br><sub>Artículos, publicaciones, videos, carruseles, tutoriales, lanzamientos, fichas en directorios, respuestas a compradores, newsletters y correcciones de SEO, todo hecho para ti</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Medición</b><br><sub>Se leen los resultados y se ajusta el plan</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ No necesitas experiencia en marketing para usarla. OMA explica su plan con palab
 
 ## 👀 Mira a OMA en acción
 
-OMA hace ella misma el trabajo de marketing. Investiga tu mercado, planifica las campañas, escribe los artículos, crea los vídeos, lleva a cabo los lanzamientos, responde a los compradores, corrige tu SEO y mide lo que funcionó. Tú solo tomas las decisiones.
+OMA hace ella misma el trabajo de marketing. Investiga tu mercado, planifica las campañas, escribe los artículos y las publicaciones, crea los videos, los carruseles y los tutoriales, lleva a cabo los lanzamientos, te incluye en directorios, responde a los compradores, envía las newsletters, corrige tu SEO y mide lo que funcionó. Tú solo tomas las decisiones.
 
 <table>
   <tr>

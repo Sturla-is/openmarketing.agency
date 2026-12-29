@@ -76,11 +76,11 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. 粘贴链接</b><br><sub>你的网站或 GitHub 仓库</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 研究</b><br><sub>品牌、市场、买家和渠道</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 计划</b><br><sub>一份营销手册（playbook）和营销活动草案，由你确认</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 执行</b><br><sub>按日程制作并发布内容</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 衡量</b><br><sub>读取结果，并调整计划</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. 粘贴链接</b><br><sub>你的网站或 GitHub 仓库</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. 研究</b><br><sub>品牌、市场、买家和渠道</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. 计划</b><br><sub>一份营销手册（playbook）和营销活动草案，由你确认</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. 执行</b><br><sub>文章、社交帖子、视频、轮播图、教程、产品发布、目录站收录、回复买家、邮件通讯和 SEO 修复，全部为你完成</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. 衡量</b><br><sub>读取结果，并调整计划</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
 
 ## 👀 看 OMA 如何工作
 
-OMA 亲自完成营销工作。它研究你的市场，规划营销活动，撰写文章，制作视频，执行产品发布，回答买家的问题，修复你的 SEO，并衡量哪些做法有效。你只需要做决定。
+OMA 亲自完成营销工作。它研究你的市场，规划营销活动，撰写文章和社交帖子，制作视频、轮播图和教程，执行产品发布，把你的产品提交到目录站，回答买家的问题，发送邮件通讯，修复你的 SEO，并衡量哪些做法有效。你只需要做决定。
 
 <table>
   <tr>

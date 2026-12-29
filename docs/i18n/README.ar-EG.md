@@ -78,11 +78,11 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. الصق رابطًا</b><br><sub>موقعك أو مستودعك على GitHub</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. البحث</b><br><sub>العلامة التجارية والسوق والمشترون والقنوات</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. الخطة</b><br><sub>دليل تسويق (playbook) ومسودات حملات لتؤكدها</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. التنفيذ</b><br><sub>محتوى يُصنع ويُنشر وفق جدول زمني</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. القياس</b><br><sub>تُقرأ النتائج وتُعدَّل الخطة</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. الصق رابطًا</b><br><sub>موقعك أو مستودعك على GitHub</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. البحث</b><br><sub>العلامة التجارية والسوق والمشترون والقنوات</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. الخطة</b><br><sub>دليل تسويق (playbook) ومسودات حملات لتؤكدها</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. التنفيذ</b><br><sub>مقالات ومنشورات وفيديوهات ومنشورات متعددة الصور ودروس وعمليات إطلاق وإدراج في الأدلة وردود على المشترين ونشرات بريدية وإصلاحات SEO، وكلها تُنجز من أجلك</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. القياس</b><br><sub>تُقرأ النتائج وتُعدَّل الخطة</sub></td>
   </tr>
 </table>
 
@@ -90,7 +90,7 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
 
 ## 👀 شاهد OMA أثناء العمل
 
-تقوم OMA بعمل التسويق بنفسها. تبحث في سوقك، وتخطط للحملات، وتكتب المقالات، وتصنع الفيديوهات، وتدير عمليات الإطلاق، وتجيب المشترين، وتصلح مشكلات SEO في موقعك، وتقيس ما نجح. وما عليك إلا اتخاذ القرارات.
+تقوم OMA بعمل التسويق بنفسها. تبحث في سوقك، وتخطط للحملات، وتكتب المقالات والمنشورات، وتصنع الفيديوهات والمنشورات متعددة الصور والدروس، وتدير عمليات الإطلاق، وتدرجك في الأدلة، وتجيب المشترين، وترسل النشرات البريدية، وتصلح مشكلات SEO في موقعك، وتقيس ما نجح. وما عليك إلا اتخاذ القرارات.
 
 <table>
   <tr>

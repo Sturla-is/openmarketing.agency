@@ -76,11 +76,11 @@ Kullanmak için pazarlama deneyimine ihtiyacınız yok. OMA planını sade bir d
 
 <table>
   <tr>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Bağlantı yapıştırın</b><br><sub>Web siteniz veya GitHub deponuz</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Araştırma</b><br><sub>Marka, pazar, alıcılar ve kanallar</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>Onayınıza sunulan bir playbook ve kampanya taslakları</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Çalışma</b><br><sub>Bir takvime göre hazırlanan ve yayımlanan içerik</sub></td>
-    <td align="center" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Ölçüm</b><br><sub>Sonuçlar okunur ve plan ayarlanır</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/bottle.webp" height="88" alt=""><br><b>1. Bağlantı yapıştırın</b><br><sub>Web siteniz veya GitHub deponuz</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/spyglass.webp" height="88" alt=""><br><b>2. Araştırma</b><br><sub>Marka, pazar, alıcılar ve kanallar</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/playbook.webp" height="88" alt=""><br><b>3. Plan</b><br><sub>Onayınıza sunulan bir playbook ve kampanya taslakları</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/campaigns.webp" height="88" alt=""><br><b>4. Çalışma</b><br><sub>Yazılar, sosyal medya gönderileri, videolar, carousel'ler, eğitimler, lansmanlar, dizin kayıtları, alıcılara yanıtlar, bültenler ve SEO düzeltmeleri: hepsi sizin için yapılır</sub></td>
+    <td align="center" valign="top" width="20%"><img src="../../oma-console/public/design-system/objects/posts.webp" height="88" alt=""><br><b>5. Ölçüm</b><br><sub>Sonuçlar okunur ve plan ayarlanır</sub></td>
   </tr>
 </table>
 
@@ -88,7 +88,7 @@ Kullanmak için pazarlama deneyimine ihtiyacınız yok. OMA planını sade bir d
 
 ## 👀 OMA iş başında
 
-OMA pazarlama işini kendisi yapar. Pazarınızı araştırır, kampanyaları planlar, yazıları yazar, videoları hazırlar, lansmanları yürütür, alıcıları yanıtlar, SEO sorunlarınızı düzeltir ve neyin işe yaradığını ölçer. Siz yalnızca kararları verirsiniz.
+OMA pazarlama işini kendisi yapar. Pazarınızı araştırır, kampanyaları planlar, yazıları ve sosyal medya gönderilerini yazar, videoları, carousel'leri ve eğitimleri hazırlar, lansmanları yürütür, sizi dizinlere kaydeder, alıcıları yanıtlar, bültenleri gönderir, SEO sorunlarınızı düzeltir ve neyin işe yaradığını ölçer. Siz yalnızca kararları verirsiniz.
 
 <table>
   <tr>
