@@ -11,15 +11,22 @@ import { routeShape } from "../lib/shared/product-analytics";
 const check: SiteCheck = { kind: "turnstile", sitekey: "0x4AAA", action: "signup", cdata: "", enterprise: false, invisible: false };
 const code = `0.${"x".repeat(300)}`;
 
-/** Presses the bookmark on a page: what it draws, and where it goes. `ticked` are the page's own answered fields. */
-function press(address: string, { ticked = {}, library = true }: { ticked?: Record<string, string>; library?: boolean } = {}) {
+/** Presses the bookmark on a page: what it draws, and where it goes. `ticked` are the page's own answered fields. With `blocks`
+ *  the page lets no script of another company in, and with `refuses` the check won't be drawn. */
+function press(address: string, { ticked = {}, library = true, blocks = false, refuses = false }:
+  { ticked?: Record<string, string>; library?: boolean; blocks?: boolean; refuses?: boolean } = {}) {
+  type Made = { tag: string; parent?: Made; onerror?: () => void };
   const drawn: { sitekey: string; action?: string; size?: string; callback: (code: string) => void }[] = [];
   const scripts: string[] = [];
   const texts: string[] = [];
+  const timers: (() => void)[] = [];
   const element = (tag: string) => {
-    const made = { tag, style: {}, append() {}, remove() {}, set textContent(text: string) { texts.push(text); }, set src(src: string) { scripts.push(src); } };
+    const made = { tag, style: {}, parent: undefined as Made | undefined, remove() {},
+      append(child: Made) { child.parent = made; if (blocks && child.tag === "script") child.onerror?.(); },
+      set textContent(text: string) { texts.push(text); }, set src(src: string) { scripts.push(src); } };
     return made;
   };
+  const within = (tag: string, place?: Made): boolean => Boolean(place) && (place!.tag === tag || within(tag, place!.parent));
   const at = new URL(address);
   let href = address, entries = 1;
   const page = {
@@ -28,17 +35,20 @@ function press(address: string, { ticked = {}, library = true }: { ticked?: Reco
       get href() { return href; }, set href(to: string) { href = to; entries += 1; }, replace(to: string) { href = to; },
     },
     document: {
-      documentElement: element("html"), createElement: element, getElementById: () => null,
+      documentElement: element("html"), body: element("body"), createElement: element, getElementById: () => null,
       querySelectorAll: (selector: string) => Object.entries(ticked).filter(([name]) => selector.includes(`"${name}"`)).map(([, value]) => ({ value })),
     },
-    setInterval: () => 1, clearInterval: () => {},
+    setInterval: (look: () => void) => timers.push(look), clearInterval: (timer: number) => { timers[timer - 1] = () => {}; },
     turnstile: undefined as unknown,
   };
   const found = { render: (_: unknown, options: (typeof drawn)[0]) => { drawn.push(options); return "w"; }, execute: () => {} };
+  // The real one says "DOM Element does not exist in body" in the page's console, and gives nothing back.
+  const hcaptcha = { ...found, render: (place: Made, options: (typeof drawn)[0]) => (refuses || !within("body", place) ? undefined : found.render(place, options)) };
   if (library) page.turnstile = found;
   vm.runInNewContext(decodeURIComponent(sendToOma("https://oma.example").replace(/^javascript:/, "")),
-    Object.assign(page, { window: page, hcaptcha: found, grecaptcha: { ...found, enterprise: found } }));
-  return { drawn, scripts, texts, went: () => href, entries: () => entries };
+    Object.assign(page, { window: page, hcaptcha: library ? hcaptcha : undefined, grecaptcha: { ...found, enterprise: found } }));
+  return { drawn, scripts, texts, went: () => href, entries: () => entries,
+    later: () => { for (let looks = 0; looks < 80; looks += 1) timers.forEach((_, timer) => timers[timer]()); } };
 }
 
 const brought = (address: string) => broughtTick(new URL(address).hash);
@@ -75,6 +85,29 @@ test("each kind of check loads its own provider's script when the page has none"
   // An invisible check has no box: it is asked to run, and shows its pictures only when it wants to.
   const invisible = press(tickAddress("https://toolhub.example/", { ...check, kind: "recaptcha", invisible: true }));
   assert.equal(invisible.drawn[0].size, "invisible");
+});
+
+test("hCaptcha's box is drawn inside the page's body, the only place it accepts", () => {
+  const page = press(tickAddress("https://toolhub.example/robots.txt", { ...check, kind: "hcaptcha" }));
+  assert.equal(page.drawn.length, 1);
+  page.drawn[0].callback(code);
+  assert.deepEqual(brought(page.went())?.codes, { hcaptcha: code });
+});
+
+test("where no box can show, the owner is led on instead of looking at an empty card", () => {
+  const asked: SiteCheck = { ...check, kind: "hcaptcha" };
+  const plain = tickAddress("https://toolhub.example/robots.txt", asked), own = tickAddress("https://toolhub.example/signup", asked);
+  for (const kept of [{ library: false, blocks: true }, { refuses: true }]) {
+    // The plain page has no box of its own: OMA hears it and opens the site's own page next.
+    const first = press(plain, kept);
+    first.later();
+    assert.deepEqual(brought(first.went()), { page: "https://toolhub.example/robots.txt", codes: {} });
+    // The site's own page has one, so the owner ticks that.
+    const second = press(own, kept);
+    second.later();
+    assert.equal(second.went(), own);
+    assert.match(second.texts.at(-1)!, /tick the box on the page itself/);
+  }
 });
 
 test("the bookmark is one line that any browser keeps", () => {

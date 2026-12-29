@@ -26,7 +26,8 @@ export function tickAddress(url: string, { kind, sitekey, action, cdata, enterpr
 }
 
 /** A page of the same site with nothing on it, for a site that drops the "#" part or lays something over the check. */
-export const plainPage = (url: string) => new URL("/robots.txt", url).href;
+const plainPath = "/robots.txt";
+export const plainPage = (url: string) => new URL(plainPath, url).href;
 
 /** The check a bookmark was meant for that found no box: the one on that site, or else the one the owner just opened. A site
  * that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
@@ -42,6 +43,8 @@ export const otherPage = ({ url, check }: Pick<Tick, "url" | "check">, page: str
 // - OMA takes the site's place in the tab, because browsers let a tab with nothing to go back to close itself;
 // - a box ticked on the page itself is taken as it is, and without either OMA says what to do next;
 // - a site's own open dialog would keep clicks from everything else, so it is closed;
+// - hCaptcha draws only inside the page's body, so for it the card hangs there;
+// - a site can keep the check off its plain page, which has no box of its own: OMA hears that and opens the next page;
 // - the puzzle pictures of reCAPTCHA and hCaptcha open beside the box at z-index 2000000000 and up, so this stays below.
 const source = String.raw`(() => {
   const names = { turnstile: 'cf-turnstile-response', recaptcha: 'g-recaptcha-response', hcaptcha: 'h-captcha-response' };
@@ -58,7 +61,7 @@ const source = String.raw`(() => {
   document.getElementById('oma-tick')?.remove();
   for (const open of document.querySelectorAll('dialog[open]')) open.close();
   const make = (parent, tag, css, text) => { const el = document.createElement(tag); el.style.cssText = css; if (text) el.textContent = text; parent.append(el); return el; };
-  const back = make(document.documentElement, 'div', 'position:fixed;inset:0;z-index:1999999999;display:grid;place-items:center;background:rgba(10,37,48,.6);font:16px/1.5 system-ui,sans-serif');
+  const back = make(kind === 'hcaptcha' ? document.body : document.documentElement, 'div', 'position:fixed;inset:0;z-index:1999999999;display:grid;place-items:center;background:rgba(10,37,48,.6);font:16px/1.5 system-ui,sans-serif');
   back.id = 'oma-tick';
   const card = make(back, 'div', 'box-sizing:border-box;width:min(360px,96vw);padding:24px 20px;border-radius:18px;background:#fff;color:#14232e;text-align:left');
   make(card, 'div', 'font-size:20px;font-weight:700', 'Tick this box');
@@ -73,12 +76,17 @@ const source = String.raw`(() => {
     const options = { sitekey, callback: (code) => { say.textContent = 'Got it. Opening OMA…'; send({ [kind]: code }); } };
     if (kind === 'turnstile') { if (action) options.action = action; if (cData) options.cData = cData; }
     else if (invisible) options.size = 'invisible';
-    const widget = checks.render(place, options);
-    if (options.size) checks.execute(widget);
-    return true;
+    try {
+      const widget = checks.render(place, options);
+      if (options.size) checks.execute(widget);
+      return widget !== undefined;
+    } catch { return false; }
   };
   if (draw()) return;
-  const failed = () => { say.textContent = 'This page does not let its check show here. Close this, tick the box on the page itself, then press Send to OMA again.'; };
+  const failed = () => {
+    if (location.pathname === '${plainPath}') { send({}); return; }
+    say.textContent = 'This page does not let its check show here. Close this, tick the box on the page itself, then press Send to OMA again.';
+  };
   const script = document.createElement('script');
   script.src = { turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', hcaptcha: 'https://js.hcaptcha.com/1/api.js?render=explicit', recaptcha: 'https://www.google.com/recaptcha/' + (enterprise ? 'enterprise' : 'api') + '.js?render=explicit' }[kind];
   let looks = 0;
