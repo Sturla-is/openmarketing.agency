@@ -23,6 +23,8 @@ const read = (path: string) => { try { return fs.readFileSync(join(dir, path), '
 const put = (path: string, text: string, mode = 0o600) => { fs.mkdirSync(join(dir, path, '..'), { recursive: true, mode: 0o700 }); fs.writeFileSync(join(dir, path), text, { mode }); };
 const dockerCalls = () => read('docker.log').split('\n').filter(Boolean);
 const order = () => read('.oma/agent/order').split('\n').filter(Boolean);
+/** The agent services start at the same moment, so the order they report in is not fixed. */
+const agentsStarted = ['start gateway', 'start kanban', 'start workspace'];
 const serviceEnv = (service: string) => JSON.parse(read(`.oma/agent/env-${service}.json`)) as Record<string, string>;
 
 const hermes = `#!${process.execPath}
@@ -157,7 +159,7 @@ test('without a choice the sandbox is on, and a release from before it starts as
   fs.rmSync('.oma/agent/order');
   withoutSessionImage();
   await start();
-  expect(order()).toEqual(['start gateway', 'start kanban', 'start workspace']);
+  expect(order().sort()).toEqual(agentsStarted);
   expect((await nativeStack(dir, install).status(JSON.parse(read('.oma/oma-native-stack.json')), true)).sandbox).toEqual({ enabled: false, active: false });
   expect(fs.existsSync(join(oma, 'session-sandbox.json'))).toBe(false);
 }, 30_000);
@@ -165,7 +167,7 @@ test('without a choice the sandbox is on, and a release from before it starts as
 test.each(['turned off', 'an older release'])('off (%s): no broker and no Docker call, and status says nothing new', async why => {
   if (why === 'turned off') await setSandboxEnabled(oma, false); else withoutSessionImage();
   await start();
-  expect(order()).toEqual(['start gateway', 'start kanban', 'start workspace']);
+  expect(order().sort()).toEqual(agentsStarted);
   for (const service of agent.nativeAgentServices) expect(names(serviceEnv(service))).toEqual([]);
   expect(serviceEnv('gateway').PATH).toBe('/usr/local/bin:/usr/bin:/bin');
   expect(brokerKey).toBeUndefined();
@@ -184,7 +186,8 @@ test('on: the broker starts first and stops last, comes back after a crash, and 
   put('containers', 'c1\nc2\n');
   put('networks', 'n1\n');
   await start();
-  expect(order()).toEqual(['start broker', 'start gateway', 'start kanban', 'start workspace']);
+  expect(order()[0]).toBe('start broker');
+  expect(order().slice(1).sort()).toEqual(agentsStarted);
   const filters = `--filter label=oma.sandbox=1 --filter label=oma.install=${install}`;
   expect(dockerCalls().slice(0, 4)).toEqual([`ps --all --quiet ${filters}`, 'rm --force --volumes c1 c2', `network ls --quiet ${filters}`, 'network rm n1']);
 

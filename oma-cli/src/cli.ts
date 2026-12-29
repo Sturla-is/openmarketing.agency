@@ -14,7 +14,7 @@ import { incidentHistory } from './incidents';
 import { ingressHelp, readIngressSetup, runDirectIngress } from './ingress-command';
 import { parseTunnelCommand, tunnelHelp } from './managed-tunnel-command';
 import { readManagedConnectorState } from './managed-tunnel-peer';
-import { cliHostingSettings, configureAgentsHelp, hostingHelp, ownerHelp, passwordResetHelp, runAgentConfiguration, runCliHostingChange, runHostedConsoleProvision, runHostedTunnelStart, runHostingEnrollment, runOwnerPasswordReset, runOwnerRegistration } from './hosting-command';
+import { cliHostingSettings, configureAgentsHelp, hostingHelp, ownerHelp, passwordResetHelp, runAgentConfiguration, runCliHostingChange, runHostedConsolePreparation, runHostedConsoleProvision, runHostedImagePull, runHostedTunnelStart, runHostingEnrollment, runOwnerPasswordReset, runOwnerRegistration } from './hosting-command';
 import { stackProjectDirectory } from './installation-directory';
 import { warning, withProgressOutput } from './progress';
 import { run } from './docker';
@@ -49,6 +49,7 @@ const help = `OMA CLI
   oma dev-start                       Start only a local checkout's dev stack in the background
   oma console domain show|set [URL]    Read or stage the Console origin
   oma console set KEY true|false       Set Console edit access (settings.hosting, settings.updates, settings.backups, settings.sandbox or apps.domains)
+  oma console prepare                  Apply the enrolled installation's Console URL before its first start
   oma console provision                Publish the enrolled installation's fixed Console URL
   oma mcp [url|status|enable|disable]  Show, turn on or turn off the MCP server for AI clients
   oma mcp key create|list|revoke       Create, list or revoke MCP keys for AI clients
@@ -56,6 +57,7 @@ const help = `OMA CLI
   oma hosting status                   Show how the Console is reached, and the tunnel's addresses
   oma hosting sync|disable             Publish app addresses on OMA's Cloudflare tunnel, or stop its connector
   oma hosting enroll|start             Enroll with a hosting controller, or start its connector (does not publish)
+  oma hosting pull                     Download the images a managed tunnel runs
   oma apps --help                      Manage catalog apps from the host
   oma cli --help                       Manage the CLI binary independently
   oma --version                        Show the CLI version
@@ -304,6 +306,12 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         ...(managed && tunnel ? managed.tunnelStatusLines(tunnel) : []),
         ...('appDomains' in result && Array.isArray(result.appDomains) && result.appDomains.length ? [`Existing app hostnames: ${result.appDomains.join(', ')}`] : [])].join('\n'));
     }
+    if (verb === 'pull') {
+      if (options.length === 1 && ['--help', '-h'].includes(options[0])) return console.log('Usage: oma hosting pull [--output text|json]');
+      const { positional, output } = outputOptions(options);
+      if (positional.length) return invalid();
+      return emit(output, await withProgressOutput(output, runHostedImagePull), 'The images a managed tunnel runs are on this host.');
+    }
     if (verb !== 'enroll') return invalid();
     const { positional, output } = outputOptions(options);
     const result = await runHostingEnrollment(positional);
@@ -364,6 +372,12 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         const { oma } = requireHostingInstallation(appProject());
         const result = await setConsoleEditPolicy(oma, parsed.data, value === 'true');
         return emit(output, result, `Console editing (${result.key}): ${result.value ? 'enabled' : 'read-only'}. Live routes were not changed.`);
+      }
+      if (noun === 'prepare') {
+        if (positional.length === 2 && ['--help', '-h'].includes(verb)) return console.log('Usage: oma console prepare [--output text|json]');
+        if (positional.length !== 1) return invalid();
+        const result = await withProgressOutput(output, runHostedConsolePreparation);
+        return emit(output, result, `Applied ${result.consoleUrl}. Start OMA, then publish it with oma console provision.`);
       }
       if (noun === 'provision') {
         if (positional.length === 2 && ['--help', '-h'].includes(verb)) return console.log('Usage: oma console provision [--output text|json]');
