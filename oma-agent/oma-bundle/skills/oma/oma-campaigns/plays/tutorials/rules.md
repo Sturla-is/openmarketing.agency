@@ -65,6 +65,8 @@ Take the first task that matches, in this order:
 
 ## Publishing
 - One video file per publication. Each channel gets its own cut and its own words (OMA refuses the same file with different words). So Shorts, Reels and TikTok each get their own 9:16 render of the same take, in another vertical format or with another hook. Make one only for a channel that is connected; a render takes about a minute.
+- **At most one video a day on an account, for all campaigns together:** check and book each day as in [Several campaigns on one account](../../references/social-publishing.md#several-campaigns-on-one-account). So the 16:9 film goes out first, and its Short on the next free day. A re-record takes a day too.
+- This campaign answers no comments. It passes open questions on to [the campaign that does](../../references/social-publishing.md#one-campaign-answers-the-comments).
 - YouTube: the 16:9 film as a video, the 9:16 cut as a Short. Add the chapters, the captions file (from the script, not from speech recognition) and the thumbnail.
 - A re-record: replace the old video where the platform allows it; otherwise publish the new one and unlist the old one after approval. Update the guide in the same job.
 

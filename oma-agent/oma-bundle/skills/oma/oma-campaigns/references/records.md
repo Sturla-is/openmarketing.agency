@@ -47,6 +47,19 @@ flow:
 
 `integrations` names the providers the campaign plans to use. An ID declares a dependency, not account access or permission to act. `integration_categories` records catalog categories when a provider is not yet chosen. A plan that needs only native tools can use `integrations: []`.
 
+`integration_groups` lists alternative tools for one job. Copy it from the play, and add every tool of each group to `integrations`:
+
+```yaml
+integrations: [google-analytics, fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]
+integration_groups:
+  - id: video-generation
+    name: Video generation
+    needed: one
+    integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]
+```
+
+With `needed: one`, the owner connects at least one of them before the start. With `needed: none`, the whole group is optional. `create` refuses a group with fewer than two tools, a tool that is missing from `integrations`, and a tool in two groups. When the owner removes a tool, OMA takes it out of its group. Leave the field out when no play or plan offers alternatives.
+
 ## Agent record
 
 `oma/staging/agents/seo__writer/config.yaml`, which `save-agents` saves as the agent's record:

@@ -67,7 +67,7 @@ class Format:
 
 
 PREVIEW_BYTES = 100 * 1024 * 1024  # the largest file a campaign preview shows
-VERTICAL = Format(1080, 1920, (10.0, 30.0), PREVIEW_BYTES)
+VERTICAL = Format(1080, 1920, (10.0, 60.0), PREVIEW_BYTES)
 FORMATS = {"reel": VERTICAL, "short": VERTICAL, "youtube": Format(1920, 1080, (30.0, 180.0), PREVIEW_BYTES)}
 LENGTH_SLACK = 0.1  # seconds: sound encoders run a few frames past the picture
 

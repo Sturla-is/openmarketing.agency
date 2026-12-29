@@ -1,5 +1,5 @@
 id: tutorials
-version: 6
+version: 7
 name: Product Tutorials
 summary: Find the tasks that users ask how to do, record a narrated tutorial of the real product for each task with the pinned functions, cut it into the shape each channel needs (16:9, 9:16, slides, a written guide), publish under the campaign's OMA approval mode, record it again when the product's screens change, and count watch time, signups and activation from the tutorials.
 ideas: [26, 86, 87, 92]
@@ -36,12 +36,12 @@ tools: [video_render]
 
 roster:
   - role: orchestrator
-    does: Keeps the tutorial record (each live tutorial with its task, plan file, formats, URLs, short links, the product version it shows, and its numbers). In the daily campaign review, picks the next tutorial job from the task list when no job is in progress, using the order in rules.md. Sends each re-record job from the weekly screen check to the producer. Runs the weekly review on the results the analyst saved.
+    does: Keeps the tutorial record (each live tutorial with its task, plan file, formats, URLs, short links, the product version it shows, and its numbers). In the daily campaign review, picks the next tutorial job from the task list when no job is in progress, using the order in rules.md. Sends each re-record job from the weekly screen check to the producer. Books the day of every video on the brand's shelf, so that all campaigns together post at most one a day on an account. Runs the weekly review on the results the analyst saved.
     per_run: One tutorial job (task, why now, channels, the host tier yes or no) queued as one card, or the review note with its plan changes.
     toolsets: [file, web, skills, memory, session_search, kanban, integrations]
     reads: [youtube, analytics, product_analytics, short_links]
     untrusted_input: true
-    skills: [analytics-and-reporting]
+    skills: [media-shelf, analytics-and-reporting]
   - role: researcher
     does: Builds and keeps the task list. Reads the product's docs, help pages, changelog and onboarding emails, and public questions about the product (forums, Reddit, YouTube and X comments, app store reviews). Saves each task as one line ("Make a flowchart"), with the words people use, where it was asked, how often, and the docs page that covers it. Marks tasks that a new release changed.
     per_run: New or changed tasks, each with its sources and counts, or a note that a source could not be read.
@@ -84,6 +84,7 @@ jobs:
       - The tutorial job in progress, its card and its age; publications refused, waiting or failed since the last review, and the next step each needs
       - When no job is in progress and fewer than 3 wait for approval, pick the next task from the task list (order in rules.md) and queue it as one card
       - Blocked cards whose blocker its tools can check now, such as a test account that was missing
+      - The videos of the next 3 days, each with its day booked on the shelf (rules, Publishing)
       - "When `umami_tracking` is among the tools and the notes have no first day of data or no `signups_since` yet: the open step in references/umami.md"
     max_items: 30
   - id: screen-check
@@ -120,6 +121,7 @@ limits:
   max_jobs_waiting_for_approval: 3
   max_new_tutorials_per_week: 2
   max_shorts_per_day: 1
+  max_videos_per_account_per_day_all_campaigns: 1
   max_re_records_per_week: 2
   max_host_credits_per_video: 300
   max_tutorial_minutes: 5
