@@ -290,7 +290,8 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       const login = task.campaign && task.title === appLoginCheckTitle ? appLogins[task.campaign.id] : undefined;
       const step = task.block && task.browserStep;
       const page = task.campaign && task.block && step && (step.tick
-        ? <TickCheck key={step.askedAt} campaignId={task.campaign.id} taskId={task.id} url={step.url} onDone={done} />
+        ? <TickCheck key={step.askedAt} campaignId={task.campaign.id} taskId={task.id} url={step.url} ownPage={step.tick.ownPage}
+            onDone={done} />
         : <LiveBrowser key={step.askedAt} campaignId={task.campaign.id} publicationId="" revision={0} reason={step.reason} url={step.url}
           task={{ board: task.board, id: task.id, event: task.block.event }} onReopening={() => setReopening(row)} />);
       const fix = !page && login && task.campaign && <AppLoginFix campaignId={task.campaign.id} login={login} update={updateAppLoginAction}

@@ -509,6 +509,7 @@
 .tick-phone summary { cursor: pointer; font-weight: 500; }
 .tick-phone ol { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 20px; list-style: decimal; line-height: 1.5; }
 .tick-phone li > .cb { margin-left: 6px; }
+.tick-check .tick-none { padding: 10px 14px; border-radius: 12px; background: #eef7f0; color: #14232e; }
 .tick-box { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #ece9e4; border-radius: 12px; background: #faf8f5; font-size: 13px; }
 .tick-box span { display: flex; align-items: center; gap: 10px; width: 220px; padding: 11px 12px; border: 1px solid #dcd8d0; background: #fff; }
 .tick-box i { width: 18px; height: 18px; border: 2px solid #8b9298; border-radius: 3px; }

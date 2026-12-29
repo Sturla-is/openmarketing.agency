@@ -1,6 +1,7 @@
 /**
- * A site's check that refused OMA's browser. The owner ticks it on the site itself, in their own browser: open the page,
- * press "Send to OMA", tick. OMA keeps the filled form and sends it with their tick.
+ * A site's check that refused OMA's browser. The owner ticks it on the site itself, in their own browser, and their "Send to
+ * OMA" bookmark brings the tick. On a page without the box the same bookmark brings the box up. OMA keeps the filled form and
+ * sends it with their tick.
  */
 
 "use client";
@@ -9,7 +10,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, LoaderCircle } from "lucide-react";
 
-import { bookmarkName, keptBookmark, onBookmarkSeen, plainPage, siteOf, tickAddress, tickLine, tickOver } from "@/lib/publications/send-to-oma";
+import { bookmarkName, firstPage, keptBookmark, onBookmarkSeen, otherPage, siteOf, tickLine, tickOver } from "@/lib/publications/send-to-oma";
 import type { Tick } from "@/lib/server/agent/agent-ticks";
 
 import { SendToOmaMark } from "./send-to-oma-mark";
@@ -19,8 +20,9 @@ const unchanging = () => () => {};
 /** A phone or tablet: no bookmarks bar, and nothing to drag with. */
 const touchOnly = () => window.matchMedia("(pointer: coarse)").matches;
 
-export function TickCheck({ campaignId, taskId, url, onDone }: {
-  campaignId: string; taskId: string; url: string; onDone: (message: string) => void;
+/** `ownPage`: the form's own page shows the box to somebody who isn't signed in there, as the owner's browser usually isn't. */
+export function TickCheck({ campaignId, taskId, url, ownPage, onDone }: {
+  campaignId: string; taskId: string; url: string; ownPage: boolean; onDone: (message: string) => void;
 }) {
   const router = useRouter();
   const [tick, setTick] = useState<Tick>();
@@ -62,9 +64,8 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
   }
 
   const line = tick ? tickLine(tick) : "";
-  // The plain page first: OMA is signed in on the site and the owner's browser usually isn't, so the site's own page could
-  // send them to its sign-in, which has no check to show.
-  const page = tick && tick.state !== "sending" ? tickAddress(plainPage(tick.url), tick.check) : undefined;
+  const first = tick && firstPage(tick, ownPage);
+  const page = tick?.state === "sending" ? undefined : first;
   const [title, why] = {
     none: [phone ? `Save “${bookmarkName}” as a bookmark` : "Drag this up to your bookmarks bar", "You do this once. It works on every site."],
     old: [`Swap your “${bookmarkName}” for this one`, "Yours is from an older OMA and can show an empty card. Delete it from your bookmarks, then add this one."],
@@ -81,17 +82,19 @@ export function TickCheck({ campaignId, taskId, url, onDone }: {
         <strong>Open {site}</strong>
         <a className="cb pri q-cush" href={page} target="_blank" rel="noopener noreferrer" aria-disabled={!page || undefined} onClick={open}>
           Open the page<ArrowUpRight size={16} strokeWidth={2.4} aria-hidden="true" /></a>
-        <p>A plain text page opens, called robots.txt. That’s right: a tick only counts on the site’s own address, and there
-          nothing covers the box. OMA has filled in the form already.</p>
+        <p>{ownPage ? "The form there is empty. Leave it like that: OMA has filled in its own copy."
+          : "A plain text page opens, called robots.txt. That’s right: a tick counts on any page of the site, and this one never asks you to sign in. OMA has filled in the form already."}</p>
       </li>
       <li>
-        <strong>Press “{bookmarkName}” there and tick the box</strong>
+        <strong>{ownPage ? `Tick the box, then press “${bookmarkName}”` : `Press “${bookmarkName}” there and tick the box`}</strong>
+        {ownPage && <p>Tick “I’m not a robot” or “Verify you are human” on the page. Then press “{bookmarkName}” in your bookmarks.</p>}
+        <p className="tick-none"><b>No CAPTCHA or Turnstile on the page?</b> {!ownPage && "That’s right. "}Press “{bookmarkName}” in your
+          bookmarks: the box comes up, and you tick it there.</p>
         {phone && <p>To press it, type “{bookmarkName}” in the address bar of that page and tap the bookmark that shows up.</p>}
-        <p>There is no box until you press “{bookmarkName}”. Then the site’s own box comes up.</p>
         <div className="tick-box" aria-hidden="true"><b>Tick this box</b><span><i />Verify you are human</span></div>
-        <p>If the box ticks itself, there is nothing to click. That’s all: OMA sends the form.</p>
-        {tick && <a className="tick-link" href={tickAddress(tick.url, tick.check)} target="_blank" rel="noopener noreferrer"
-          onClick={open}>Pressed it and still no box? Try the full page of {site}</a>}
+        <p>If the box ticks itself, {ownPage ? `just press “${bookmarkName}”` : "there is nothing to click"}. That’s all: OMA sends the form.</p>
+        {tick && first && <a className="tick-link" href={otherPage(tick, first.split("#")[0])} target="_blank" rel="noopener noreferrer"
+          onClick={open}>Pressed it and still no box? Try {ownPage ? "a plain page" : "the full page"} of {site}</a>}
       </li>
     </ol>
     {line && <p role="status" className="tick-line">

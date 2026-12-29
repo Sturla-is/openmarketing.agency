@@ -31,6 +31,9 @@ export function tickAddress(url: string, { kind, sitekey, action, cdata, enterpr
 const plainPath = "/robots.txt";
 export const plainPage = (url: string) => new URL(plainPath, url).href;
 
+/** What the owner opens from the card: the form's own page when it shows them the box, or else the site's plain page. */
+export const firstPage = ({ url, check }: Pick<Tick, "url" | "check">, ownPage: boolean) => tickAddress(ownPage ? url : plainPage(url), check);
+
 /** The check a bookmark was meant for that found no box: the one on that site, or else the one the owner just opened. A site
  * that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
 export const meantTick = <Own extends Pick<Tick, "site" | "state">>(ticks: Own[], page: string) =>
