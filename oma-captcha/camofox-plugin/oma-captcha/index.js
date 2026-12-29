@@ -126,16 +126,23 @@ export function probeFrame() {
     }
   }
 
-  // Pictures may be <img>, <canvas> or a box drawing it as a background (MTCaptcha's labelled div).
-  const images = all('img, canvas, [role="img"], [aria-label*="captcha" i], [class*="captcha" i][style*="background"], .mtcap-image').filter((el) => {
+  // Pictures may be <img>, <canvas>, a box drawing it as a background (MTCaptcha's labelled div) or letters drawn with text
+  // characters (jQuery Real Person).
+  const pictures = all('img, canvas, [role="img"], [aria-label*="captcha" i], [class*="captcha" i][style*="background"], .mtcap-image, .realperson-text').filter((el) => {
     if (!visible(el)) return false;
     const r = el.getBoundingClientRect();
     return r.width >= 40 && r.width <= 500 && r.height >= 15 && r.height <= 300
-      && /captcha|mtcap|verif|security.?code|kaptcha|checkcode|validat|imgcode|vcode|seccode/i.test(attrs(el));
-  }).slice(0, 6).map((el) => ({ tag: el.tagName.toLowerCase(), box: box(el), hint: attrs(el).slice(0, 200) }));
+      && /captcha|mtcap|verif|security.?code|kaptcha|checkcode|validat|imgcode|vcode|seccode|realperson/i.test(attrs(el));
+  }).slice(0, 6);
+  const images = pictures.map((el) => ({ tag: el.tagName.toLowerCase(), box: box(el), hint: attrs(el).slice(0, 200) }));
 
-  const inputs = all('input:not([type]), input[type=text], input[type=tel], input[type=number], input[type=search]')
-    .filter((el) => visible(el) && /captcha|mtcap|code|verif|security|answer|characters|kaptcha|vcode|solution/i.test(attrs(el)))
+  const fields = all('input:not([type]), input[type=text], input[type=tel], input[type=number], input[type=search]').filter(visible);
+  const named = fields.filter((el) => /captcha|mtcap|code|verif|security|answer|characters|kaptcha|vcode|solution/i.test(attrs(el)));
+  // Some sites call the answer's field anything ("varchr"). Beside a picture that says it is a CAPTCHA, and with no field named
+  // after it, that is the next field on the page. A badge ("Verified") is no such picture: its next field is the form's own.
+  const captcha = pictures.find((el) => /captcha|realperson/i.test(attrs(el)));
+  const next = captcha && fields.find((el) => captcha.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const inputs = (named.length ? named : [next].filter(Boolean))
     .slice(0, 6).map((el) => ({ box: box(el), hint: attrs(el).slice(0, 200), name: el.getAttribute('name') || '',
       id: el.id || '' }));
 

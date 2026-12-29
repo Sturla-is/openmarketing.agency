@@ -19,9 +19,8 @@ def _ocr():
 
 
 def read_text(image: bytes) -> str:
-    """The characters of a text CAPTCHA image, or "" when nothing readable came out."""
-    text = _ocr().classification(image)
-    return "".join(ch for ch in str(text) if ch.isalnum())
+    """The characters of a text CAPTCHA image with any signs between them, or "" when nothing readable came out."""
+    return str(_ocr().classification(image)).strip()
 
 
 def gap_from_piece(piece: bytes, background: bytes) -> int | None:

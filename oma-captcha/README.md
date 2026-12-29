@@ -35,7 +35,7 @@ code 0 means cleared or nothing to clear, 2 not cleared, 1 could not run.
 | reCAPTCHA v3 / Enterprise (score only) | Reported: there is no puzzle. The page scores the browser when the form is sent |
 | hCaptcha | Tick → picture grids classified tile by tile; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
 | GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged along a hand-like path (ease-out, small overshoot, wobble). Icon and word-order variants use the vision loop |
-| Text CAPTCHAs (distorted characters next to a field) | Read by offline OCR (ddddocr) and by the vision model, whose second look decides when they differ; the answer is typed and the form's own submit checks it |
+| Text CAPTCHAs (distorted characters next to a field, or a sum such as "8 + 3 =") | Read by offline OCR (ddddocr) and by the vision model, whose second look decides when they differ; the answer, or the sum's result, is typed and the form's own submit checks it |
 | HUMAN / PerimeterX press-and-hold | A trusted press held 10–15 s |
 | Friendly Captcha, ALTCHA, Cap (proof of work) | Started when needed, then waited for |
 | Arkose/FunCaptcha, AWS WAF, DataDome, Yandex SmartCaptcha, Tencent, Lemin, Procaptcha, MTCaptcha, generic sliders and unknown widgets | The vision loop: the puzzle is shown to the model with 0–1000 rulers, its pointer actions (clicks, drags, typing, the confirm button) are carried out, and the page is checked again, for up to six rounds |

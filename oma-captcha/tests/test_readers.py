@@ -75,11 +75,12 @@ def test_the_gap_is_found_from_the_piece():
     assert gap is not None and abs(gap - 180) <= 3
 
 
-def test_text_captcha_ocr_reads_plain_characters():
+def test_text_captcha_ocr_reads_plain_characters_and_the_signs_of_a_sum():
     pytest.importorskip("ddddocr")
-    image = Image.new("RGB", (160, 60), "white")
-    ImageDraw.Draw(image).text((18, 10), "7K3P9", fill="black", font=ImageFont.load_default(size=36))
-    assert readers.read_text(png(image)).upper() == "7K3P9"
+    for text in ("7K3P9", "8+3="):
+        image = Image.new("RGB", (160, 60), "white")
+        ImageDraw.Draw(image).text((18, 10), text, fill="black", font=ImageFont.load_default(size=36))
+        assert readers.read_text(png(image)).upper() == text
 
 
 @pytest.mark.parametrize("reply, expected", [

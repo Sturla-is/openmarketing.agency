@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
+import vm from 'node:vm';
 
 import { frameSpec, isChallengeMedia, onShow, probeFrame, register, resolveFrame, validateMouseSteps } from './index.js';
 
@@ -188,6 +189,36 @@ test('frames are picked by index, address or name', () => {
   assert.equal(resolveFrame(page, frameSpec({ frame: { name: 'c-abc' } })), page.child);
   assert.throws(() => resolveFrame(page, frameSpec({ frame: 5 })), /frame not found/);
   assert.throws(() => frameSpec({ frame: 'side' }), /frame must be/);
+});
+
+/** What the probe finds on a page of these elements, given in their order: tag, attributes, and place on screen. */
+function probed(...elements) {
+  const made = elements.map(([tag, attributes, [x, y, width, height]], order) => ({
+    order, tagName: tag.toUpperCase(), id: attributes.id || '', className: attributes.class || '', innerText: '',
+    getAttribute: (name) => attributes[name] ?? null,
+    getBoundingClientRect: () => ({ x, y, width, height }),
+    compareDocumentPosition: (other) => (other.order > order ? 4 : 2),
+  }));
+  const fits = (el, part) => part === el.tagName.toLowerCase() || (part.startsWith('.') && el.className.split(' ').includes(part.slice(1)))
+    || (el.tagName === 'INPUT' && part === `input[type=${el.getAttribute('type')}]`);
+  const all = (selector) => made.filter((el) => selector.split(', ').some((part) => fits(el, part)));
+  const page = { document: { querySelectorAll: all, querySelector: (selector) => all(selector)[0] ?? null, body: { innerText: '' }, title: '' },
+    addEventListener() {}, getComputedStyle: () => ({ visibility: 'visible', display: 'block', opacity: '1', backgroundImage: 'none' }),
+    location: { href: 'https://toolhub.example/register' }, innerWidth: 1280, innerHeight: 900, Node: { DOCUMENT_POSITION_FOLLOWING: 4 } };
+  const { images, inputs } = vm.runInNewContext(`(${probeFrame})()`, Object.assign(page, { window: page }));
+  return { pictures: Array.from(images, ({ box }) => box.y), fields: Array.from(inputs, ({ name }) => name) };
+}
+
+test('a picture code is found whatever its field is called, and when its letters are drawn with text', () => {
+  const text = (name, y) => ['input', { type: 'text', name }, [100, y, 300, 34]];
+  // trendystartups.com: the field is "varchr", and the one above the picture is nearly as close.
+  assert.deepEqual(probed(text('company', 140), ['img', { src: '/img/CaptchaSecurityImages.php' }, [100, 200, 150, 50]], text('varchr', 270), text('city', 320)),
+    { pictures: [200], fields: ['varchr'] });
+  // appysmarts.com: jQuery Real Person draws the letters with characters, beside a field named after the check.
+  assert.deepEqual(probed(text('comments', 140), text('captcha', 200), ['div', { class: 'realperson-text' }, [420, 200, 130, 28]]),
+    { pictures: [200], fields: ['captcha'] });
+  // A badge is no check: a form beside it isn't taken for one.
+  assert.deepEqual(probed(['img', { alt: 'Verified Tools' }, [100, 100, 120, 40]], text('email', 160)).fields, []);
 });
 
 test('the probe is self-contained so it can run in any frame', () => {

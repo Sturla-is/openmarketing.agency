@@ -3,14 +3,39 @@ which settle it between them. The answer is typed in; the form's own submit chec
 
 from __future__ import annotations
 
+import re
+
 from .. import imaging, readers
 from ..browser import Box
 from ..detect import Challenge
 from ..engine import Context, Outcome
 
+# A sum to work out instead of a code to copy: "8 + 3 =". Codes hold a dash, a slash or an x too, so with those it is a sum
+# only when "=" or "?" follows.
+_SUM = re.compile(r"(\d{1,3})\s*([-+−–×xX*÷/:])\s*(\d{1,3})\s*([=?\s]*)")
+
+
+def _letters(reading: str) -> str:
+    return "".join(ch for ch in reading if ch.isalnum())
+
+
+def _result(reading: str) -> str:
+    """What the sum in a reading comes to, or "" when it is no sum."""
+    found = _SUM.fullmatch(reading.strip())
+    if not found or not (found[2] in "+×*÷" or found[4].strip()):
+        return ""
+    left, sign, right = int(found[1]), found[2], int(found[3])
+    if sign == "+":
+        return str(left + right)
+    if sign in "-−–":
+        return str(left - right)
+    if sign in "×xX*":
+        return str(left * right)
+    return str(left // right) if right and left % right == 0 else ""
+
 
 def _read(ctx: Context, png: bytes) -> str:
-    """The characters in the picture. The offline reader drops or swaps a letter now and then and loses the letter case;
+    """What to type for the picture. The offline reader drops or swaps a letter now and then and loses the letter case;
     the vision model keeps the case and is wrong less often, but not never. When they differ, its second look decides."""
     try:
         offline = readers.read_text(png)
@@ -20,15 +45,19 @@ def _read(ctx: Context, png: bytes) -> str:
     looks: list[str] = []
     while ctx.vision is not None and len(looks) < 2:
         try:
-            looks.append("".join(ch for ch in ctx.vision.read_text(png) if ch.isalnum()))
+            looks.append(ctx.vision.read_text(png))
         except Exception as error:   # the offline reading still stands
             ctx.note(f"vision failed: {error}")
             break
-        if looks[-1] and looks[-1].lower() in (offline.lower(), *(look.lower() for look in looks[:-1])):
-            return looks[-1]
+        letters = _letters(looks[-1])
+        same = [reading for reading in (offline, *looks) if _letters(reading).lower() == letters.lower()]
+        if letters and len(same) > 1:
+            return next(filter(None, map(_result, same)), letters)
     if looks:
-        ctx.note(f"text: no two readings agree (offline {len(offline)} characters, vision {' and '.join(str(len(look)) for look in looks)})")
-    return offline if 3 <= len(offline) <= 10 else next(filter(None, looks), offline)
+        ctx.note(f"text: no two readings agree (offline {len(_letters(offline))} characters, "
+                 f"vision {' and '.join(str(len(_letters(look))) for look in looks)})")
+    answers = [_result(reading) or _letters(reading) for reading in (offline, *looks)]
+    return answers[0] if _result(offline) or 3 <= len(answers[0]) <= 10 else next(filter(None, answers[1:]), answers[0])
 
 
 def solve(ctx: Context, challenge: Challenge) -> Outcome:

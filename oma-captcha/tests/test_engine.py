@@ -139,7 +139,11 @@ AWAY = RuntimeError("the model is away")
     ("tnuk", ["tNUh", "tNUk"], "tNUk"),      # the model slipped first, and its second look agrees with the offline reader
     ("k8eb", ["R8eb", "K0eb"], "k8eb"),      # no two agree: the offline reading, as ever
     ("k8eb", [AWAY], "k8eb"), ("k8eb", ["", ""], "k8eb"),
-    ("x", ["K8eb", "K8cb"], "K8eb")])        # nothing readable offline
+    ("x", ["K8eb", "K8cb"], "K8eb"),         # nothing readable offline
+    ("8+3=", ["8 + 3 ="], "11"),             # a sum to work out, not a code to copy (wikidot.com, 29 December)
+    ("8+3=", ["83"], "11"), ("8+3=", [AWAY], "11"),      # one of the two left the signs out, or didn't answer
+    ("9-4", ["9 - 4 = ?"], "5"), ("6x7=", ["6 x 7 ="], "42"), ("8/2=", ["8 ÷ 2 = ?"], "4"),
+    ("12-34", ["12-34"], "1234"), ("3x7", ["3x7"], "3x7")])      # a code can hold a dash or an x too
 def test_two_readers_settle_a_text_captcha_between_them(tmp_path, clock, monkeypatch, offline, looks, typed):
     class Vision:
         def read_text(self, image):

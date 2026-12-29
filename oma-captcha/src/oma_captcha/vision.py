@@ -149,8 +149,8 @@ class Vision:
         return sorted({int(n) for n in numbers or [] if str(n).isdigit() and 1 <= int(n) <= count})
 
     def read_text(self, image: bytes) -> str:
-        answer = self.ask_json("Read the characters shown in this distorted text image exactly, keeping letter case. "
-                               'Reply as JSON: {"text": "..."}.', [image], max_tokens=100)
+        answer = self.ask_json("Read the characters shown in this distorted text image exactly, keeping letter case and "
+                               'signs such as + and =. Reply as JSON: {"text": "..."}.', [image], max_tokens=100)
         return str(answer.get("text", "")).strip() if isinstance(answer, dict) else ""
 
     def plan(self, instruction: str, image: bytes) -> dict | None:
