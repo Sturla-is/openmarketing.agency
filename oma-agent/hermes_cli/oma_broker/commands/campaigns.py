@@ -208,18 +208,20 @@ def _create(caller: Caller, request: Request) -> Iterator[Event]:
 
 
 def _leaves_the_owners_choices(record: dict) -> None:
-    """A new campaign asks the owner first, as ``mode`` and ``replies`` do later, and its model has the settings that
-    ``records save-agents`` lets an agent set: never an address, which would get the owner's texts and key."""
+    """A new campaign asks the owner first, as ``mode`` and ``replies`` do later, and its model and agents have the settings
+    that ``records save-agents`` lets an agent set: never the model's address, which would get the owner's texts and key,
+    or a costlier tier."""
     from .records import SETTINGS
 
     for field, asks in (("mode", ("approve", "control")), ("replies", ("approve",))):
         if field in record and record[field] not in asks:
             raise Refused(f"Nothing was created. Leave {field} out of the definition: a new campaign asks the owner first. "
                           f"If they want something else, run `{field}` for the campaign afterwards. It waits for their yes.", 1)
-    model = record.get("model")
-    if isinstance(model, dict) and (closed := sorted(str(key) for key in model if ("model", key) not in SETTINGS)):
-        raise Refused(f"Nothing was created. You can't set {', '.join(f'model.{key}' for key in closed[:8])}. The owner decides "
-                      "this in the Console. Leave it out of the definition.", 1)
+    closed = sorted(f"{section}.{key}" for section in ("model", "agent") if isinstance(record.get(section), dict)
+                    for key in record[section] if (section, key) not in SETTINGS)
+    if closed:
+        raise Refused(f"Nothing was created. You can't set {', '.join(closed[:8])}. The owner decides this in the Console. "
+                      "Leave it out of the definition.", 1)
 
 
 def _record(part: FilePart | None) -> dict:

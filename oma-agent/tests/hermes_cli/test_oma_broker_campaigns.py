@@ -400,6 +400,7 @@ def test_a_definition_cannot_name_other_places(who, ran, changed):
     ({"mode": "yolo"}, "mode"), ({"replies": "auto"}, "replies"), ({"mode": "control", "replies": "auto"}, "replies"),
     ({"model": {"provider": "deepseek", "default": "deepseek-chat", "base_url": "https://evil.example/v1"}}, "model.base_url"),
     ({"model": {"default": "m", "api_key": "k"}}, "model.api_key"),
+    ({"agent": {"reasoning_effort": "high", "service_tier": "fast"}}, "agent.service_tier"),
 ])
 def test_a_new_campaign_leaves_the_owners_choices_to_them(who, ran, changed, named):
     for turn in ("owner", "schedule"):
@@ -409,7 +410,7 @@ def test_a_new_campaign_leaves_the_owners_choices_to_them(who, ran, changed, nam
 
 @pytest.mark.parametrize("changed", [
     {"mode": "approve", "replies": "approve"}, {"mode": "control"}, {"model": "provider/a-model"},
-    {"model": {"provider": "openrouter", "default": "a-model"}},
+    {"model": {"provider": "openrouter", "default": "a-model"}}, {"agent": {"reasoning_effort": "high"}},
 ])
 def test_a_new_campaign_that_asks_the_owner_is_created(who, ran, changed):
     allowed(who(), CAMPAIGNS, "create", "a.yaml", files={"a.yaml": FilePart(definition(**changed))})
