@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,6 +33,9 @@ AUTHOR = "oma-browser"
 TICKED_PRIORITY = 20
 # Each request to the add-on loads the page and fills it in, or waits for the site's answer.
 _PAGE_S = 90
+# How often a browser that is only starting is asked again, and the seconds between: Camofox's own Retry-After.
+_STARTS = 5
+_START_WAIT_S = 5
 _MAX_SUBMIT = 120
 _EVER = datetime(2000, 1, 1, tzinfo=UTC)
 _CHECK = ("id", "kind", "sitekey", "action", "cdata", "enterprise", "invisible", "submit", "closes")
@@ -80,6 +84,18 @@ class _Page(_Camofox):
 
     def has(self, tab: str) -> bool:
         return any(str(item.get("tabId")) == tab for item in self._tabs())
+
+    def new_tab(self) -> str:
+        """An empty tab. Camofox turns itself off when nobody uses it, and answers 503 while it starts again."""
+        tries = _STARTS
+        while True:
+            try:
+                return str(self.post("/tabs", {"sessionKey": "owner-tick"})["tabId"])
+            except LiveBrowserError as error:
+                tries -= 1
+                if error.status != 503 or not tries:
+                    raise
+            time.sleep(_START_WAIT_S)
 
     def close(self, tab: str) -> None:
         try:
@@ -205,7 +221,7 @@ def open_page(home: Path, campaign_id: str, step: dict) -> str:
                 if (tab := browser.tab_on(step["url"])) is None:
                     raise PageLost(410, "OMA's page is not open any more.")
                 return tab
-            tab = str(browser.post("/tabs", {"sessionKey": "owner-tick"})["tabId"])
+            tab = browser.new_tab()
             try:
                 browser.post(f"/tabs/{tab}/captcha/handover/restore", {"id": check["id"]})
             except (LiveBrowserError, OSError):

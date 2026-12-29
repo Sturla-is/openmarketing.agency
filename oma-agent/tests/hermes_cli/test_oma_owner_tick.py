@@ -41,6 +41,7 @@ class Browser:
         self.tabs, self.kept, self.codes = {"t-1": url}, {}, []
         self.ready = {}   # what the add-on says of the page, beside the usual
         self.refuse = {}  # door -> (status, words) or the error the request ends with
+        self.warming = 0  # how often it still answers that it is only starting
         self.answer = {"taken": True, "sent": True, "asked_again": False,
                        "page": {"url": "https://toolhub.example/welcome", "title": "Welcome", "text": "Check your inbox."}}
 
@@ -49,6 +50,9 @@ class Browser:
         if path == "/tabs":
             if method == "GET":
                 return Reply({"tabs": [{"tabId": tab, "url": at} for tab, at in self.tabs.items()]})
+            if self.warming:
+                self.warming -= 1
+                return Reply({"error": "Browser is warming up, retry shortly", "code": "tab_create_warming", "retryable": True}, 503)
             self.tabs["t-2"] = "about:blank"
             return Reply({"tabId": "t-2"})
         tab, _, door = path.removeprefix("/tabs/").partition("/")
@@ -254,6 +258,23 @@ def test_a_page_oma_lost_is_filled_in_again_before_the_owner_ticks_for_nothing(h
     status, comments = _card(card_id)
     assert status in ("ready", "running") and comments[-1] == owner_tick.LOST
     assert browser.tabs == {}
+
+
+def test_a_browser_that_has_to_start_first_is_waited_for(home, browser, monkeypatch):
+    # OMA's browser turns itself off when nobody uses it, and an owner can tick hours after OMA asked. The filled form is
+    # still kept, so the publisher must not fill it in once more and ask again.
+    monkeypatch.setattr(owner_tick.time, "sleep", lambda _: None)
+    card_id = _asked_sign_up(home)
+    browser.warming = 2
+    assert _open(home, card_id)["state"] == "ready" and _tick(home)["state"] == "sent"
+    assert browser.codes == [CODE]
+
+
+def test_a_browser_that_never_starts_ends_the_wait(home, browser, monkeypatch):
+    monkeypatch.setattr(owner_tick.time, "sleep", lambda _: None)
+    card_id = _asked_sign_up(home)
+    browser.warming = 1000
+    assert _open(home, card_id)["state"] == "again" and _card(card_id)[1][-1] == owner_tick.LOST
 
 
 @pytest.mark.parametrize(("ends", "words", "sent"), [
