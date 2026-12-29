@@ -16,6 +16,8 @@ import json
 import logging
 import re
 
+from hermes_cli.oma_campaigns.tool_accounts import CARRIERS, parsed
+
 _LOG = logging.getLogger(__name__)
 
 # The platform a one-to-one email is saved under (``content.title`` its subject, ``target`` who gets it).
@@ -28,12 +30,12 @@ HIDDEN = ("Refused: a command or code can hide who gets the mail. On the card th
           "with the mailbox's own send tool, such as GMAIL_SEND_EMAIL. " + UNAPPROVED.removeprefix("Refused: "))
 
 _APPS = r"GMAIL|OUTLOOK|ZOHO_MAIL|AGENT_MAIL|RESEND|SENDGRID|POSTMARK|MAILERSEND|MAILTRAP"
-_SENDS = re.compile(rf"^(?:{_APPS})_(?:ME_|USERS?_|BATCH_)?(?:SEND|REPLY|FORWARD)(?:_|$)", re.IGNORECASE)
+_SENDS = re.compile(rf"^(?:{_APPS})_(?:MCP_|ME_|USERS?_|BATCH_|MESSAGES?_)?(?:SEND|REPLY|FORWARD)(?:_|$)", re.IGNORECASE)
 _MAIL_SERVER = re.compile(r"gmail|outlook|e?mail", re.IGNORECASE)
 _SEND_TOOL = re.compile(r"^(?:SEND|REPLY|FORWARD)(?:_|$)", re.IGNORECASE)
 # Tools that run text as a command, as code or as a raw API request, and how such text sends mail.
 _RUNS_TEXT = re.compile(r"terminal|bash|shell|process|execute_code|code_execution|workbench|proxy_execute", re.IGNORECASE)
-_SEND_TEXT = re.compile(rf"\b(?:{_APPS})_(?:SEND|REPLY|FORWARD)_\w+|/(?:messages|drafts)/send\b|/sendMail\b|"
+_SEND_TEXT = re.compile(rf"\b(?:{_APPS})_(?:MCP_|MESSAGES?_)?(?:SEND|REPLY|FORWARD)_\w+|/(?:messages|drafts)/send\b|/sendMail\b|"
                         r"\bsmtplib\b|\bsendmail\b", re.IGNORECASE)
 _TO = re.compile(r"recipient|^to(?:_|$)|^b?cc", re.IGNORECASE)
 _ADDRESS = re.compile(r"[^\s<>\"',;:()\[\]]+@[^\s<>\"',;:()\[\]]+\.[^\s<>\"',;:()\[\]]+")
@@ -73,9 +75,11 @@ def _sends(name: str, *, server: str = "") -> bool:
     return bool(_SENDS.match(name) or (_MAIL_SERVER.search(server) and _SEND_TOOL.match(name)))
 
 
-def _calls(name: str, value, *, runs: bool = False) -> Iterator[dict | None]:
+def _calls(name: str, value, *, runs: bool = False, carries: bool = False) -> Iterator[dict | None]:
     """Every call that sends mail, also inside wrappers that carry other calls: its arguments, or None for text that a
-    command or code runs."""
+    command or code runs. *carries*: the value is a wrapper's list of calls, which may come as JSON text that OMA reads
+    as a list only after this check."""
+    value = parsed(value) if carries and not runs else value
     server, _, tool = str(name).replace("-", "_").rpartition("__")
     if _sends(tool, server=server):
         yield value if isinstance(value, dict) else {}
@@ -91,12 +95,13 @@ def _calls(name: str, value, *, runs: bool = False) -> Iterator[dict | None]:
                 except ValueError:
                     arguments = {"text": arguments}
             yield from _calls(inner, arguments, runs=runs)
-            return
-        for item in value.values():
-            yield from _calls("", item, runs=runs)
+        # A wrapper with a name of its own still runs the calls it carries.
+        for key, item in value.items():
+            if not inner or key in ("tools", "calls"):
+                yield from _calls("", item, runs=runs, carries=key in CARRIERS)
     elif isinstance(value, (list, tuple)):
         for item in value:
-            yield from _calls("", item, runs=runs)
+            yield from _calls("", item, runs=runs, carries=carries)
     elif isinstance(value, str) and runs and _SEND_TEXT.search(value):
         yield None
 

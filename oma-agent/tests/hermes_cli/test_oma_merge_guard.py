@@ -1,5 +1,7 @@
 """Only the person merges: OMA refuses the calls that merge, whatever an agent was told."""
 
+import json
+
 import pytest
 
 from hermes_cli import kanban_db, plugins
@@ -29,6 +31,12 @@ def _multi(slug, arguments):
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", _multi("GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS", {"owner": "acme", "repo": "site", "path": "a", "branch": "main"})),
     ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", _multi("GITHUB_COMMIT_MULTIPLE_FILES", {"owner": "acme", "repo": "site", "path": "a"})),
     ("mcp__github__push_files", {"owner": "acme", "repo": "site", "branch": "master"}),
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", _multi("GITHUB_PULLS_MERGE_ASYNC", MERGE)),
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", _multi("GITHUB_AGENT_MERGE_PUT_AGENT_MERGE_ENROLLMENT", MERGE)),
+    # OMA reads a list that arrives as JSON text as the list it is, but only after this check.
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": json.dumps(_multi("GITHUB_MERGE_A_PULL_REQUEST", MERGE)["tools"])}),
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"tools": [json.dumps({"tool_slug": "GITHUB_MERGE_A_PULL_REQUEST", "arguments": MERGE})]}),
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", {"name": "x", **_multi("GITHUB_MERGE_A_PULL_REQUEST", MERGE)}),
 ])
 def test_a_merge_is_refused_before_the_tool_runs(tool, arguments):
     message, changed = plugins._dispatch_pre_tool_call_hooks(tool, arguments)
@@ -44,6 +52,7 @@ def test_a_merge_is_refused_before_the_tool_runs(tool, arguments):
     ("kanban_comment", {"task_id": "t_1", "body": "It waits for the merge. Do not run gh pr merge."}),
     ("write_file", {"path": "notes.md", "content": "The person merges pulls/42/merge on GitHub."}),
     ("mcp__composio__LISTMONK_MERGE_LISTS", {"a": 1}),
+    ("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", _multi("GITHUB_PULLS_GET_MERGE_ASYNC_RESULT", MERGE)),
     ("read_file", {"path": "main"}),
 ])
 def test_opening_reading_and_writing_about_it_go_on(tool, arguments):

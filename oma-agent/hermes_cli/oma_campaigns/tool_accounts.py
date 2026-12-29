@@ -47,12 +47,12 @@ def toolkit_of(slug: str) -> str | None:
     return next((name for name in names if name in _toolkits()), None)
 
 
-def _parsed(value):
+def parsed(value):
     """A list or an object that the model sent as JSON text, as itself."""
     if isinstance(value, str) and value.lstrip()[:1] in ("[", "{"):
         try:
             return json.loads(value)
-        except ValueError:
+        except (ValueError, RecursionError):
             pass
     return value
 
@@ -78,7 +78,7 @@ def with_accounts(arguments, accounts: Mapping):
         return {**arguments, "account": chosen}
     changed = {}
     for key in CARRIERS:  # Anything else is the tool's own content and stays exactly as it is.
-        read = _parsed(arguments.get(key))
+        read = parsed(arguments.get(key))
         if (new := with_accounts(read, accounts)) is not read:
             changed[key] = new
     return {**arguments, **changed} if changed else arguments
@@ -86,7 +86,7 @@ def with_accounts(arguments, accounts: Mapping):
 
 def _workbench_app(name, arguments, accounts: Mapping) -> str | None:
     """The app with a chosen account that code for Composio's workbench calls, also inside a wrapper."""
-    arguments = _parsed(arguments)
+    arguments = parsed(arguments)
     if isinstance(arguments, (list, tuple)):
         return next((app for item in arguments if (app := _workbench_app("", item, accounts))), None)
     if not isinstance(arguments, Mapping):
