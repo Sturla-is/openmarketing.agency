@@ -49,6 +49,8 @@ const { hiddenParts, kitText } = require("../app/(console)/(workspace)/approvals
   typeof import("../app/(console)/(workspace)/approvals/task-previews");
 const { wantsAnswer } = require("../app/(console)/(workspace)/approvals/task-answer.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/task-answer");
+const { NativePreview } = require("../components/publications/native-preview.tsx") as
+  typeof import("../components/publications/native-preview");
 const { cutsOnCard } = require("../components/publications/post-shell.tsx") as typeof import("../components/publications/post-shell");
 const { PublicationReview } = require("../components/chat/reply/reply-review.tsx") as typeof import("../components/chat/reply/reply-review");
 const { longWords, taskLink } = require("../app/(console)/(workspace)/approvals/task-panel.tsx") as
@@ -1052,4 +1054,25 @@ test("a reply's row opens in full, and its Edit opens the edit page", () => {
   const row = between(html, '<article class="apx-reply"', "</article>");
   assert.match(row, /<a class="apx-soft" href="\/campaigns\/launch\/drafts\/[^"]+\?from=approvals">Edit<\/a>/);
   assert.match(row, /aria-label="Open in full"/);
+});
+
+test("an email to one person shows who gets it, and is no newsletter", () => {
+  const mail = publication("p-mail", "pending_approval", "Our free plan is missing on your page.", {
+    platform: "email", scheduledAt: "2035-01-01T08:00:00+00:00", content: { title: "Correction to the Plumcart page", text: "Our free plan is missing on your page.", media: [] },
+    target: target({ providerId: "support@toolhub.example", authorName: "Toolhub" }),
+  });
+  assert.deepEqual([draftHeadline(mail), shapeLabel(mail)], ["Email to Toolhub", "Email to one person"]);
+  assert.equal(missedTime(mail, Date.parse("2035-01-04T08:00:00+00:00")), null, "one that waited still goes out on the owner's yes");
+  for (const tile of [true, false]) {
+    const html = render(createElement(NativePreview, { item: mail, tile }));
+    assert.match(html, /to support@toolhub\.example/);
+    assert.doesNotMatch(html, /subscribe|How it shows up in Gmail/i);
+  }
+  const form = { ...mail, target: target({ providerId: "toolhub.example", url: "https://www.toolhub.example/contact/", authorName: "Toolhub" }) };
+  assert.deepEqual([draftHeadline(form), shapeLabel(form)], ["Message to Toolhub", "Message through a contact form"]);
+  assert.match(render(createElement(NativePreview, { item: form, tile: true })), /to the contact form at toolhub\.example\/contact</);
+
+  const issue = { ...mail, target: null };
+  assert.equal(shapeLabel(issue), "Newsletter issue");
+  assert.match(render(createElement(NativePreview, { item: issue })), /Unsubscribe/);
 });

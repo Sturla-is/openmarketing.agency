@@ -282,7 +282,7 @@ export function approvedLine(item: CampaignPublication, now: number) {
   if (at !== null && at > now) return `Approved. It goes out ${goesOutAt(new Date(at), new Date(now))}.`;
   if (shape === "listing" || shape === "launch") return "Approved. The publisher submits it in a few minutes.";
   if (shape === "pull-request") return "Approved. The publisher opens the pull request in a few minutes.";
-  return `Approved. The publisher ${shape === "newsletter" ? "sends" : "posts"} it in a few minutes.`;
+  return `Approved. The publisher ${sendVerb(shape) === "send" ? "sends" : "posts"} it in a few minutes.`;
 }
 
 /*
@@ -342,9 +342,9 @@ export function publicationWhen(item: CampaignPublication, now: number, issue = 
   if (isLaunchFilm(item) && item.status === "pending_approval" && !issue) return filmWhen;
   const at = item.delivery === "person" ? null : time(item.scheduledAt);
   const shape = draftShape(item);
-  if (at === null) return item.status === "pending_approval" ? `${shape === "newsletter" || shape === "listing" ? "Sends" : "Goes out"} when you approve it` : "";
+  if (at === null) return item.status === "pending_approval" ? `${sendVerb(shape) === "send" || shape === "listing" ? "Sends" : "Goes out"} when you approve it` : "";
   if (at <= now && (issue || item.status === "pending_approval")) return `Was due ${format(new Date(at))}`;
-  return `${livePageEdit(item) ? "Changes the page" : shape === "newsletter" ? "Sends" : "Goes live"} ${format(new Date(at))}`;
+  return `${livePageEdit(item) ? "Changes the page" : sendVerb(shape) === "send" ? "Sends" : "Goes live"} ${format(new Date(at))}`;
 }
 
 /** Markdown as plain words, for a card's one line: links keep their words, and marks go. */

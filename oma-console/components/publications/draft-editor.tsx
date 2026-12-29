@@ -87,6 +87,7 @@ function kindLine(item: CampaignPublication, shape: DraftShape) {
     case "pull-request": return "Pull request";
     case "article": return "Blog post";
     case "newsletter": return "Email newsletter";
+    case "email": return shapeLabel(item);
     case "video": return `${platform} video`;
     case "profile": return `${platform} profile`;
     case "comment": case "reply": return `${platform} ${item.platform === "x" || item.platform === "twitter" ? "reply" : "comment"}`;

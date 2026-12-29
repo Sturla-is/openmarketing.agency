@@ -109,7 +109,7 @@ def answer(home: Path, campaign_id: str, task_id: str, question_id: int, text: s
     """Record what the owner said in the chat as the answer to one open question, and continue its task."""
     from hermes_cli.kanban_db_connect import connect_closing
     from hermes_cli import kanban_db
-    from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task, block_mail
+    from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task, block_mail, block_reset
     from hermes_cli.oma_workspace.errors import WorkspaceError
     from hermes_cli.oma_workspace.links import blocked_task_path, link
 
@@ -120,9 +120,11 @@ def answer(home: Path, campaign_id: str, task_id: str, question_id: int, text: s
         raise ValueError("This campaign has no board.")
     try:
         with connect_closing(board=board) as conn:
-            if block_mail(kanban_db.latest_block_event(conn, task_id)):
-                raise ValueError("Only the owner's own click can say whether a mail is real. Send them this link to "
-                                 f"answer it: {link(blocked_task_path(board, task_id), home)}")
+            event = kanban_db.latest_block_event(conn, task_id)
+            if block_mail(event) or block_reset(event):
+                about = "say whether a mail is real" if block_mail(event) else "let OMA set a new password"
+                raise ValueError(f"Only the owner's own click can {about}. Send them this link to answer it: "
+                                 f"{link(blocked_task_path(board, task_id), home)}")
             saved = answer_blocked_task(conn, task_id, {"action": "answer", "author": author, "body": text,
                                                         "blockEvent": question_id})
     except WorkspaceError as exc:

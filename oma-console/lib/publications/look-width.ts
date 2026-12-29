@@ -17,7 +17,7 @@ export function lookOf(item: Draft) {
     case "launch": return "launch";
     case "listing": return "listing";
     case "pull-request": return "pull-request";
-    case "newsletter": return "email";
+    case "newsletter": case "email": return "email";
     case "article": return "blog";
     case "profile": return "profile";
     default: return item.platform;

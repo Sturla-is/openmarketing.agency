@@ -18,7 +18,7 @@ from hermes_cli.oma_campaigns import app_logins
 from hermes_cli.oma_campaigns.board_team import board_team
 
 _ASKS = re.compile(r"\b(?:test account|app sign-in)\b", re.IGNORECASE)
-_OTHER_ASKS = ("options", "questions", "tools", "mail")
+_OTHER_ASKS = ("options", "questions", "tools", "mail", "password_reset")
 
 
 def waits_for_account(payload: object) -> bool:

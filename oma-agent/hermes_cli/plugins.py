@@ -1426,12 +1426,13 @@ def _dispatch_pre_tool_call_hooks(
 ) -> tuple[Optional[str], Optional[dict[str, Any]]]:
     """Invoke ``pre_tool_call`` hooks once; return ``(block_message, modified_args)`` — the resolved
     block/approve message (``None`` to proceed) and merged ``modify`` args (``None`` if none).
-    OMA's own rules come first, so no hook can let through what they refuse: only the person merges, and a campaign
-    uses the account the owner chose in an app."""
+    OMA's own rules come first, so no hook can let through what they refuse: only the person merges, a campaign sends
+    an email only after the owner's yes to it, and it uses the account the owner chose in an app."""
+    from hermes_cli.oma_campaigns import mail_guard
     from hermes_cli.oma_campaigns.merge_guard import refusal
     from hermes_cli.oma_campaigns.tool_accounts import route
 
-    if refused := refusal(tool_name, args):
+    if refused := refusal(tool_name, args) or mail_guard.refusal(tool_name, args):
         return (refused, None)
     refused, routed = route(tool_name, args)
     if refused:

@@ -444,7 +444,7 @@ export const publicationWidget: WidgetSource = {
       if (pub.answers === "comment" || has(MICRO, p)) return "reply";
       return "comment";
     }
-    if (has(NEWS, p)) return "newsletter";
+    if (has(NEWS, p)) return O.isObject(pub.target) ? "email" : "newsletter";
     if (has(BLOGS, p)) return "article";
     if (p === "youtube" || (p === "tiktok" && media.some(function (m) { return m.kind === "video"; }))) return "video";
     if (has(CHATS, p)) return "message";
@@ -452,14 +452,20 @@ export const publicationWidget: WidgetSource = {
     if (p === "instagram" && media.length > 1) return "carousel";
     return "post";
   }
-  var SHAPE_WORDS = { post: "post", thread: "thread", carousel: "carousel", video: "video", newsletter: "newsletter", article: "article",
+  var SHAPE_WORDS = { post: "post", thread: "thread", carousel: "carousel", video: "video", newsletter: "newsletter", email: "email", article: "article",
     comment: "comment", reply: "reply", message: "message", "review-reply": "reply to a review", listing: "listing", launch: "launch",
     "pull-request": "pull request", profile: "profile update" };
+  /** Who gets an email written to one person or site: their name, and the exact address or contact form it goes to. */
+  function mailTo(pub) {
+    var target = O.isObject(pub.target) ? pub.target : {}, id = str(target.providerId).trim(), form = id.indexOf("@") < 0;
+    var page = form ? str(target.url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : "";
+    return { name: str(target.authorName) || (form ? id : ""), to: form ? "the contact form at " + (page || id) : id, form: form };
+  }
   function shapeLabel(pub) {
     var s = shape(pub);
     var fixed = { comment: pub.platform === "youtube" || pub.platform === "tiktok" ? "Comment on a video" : "Comment on a post",
       reply: pub.answers === "comment" ? "Reply to a comment" : "Reply to a post", message: pub.target ? "Reply in a chat" : "Chat message",
-      "review-reply": "Reply to a review", newsletter: "Newsletter issue", article: "Blog article", listing: "Directory listing",
+      "review-reply": "Reply to a review", newsletter: "Newsletter issue", email: mailTo(pub).form ? "Message through a contact form" : "Email to one person", article: "Blog article", listing: "Directory listing",
       launch: "Product launch", "pull-request": "Pull request", profile: "Profile update" }[s];
     if (fixed) return fixed;
     var word = s === "post" && pub.platform === "pinterest" ? "pin" : SHAPE_WORDS[s] || "post";
@@ -484,6 +490,7 @@ export const publicationWidget: WidgetSource = {
     if (s === "listing" || s === "launch") return platformName(pub.platform);
     if (s === "pull-request") return str(account(pub).id) || "GitHub";
     if (s === "newsletter") return str(account(pub).displayName) || "Newsletter";
+    if (s === "email") return mailTo(pub).name || mailTo(pub).to;
     if (has(["hacker-news", "hackernews", "hn"], pub.platform)) return "Hacker News";
     var them = pub.target ? personName(str(pub.platform), pub.target) : "";
     return them || ownAccount(pub) || platformName(pub.platform);
@@ -555,7 +562,7 @@ export const publicationWidget: WidgetSource = {
     var days = Math.floor(hours / 24);
     return days + (days === 1 ? " day" : " days");
   }
-  function sendVerb(s) { return s === "newsletter" ? "send" : s === "video" || s === "article" ? "publish" : "post"; }
+  function sendVerb(s) { return s === "newsletter" || s === "email" ? "send" : s === "video" || s === "article" ? "publish" : "post"; }
   /** The launch film while it waits: it asks whether they like it, and goes out whenever they say yes. */
   function asksFilm(pub) { return pub.launchFilm === true && pub.status === "pending_approval" && !pub.platformWait; }
   function approveLabel(pub, now) {
@@ -804,7 +811,8 @@ export const publicationWidget: WidgetSource = {
         h("div", {}, [h("strong", { text: them || "Original post" }), h("p", { text: str(t.text) })])]) : null,
       h("div", { class: "np-fd-post" }, [
         h("header", { class: "np-fd-head" }, [face(me.name, 40), h("div", {}, [h("strong", { text: me.name }),
-          h("span", { text: (me.handle ? "@" + me.handle + " · " : "") + platformName(pub.platform) })]), icon("sparkles", 16, 2, "np-fd-more")]),
+          h("span", { text: shape(pub) === "email" ? "to " + mailTo(pub).to
+            : (me.handle ? "@" + me.handle + " · " : "") + platformName(pub.platform) })]), icon("sparkles", 16, 2, "np-fd-more")]),
         // A website change leads with what it does for the owner; its title is written for GitHub.
         pub.outcome ? h("p", { class: "np-fd-title", text: str(pub.outcome) })
           : c.title || (view.edit && view.edit.editing && view.edit.title !== undefined) ? titleWords(view, str(c.title)) : null,

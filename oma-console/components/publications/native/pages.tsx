@@ -17,7 +17,7 @@ import { useNow } from "@/components/shared/use-now";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import { articlePage, filePath, findPicture, picturesInText, type PageField } from "@/lib/publications/article-page";
 import { missedTime } from "@/lib/campaigns/campaign-overview";
-import { docsPage, draftShape, personName } from "@/lib/publications/draft-identity";
+import { docsPage, draftShape, mailTo, personName } from "@/lib/publications/draft-identity";
 import { emailDocument, isHtmlArticle, isHtmlEmail, plainWords } from "@/lib/publications/email-html";
 import { listingCard } from "@/lib/publications/listing-card";
 import { platformName } from "@/lib/publications/publication-labels";
@@ -110,7 +110,8 @@ export function EmailLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
   const [phone, setPhone] = useState(false);
   const now = useNow();
   const { name } = who(item);
-  const list = item.account.displayName || item.account.id;
+  const alone = draftShape(item) === "email";
+  const to = alone ? mailTo(item).to : item.account.displayName || item.account.id;
   const html = isHtmlEmail(item.content.text);
   return <div className="np-mail-wrap">
     <div className="np-mail-chips">
@@ -121,28 +122,29 @@ export function EmailLook({ item, edit }: { item: Item; edit?: DraftEdit }) {
         <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}><Smartphone size={14} aria-hidden="true" />Phone</button>
       </span>
     </div>
-    <Inbox item={item} phone={phone} />
+    {!alone && <Inbox item={item} phone={phone} />}
     <article className="np np-email" data-phone={phone || undefined} aria-label="Preview as an email">
       <div className="np-email-frame">
         <header className="np-email-head">
           <Words className="np-email-subject" field="title" single value={item.content.title ?? ""} edit={edit} label="the subject"
             show={(title) => title} placeholder="Add a subject" />
-          <span className="np-email-from"><Face item={item} size={20} /> {name}{list ? ` · to ${list}` : ""}</span>
+          <span className="np-email-from"><Face item={item} size={20} /> {name}{to ? ` · to ${to}` : ""}</span>
         </header>
         <Words className={"np-email-body" + (html ? " np-email-body-html" : "")} value={item.content.text} edit={edit} label="the email"
           show={(text) => isHtmlEmail(text) ? <EmailFrame html={text} phone={phone} /> : markdown(text)} />
-        <footer className="np-email-foot">You get this because you subscribed to {name}. <u>Unsubscribe</u></footer>
+        {!alone && <footer className="np-email-foot">You get this because you subscribed to {name}. <u>Unsubscribe</u></footer>}
       </div>
     </article>
   </div>;
 }
 
-/** A newsletter as a card on a board: the email opened in an inbox, without the inbox itself and the phone view. */
+/** A newsletter, or an email to one person, as a card on a board: the email opened in an inbox, without the inbox itself and the phone view. */
 export function EmailTile({ item }: { item: Item }) {
   const now = useNow();
   const { name } = who(item);
   const from = [item.account.handle, item.account.id].find((value) => /^[^@\s]+@[^@\s]+$/.test(value ?? ""));
   const list = item.account.displayName || item.account.id;
+  const to = draftShape(item) === "email" ? mailTo(item).to : list && list !== name ? list : "your subscribers";
   const at = sendAt(item, now);
   const text = item.content.text;
   return (
@@ -150,7 +152,7 @@ export function EmailTile({ item }: { item: Item }) {
       <header className="np-mt-subject"><h3>{item.content.title?.trim() || "(no subject)"}</h3><span aria-hidden="true">Inbox</span></header>
       <div className="np-mt-from">
         <Face item={item} size={32} />
-        <p><b>{name}</b>{from && <span> &lt;{from}&gt;</span>}<br /><span>to {list && list !== name ? list : "your subscribers"}</span></p>
+        <p><b>{name}</b>{from && <span> &lt;{from}&gt;</span>}<br /><span>to {to}</span></p>
         {at && <time dateTime={at.toISOString()} suppressHydrationWarning>
           {at.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "")}</time>}
       </div>

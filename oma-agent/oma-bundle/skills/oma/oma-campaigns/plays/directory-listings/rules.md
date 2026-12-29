@@ -116,8 +116,8 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
   `redraft`; a parked one keeps its own card.
 
 ## What the publisher does without anyone
-- **Accounts:** one per directory, on the listing inbox, from `directory-account`; an account OMA's password doesn't
-  open is reset through the inbox. Never a second account.
+- **Accounts:** one per directory, on the listing inbox, from `directory-account`. Never a second account, and never a
+  password reset without the owner's yes ([existing account](../../references/directory-listings.md#any-other-catalog-directory)).
 - **Mail:** confirmation links and codes from `directory-inbox`, every folder, Spam included; a code in an image is
   read with vision.
 - **CAPTCHAs:** cleared by OMA in the agent browser, in the order
@@ -144,7 +144,8 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
 | Approve the badge pull request, and merge it | Once, after the free listings without a badge |
 | Answer a fact OMA can't find and must not guess | Only when a form asks for one |
 | Clear a CAPTCHA in the live tab | Only after every round OMA tries has failed |
-| Enter a directory password | Only when the directory's own reset can't be done |
+| Let OMA reset a directory password, or enter it | Only when an account exists that OMA can't open |
+| Approve a message to a directory | Only when a listing is wrong and has no edit page |
 
 Nothing else reaches the owner: no blocked card asking to connect, confirm, choose or write. A missing connection is
 never a blocker: the campaign runs on what is connected and the Overview shows the rest
@@ -183,8 +184,11 @@ a question: `report.py` lists them with their price each week, and OMA never pay
   shows the fields as the directory will show them, and the owner can edit any field.
 - The deck and the kit are not publications: the gates and the claim check pass them, and every listing made from
   them is approved.
-- Corrections of the brand's own facts on listings it already has are authorized by this plan; the publisher makes
-  them through each directory's edit page with OMA's account, matching the deck.
+- Corrections of the brand's own facts on listings it already has are authorized by this plan when the publisher makes
+  them through the directory's edit page with OMA's account, matching the deck.
+- A correction that needs a message, by mail or through a contact form, is not: each one is a publication the owner
+  reads and approves first ([one message to one person](../../channels/email.md#one-message-to-one-person)).
+- A new password on an account that exists needs the owner's yes, every time.
 
 ## Definition of done
 - Every fitting free directory from the catalog and the web search is live, in review, parked with its reason, or

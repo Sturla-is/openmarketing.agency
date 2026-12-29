@@ -1,7 +1,7 @@
 /**
  * What a draft is and where it goes, in the words its platform uses: a post, a thread or a video the brand puts out,
- * a comment on someone's post, a reply under a comment, a message in a chat channel, or a reply to a review.
- * Approvals, the Overview and the draft editor name, sort and draw each draft by this.
+ * an email to a list or to one person, a comment on someone's post, a reply under a comment, a message in a chat
+ * channel, or a reply to a review. Approvals, the Overview and the draft editor name, sort and draw each draft by this.
  */
 
 import { platformName } from "@/lib/publications/publication-labels";
@@ -13,7 +13,7 @@ export type Draft = Pick<CampaignPublication, "platform" | "kind" | "content" | 
   & Partial<Pick<CampaignPublication, "outcome">>;
 type Person = { handle?: string; authorName?: string; author?: string };
 
-export type DraftShape = "post" | "thread" | "carousel" | "video" | "newsletter" | "article" | "comment" | "reply"
+export type DraftShape = "post" | "thread" | "carousel" | "video" | "newsletter" | "email" | "article" | "comment" | "reply"
   | "message" | "review-reply" | "listing" | "launch" | "pull-request" | "profile";
 
 /** On these, a reply is itself a post that answers a post. */
@@ -47,7 +47,8 @@ export function draftShape(item: Draft): DraftShape {
     if (item.answers === "comment" || microblogs.has(item.platform)) return "reply";
     return "comment";
   }
-  if (newsletters.has(item.platform)) return "newsletter";
+  // One that names who gets it is written to them alone; any other goes to a list.
+  if (newsletters.has(item.platform)) return item.target ? "email" : "newsletter";
   if (blogs.has(item.platform)) return "article";
   if (videos.has(item.platform) && item.content.media.some(({ kind }) => kind === "video")) return "video";
   if (item.platform === "youtube") return "video";
@@ -58,7 +59,7 @@ export function draftShape(item: Draft): DraftShape {
 }
 
 const shapeWords: Record<DraftShape, string> = {
-  post: "post", thread: "thread", carousel: "carousel", video: "video", newsletter: "newsletter", article: "article",
+  post: "post", thread: "thread", carousel: "carousel", video: "video", newsletter: "newsletter", email: "email", article: "article",
   comment: "comment", reply: "reply", message: "message", "review-reply": "reply to a review", listing: "listing",
   launch: "launch", "pull-request": "pull request", profile: "profile update",
 };
@@ -71,9 +72,9 @@ export function shapeWord(item: Draft) {
   return shapeWords[shape];
 }
 
-/** What a reviewer's yes does with a draft of this shape: a newsletter is sent, a video or article published, the rest posted. */
+/** What a reviewer's yes does with a draft of this shape: an email is sent, a video or article published, the rest posted. */
 export function sendVerb(shape: DraftShape) {
-  return shape === "newsletter" ? "send" : shape === "video" || shape === "article" ? "publish" : "post";
+  return shape === "newsletter" || shape === "email" ? "send" : shape === "video" || shape === "article" ? "publish" : "post";
 }
 
 /**
@@ -88,6 +89,7 @@ export function shapeLabel(item: Draft) {
     case "message": return item.target ? "Reply in a chat" : "Chat message";
     case "review-reply": return "Reply to a review";
     case "newsletter": return "Newsletter issue";
+    case "email": return mailTo(item).form ? "Message through a contact form" : "Email to one person";
     case "article": return "Blog article";
     case "listing": return "Directory listing";
     case "launch": return "Product launch";
@@ -135,6 +137,15 @@ function ownAccount(item: Draft) {
   return item.account.displayName || (handle ? (handles.has(item.platform) ? "@" + handle : handle) : "");
 }
 
+/** Who gets an email written to one person or site: their name, and the exact address or contact form it goes to. */
+export function mailTo(item: Pick<Draft, "target">) {
+  const id = item.target?.providerId.trim() ?? "";
+  const form = !id.includes("@");
+  const page = form ? (item.target?.url ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : "";
+  const to = form ? `the contact form at ${page || id}` : id;
+  return { name: item.target?.authorName || (form ? id : ""), to, form };
+}
+
 /** Where a draft goes, short: "r/selfhosted", "@dana_ships", "#ai-tools", the newsletter or the channel. */
 export function draftPlace(item: Draft) {
   const shape = draftShape(item);
@@ -143,6 +154,7 @@ export function draftPlace(item: Draft) {
   if (shape === "pull-request") return item.account.id || "GitHub";
   if (shape === "profile") return ownAccount(item) || platform;
   if (shape === "newsletter") return item.account.displayName || "Newsletter";
+  if (shape === "email") return mailTo(item).name || mailTo(item).to;
   if (shape === "article") return host(item.target?.url) || item.account.displayName || platform;
   if (shape === "video") return ownAccount(item) || platform;
   if (hackerNews.has(item.platform)) return "Hacker News";
@@ -173,6 +185,7 @@ export function draftHeadline(item: Draft) {
     case "carousel": return `Carousel on ${platform}`;
     case "video": return title || `Video on ${platform}`;
     case "newsletter": return title || "Newsletter";
+    case "email": return `${mailTo(item).form ? "Message" : "Email"} to ${mailTo(item).name || mailTo(item).to}`;
     case "article": return title || "Article for your blog";
     case "listing": return `Listing on ${platform}`;
     case "launch": return `Launch on ${platform}`;
