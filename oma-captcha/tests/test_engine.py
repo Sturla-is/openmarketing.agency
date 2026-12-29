@@ -130,25 +130,32 @@ def test_a_text_captcha_gets_its_answer_typed(tmp_path, clock, monkeypatch):
     assert "answer is typed in" in report.next
 
 
-@pytest.mark.parametrize("ocr, seen, typed", [
-    ("tnuk", "tNUK", "tNUK"),        # prolinkdirectory.com, 29 December: every letter right, the case not
-    ("k8eb", "R8eb", "k8eb"),        # they disagree on a letter: the offline reading stands, as before
-    ("k8eb", RuntimeError("the model is away"), "k8eb"),
-    ("x", "K8eb", "K8eb")])
-def test_a_text_captcha_takes_its_letter_case_from_the_picture_model(tmp_path, clock, monkeypatch, ocr, seen, typed):
+AWAY = RuntimeError("the model is away")
+
+
+@pytest.mark.parametrize("offline, looks, typed", [
+    ("tnuk", ["tNUK"], "tNUK"),              # every letter right, the case not (prolinkdirectory.com, 29 December)
+    ("muy", ["MtuY", "MtuY"], "MtuY"),       # a letter dropped: the model's two looks agree
+    ("tnuk", ["tNUh", "tNUk"], "tNUk"),      # the model slipped first, and its second look agrees with the offline reader
+    ("k8eb", ["R8eb", "K0eb"], "k8eb"),      # no two agree: the offline reading, as ever
+    ("k8eb", [AWAY], "k8eb"), ("k8eb", ["", ""], "k8eb"),
+    ("x", ["K8eb", "K8cb"], "K8eb")])        # nothing readable offline
+def test_two_readers_settle_a_text_captcha_between_them(tmp_path, clock, monkeypatch, offline, looks, typed):
     class Vision:
         def read_text(self, image):
-            if isinstance(seen, Exception):
-                raise seen
-            return seen
+            look = looks.pop(0)
+            if look is AWAY:
+                raise look
+            return look
 
-    monkeypatch.setattr(readers, "read_text", lambda image: ocr)
+    looks = list(looks)
+    monkeypatch.setattr(readers, "read_text", lambda image: offline)
     browser = FakeBrowser(main={"images": [{"box": {"x": 300, "y": 600, "width": 150, "height": 50}}],
                                 "inputs": [{"box": {"x": 470, "y": 610, "width": 160, "height": 32}, "name": "captcha"}]})
     ctx = context(browser, tmp_path, clock)
     ctx.vision = Vision()
     assert solve(ctx).attempts[0]["status"] == "filled"
-    assert ("type", typed) in browser.actions
+    assert ("type", typed) in browser.actions and looks == []
 
 
 ANCHOR = "https://www.google.com/recaptcha/api2/anchor?k=abc"
