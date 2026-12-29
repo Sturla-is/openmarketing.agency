@@ -374,8 +374,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   /** Puts a snapshot back after a failed change, which may have moved the browser to the other network. */
   function restoreSnapshot(path: string, untouched?: Parameters<typeof restoreNativeState>[2]) {
     const saved = join(path, basename(composeFile));
-    if (hasCompose() && lstatSync(saved, { throwIfNoEntry: false }) && isCamofoxClosed(read(saved)) !== browserClosed()) removeBrowser()();
-    restoreNativeState(oma, path, untouched);
+    try {
+      if (hasCompose() && lstatSync(saved, { throwIfNoEntry: false }) && isCamofoxClosed(read(saved)) !== browserClosed()) removeBrowser()();
+    } finally { restoreNativeState(oma, path, untouched); } // Also when Docker fails: the previous files must come back.
   }
   /**
    * Before Camofox or the agents start: gives the browser the closed network while the sandbox is on, and the usual one
