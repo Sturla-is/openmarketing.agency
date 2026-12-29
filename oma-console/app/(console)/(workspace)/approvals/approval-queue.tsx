@@ -40,6 +40,7 @@ import { CaughtUp } from "./caught-up";
 import { ByLine, CardChatButton, DetailHead, type Pager } from "./detail-parts";
 import { DraftReview } from "./draft-review";
 import { LiveBrowser, PageReopening } from "./live-browser";
+import { TickCheck } from "./tick-check";
 import { OpenItem } from "./open-item";
 import { PostCard } from "./post-card";
 import { ProfileKitReview } from "./profile-kit-review";
@@ -287,9 +288,11 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       if (waits) return <OpenItem head={headOf(row, { place: "Opening the page", campaign: rowWhere(row) || undefined, paged: false })}>
         <PageReopening key={row.key} title={task.title} /></OpenItem>;
       const login = task.campaign && task.title === appLoginCheckTitle ? appLogins[task.campaign.id] : undefined;
-      const page = task.campaign && task.browserStep && task.block && <LiveBrowser key={task.browserStep.askedAt}
-        campaignId={task.campaign.id} publicationId="" revision={0} reason={task.browserStep.reason} url={task.browserStep.url}
-        task={{ board: task.board, id: task.id, event: task.block.event }} onReopening={() => setReopening(row)} />;
+      const step = task.block && task.browserStep;
+      const page = task.campaign && task.block && step && (step.tick
+        ? <TickCheck key={step.askedAt} campaignId={task.campaign.id} taskId={task.id} url={step.url} onDone={done} />
+        : <LiveBrowser key={step.askedAt} campaignId={task.campaign.id} publicationId="" revision={0} reason={step.reason} url={step.url}
+          task={{ board: task.board, id: task.id, event: task.block.event }} onReopening={() => setReopening(row)} />);
       const fix = !page && login && task.campaign && <AppLoginFix campaignId={task.campaign.id} login={login} update={updateAppLoginAction}
         onSaved={() => done(`Saved. ${login.saved ? "OMA tries the new account." : "OMA tries it."}`)} />;
       const { delivery } = task;

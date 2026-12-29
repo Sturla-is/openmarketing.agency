@@ -369,7 +369,7 @@ export function fixLabel(row: Row) {
   if (row.type === "task") {
     const { task } = row;
     if (task.block?.tools?.length && !task.stopped) return "Connect";
-    if (task.browserStep) return "Open browser";
+    if (task.browserStep) return task.browserStep.tick ? "Tick the box" : "Open browser";
     return task.stopped ? "See why" : "Open";
   }
   const item = row.entry.publication;

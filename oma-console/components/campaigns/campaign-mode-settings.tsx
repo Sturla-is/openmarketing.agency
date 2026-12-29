@@ -85,7 +85,7 @@ export function CampaignModeSettings({ campaignId, configuration, installed, run
             onChange={(event) => setCaptchas(event.target.checked ? "ask" : "skip")} />
           <span className="set-text">
             <strong>Show me CAPTCHAs OMA can’t clear</strong>
-            <span>OMA opens the tab in Approvals so you can clear it. Off: OMA waits until everything else is done, then asks once.</span>
+            <span>You tick the box from its card in Approvals, and OMA does the rest. Off: OMA waits until everything else is done, then asks once.</span>
           </span>
         </label>
         {configuration.asksBadges && <div className="set-badges">

@@ -31,15 +31,16 @@ function browserPath(campaignId: string, id: string) {
   return `/workspace/campaigns/${campaignId}/publications/${id}/browser`;
 }
 
-const browserStep = z.object({ url: z.string(), reason: z.string(), asked_at: z.string() });
-export type BrowserStep = { url: string; reason: string; askedAt: string };
+const browserStep = z.object({ url: z.string(), reason: z.string(), asked_at: z.string(), tick: z.boolean().optional() });
+/** `tick`: a check the owner ticks in their own browser (`agent-ticks.ts`), instead of a step in the publisher's page. */
+export type BrowserStep = { url: string; reason: string; askedAt: string; tick?: boolean };
 
 /** The step a blocked publisher card asks in its browser, or null when it asks none. */
 export async function readBrowserStep(campaignId: string, task: string): Promise<BrowserStep | null> {
   if (!workspaceId.safeParse(campaignId).success || !taskId.safeParse(task).success) return null;
   try {
     const step = browserStep.safeParse(await workspaceRequest(`/workspace/campaigns/${campaignId}/tasks/${task}/browser-step`));
-    return step.success ? { url: step.data.url, reason: step.data.reason, askedAt: step.data.asked_at } : null;
+    return step.success ? { url: step.data.url, reason: step.data.reason, askedAt: step.data.asked_at, ...(step.data.tick && { tick: true }) } : null;
   } catch (error) {
     if (error instanceof WorkspaceRequestError && error.status === 404) return null;
     throw error;
