@@ -120,7 +120,8 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
   when the result has `vault_fill: false`. Never a second account, and never a password reset without the owner's yes
   ([existing account](../../references/directory-listings.md#any-other-catalog-directory)).
 - **Mail:** confirmation links and codes from `directory-inbox`, every folder, Spam included; a code in an image is
-  read with vision.
+  read with vision. A directory that mails from another domain is normal: the publisher reads that mail and decides
+  whether it is the directory's, and never asks the owner.
 - **CAPTCHAs:** cleared by OMA in the agent browser, in the order
   [CAPTCHAs and bot checks](../../channels/README.md#captchas-and-bot-checks) gives, both rounds. Keep the campaign's
   CAPTCHA setting at `ask`, so only a CAPTCHA every round failed on reaches the owner, as a card that asks for one tick.

@@ -1979,15 +1979,14 @@ def test_a_publisher_asks_the_owner_before_it_resets_a_directory_password():
         assert body.index("`account_password`") < body.index("the owner said yes") < body.index("--mark reset")
 
 
-def test_a_publisher_leaves_mail_from_an_untrusted_sender_to_the_owner():
+def test_a_publisher_decides_about_mail_from_another_address_itself():
     from hermes_cli.oma_campaigns.launches import _listing_stage
-    from hermes_cli.oma_campaigns.publication_tasks import FINAL_STEPS, NEXT_STEPS, _web_launch_body, _web_listing_body
+    from hermes_cli.oma_campaigns.publication_tasks import NEXT_STEPS, _web_launch_body, _web_listing_body
 
     for body in (_web_listing_body("p1", 1), _web_launch_body("p1", 1, "peerlist")):
-        assert "answers with `mismatch`" in body and "never open that mail" in body
-        assert "`next_step` `sender_mismatch`" in body
-    # The owner decides on the same approved copy: it waits for them, it is not final.
-    assert "sender_mismatch" in NEXT_STEPS and "sender_mismatch" not in FINAL_STEPS
+        assert "answers with `mails`" in body and "Never ask the owner about a mail" in body
+    # No delivery stops on a mail any more; one that did before still waits for the owner's answer.
+    assert "sender_mismatch" not in NEXT_STEPS
     assert _listing_stage("failed", None, {"error": "x", "next_step": "sender_mismatch"}, False) == "parked"
 
 
@@ -1999,16 +1998,19 @@ def test_the_owners_answer_about_a_mail_reaches_the_publisher_on_the_same_card(d
     directory = "saasaitools-com"
     draft = {**DRAFT, "platform": directory, "target": {"id": "demo.example", "url": PRODUCT}}
     mailbox = draft["account"]["id"].lower()
-    mail = {"from": "hello@saasgems.com", "received_at": 2051222400, "why": directory_web.OTHER_SENDER}
+    mail = {"from": "hello@saasgems.com", "received_at": 2051222400, "why": "other_sender"}
     publication_id = _prepare(home, draft)
     claim = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)
-    directory_web._keep_question(home, f"{directory}:{mailbox}", mail)
-    result = {"error": "OMA isn't sure who sent the mail from SaaS AI Tools.", "next_step": "sender_mismatch"}
-    finish = (home, "demo", PUBLISHER, publication_id, 1, claim["claim_token"], result)
-    finished = publications.finish_publication(*finish)
-    # Approvals gets who sent it, when, and why it stayed closed; a replayed receipt is the same one.
-    assert finished["result"]["mail"] == mail and publications.finish_publication(*finish)["result"] == finished["result"]
-    block = finished["block_card"]
+    error = "OMA isn't sure who sent the mail from SaaS AI Tools."
+    finish = lambda step: publications.finish_publication(home, "demo", PUBLISHER, publication_id, 1,
+                                                          claim["claim_token"], {"error": error, "next_step": step})
+    with pytest.raises(publications.PublicationError, match="next_step must be one of"):
+        finish("sender_mismatch")
+    block = finish("manual")["block_card"]
+    # What the version before recorded: Approvals shows who sent the mail, when, and why it stayed closed.
+    with publications.connect_campaign_data(home / "oma" / "campaigns" / "demo", write=True) as conn:
+        conn.execute("UPDATE publications SET result = ? WHERE id = ?",
+                     (json.dumps({"error": error, "next_step": "sender_mismatch", "mail": mail}), publication_id))
     with connect_closing(board="campaign-demo") as conn:
         run = kanban_db.get_task(conn, block["task_id"]).current_run_id
         assert kanban_db.block_task(conn, block["task_id"], kind=block["kind"], reason=block["reason"], expected_run_id=run)

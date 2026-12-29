@@ -190,9 +190,9 @@ def _message_time(message, headers):
         return 0
 
 
-def _message_body(message):
-    parts = [message.get(key) for key in ("messageText", "message_text", "messageHtml", "messageHTML", "body", "snippet")]
-    mime_parts = [message.get("payload")]
+def _text_parts(message) -> list[tuple[str, str]]:
+    """The mail's text and HTML parts, each with its kind, the last one first."""
+    found, mime_parts = [], [message.get("payload")]
     for _ in range(20):
         if not mime_parts:
             break
@@ -206,9 +206,16 @@ def _message_body(message):
         data = part["body"].get("data")
         if isinstance(data, str) and len(data) <= 150_000:
             try:
-                parts.append(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8"))
+                text = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8")
             except (ValueError, UnicodeDecodeError):
-                pass
+                continue
+            found.append((part["mimeType"], text))
+    return found
+
+
+def _message_body(message):
+    parts = [message.get(key) for key in ("messageText", "message_text", "messageHtml", "messageHTML", "body", "snippet")]
+    parts += [text for _, text in _text_parts(message)]
     return unescape("\n".join(part[:100_000] for part in parts if isinstance(part, str)))
 
 

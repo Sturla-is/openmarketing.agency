@@ -1772,13 +1772,6 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
                                                 "on the card first, or record the error without dropped.")
                 result = {**recorded, "dropped_by": owner, "dropped_at": at}
             result = {**result, "published_at": at} if status == "published" else result
-            if result.get("next_step") == "sender_mismatch":
-                from .directory_web import mail_question
-
-                # Who sent the mail, when, and why it stayed closed: Approvals asks the owner with these facts.
-                draft = _view(row)
-                if mail := mail_question(home, str(draft["platform"]), _listing_mailbox(draft)):
-                    result = {**result, "mail": mail}
             # Keep only the digest on a settled claim so a receipt can be replayed, but the token cannot be read back.
             conn.execute("UPDATE publications SET status = ?, claim_token = ?, result = ?, updated_at = ? WHERE id = ?",
                          (status, receipt_key, json.dumps(result), at, publication_id))

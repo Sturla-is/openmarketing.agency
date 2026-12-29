@@ -8,7 +8,7 @@ MERGED = "Done"
 NOT_MERGING = "I don't want this"
 MAX_DELIVERY_WAITS = 3
 NEXT_STEPS = ("manual", "wait_for_message", "revise", "reconnect", "already_listed", "needs_input", "account_password",
-              "paid_only", "sign_in_only", "site_broken", "captcha_only", "sender_mismatch", "add_badge", "badge_only")
+              "paid_only", "sign_in_only", "site_broken", "captcha_only", "add_badge", "badge_only")
 # An error with one of these next steps (or none) is final: OMA does not pursue it (already listed, revise, or a
 # directory it skips). Any other next step means the same approved copy can still go out once the owner acts, so the
 # publisher blocks its own card for them instead: they try again, at a time they choose, or drop it. The publisher's
@@ -87,16 +87,12 @@ VENUE_TERMS_GUIDANCE = (
     "automated submissions don't stop you: carry on, and don't skip the venue, ask the owner or ask the venue for "
     "permission because of them. ")
 
-# OMA opens only mail the venue's own domain sent. Mail that names the venue from anywhere else is the owner's call.
-SENDER_MISMATCH_GUIDANCE = (
-    "When `directory-inbox` answers with `mismatch`, mail that names the venue came from a sender OMA can't trust "
-    "(another domain, or a failed sender check). This rule comes before the password rule: never open that mail, its "
-    "links or its code, not through another tool either, and don't sign up again or reset the password. Finish with "
-    "`error`, one short sentence (\"OMA isn't sure who sent the mail from Toolhub.\"), and `next_step` "
-    "`sender_mismatch`. The card itself shows the owner who sent the mail and when, and asks what to do, so leave out "
-    "addresses, times and steps. When they answer that the mail is real, a comment on this card says so and "
-    "`directory-inbox` returns that mail with `owner_approved`: use its link or code. When they confirmed the account "
-    "themselves, sign in and go on. ")
+# Small venues mail from another address, such as their maker's. The publisher reads that mail and decides.
+VENUE_MAIL_GUIDANCE = (
+    "When `directory-inbox` answers with `mails`, it found no link or code it can vouch for, but mail about the venue, "
+    "often from another address, as small venues mail. Read it and decide yourself, as the answer's `hint` says, which "
+    "one is the venue's. Never ask the owner about a mail, and don't open it through another tool. A mail that only "
+    "says the submission arrived or is in review needs nothing more. Name the mail you went by in this card's summary. ")
 
 
 def _captcha_guidance(command: str, publication_id: str, revision: int, venue: str, captcha: str) -> str:
@@ -196,7 +192,7 @@ def _web_listing_body(publication_id: str, revision: int, captcha: str = "ask", 
             f"and codes with `{tools} directory-inbox <directory-id> <email> --since <unix-time>`, submit the approved "
             "copy on the free tier, and record the listing or submission URL with "
             f"`{command} finish {publication_id} {revision}`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
-            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{VENUE_MAIL_GUIDANCE}"
             f"{_listing_form_guidance(command, 'the directory')}{_badge_guidance(command, tools, badges)}"
             f"{_captcha_guidance(command, publication_id, revision, 'the directory', captcha)}Never pay and never ask whether to pay: when the directory offers only a paid "
             "listing, finish at once with `error` \"Paid listing only on <directory>: <price>\" and `next_step` "
@@ -220,7 +216,7 @@ def _web_launch_body(publication_id: str, revision: int, platform: str, captcha:
             f"Claim it with `{command} claim {publication_id} {revision}`. {entry.get('delivery', '')} "
             f"Get the account with `{tools} directory-account {platform} <email>` and read magic links and codes with "
             f"`{tools} directory-inbox {platform} <email> --since <unix-time>`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
-            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{VENUE_MAIL_GUIDANCE}"
             f"{_listing_form_guidance(command, name)}Choose only the free launch, on the earliest free launch day or "
             "week unless the copy names one; never pay, boost, or buy a placement, and never ask anyone for upvotes or "
             "comments. When the free launch needs a badge or backlink on the product site, sign in first and open the "
