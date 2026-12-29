@@ -15,7 +15,7 @@ A video can mix sources, but it keeps one look: one light, one palette, one font
 
 ## Choosing a type
 On the planning card, in this order:
-1. Take the point of the post, then the types in the function's table that suit it.
+1. Take the point of the post and its [idea](video-ideas.md), then the types the idea names for the function. Without an idea: the types in the function's table that suit the point.
 2. Leave out each type whose "Needs" can't be met. A [generated picture or clip](../plays/product-social/rules.md#generated-pictures-and-clips) can be a setting, a person, hands or an object, never the product's own look, a screen, a result or a customer.
 3. Leave out the type of the last video on the channel, and take one that was not used for a while.
 4. Prefer pictures to drawings: `clips` and `assets` before `2d` and `3d`, unless the point is something a camera cannot show. The brand's own come first where they show the point as well as a generated one.

@@ -2114,11 +2114,66 @@ def test_every_product_social_video_type_can_be_made_by_the_roles_that_plan_writ
     assert {"max_2d_videos_per_month", "max_3d_videos_per_month", "max_cinetic_videos_per_month"} <= set(play["limits"])
 
 
+@pytest.mark.parametrize("function", ["physical-product-video", "digital-product-video", "service-video"])
+def test_every_video_type_has_a_recipe_with_a_script_the_writer_could_save(function):
+    """The table of types and the recipes name the same types. A recipe's script keeps the play's rules for a script:
+    the point in five words, lines a phone can show, and a picture from its own material for every beat."""
+    folder = Path(__file__).resolve().parents[2] / "oma-bundle/skills/functions" / function
+    text = (folder / "SKILL.md").read_text(encoding="utf-8")
+    types = set(re.findall(r"(?m)^\| `([\w-]+)` \|", text.split("## Video types\n")[1].split("\n## ")[0]))
+    recipes = {file.stem: file.read_text(encoding="utf-8") for file in (folder / "references/types").glob("*.md")}
+    assert set(recipes) == types and "references/types/<type>.md" in text
+    for name, recipe in recipes.items():
+        assert all(f"## {part}\n" in recipe for part in ("Material", "Beats", "Variations", "Mistakes")), name
+        scripts = re.findall(r"```md\n(# Script:.*?)```", recipe, re.DOTALL)
+        assert scripts or "```json" in recipe, name
+        for script in scripts:
+            assert f"`{function}`, `{name}`" in script and "\nUse: " in script and "\nClosing: " in script, name
+            material = [item.split(" (")[0].strip() for item in re.search(r"(?m)^Material: (.*)$", script)[1].split(",")]
+            beats = re.findall(r"(?m)^\| \d+ \| (.*?) \| (.*?) \| (.*?) \|$", script)
+            assert 4 <= len(beats) <= 8 and len(beats[0][0].split()) <= 5, name
+            for words, _, picture in beats:
+                assert len(words.replace("*", "")) <= 34 and any(item in picture for item in material), (name, words)
+
+
+def test_every_video_idea_names_types_that_can_make_it():
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
+    text = (skills / "oma/oma-campaigns/references/video-ideas.md").read_text(encoding="utf-8")
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("| `")]
+    names = [row[0].strip("`") for row in rows]
+    assert 20 <= len(rows) <= 40 and len(set(names)) == len(names) and text.count(f"{len(rows)} formats") == 1
+    for row in rows:
+        made = [(function, cell.strip("`")) for function, cell in
+                zip(("physical-product-video", "digital-product-video", "service-video"), row[4:]) if cell != "-"]
+        assert len(row) == 7 and made, row[0]
+        assert all((skills / "functions" / function / "references/types" / f"{name}.md").is_file() for function, name in made), row[0]
+
+
+def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_reads_them():
+    """Strangers' captions reach the scout only. It has no terminal and writes nothing in public; the maker, who has
+    one, is told to stay away from its list. OMA can connect its reader without a sign-in, and its reads are capped."""
+    import hermes_yaml as yaml
+
+    campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    play = yaml.safe_load((campaigns / "plays/product-social/play.yaml").read_text(encoding="utf-8"))
+    rules = (campaigns / "plays/product-social/rules.md").read_text(encoding="utf-8")
+    guide = (campaigns / "references/trend-scouting.md").read_text(encoding="utf-8")
+    scout = next(role for role in play["roster"] if role["role"] == "scout")
+    assert scout["untrusted_input"] is True and "terminal" not in scout["toolsets"] and not scout.get("writes")
+    assert "integrations" in scout["toolsets"] and "trend-jacking" in scout["skills"]
+    assert [job["cadence"] for job in play["jobs"] if job["owner"] == "scout"] == ["weekly"]
+    assert play["limits"]["max_trend_ideas_per_week"] == 1 and play["limits"]["max_trend_reads_per_week"] > 0
+    assert "max_trend_ideas_per_week" in rules and "max_trend_reads_per_week" in guide
+    assert "reads no comments, messages or `trends.md`" in rules
+    assert "`getanyapi`" in str(play["requires"]) and integration_catalog()["getanyapi"]["instant"] is True
+
+
 def test_product_social_links_lead_to_files_and_sections_that_exist():
     skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
     play = skills / "oma/oma-campaigns/plays/product-social"
     functions = [skills / "functions" / name for name in ("physical-product-video", "digital-product-video", "service-video")]
     sources = [play / "rules.md", play / "example.md", skills / "oma/oma-campaigns/references/video-types.md",
+               skills / "oma/oma-campaigns/references/video-ideas.md", skills / "oma/oma-campaigns/references/trend-scouting.md",
                *(folder / "SKILL.md" for folder in functions)]
     for source in sources:
         for target, anchor in re.findall(r"\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)", source.read_text(encoding="utf-8")):

@@ -31,6 +31,7 @@ plans:
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
 | orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, physical-product-video |
+| scout | trends.md with up to 5 formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | trend-jacking, hook-writer, physical-product-video |
 | writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
 | video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban | physical-product-video, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
 | publisher | each approved post live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
