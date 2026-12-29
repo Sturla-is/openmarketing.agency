@@ -80,6 +80,16 @@ def rejoin(record: dict, tool: str, offered: list[dict]) -> None:
     record[FIELD] = raw
 
 
+def reselect(record: dict, tools: list[str], offered: list[dict]) -> None:
+    """Save *tools* as the record's whole choice: dropped ones leave their group, and new ones ``rejoin`` theirs."""
+    before = set(selected_ids(record))
+    record["integrations"] = tools
+    prune(record)
+    for tool in tools:
+        if tool not in before:
+            rejoin(record, tool, offered)
+
+
 def _member_problems(where: str, tools: list, selected: set[str] | None, owners: dict[str, str]) -> list[str]:
     catalog, found = integration_catalog(), []
     for name in tools:

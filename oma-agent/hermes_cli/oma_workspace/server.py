@@ -1160,8 +1160,7 @@ def update_campaign_configuration(root, campaign_id, update):
         yaml = roundtrip_yaml()
         document = yaml.load(source)
         if integrations is not None:
-            document["integrations"] = integrations
-            tool_groups.prune(document)
+            tool_groups.reselect(document, integrations, play_groups(root.parent, document))
             if connection_state.CONNECTIONS in document:
                 try:
                     saved = connection_state.saved_bindings(document)

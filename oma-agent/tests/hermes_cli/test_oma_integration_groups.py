@@ -164,6 +164,25 @@ def test_new_campaign_settings_take_dropped_tools_out_of_the_group(campaign):
     assert safe_load(path.read_text())["integration_groups"] == [{**GROUP, "integrations": ["fal-ai", "openrouter"]}]
 
 
+def test_a_tool_added_again_in_the_campaign_settings_returns_to_its_group_and_links_nothing(campaign, monkeypatch):
+    """The settings save the whole list at once. fal.ai outside its group would link itself to the owner's wallet."""
+    home, path, _, _ = campaign
+    monkeypatch.setattr(server, "play_groups", lambda home, config: [GROUP])
+
+    def choose(*tools):
+        server.update_campaign_configuration(home / "oma", "test", {
+            "revision": sha256(path.read_bytes()).hexdigest(), "provider": "", "modelId": "", "baseUrl": "",
+            "setModelKey": False, "integrations": list(tools)})
+        return safe_load(path.read_text()).get("integration_groups")
+
+    assert choose("firecrawl", "kling") == [{**GROUP, "integrations": ["kling"]}]
+    assert choose("firecrawl", "kling", "fal-ai") == [{**GROUP, "integrations": ["kling", "fal-ai"]}]
+    assert choose("firecrawl") is None
+    assert choose("firecrawl", "fal-ai") == [{**GROUP, "integrations": ["fal-ai"]}]
+    rows = {row["id"]: row for row in server.campaign_tool_connections(home / "oma", "test", Lock())["integrations"]}
+    assert rows["fal-ai"]["binding"] is None and rows["firecrawl"]["binding"]
+
+
 def test_a_tool_that_needs_the_owners_key_is_one_choice_of_a_group_and_never_alone(bundle, capsys, tmp_path):
     _, source, main = bundle
     record = source / "campaigns/demo/config.yaml"
