@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { draftCampaigns } from "../components/campaigns/campaign-library";
+import { setupMovedOn } from "../components/campaigns/use-onboarding-progress";
 import type { LaunchStep } from "../lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
 
@@ -28,4 +29,31 @@ test("every campaign is a draft until onboarding has set it up and installed it"
   const installing = progress({ done: 6, installing: true, steps: steps.map((step) => ({ ...step, state: "done" })) });
   assert.deepEqual(Object.fromEntries(draftCampaigns(installing)!), { launch: "preparing", social: "preparing", seo: "preparing" });
   assert.deepEqual(Object.fromEntries(draftCampaigns(progress({}, "review"))!), { launch: "waiting", social: "waiting", seo: "waiting" });
+});
+
+/** A plan whose campaigns the owner sets up one at a time: how far each picked one is. The others are still ideas. */
+type Setup = OnboardingProgress["setup"][number];
+const picked = (states: Record<string, Setup["state"]>): OnboardingProgress => ({
+  ...progress(), setup: Object.entries(states).map(([campaignId, state], index) => ({ campaignId, card: `campaign-${index + 1}`, state })),
+});
+
+test("setting up one campaign leaves the cards of the others as they are", () => {
+  const drafts = (states: Record<string, Setup["state"]>) => Object.fromEntries(draftCampaigns(picked(states))!);
+  assert.deepEqual(drafts({ launch: "installed", social: "planning" }), { social: "preparing" }, "the installed one may be running");
+  assert.deepEqual(drafts({ launch: "installed", social: "installed", seo: "planning" }), { seo: "waiting" });
+  assert.deepEqual(drafts({ launch: "installed", social: "installing", seo: "planning" }), { social: "preparing", seo: "waiting" });
+  for (const stopped of ["blocked", "failed"] as const) {
+    assert.deepEqual(drafts({ launch: "installed", social: stopped }), {}, `${stopped}: OMA isn't working on it`);
+  }
+});
+
+test("the page reads the campaigns again when the setup of one moves on, whatever the others wait for", () => {
+  const before = picked({ launch: "installed", social: "installing", seo: "planning" });
+  assert.equal(setupMovedOn(undefined, before), false, "the page was only just read");
+  assert.equal(setupMovedOn(before, picked({ launch: "installed", social: "installing", seo: "planning" })), false);
+  assert.equal(setupMovedOn(before, picked({ launch: "installed", social: "installed", seo: "planning" })), true);
+  assert.equal(setupMovedOn(picked({ launch: "installed" }), picked({ launch: "installed", social: "planning" })), true, "another one was picked");
+  // An agent that names no picks sets up the whole plan at once, so its end is what counts.
+  assert.equal(setupMovedOn(progress(), progress({ done: 5 })), false);
+  assert.equal(setupMovedOn(progress(), progress({}, "saved")), true);
 });

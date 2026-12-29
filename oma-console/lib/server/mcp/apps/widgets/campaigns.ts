@@ -521,9 +521,11 @@ const SCRIPT = String.raw`
         [retry ? "Finish project setup" : "Set up your project", arrowIcon()]) : null
     ]);
   }
+  // As on the Console's page: an idea, or a campaign still being set up, is neither running nor paused.
+  function isPaused(campaign) { return ["Running", "Idea", "Being set up", "Setup incomplete"].indexOf(campaign.status) < 0; }
   function toolbar(campaigns) {
     var running = campaigns.filter(function (campaign) { return campaign.status === "Running"; }).length;
-    var tabs = [["all", "My campaign", campaigns.length], ["running", "Running", running], ["paused", "Paused", campaigns.length - running]];
+    var tabs = [["all", "My campaign", campaigns.length], ["running", "Running", running], ["paused", "Paused", campaigns.filter(isPaused).length]];
     var input = h("input", { type: "search", placeholder: "Search…", value: query, "aria-label": "Search campaigns" });
     input.addEventListener("input", function () {
       query = input.value;
@@ -547,7 +549,7 @@ const SCRIPT = String.raw`
     var words = query.trim().toLowerCase();
     // Running campaigns first; each group keeps the saved order.
     var shown = campaigns
-      .filter(function (campaign) { return filter === "all" || (filter === "running") === (campaign.status === "Running"); })
+      .filter(function (campaign) { return filter === "all" || (filter === "running" ? campaign.status === "Running" : isPaused(campaign)); })
       .filter(function (campaign) { return !words || (str(campaign.name) + " " + str(campaign.description)).toLowerCase().indexOf(words) >= 0; })
       .map(function (campaign, index) { return { campaign: campaign, index: index }; })
       .sort(function (a, b) { return (Number(b.campaign.status === "Running") - Number(a.campaign.status === "Running")) || a.index - b.index; })

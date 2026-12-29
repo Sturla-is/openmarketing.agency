@@ -10,14 +10,25 @@ import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-prog
 const pollMs = 5_000;
 
 /**
- * Where onboarding stands while `active`, polled until the campaigns are saved. The page refreshes when campaigns it
- * watched being set up finish installing.
+ * Whether a campaign's setup moved on between two looks, so its card, which the page read before, is out of date. An
+ * older agent names no campaigns: there it is the end of the whole setup.
+ */
+export function setupMovedOn(before: OnboardingProgress | undefined, now: OnboardingProgress) {
+  if (!before) return false;
+  if (before.phase === "launching" && now.phase === "saved") return true;
+  const states = new Map(before.setup.map(({ campaignId, state }) => [campaignId, state]));
+  return now.setup.some(({ campaignId, state }) => states.get(campaignId) !== state);
+}
+
+/**
+ * Where onboarding stands while `active`, polled until the campaigns are saved. The page refreshes when the setup of a
+ * campaign moves on, whatever the others still wait for.
  */
 export function useOnboardingProgress(active: boolean) {
   const router = useRouter();
   const [progress, setProgress] = useState<OnboardingProgress>();
-  // Completion is news only to someone who watched the campaigns being set up.
-  const sawLaunch = useRef(false);
+  // Only what changed since the last look is news: the page itself shows what was there before.
+  const last = useRef<OnboardingProgress>(undefined);
 
   useEffect(() => {
     if (!active) return;
@@ -32,11 +43,8 @@ export function useOnboardingProgress(active: boolean) {
           const response = await fetch("/api/onboarding", { cache: "no-store" });
           if (response.ok && !disposed) {
             const next = await response.json() as OnboardingProgress;
-            if (next.phase === "launching") sawLaunch.current = true;
-            if (next.phase === "saved" && sawLaunch.current) {
-              sawLaunch.current = false;
-              router.refresh();
-            }
+            if (setupMovedOn(last.current, next)) router.refresh();
+            last.current = next;
             phase = next.phase;
             setProgress(next);
           }
