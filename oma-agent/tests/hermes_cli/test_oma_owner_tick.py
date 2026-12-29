@@ -300,6 +300,21 @@ def test_a_page_that_wants_an_emailed_code_stays_open_for_the_cards_next_run(hom
     assert browser.tabs == {"t-2": SIGN_UP}
 
 
+def test_a_ticked_card_goes_before_older_work_of_its_agent(home, browser):
+    # The link or code its site emailed runs out while the publisher does something else.
+    card_id = _asked_sign_up(home)
+    with connect_closing(board=BOARD) as conn:
+        older = kanban_db.create_task(conn, title="Read another directory's form", assignee=PUBLISHER, created_by="demo__orchestrator")
+        conn.execute("UPDATE tasks SET created_at = 1 WHERE id = ?", (older,))
+        conn.commit()
+    _open(home, card_id)
+    assert _tick(home)["state"] == "sent"
+    started = []
+    with connect_closing(board=BOARD) as conn:
+        dispatch_once(conn, board=BOARD, spawn_fn=lambda task, *_, **__: started.append(task.id))
+    assert started[0] == card_id
+
+
 def test_nothing_goes_out_while_the_campaign_is_paused(home, browser, monkeypatch):
     card_id = _asked_sign_up(home)
     monkeypatch.setattr(owner_tick, "paused", lambda *_: True)

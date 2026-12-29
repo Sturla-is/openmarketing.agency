@@ -27,6 +27,9 @@ from hermes_cli.oma_campaigns.directory_live import LiveBrowserError, _Camofox, 
 _LOG = logging.getLogger(__name__)
 KIND = "tick"
 AUTHOR = "oma-browser"
+#: The board dispatches by priority, then age. A card that just got its tick goes before the work waiting beside it: the
+#: code or link its site emailed runs out, often within 15 minutes.
+TICKED_PRIORITY = 20
 # Each request to the add-on loads the page and fills it in, or waits for the site's answer.
 _PAGE_S = 90
 _MAX_SUBMIT = 120
@@ -274,11 +277,13 @@ def paused(home: Path, campaign_id: str) -> bool:
 
 
 def settle(home: Path, campaign_id: str, task_id: str, text: str) -> bool:
-    """Put the outcome on the card and let it run again. False when the card can't go on now; the comment stays on it."""
+    """Put the outcome on the card and let it run again, next. False when it can't go on now; the comment stays on it."""
     board = _board(home, campaign_id)
-    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn, kanban_db.write_txn(conn):
-        event = kanban_db.latest_block_event(conn, task_id)
-        if event is None or event["kind"] != "blocked":
-            return False
-        kanban_db.add_comment(conn, task_id, AUTHOR, text)
-        return bool(kanban_db.unblock_task(conn, task_id, expected_block_event_id=event["id"]))
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
+        kanban_db.edit_task(conn, task_id, priority=TICKED_PRIORITY)
+        with kanban_db.write_txn(conn):
+            event = kanban_db.latest_block_event(conn, task_id)
+            if event is None or event["kind"] != "blocked":
+                return False
+            kanban_db.add_comment(conn, task_id, AUTHOR, text)
+            return bool(kanban_db.unblock_task(conn, task_id, expected_block_event_id=event["id"]))
