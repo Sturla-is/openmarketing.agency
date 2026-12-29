@@ -40,6 +40,20 @@ const titles: Record<Tick["state"], string> = {
   sent: "Done", refused: "The site asked again", again: "OMA asks you once more",
 };
 
+/** 3, 2, 1, and this tab closes. A browser can refuse that for a tab it didn't open from a link: then the owner closes it. */
+function ClosesItself() {
+  const [left, setLeft] = useState(3);
+  useEffect(() => {
+    if (!left) return;
+    const timer = window.setTimeout(() => {
+      if (left === 1) window.close();
+      setLeft(left - 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [left]);
+  return <p aria-live="off">{left ? `This tab closes in ${left}…` : "You can close this tab."}</p>;
+}
+
 export function TickArrival() {
   const [tick, setTick] = useState<Tick>();
   const [problem, setProblem] = useState<Problem>();
@@ -74,7 +88,9 @@ export function TickArrival() {
   return <div className="tick-arrival" role="status">
     <h1>{problem ? "No tick yet" : tick ? titles[tick.state] : "Got your tick"}
       {busy && <LoaderCircle size={22} className="spin" aria-hidden="true" />}</h1>
-    <p>{problem?.text ?? (tick ? tickLine(tick) : "Bringing it to OMA…")}{tick && tickOver(tick) && " You can close this tab."}</p>
+    <p>{problem?.text ?? (tick ? tickLine(tick) : "Bringing it to OMA…")}
+      {tick && tickOver(tick) && tick.state !== "sent" && " You can close this tab."}</p>
+    {tick?.state === "sent" && <ClosesItself />}
     {!busy && <div className="tick-ways">
       {problem?.other && <Cushion asChild tone="coal" size="sm"><a href={problem.other}>Open the next page</a></Cushion>}
       {problem?.signIn && <Cushion asChild tone="coal" size="sm"><Link href="/login">Sign in</Link></Cushion>}

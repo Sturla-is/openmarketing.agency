@@ -39,12 +39,13 @@ export const otherPage = ({ url, check }: Pick<Tick, "url" | "check">, page: str
 
 // Text, because it runs in the site's page, where nothing can be imported. Lines are joined before use, so every statement
 // ends with its semicolon and there are no comments inside:
+// - OMA takes the site's place in the tab, because browsers let a tab with nothing to go back to close itself;
 // - a box ticked on the page itself is taken as it is, and without either OMA says what to do next;
 // - a site's own open dialog would keep clicks from everything else, so it is closed;
 // - the puzzle pictures of reCAPTCHA and hCaptcha open beside the box at z-index 2000000000 and up, so this stays below.
 const source = String.raw`(() => {
   const names = { turnstile: 'cf-turnstile-response', recaptcha: 'g-recaptcha-response', hcaptcha: 'h-captcha-response' };
-  const send = (codes) => { location.href = __OMA__ + '#' + encodeURIComponent(JSON.stringify({ page: location.origin + location.pathname, codes })); };
+  const send = (codes) => { location.replace(__OMA__ + '#' + encodeURIComponent(JSON.stringify({ page: location.origin + location.pathname, codes }))); };
   const codes = {};
   for (const name in names) {
     const ticked = [...document.querySelectorAll('[name^="' + names[name] + '"],[id^="' + names[name] + '"]')].find((field) => field.value);

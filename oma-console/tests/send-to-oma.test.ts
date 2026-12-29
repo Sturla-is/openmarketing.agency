@@ -20,9 +20,13 @@ function press(address: string, { ticked = {}, library = true }: { ticked?: Reco
     const made = { tag, style: {}, append() {}, remove() {}, set textContent(text: string) { texts.push(text); }, set src(src: string) { scripts.push(src); } };
     return made;
   };
-  const location = Object.assign(new URL(address), {}) as URL;
+  const at = new URL(address);
+  let href = address, entries = 1;
   const page = {
-    location: { origin: location.origin, pathname: location.pathname, hash: location.hash, href: address },
+    location: {
+      origin: at.origin, pathname: at.pathname, hash: at.hash,
+      get href() { return href; }, set href(to: string) { href = to; entries += 1; }, replace(to: string) { href = to; },
+    },
     document: {
       documentElement: element("html"), createElement: element, getElementById: () => null,
       querySelectorAll: (selector: string) => Object.entries(ticked).filter(([name]) => selector.includes(`"${name}"`)).map(([, value]) => ({ value })),
@@ -34,7 +38,7 @@ function press(address: string, { ticked = {}, library = true }: { ticked?: Reco
   if (library) page.turnstile = found;
   vm.runInNewContext(decodeURIComponent(sendToOma("https://oma.example").replace(/^javascript:/, "")),
     Object.assign(page, { window: page, hcaptcha: found, grecaptcha: { ...found, enterprise: found } }));
-  return { drawn, scripts, texts, went: () => page.location.href };
+  return { drawn, scripts, texts, went: () => href, entries: () => entries };
 }
 
 const brought = (address: string) => broughtTick(new URL(address).hash);
@@ -47,6 +51,7 @@ test("the bookmark draws the site's own check on its page and brings the code to
   assert.deepEqual([page.drawn[0].sitekey, page.drawn[0].action], ["0x4AAA", "signup"]);
   page.drawn[0].callback(code);
   assert.ok(page.went().startsWith("https://oma.example/tick#"), "the code comes to this Console, behind a #");
+  assert.equal(page.entries(), 1, "a tab with nothing to go back to may close itself");
   assert.deepEqual(brought(page.went()), { page: "https://toolhub.example/signup", codes: { turnstile: code } });
 });
 
