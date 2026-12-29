@@ -131,12 +131,18 @@ class Vision:
         return parse_json(self.ask(prompt, images, max_tokens))
 
     # The questions the solvers ask.
-    def matching_tiles(self, target: str, tiles: list[bytes]) -> list[int]:
-        """1-based numbers of the tiles (given in order) that show `target`."""
+    def matching_tiles(self, target: str, tiles: list[bytes], top: bytes | None = None) -> list[int]:
+        """1-based numbers of the tiles (given in order) that show `target`. With `top`, the top of the puzzle, they are the
+        ones its instruction asks for, since that can compare them with an example shown there."""
         prompt = (f"Here are {len(tiles)} images, numbered 1 to {len(tiles)} in the order given. Which of them show "
                   f"{target}? Count an image if any clear part of {target} is in it. Reply as JSON: "
                   '{"match": [numbers]} (an empty list when none do).')
-        answer = self.ask_json(prompt, tiles)
+        if top is not None:
+            prompt = (f"The first image is the top of a picture puzzle: its instruction ({target!r}) and sometimes an example "
+                      f"to compare with. The {len(tiles)} images after it are the puzzle's tiles, numbered 1 to {len(tiles)} "
+                      "in the order given. Which tiles does the instruction ask for? Reply as JSON: "
+                      '{"example": "what the example shows, if there is one", "match": [numbers]} (an empty list when none do).')
+        answer = self.ask_json(prompt, tiles if top is None else [top, *tiles])
         numbers = answer.get("match") if isinstance(answer, dict) else answer
         return sorted({int(n) for n in numbers or [] if str(n).isdigit() and 1 <= int(n) <= len(tiles)})
 

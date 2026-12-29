@@ -1,5 +1,7 @@
 """The solve loop end to end against a simulated browser (no network, no models, simulated time)."""
 
+import io
+
 import pytest
 
 from oma_captcha import audio, engine, readers
@@ -160,6 +162,118 @@ def test_two_readers_settle_a_text_captcha_between_them(tmp_path, clock, monkeyp
     ctx.vision = Vision()
     assert solve(ctx).attempts[0]["status"] == "filled"
     assert ("type", typed) in browser.actions and looks == []
+
+
+HCAPTCHA = "https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html#frame="
+
+
+def hcaptcha_puzzle(prompt, tasks=0):
+    return {"index": 2, "url": HCAPTCHA + "challenge&id=1", "main": False, "box": {"x": 500, "y": 100, "width": 520, "height": 570},
+            "facts": {"hcaptcha": {"prompt": prompt, "tasks": tasks, "canvas": 0 if tasks else 1}}}
+
+
+@pytest.mark.parametrize("plan", [
+    {"actions": [{"click": [250, 460]}, {"click": [110, 720]}], "submit": [880, 340]},      # a green tick in the picture
+    {"actions": [{"click": [250, 460]}, {"click": [110, 720]}], "submit": None}])
+def test_hcaptcha_gets_its_answer_with_its_own_button(tmp_path, clock, plan):
+    # users.rust-lang.org, 29 December: every item was picked right, and then the tick drawn beside the shopping list was
+    # clicked as well, for the button that sends the answer.
+    class Page(FakeBrowser):
+        def __init__(self, frames):
+            super().__init__(frames)
+            self.points = []
+
+        def clicked(self, x, y):
+            self.points.append((round(x), round(y)))
+
+        def clicked_in(self, frame, selector):
+            if (frame, selector) == (2, ".button-submit") and self.points == [(630, 362), (557, 510)]:
+                self.main["tokens"] = {"h-captcha-response": 900}
+
+    class Model:
+        def plan(self, instruction, image):
+            return {**plan, "done": False}
+
+    ctx = context(Page([hcaptcha_puzzle("Click every grocery item requested by the list")]), tmp_path, clock)
+    ctx.vision = Model()
+    report = solve(ctx)
+    assert report.status == "solved" and report.attempts[0]["method"] == "vision"
+
+
+def test_hcaptcha_picks_each_tile_once_and_shows_the_model_the_example(tmp_path, clock):
+    # users.rust-lang.org, 29 December: "Pick things with the same number of wheels as the example", over nine tiles. The page
+    # marks a tile and the picture inside it alike: taken for two, each was clicked twice, and the second click took the
+    # first one back. The example is a picture of its own, above the tiles.
+    class Page(FakeBrowser):
+        picked = frozenset()
+
+        def locate(self, tab, frame, selector):
+            return [{"index": 2 * n + inside, "visible": True,
+                     "box": {"x": 515 + 130 * (n % 3) + inside, "y": 260 + 130 * (n // 3) + inside,
+                             "width": 120 - 2 * inside, "height": 120 - 2 * inside}}
+                    for n in range(9) for inside in (0, 1)]
+
+        def click_in(self, tab, frame, selector, index=0):
+            if selector != ".button-submit":
+                self.picked ^= {index // 2}
+            elif self.picked == {2, 6, 8}:
+                self.main["tokens"] = {"h-captcha-response": 900}
+            return {"ok": True}
+
+    class Model:
+        tops = ()
+
+        def matching_tiles(self, target, tiles, top=None):
+            self.tops = (*self.tops, Image.open(io.BytesIO(top)).size)
+            return [n + 1 for n in range(len(tiles)) if n * 9 // len(tiles) in (2, 6, 8)]
+
+    ctx = context(Page([hcaptcha_puzzle("Pick things with the same number of wheels as the example", tasks=18)]), tmp_path, clock)
+    ctx.vision = Model()
+    assert solve(ctx).status == "solved"
+    assert ctx.vision.tops == ((520, 160),)   # all that stands above the tiles
+
+
+class DragPage(FakeBrowser):
+    """hCaptcha's "Drag TWO characters to their matching pair", at the pace of the real browser: half a second for a movement."""
+
+    def __init__(self, clock, rounds):
+        super().__init__([hcaptcha_puzzle("Drag TWO characters to their matching pair")])
+        self.clock, self.rounds, self.drags = clock, rounds, []
+
+    def mouse(self, tab, steps):
+        moves = [(step["x"], step["y"]) for step in steps if step["type"] == "move"]
+        self.clock.now += len(moves) / 2
+        self.drags += [*moves[0], *moves[-1]]
+
+    def clicked_in(self, frame, selector):
+        assert selector == ".button-submit" and self.drags == pytest.approx([588, 282, 833, 419, 588, 368, 937, 328], abs=2)
+        self.drags, self.rounds = [], self.rounds - 1
+        if not self.rounds:
+            self.main["tokens"] = {"h-captcha-response": 900}
+
+
+class DragModel:
+    def __init__(self, clock):
+        self.clock = clock
+
+    def plan(self, instruction, image):
+        self.clock.now += 25
+        return {"actions": [{"drag": [[170, 320], [640, 560]]}, {"drag": [[170, 470], [840, 400]]}], "submit": None, "done": False}
+
+
+def test_hcaptcha_drags_its_pieces_in_the_time_it_has(tmp_path, clock):
+    # users.rust-lang.org, 29 December: every drag was planned right, but each was split into more than 40 movements, so two
+    # rounds took up the time of the whole check.
+    ctx = context(DragPage(clock, rounds=2), tmp_path, clock)
+    ctx.vision = DragModel(clock)
+    assert solve(ctx).status == "solved"
+
+
+def test_hcaptcha_tells_a_lack_of_time_from_a_wrong_answer(tmp_path, clock):
+    ctx = context(DragPage(clock, rounds=99), tmp_path, clock)
+    ctx.vision = DragModel(clock)
+    report = solve(ctx)
+    assert report.status == "unsolved" and "out of time" in report.attempts[0]["detail"]
 
 
 ANCHOR = "https://www.google.com/recaptcha/api2/anchor?k=abc"

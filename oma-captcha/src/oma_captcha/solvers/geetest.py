@@ -100,7 +100,8 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         drags += 1
         ctx.note(f"geetest: drag {distance:.0f}px")
         ctx.save("geetest-before-drag", ctx.screen()[0])
-        ctx.browser.mouse(ctx.tab, readers.drag_path(button.center, distance))
+        x, y = button.center
+        ctx.browser.mouse(ctx.tab, readers.drag_path((x, y), (x + distance, y)))
         if ctx.wait_until_solved("geetest", 5):
             return Outcome("geetest", "solved", "slider", rounds=attempt)
         ctx.wait(2)   # a miss shows the puzzle again after a moment

@@ -79,25 +79,18 @@ def gap_from_shadow(background: bytes, start: int = 0) -> int | None:
     return int(begin + np.argmax(steps[begin:])) if begin < steps.size else None
 
 
-def drag_path(start: tuple[float, float], distance: float, *, seed: int | None = None) -> list[dict]:
-    """Mouse steps for dragging a slider `distance` px to the right like a hand: quick start, slow finish, a small
-    overshoot corrected back, slight vertical wobble and uneven timing."""
+def drag_path(start: tuple[float, float], end: tuple[float, float], *, seed: int | None = None) -> list[dict]:
+    """Mouse steps for dragging from start to end like a hand: take hold, go a little too far, come back onto the spot, let
+    go. Each movement is one step, since Camoufox draws a hand-like path for every step it is given: split into 44, a drag
+    took 23 seconds and jittered, and in three it takes 4."""
     rng = random.Random(seed)
-    x0, y0 = start
+    (x0, y0), (x1, y1) = start, end
+    distance = math.hypot(x1 - x0, y1 - y0)
     steps: list[dict] = [{"type": "move", "x": x0, "y": y0}, {"type": "wait", "ms": rng.randint(120, 260)},
                          {"type": "down"}, {"type": "wait", "ms": rng.randint(80, 160)}]
-    overshoot = rng.uniform(3, 7) if distance > 40 else 0
-    total = distance + overshoot
-    count = max(12, int(abs(total) / 6))
-    for i in range(1, count + 1):
-        t = i / count
-        eased = 1 - (1 - t) ** 3                       # ease-out cubic
-        x = x0 + total * eased
-        y = y0 + math.sin(t * math.pi) * rng.uniform(-2.5, 2.5)
-        steps.append({"type": "move", "x": round(x, 1), "y": round(y, 1)})
-        steps.append({"type": "wait", "ms": rng.randint(8, 22) if t < 0.7 else rng.randint(18, 45)})
-    if overshoot:
-        steps.append({"type": "wait", "ms": rng.randint(90, 180)})
-        steps.append({"type": "move", "x": round(x0 + distance, 1), "y": round(y0 + rng.uniform(-1, 1), 1)})
-    steps += [{"type": "wait", "ms": rng.randint(120, 260)}, {"type": "up"}]
+    if distance > 40:
+        far = 1 + rng.uniform(3, 7) / distance
+        steps += [{"type": "move", "x": round(x0 + (x1 - x0) * far, 1), "y": round(y0 + (y1 - y0) * far, 1)},
+                  {"type": "wait", "ms": rng.randint(90, 180)}]
+    steps += [{"type": "move", "x": round(x1, 1), "y": round(y1, 1)}, {"type": "wait", "ms": rng.randint(120, 260)}, {"type": "up"}]
     return steps

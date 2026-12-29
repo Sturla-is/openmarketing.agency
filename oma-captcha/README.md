@@ -33,8 +33,8 @@ code 0 means cleared or nothing to clear, 2 not cleared, 1 could not run.
 | Cloudflare Turnstile and the full-page "Just a moment" check | Waited out first (managed checks pass alone in a trusted browser), then a humanized click on the checkbox inside the widget, up to three times |
 | Google reCAPTCHA v2 (checkbox, and the invisible badge once it opens a puzzle) | Tick → audio challenge transcribed offline with faster-whisper → picture grid classified tile by tile by the vision model, including the "until none are left" grids that refill |
 | reCAPTCHA v3 / Enterprise (score only) | Reported: there is no puzzle. The page scores the browser when the form is sent |
-| hCaptcha | Tick → picture grids classified tile by tile; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
-| GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged along a hand-like path (ease-out, small overshoot, wobble). Icon and word-order variants use the vision loop |
+| hCaptcha | Tick → picture grids classified tile by tile, together with the top of the puzzle and the example it can show; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
+| GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged like a hand would: a little too far, then back onto the spot. Icon and word-order variants use the vision loop |
 | Text CAPTCHAs (distorted characters next to a field, or a sum such as "8 + 3 =") | Read by offline OCR (ddddocr) and by the vision model, whose second look decides when they differ; the answer, or the sum's result, is typed and the form's own submit checks it |
 | HUMAN / PerimeterX press-and-hold | A trusted press held 10–15 s |
 | Friendly Captcha, ALTCHA, Cap (proof of work) | Started when needed, then waited for |
