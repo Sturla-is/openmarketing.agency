@@ -55,6 +55,27 @@ def test_the_solver_never_loads_the_agent_runtimes_packages(tmp_path, monkeypatc
     assert json.loads(capfd.readouterr().out) == {"leaked": False, "python_vars": [], "browser": "http://127.0.0.1:9377"}
 
 
+def test_an_installed_release_brings_the_solver(tmp_path, monkeypatch, capfd):
+    release, oma = tmp_path / "releases" / "1.2.3", tmp_path / "work" / ".oma"
+    role = oma / "agent" / "profiles" / "demo__publisher"
+    role.mkdir(parents=True)
+    brought = release / "captcha" / "bin" / "oma-captcha"
+    _solver(brought, {"status": "unsolved"})
+    monkeypatch.setattr(captcha, "_IN_RELEASE", brought)
+    monkeypatch.setenv("HERMES_HOME", str(role))
+    monkeypatch.delenv("OMA_CAPTCHA_BIN", raising=False)
+    monkeypatch.delenv("OMA_CAPTCHA_MODELS", raising=False)
+
+    assert main(["captcha", "solve", "--url", "toolhub.example"]) == 2
+    assert json.loads(capfd.readouterr().out)["status"] == "unsolved"
+    # Its models go into the workspace: the release is read-only, and the next one replaces it.
+    assert (oma / "captcha-models.args").read_text().strip() == "solve --url toolhub.example"
+    # One that a developer built beside the workspace comes first.
+    built = oma / "captcha-venv" / "bin" / "oma-captcha"
+    _solver(built, {})
+    assert captcha.solver() == (built, oma / "captcha-models")
+
+
 def test_without_the_solver_the_agent_is_told_to_carry_on(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "agent"))
     monkeypatch.delenv("OMA_CAPTCHA_BIN", raising=False)

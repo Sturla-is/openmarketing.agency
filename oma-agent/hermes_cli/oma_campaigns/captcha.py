@@ -1,8 +1,9 @@
 """Run OMA's CAPTCHA solver (the oma-captcha project) for the calling role.
 
 `hermes --run-module hermes_cli.oma_campaigns captcha solve --url <site>` from a role's terminal. The solver has its
-own environment (OCR, speech-to-text and image models stay out of the agent's), built next to the workspace as
-`<oma>/captcha-venv`; it reads the role's browser session and model from HERMES_HOME and prints a JSON report.
+own environment (OCR, speech-to-text and image models stay out of the agent's): an installed release brings it along in
+`captcha/`, and a developer's checkout builds it next to the workspace as `<oma>/captcha-venv`. It reads the role's
+browser session and model from HERMES_HOME and prints a JSON report.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ from terminal_backends.local import build_subprocess_env
 
 NOT_INSTALLED = ("OMA's CAPTCHA solver isn't installed on this host. Carry on with the CAPTCHA steps without it "
                  "(look again, the checkbox, the puzzle with browser_vision, a later retry, then the person).")
+# In an installed release, beside its copy of this source (oma/build-native-agent.sh).
+_IN_RELEASE = Path(__file__).resolve().parents[3] / "captcha" / "bin" / "oma-captcha"
 
 
 def _workspace_dirs() -> list[Path]:
@@ -36,10 +39,15 @@ def solver() -> tuple[Path, Path] | None:
     explicit = os.environ.get("OMA_CAPTCHA_BIN", "").strip()
     if explicit and Path(explicit).is_file():
         return Path(explicit), Path(explicit).resolve().parent.parent.parent / "captcha-models"
-    for directory in _workspace_dirs():
+    directories = _workspace_dirs()
+    for directory in directories:
         candidate = directory / "captcha-venv" / "bin" / "oma-captcha"
         if candidate.is_file():
             return candidate, directory / "captcha-models"
+    if directories and _IN_RELEASE.is_file():
+        # Its models go into the workspace: the release is read-only, and the next one replaces it.
+        workspace = next((directory for directory in directories if directory.name == ".oma"), directories[0])
+        return _IN_RELEASE, workspace / "captcha-models"
     return None
 
 

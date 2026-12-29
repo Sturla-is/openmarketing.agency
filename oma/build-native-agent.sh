@@ -33,8 +33,8 @@ suffix=
 if [[ $mode == release ]]; then
   git -C "$root" cat-file -e "$ref:oma-agent/$workspace" 2>/dev/null ||
     fail "committed HEAD $ref lacks the OMA workspace server; use a reviewed commit or --local-candidate for build testing"
-  status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all -- oma-agent oma-captcha/camofox-plugin)
-  [[ -z $status ]] || fail 'release build requires oma-agent/ and oma-captcha/camofox-plugin/ to match committed HEAD'
+  status=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=all -- oma-agent oma-captcha)
+  [[ -z $status ]] || fail 'release build requires oma-agent/ and oma-captcha/ to match committed HEAD'
   provenance=$ref
 else
   test -f "$agent/$workspace" || fail 'local workspace server is missing'
@@ -86,6 +86,23 @@ mkdir -p "$stage/payload/$addon"
 for name in index.js handover.js plugin.json enable.cjs; do
   install -m 0644 "$root/oma-captcha/$addon/$name" "$stage/payload/$addon/$name"
 done
+# OMA's CAPTCHA solver, so that an installed OMA tries a site's check itself before it asks its owner. It runs on the
+# payload's Python with packages of its own: its OCR, image and speech libraries stay out of the agent's. The speech model
+# isn't in here; the solver fetches it into the workspace at the first audio challenge.
+solver=$stage/payload/captcha
+runtime() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["runtime"][sys.argv[2]])' "$stage/payload/manifest.json" "$1"; }
+python=$stage/payload/$(runtime storePython)
+uv=$(printf '%s' "$stage/payload/$(runtime toolsDir)"/uv-*/uv)
+packages() {
+  env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV -u UV_PROJECT_ENVIRONMENT UV_NO_CONFIG=1 UV_PYTHON_DOWNLOADS=never "$uv" "$@" >&2
+}
+mkdir -p "$solver/bin"
+packages export --quiet --project "$root/oma-captcha" --python "$python" --locked --no-dev --no-emit-project --output-file "$stage/solver.txt"
+packages pip install --quiet --python "$python" --target "$solver/lib" --link-mode copy --require-hashes --only-binary :all: \
+  --requirement "$stage/solver.txt"
+rm -rf "$solver/lib/bin" # the libraries' own commands, which name the Python of this build
+COPYFILE_DISABLE=1 tar -C "$root/oma-captcha/src" --exclude=__pycache__ -cf - oma_captcha | tar -C "$solver/lib" -xf -
+install -m 0755 "$root/oma-captcha/release-launcher.sh" "$solver/bin/oma-captcha"
 printf '%s\n' "$provenance" > "$stage/payload/oma-source-revision"
 file=oma-agent-v${version}-${platform}-${arch}${suffix}.tar.gz
 # pigz writes standard gzip on every core; single-threaded gzip dominated release builds.
