@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-démarrage-rapide"><b>Démarrage rapide</b></a> ·
-  <a href="#-un-aperçu-de-lintérieur">Captures</a> ·
+  <a href="#-oma-à-lœuvre">Captures</a> ·
   <a href="#-ce-quoma-peut-faire">Campagnes</a> ·
   <a href="#-le-pilote-automatique-à-votre-façon">Pilote automatique</a> ·
   <a href="#-les-applications-quoma-héberge-pour-vous">Applications</a> ·
@@ -86,9 +86,9 @@ Vous n'avez pas besoin d'expérience en marketing pour l'utiliser. OMA explique 
 
 <br>
 
-## 👀 Un aperçu de l'intérieur
+## 👀 OMA à l'œuvre
 
-Ces captures suivent une entreprise d'exemple : Rotafox, une application fictive qui établit les plannings du personnel de petits cafés. Cliquez sur une capture pour l'agrandir.
+Vous collez votre site web. OMA planifie les campagnes, crée le contenu, publie ce que vous validez et apprend des résultats.
 
 <table>
   <tr>

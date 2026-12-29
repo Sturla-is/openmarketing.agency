@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-mulai-cepat"><b>Mulai cepat</b></a> ·
-  <a href="#-sekilas-isi-oma">Tampilan</a> ·
+  <a href="#-lihat-oma-bekerja">Tampilan</a> ·
   <a href="#-apa-saja-yang-bisa-dijalankan">Kampanye</a> ·
   <a href="#-autopilot-sesuai-keinginan-anda">Autopilot</a> ·
   <a href="#-aplikasi-yang-di-host-untuk-anda">Aplikasi</a> ·
@@ -86,9 +86,9 @@ Anda tidak perlu pengalaman pemasaran untuk menggunakannya. OMA menjelaskan renc
 
 <br>
 
-## 👀 Sekilas isi OMA
+## 👀 Lihat OMA bekerja
 
-Tampilan ini mengikuti satu bisnis contoh: Rotafox, aplikasi rekaan yang menyusun jadwal kerja staf untuk kafe kecil. Klik sebuah tampilan untuk memperbesarnya.
+Anda menempelkan situs web Anda. OMA merencanakan kampanye, membuat konten, memposting yang Anda setujui, dan belajar dari hasilnya.
 
 <table>
   <tr>

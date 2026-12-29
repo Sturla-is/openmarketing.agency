@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-hızlı-başlangıç"><b>Hızlı başlangıç</b></a> ·
-  <a href="#-omaya-içeriden-bakış">Ekranlar</a> ·
+  <a href="#-oma-iş-başında">Ekranlar</a> ·
   <a href="#-neler-yürütebilir">Kampanyalar</a> ·
   <a href="#-otomatik-pilot-sizin-istediğiniz-gibi">Otomatik pilot</a> ·
   <a href="#-sizin-için-barındırdığı-uygulamalar">Uygulamalar</a> ·
@@ -86,9 +86,9 @@ Kullanmak için pazarlama deneyimine ihtiyacınız yok. OMA planını sade bir d
 
 <br>
 
-## 👀 OMA'ya içeriden bakış
+## 👀 OMA iş başında
 
-Bu ekranlar örnek bir işletmeyi izler: Rotafox, küçük kafeler için personel vardiya çizelgeleri hazırlayan hayalî bir uygulamadır. Büyük hâlini görmek için bir ekrana tıklayın.
+Web sitenizi yapıştırırsınız. OMA kampanyaları planlar, içeriği hazırlar, onayladıklarınızı paylaşır ve sonuçlardan öğrenir.
 
 <table>
   <tr>

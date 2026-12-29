@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-quick-start"><b>Quick start</b></a> ·
-  <a href="#-a-look-inside">Screens</a> ·
+  <a href="#-see-oma-at-work">Screens</a> ·
   <a href="#-what-it-can-run">Campaigns</a> ·
   <a href="#-autopilot-your-way">Autopilot</a> ·
   <a href="#-apps-it-hosts-for-you">Apps</a> ·
@@ -86,9 +86,9 @@ You do not need marketing experience to use it. OMA explains its plan in plain w
 
 <br>
 
-## 👀 A look inside
+## 👀 See OMA at work
 
-These screens follow one example business: Rotafox, a made-up app that writes staff rotas for small cafés. Click a screen to see it larger.
+You paste your website. OMA plans the campaigns, makes the content, posts what you approve, and learns from the results.
 
 <table>
   <tr>

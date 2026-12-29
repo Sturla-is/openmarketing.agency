@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-início-rápido"><b>Início rápido</b></a> ·
-  <a href="#-uma-olhada-por-dentro">Telas</a> ·
+  <a href="#-veja-a-oma-em-ação">Telas</a> ·
   <a href="#-o-que-ela-pode-fazer">Campanhas</a> ·
   <a href="#-piloto-automático-do-seu-jeito">Piloto automático</a> ·
   <a href="#-apps-que-ela-hospeda-para-você">Apps</a> ·
@@ -86,9 +86,9 @@ Você não precisa de experiência em marketing para usar. A OMA explica o plano
 
 <br>
 
-## 👀 Uma olhada por dentro
+## 👀 Veja a OMA em ação
 
-Estas telas acompanham um negócio de exemplo: o Rotafox, um app fictício que monta as escalas da equipe de pequenos cafés. Clique em uma tela para ampliá-la.
+Você cola o seu site. A OMA planeja as campanhas, cria o conteúdo, publica o que você aprova e aprende com os resultados.
 
 <table>
   <tr>

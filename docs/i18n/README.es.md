@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="#-inicio-rápido"><b>Inicio rápido</b></a> ·
-  <a href="#-un-vistazo-por-dentro">Capturas</a> ·
+  <a href="#-mira-a-oma-en-acción">Capturas</a> ·
   <a href="#-qué-puede-hacer">Campañas</a> ·
   <a href="#-piloto-automático-a-tu-manera">Piloto automático</a> ·
   <a href="#-aplicaciones-que-aloja-por-ti">Aplicaciones</a> ·
@@ -86,9 +86,9 @@ No necesitas experiencia en marketing para usarla. OMA explica su plan con palab
 
 <br>
 
-## 👀 Un vistazo por dentro
+## 👀 Mira a OMA en acción
 
-Estas capturas siguen a un negocio de ejemplo: Rotafox, una aplicación ficticia que prepara los turnos del personal de cafeterías pequeñas. Haz clic en una captura para verla más grande.
+Pegas tu sitio web. OMA planifica las campañas, crea el contenido, publica lo que apruebas y aprende de los resultados.
 
 <table>
   <tr>
