@@ -1216,6 +1216,8 @@ export const area: ToolArea = {
     "route:app/api/settings/mcp-keys/route.ts#DELETE": "Keys are revoked by the owner in Console so a leaked key cannot lock the owner out.",
     "route:app/api/settings/mcp-keys/route.ts#PUT": "Turning the MCP server on or off is for the owner in Console or the host CLI, never for a key holder.",
     "page:app/(console)/(workspace)/settings/mcp/page.tsx": "The MCP server and its connected apps are managed only by the owner in Console.",
+    "page:app/(console)/(workspace)/settings/passwords/page.tsx": "The accounts OMA keeps passwords for are listed only to the signed-in owner in Console, never to a key holder.",
+    "route:app/api/settings/passwords/[id]/route.ts#POST": "A saved password is shown only to the signed-in owner in Console; it must never pass through MCP or an agent.",
     "page:app/(console)/(workspace)/api-keys/page.tsx": "MCP keys are managed only by the owner in Console.",
     "route:app/ingest/e/route.ts#POST": "Carries the browser's own product analytics events; there is nothing for a client to do with it.",
     "action:app/actions/survey.ts#answerSurvey": "Home's question about how OMA works for the owner; only the person can answer it, not a client on their behalf.",

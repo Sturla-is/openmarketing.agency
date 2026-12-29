@@ -6,6 +6,7 @@ import { useActionState, useId, useState } from "react";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import type { ListingAccount } from "@/lib/server/publications/agent-publications";
 import { Cushion } from "@/components/design-system";
+import { ShownPassword } from "@/components/shared/shown-password";
 
 const origins: Record<NonNullable<ListingAccount["account"]>["origin"], string> = {
   oma: "OMA created this account. Save the password somewhere safe.",
@@ -48,7 +49,6 @@ export function ListingPassword({ campaignId, publicationId, revision, message, 
 /** Shows, on request, the email and password OMA signs in with on the directory. */
 export function ListingSignIn({ campaignId, publicationId }: { campaignId: string; publicationId: string }) {
   const [state, setState] = useState<{ loading?: boolean; error?: string; account?: ListingAccount["account"]; shown?: boolean }>({});
-  const [copied, setCopied] = useState(false);
   async function show() {
     setState({ loading: true });
     try {
@@ -73,12 +73,7 @@ export function ListingSignIn({ campaignId, publicationId }: { campaignId: strin
       : origins[origin]}</p>
     <dl>
       <dt>Email</dt><dd>{email}</dd>
-      <dt>Password</dt><dd><code>{password}</code>{" "}
-        <button className="ds-quiet" type="button" onClick={async () => {
-          await navigator.clipboard.writeText(password);
-          setCopied(true);
-        }}>{copied ? "Copied" : "Copy"}</button>
-      </dd>
+      <dt>Password</dt><dd><ShownPassword value={password} /></dd>
     </dl>
   </div>;
 }
