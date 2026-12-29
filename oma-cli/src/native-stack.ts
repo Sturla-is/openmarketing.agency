@@ -360,6 +360,24 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   }
   const browserServices = () => ['camofox', ...(browserClosed() ? [camofoxGate] : [])];
   /**
+   * Removes the browser's containers, before the Compose file changes to the other network and stops naming them all. The two
+   * forms publish the same ports from different containers. Sign-ins are on a volume. Returns the removal of the old networks.
+   */
+  function removeBrowser() {
+    const networks = browserClosed() ? [closedNetwork, outerNetwork] : ['browser'];
+    if (browser()) {
+      compose(['stop', '--timeout', '-1', ...browserServices()]);
+      compose(['rm', '--force', ...browserServices()]);
+    }
+    return () => { for (const name of networks) try { docker(['network', 'rm', `${projectName}_${name}`]); } catch { /* Not there. */ } };
+  }
+  /** Puts a snapshot back after a failed change, which may have moved the browser to the other network. */
+  function restoreSnapshot(path: string, untouched?: Parameters<typeof restoreNativeState>[2]) {
+    const saved = join(path, basename(composeFile));
+    if (hasCompose() && lstatSync(saved, { throwIfNoEntry: false }) && isCamofoxClosed(read(saved)) !== browserClosed()) removeBrowser()();
+    restoreNativeState(oma, path, untouched);
+  }
+  /**
    * Before Camofox or the agents start: gives the browser the closed network while the sandbox is on, and the usual one
    * otherwise. True when it stopped a running Camofox for that. The sandbox that runs decides, as the switch itself counts
    * only once the agents start again.
@@ -371,14 +389,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     if (closed) prepareCamofoxFolder(oma, pin.identity, callerOwned);
     if (closed === browserClosed()) return false;
     const live = browser() && containers().some(row => row.Service === 'camofox' && active(row.State));
-    if (browser()) {
-      // The two forms publish the same ports from different containers, so the old one goes first. Sign-ins are on a volume.
-      compose(['stop', '--timeout', '-1', ...browserServices()]);
-      compose(['rm', '--force', ...browserServices()]);
-    }
-    const old = closed ? ['browser'] : [closedNetwork, outerNetwork];
+    const removeNetworks = removeBrowser();
     await writeCompose(manifest, pin, undefined, undefined, closed);
-    for (const name of old) try { docker(['network', 'rm', `${projectName}_${name}`]); } catch { /* Not there. */ }
+    removeNetworks();
     return live;
   }
   async function assertNoUnmanagedAgent(version: string, pin: NativePin) {
@@ -964,7 +977,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
           },
           stopCandidate: () => stop(manifest, pin, keepConsole && !consoleStopped ? ['agent'] : ['console', 'agent'], 'core'),
           // Until its copy is complete, no new Console has touched the Console's data.
-          restore: path => restoreNativeState(oma, path, keepConsole && !consoleSaved ? ['console'] : []),
+          restore: path => restoreSnapshot(path, keepConsole && !consoleSaved ? ['console'] : []),
           resumePrevious: async targets => {
             if (current && beforePin) await start(current, beforePin, targets, 'core');
           },
@@ -1088,7 +1101,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
           startCandidate: async () => { onStage?.('starting'); await start(manifest, pin, targets, 'core'); },
           commit: () => atomic(join(oma, nativeManifestName), `${JSON.stringify(manifest, null, 2)}\n`),
           stopCandidate: () => stop(manifest, pin, ['console', 'agent'], 'core'),
-          restore: path => restoreNativeState(oma, path),
+          restore: path => restoreSnapshot(path),
           resumePrevious: () => start(current, beforePin, targets, 'core'),
         }, signal);
       } finally {

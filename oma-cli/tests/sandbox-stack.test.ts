@@ -457,3 +457,57 @@ test('Camofox follows the sandbox that runs, not a switch that waits for a resta
     expect(read(compose)).not.toContain('camofox-gate');
   } finally { answers.mockRestore(); }
 }, 20_000);
+
+test.each(['an upgrade to the first release with the sandbox', 'going back to a release from before it'])(
+  'after %s fails, the previous browser gets its ports back and the previous release runs again', async change => {
+    const upgrade = change.startsWith('an upgrade'), next = '1.2.4', compose = '.oma/compose.native.yaml';
+    const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json'));
+    const { session: _, ...before } = manifest;
+    if (upgrade) withoutSessionImage();
+    put('.oma/camofox.key', '12'.repeat(32));
+    put('.oma/console/fixture', 'Console data');
+    put(compose, nativeComposeSpec({ consoleImage: manifest.images.console.ref, camofox: manifest.images.camofox, ...pin.identity, settings: pin.settings,
+      closedBrowser: upgrade ? undefined : pin.identity }));
+    put('compose-ps', JSON.stringify([{ Service: 'camofox', State: 'running' }]));
+    fs.cpSync(join(oma, `agent-runtime/releases/${version}`), join(oma, `agent-runtime/releases/${next}`), { recursive: true });
+    const candidate = { ...(upgrade ? manifest : before), version: next, agent: Object.fromEntries(Object.entries(manifest.agent).map(([platform, item]) =>
+      [platform, { ...item as object, asset: `oma-agent-v${next}-${platform.replace('/', '-')}.tar.gz` }])) };
+    let running: string | null = version;
+    const mocks = [
+      spyOn(release, 'withNativeBundle').mockImplementation(async (_file, _platform, _dir, use) => use(candidate, { agent: 'agent.tar.gz', images: 'images.tar' })),
+      spyOn(release, 'stageNativeAgent').mockResolvedValue('/fixture'),
+      spyOn(release, 'verifyNativeConsoleImage').mockResolvedValue(`sha256:${digest}`),
+      spyOn(catalog, 'validateCatalogIngress').mockResolvedValue(undefined as never),
+      spyOn(catalog, 'withCatalogUpgradeLock').mockImplementation((async (_oma: string, work: () => Promise<unknown>) => work()) as never),
+      spyOn(agent, 'loopbackRequest').mockImplementation(async () => Response.json({ ok: true })),
+      spyOn(agent, 'nativeAgent').mockReturnValue({ setup: async () => ({ credentialsChanged: false }), configureCamofox: async () => {},
+        prepareDependencies: async () => true, readiness: async () => ({ ready: true, services: {} }), releasesInUse: async () => ({}) } as never),
+      spyOn(control, 'queryAgentSupervisor').mockImplementation((async () => running && { version: running, phase: 'ready', credentialsChanged: false,
+        services: { gateway: 'active', kanban: 'active', workspace: 'active' }, ...(running === version && !upgrade ? { broker: 'active' } : {}) }) as never),
+      spyOn(control, 'stopAgentSupervisor').mockImplementation((async () => { running = null; }) as never),
+      spyOn(control, 'startAgentSupervisor').mockImplementation(async started => {
+        if (started === next) throw new Error('the new agent did not become ready');
+        running = started;
+        return false;
+      }),
+    ];
+    try {
+      const stack = nativeStack(dir, install), kept = read(compose);
+      if (upgrade) await expect(stack.apply('upgrade', { bundle: 'fixture' })).rejects.toThrow(/^the new agent did not become ready$/);
+      else {
+        const id = 'pre-1.2.4-Ab12';
+        for (const [name, data] of [['oma-native-stack.json', candidate], ['native-install.json', { ...pin, sessionImage: undefined }]] as const) {
+          put(`.oma/backups/${id}/${name}`, JSON.stringify(data));
+        }
+        put(`.oma/backups/${id}/agent/fixture`, 'Agent data');
+        put(`.oma/backups/${id}/console/fixture`, 'Console data');
+        await expect(stack.rollBack(id)).rejects.toThrow(/^the new agent did not become ready$/);
+      }
+      expect(running).toBe(version);
+      expect(read(compose)).toBe(kept);
+      const [first, second] = [['camofox'], ['camofox', 'camofox-gate']].sort((a, b) => upgrade ? a.length - b.length : b.length - a.length);
+      const calls = dockerCalls().filter(call => /^compose .* (rm|up) /.test(call)).map(call => call.replace(/^compose .*--profile browser /, ''));
+      const up = 'up -d --pull never --wait --wait-timeout 150 camofox';
+      expect(calls).toEqual([`rm --force ${first!.join(' ')}`, up, `rm --force ${second!.join(' ')}`, up]);
+    } finally { for (const mock of mocks) mock.mockRestore(); }
+  }, 40_000);
