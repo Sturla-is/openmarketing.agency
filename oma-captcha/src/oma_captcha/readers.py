@@ -85,7 +85,7 @@ def drag_path(start: tuple[float, float], distance: float, *, seed: int | None =
     overshoot corrected back, slight vertical wobble and uneven timing."""
     rng = random.Random(seed)
     x0, y0 = start
-    steps: list[dict] = [{"type": "move", "x": x0, "y": y0, "steps": 6}, {"type": "wait", "ms": rng.randint(120, 260)},
+    steps: list[dict] = [{"type": "move", "x": x0, "y": y0}, {"type": "wait", "ms": rng.randint(120, 260)},
                          {"type": "down"}, {"type": "wait", "ms": rng.randint(80, 160)}]
     overshoot = rng.uniform(3, 7) if distance > 40 else 0
     total = distance + overshoot
@@ -95,10 +95,10 @@ def drag_path(start: tuple[float, float], distance: float, *, seed: int | None =
         eased = 1 - (1 - t) ** 3                       # ease-out cubic
         x = x0 + total * eased
         y = y0 + math.sin(t * math.pi) * rng.uniform(-2.5, 2.5)
-        steps.append({"type": "move", "x": round(x, 1), "y": round(y, 1), "steps": 1})
+        steps.append({"type": "move", "x": round(x, 1), "y": round(y, 1)})
         steps.append({"type": "wait", "ms": rng.randint(8, 22) if t < 0.7 else rng.randint(18, 45)})
     if overshoot:
         steps.append({"type": "wait", "ms": rng.randint(90, 180)})
-        steps.append({"type": "move", "x": round(x0 + distance, 1), "y": round(y0 + rng.uniform(-1, 1), 1), "steps": 4})
+        steps.append({"type": "move", "x": round(x0 + distance, 1), "y": round(y0 + rng.uniform(-1, 1), 1)})
     steps += [{"type": "wait", "ms": rng.randint(120, 260)}, {"type": "up"}]
     return steps

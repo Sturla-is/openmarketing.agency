@@ -11,10 +11,20 @@ oma-captcha solve [--tab ID | --url TEXT] [--timeout 150] [--kind K]...
 oma-captcha doctor [--fetch-models]                            browser, plugin, model, OCR and speech in place?
 ```
 
-`solve` prints a JSON report: `status` (`solved`, `no_captcha`, `score_only`, `blocked`, `page_closed`, `unsolved`), what
-it found, what each solver did, the evidence folder (one picture per round) and `next`, a plain instruction for the agent ("Submit the
-form now: a solved check expires in about two minutes"). Exit code 0 means cleared or nothing to clear, 2 not cleared,
-1 could not run.
+`solve` prints a JSON report: `status`, what it found, what each solver did, the evidence folder (one picture per round)
+and `next`, a plain instruction for the agent ("Submit the form now: a solved check expires in about two minutes"). Exit
+code 0 means cleared or nothing to clear, 2 not cleared, 1 could not run.
+
+| `status` | What it means |
+|---|---|
+| `solved` | Every check is cleared. A text CAPTCHA's answer is typed in, and the site checks it as the form is sent |
+| `no_captcha`, `score_only` | Nothing to clear |
+| `not_shown` | A check is there but not on show yet (a closed tab, or a widget that asks as the form is sent). Nothing was refused |
+| `covered` | Something of the page lies over the check, and it has no close button the solver may press |
+| `refused` | The check said no to this browser itself, twice in a row (Cloudflare's code is in the attempt's detail) |
+| `blocked` | The site's firewall turned the browser away, with nothing to solve |
+| `page_closed` | The browser restarted. Nothing was refused |
+| `unsolved` | It tried and could not clear what is left |
 
 ## What it covers
 
@@ -47,8 +57,11 @@ agent terminal ── oma-captcha solve ──► Camofox core API (screenshot, 
   Camoufox humanizes. It is enabled with `OMA_CAPTCHA_PLUGIN=1` and sits behind Camofox's API key.
 * **Detection** (`detect.py`) turns those facts into challenges: the kind (by frame address, widget class or page
   facts), the frame to act in, the box on screen, and the state (`checkbox`, `open`, `waiting`, `score`, `solved`). A
-  filled response token counts as solved. A widget that left the page while its answer field is still there and empty
-  does not: Cloudflare takes a refused Turnstile down for some seconds and draws a new one.
+  filled response token counts as solved; on a page without that field, Turnstile's own word to its page does. A widget
+  that left the page does not: Cloudflare takes a refused Turnstile down for a moment and draws a new one.
+* **Presses land.** A check is scrolled into the visible page before it is pressed, and a cookie bar or dialog over it is
+  closed with its own close or reject button. A press outside the visible page, or on something else, is an error and
+  never a silent miss: it would read like a refusal.
 * **Engine** (`engine.py`) works the most blocking unsolved check first (page-wide checks, then open puzzles, then
   checkboxes, then widgets), runs its solver, scans again, and stops when everything is clear or the time is spent.
   Each kind is tried at most two or three times in one run.
@@ -64,9 +77,9 @@ No solver clears every check on its own, and this one says so in its report rath
 * **Score-based checks** (reCAPTCHA v3/Enterprise, Turnstile's invisible mode) have no puzzle. They pass when the
   browser looks trustworthy, which is why OMA keeps each role's sign-ins on the `camofox-profiles` volume and never
   rushes repeated attempts.
-* **A Turnstile that refuses the browser.** Cloudflare judges the browser and the visit, not only the click, so the same
-  browser can pass on one site and be refused on the next. A refused click leaves an error such as `600010` in the
-  page's console and a fresh box, and more clicks seldom change the answer.
+* **A Turnstile that refuses the browser.** Cloudflare judges the browser and the visit, not only the click. It tells its
+  page the code of a refusal (`600010`) and draws a fresh box, which gets the same answer. The solver reads that code,
+  so it stops after the second one with `refused` instead of clicking on.
 * **The browser restarted.** Camofox restarts when its memory runs high and closes every role's tabs. The report says
   `page_closed`: nothing was refused, so the agent opens the page again and runs the solver again.
 * **"Try again later"** from reCAPTCHA means Google stopped serving this browser puzzles for a while. The agent holds

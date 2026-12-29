@@ -18,6 +18,7 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         ctx.browser.click_in(ctx.tab, challenge.frames["checkbox"], CHECKBOX)
         if ctx.wait_until_solved("hcaptcha", 5):
             return Outcome("hcaptcha", "solved", "checkbox")
+    played = 0
     for round_number in range(1, 9):
         if ctx.remaining() < 10:
             break
@@ -28,6 +29,7 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         if current.state != "open":
             ctx.wait(2)
             continue
+        played += 1
         frame = current.frames["challenge"]
         facts = ctx.facts(frame).get("hcaptcha", {})
         prompt = facts.get("prompt") or ""
@@ -52,5 +54,7 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
     ctx.rescan()
     current = ctx.find("hcaptcha")
     if current is None or current.solved:
-        return Outcome("hcaptcha", "solved", "pictures", rounds=8)
-    return Outcome("hcaptcha", "unsolved", "pictures", "not accepted in 8 rounds", rounds=8)
+        return Outcome("hcaptcha", "solved", "pictures", rounds=played)
+    if not played:
+        return Outcome("hcaptcha", "unsolved", "checkbox", "ticked, and hCaptcha neither passed it nor opened a puzzle")
+    return Outcome("hcaptcha", "unsolved", "pictures", f"not accepted in {played} rounds", rounds=played)

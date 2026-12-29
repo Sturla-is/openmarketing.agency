@@ -70,7 +70,7 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
             if opener is not None and opened < 2:
                 opened += 1
                 ctx.note("geetest: pressing its verify button to open the puzzle")
-                ctx.human_click(*opener.center)
+                ctx.press(frame, opener)
                 ctx.wait(2.5)
                 continue
             if facts.get("panel"):

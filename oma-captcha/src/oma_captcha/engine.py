@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from PIL import Image
 
 from . import imaging
 from .browser import Box, Browser, BrowserError
-from .detect import TOKEN_FOR, Challenge, classify, page_tokens, summary, viewport_size
+from .detect import TOKEN_FOR, Challenge, classify, page_tokens, summary, turnstile_said, viewport_size
 from .vision import Vision
 
 # How many times one kind may be attempted in one run before the run reports it unsolved.
@@ -22,7 +23,7 @@ MAX_TRIES = {"recaptcha": 2, "hcaptcha": 2, "turnstile": 2, "cloudflare": 2, "ge
 @dataclass
 class Outcome:
     kind: str
-    status: str            # solved | filled | unsolved | score | waiting
+    status: str            # solved | filled | unsolved | refused | hidden | score | waiting
     method: str = ""
     detail: str = ""
     rounds: int = 0
@@ -50,11 +51,17 @@ class Context:
     def rescan(self) -> list[Challenge]:
         before, self.scan = self.challenges, self.browser.scan(self.tab)
         self.challenges = classify(self.scan)
-        # Cloudflare takes a refused widget off the page for some seconds before it draws the next one. The answer field
-        # stays, empty: the check isn't passed, there is only nothing to click yet.
-        tokens, shown = page_tokens(self.scan), {c.kind for c in self.challenges}
+        # Cloudflare takes a refused widget off the page for a moment before it draws the next one. The check isn't passed,
+        # there is only nothing to click yet: its answer field is still empty or, on a page without one (siiimple.com), the
+        # widget's last word is not that it passed.
+        tokens, shown, said = page_tokens(self.scan), {c.kind for c in self.challenges}, turnstile_said(self.scan)
+
+        def open_still(c: Challenge) -> bool:
+            field = TOKEN_FOR.get(c.kind, "")
+            return tokens[field] == 0 if field in tokens else c.kind == "turnstile" and said[-1:] not in ([], ["passed"])
+
         self.challenges += [Challenge(kind=c.kind, state="waiting", sitekey=c.sitekey) for c in before
-                            if c.kind not in shown and not c.solved and tokens.get(TOKEN_FOR.get(c.kind, ""), 1) == 0]
+                            if c.kind not in shown and not c.solved and open_still(c)]
         return self.challenges
 
     def find(self, kind: str) -> Challenge | None:
@@ -86,34 +93,51 @@ class Context:
         time.sleep(max(0.0, min(seconds, self.remaining())))
 
     def human_click(self, x: float, y: float) -> None:
-        """Approach the point along a short path, pause, click: trusted native events through Camoufox."""
-        ox, oy = x + random.uniform(-90, 90), y + random.uniform(30, 110)
+        """Approach the point, pause, click: trusted native events. Each movement is one step, since Camoufox draws a
+        hand-like path for every step it is given: split up, a click takes many seconds."""
+        at = {"x": round(x, 1), "y": round(y, 1)}
         self.browser.mouse(self.tab, [
-            {"type": "move", "x": round(ox, 1), "y": round(oy, 1), "steps": 4},
-            {"type": "move", "x": round(x + random.uniform(-2, 2), 1), "y": round(y + random.uniform(-2, 2), 1),
-             "steps": random.randint(10, 18)},
+            {"type": "move", "x": round(x + random.uniform(-90, 90), 1), "y": round(y + random.uniform(30, 110), 1)},
+            {"type": "move", **at},
             {"type": "wait", "ms": random.randint(90, 220)},
-            {"type": "click", "x": round(x, 1), "y": round(y, 1), "delay": random.randint(50, 110)},
+            {"type": "click", **at, "delay": random.randint(50, 110)},
         ])
+
+    def in_view(self, kind: str) -> Challenge | None:
+        """The challenge, scrolled to where it can be pressed. Its box is a place on screen: a press outside the visible
+        page lands on nothing and raises no error, which then reads like a refusal."""
+        challenge = self.find(kind)
+        if challenge is None or challenge.box is None:
+            return challenge
+        if self.browser.reveal(self.tab, challenge.frame, None if challenge.frames else challenge.box).get("moved"):
+            self.note(f"{kind}: scrolled to it")
+            self.rescan()
+        return self.find(kind)
+
+    def press(self, frame: int, box: Box) -> None:
+        """Click the middle of what is drawn at `box`, wherever on the page that is."""
+        self.human_click(*(Box.of(self.browser.reveal(self.tab, frame, box).get("box")) or box).center)
 
     def solved_now(self, kind: str) -> bool:
         self.rescan()
         challenge = self.find(kind)
         return challenge is None or challenge.solved
 
-    def wait_until_solved(self, kind: str, seconds: float, every: float = 1.5) -> bool:
+    def wait_until_solved(self, kind: str, seconds: float, every: float = 1.5, unless: Callable[[], bool] = lambda: False) -> bool:
+        """Whether the check passes within this time. `unless` ends the wait early: the answer has come, and it is no."""
         end = time.monotonic() + min(seconds, max(0.0, self.remaining()))
         while True:
             if self.solved_now(kind):
                 return True
-            if time.monotonic() >= end:
+            if time.monotonic() >= end or unless():
                 return False
             self.wait(every)
 
 
 @dataclass
 class Report:
-    status: str                         # solved | no_captcha | score_only | blocked | page_closed | unsolved
+    status: str                         # solved | no_captcha | score_only | not_shown | covered | refused | blocked |
+                                        # page_closed | unsolved (README.md says what each means)
     url: str
     seconds: float
     found: list[dict]
@@ -144,13 +168,17 @@ def _next_step(status: str, left: list[Challenge], attempts: list[Outcome]) -> s
                 "is nothing to solve, and a person can't clear it from OMA's browser either. Don't retry now or hand it "
                 "to the person; leave this site and try it again in a day or more.")
     names = ", ".join(sorted({c.kind for c in left})) or "the check"
+    if status == "not_shown":
+        return (f"The page has a check ({names}) that isn't on show yet, so there is nothing to clear and nothing was refused. "
+                "Fill in the form, with the tab, step or dialog the check belongs to open, and submit it: such a check often "
+                "passes by itself as the form is sent. If a box appears, run the solver again.")
     reasons = _reasons(attempts)
     return (f"OMA's solver could not clear {names}" + (f" ({reasons})" if reasons else "") +
             ". Go on with the CAPTCHA steps: hold the task and try again later, or hand the check to the person.")
 
 
 def _reasons(attempts: list[Outcome]) -> str:
-    return "; ".join(f"{a.kind}: {a.detail}" for a in attempts if a.status == "unsolved" and a.detail)
+    return "; ".join(f"{a.kind}: {a.detail}" for a in attempts if a.status in ("unsolved", "refused") and a.detail)
 
 
 def _unsolved(ctx: Context) -> list[Challenge]:
@@ -181,6 +209,19 @@ def _page_closed(ctx: Context, started: float, first: list[dict], error: Browser
                   evidence=str(ctx.evidence), notes=ctx.notes[-40:])
 
 
+def _covered(ctx: Context, started: float, first: list[dict], error: BrowserError) -> Report:
+    """The report when something of the page lies over the check. The agent closes it, as a visitor would: nothing was
+    refused, so it must not cost one of the tries either."""
+    what = str(error).split(": ", 1)[-1]
+    ctx.note(what)
+    return Report(status="covered", url=str(ctx.scan.get("url", "")), seconds=round(time.monotonic() - started, 1),
+                  found=first, left=summary(_unsolved(ctx)), attempts=[asdict(a) for a in ctx.attempts],
+                  next=(f"Something on the page lies over the check, so nothing can press it ({what}). Close it with its own "
+                        "close or reject button (a cookie bar, a dialog, a chat bubble), then run the solver again. The "
+                        "site refused nothing, so this doesn't count as a try."),
+                  evidence=str(ctx.evidence), notes=ctx.notes[-40:])
+
+
 def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
     from .solvers import SOLVERS   # the solvers import this module
 
@@ -203,16 +244,26 @@ def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
         solver = SOLVERS.get(challenge.kind) or SOLVERS["generic"]
         ctx.note(f"{challenge.kind}: {challenge.state} in frame {challenge.frame}")
         try:
-            outcome = solver(ctx, challenge)
+            challenge = ctx.in_view(challenge.kind) or challenge
+            if challenge.state == "checkbox" and challenge.box is None and challenge.kind != "turnstile":
+                ctx.wait(3)                                    # it may only be drawing its box still
+                ctx.rescan()
+                challenge = ctx.in_view(challenge.kind) or challenge
+            if challenge.state == "checkbox" and challenge.box is None and challenge.kind != "turnstile":
+                outcome = Outcome(challenge.kind, "hidden", "waited", "its box is in a part of the page that is closed")
+            else:
+                outcome = solver(ctx, challenge)
         except BrowserError as error:
             if error.page_closed:
                 return _page_closed(ctx, started, first, error)
+            if error.covered:
+                return _covered(ctx, started, first, error)
             outcome = Outcome(challenge.kind, "unsolved", "error", f"browser: {error}")
         except Exception as error:  # a solver bug must not hide what the others did
             outcome = Outcome(challenge.kind, "unsolved", "error", f"{type(error).__name__}: {error}")
         attempts.append(outcome)
         ctx.note(f"{challenge.kind}: {outcome.status} {outcome.method} {outcome.detail}".strip())
-        if outcome.status in ("filled", "score"):
+        if outcome.status in ("filled", "score", "hidden", "refused"):
             done.add(challenge.kind)
         try:
             ctx.rescan()
@@ -222,12 +273,19 @@ def solve(ctx: Context, kinds: set[str] | None = None) -> Report:
             ctx.note(f"rescan failed: {error}")
             break
 
-    left = [c for c in ctx.challenges if not c.solved and c.state != "score"
-            and not any(a.kind == c.kind and a.status == "filled" for a in attempts)]
+    def ended(challenge: Challenge) -> str:
+        """How the last attempt at this check ended ("hidden", "refused"...)."""
+        return next((a.status for a in reversed(attempts) if a.kind == challenge.kind), "")
+
+    left = [c for c in ctx.challenges if not c.solved and c.state != "score" and ended(c) != "filled"]
     if not first:
         status = "no_captcha"
     elif any(c.state == "blocked" for c in left):
         status = "blocked"
+    elif left and all(ended(c) == "hidden" for c in left):
+        status = "not_shown"
+    elif any(ended(c) == "refused" for c in left):
+        status = "refused"
     elif left:
         status = "unsolved"
     elif all(c["state"] == "score" for c in first) and not attempts:

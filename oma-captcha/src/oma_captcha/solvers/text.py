@@ -1,5 +1,6 @@
 """Classic text CAPTCHAs: a distorted-text image next to an input. Read offline with ddddocr; the vision model
-gives a second reading when the first looks wrong. The answer is typed in; the form's own submit checks it."""
+gives a second reading for the letter case, and for all of it when the first looks wrong. The answer is typed in; the
+form's own submit checks it."""
 
 from __future__ import annotations
 
@@ -23,13 +24,22 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         answer = readers.read_text(png)
     except Exception as error:   # the OCR model failing to load is not a reason to skip the vision reading
         ctx.note(f"ocr failed: {error}")
-    if (len(answer) < 3 or len(answer) > 10) and ctx.vision is not None:
-        second = "".join(ch for ch in ctx.vision.read_text(png) if ch.isalnum())
-        ctx.note(f"text: ocr gave {len(answer)} characters, vision gave {len(second)}")
-        answer = second or answer
+    if ctx.vision is not None:
+        try:
+            second = "".join(ch for ch in ctx.vision.read_text(png) if ch.isalnum())
+        except Exception as error:   # the offline reading still stands
+            ctx.note(f"vision failed: {error}")
+            second = ""
+        if len(answer) < 3 or len(answer) > 10:
+            ctx.note(f"text: ocr gave {len(answer)} characters, vision gave {len(second)}")
+            answer = second or answer
+        elif second.lower() == answer.lower():
+            answer = second          # the offline reader gets letters right and their case wrong ("tnuk" for "tNUK")
+        elif second:
+            ctx.note("text: the two readings differ; going with the offline one")
     if not answer:
         return Outcome("text", "unsolved", "ocr", "nothing readable in the image")
-    ctx.human_click(*input_box.center)
+    ctx.press(challenge.frame, input_box)
     ctx.browser.press(ctx.tab, "Control+a")
     ctx.browser.type_keys(ctx.tab, answer, delay=110)
     return Outcome("text", "filled", "ocr", f"typed {len(answer)} characters")

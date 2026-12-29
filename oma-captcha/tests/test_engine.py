@@ -70,6 +70,9 @@ class FakeBrowser:
     def locate(self, tab, frame, selector):
         return []
 
+    def reveal(self, tab, frame, box=None):
+        return {"box": box.as_dict() if box else None, "moved": False}
+
     def press(self, tab, key):
         self.actions.append(("press", key))
 
@@ -125,6 +128,27 @@ def test_a_text_captcha_gets_its_answer_typed(tmp_path, clock, monkeypatch):
     assert report.status == "solved" and report.attempts[0]["status"] == "filled"
     assert ("type", "AB12C") in browser.actions and ("press", "Control+a") in browser.actions
     assert "answer is typed in" in report.next
+
+
+@pytest.mark.parametrize("ocr, seen, typed", [
+    ("tnuk", "tNUK", "tNUK"),        # prolinkdirectory.com, 29 December: every letter right, the case not
+    ("k8eb", "R8eb", "k8eb"),        # they disagree on a letter: the offline reading stands, as before
+    ("k8eb", RuntimeError("the model is away"), "k8eb"),
+    ("x", "K8eb", "K8eb")])
+def test_a_text_captcha_takes_its_letter_case_from_the_picture_model(tmp_path, clock, monkeypatch, ocr, seen, typed):
+    class Vision:
+        def read_text(self, image):
+            if isinstance(seen, Exception):
+                raise seen
+            return seen
+
+    monkeypatch.setattr(readers, "read_text", lambda image: ocr)
+    browser = FakeBrowser(main={"images": [{"box": {"x": 300, "y": 600, "width": 150, "height": 50}}],
+                                "inputs": [{"box": {"x": 470, "y": 610, "width": 160, "height": 32}, "name": "captcha"}]})
+    ctx = context(browser, tmp_path, clock)
+    ctx.vision = Vision()
+    assert solve(ctx).attempts[0]["status"] == "filled"
+    assert ("type", typed) in browser.actions
 
 
 ANCHOR = "https://www.google.com/recaptcha/api2/anchor?k=abc"
@@ -281,6 +305,114 @@ def test_a_blocked_browser_call_cannot_outlive_the_budget(tmp_path, monkeypatch)
     assert engine.time.monotonic() - started < 3
     assert report.status == "unsolved" and "ran out of time on turnstile" in report.next
     assert report.notes[-1].endswith("out of time")
+
+
+def test_a_box_below_the_visible_page_is_scrolled_to_before_the_click(tmp_path, clock):
+    # financesonline.com and geekwire.com, 29 December: the box is far down a long form. Every click went to a place
+    # outside the visible page, landed on nothing, and was reported as the site refusing OMA.
+    class LongPage(FakeBrowser):
+        def reveal(self, tab, frame, box=None):
+            moved = self.frames[0]["box"]["y"] > 900
+            if moved:
+                self.frames = [{**TURNSTILE, "box": {**TURNSTILE["box"], "y": 400}}]
+            return {"box": self.frames[0]["box"], "moved": moved}
+
+        def clicked(self, x, y):
+            if 110 <= x <= 140 and 420 <= y <= 445:
+                self.main["tokens"] = {"cf-turnstile-response": 600}
+
+    browser = LongPage([{**TURNSTILE, "box": {**TURNSTILE["box"], "y": 2300}}])
+    report = solve(context(browser, tmp_path, clock))
+    assert report.status == "solved", report.notes
+    assert [a[0] for a in browser.actions] == ["click"]
+
+
+def test_a_check_under_a_cookie_bar_is_not_a_refusal(tmp_path, clock):
+    class Covered(FakeBrowser):
+        def reveal(self, tab, frame, box=None):
+            raise BrowserError(409, "POST /tabs/t1/captcha/reveal: div#cookie-bar covers the check")
+
+    report = solve(context(Covered([TURNSTILE]), tmp_path, clock))
+    assert (report.status, report.attempts) == ("covered", [])
+    assert "(div#cookie-bar covers the check)" in report.next and "run the solver again" in report.next
+    assert "person" not in report.next
+
+
+def test_a_tick_that_opens_nothing_is_reported_as_that(tmp_path, clock):
+    anchor = {"index": 1, "url": ANCHOR, "main": False, "box": {"x": 50, "y": 400, "width": 304, "height": 78},
+              "facts": {"recaptcha": {"anchor": {"checked": False}}}}
+    report = solve(context(FakeBrowser([anchor]), tmp_path, clock))
+    assert report.status == "unsolved" and "nor opened a puzzle" in report.attempts[0]["detail"]
+
+
+def test_a_check_that_is_not_on_show_yet_is_not_a_refusal(tmp_path, clock):
+    # startupsoflondon.com keeps its reCAPTCHA in a closed "Register" tab; openalternative.co's Turnstile draws a box only
+    # if it wants one, once the form is sent. Neither refused anything, and there is nothing to press.
+    closed_tab = {"index": 1, "url": ANCHOR, "main": False, "box": None, "facts": {"recaptcha": {"anchor": {"checked": False}}}}
+    on_sending = {**TURNSTILE, "box": {"x": 0, "y": 0, "width": 1, "height": 1}}
+    for frame in (closed_tab, on_sending):
+        browser, started = FakeBrowser([frame]), clock.now
+        report = solve(context(browser, tmp_path, clock))
+        assert (report.status, len(report.attempts), browser.actions) == ("not_shown", 1, [])
+        assert "Fill in the form" in report.next and "person" not in report.next
+        assert clock.now - started < 25
+
+
+def test_a_browser_cloudflare_refuses_is_reported_after_the_second_no(tmp_path, clock):
+    # 29 December: on every real Turnstile page the click landed, and 1.5 s later the widget said "Verification failed"
+    # and told its page the code 600010. Its next box comes some 15 s later, and gets the same answer.
+    class Refuses(FakeBrowser):
+        said, box_at, clicks, passes_on = ["box"], 0.0, 0, 99
+
+        def scan(self, tab):
+            if self.said[-1] != "box" and clock.now >= self.box_at:
+                self.said = [*self.said, "box"]
+            self.main["turnstileSaid"] = self.said
+            return super().scan(tab)
+
+        def clicked(self, x, y):
+            assert self.said[-1] == "box", "pressed the refusal, not a box"
+            self.clicks += 1
+            if self.clicks == self.passes_on:
+                self.main["tokens"] = {"cf-turnstile-response": 600}
+            else:
+                self.said, self.box_at = [*self.said, "600010"], clock.now + 15
+
+    browser, started = Refuses([TURNSTILE], main={"tokens": {"cf-turnstile-response": 0}}), clock.now
+    report = solve(context(browser, tmp_path, clock))
+    assert (report.status, browser.clicks, len(report.attempts)) == ("refused", 2, 1)
+    assert "code 600010" in report.next and "Go on with the CAPTCHA steps" in report.next
+    assert clock.now - started < 45
+
+    second = Refuses([TURNSTILE], main={"tokens": {"cf-turnstile-response": 0}})
+    second.passes_on = 2                                       # one refusal alone is not the last word
+    assert solve(context(second, tmp_path, clock)).status == "solved"
+
+
+def test_a_box_that_is_gone_for_a_moment_is_not_a_pass(tmp_path, clock):
+    # siiimple.com, 29 December: no answer field, and 10 s after a refusal the box was off the page for half a second
+    # before the next one. The solver looked just then and said "solved".
+    class Redraws(FakeBrowser):
+        said, clicks, gone_until, passes = ["new", "box"], 0, 0.0, False
+
+        def scan(self, tab):
+            if self.said[-1] == "600010" and clock.now >= self.gone_until:
+                self.said = [*self.said, "new", "box"]
+            self.frames = [] if self.said[-1] in ("600010", "passed") else [TURNSTILE]
+            self.main["turnstileSaid"] = self.said
+            return super().scan(tab)
+
+        def clicked(self, x, y):
+            self.clicks += 1
+            self.said, self.gone_until = [*self.said, "passed" if self.passes else "600010"], clock.now + 9
+
+    browser = Redraws([TURNSTILE])
+    report = solve(context(browser, tmp_path, clock))
+    assert (report.status, browser.clicks) == ("refused", 2)
+
+    passing = Redraws([TURNSTILE])
+    passing.passes = True                                      # the page puts the box away once the widget said it passed
+    assert solve(context(passing, tmp_path, clock)).status == "solved"
 
 
 def test_a_run_cut_off_keeps_the_attempts_it_finished(tmp_path, clock):
