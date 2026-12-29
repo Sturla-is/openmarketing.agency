@@ -289,6 +289,19 @@ def test_code_extraction_ignores_words_and_ambiguity():
     assert web._code("Your code is 111111 or code 222222") is None
 
 
+def test_a_code_is_read_in_the_ways_sites_write_it():
+    # The code only in the subject, before the site's own name.
+    assert web._code("482913 is your WebCatalog verification code\n<p>This code expires in 10 minutes.</p>") == "482913"
+    assert web._code("482913 is your Dev.to sign-in code\n<p>It works for 5 minutes.</p>") == "482913"
+    # In two halves.
+    assert web._code("Your sign-in code is <b>482 913</b>. It works for 10 minutes.") == "482913"
+    # Other numbers near such words are no code.
+    assert web._code("Ticket 48213 is your reference. Enter the code 990011") == "990011"
+    assert web._code("2026 is the year to share our code") is None
+    assert web._code("Lost your code? Call 415 555 0100") is None
+    assert web._code("Confirm your email and join 100 000 makers") is None
+
+
 def test_tracking_links_are_followed_to_the_directory_without_opening_it(tmp_path):
     since = int(time()) - 60
     body = ('<a href="https://u123.ct.sendgrid.net/ls/click?upn=abc">Confirm my email</a>'

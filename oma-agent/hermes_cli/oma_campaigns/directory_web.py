@@ -43,9 +43,14 @@ _CODE_CONTEXT = re.compile(
     r"[^0-9]{0,30}?(?<![0-9A-Za-z])([0-9]{4,8}|[A-Z0-9]{6,8})(?![0-9A-Za-z])",
     re.IGNORECASE,
 )
+# Between "is your" and "code" a site often puts its name: "482913 is your WebCatalog verification code".
 _CODE_BEFORE = re.compile(r"(?<![0-9A-Za-z])([0-9]{4,8})(?![0-9A-Za-z])[^0-9A-Za-z]{0,20}"
-                          r"(?:is your|is the)\s+(?:verification|confirmation|login|sign[- ]in|one[- ]time)?\s*code",
+                          r"(?:is the\s+(?:verification|confirmation|login|sign[- ]in|one[- ]time)?\s*"
+                          r"|is your\s+(?:[^\s<>]{0,30}[^\s<>.,:;!?][^\S\n]+){0,4}?)code",
                           re.IGNORECASE)
+# A code written in two halves, "482 913".
+_CODE_HALVES = re.compile(r"\b(?:code|otp|passcode|pin)\b[^0-9]{0,30}?(?<![0-9A-Za-z])([0-9]{3})[ -]([0-9]{3})"
+                          r"(?![0-9A-Za-z]|[ -][0-9])", re.IGNORECASE)
 _LINK_STEP = re.compile(r"(?:confirm|verif|activat|magic|login|sign[-_]?in|auth|callback|token|validate)", re.IGNORECASE)
 _LINK_CONFIRM = re.compile(r"(?:confirm|verif|activat|validat)", re.IGNORECASE)
 _MESSAGE_ID = re.compile(r"<([\w.!#$%&'*+/=?^~|-]{1,200}@[\w.:\[\]-]{1,200})>", re.ASCII)
@@ -490,8 +495,8 @@ def _project(host: str) -> str:
 def _code(text: str) -> str | None:
     # Read only visible words: link targets and markup carry tokens that look like codes.
     text = re.sub(r"<[^>]*>", " ", re.sub(r"https?://\S+", " ", text))
-    for pattern in (_CODE_BEFORE, _CODE_CONTEXT):
-        found = {match.group(1) for match in pattern.finditer(text)}
+    for pattern in (_CODE_BEFORE, _CODE_CONTEXT, _CODE_HALVES):
+        found = {"".join(match.groups()) for match in pattern.finditer(text)}
         # Require at least one digit so words like "CONFIRM" are never taken as codes.
         found = {value for value in found if any(char.isdigit() for char in value)}
         if len(found) == 1:
