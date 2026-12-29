@@ -1,7 +1,7 @@
 /** A resource read from an MCP App view, limited by oma-agent to the view's own server. */
 
-import { json } from "@/lib/server/http";
-import { readMcpAppResource } from "@/lib/server/mcp-apps";
+import { json } from "@/lib/server/shared/http";
+import { readMcpAppResource } from "@/lib/server/chat/mcp-apps";
 import { appRoute } from "../../../respond";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/chat/mcp-apps/[id]/resources/read">) {

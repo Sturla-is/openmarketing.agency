@@ -6,11 +6,11 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AppLoginAlert, AppLoginFix, AppLoginSettings } from "../components/app-login";
-import { CampaignConnect } from "../components/campaign-connect";
-import { appLoginProblem, toolConnected, unconnectedTools } from "../lib/campaign-tools-view";
-import { readToolsLaterCookie, toolsLaterCampaigns, toolsLaterCookieValue } from "../lib/tools-later";
-import type { CampaignToolConnections, ToolIntegration } from "../lib/server/agent-workspace";
+import { AppLoginAlert, AppLoginFix, AppLoginSettings } from "../components/campaigns/app-login";
+import { CampaignConnect } from "../components/campaigns/campaign-connect";
+import { appLoginProblem, toolConnected, unconnectedTools } from "../lib/campaigns/campaign-tools-view";
+import { readToolsLaterCookie, toolsLaterCampaigns, toolsLaterCookieValue } from "../lib/campaigns/tools-later";
+import type { CampaignToolConnections, ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 const binding = { source: "oma-managed", instance_id: "inst_0123456789ab", app_id: "wordpress",
   deployment_id: "74f98ef1-888f-4fb8-ad4e-89eb1c38ff1c" } as const;

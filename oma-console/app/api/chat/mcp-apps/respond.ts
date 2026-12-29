@@ -1,9 +1,9 @@
 /** Shared checks for the chat's MCP App routes: a signed-in owner, and for POSTs a same-origin JSON request. */
 
-import { getSessionUser } from "@/lib/dal";
-import { AgentChatError } from "@/lib/server/agent-chat";
-import { ApiError } from "@/lib/server/common/api-error";
-import { json, readJson, sameOriginPost } from "@/lib/server/http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { AgentChatError } from "@/lib/server/agent/agent-chat";
+import { ApiError } from "@/lib/server/shared/api-error";
+import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 
 /** Run `work` for a signed-in owner; a POST must come from the Console itself and carry JSON within `limit` bytes. */
 export async function appRoute(request: Request, work: (body: unknown) => Promise<Response>, limit = 256 * 1024) {

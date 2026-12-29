@@ -2,8 +2,8 @@
 
 import jwt from "jsonwebtoken";
 
-import { isUuid } from "../common/uuid";
-import type { Settings } from "../settings";
+import { isUuid } from "../shared/uuid";
+import type { Settings } from "@/lib/server/shared/settings";
 
 const ACCESS_AUDIENCE = "fastapi-users:auth";
 

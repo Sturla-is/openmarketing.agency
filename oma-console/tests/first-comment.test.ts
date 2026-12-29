@@ -7,11 +7,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { YouPost } from "../app/(console)/(workspace)/approvals/you-post";
-import { characterBudget } from "../components/native-preview";
-import { FeedLook } from "../components/native/feeds";
-import { postPreview } from "../components/post-shell";
-import { firstComment, withFirstComment } from "../lib/draft-identity";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { characterBudget } from "../components/publications/native-preview";
+import { FeedLook } from "../components/publications/native/feeds";
+import { firstComment, withFirstComment } from "../lib/publications/draft-identity";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const own = "We cut our build from 9 minutes to 2.";
 const comment = "The full write-up: https://crumb.example/build";
@@ -49,7 +48,7 @@ test("a member's photo is round and a company page's logo is square, with or wit
 });
 
 test("the comment box's shape never reaches the photo beside it", () => {
-  const css = readFileSync(new URL("../components/native-preview.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/publications/native-preview.css", import.meta.url), "utf8");
   const rules = css.match(/[^\n{}]*\.np-fd-compose[^\n{}]*span[^\n{}]*/g) ?? [];
   assert.equal(rules.length, 2);
   for (const rule of rules) assert.match(rule, /:not\(\.np-face\)/);
@@ -70,12 +69,6 @@ test("a LinkedIn comment has its time under the name and icons for its actions, 
   assert.match(under, />Author<\/em><\/strong><svg[\s\S]*?<\/span><span class="np-fd-cwhen">now<\/span>/);
   assert.match(under, /class="np-fd-cacts"[^>]*><svg/);
   assert.doesNotMatch(under, /Like|Reply/);
-});
-
-test("the card says nothing about a thread for a post with a first comment", () => {
-  const { shown, note } = postPreview(draft());
-  assert.equal(shown.content.text, `${own}\n---\n${comment}`);
-  assert.doesNotMatch(note, /[Tt]hread/);
 });
 
 test("the post and its comment are each held to their own limit", () => {

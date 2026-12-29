@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import { getDb } from "../lib/db";
-import { currentStep } from "../lib/first-campaign";
-import { finishGuideStep, pickFirstCampaign, readFirstCampaign, screenVersion, startFirstCampaign, type FirstCampaign } from "../lib/server/first-campaign";
+import { currentStep } from "../lib/onboarding/first-campaign";
+import { finishGuideStep, pickFirstCampaign, readFirstCampaign, screenVersion, startFirstCampaign, type FirstCampaign } from "../lib/server/onboarding/first-campaign";
 import { registerUser } from "../lib/server/identity/users";
-import { readUserMarks } from "../lib/server/user-marks";
+import { readUserMarks } from "../lib/server/onboarding/user-marks";
 
 const directory = mkdtempSync(join(tmpdir(), "oma-first-campaign-"));
 process.env.OMA_DATA_DIR = directory;
@@ -161,10 +161,28 @@ test("picking a campaign sets up that one and walks through its steps in the sam
   assert.deepEqual([(await screen()).guide.shown, sent.length], [[2, 3, 3, 4], 0], "none of the steps starts anything");
 });
 
+test("two campaigns of one kind have different colours from the first pick on, on screen and not in the chat's words", async (t) => {
+  extra = { seo: { name: "Founder Posts" }, posts: { name: "Product Social" } };
+  const picking = await screen();
+  const tones = picking.ideas.map(({ tone }) => tone);
+  assert.equal(new Set(tones).size, 3, `colours: ${tones}`);
+  assert.deepEqual(picking.previews?.map(({ tone }) => tone), tones);
+  await pickFirstCampaign(userId, "posts", 0);
+  assert.equal((await screen()).campaign?.tone, tones[2], "and its plan keeps the one it was picked in");
+
+  stub(t, "server-only", {});
+  getDb().prepare("UPDATE users SET agent_setup_complete = 1 WHERE id = ?").run(userId);
+  const { area } = require("../lib/server/mcp/tools/onboarding.ts") as typeof import("../lib/server/mcp/tools/onboarding");
+  const read = area.tools.find(({ name }) => name === "read_first_campaign")!;
+  const told = JSON.stringify(await read.run({}, { user: { id: userId } } as never));
+  assert.match(told, /Product Social/);
+  assert.doesNotMatch(told, /"tone"/, "to a model, a campaign's tone is how it speaks");
+});
+
 test("rules stay while the owner goes back to them, and leave the campaign when they take them out", async (t) => {
   stub(t, "server-only", {});
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: userId }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: userId }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
   const { finishInstructionsAction, goBackAction } = require("../app/actions/first-campaign.ts") as typeof import("../app/actions/first-campaign");
   const now = async () => [rules, currentStep((await screen()).guide)];
   await screen();
@@ -248,7 +266,7 @@ test("a campaign picked in a chat app is gone on with, and a running one offers 
 test("the setup chat reads what OMA thinks, and after that only what is new", async (t) => {
   let person: { id: string } | undefined = { id: userId };
   stub(t, "server-only", {});
-  stub(t, "../lib/dal.ts", { getSessionUser: async () => person });
+  stub(t, "../lib/auth/dal.ts", { getSessionUser: async () => person });
   const { GET } = require("../app/api/first-campaign/thinking/route.ts") as typeof import("../app/api/first-campaign/thinking/route");
   const ask = (query: string) => GET(new Request(`http://console.test/api/first-campaign/thinking?${query}`));
 

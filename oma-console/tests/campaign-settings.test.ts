@@ -9,7 +9,7 @@ import { test } from "node:test";
 import {
   changeCampaignRunState, saveCampaignConfiguration, saveCampaignMode, saveCampaignPlan, syncCampaignChatChanges,
   workspaceRequest,
-} from "../lib/server/agent-workspace";
+} from "../lib/server/agent/agent-workspace";
 
 test("saves a campaign's YAML settings, then POSTs only the requested credentials", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "oma-"));

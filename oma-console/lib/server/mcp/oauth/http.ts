@@ -3,8 +3,8 @@
  * revocation (RFC 7009). None of them looks at the Console's session cookie. The owner's part is /oauth/authorize.
  */
 
-import { ApiError } from "../../common/api-error";
-import { readJson, readText } from "../../http";
+import { ApiError } from "../../shared/api-error";
+import { readJson, readText } from "@/lib/server/shared/http";
 import { MCP_PATH } from "../endpoint";
 import { MCP_SCOPES, mcpServerEnabled } from "../keys";
 import { requestConsoleOrigin } from "../keys-http";

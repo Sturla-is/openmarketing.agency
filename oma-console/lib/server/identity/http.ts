@@ -1,9 +1,9 @@
 /** Maps the public auth and protected account endpoints to the identity services. */
 
-import { apiError, notFound } from "../common/api-error";
-import { userRead } from "../common/serialize";
-import { empty, fromAnotherSite, json, readJson, readText } from "../http";
-import { loadSettings } from "../settings";
+import { apiError, notFound } from "../shared/api-error";
+import { userRead } from "../shared/serialize";
+import { empty, fromAnotherSite, json, readJson, readText } from "@/lib/server/shared/http";
+import { loadSettings } from "@/lib/server/shared/settings";
 import { parseLoginForm } from "./auth-input";
 import { requireUser } from "./authenticate";
 import { clientAddress, forwardedClient } from "./login-throttle";

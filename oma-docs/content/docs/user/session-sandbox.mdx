@@ -1,0 +1,156 @@
+---
+title: Session sandbox
+description: Run every command of your agents in a Docker container of its own, away from your keys and OMA's data.
+---
+
+Agents run commands, scripts and small programs to do their work. Without the sandbox, these run directly on your computer, as the account that runs OMA. A tricked or confused agent could then read your keys, change OMA's data or use Docker.
+
+While the sandbox is on, each chat, task or scheduled run gets a private Linux container for its commands. OMA removes the container when the work ends, or after a few minutes without a command, and makes a new one when it is needed again. Work folders are kept.
+
+The sandbox is **on by default**, on new installations and after an upgrade from a version without it. If you turned it off, it stays off. Where other pages say "while the sandbox is on", that means the default.
+
+## What it protects
+
+While the sandbox is on, a command of an agent:
+
+- can't read your model key, tool keys, chat tokens or saved sign-ins
+- can't open OMA's databases and settings, or the files of another campaign
+- can't use Docker, or reach another agent's container
+- can't reach your computer, your home or office network, or cloud metadata addresses. There are two exceptions: the Maintenance agent can open your installed apps, and a campaign can open [its own copy of your app](#app-copies-for-tutorials)
+- can use its own work folders, and files such as your brand and playbook that its work needs
+- can use the public web, through a proxy that OMA runs
+
+Agents still need some OMA commands, for example to save a draft. In the container, `hermes` and `oma` pass the command to a part of OMA called the **broker**. The broker checks who asks, and runs only commands from a fixed list.
+
+If the container can't start, the command doesn't run. OMA never runs it on your computer instead.
+
+## What it does not protect
+
+- **The agent itself stays outside.** Only its commands run in the container. The agent process, and the tools you connected through Composio or MCP, run on your computer as before and hold their keys. An agent can still use every connected tool it is allowed to use.
+- **The public web stays open.** A command can send anything it can read to a public website, for example your brand files and the drafts in its folders.
+- **Everything of OMA runs as one account.** The broker uses the same account as the agent process. A program that already runs on your computer as that account can read OMA's keys and approve requests. So still use a [dedicated account](/docs/user/install#use-a-dedicated-account).
+- **The agent browser keeps its sign-ins.** Camofox runs in a container of its own. While the sandbox is on, its pages reach only the public web, also when a page itself asks for an address in your network. An agent can still use the sites it is signed in to.
+
+## What you need
+
+- **Docker Engine 28 or later, also on Linux.** Older versions can't close the way from a container to your computer. Check yours with `docker version`.
+- **Disk:** the session image is a download of about 500 MB and takes about 1.3 GB. OMA asks for 3 GB of free space before it downloads the image, and for 1 GB to turn the sandbox on.
+- **Memory:** a container can use up to 4 GB, but at most three quarters of what Docker has, and up to 2 CPUs. An idle one needs little.
+- **How many at once:** OMA runs one container for each GB of memory that Docker has, with at least 2 and at most 8. One place stays free for your chats, so OMA starts fewer tasks at the same time, and the others wait on their board. When all containers are in use, a new chat takes the place of the chat that has been idle longest. If none has been idle for 45 seconds, the new chat waits up to a minute, and then its command fails with a reason.
+- **On a Mac,** the project folder must be shared with Docker, as in [macOS](/docs/user/macos#requirements). Video work is slower than without the sandbox, because it runs inside Docker's virtual machine.
+
+The sandbox can't be used on a computer that has its own Hermes settings in `/etc/hermes`.
+
+### The network of a session
+
+A session's private network normally needs nothing from you. OMA uses a type of Docker network (`macvlan`) that never passes a packet to the computer itself.
+
+A few Linux kernels don't have it. OMA then uses a bridge network, which is closed only if your computer drops packets from addresses it has no route to. That is the setting `rp_filter`. If it is `0`, `oma sandbox enable` stops, OMA doesn't start with the sandbox on, and `oma doctor` shows the problem. Each message has the command that fixes it:
+
+```sh
+echo 'net.ipv4.conf.all.rp_filter = 2' | sudo tee /etc/sysctl.d/90-oma.conf && sudo sysctl -p /etc/sysctl.d/90-oma.conf
+```
+
+On a Mac, the setting belongs to Docker's virtual machine, not to macOS.
+
+## Turn it on or off
+
+In the Console, open **Settings → Agents** and use the switch under **Command sandbox**. Only you, signed in, can use it: agents and [AI clients](/docs/user/mcp-clients) can't.
+
+Before it turns the sandbox on, OMA checks Docker, its network, disk space and the image, and downloads the image if it is missing. It also lets a container write a test file in OMA's folder. If a check fails, nothing changes and the page says why. Then OMA restarts your agents, and work they have in progress stops. If they don't start again, OMA puts the old setting back.
+
+If you have chat webhooks with a script, OMA lists them, because they stop working while the sandbox is on.
+
+On the host, run this from your project folder instead:
+
+```sh
+oma sandbox enable     # or: oma sandbox disable
+oma restart agent
+```
+
+To allow changes only on the host, run `oma console set settings.sandbox false`. The Console then shows the command instead of the switch.
+
+### Install or upgrade without it
+
+An install, and an upgrade from a version without the sandbox, make the same checks. If this computer can't run the sandbox, they stop before they change anything that runs, and say why. To go on without the sandbox:
+
+- **New installation:** `oma install --no-sandbox`
+- **Upgrade:** `oma sandbox disable`, then `oma upgrade`
+
+## Check it
+
+```sh
+oma sandbox status
+```
+
+It says whether the sandbox is on, how many sessions run now, and what is wrong if there is a problem. `oma status` shows the same while the sandbox is on, and `oma doctor` always does.
+
+| It says | What to do |
+| --- | --- |
+| `turned on, but not used yet` or `turned off, but still used` | Run `oma restart agent`. |
+| `Docker … is too old for the sandbox` | Update Docker to version 28 or later. |
+| `Docker can't be reached` | Start Docker. Until then, agents' commands fail; they don't run on your computer. |
+| `The session image … is not on this computer` | Run `oma sandbox enable` again. |
+| `Docker does not share the folder`, or `What a container writes to … doesn't arrive there` | Add the folder to the ones Docker shares. |
+| `The kernel Docker uses has no macvlan …` | Run the command in the message. See [The network of a session](#the-network-of-a-session). |
+| `… the agent account can't get through …` | Run `oma upgrade`, or install OMA in another folder, such as `/opt/oma`. |
+| `OMA … has no session sandbox` | Run `oma upgrade`, or turn the sandbox off. |
+
+`oma logs broker` shows the broker's log. The broker also writes one line for each command to `.oma/sandbox/run/audit.jsonl`: which agent, which command and how it ended. It leaves out texts, files and keys.
+
+## Requests you approve
+
+While the sandbox is on, agents can't make some changes by themselves. They ask, and the request waits under **Your agents ask** in **Approvals**. It says what will happen, step by step. Nothing happens until you select **Approve**.
+
+These wait for you:
+
+- **Campaigns:** delete a campaign, change its publishing mode, change whether replies need your OK, or change whether the publisher uses a copy of your own Chrome.
+- **Apps and hosting, asked by the Maintenance agent:** install, set up, start, stop, restart, update, link, back up, restore or remove an app; change app domains, tunnel addresses, the app schedule or the Console's address.
+- **App copies:** the first time a campaign wants to start [its own copy of your app](#app-copies-for-tutorials) to record it.
+
+If a change can't be undone, you type a word to confirm it.
+
+A request ends after 24 hours without an answer. Requests about apps and hosting also end when the agent restarts. The agent then has to ask again.
+
+You answer these only in the Console, signed in. You can't answer them from a chat channel or an [AI client](/docs/user/mcp-clients).
+
+Small changes that you ask for in a chat, such as pausing a campaign or moving a post, need no second yes. OMA accepts them only in a turn you started. Your drafts and replies are approved as always; see [Autopilot and approvals](/docs/user/autopilot-and-approvals).
+
+## App copies for tutorials
+
+[Product Tutorials](/docs/user/plays#product-tutorials) records your live app. If you told the campaign to record a copy on your computer instead, you make that copy yourself, because agents have no Docker. It is a container named `<campaign id>-app` that publishes its port on `127.0.0.1`, at a port OMA doesn't use:
+
+```sh
+docker create --name my-campaign-app --publish 127.0.0.1:5000:5000 your-app-image
+```
+
+- The campaign asks before it starts the copy for the first time. Your yes lets its agents start, open and stop this container from then on. If you replace the container, OMA asks again.
+- The campaign's commands open it at `http://<campaign id>-app:<port>`, only while it runs. They reach nothing else on your computer, and no other campaign reaches the copy.
+- Your app must work at that address. If it sends visitors to `localhost`, set the app's own address to `http://<campaign id>-app:<port>`. The address has no HTTPS, so browser features that need HTTPS, such as copying to the clipboard, may not work in the recording.
+
+## What changes while it is on
+
+| What | While the sandbox is on |
+| --- | --- |
+| Browser code (`browser_exec`) | Runs with an empty Chromium in the container. It can't use your own Chrome, a browser you connected or a cloud browser. It is refused while `browser.use_real_profile` is on. Campaign tasks and schedules can use it without asking, unless you set `approvals.single_query_mode` or `approvals.cron_mode` to `deny` yourself. For sites with a sign-in, agents use [Camofox](/docs/user/models-and-tools#turn-on-the-agent-browser). |
+| Camofox, the agent browser | Its pages open only the public web. They use HTTP/2 instead of HTTP/3, and video calls and other WebRTC features don't connect. Ports below 1024 are refused, except 80 and 443. An installed app opens at its own domain, but the Console's own domain doesn't when it points to this computer. On a Mac, `host.docker.internal` no longer leads to your computer. |
+| Agent browser without Camofox | Doesn't start for agents. Turn on Camofox. OMA's own fixed steps for directory listings in a copy of your Chrome still work, if you allowed them. |
+| Computer use, raw browser commands | Off. |
+| Codex app-server and ACP agents as the model | Don't start, because they run their own commands on your computer. Use a normal model provider. |
+| Scripts of chat webhooks | Don't run, so an event that depends on one is ignored. `oma sandbox enable` names these webhooks. |
+| Commands inside a skill's text (inline shell) | Don't run. The agent sees a note instead. |
+| Scheduled scripts | Run in a container. A job with its own interpreter for a script fails; remove the interpreter. An agent can have 20 schedules, at least 10 minutes apart. |
+| Messages between agent bots | A message that needs a separate delivery process on your computer isn't sent, and the agent gets an error. |
+| Settings that agents may change | Only the theme, the language, the number of subagents and whether missed schedules are caught up, and only when you ask. You change the rest yourself. |
+| Maintenance agent | Has no Docker and no terminal on your computer. It reads states and logs through `oma`, starts an app that stopped by itself, and reconnects a tunnel that is down. For the rest it asks you. |
+| Programs an agent installs | Work as before, but are gone when the container is removed. |
+| Tools that skills keep in a work folder, such as the tutorial and clip kits | A kit made on a Mac doesn't run in the Linux container, and the other way round. The first job after you turn the sandbox on or off sets the kit up again, so it takes longer and downloads the kit's packages once more. |
+| Programs that ignore proxy settings | Can't reach the web. The same goes for anything that isn't a website, such as SSH. |
+
+## Upgrades, backups and disk space
+
+- `oma upgrade` downloads the new release's session image before it stops anything, and removes images that no release uses any more.
+- **Offline:** the stack bundle doesn't contain the session image. Pull it into Docker before you install or upgrade, or go on [without the sandbox](#install-or-upgrade-without-it). OMA prints the exact `docker pull` command.
+- Going back to a backup from a version without the sandbox runs agents' commands directly on your computer again, as that version always did. If you turned the sandbox on yourself, OMA refuses that until you turn it off.
+- A backup leaves out `.oma/sandbox/`, so requests that wait for you are not in it.
+- After you turn the sandbox off and restart, OMA removes its containers, its files and the session image. The record in `audit.jsonl` stays. `oma uninstall` removes the session image too.

@@ -43,13 +43,13 @@ flow:
   goal: Operations managers find the product through search and start a trial.
 ```
 
-`play` names the play this campaign follows, so OMA links it to the play's rules, kickoff and pace. Prepare the roster's agent records first, then use `campaign.py create <definition.yaml>`. It writes `oma/campaigns/seo/config.yaml` with lifecycle and routing metadata, provisions the team and an empty Kanban board, and leaves the campaign paused. The reference, prerequisite and publication rules do not become separate campaign keys.
+`play` names the play this campaign follows, so OMA links it to the play's rules, kickoff and pace. Prepare the roster's agents first, save them with `hermes --run-module hermes_cli.oma_campaigns.records save-agents <folder>...`, then run `hermes --run-module hermes_cli.oma_campaigns create <definition.yaml>`. It writes `oma/campaigns/seo/config.yaml` with lifecycle and routing metadata, provisions the team and an empty Kanban board, and leaves the campaign paused. The reference, prerequisite and publication rules do not become separate campaign keys.
 
 `integrations` names the providers the campaign plans to use. An ID declares a dependency, not account access or permission to act. `integration_categories` records catalog categories when a provider is not yet chosen. A plan that needs only native tools can use `integrations: []`.
 
 ## Agent record
 
-`oma/agents/seo__writer/config.yaml`:
+`oma/staging/agents/seo__writer/config.yaml`, which `save-agents` saves as the agent's record:
 
 ```yaml
 id: seo__writer
@@ -69,12 +69,12 @@ jobs:
   - id: campaign-review
     schedule: '23 14 * * *'
     prompt: |-
-      Run the campaign-review job for campaign seo. Read <workspace-home>/oma/campaigns/seo/config.yaml, your relevant saves notes, and the campaign-review entry under jobs in <campaign-skill-dir>/plays/seo-blog-engine/play.yaml (seo-blog-engine@1), then do the checks listed there on these verified sources: Google Search Console, Web analytics. Read new activity since your last successful checkpoint, not just access or totals, and handle at most 30 items. ...
+      Run the campaign-review job for campaign seo. Read the goals and plans with `plan-tools`, your relevant saves notes, and the campaign-review entry under jobs in <campaign-skill-dir>/plays/seo-blog-engine/play.yaml (seo-blog-engine@1), then do the checks listed there on these verified sources: Google Search Console, Web analytics. Read new activity since your last successful checkpoint, not just access or totals, and handle at most 30 items. ...
 ```
 
 ## SOUL.md
 
-`oma/agents/seo__writer/SOUL.md`:
+`oma/staging/agents/seo__writer/SOUL.md`:
 
 ```markdown
 # SEO Writer

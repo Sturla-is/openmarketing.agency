@@ -305,13 +305,8 @@ a.ds-step:hover { background: rgba(255, 255, 255, 0.85); color: var(--ds-ink); }
 }
 /* The mascot fills about three quarters of its well, as in Settings → Agents. */
 .ds-avatar img { display: block; width: 73%; height: 73%; object-fit: contain; }
-/* An agent's mascot standing on the page, with a soft shadow under it. */
-.ds-figure { display: block; flex: none; width: auto; filter: drop-shadow(0 8px 6px rgba(10, 37, 48, 0.18)); }
 .ds-crew { display: inline-flex; flex: none; align-items: center; }
 .ds-crew > .ds-avatar + .ds-avatar { margin-left: calc(var(--avatar-size, 30px) * -0.26); }
-/* A campaign's agents as the design's bare mascots, side by side (AgentTeam). */
-.ds-agents { display: inline-flex; flex: none; align-items: center; gap: 2px; }
-.ds-agents img { display: block; width: var(--agent-size, 22px); height: var(--agent-size, 22px); object-fit: contain; }
 
 /* A word pressed into a tile (HarborWord): a lit lower edge, and the face shaded from deep to light. */
 .ds-harbor-word {
@@ -335,6 +330,10 @@ a.ds-step:hover { background: rgba(255, 255, 255, 0.85); color: var(--ds-ink); }
 .ds-harbor-word[data-tint="coral"] { --word-1: #f0a898; --word-2: #e69182; --word-3: #d4705f; }
 .ds-harbor-word[data-tint="pink"] { --word-1: #eab0c1; --word-2: #dd95aa; --word-3: #c97790; }
 .ds-harbor-word[data-tint="beige"] { --word-1: #cdc2ad; --word-2: #b3a793; --word-3: #9a8d77; }
+.ds-harbor-word[data-tint="lime"] { --word-1: #c1d47c; --word-2: #aabe58; --word-3: #91a538; }
+.ds-harbor-word[data-tint="blue"] { --word-1: #84befa; --word-2: #64aaf0; --word-3: #4192df; }
+.ds-harbor-word[data-tint="orchid"] { --word-1: #e6aee7; --word-2: #d794d8; --word-3: #bf76c1; }
+.ds-harbor-word[data-tint="slate"] { --word-1: #a6b6c7; --word-2: #879baf; --word-3: #6b8096; }
 .ds-harbor-word-back { display: block; color: transparent; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.75), 0 -1px 0 rgba(10, 37, 48, 0.1); }
 .ds-harbor-word-face {
   position: absolute;
@@ -345,15 +344,6 @@ a.ds-step:hover { background: rgba(255, 255, 255, 0.85); color: var(--ds-ink); }
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-}
-
-/* A section heading in small capitals, a step above the eyebrow. */
-.ds-kicker {
-  color: var(--ds-muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 
 /* The Approve button of a draft whose platform isn't connected: a broken lock, and the reason under it. */

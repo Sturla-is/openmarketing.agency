@@ -6,8 +6,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
-import { OmaIcon } from "@/components/oma-icons";
-import { Bone, Busy, Dot, Lines } from "@/components/skeleton-parts";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { Bone, Busy, Dot, Lines } from "@/components/shared/skeleton-parts";
 
 import { brandTabs, type BrandTab } from "./brand-page";
 

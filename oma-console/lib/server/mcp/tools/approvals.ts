@@ -10,11 +10,11 @@ import { z } from "zod";
 import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-queue";
 import { queueRows, type Row } from "@/app/(console)/(workspace)/approvals/queue";
 import { weekGrid, weekParam } from "@/app/(console)/(workspace)/calendar/calendar-range";
-import { approvalPath, blockedTaskPath, previewPath } from "../../../console-links";
-import { maintenanceBoard } from "../../../incidents";
-import { skippedLine, skipReasonKeys } from "../../../skip-reasons";
-import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "../../../tasks";
-import { actInLiveBrowser, liveBrowserAction, readLiveBrowser } from "../../agent-live-browser";
+import { approvalPath, blockedTaskPath, previewPath } from "@/lib/shared/console-links";
+import { maintenanceBoard } from "@/lib/settings/incidents";
+import { skippedLine, skipReasonKeys } from "@/lib/publications/skip-reasons";
+import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "@/lib/campaigns/tasks";
+import { actInLiveBrowser, liveBrowserAction, readLiveBrowser } from "@/lib/server/agent/agent-live-browser";
 import {
   addPlannedPost, answerCampaignPublication, answerListingAccount, approveCampaignPublication, changeCampaignPublicationSchedule,
   deleteCampaignPublication, dropCampaignPublication, editCampaignPublication, finishCampaignPersonStep, loadPublicationCalendar,
@@ -22,15 +22,15 @@ import {
   removePlannedPost, restoreCampaignPublication, retryCampaignPublication, skipCampaignPublication, unapproveCampaignPublication,
   updatePlannedPost,
   type CampaignPublication,
-} from "../../agent-publications";
-import { listWorkspacePublications, loadAgentWorkspace, publicationRevision, WorkspaceRequestError } from "../../agent-workspace";
-import { loadAsset, loadAssetLibrary } from "../../asset-library";
-import { readBlockedTask, type BlockedTask } from "../../blocked-tasks";
-import { findPreview, loadPreviewPart, previewFileUrl, previewSandbox, previewToken, validPreviewName } from "../../previews";
+} from "@/lib/server/publications/agent-publications";
+import { listWorkspacePublications, loadAgentWorkspace, publicationRevision, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadAsset, loadAssetLibrary } from "@/lib/server/publications/asset-library";
+import { readBlockedTask, type BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import { findPreview, loadPreviewPart, previewFileUrl, previewSandbox, previewToken, validPreviewName } from "@/lib/server/publications/previews";
 import {
   answerWorkspaceTask, listWorkspaceTasks, operateWorkspaceTask, postTaskComment, readTaskRun, readTaskRuns, readWorkspaceTask,
   type TaskOperation,
-} from "../../workspace-tasks";
+} from "@/lib/server/agent/workspace-tasks";
 import { defineTool, McpToolError, refreshConsole, withImages, type ToolArea, type ToolContext } from "../registry";
 import { askOwner } from "./ask-owner";
 
@@ -59,7 +59,7 @@ const CONSOLE = (path: string) => {
 /** The account must have finished agent setup, as `requireAgentSetup` checks, without Console's redirect. */
 async function ensureAgentSetup(context: ToolContext) {
   // Loaded on use: agent-setup is `server-only`, which plain Node scripts (the parity test) can't import.
-  const { needsAgentSetup } = await import("../../agent-setup");
+  const { needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
   if (needsAgentSetup(context.user.id)) {
     throw new McpToolError("Finish OMA's agent setup in Console first (Console opens it at /agent-setup).");
   }
@@ -97,9 +97,10 @@ function summarisePublication(campaign: { id: string; name: string }, item: Camp
 
 /** A blocked task for a list: what it asks and how to answer it, without its whole thread and previews. */
 function summariseTask(task: BlockedTask) {
-  const { comments, previews, body, reason, ...rest } = task as BlockedTask & { body?: string; comments?: unknown[] };
+  const { comments, previews, body, reason, campaign, ...rest } = task as BlockedTask & { body?: string; comments?: unknown[] };
   return {
-    ...rest, reason: excerpt(reason, 600), ...(body && { body: excerpt(body, 600) }),
+    ...rest, ...(campaign && { campaign: { id: campaign.id, name: campaign.name } }),
+    reason: excerpt(reason, 600), ...(body && { body: excerpt(body, 600) }),
     commentCount: Array.isArray(comments) ? comments.length : 0,
     ...(previews?.length && { previews: previews.length }),
     consolePath: blockedTaskPath(task.board, task.id),
@@ -1052,7 +1053,7 @@ const readUpload = defineTool({
   covers: ["route:app/api/uploads/[id]/route.ts#GET"],
   run: async (input) => {
     // Loaded on use: uploads is `server-only`.
-    const { loadUpload } = await import("../../uploads");
+    const { loadUpload } = await import("@/lib/server/agent/uploads");
     const result = await loadUpload(input.upload_id);
     if (!result) throw new McpToolError("This file was not found.");
     const content = Buffer.from(result.content, "base64");
@@ -1080,6 +1081,14 @@ export const area: ToolArea = {
       "Keeps a file the owner chose in the browser as a campaign asset for the edit page; it needs that browser upload.",
     "action:app/actions/post-media.ts#linkPostFileAction":
       "Puts a picture the owner picked on the edit page online for a launch form, which takes only links; an agent publishes its own pictures.",
+    "route:app/api/approvals/sandbox/route.ts#GET":
+      "Requests from the session sandbox are for the signed-in owner in Console only; an agent holding an MCP key must not answer its own request.",
+    "route:app/api/approvals/sandbox/[source]/[id]/route.ts#POST":
+      "Answering a sandbox request is the owner's own click in Console; an agent holding an MCP key could otherwise approve itself.",
+    "route:app/api/settings/sandbox/route.ts#GET":
+      "The session sandbox's switch is for the signed-in owner in Console only, so its state is shown there.",
+    "route:app/api/settings/sandbox/route.ts#POST":
+      "Switching the session sandbox is the owner's own click in Console; an agent holding an MCP key could otherwise take its own protection away.",
     "route:app/api/approvals/waiting/route.ts#GET":
       "Tells the rail whether to draw its red dot on Approvals; list_approvals returns the same rows with everything in them.",
     "route:app/api/campaigns/[id]/publications/[publicationId]/browser/screen/route.ts#GET":

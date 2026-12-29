@@ -10,11 +10,11 @@
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Download } from "lucide-react";
 
-import { PlatformMark } from "@/components/native-preview";
-import { hasProfile, KitNote, ProfileKit, profileKit, profileNoun, useKitSay, type KitSay, type ProfileItem } from "@/components/profile-kit";
-import { platformName } from "@/lib/publication-labels";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
-import type { KitPlatform, PreviewFile, TaskPreview } from "@/lib/server/task-previews";
+import { PlatformMark } from "@/components/publications/native-preview";
+import { hasProfile, KitNote, ProfileKit, profileKit, profileNoun, useKitSay, type KitSay, type ProfileItem } from "@/components/publications/profile-kit";
+import { platformName } from "@/lib/publications/publication-labels";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
+import type { KitPlatform, PreviewFile, TaskPreview } from "@/lib/server/publications/task-previews";
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -110,11 +110,6 @@ export function kitText(preview: TaskPreview) {
     ...item.fields.map(({ label, value }) => `${label}:\n${value}`),
   ].filter(Boolean).join("\n\n"));
   return `${heading}\n\n${items.join("\n\n---\n\n")}\n`;
-}
-
-/** A text file per kit a task hands over, so its words download beside its pictures. */
-export function previewTexts(previews: TaskPreview[]): PreviewFile[] {
-  return previews.filter((preview) => preview.kit?.length).map(textFile);
 }
 
 const textFile = (preview: TaskPreview): PreviewFile => ({

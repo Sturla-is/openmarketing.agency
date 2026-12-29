@@ -106,8 +106,18 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Builds, checks and publishes the image for session sandboxing. Installations pull it from GHCR only when they use it.
+  session-image:
+    if: github.repository == 'useoma/openmarketing.agency' && !github.event.deleted
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/session-image.yml
+    with:
+      tag: ${{ github.ref_name }}
+
   bundle:
-    needs: [cli, build]
+    needs: [cli, build, session-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -130,6 +140,8 @@ jobs:
           bash tests/runtime/setup-native-docker.sh
           sudo apt-get install -y --no-install-recommends pigz
       - name: Package the stack bundle, then install and start it with the packaged CLI
+        env:
+          SESSION_IMAGE: ${{ needs.session-image.outputs.image }}
         run: |
           version=${GITHUB_REF_NAME#cloud-v}
           agents="$RUNNER_TEMP/linux-build/native-agents"
@@ -138,7 +150,7 @@ jobs:
           docker load -i "$RUNNER_TEMP/linux-build/console-image.tar"
           rm -- "$RUNNER_TEMP/linux-build/console-image.tar"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$console")" = "$GITHUB_SHA"
-          bun oma/package.ts bundle-local "$version" "$bundles" --agent-dir "$agents" --platform "linux/$ARCH"
+          bun oma/package.ts bundle-local "$version" "$bundles" --agent-dir "$agents" --platform "linux/$ARCH" --session-image "$SESSION_IMAGE"
           rm -r -- "$agents"
           # The smoke install must load the archive's Console, not find the built copy.
           docker image rm "$console"

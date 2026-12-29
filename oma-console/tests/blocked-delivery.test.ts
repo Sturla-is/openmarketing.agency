@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { heldOnReviewer, scheduleExpired } from "../app/(console)/(workspace)/approvals/queue";
-import { deliveryLabels, deliveryStatus } from "../lib/delivery-state";
+import { deliveryLabels, deliveryStatus } from "../lib/publications/delivery-state";
 import {
   approveCampaignPublication, dropCampaignPublication, listCampaignPublications, loadPublicationCalendar,
   retryCampaignPublication,
-} from "../lib/server/agent-publications";
-import { WorkspaceRequestError } from "../lib/server/agent-workspace";
+} from "../lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
 
 const id = "a".repeat(32);
 const digest = "d".repeat(64);

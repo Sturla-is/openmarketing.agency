@@ -142,6 +142,8 @@ class DispatchResult:
     """Memory pressure that restricted this tick: ``"critical"`` (no new
     workers), ``"elevated"`` (at most one), ``None`` (no restriction).
     Reclaim/promotion bookkeeping still ran; deferred tasks stay queued."""
+    no_container: bool = False
+    """True when this tick started nothing because the session containers are in use."""
 
 
 def describe_suppression(results: Iterable[Optional[DispatchResult]]) -> str:
@@ -165,6 +167,8 @@ def describe_suppression(results: Iterable[Optional[DispatchResult]]) -> str:
             counts["rate_limited"] = counts.get("rate_limited", 0) + len(res.rate_limited)
         if res.skipped_locked:
             counts["skipped_locked"] = counts.get("skipped_locked", 0) + 1
+        if res.no_container:
+            counts["waits_for_a_container"] = counts.get("waits_for_a_container", 0) + 1
         if res.memory_pressure:
             pressure = res.memory_pressure
     parts = [f"{k}={v}" for k, v in sorted(counts.items())]
@@ -2345,6 +2349,19 @@ def _run_reclaim_phase(
     result.promoted = _kb.recompute_ready(conn, failure_limit=failure_limit)
 
 
+def _container_places() -> Optional[int]:
+    """How many cards the session containers leave room for now; ``None`` without session sandboxing. Without the
+    launcher no command of a card could run, so none starts."""
+    from terminal_backends import sandbox_required
+
+    if not sandbox_required.required():
+        return None
+    from terminal_backends.config import _get_plugin_env_provider
+
+    provider = _get_plugin_env_provider(sandbox_required.BACKEND)
+    return provider.card_places() if hasattr(provider, "card_places") else 0
+
+
 def _tick_spawn_budget(
     conn: sqlite3.Connection,
     result: DispatchResult,
@@ -2360,7 +2377,12 @@ def _tick_spawn_budget(
     by N every tick. ``max_in_progress`` is a HOST-level cap: running workers on
     every other board count against the same budget, else N boards multiply the
     cap by N — exactly the fan-out the memory-derived default exists to prevent.
+    With session sandboxing on, every card needs a container, so their number is a cap too.
     """
+    places = _container_places()
+    if places is not None:
+        max_in_progress = places if max_in_progress is None else min(max_in_progress, places)
+
     # Count already-running tasks so max_spawn enforces concurrency, not a
     # per-tick budget: "running" tasks stay running until the worker makes a terminal
     # board call (kanban_complete/kanban_block/kanban_request_review) or the TTL reclaims them.
@@ -2378,6 +2400,7 @@ def _tick_spawn_budget(
     if max_in_progress is not None:
         total_running = running_count + count_running_tasks_other_boards(board)
         if total_running >= max_in_progress:
+            result.no_container = places is not None and total_running >= places
             return False, None
         remaining = max_in_progress - total_running
         if spawn_budget is None or spawn_budget > remaining:

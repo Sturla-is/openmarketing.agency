@@ -4,11 +4,11 @@ import { randomUUID } from "node:crypto";
 
 import { getDb, writeTransaction } from "@/lib/db";
 
-import { ErrorCode, apiError, notFound } from "../common/api-error";
-import type { Paging } from "../common/paging";
-import { integrationRead, type McpIntegration } from "../common/serialize";
-import { isUuid } from "../common/uuid";
-import { loadSettings } from "../settings";
+import { ErrorCode, apiError, notFound } from "../shared/api-error";
+import type { Paging } from "../shared/paging";
+import { integrationRead, type McpIntegration } from "../shared/serialize";
+import { isUuid } from "../shared/uuid";
+import { loadSettings } from "@/lib/server/shared/settings";
 import {
   CredentialStorageUnavailableError,
   encryptAuth,

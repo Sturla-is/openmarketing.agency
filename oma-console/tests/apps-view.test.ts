@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readAppsSelection, appState, appCardActions, appUsage, usedBy } from "../lib/apps-view";
+import { readAppsSelection, appState, appCardActions, appUsage, usedBy } from "../lib/apps/apps-view";
 
 test("campaign handoffs accept one valid app and intent, and generate a fixed internal return route", () => {
   assert.deepEqual(readAppsSelection({ app: "wordpress", intent: "start", campaign: "my-campaign" }), {

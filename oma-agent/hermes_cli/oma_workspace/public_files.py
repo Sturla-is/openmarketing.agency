@@ -14,12 +14,20 @@ Where a publish goes depends on whether the internet can reach the Console:
   through the workspace's Composio connection (``composio_files``), and each link works for about an hour. Composio
   deletes the files after 24 hours; they can't be taken offline sooner.
 
-Agents publish with ``hermes --run-module hermes_cli.oma_workspace.public_files publish <file or folder>``.
+Agents publish with ``hermes --run-module hermes_cli.oma_workspace.public_files publish <file or folder>``, and ``list``
+shows what the Console serves for their campaign.
+
+A link is public, so its ID proves nothing about who may take it offline. ``<default home>/oma/public-files/<id>.json``,
+which the Console never serves, says which agent and campaign published it. A campaign's agents delete only their own
+campaign's files. The default agent, which acts for the owner, deletes any, also those from before these records.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import UTC, datetime
 import json
 import mimetypes
 import os
@@ -30,6 +38,9 @@ import stat
 import sys
 from secrets import token_hex
 from urllib.parse import quote
+
+from hermes_constants import get_default_hermes_root, get_hermes_home
+from utils.files import atomic_write_text
 
 MAX_FILES = 500
 MAX_FILE_SIZE = 200 * 1024 * 1024
@@ -63,6 +74,82 @@ def static_root() -> Path:
         raise PublicFileError(f"The public files directory {root} is missing.")
     return root
 
+
+# ---------------------------------------------------------------------------- who published what
+
+def caller_campaign() -> str | None:
+    """The campaign of the agent this process runs as; None for the default agent and any other."""
+    profile = get_hermes_home().resolve()
+    campaign_id, separator, _role = profile.name.partition("__")
+    return campaign_id if separator and profile.parent.name == "profiles" else None
+
+
+def _caller() -> str:
+    profile = get_hermes_home().resolve()
+    return profile.name if profile.parent.name == "profiles" else "default"
+
+
+def _record_path(home: Path, file_id: str) -> Path:
+    from hermes_cli.oma_workspace.paths import managed_path
+
+    return managed_path(get_default_hermes_root(home=home), "oma", "public-files", f"{file_id}.json")
+
+
+def _record(home: Path, file_id: str) -> dict:
+    """Who published these files; empty for files from before these records."""
+    if not _ID.fullmatch(file_id):
+        return {}
+    try:
+        record = json.loads(_record_path(home, file_id).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+@contextmanager
+def _recorded(root: Path, file_id: str) -> Generator[None]:
+    """Save who publishes *file_id* before it goes online, so nothing is ever online without its owner."""
+    try:
+        path = _record_path(get_hermes_home(), file_id)
+        new = not path.exists()
+        if new:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            atomic_write_text(path, json.dumps({
+                "agent": _caller(), "campaign": caller_campaign(),
+                "published_at": datetime.now(UTC).isoformat(timespec="seconds")}) + "\n", mode=0o600)
+    except (OSError, ValueError) as error:
+        raise PublicFileError(f"Nothing was put online: OMA couldn't save who publishes it ({error}).") from None
+    try:
+        yield
+    except BaseException:
+        if new and not (root / file_id).is_dir():
+            path.unlink(missing_ok=True)
+        raise
+
+
+def owned_by(home: Path, file_id: str, campaign_id: str | None) -> bool:
+    """Whether this campaign published these files. *home* is any agent's home."""
+    return bool(campaign_id) and _record(home, file_id).get("campaign") == campaign_id
+
+
+def published(home: Path, campaign_id: str | None = None, root: Path | None = None) -> list[dict]:
+    """What is online, newest first: one campaign's files, or everything for the owner and the default agent."""
+    found = []
+    for folder in (root or static_root()).iterdir():
+        if not _ID.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
+            continue
+        record = _record(home, folder.name)
+        if campaign_id is not None and record.get("campaign") != campaign_id:
+            continue
+        since = datetime.fromtimestamp(folder.stat().st_mtime, UTC).isoformat(timespec="seconds")
+        found.append({"id": folder.name, "campaign": record.get("campaign"), "agent": record.get("agent"),
+                      "published_at": record.get("published_at") or since,
+                      "files": [file_path(folder.name, path.relative_to(folder).as_posix())
+                                for path in sorted(folder.rglob("*")) if path.is_file()]})
+    return sorted(found, key=lambda item: item["published_at"], reverse=True)
+
+
+# ---------------------------------------------------------------------------- publishing
 
 def _valid_relative(relative: str) -> bool:
     parts = relative.split("/")
@@ -108,8 +195,9 @@ def publish(source: Path, root: Path | None = None) -> dict:
     entries = _collect(source.expanduser())
     root = root or static_root()
     file_id = token_hex(16)
-    _commit(root, file_id, [(relative, lambda target, path=path: shutil.copyfile(path, target, follow_symlinks=False))
-                            for relative, path in entries])
+    with _recorded(root, file_id):
+        _commit(root, file_id, [(relative, lambda target, path=path: shutil.copyfile(path, target, follow_symlinks=False))
+                                for relative, path in entries])
     return {"id": file_id, "files": [file_path(file_id, relative) for relative, _ in entries]}
 
 
@@ -125,7 +213,8 @@ def publish_content(name: str, content: bytes, file_id: str, root: Path | None =
     root = root or static_root()
     if not (root / file_id / name).is_file():
         try:
-            _commit(root, file_id, [(name, lambda target: target.write_bytes(content))])
+            with _recorded(root, file_id):
+                _commit(root, file_id, [(name, lambda target: target.write_bytes(content))])
         except FileExistsError:
             pass  # A concurrent retry published it first.
         except OSError as error:
@@ -183,7 +272,6 @@ def put_online(source: Path, home: Path | None = None, *, run=None, transport=No
 
 def _composio(entries: list[tuple[str, Path]], home: Path | None, *, run=None, transport=None) -> dict:
     from hermes_cli.oma_workspace import composio_files
-    from hermes_constants import get_default_hermes_root, get_hermes_home
 
     if len(entries) > COMPOSIO_MAX_FILES or sum(path.lstat().st_size for _, path in entries) > COMPOSIO_MAX_TOTAL:
         raise PublicFileError(f"Without a public HTTPS Console, one publish holds at most {COMPOSIO_MAX_FILES} files "
@@ -218,6 +306,28 @@ def delete(file_id: str, root: Path | None = None) -> None:
     trash = root / f".deleted-{token_hex(8)}"
     os.rename(target, trash)  # Offline at once, even if removing the files takes a moment.
     shutil.rmtree(trash, ignore_errors=True)
+    try:
+        _record_path(get_hermes_home(), file_id).unlink(missing_ok=True)
+    except (OSError, ValueError):
+        pass  # They are offline. A record without files is never used again.
+
+
+def _delete_own(file_id: str) -> None:
+    """``delete`` for the agent this process runs as."""
+    home, agent, campaign_id = get_hermes_home(), _caller(), caller_campaign()
+    if agent != "default" and not (owned_by(home, file_id, campaign_id) if campaign_id
+                                   else _record(home, file_id).get("agent") == agent):
+        raise PublicFileError(f"{'Your campaign' if campaign_id else 'This agent'} has no record of publishing {file_id}. "
+                              "Ask the owner to have the default agent take it offline.")
+    delete(file_id)
+
+
+def _list_own() -> list[dict]:
+    """``published`` for the agent this process runs as."""
+    home, agent, campaign_id = get_hermes_home(), _caller(), caller_campaign()
+    base = public_base()
+    return [{**item, "urls": [base + path for path in item["files"]] if base else []}
+            for item in published(home, campaign_id) if campaign_id or agent == "default" or item["agent"] == agent]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -226,14 +336,18 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     publish_cmd = commands.add_parser("publish", help="Publish a file, or every file in a folder, at a new public URL.")
     publish_cmd.add_argument("source")
-    delete_cmd = commands.add_parser("delete", help="Take one Console publish's files offline.")
+    delete_cmd = commands.add_parser("delete", help="Take files offline that you, or another agent of your campaign, published "
+                                       "on the Console.")
     delete_cmd.add_argument("id")
+    commands.add_parser("list", help="List what your campaign has online on the Console; for the default agent, everything.")
     args = parser.parse_args(argv)
     try:
         if args.command == "publish":
             print(json.dumps(put_online(Path(args.source))))
+        elif args.command == "list":
+            print(json.dumps(_list_own()))
         else:
-            delete(args.id)
+            _delete_own(args.id)
             print(json.dumps({"deleted": args.id}))
     except (PublicFileError, OSError) as error:
         print(f"OMA public files: {error}", file=sys.stderr)

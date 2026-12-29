@@ -272,7 +272,8 @@ def _submit_browser(host, fields, categories):
     try:
         pins = ", ".join("MAP " + name + " " + _public_ipv4(name) for name in (host, _CDN))
         launch, _ = launch_chromium(key, executable=executable, ephemeral=True, headed=False, sandbox_bypass=False,
-                                    extra_args=("--no-proxy-server", "--host-resolver-rules=" + pins), timeout=12)
+                                    extra_args=("--no-proxy-server", "--host-resolver-rules=" + pins), timeout=12,
+                                    fixed_steps=True)
         if launch is None or urlsplit(launch.cdp_url).hostname not in ("127.0.0.1", "localhost"):
             raise DirectoryProviderError("The isolated local Chromium browser could not start.", needs_action=True)
         with connect(launch.cdp_url, open_timeout=5, close_timeout=1, max_size=_MAX_PAGE, proxy=None) as socket:

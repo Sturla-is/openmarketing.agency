@@ -156,7 +156,7 @@ export async function prepareHostedConsole(oma: string, deps: HostedConsolePrepa
 export async function provisionHostedConsole(oma: string, deps: HostedConsoleDependencies): Promise<HostedPublication> {
   if (!await deps.hasOwner()) throw new Error('Create the first Console owner privately before provisioning.');
   const before = await deps.connector();
-  if (before.state !== 'ready' || !before.peer || !before.origin) throw new Error('Run oma tunnel start and verify the enrolled connector first.');
+  if (before.state !== 'ready' || !before.peer || !before.origin) throw new Error('Run oma hosting start and verify the enrolled connector first.');
   const { peer, origin } = before;
   const source = readOperatorConfigSource(oma), config = parseOperatorConfig(source);
   const configExisted = !!lstatSync(join(oma, operatorConfigName), { throwIfNoEntry: false });

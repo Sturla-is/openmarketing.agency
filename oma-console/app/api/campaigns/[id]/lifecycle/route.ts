@@ -1,8 +1,8 @@
 /** Lets the signed-in console observe a pending campaign pause as the workspace finishes it. */
 
 import { z } from "zod";
-import { getSessionUser } from "@/lib/dal";
-import { workspaceId, workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { workspaceId, workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store" };
 const status = z.object({ state: z.enum(["paused", "pausing", "resumed"]) });

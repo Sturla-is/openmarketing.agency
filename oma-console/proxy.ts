@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { me } from "@/lib/backend";
-import { brandPageFor } from "@/lib/brand-paths";
-import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "@/lib/cookies";
-import { isExpiring } from "@/lib/jwt";
-import { AUTHORIZE_PATH } from "@/lib/secret-links";
-import { setupLaterCookie } from "@/lib/setup-later";
+import { me } from "./lib/auth/backend";
+import { brandPageFor } from "./lib/brand/brand-paths";
+import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "./lib/auth/cookies";
+import { isExpiring } from "./lib/auth/jwt";
+import { AUTHORIZE_PATH } from "./lib/auth/secret-links";
+import { setupLaterCookie } from "./lib/onboarding/setup-later";
 
 /**
  * Renamed from `middleware.ts` in Next.js 16.
@@ -14,7 +14,7 @@ import { setupLaterCookie } from "@/lib/setup-later";
  * single long-lived access token, so there is nothing to renew here: an expired token
  * means signing in again.
  *
- * This is *not* the authorization boundary. `lib/dal.ts` re-checks every protected
+ * This is *not* the authorization boundary. `lib/auth/dal.ts` re-checks every protected
  * read against the API, per the Next.js guidance that proxy checks are optimistic
  * only.
  */
@@ -100,8 +100,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       && pathname !== "/api/apps" && !pathname.startsWith("/api/apps/") && pathname !== "/api/external-mcps"
       && pathname !== "/api/settings/console-domain" && pathname !== "/api/settings/hosting"
       && pathname !== "/api/settings/default-tools" && pathname !== "/api/settings/mcp-keys" && pathname !== "/api/settings/analytics"
-      && pathname !== "/api/settings/updates" && pathname !== "/api/settings/backups"
-      && pathname !== "/api/incidents" && !pathname.startsWith("/api/incidents/") && pathname !== "/api/approvals/waiting") {
+      && pathname !== "/api/settings/updates" && pathname !== "/api/settings/backups" && pathname !== "/api/settings/sandbox"
+      && pathname !== "/api/incidents" && !pathname.startsWith("/api/incidents/") && pathname !== "/api/approvals/waiting"
+      && pathname !== "/api/approvals/sandbox" && !pathname.startsWith("/api/approvals/sandbox/")) {
     // These endpoints return their own JSON 401 after checking the session.
     const loginUrl = new URL("/login", request.url);
     // An app's request to connect is all in its query.

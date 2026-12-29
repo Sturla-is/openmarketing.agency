@@ -69,6 +69,7 @@ const observations: Record<string, unknown[]> = {
 
 let calendarFails = false;
 let queueEmpty = false;
+let asks: object[] = [];
 const writes: string[] = [];
 const server = createServer(async (request, response) => {
   for await (const chunk of request) void chunk;
@@ -82,6 +83,7 @@ const server = createServer(async (request, response) => {
     return json({ campaign_id: "blog", mode: "approve", publications: queueEmpty ? [] : [draft("a"), draft("b", { scheduled_at: iso(Date.now() - hour) })] });
   }
   if (/^\/workspace\/campaigns\/\w+\/publications/.test(path)) return json({ campaign_id: path.split("/")[3], mode: "approve", publications: [] });
+  if (path === "/workspace/sandbox/approvals") return json({ approvals: asks });
   if (path === "/workspace/tasks") {
     return json({ boards: [{ slug: "campaign-blog", name: "SEO blog", unavailable: false, tasks: queueEmpty ? [] : [
       { id: "t1", title: "Pick a cover color", status: "blocked", assignee: "blog__writer", createdAt: 1, summary: "", failure: "", commentCount: 0 }] }] });
@@ -144,6 +146,16 @@ async function call(name: string, args: Record<string, unknown> = {}) {
   return { failed: result.isError === true, text, json: () => JSON.parse(text), card: result.structuredContent as any };
 }
 
+test("a card that shows campaigns brings each one's own colour, and the words beside it don't", async () => {
+  const { card, text } = await call("show_approvals");
+  assert.deepEqual([card.campaignTones.blog, card.campaignTones.posts], ["mint", "lemon"]);
+  assert.equal(new Set(Object.values(card.campaignTones)).size, 3);
+  assert.doesNotMatch(text, /campaignTones/);
+  assert.doesNotMatch((await call("list_approvals")).text, /"tone"/, "to a model, a campaign's tone is how it speaks");
+  assert.deepEqual((await call("show_campaigns")).card.campaignTones, card.campaignTones);
+  assert.equal((await call("show_tasks")).card.campaignTones, undefined);
+});
+
 test("the guide fits the shortest client limit and only offers what the connection can do", () => {
   const full = mcpInstructions({ scopes: ["oma:read", "oma:write"] }), reader = mcpInstructions({ scopes: ["oma:read"] });
   for (const text of [full, reader]) assert.ok(text.length < 2048, String(text.length));
@@ -190,6 +202,22 @@ test("an unread list is said, so it never passes for nothing to do", async () =>
     assert.deepEqual((await call("read_today")).json().problems, ["Couldn’t read what went out and what goes out next."]);
   } finally {
     queueEmpty = calendarFails = false;
+  }
+});
+
+test("read_today counts what agents ask in the sandbox, and says no more about it", async () => {
+  const ask = (id: string, state: string) => ({ id, agent: "default", target: "blog", action: "delete", summary: "Delete the campaign blog", details: [],
+    irreversible: true, created_at: iso(Date.now() - hour), expires_at: iso(Date.now() + hour), state, result: null });
+  queueEmpty = true;
+  asks = [ask("one", "pending"), ask("two", "done")];
+  try {
+    const { json, text } = await call("read_today");
+    assert.equal(json().line, "1 request from your agents waits for you in the Console.");
+    assert.equal(json().agentsAsk, 1);
+    assert.doesNotMatch(text, /Delete the campaign/);
+  } finally {
+    queueEmpty = false;
+    asks = [];
   }
 });
 

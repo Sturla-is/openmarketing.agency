@@ -1,5 +1,5 @@
 /**
- * Asset gallery: `list_asset_library`, drawn like a campaign's Assets tab in Console (components/campaign-assets.tsx
+ * Asset gallery: `list_asset_library`, drawn like a campaign's Assets tab in Console (components/campaigns/campaign-assets.tsx
  * and the card pictures of previews/asset-parts.tsx): the types with their counts, then a grid of cards, each the
  * asset as it will look, its type, its status and its day. Opening an asset gets a fresh signed link with
  * `get_asset_preview_link` and asks the host to open it. Pictures load from the Console's own address only when OMA
@@ -24,6 +24,10 @@ export const assetsWidget: WidgetSource = {
 .cas[data-tint="lilac"] { --cas-on-a: #ede6fb; --cas-on-b: #d8ccf5; --cas-on-edge: #9a86d659; }
 .cas[data-tint="coral"] { --cas-on-a: #fde2dc; --cas-on-b: #f8c4b8; --cas-on-edge: #de826d59; }
 .cas[data-tint="pink"] { --cas-on-a: #fbe3ef; --cas-on-b: #f5c8de; --cas-on-edge: #d97fa859; }
+.cas[data-tint="lime"] { --cas-on-a: #ebf3d2; --cas-on-b: #d4e3a3; --cas-on-edge: #a6bb5059; }
+.cas[data-tint="blue"] { --cas-on-a: #d7eaff; --cas-on-b: #afd5fe; --cas-on-edge: #64a6e959; }
+.cas[data-tint="orchid"] { --cas-on-a: #f7e3f7; --cas-on-b: #edc4ed; --cas-on-edge: #cd88ce59; }
+.cas[data-tint="slate"] { --cas-on-a: #e1e7ed; --cas-on-b: #c4cfdb; --cas-on-edge: #8095aa59; }
 .cas-top { display: flex; align-items: flex-start; gap: 16px; }
 .cas-head { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .cas-head h2 { margin: 0; color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
@@ -155,7 +159,7 @@ export const assetsWidget: WidgetSource = {
   var POSTERS = ["linear-gradient(135deg, #0a2530, #2e5262)", "linear-gradient(135deg, #24175e, #6b4ee6)",
     "linear-gradient(135deg, #0a6e7e, #2e5262)", "linear-gradient(135deg, #f39a78, #e2572b)"];
 
-  // The campaign's colour, as lib/campaign-tone.ts gives it: its kind's own, else one from its id.
+  // The campaign's colour (lib/campaigns/campaign-tone.ts): the one that came with the card, else its kind's, else one from its id.
   var WORDS = [
     [/\\bai\\b.*(search|answer|citation)|\\b[ag]eo\\b|citation|llm/i, "AEO"], [/technical|site health|crawl|index/i, "Tech SEO"],
     [/\\babm\\b|named account/i, "ABM"], [/\\bvs\\b|comparison pages?|alternatives to/i, "VS"], [/tutorial|\\bdocs\\b|developer/i, "Docs"],
@@ -172,7 +176,7 @@ export const assetsWidget: WidgetSource = {
   }
   function campaignTone(id, name) {
     var known = WORDS.filter(function (word) { return word[0].test(name); })[0];
-    return (known && WORD_TONES[known[1]]) || SPARE[hash(id) % SPARE.length];
+    return O.campaignTone(id, (known && WORD_TONES[known[1]]) || SPARE[hash(id) % SPARE.length]);
   }
 
   function icon(size, paths, attrs) {

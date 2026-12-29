@@ -15,9 +15,10 @@ from terminal_backends.docker import DockerEnvironment as _DockerEnvironment
 from terminal_backends.local import LocalEnvironment as _LocalEnvironment
 from terminal_backends.managed_modal import ManagedModalEnvironment as _ManagedModalEnvironment
 from terminal_backends.modal import ModalEnvironment as _ModalEnvironment
+from terminal_backends import sandbox_required
 from terminal_backends.ssh import SSHEnvironment as _SSHEnvironment
 from tools.managed_tool_gateway import is_managed_tool_gateway_ready
-from terminal_backends.config import _get_plugin_env_provider
+from terminal_backends.config import _get_plugin_env_provider, _tenv
 from tools.tool_backend_helpers import (has_direct_modal_credentials, managed_nous_tools_enabled,
                                         nous_tool_gateway_unavailable_message, resolve_modal_backend_state)
 
@@ -268,6 +269,7 @@ def _stamp_plugin_env(env_obj, provider, cwd):
 
 def _build_plugin_env(*, env_type, image, cwd, timeout, cc, task_id, **_):
     provider = _get_plugin_env_provider(env_type)
+    sandbox_required.check_provider(provider)
     if provider is not None:
         _refuse_plugin_host_provider(provider, env_type)
         env_obj = provider.create_environment(cwd=cwd, timeout=timeout, task_id=task_id, image=image,
@@ -334,8 +336,15 @@ def _create_environment(env_type: str, image: str, cwd: str, timeout: int,
     for local/ssh/vercel; ``container_config`` carries the container_*/docker_* resource keys; ``host_cwd`` is
     the host dir bound into Docker when cwd mounting is enabled. ``probe_only`` asks ssh for a throwaway
     connection with no remote setup/sync (the prompt-time probe). Unknown types fall through to plugin backends.
-    Inside a hosted scope the environment is always the bound agent's sandbox (:func:`_build_hosted_env`)."""
+    Inside a hosted scope the environment is always the bound agent's sandbox (:func:`_build_hosted_env`).
+    While session sandboxing is required only the session container is created, whatever the settings say."""
     from terminal_backends.hosted_scope import hosted_scope
+    if sandbox_required.required():
+        if hosted_scope() is not None:
+            sandbox_required.refuse("a hosted agent's command")
+        if probe_only:
+            sandbox_required.refuse("the start-up check of the terminal backend")
+        sandbox_required.check_environment(env_type, _tenv("TERMINAL_ENV", "local"), task_id)
     builder = _ENV_BUILDERS.get(env_type)
     kwargs = dict(image=image, cwd=cwd, timeout=timeout, cc=container_config or {}, task_id=task_id,
                   ssh_config=ssh_config, local_config=local_config, host_cwd=host_cwd, probe_only=probe_only)
@@ -349,6 +358,8 @@ def _create_environment(env_type: str, image: str, cwd: str, timeout: int,
     # live cached envs); __slots__ plugin providers simply keep going untagged.
     try:
         env.env_type = env_type
+        if sandbox_required.required():
+            env._session_scoped = True  # kept between turns, removed with its session (is_persistent_env)
     except Exception:
         pass
     return env

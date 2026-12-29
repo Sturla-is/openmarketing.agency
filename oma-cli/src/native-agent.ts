@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, chownSync, closeSync, constants, fchmodSync, fchownSync, fstatSync, lstatSync, mkdirSync,
-  mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+  mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import { validateInstallationDirectory, validateStackProjectDirectory } from './
 import { signalOwnedGroup, waitForOwnedGroup } from './owned-process-group';
 import { operationLockDescriptors } from './file-lock';
 import { warning } from './progress';
+import { brokerReady, type SandboxRuntime } from './sandbox-runtime';
 // @ts-ignore Bun embeds the Python source; TypeScript only knows the YAML text declaration.
 import bootstrapSource from '../runtime/bootstrap.py' with { type: 'text' };
 // @ts-ignore As above.
@@ -159,6 +160,21 @@ function installedAgentArgv({ uid, gid }: NativeAgentIdentity, argv: readonly [s
   return ['/usr/bin/setpriv', `--reuid=${uid}`, `--regid=${gid}`, '--init-groups', '--', ...argv];
 }
 
+/**
+ * The broker runs as the agent account, which may use Docker through a group. On Linux it starts without that group and
+ * can't get it back (`newgrp` needs new privileges). On macOS the account owns Docker's socket, so nothing can be taken away.
+ */
+export async function brokerArgv(identity: NativeAgentIdentity, argv: readonly [string, ...string[]], dockerGroup: number | undefined,
+  runner: NativeAgentRunner): Promise<readonly [string, ...string[]]> {
+  const { uid, gid } = identity;
+  if (process.platform === 'darwin' || dockerGroup === undefined || dockerGroup === gid) return installedAgentArgv(identity, argv);
+  const listed = await runner(['/usr/bin/id', '-G', '--', String(uid)]);
+  const groups = listed.stdout.trim().split(/\s+/);
+  if (listed.code !== 0 || !groups.every(group => /^[0-9]+$/.test(group))) throw new Error('Could not read the groups of the OMA agent account.');
+  return ['/usr/bin/setpriv', `--reuid=${uid}`, `--regid=${gid}`, `--groups=${groups.filter(group => Number(group) !== dockerGroup).join(',')}`,
+    '--no-new-privs', '--', ...argv];
+}
+
 export interface NativeAgentOptions {
   project: string;
   omaDir: string;
@@ -168,10 +184,14 @@ export interface NativeAgentOptions {
   ports: { gateway: number; workspace: number; dashboard: number; console: number; camofox?: number; appManager?: number };
   /** The Console's canonical origin, for full links and public file URLs. */
   consoleUrl?: string;
+  /** Set by the supervisor while the session sandbox is on. */
+  sandbox?: SandboxRuntime;
 }
 
 export const nativeAgentServices = ['gateway', 'kanban', 'workspace'] as const;
 export type NativeAgentService = typeof nativeAgentServices[number];
+/** What the supervisor runs. The broker is there only while the session sandbox is on. */
+export type SupervisedService = NativeAgentService | 'broker';
 
 const credentialNames = ['gateway', 'workspace'] as const;
 type CredentialName = typeof credentialNames[number];
@@ -237,7 +257,7 @@ function privateDirectory(path: string, adminUid: number, create: boolean) {
   return true;
 }
 
-function resolveRelease(omaDir: string, releaseDir: string, adminUid: number) {
+export function resolveRelease(omaDir: string, releaseDir: string, adminUid: number) {
   const runtimeDir = join(omaDir, 'agent-runtime');
   const releases = join(runtimeDir, 'releases');
   const immutable = (stat: { uid: number | bigint; mode: number | bigint }) => stat.uid === adminUid && !(Number(stat.mode) & 0o022);
@@ -306,11 +326,12 @@ interface NativeAgentDependencies {
   lockFd?: number;
   adminUid?: number;
   callerOwned?: boolean;
-  foreground?: Pick<ReturnType<typeof createForegroundSupervisor<NativeAgentService>>, 'state' | 'start' | 'stop'>;
+  foreground?: Pick<ReturnType<typeof createForegroundSupervisor<SupervisedService>>, 'state' | 'start' | 'stop'>;
   serviceStates?: () => Promise<Record<NativeAgentService, AgentWorkerState>>;
   signal?: AbortSignal;
   request?: (url: string, options: RequestInit) => Promise<Response>;
   portAvailable?: (port: number) => Promise<boolean>;
+  brokerReady?: (socket: string) => Promise<boolean>;
   now?: () => number;
   sleep?: (ms: number) => Promise<unknown>;
 }
@@ -405,7 +426,8 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
   const sleep = dependencies.sleep ?? ((ms: number) => Bun.sleep(ms));
   const request = dependencies.request ?? loopbackRequest;
   const portAvailable = dependencies.portAvailable ?? freeLoopbackPort;
-  const { omaDir, releaseDir, project, identity, consoleIdentity, ports } = options;
+  const ready = dependencies.brokerReady ?? brokerReady;
+  const { omaDir, releaseDir, project, identity, consoleIdentity, ports, sandbox } = options;
   if (!projectPattern.test(project) || !validPath(omaDir) || basename(omaDir) !== '.oma' || !validPath(releaseDir)) {
     throw new Error('Invalid native OMA project or managed paths.');
   }
@@ -652,10 +674,10 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     } finally { rmSync(stage, { recursive: true, force: true }); }
   }
 
-  const logFile = (service: NativeAgentService) => join(logs, `oma-${service}.log`);
+  const logFile = (service: SupervisedService) => join(logs, `oma-${service}.log`);
 
-  function logPath(service: NativeAgentService) {
-    if (!nativeAgentServices.includes(service)) throw new Error('Unknown native OMA agent log.');
+  function logPath(service: SupervisedService) {
+    if (service !== 'broker' && !nativeAgentServices.includes(service)) throw new Error('Unknown native OMA agent log.');
     checkInstallation();
     privateDirectory(logs, adminUid, false);
     const path = logFile(service);
@@ -674,8 +696,8 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     };
   }
 
-  async function stopWorkers(services: readonly NativeAgentService[]) {
-    const failed: NativeAgentService[] = [];
+  async function stopWorkers(services: readonly SupervisedService[]) {
+    const failed: SupervisedService[] = [];
     for (const service of [...services].reverse()) {
       try { await foreground?.stop(service); } catch { failed.push(service); }
     }
@@ -725,6 +747,30 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     return { ready: nativeAgentServices.every(service => services[service]), services };
   }
 
+  const serviceEnv = (release: ReturnType<typeof runtime>): Record<string, string> => ({ ...env(release),
+    OMA_EXTERNAL_MCP_ENDPOINTS_FILE: join(omaDir, 'external-mcp-endpoints.json'), OMA_STATIC_DIR: join(omaDir, 'static'),
+    ...(options.consoleUrl ? { OMA_CONSOLE_URL: options.consoleUrl } : {}) });
+  const recoveryEnv: Record<string, string> = ports.appManager === undefined ? {} : {
+    OMA_APP_MANAGER_URL: `http://127.0.0.1:${ports.appManager}`, OMA_APP_MANAGER_RECOVERY_KEY_FILE: recoveryPath };
+
+  /** Starts the broker and waits until it is ready. Returns false when it already runs, as it does while only the agents pause. */
+  async function startBroker(release: ReturnType<typeof runtime>, { broker, socket }: SandboxRuntime, log: string) {
+    if (!foreground || foreground.state('broker') !== 'inactive') return false;
+    const command = [release.hermes, '--run-module', 'hermes_cli.oma_broker', 'serve'] as const;
+    const dockerGroup = statSync('/var/run/docker.sock', { throwIfNoEntry: false })?.gid;
+    foreground.start('broker', { argv: sameUser ? command : await brokerArgv(identity, command, dockerGroup, runner), cwd: home,
+      env: { ...baseEnv, ...serviceEnv(release), ...recoveryEnv, ...broker }, log, keepTrying: true });
+    const deadline = now() + 60_000;
+    try {
+      while (now() < deadline) {
+        dependencies.signal?.throwIfAborted();
+        if (foreground.state('broker') === 'active' && await ready(socket)) return true;
+        await sleep(250);
+      }
+      throw new Error('The OMA broker, which the session sandbox needs, did not become ready; check oma logs broker. OMA starts without it after oma sandbox disable.');
+    } catch (error) { await foreground.stop('broker'); throw error; }
+  }
+
   async function start() {
     if (!foreground) throw new Error('OMA agent startup requires an OMA supervisor.');
     const release = runtime();
@@ -736,13 +782,16 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     }
 
     privateDirectory(logs, adminUid, true);
-    const logFiles = nativeAgentServices.map(logPath);
-    for (const path of logFiles) {
+    const newLog = (service: SupervisedService) => {
+      const path = logPath(service);
       if (!metadata(path)) createOwnedFile(path, '', { uid: adminUid, gid: lstatSync(logs).gid }, 0o600);
-    }
+      return path;
+    };
+    const logFiles = nativeAgentServices.map(newLog), brokerLog = sandbox && newLog('broker');
     const { credentials, credentialsChanged } = await prepare(release);
     const tokens = { ...credentials, kanban: await dashboardToken(release) };
-    const started: NativeAgentService[] = [];
+    const started: SupervisedService[] = [];
+    if (sandbox && brokerLog && await startBroker(release, sandbox, brokerLog)) started.push('broker');
     const deadline = now() + 90_000;
     const remaining = () => Math.max(0, Math.floor(deadline - now()));
     const command = {
@@ -755,16 +804,14 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
         dependencies.signal?.throwIfAborted();
         if (before[service] !== 'active') {
           if (!remaining()) throw new Error(`Timed out before starting native OMA ${service}.`);
-          const settings: Record<string, string> = env(release);
-          settings.OMA_EXTERNAL_MCP_ENDPOINTS_FILE = join(omaDir, 'external-mcp-endpoints.json');
-          settings.OMA_STATIC_DIR = join(omaDir, 'static');
-          if (options.consoleUrl) settings.OMA_CONSOLE_URL = options.consoleUrl;
+          const settings = serviceEnv(release);
+          if (sandbox) {
+            Object.assign(settings, sandbox.services);
+            if (!settings.PATH.split(':').includes(sandbox.dockerFolder)) settings.PATH += `:${sandbox.dockerFolder}`;
+          }
           if (service === 'gateway') Object.assign(settings, { API_SERVER_ENABLED: 'true', API_SERVER_HOST: '127.0.0.1', API_SERVER_PORT: String(ports.gateway) });
           if (service === 'kanban') settings.HERMES_DASHBOARD_SESSION_TOKEN = `file:${dashboardKey}`;
-          if (service !== 'workspace' && ports.appManager !== undefined) Object.assign(settings, {
-            OMA_APP_MANAGER_URL: `http://127.0.0.1:${ports.appManager}`,
-            OMA_APP_MANAGER_RECOVERY_KEY_FILE: recoveryPath,
-          });
+          if (service !== 'workspace') Object.assign(settings, recoveryEnv);
           if (service === 'workspace') Object.assign(settings, { OMA_WORKSPACE_HOST: '127.0.0.1', OMA_WORKSPACE_PORT: String(ports.workspace),
             OMA_WORKSPACE_API_KEY_FILE: join(home, '.oma', 'workspace.key'), HERMES_DASHBOARD_PORT: String(ports.dashboard) });
           if (service === 'workspace' && ports.appManager !== undefined) Object.assign(settings, {
@@ -847,6 +894,9 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     return z.record(z.string(), z.string()).parse(JSON.parse(result.stdout));
   }
 
-  return { setup, prepareDependencies, start, status, readiness, logPath, credentialDiagnostics, configureCamofox, appManagerCredentials, maintenance, authorizeRecovery,
+  /** Runs a system command as the agent account. */
+  const runAsAgent = (argv: [string, ...string[]]) => asAgent(argv, { env: { HOME: home } });
+
+  return { runAsAgent, setup, prepareDependencies, start, status, readiness, logPath, credentialDiagnostics, configureCamofox, appManagerCredentials, maintenance, authorizeRecovery,
     releasesInUse };
 }

@@ -53,6 +53,9 @@ def run_inline_shell(command: str, cwd: Path | None, timeout: int) -> str:
     from tools.context import host_feature_refusal
     if refusal := host_feature_refusal("skill_inline_shell", "Inline skill shell"):
         return f"[inline-shell refused: {refusal}]"
+    from terminal_backends import sandbox_required
+    if sandbox_required.required():
+        return "[inline-shell refused: commands in skills don't run while session sandboxing is on]"
     try:
         bash = "bash"
         if IS_WINDOWS:

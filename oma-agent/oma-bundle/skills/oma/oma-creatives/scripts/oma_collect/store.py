@@ -15,6 +15,7 @@ import time
 
 from ruamel.yaml import YAML
 
+import oma_session
 from oma_collect.values import iso, now, parse_iso
 
 LATEST, TOP, ADS = 25, 10, 20
@@ -219,10 +220,25 @@ def prune(brand: Path, root: Path, cap: int = STORAGE_CAP) -> int:
 @contextmanager
 def source_lock(home: Path, source: str, *, wait_seconds: int = 1800, stale_seconds: int = 3600):
     """One collector per source at a time across parallel workers (rate limits are per site)."""
-    lock_dir = home / "cache" / "oma-creatives" / "locks"
+    kept = oma_session.saves()  # a session container has no Hermes home
+    lock_dir = (kept / ".cache" if kept else home / "cache") / "oma-creatives" / "locks"
     lock_dir.mkdir(parents=True, exist_ok=True)
     lock = lock_dir / f"{source}.lock"
     deadline = time.monotonic() + wait_seconds
+    if kept:  # a run that reached its time limit is killed there, and the system then lets go of its lock
+        import fcntl
+
+        with lock.open("a") as held:
+            while True:
+                try:
+                    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError(f"another worker still holds the {source} collector lock") from None
+                    time.sleep(5)
+            yield
+        return
     while True:
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)

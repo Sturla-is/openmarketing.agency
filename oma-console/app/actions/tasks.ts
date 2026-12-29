@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/dal";
-import { maxTaskComment, taskComment, taskStatusLabel, type TaskActionResult } from "@/lib/tasks";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { requireUser } from "@/lib/auth/dal";
+import { maxTaskComment, taskComment, taskStatusLabel, type TaskActionResult } from "@/lib/campaigns/tasks";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import {
   answerWorkspaceTask, operateWorkspaceTask, postTaskComment, type BlockedTaskAnswer, type TaskOperation,
-} from "@/lib/server/workspace-tasks";
+} from "@/lib/server/agent/workspace-tasks";
 
 const uncertainUpdate = "Couldn’t confirm the task update. Refresh the list before retrying.";
 

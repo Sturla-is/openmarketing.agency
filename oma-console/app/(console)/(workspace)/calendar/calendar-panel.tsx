@@ -8,8 +8,8 @@
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
-import { OmaIcon } from "@/components/oma-icons";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import { useBeside, useDismiss } from "./calendar-beside";
 import { boardStatus, type CampaignLook, type Slot } from "./calendar-board";
 import { CardEdge, cardLabel, CardLine, keyOf } from "./calendar-card";

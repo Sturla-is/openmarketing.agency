@@ -10,7 +10,9 @@ import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } 
 import { CalendarClock, RotateCcw, SkipForward } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { DirectoryMail } from "@/lib/directory-mail";
+import { confirmAction } from "@/components/design-system";
+import type { DirectoryMail } from "@/lib/publications/directory-mail";
+import { dropQuestion } from "./queue";
 
 const subscribe = () => () => {};
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -57,8 +59,8 @@ export function BlockedDelivery({ campaignId, id, revision, blocked, quiet, onDo
       <button type="button" className="cb wh q-cush" disabled={busy || !zone} aria-expanded={picking} onClick={() => setPicking(!picking)}>
         <CalendarClock size={16} aria-hidden="true" />Try again at…</button>
       {children}
-      <button type="button" className="cb wh q-cush" disabled={busy} onClick={() => {
-        if (window.confirm("Drop this delivery? It won’t go out, and the campaign can fill its place.")) send("drop");
+      <button type="button" className="cb wh q-cush" disabled={busy} onClick={async () => {
+        if (await confirmAction(dropQuestion)) send("drop");
       }}><SkipForward size={15} aria-hidden="true" />Drop it</button>
     </div>
     {picking && <form className="ap-time" onSubmit={(event) => {

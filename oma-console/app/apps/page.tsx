@@ -1,15 +1,15 @@
 import { Suspense } from "react";
 
-import { ConsoleShell } from "@/components/console-shell";
-import { requireUser } from "@/lib/dal";
-import { readAppsSelection } from "@/lib/apps-view";
-import { AppsManager } from "@/components/apps-manager";
-import { appUsage } from "@/lib/apps-view";
-import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
-import "@/components/app-domains.css";
-import "@/components/apps-manager.css";
-import "@/components/settings-shell.css";
-import { SettingsSkeleton } from "@/components/page-skeletons";
+import { ConsoleShell } from "@/components/shell/console-shell";
+import { requireUser } from "@/lib/auth/dal";
+import { readAppsSelection } from "@/lib/apps/apps-view";
+import { AppsManager } from "@/components/apps/apps-manager";
+import { appUsage } from "@/lib/apps/apps-view";
+import { loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import "@/components/apps/app-domains.css";
+import "@/components/apps/apps-manager.css";
+import "@/components/settings/settings-shell.css";
+import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 
 export const metadata = { title: "Apps" };
 // This route deliberately does not use the campaign workspace / agent-setup layout.

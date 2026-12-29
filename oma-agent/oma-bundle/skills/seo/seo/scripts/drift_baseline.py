@@ -9,8 +9,9 @@ Usage:
     python drift_baseline.py <url> [--skip-cwv]
 
 Output: JSON with baseline ID, timestamp, and captured elements.
-Storage: seo/drift/baselines.db in the active Hermes home, or
-~/.cache/seo/drift/baselines.db outside Hermes.
+Storage: seo/drift/baselines.db in the active Hermes home (in a session
+container: in the agent's saves folder), or ~/.cache/seo/drift/baselines.db
+outside Hermes.
 """
 
 import argparse
@@ -34,9 +35,10 @@ sys.path.insert(0, SCRIPTS_DIR)
 from google_auth import validate_url
 
 _hermes_home = os.environ.get("HERMES_HOME")
+_seo_home = os.path.join(_hermes_home, "seo") if _hermes_home else os.environ.get("SEO_HOME")
 DB_DIR = (
-    os.path.join(_hermes_home, "seo", "drift")
-    if _hermes_home
+    os.path.join(_seo_home, "drift")
+    if _seo_home
     else os.path.expanduser("~/.cache/seo/drift")
 )
 DB_PATH = os.path.join(DB_DIR, "baselines.db")

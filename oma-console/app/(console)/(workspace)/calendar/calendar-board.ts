@@ -6,11 +6,11 @@
 
 import { campaignWord } from "@/app/onboarding/campaign-look";
 import type { HarborTone } from "@/components/design-system";
-import { campaignTone } from "@/lib/campaign-tone";
-import { platformName, platformTile } from "@/lib/platform-look";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { platformName, platformTile } from "@/lib/brand/platform-look";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 
-export { platformName, platformTile } from "@/lib/platform-look";
+export { platformName, platformTile } from "@/lib/brand/platform-look";
 
 /**
  * The board's statuses: each draws its own card, and the sidebar filters by them with counts. Planning is a draft OMA
@@ -33,7 +33,7 @@ export function boardStatus(item: Pick<CalendarPublication, "status" | "basis" |
 }
 
 export type CampaignLook = { word: string; tone: HarborTone };
-export function campaignLook(campaign: { id: string; name: string; description?: string }): CampaignLook {
+export function campaignLook(campaign: { id: string; name: string; description?: string; tone?: HarborTone }): CampaignLook {
   return { word: campaignWord(campaign.name, campaign.description), tone: campaignTone(campaign) };
 }
 

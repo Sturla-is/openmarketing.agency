@@ -3,22 +3,22 @@
  * The console shell draws the chat across the rest of the screen, with the conversation from `?chat=`.
  */
 
-import { ChatCampaigns } from "@/components/chat-campaigns";
-import { OmaSurvey } from "@/components/oma-survey";
-import { agentRole } from "@/lib/onboarding-progress";
-import { campaignAgentIds } from "@/components/workspace-records";
-import { campaignLines, mostActive, type OverviewCampaign, type OverviewPublication } from "@/lib/chat-overview";
-import { requireUser } from "@/lib/dal";
-import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace } from "@/lib/server/agent-workspace";
-import { readCampaignProgress } from "@/lib/server/campaign-progress";
-import { surveyOpen } from "@/lib/server/survey";
+import { ChatCampaigns } from "@/components/chat/chat-campaigns";
+import { OmaSurvey } from "@/components/shell/oma-survey";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { campaignAgentIds } from "@/components/documents/workspace-records";
+import { campaignLines, mostActive, type OverviewCampaign, type OverviewPublication } from "@/lib/chat/chat-overview";
+import { requireUser } from "@/lib/auth/dal";
+import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { surveyOpen } from "@/lib/server/settings/survey";
 
 const day = 24 * 60 * 60 * 1000;
 
 /** Each installed campaign's line, from its board and the publications from a week ago to a fortnight ahead. */
 async function loadCampaignLines() {
-  const { records } = await loadAgentWorkspace();
+  const { records } = await loadPageWorkspace();
   const saved = (records?.campaigns ?? []).filter(({ installationState }) => installationState === "installed");
   if (!records || !saved.length) return { lines: [], published: false };
   const now = Date.now();
@@ -34,7 +34,7 @@ async function loadCampaignLines() {
   const campaigns: OverviewCampaign[] = saved.map((campaign, index) => {
     const ids = campaignAgentIds(records, campaign);
     return {
-      id: campaign.id, name: campaign.name, description: campaign.description,
+      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone,
       running: campaign.lifecycleState === "resumed" || !campaign.lifecycleState,
       team: [...ids.filter((id) => id === campaign.orchestrator).map(() => "lead"),
         ...ids.filter((id) => id !== campaign.orchestrator).map(agentRole)],

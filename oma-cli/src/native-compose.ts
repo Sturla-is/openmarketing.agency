@@ -4,6 +4,7 @@ import type { InstanceConfig } from './app-manager/schemas';
 import { consoleOrigin, publicHttpConsoleOrigin } from './native-console-origin';
 import { relayDirectory, relayEntrypoint, relayMount } from './console-relay';
 import { logLimit } from './container-logs';
+import { closeCamofox } from './camofox-gate';
 import { readOperatorConfig, type OperatorConfig } from './operator-config';
 import { readManagedTunnelPeer } from './managed-tunnel-peer';
 
@@ -125,13 +126,15 @@ export const camofoxHealthProbe = "fetch('http://127.0.0.1:9377/health').then(as
 // Watch can copy an entire changed directory without checking its descendants against ignores.
 const consoleWatchPaths = ['app', 'components', 'lib', 'public', 'scripts', 'next.config.ts', 'proxy.ts', 'instrumentation.ts', 'tsconfig.json'];
 
-export function nativeComposeSpec({ consoleImage, camofox, uid, gid, settings, devSource, bridgeDev = false, ingressBackend, captchaPlugin, logDriver, dockerMemory }: {
+export function nativeComposeSpec({ consoleImage, camofox, uid, gid, settings, devSource, bridgeDev = false, ingressBackend, captchaPlugin, logDriver, dockerMemory, closedBrowser }: {
   consoleImage: string; camofox?: string; uid: number; gid: number; settings: NativeSettings; devSource?: string; bridgeDev?: boolean; ingressBackend?: ConsoleBackend;
   /** The oma-captcha Camofox plugin folder in a source checkout: mounted read-only and switched on. */
   captchaPlugin?: string;
   /** Docker's default log driver, when it could be read. */
   logDriver?: string;
   dockerMemory?: string;
+  /** The agent account's IDs while the session sandbox is on: Camofox then reaches the public web only (camofox-gate.ts). */
+  closedBrowser?: { uid: number; gid: number };
 }) {
   if (devSource && !isAbsolute(devSource)) throw new Error('Console watch source must be absolute.');
   if (captchaPlugin && !isAbsolute(captchaPlugin)) throw new Error('The CAPTCHA plugin folder must be absolute.');
@@ -141,7 +144,7 @@ export function nativeComposeSpec({ consoleImage, camofox, uid, gid, settings, d
   const consoleHost = bridgeDev ? '0.0.0.0' : '127.0.0.1';
   const backendPort = ingressBackend ? settings.ingress!.backendPort : ports.console;
   const useRelay = Boolean(ingressBackend && !bridgeDev);
-  return JSON.stringify({ services: {
+  const spec = { services: {
     console: {
       image: literal(consoleImage), init: true, restart: 'unless-stopped', ...logLimit(logDriver), cap_drop: ['ALL'],
       security_opt: ['no-new-privileges:true'], user: `${uid}:${gid}`,
@@ -206,5 +209,6 @@ export function nativeComposeSpec({ consoleImage, camofox, uid, gid, settings, d
     ...(camofox ? { browser: {} } : {}),
     ...(bridgeDev && ingressBackend ? { default: {} } : {}),
     ...(ingressBackend ? { oma_console: { external: true, name: ingressBackend.network } } : {}),
-  } } : {}) }, null, 2) + '\n';
+  } } : {}) };
+  return JSON.stringify(closedBrowser ? closeCamofox(spec, { user: closedBrowser, onMac: bridgeDev, log: logLimit(logDriver) }) : spec, null, 2) + '\n';
 }

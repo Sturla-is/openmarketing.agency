@@ -2,10 +2,10 @@
 
 "use server";
 
-import { requireUser } from "@/lib/dal";
-import { captureServerEvent } from "@/lib/server/product-analytics";
-import { markSurvey } from "@/lib/server/survey";
-import { surveyScores, type SurveyAnswer } from "@/lib/survey";
+import { requireUser } from "@/lib/auth/dal";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
+import { markSurvey } from "@/lib/server/settings/survey";
+import { surveyScores, type SurveyAnswer } from "@/lib/settings/survey";
 
 const answers = new Set<unknown>(["shown", "dismissed", ...surveyScores]);
 

@@ -16,6 +16,7 @@ Everything an installation owns lives in the `.oma` folder inside its project fo
 | `catalog-apps/` | Hosted apps and Traefik. App volumes are bind-backed under `catalog-apps/volumes/`. |
 | `logs/` | The supervisor log, `oma-supervisor.log`, and one log per Agent service. |
 | `backups/` | The backups you make, and the snapshots OMA takes before it changes version. See [Backups in the Console](#backups-in-the-console). |
+| `session-sandbox.json`, `sandbox/` | The [session sandbox](/docs/user/session-sandbox) switch, and what the sandbox needs while it is on. Backups leave out `sandbox/`. |
 | `config.yaml` | Your optional host settings. See [Config reference](/docs/user/config-reference). |
 | `native-install.json` | Settings OMA pinned at install time: the account IDs, ports and, on macOS, the Docker engine. |
 | `oma-native-stack.json` | The installed release. |

@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { campaignJobUpdate, loadAgentWorkspace, saveCampaignJobSchedule, WorkspaceRequestError } from "../lib/server/agent-workspace";
+import { campaignJobUpdate, loadAgentWorkspace, saveCampaignJobSchedule, WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
 
 const revision = "a".repeat(64);
 const nextRevision = "b".repeat(64);

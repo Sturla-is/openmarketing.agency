@@ -3,7 +3,7 @@
 import { Slot } from "@radix-ui/react-slot";
 import type { ComponentProps } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 
 export type CushionTone = "white" | "navy" | "coal" | "peach" | "mint" | "sky" | "lemon" | "lilac" | "coral" | "pink" | "beige" | "idle";
 /** xs 34px and control 40px for page and dialog actions; sm 42px and md 46px for flows; round for icon buttons. */

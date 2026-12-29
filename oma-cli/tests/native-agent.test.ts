@@ -3,9 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { nativeAgent, nativeCallerIdentity, resolveNativeAgentUser, resolveNativeInstallUser, validateNativeAgentProject, verifyInstallDockerAccess, type NativeAgentIdentity, type NativeAgentOptions, type NativeAgentRunner, type NativeAgentService } from '../src/native-agent';
+import { brokerArgv, nativeAgent, nativeCallerIdentity, resolveNativeAgentUser, resolveNativeInstallUser, validateNativeAgentProject, verifyInstallDockerAccess, type NativeAgentIdentity, type NativeAgentOptions, type NativeAgentRunner, type NativeAgentService, type SupervisedService } from '../src/native-agent';
 import type { ForegroundCommand } from '../src/foreground-supervisor';
 import type { Incident } from '../src/incidents';
+import type { SandboxRuntime } from '../src/sandbox-runtime';
 
 const uid = 7711;
 const gid = 7712;
@@ -356,24 +357,25 @@ describe('native setup', () => {
   });
 });
 
-function lifecycleFixture(initial: NativeAgentService[] = [], healthy = true, bridge = false, localDev = false, agentIdentity?: NativeAgentIdentity) {
+function lifecycleFixture(initial: NativeAgentService[] = [], healthy = true, bridge = false, localDev = false, agentIdentity?: NativeAgentIdentity,
+  sandbox?: SandboxRuntime, brokerReady = async () => true) {
   const f = fixture(agentIdentity);
-  const active = new Set(initial);
+  const active = new Set<SupervisedService>(initial);
   const operations: string[] = [];
   const probes: string[] = [];
   const launches: ForegroundCommand[] = [];
   let time = 0;
   const foreground = {
-    start(service: NativeAgentService, command: ForegroundCommand) {
+    start(service: SupervisedService, command: ForegroundCommand) {
       expect(f.calls.some(([args]) => args.includes('--ensure-maintenance'))).toBe(true);
       launches.push(command);
       operations.push(`start ${service}`);
       active.add(service);
     },
-    async stop(service: NativeAgentService) { operations.push(`stop ${service}`); active.delete(service); },
-    state: (service: NativeAgentService) => control.failed.has(service) ? 'failed' as const : active.has(service) ? 'active' as const : 'inactive' as const,
+    async stop(service: SupervisedService) { operations.push(`stop ${service}`); active.delete(service); },
+    state: (service: SupervisedService) => control.failed.has(service) ? 'failed' as const : active.has(service) ? 'active' as const : 'inactive' as const,
   };
-  const control = { failed: new Set<NativeAgentService>(), answers: (_path: string) => true };
+  const control = { failed: new Set<SupervisedService>(), answers: (_path: string) => true };
   const request = async (url: string, options: RequestInit) => {
     const { pathname } = new URL(url);
     const headers = new Headers(options.headers);
@@ -396,8 +398,8 @@ function lifecycleFixture(initial: NativeAgentService[] = [], healthy = true, br
   const identity = localDev ? { uid: f.administrator, gid: process.getegid!() } : f.options.identity;
   if (localDev) chmodSync(f.options.omaDir, 0o700);
   const options = { ...f.options, identity, consoleIdentity: localDev ? identity : f.options.consoleIdentity,
-    ports: { ...f.options.ports, ...(bridge ? { appManager: 8644 } : {}) } };
-  const agent = nativeAgent(options, { adminUid: f.administrator, callerOwned: localDev, run: f.run, foreground, request, portAvailable: async () => true,
+    ports: { ...f.options.ports, ...(bridge ? { appManager: 8644 } : {}) }, sandbox };
+  const agent = nativeAgent(options, { brokerReady, adminUid: f.administrator, callerOwned: localDev, run: f.run, foreground, request, portAvailable: async () => true,
     now: () => time, sleep: async ms => { time += ms * (healthy ? 1 : 100); } });
   return Object.assign(control, { ...f, options, agent, operations, probes, active, launches });
 }
@@ -675,6 +677,53 @@ describe('native lifecycle', () => {
       expect([...f.active]).toEqual(['gateway']);
       expect(f.probes.filter(path => path === '/health').length).toBeGreaterThan(1);
     } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  const sandbox: SandboxRuntime = { services: { OMA_SESSION_SANDBOX: 'required' }, broker: { OMA_SESSION_SANDBOX: 'required', OMA_BROKER_HOST_KEY_FILE: '/key' },
+    dockerFolder: '/usr/bin', socket: '/broker/control.sock', hostKey: 'a'.repeat(64) };
+
+  test('the broker is ready before any agent service starts, and pausing the agents leaves it running', async () => {
+    let checks = 0;
+    const f = lifecycleFixture([], true, false, false, undefined, sandbox, async () => { expect(f.launches).toHaveLength(1); return ++checks > 2; });
+    try {
+      await f.agent.start();
+      expect(f.operations).toEqual(['start broker', 'start gateway', 'start kanban', 'start workspace']);
+      expect(f.launches[0].argv.slice(-4)).toEqual([join(f.options.releaseDir, f.paths.commands.hermes), '--run-module', 'hermes_cli.oma_broker', 'serve']);
+      expect(f.launches[0].keepTrying).toBe(true);
+      expect(f.launches.slice(1).some(launch => launch.keepTrying)).toBe(false);
+      for (const service of ['gateway', 'kanban', 'workspace'] as const) f.active.delete(service);
+      f.operations.length = 0;
+      await f.agent.start();
+      expect(f.operations).toEqual(['start gateway', 'start kanban', 'start workspace']);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  test('a broker that never gets ready stops the start before any agent service', async () => {
+    const f = lifecycleFixture([], true, false, false, undefined, sandbox, async () => false);
+    try {
+      await expect(f.agent.start()).rejects.toThrow('oma logs broker');
+      expect(f.operations).toEqual(['start broker', 'stop broker']);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  test('a failed start also stops the broker it started, last', async () => {
+    const f = lifecycleFixture([], false, false, false, undefined, sandbox);
+    try {
+      await expect(f.agent.start()).rejects.toThrow('workspace');
+      expect(f.operations.slice(-4)).toEqual(['stop workspace', 'stop kanban', 'stop gateway', 'stop broker']);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  test('on Linux the broker starts without the group that may use Docker', async () => {
+    const identity = { uid, gid }, command = ['/hermes', 'serve'] as const;
+    const groups = async () => ({ code: 0, stdout: `${gid} 991 999\n` });
+    const argv = await brokerArgv(identity, command, 991, groups);
+    if (process.platform === 'linux') {
+      expect(argv).toEqual(['/usr/bin/setpriv', `--reuid=${uid}`, `--regid=${gid}`, `--groups=${gid},999`, '--no-new-privs', '--', ...command]);
+      await expect(brokerArgv(identity, command, 991, async () => ({ code: 1, stdout: '' }))).rejects.toThrow('groups');
+    } else expectInstalledArgv(argv, identity, '/hermes');
+    // Its own group can't be taken away.
+    expectInstalledArgv(await brokerArgv(identity, command, gid, groups), identity, '/hermes');
   });
 
   test('does not start a worker when its loopback port belongs to another process', async () => {

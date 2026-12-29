@@ -13,22 +13,23 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { useAskOma } from "@/components/ask-oma";
-import { OmaIcon } from "@/components/oma-icons";
-import { PublicationNote } from "@/components/publication-note";
-import { SkipDraft } from "@/components/skip-draft";
-import { approvalPath } from "@/lib/console-links";
-import { filmQuestion, filmWhen, isLaunchFilm } from "@/lib/launch-film";
-import { asksAboutMail, mailTitle, mailWords } from "@/lib/directory-mail";
-import { sentListing } from "@/lib/publication-labels";
-import { deliveryLabels, deliveryStatus, type DeliveryState } from "@/lib/delivery-state";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
-import { remadeLine } from "@/lib/skip-reasons";
-import { personPosts, youPostApproved, youPostNote, youPostStatus } from "@/lib/you-post";
+import { useAskOma } from "@/components/chat/ask-oma";
+import { confirmAction } from "@/components/design-system";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { PublicationNote } from "@/components/publications/publication-note";
+import { SkipDraft } from "@/components/publications/skip-draft";
+import { approvalPath } from "@/lib/shared/console-links";
+import { filmQuestion, filmWhen, isLaunchFilm } from "@/lib/publications/launch-film";
+import { asksAboutMail, mailTitle, mailWords } from "@/lib/publications/directory-mail";
+import { sentListing } from "@/lib/publications/publication-labels";
+import { deliveryLabels, deliveryStatus, type DeliveryState } from "@/lib/publications/delivery-state";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
+import { remadeLine } from "@/lib/publications/skip-reasons";
+import { personPosts, youPostApproved, youPostNote, youPostStatus } from "@/lib/publications/you-post";
 import { blockedFields } from "../approvals/blocked-delivery";
 import { MailLink, MailQuestion } from "../approvals/mail-question";
 import { canDelete, DeletePublication } from "../approvals/delete-publication";
-import { canUnapprove, plainWords } from "../approvals/queue";
+import { canUnapprove, dropQuestion, plainWords } from "../approvals/queue";
 import { UndoApproval } from "../approvals/undo-approval";
 import { useBeside, useDismiss } from "./calendar-beside";
 import { boardStatus, cardTile, cardTitle, destinationLabel, headline, platformName, type CampaignLook } from "./calendar-board";
@@ -143,8 +144,8 @@ export function PublicationDetails({ item, look, zone, formats, titleId, onClose
       send={(form) => updateCampaignPublicationAction(item.campaignId, item.id, {}, form)} onDone={done} />
       : cancellable && canDelete(cancellable) && <DeletePublication key="delete" campaignId={item.campaignId} publication={cancellable}
         className="cal-menu-item" onDone={done} onError={setProblem} />,
-    item.blocked && !aboutMail && <button key="drop" type="button" role="menuitem" disabled={retrying} onClick={() => {
-      if (window.confirm("Drop this delivery? It won’t go out, and the campaign can fill its place.")) sendBlocked("drop");
+    item.blocked && !aboutMail && <button key="drop" type="button" role="menuitem" disabled={retrying} onClick={async () => {
+      if (await confirmAction(dropQuestion)) sendBlocked("drop");
     }}>Drop it</button>,
     item.url && status !== "published" && <a key="live" href={item.url} target="_blank" rel="noreferrer" role="menuitem">View live ↗</a>,
   ].filter(Boolean);

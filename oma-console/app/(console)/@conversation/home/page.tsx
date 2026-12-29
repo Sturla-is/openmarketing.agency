@@ -8,13 +8,12 @@ import { Suspense } from "react";
 
 import { readHome } from "@/app/(console)/(workspace)/home/home-read";
 import { HomeView } from "@/app/(console)/(workspace)/home/home-view";
-import { requireUser } from "@/lib/dal";
+import { requireUser } from "@/lib/auth/dal";
 
 import { Conversation, type ConversationParams } from "../conversation";
-import "@/components/native-preview.css";
-import "@/components/publication-editor.css";
+import "@/components/publications/native-preview.css";
 import "@/app/(console)/(workspace)/home/home.css";
-import { ChatSkeleton } from "@/components/skeleton-parts";
+import { ChatSkeleton } from "@/components/shared/skeleton-parts";
 
 async function HomeChat({ searchParams }: { searchParams: ConversationParams }) {
   const user = await requireUser();

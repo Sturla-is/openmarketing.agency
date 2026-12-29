@@ -9,14 +9,14 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 
-import { checklist } from "../lib/first-session";
-import type { CampaignPublication } from "../lib/server/agent-publications";
+import { checklist } from "../lib/onboarding/first-session";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
 const real = {
-  workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace"),
-  publications: require("../lib/server/agent-publications.ts") as typeof import("../lib/server/agent-publications"),
-  channels: require("../lib/server/channels.ts") as typeof import("../lib/server/channels"),
+  workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace"),
+  publications: require("../lib/server/publications/agent-publications.ts") as typeof import("../lib/server/publications/agent-publications"),
+  channels: require("../lib/server/settings/channels.ts") as typeof import("../lib/server/settings/channels"),
 };
 
 /** Puts `exports` in place of a module until the test ends. */
@@ -67,7 +67,7 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
     configuration: { revision, mode: "approve", replies: "approve" },
   });
   const seen = { writes: [] as string[][], calls: [] as string[] };
-  stub(t, "../lib/server/onboarding-progress.ts", {
+  stub(t, "../lib/server/onboarding/onboarding-progress.ts", {
     readOnboarding: async () => {
       seen.calls.push("onboarding");
       return {
@@ -77,7 +77,7 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
     },
   });
   const tools = { integrations: [{ id: "reddit", name: "Reddit" }], connections: [] };
-  stub(t, "../lib/server/agent-workspace.ts", {
+  stub(t, "../lib/server/agent/agent-workspace.ts", {
     ...real.workspace,
     refreshCampaignToolConnections: async () => { seen.calls.push("refresh"); return tools; },
     readCampaignToolConnections: async () => { seen.calls.push("read tools"); return tools; },
@@ -86,8 +86,8 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
       return { records: { campaigns: [campaign(later ?? "rev-1")], brands: [] } };
     },
   });
-  stub(t, "../lib/campaign-tools-view.ts", { unconnectedTools: () => [] });
-  stub(t, "../lib/server/agent-publications.ts", {
+  stub(t, "../lib/campaigns/campaign-tools-view.ts", { unconnectedTools: () => [] });
+  stub(t, "../lib/server/publications/agent-publications.ts", {
     ...real.publications,
     listCampaignPublications: async () => {
       if (publications instanceof Error) throw publications;
@@ -95,15 +95,15 @@ function stubWorkspace(t: TestContext, { phase = "saved", lifecycle = "resumed",
     },
     loadPublicationCalendar: async () => ({ publications: calendar, skipped: 0, truncated: false, unavailableCampaigns: [] }),
   });
-  stub(t, "../lib/server/channels.ts", { ...real.channels, loadChannelSettings: async () => null });
-  stub(t, "../lib/server/user-marks.ts", {
+  stub(t, "../lib/server/settings/channels.ts", { ...real.channels, loadChannelSettings: async () => null });
+  stub(t, "../lib/server/onboarding/user-marks.ts", {
     readUserMarks: () => ({ ...marks }),
     setUserMark: (userId: string, mark: string, value = "1") => { marks[mark] = value; seen.writes.push([userId, mark, value]); },
   });
   return { seen, marks };
 }
 
-const load = (t: TestContext) => fresh<typeof import("../lib/server/first-session")>(t, "../lib/server/first-session.ts");
+const load = (t: TestContext) => fresh<typeof import("../lib/server/onboarding/first-session")>(t, "../lib/server/onboarding/first-session.ts");
 
 test("a campaign that ran keeps Connect accounts done after it is paused", async (t) => {
   const { seen, marks } = stubWorkspace(t);
@@ -204,10 +204,10 @@ function stubRules(t: TestContext, { fails = {} as Record<string, string>, down 
   const campaign = (id: string, name: string, mode: string, replies = "approve") => ({
     id, name, configuration: { revision: `${id}-rev`, mode, replies },
   });
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/agent-setup.ts", { requireAgentSetup: () => {} });
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
   stub(t, "next/cache", { revalidatePath: () => {} });
-  stub(t, "../lib/server/onboarding-progress.ts", {
+  stub(t, "../lib/server/onboarding/onboarding-progress.ts", {
     readOnboarding: async () => {
       if (down) throw new real.workspace.WorkspaceRequestError(503, "oma-agent is offline.");
       return {
@@ -226,7 +226,7 @@ function stubRules(t: TestContext, { fails = {} as Record<string, string>, down 
       return fails[id] ? { error: fails[id] } : { saved: true };
     },
   });
-  stub(t, "../lib/server/user-marks.ts", { setUserMark: (userId: string, mark: string, value = "1") => { marks.push([userId, mark, value]); } });
+  stub(t, "../lib/server/onboarding/user-marks.ts", { setUserMark: (userId: string, mark: string, value = "1") => { marks.push([userId, mark, value]); } });
   const { saveGroundRules } = fresh<typeof import("../app/actions/home")>(t, "../app/actions/home.ts");
   const form = (fields: Record<string, string>) => {
     const data = new FormData();

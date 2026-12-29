@@ -18,11 +18,13 @@ export type TunnelCommand = { action: 'help' } | { action: 'status'; json: boole
 
 export const tunnelHelp = `Manage a named Cloudflare Tunnel for an installed OMA stack:
 
-  oma tunnel setup [--domain NAME | --account-id ID --zone-id ID] [--console HTTPS_URL] [--publish HOST]
-                   [--close-registration] [--keep-token] [--plan|--apply]
-  oma tunnel sync [--publish HOST] [--unpublish HOST] [--plan|--apply]
-  oma tunnel status [--output text|json]
-  oma tunnel disable [--plan|--apply]
+  oma hosting setup --mode tunnel [--domain NAME | --account-id ID --zone-id ID] [--console HTTPS_URL]
+                   [--publish HOST] [--close-registration] [--keep-token] [--plan|--apply]
+  oma hosting sync [--publish HOST] [--unpublish HOST] [--plan|--apply]
+  oma hosting status [--output text|json]
+  oma hosting disable [--plan|--apply]
+
+The earlier names (oma tunnel setup, sync, status, disable and start) still work.
 
 Repeat --publish or --unpublish for multiple hostnames. Mutations preview by default.
 Create the first Console account privately before using --close-registration to close public signups on apply.
@@ -30,7 +32,7 @@ Cloudflare API credentials: hidden prompt, --api-token-stdin, or --api-token-fil
 
 With no IDs, setup lists the domains the token can manage and uses --domain, the only one, or the one you pick.
 The Console then moves to https://oma.<domain> unless you give --console. In a terminal, plain
-\`oma tunnel setup\` asks for the token, shows the plan and asks before it changes anything. It also gives
+\`oma hosting setup --mode tunnel\` asks for the token, shows the plan and asks before it changes anything. It also gives
 each running app a name such as news.<domain> and publishes it.
 --keep-token saves the token on this host (owner-only file), so OMA publishes each app you install
 later by itself, and sync needs no token. A terminal setup asks about this.`;
@@ -52,7 +54,7 @@ const apiId = (id: string | undefined): id is string => typeof id === 'string' &
 
 export function parseTunnelCommand([action, ...args]: string[]): TunnelCommand {
   if (action === undefined || action === '--help' || action === '-h' || args.length === 1 && args[0] === '--help') return { action: 'help' };
-  if (!['setup', 'sync', 'status', 'disable'].includes(action)) throw new Error('Unknown tunnel command. Run oma tunnel --help.');
+  if (!['setup', 'sync', 'status', 'disable'].includes(action)) throw new Error('Unknown tunnel command. Run oma hosting sync --help.');
   const values = new Map<string, string>();
   const flags = new Set<string>();
   const publish: string[] = [], unpublish: string[] = [];
@@ -62,7 +64,7 @@ export function parseTunnelCommand([action, ...args]: string[]): TunnelCommand {
       || ['setup', 'sync'].includes(action) && ['--api-token-file', '--publish'].includes(flag) || action === 'sync' && flag === '--unpublish';
     if (takesValue) {
       const value = args[++i];
-      if (!value || value.startsWith('--')) throw new Error('Missing tunnel option value. Run oma tunnel --help.');
+      if (!value || value.startsWith('--')) throw new Error('Missing tunnel option value. Run oma hosting sync --help.');
       if (flag === '--publish') publish.push(tunnelHost(value));
       else if (flag === '--unpublish') unpublish.push(tunnelHost(value));
       else {
@@ -73,7 +75,7 @@ export function parseTunnelCommand([action, ...args]: string[]): TunnelCommand {
       || action === 'setup' && (flag === '--close-registration' || flag === '--keep-token')) {
       if (flags.has(flag)) throw new Error('Do not repeat a tunnel flag.');
       flags.add(flag);
-    } else throw new Error('Unknown tunnel option. Run oma tunnel --help.');
+    } else throw new Error('Unknown tunnel option. Run oma hosting sync --help.');
   }
   const output = values.get('--output') ?? 'text';
   if (!['text', 'json'].includes(output)) throw new Error('Use --output text or --output json.');

@@ -154,8 +154,11 @@ export async function cleanDocker(root: string, docker: Docker, apply: boolean, 
   const omaImage = /^(?:(?:ghcr\.io\/openmarketing-agency\/)?oma-console(?:-console)?|oma-stack-console):/;
   const consoleImages = new Set(selected.filter(row => !!composeRoot(row) &&
     /^(?:oma-dev-[a-f0-9]{16}|oma-console)$/.test(projectOf(row[2])) && /-console(?:-\d+)?$/.test(row[1])).map(row => row[4]));
+  // Session containers come and go, so another checkout in use may need the development session image without holding it.
+  // Installed stacks have their own tags under the registry's name, which stay.
+  const sessionImage = [...roots].some(path => !targets.has(hash(catalogHome(path))) && isCheckout(path)) ? undefined : 'oma-session:dev';
   const tags = imageTags();
-  const images = tags.filter(([tag, id]) => !foreign.some(row => row[4] === id) && (omaImage.test(tag) || tag === '<none>:<none>' && consoleImages.has(id)))
+  const images = tags.filter(([tag, id]) => !foreign.some(row => row[4] === id) && (omaImage.test(tag) || tag === sessionImage || tag === '<none>:<none>' && consoleImages.has(id)))
     .filter(([tag, id]) => !tag.endsWith(':<none>') || /^sha256:[a-f0-9]{64}$/.test(id) && !tags.some(row => row[1] === id && !row[0].endsWith(':<none>')));
 
   log(`${apply ? 'Cleanup' : 'Preview'}: OMA Docker resources for ${root}`);

@@ -1,5 +1,8 @@
 node_modules/
 .venv/
+.python/
+.browsers/
+.models/
 videos/
 renders/
 .argo/

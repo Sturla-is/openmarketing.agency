@@ -13,27 +13,27 @@ import { useActionState, useEffect, useEffectEvent, useState, type ReactNode } f
 import {
   composioSignInAction, saveBadgeChoiceAction, saveCampaignIntegrationConnectionAction, updateAppLoginAction, updateCampaignToolAction,
 } from "@/app/actions/workspace";
-import { AppLoginAsk } from "@/components/app-login";
-import { badgeChoices, BadgeOptions, badgeQuestion } from "@/components/badge-choice";
-import { CampaignToolPicker } from "@/components/campaign-tool-picker";
-import { ComposioWalletNote } from "@/components/composio-wallet-note";
-import { Cushion, HarborDialog } from "@/components/design-system";
-import { PlanDialog, type PlanDrawing } from "@/components/plan-graph";
-import { SectionSkeleton } from "@/components/skeleton-parts";
-import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/tool-account";
+import { AppLoginAsk } from "@/components/campaigns/app-login";
+import { badgeChoices, BadgeOptions, badgeQuestion } from "@/components/campaigns/badge-choice";
+import { CampaignToolPicker } from "@/components/campaigns/campaign-tool-picker";
+import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
+import { confirmAction, Cushion, HarborDialog } from "@/components/design-system";
+import { PlanDialog, type PlanDrawing } from "@/components/campaigns/plan/plan-graph";
+import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/campaigns/tool-account";
 import {
   anotherAccount, appHost, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
-} from "@/lib/campaign-tools-view";
-import type { GuidedCampaign } from "@/lib/first-campaign";
-import { openComposioSignIn } from "@/lib/open-composio-sign-in";
-import { stepTools } from "@/lib/plan-flow";
-import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent-workspace";
-import { useCampaignTools } from "@/lib/use-campaign-tools";
-import "@/components/app-login.css";
-import "@/components/badge-choice.css";
-import "@/components/campaign-tool-picker.css";
-import "@/components/composio-wallet-note.css";
-import "@/components/tool-account.css";
+} from "@/lib/campaigns/campaign-tools-view";
+import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
+import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
+import { stepTools } from "@/lib/campaigns/plan-flow";
+import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
+import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
+import "@/components/campaigns/app-login.css";
+import "@/components/campaigns/badge-choice.css";
+import "@/components/campaigns/campaign-tool-picker.css";
+import "@/components/campaigns/composio-wallet-note.css";
+import "@/components/campaigns/tool-account.css";
 
 import { Stepper } from "./steps";
 import { Thinking } from "./thinking";
@@ -233,8 +233,9 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   }
   const connect = (binding: IntegrationBinding) => change("connect", (at) => saveCampaignIntegrationConnectionAction(campaign.id, row.id, binding, at), "Couldn’t connect it. Try again.");
   const { chosen, account, choose } = useToolAccount(row, connect);
-  function remove() {
-    if (!window.confirm(`Remove ${name} from this campaign? The agents won’t use it, and you can add it again with Add tools.`)) return;
+  async function remove() {
+    if (!(await confirmAction({ title: `Remove ${name} from this campaign?`, yes: "Remove", danger: true,
+      about: "The agents won’t use it, and you can add it again with Add tools." }))) return;
     void change("remove", (at) => updateCampaignToolAction(campaign.id, row.id, "remove", at), "Couldn’t remove it. Try again.");
   }
   function act(next: ToolStep) {

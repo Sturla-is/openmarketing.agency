@@ -5,14 +5,14 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Sea } from "@/components/design-system";
-import { requireUser } from "@/lib/dal";
-import { currentStep } from "@/lib/first-campaign";
-import { agentStatus } from "@/lib/server/agent-chat";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
-import { readCampaignInstructions, refreshCampaignToolConnections, workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { loadChatHistory } from "@/lib/server/chat-history";
-import { readFirstCampaign, screenVersion } from "@/lib/server/first-campaign";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
+import { requireUser } from "@/lib/auth/dal";
+import { currentStep } from "@/lib/onboarding/first-campaign";
+import { agentStatus } from "@/lib/server/agent/agent-chat";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { readCampaignInstructions, refreshCampaignToolConnections, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadChatHistory } from "@/lib/server/chat/chat-history";
+import { readFirstCampaign, screenVersion } from "@/lib/server/onboarding/first-campaign";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 import { GuideView } from "./guide-view";
 import "./guide.css";

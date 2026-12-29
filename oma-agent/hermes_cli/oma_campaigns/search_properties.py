@@ -27,8 +27,8 @@ import anyio
 from hermes_cli.oma_campaigns.directory_provider import DirectoryProviderError, _tool_response
 from hermes_cli.oma_workspace.custom_mcp import (COMPOSIO_CONNECTIONS, _active_accounts, _connections_payload,
                                                  _router_session)
+from hermes_cli.oma_workspace.paths import make_folders, open_directory, open_relative_file, replace_file
 from hermes_cli.oma_workspace.server import composio_credentials
-from utils import atomic_write_text
 
 MULTI = "COMPOSIO_MULTI_EXECUTE_TOOL"
 CHECK_FILE = Path("research/search/properties.json")
@@ -304,9 +304,20 @@ def check(home: Path, hosts: list[str], *, today: date | None = None) -> dict:
               **{engine.key: _engine_summary(found[engine.key], hosts) for engine in ENGINES},
               "queries": [_query_summary(entry) for entry in queries],
               "saved": [CHECK_FILE.as_posix(), QUERIES_FILE.as_posix()]}
-    brand = home / "oma" / "brand"
-    (brand / CHECK_FILE).parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(brand / QUERIES_FILE, json.dumps({"checked_at": checked_at, "properties": queries}, indent=2,
-                                                       ensure_ascii=False) + "\n")
-    atomic_write_text(brand / CHECK_FILE, json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    _save(home, {QUERIES_FILE: {"checked_at": checked_at, "properties": queries}, CHECK_FILE: result})
     return result
+
+
+def _save(home: Path, files: dict[Path, dict]) -> None:
+    """The default agent's session writes in the brand's folder, so no link there is followed."""
+    try:
+        with open_directory(home.resolve()) as top:
+            for file, value in files.items():
+                parts = ["oma", "brand", *file.parts]
+                make_folders(top, parts[:-1])
+                with open_relative_file(top, parts) as (folder, name):
+                    replace_file(folder, name, 0o644, (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode(),
+                                 lambda: True)
+    except OSError as error:
+        raise ValueError(f"The answer can't be saved in oma/brand/research/search: {error.strerror}. Every folder on the "
+                         "way must be a real folder, not a link.") from None

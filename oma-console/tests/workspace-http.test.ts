@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { loadAgentWorkspace, workspaceRequest, workspaceStream } from '../lib/server/agent-workspace';
-import { confirmOnboarding } from '../lib/server/onboarding-progress';
+import { loadAgentWorkspace, workspaceRequest, workspaceStream } from '../lib/server/agent/agent-workspace';
+import { confirmOnboarding } from '../lib/server/onboarding/onboarding-progress';
 
 const token = 'a'.repeat(64);
 

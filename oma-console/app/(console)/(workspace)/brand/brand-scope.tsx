@@ -4,7 +4,7 @@
 
 import type { ReactNode } from "react";
 
-import { useAskOma, useChatScope } from "@/components/ask-oma";
+import { useAskOma, useChatScope } from "@/components/chat/ask-oma";
 
 export function BrandScope({ name }: { name: string }) {
   useChatScope(name);

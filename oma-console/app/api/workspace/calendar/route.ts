@@ -1,8 +1,8 @@
 /** Serves the publication calendar as JSON to a signed-in Console user. */
 
-import { getSessionUser } from "@/lib/dal";
-import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = { "Cache-Control": "private, no-store" };
 

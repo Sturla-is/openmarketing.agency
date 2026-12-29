@@ -55,7 +55,7 @@ here.
 | --- | --- | --- | --- |
 | cli | `POSTHOG_PROJECT_KEY` in `oma-cli/src/product-analytics.ts` | Compiled into the `oma` binary | `OMA_POSTHOG_KEY` when it runs |
 | agent | `POSTHOG_PROJECT_KEY` in `oma-agent/hermes_cli/oma_campaigns/product_analytics.py` | Read from the source when it runs | `OMA_POSTHOG_KEY` when it runs |
-| console | `POSTHOG_PROJECT_KEY` in `oma-console/lib/product-analytics.ts` | Built in by `next build` | `OMA_POSTHOG_KEY` when it runs, for server events only. Browser events always use the constant |
+| console | `POSTHOG_PROJECT_KEY` in `oma-console/lib/shared/product-analytics.ts` | Built in by `next build` | `OMA_POSTHOG_KEY` when it runs, for server events only. Browser events always use the constant |
 | docs | `POSTHOG_KEY` in `oma-docs/lib/analytics.ts` | Built in by the docs build | `PUBLIC_POSTHOG_KEY` at build time |
 | landing | `POSTHOG_KEY` in `src/components/Analytics.tsx` of `oma-landing` | Built in by the site build | `NEXT_PUBLIC_POSTHOG_KEY` at build time |
 
@@ -134,7 +134,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
 | [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Settings → AI clients | `can_write`, `expires`, `enabled` |
-| [`hosting_changed`, `console_url_changed`, `maintenance_switched`](#ai-clients-and-settings) | console (server) | Hosting and Maintenance settings | `action`, `mode`, `enabled` |
+| [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
 | [`$exception`](#error-reports) | cli, agent, console | Something broke that OMA didn't expect, or a command stopped with an error | the error's class and place, `part`, `route`, `command`, `code` |
 | [`survey shown`, `survey sent`, `survey dismissed`](#the-survey) | console (server) | Home's one question about OMA | the survey's ID, a number from 1 to 5 |
 | [`$snapshot`](#recordings-of-the-websites) | docs, landing | A recorded visit | see the section |
@@ -199,7 +199,7 @@ Sent when a counted command ends, whether it worked or not.
 | `start` | `agent`, `console`, `camofox`, `--foreground` |
 | `stop`, `restart` | `agent`, `console`, `camofox` |
 | `service`, `maintenance`, `camofox` | `enable`, `disable` |
-| `hosting` | `setup`, `enroll` |
+| `hosting` | `setup`, `enroll`, `sync`, `disable`, `start` |
 | `tunnel` | `start` |
 | `ingress` | `setup` |
 | `console` | `provision`, `set`, `domain` |
@@ -458,7 +458,7 @@ add the two up: the tasks are part of the daily numbers.
 
 ## Console events
 
-The server sends the events in this section (`oma-console/lib/server/product-analytics.ts`). The browser sends page views
+The server sends the events in this section (`oma-console/lib/server/shared/product-analytics.ts`). The browser sends page views
 and clicks, described under [What posthog-js adds in the browser](#what-posthog-js-adds-in-the-browser).
 
 ### Account and chat
@@ -505,12 +505,13 @@ The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-a
 | | `mode` | `local`, `direct`, `external`, `tunnel`, `managed-tunnel` or `public-http` |
 | `console_url_changed` | none | Not the address |
 | `maintenance_switched` | `enabled` | Whether the Maintenance agent gets incidents |
+| `sandbox_switched` | `enabled` | The session sandbox was asked to go on or off in Settings |
 
 ## Error reports
 
 `$exception`, for PostHog's error tracking. Code: `errorEvent` in `oma-cli/src/product-analytics.ts`,
-`oma-agent/hermes_cli/oma_campaigns/error_reports.py`, and `oma-console/lib/error-reports.ts` with
-`oma-console/lib/server/error-reports.ts`.
+`oma-agent/hermes_cli/oma_campaigns/error_reports.py`, and `oma-console/lib/shared/error-reports.ts` with
+`oma-console/lib/server/shared/error-reports.ts`.
 
 | Property | From | Meaning |
 | --- | --- | --- |
@@ -532,7 +533,7 @@ Not sent: a browser extension's error, a cancelled request, and a client that we
 
 Home asks "How well is OMA working for you?" once a post has been published in the last seven days. It stays until the person
 answers or closes it, then never returns for them. It isn't shown while analytics is off or to a browser that sends
-Do Not Track. Code: `oma-console/lib/survey.ts`.
+Do Not Track. Code: `oma-console/lib/settings/survey.ts`.
 
 | Event | Property | Meaning |
 | --- | --- | --- |
@@ -560,7 +561,7 @@ Code: `src/components/Analytics.tsx` in the `oma-landing` repo, and `oma-docs/li
 ## What posthog-js adds in the browser
 
 These apply to every event a browser sends, ours included. The Console rewrites or drops part of it before it leaves
-(`scrubEvent` in `oma-console/lib/product-analytics.ts`); the docs and the landing page are public, so they send it as is.
+(`scrubEvent` in `oma-console/lib/shared/product-analytics.ts`); the docs and the landing page are public, so they send it as is.
 
 ### Events
 
@@ -670,7 +671,7 @@ Know these gaps before reading a chart:
 2. Send kinds, counts and outcomes. A value the owner or the agent can choose freely may name the brand: send it only when
    it matches a fixed list, as `subcommand`, `play`, `tool` and `model` do. A change the owner makes through the workspace
    service is one line in `_ROUTES` in `owner_events.py`.
-3. A new Console page: add its fixed route words to `ROUTE_WORDS` in `oma-console/lib/product-analytics.ts`, or they are
+3. A new Console page: add its fixed route words to `ROUTE_WORDS` in `oma-console/lib/shared/product-analytics.ts`, or they are
    counted as `:id`.
 4. Update this page, and the user page if it is a new kind of thing to count.
 

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { runApps } from './app-manager/cli';
 import { cliVersions, compare, nativeVersions, versionArg, type Channel } from './release';
 import { cliHostPlatform, installCli, managedCliForUpgrade, uninstallCli, upgradeCli } from './self-update';
-import { applyQueuedBackup, applyQueuedHosting, applyQueuedUpdate, applyStack, backups, browserStatus, cleanDevStack, createBackup, deleteBackup, devStack, hasRuntime, installed, lifecycle, logs, reconfigureDev, rollBack, setBrowser, stackStatus, startForeground, superviseInstalledAgent, uninstallStack } from './stack';
+import { applyQueuedBackup, applyQueuedHosting, applyQueuedSandbox, applyQueuedUpdate, applyStack, backups, browserStatus, cleanDevStack, createBackup, deleteBackup, devStack, hasRuntime, installed, lifecycle, logs, reconfigureDev, rollBack, setBrowser, stackStatus, startForeground, superviseInstalledAgent, uninstallStack } from './stack';
 import { withGracefulInterrupt } from './graceful-interrupt';
 import { installedCatalogDocker, nativeHostPlatform } from './native-stack';
 import { isCheckout, checkoutVersion, validateCheckout } from './checkout-runtime';
@@ -13,6 +13,7 @@ import { nativeDeploymentSettings } from './native-compose';
 import { incidentHistory } from './incidents';
 import { ingressHelp, readIngressSetup, runDirectIngress } from './ingress-command';
 import { parseTunnelCommand, tunnelHelp } from './managed-tunnel-command';
+import { readManagedConnectorState } from './managed-tunnel-peer';
 import { cliHostingSettings, configureAgentsHelp, hostingHelp, ownerHelp, passwordResetHelp, runAgentConfiguration, runCliHostingChange, runHostedConsolePreparation, runHostedConsoleProvision, runHostedImagePull, runHostedTunnelStart, runHostingEnrollment, runOwnerPasswordReset, runOwnerRegistration } from './hosting-command';
 import { stackProjectDirectory } from './installation-directory';
 import { warning, withProgressOutput } from './progress';
@@ -22,7 +23,7 @@ import type { CommandOutcome } from './product-analytics';
 
 const help = `OMA CLI
 
-  oma install [--dev] [X.Y.Z | --bundle FILE]  Prepare stopped services in the current directory
+  oma install [--dev] [--no-sandbox] [X.Y.Z | --bundle FILE]  Prepare stopped services in the current directory
   oma versions                          List stable stack releases
   oma updates                          Check for a newer stack release
   oma upgrade [X.Y.Z | --bundle FILE]   Upgrade the stack
@@ -37,8 +38,9 @@ const help = `OMA CLI
   oma service enable|disable|status    Start this stack automatically at boot
   oma incidents list [CURSOR]          Read host incident history, even if Agent is down
   oma maintenance enable|disable|status Let the Maintenance agent work on incidents (default: disabled)
+  oma sandbox enable|disable|status    Run agent commands in containers of their own (default: enabled)
   oma analytics enable|disable|status  Send anonymous usage data to help improve OMA (default: enabled)
-  oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, console, camofox)
+  oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, broker, console, camofox)
   oma camofox enable|disable|status    Manage the optional browser
   oma dev CONSOLE_SOURCE [IMAGE]       Watch console source in a native dev install
   oma dev-clean                       Stop and remove dev containers; keep installation data
@@ -46,16 +48,16 @@ const help = `OMA CLI
   oma dev-setup                       Build and prepare a local dev stack from the checkout
   oma dev-start                       Start only a local checkout's dev stack in the background
   oma console domain show|set [URL]    Read or stage the Console origin
-  oma console set KEY true|false       Set Console edit access (settings.hosting, settings.updates, settings.backups or apps.domains)
+  oma console set KEY true|false       Set Console edit access (settings.hosting, settings.updates, settings.backups, settings.sandbox or apps.domains)
   oma console prepare                  Apply the enrolled installation's Console URL before its first start
   oma console provision                Publish the enrolled installation's fixed Console URL
   oma mcp [url|status|enable|disable]  Show, turn on or turn off the MCP server for AI clients
   oma mcp key create|list|revoke       Create, list or revoke MCP keys for AI clients
-  oma hosting enroll --help            Enroll with a managed hosting controller (does not publish)
+  oma hosting setup --mode MODE        Choose how people reach the Console: private, your domain or a Cloudflare tunnel
+  oma hosting status                   Show how the Console is reached, and the tunnel's addresses
+  oma hosting sync|disable             Publish app addresses on OMA's Cloudflare tunnel, or stop its connector
+  oma hosting enroll|start             Enroll with a hosting controller, or start its connector (does not publish)
   oma hosting pull                     Download the images a managed tunnel runs
-  oma hosting setup|status --help       Configure or inspect Console hosting
-  oma tunnel start                      Start the enrolled connector (does not publish)
-  oma tunnel --help                   Provision and run a named Cloudflare Tunnel
   oma apps --help                      Manage catalog apps from the host
   oma cli --help                       Manage the CLI binary independently
   oma --version                        Show the CLI version
@@ -82,13 +84,21 @@ const hostingSetupHelp = `Usage: oma hosting setup --mode local|direct|external|
 
   direct           --console HTTPS_URL --acme-email EMAIL [--bind-address IP] [--http-port PORT]
   external         --console HTTPS_URL --trusted-proxy IP_OR_CIDR ... [--bind-address IP] [--http-port PORT]
-  tunnel           --console HTTPS_URL [--connector-token-stdin (omit the token after connecting from Settings)]
+  tunnel           [--domain NAME] [--keep-token] [--publish HOST] and more; see oma hosting sync --help
+                   Creates the Cloudflare tunnel, DNS and app addresses with a Cloudflare API token.
+                   In a terminal it asks for the token, shows the plan and asks before it changes anything.
+  tunnel --manual  --console HTTPS_URL [--connector-token-stdin (omit the token after connecting from Settings)]
+                   Uses a tunnel you made in Cloudflare. --connector-token-stdin alone also means --manual.
   managed-tunnel   --provisioning-url HTTPS_URL --installation-id ID [--enrollment-token-stdin (required with --apply)]
   public-http      --console HTTP_IP_URL (required on first setup; unencrypted, CLI only)
 
   oma hosting setup --mode managed-tunnel --resume [--output text|json]
   oma hosting status [--output text|json]
+  oma hosting sync [--publish HOST] [--unpublish HOST] [--plan|--apply]
+  oma hosting disable [--plan|--apply]
+  oma hosting start [--output text|json]
 
+sync and disable are for the tunnel OMA created. start is for an installation enrolled with a hosting controller.
 Preview does not read a token or change the installation. Apply and resume wait for local activation, not external verification.
 Managed mode and the Console URL lock at enrollment.`;
 const hostingSettingsOptions = (args: string[]) => {
@@ -97,13 +107,18 @@ const hostingSettingsOptions = (args: string[]) => {
   const input: Record<string, unknown> = { action: 'plan' };
   const peers: string[] = [];
   let secret: 'connectorToken' | 'enrollmentToken' | undefined;
-  let actionSeen = false;
+  let actionSeen = false, manual = false;
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
     if (flag === '--plan' || flag === '--apply' || flag === '--resume') {
       if (actionSeen) throw new Error(hostingSetupHelp);
       actionSeen = true;
       input.action = flag.slice(2);
+      continue;
+    }
+    if (flag === '--manual') {
+      if (manual) throw new Error(hostingSetupHelp);
+      manual = true;
       continue;
     }
     if (flag === '--connector-token-stdin' || flag === '--enrollment-token-stdin') {
@@ -118,6 +133,7 @@ const hostingSettingsOptions = (args: string[]) => {
     if (flag === '--trusted-proxy') peers.push(value);
     else if (key) input[key] = flag === '--http-port' && /^[1-9][0-9]{0,4}$/.test(value) ? Number(value) : value;
   }
+  if (manual && input.mode !== 'tunnel') throw new Error(hostingSetupHelp);
   if (peers.length) input.trustedProxyIps = peers;
   const enrollment = input.action === 'apply' && input.mode === 'managed-tunnel';
   const connector = input.action === 'apply' && input.mode === 'tunnel';
@@ -135,6 +151,16 @@ async function readHostingSecret(limit: number) {
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
+}
+/**
+ * `--mode tunnel` lets OMA create the Cloudflare tunnel, unless the owner brings one: with --manual, with a connector
+ * token, or when OMA already runs a connector for a tunnel the owner made. Returns the options for that setup.
+ */
+function automaticTunnelOptions(options: string[], directory: () => string) {
+  const at = options.indexOf('--mode');
+  if (at < 0 || options[at + 1] !== 'tunnel' || options.includes('--manual') || options.includes('--connector-token-stdin')) return undefined;
+  if (readManagedConnectorState(join(directory(), '.oma'))?.mode === 'own') return undefined;
+  return options.toSpliced(at, 2);
 }
 const targets = ['agent', 'console', 'camofox'] as const;
 function outputOptions(args: string[]) {
@@ -220,10 +246,27 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
   if (command === 'apps') {
     return runApps(args, () => join(appProject(), '.oma', 'catalog-apps'), () => installedCatalogDocker(appProject()));
   }
+  // `oma tunnel` is the earlier name of these commands. It keeps working and is not in the help.
+  const runTunnel = async (tunnelArgs: string[]) => {
+    const tunnel = parseTunnelCommand(tunnelArgs);
+    if (tunnel.action === 'help') return console.log(tunnelHelp);
+    return (await import('./managed-tunnel')).runManagedTunnel(tunnel, projectDirectory());
+  };
+  const startConnector = async (options: string[]) => {
+    if (options.length === 1 && ['--help', '-h'].includes(options[0])) return console.log('Usage: oma hosting start [--output text|json]');
+    const { positional, output } = outputOptions(options);
+    if (positional.length) return invalid();
+    return emit(output, await withProgressOutput(output, runHostedTunnelStart), 'Connector ready. No hostnames were published.');
+  };
   if (command === 'hosting') {
     const [verb, ...options] = args;
     if (!verb || ['--help', '-h'].includes(verb)) return console.log(`${hostingSetupHelp}\n\nController automation (enroll only):\n  ${hostingHelp}`);
     if (verb === 'enroll' && options.length === 1 && ['--help', '-h'].includes(options[0])) return console.log(hostingHelp);
+    if (verb === 'start') return startConnector(options);
+    if (verb === 'sync' || verb === 'disable') {
+      const { positional, output } = outputOptions(options);
+      return runTunnel([verb, ...positional, ...(output ? ['--output', 'json'] : [])]);
+    }
     if (verb === 'setup' || verb === 'status') {
       if (options.length === 1 && ['--help', '-h'].includes(options[0])) {
         return console.log(verb === 'setup' ? hostingSetupHelp : 'Usage: oma hosting status [--output text|json]');
@@ -231,6 +274,8 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       const { positional, output } = outputOptions(options);
       const { parseHostingChange } = await import('./hosting-settings');
       if (verb === 'status' && positional.length) return invalid();
+      const automatic = verb === 'setup' ? automaticTunnelOptions(positional, projectDirectory) : undefined;
+      if (automatic) return runTunnel(['setup', ...automatic, ...(output ? ['--output', 'json'] : [])]);
       const requested = verb === 'setup' ? hostingSettingsOptions(positional) : undefined;
       const input = requested && parseHostingChange(requested.input);
       const directory = projectDirectory();
@@ -240,7 +285,9 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         input[requested.secret] = await readHostingSecret(requested.secret === 'connectorToken' ? 16384 : 4096);
       }
       const result = input ? await withProgressOutput(output, () => runCliHostingChange(directory, input, control)) : await control.status();
-      return emit(output, result, [`Hosting: ${result.mode} — ${result.consoleUrl}`,
+      const managed = verb === 'status' ? await import('./managed-tunnel') : undefined;
+      const tunnel = await managed?.createdTunnelStatus(directory);
+      return emit(output, tunnel ? { ...result, tunnel } : result, [`Hosting: ${result.mode} — ${result.consoleUrl}`,
         (input?.action === 'plan' ? 'Preview only; no settings changed.' : result.transition?.message ??
           (result.transition?.state === 'applying' ? 'Activation in progress.' : result.applied
             ? result.mode === 'managed-tunnel' && result.transition?.state === 'pending' ? 'Settings applied. Managed tunnel publication or readiness is still pending.' : 'Settings applied.'
@@ -256,6 +303,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
           : 'The old OMA Cloudflare connector was stopped. The Cloudflare tunnel and DNS are unchanged.'] : []),
         ...(result.connectorState ? [`Connector: ${result.connectorState}`] : []),
         ...(result.origin ? [`Cloudflare private origin: ${result.origin} (leave the HTTP Host Header override unset).`] : []),
+        ...(managed && tunnel ? managed.tunnelStatusLines(tunnel) : []),
         ...('appDomains' in result && Array.isArray(result.appDomains) && result.appDomains.length ? [`Existing app hostnames: ${result.appDomains.join(', ')}`] : [])].join('\n'));
     }
     if (verb === 'pull') {
@@ -267,7 +315,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     if (verb !== 'enroll') return invalid();
     const { positional, output } = outputOptions(options);
     const result = await runHostingEnrollment(positional);
-    return emit(output, result, `Enrolled ${result.installationId}. Run oma tunnel start to enable the connector.`);
+    return emit(output, result, `Enrolled ${result.installationId}. Run oma hosting start to enable the connector.`);
   }
   if (command === 'register') {
     if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(ownerHelp);
@@ -307,15 +355,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     return;
   }
   if (command === 'tunnel') {
-    if (args[0] === 'start') {
-      if (args.length === 2 && ['--help', '-h'].includes(args[1])) return console.log('Usage: oma tunnel start [--output text|json]');
-      const { positional, output } = outputOptions(args.slice(1));
-      if (positional.length) return invalid();
-      return emit(output, await withProgressOutput(output, runHostedTunnelStart), 'Connector ready. No hostnames were published.');
-    }
-    const tunnel = parseTunnelCommand(args);
-    if (tunnel.action === 'help') return console.log(tunnelHelp);
-    return (await import('./managed-tunnel')).runManagedTunnel(tunnel, projectDirectory());
+    return args[0] === 'start' ? startConnector(args.slice(1)) : runTunnel(args);
   }
   if (command === 'cli') return cliCommand(args);
   const { positional, output } = outputOptions(args);
@@ -323,7 +363,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'console': {
       const [noun, verb, value] = positional;
       if (noun === 'set') {
-        const usage = 'Usage: oma console set settings.hosting|settings.updates|settings.backups|apps.domains true|false [--output text|json]';
+        const usage = 'Usage: oma console set settings.hosting|settings.updates|settings.backups|settings.sandbox|apps.domains true|false [--output text|json]';
         if (positional.length === 2 && ['--help', '-h'].includes(verb)) return console.log(usage);
         const { consoleEditKey, setConsoleEditPolicy } = await import('./console-edit-policy');
         const parsed = consoleEditKey.safeParse(verb);
@@ -415,6 +455,9 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case '_update-apply':
       if (output || positional.length) return invalid();
       return applyQueuedUpdate();
+    case '_sandbox-apply':
+      if (output || positional.length) return invalid();
+      return applyQueuedSandbox();
     case '_backup-apply':
       if (output || positional.length) return invalid();
       return applyQueuedBackup();
@@ -433,6 +476,8 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'install': case 'upgrade': {
       const dev = command === 'install' && positional[0] === '--dev';
       if (dev) positional.shift();
+      const noSandbox = command === 'install' && positional[0] === '--no-sandbox';
+      if (noSandbox) positional.shift();
       let requested: string | undefined, bundle: string | undefined;
       if (positional[0] === '--bundle') {
         if (positional.length !== 2 || !positional[1] || positional[1].startsWith('--')) return invalid();
@@ -442,7 +487,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
         if (positional.length) requested = versionArg(positional[0]);
       }
       const apply = async (signal?: AbortSignal) => {
-        const result = await applyStack(command, requested, bundle, dev, signal);
+        const result = await applyStack(command, requested, bundle, dev, signal, undefined, noSandbox);
         emit(output, result, result.changed ? `OMA ${result.version} ${command === 'install' ? 'installed. Run oma start.' : 'upgraded.'}` : `OMA ${result.version} is unchanged.`);
       };
       if (command === 'install') return withProgressOutput(output, apply);
@@ -558,8 +603,10 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     case 'status': case 'doctor': {
       if (positional.length) return invalid();
       const s = await stackStatus(command === 'doctor');
+      const { agentRuns, sandboxText } = await import('./sandbox-command');
       emit(output, s, !s.version ? 'OMA is not installed. Run oma install.' : [
         `OMA ${s.version}: ${s.ready ? 'ready' : 'not ready'}`, ...s.services.map(x => `${x.name}: ${x.state}${x.health ? ` (${x.health})` : ''}`),
+        ...(s.sandbox ? [sandboxText(s.sandbox, agentRuns(s.services))] : []),
         ...Object.entries(s.credentials ?? {}).map(([name, state]) => `Credential ${name}: ${state}`),
         ...(s.incidents ? 'unavailable' in s.incidents ? ['Incidents: journal unavailable'] : [
           `Incidents: ${s.incidents.open} open, ${s.incidents.pending} pending delivery${s.incidents.enabled ? '' : ' (monitoring disabled)'}`,
@@ -592,6 +639,14 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       return emit(output, result, result.enabled ? 'Maintenance: enabled. New incidents are assigned to the Maintenance agent.'
         : 'Maintenance: disabled. Incidents are still recorded but not assigned to the Maintenance agent.');
     }
+    case 'sandbox': {
+      const { runSandbox, sandboxHelp } = await import('./sandbox-command');
+      const [verb] = positional;
+      if (positional.length === 1 && ['--help', '-h'].includes(verb)) return console.log(sandboxHelp);
+      if (positional.length !== 1 || (verb !== 'status' && verb !== 'enable' && verb !== 'disable')) throw new Error(sandboxHelp);
+      const { result, text } = await withProgressOutput(output, () => runSandbox(verb, appProject()));
+      return emit(output, result, text);
+    }
     case 'analytics': {
       const [verb] = positional;
       const usage = 'Usage: oma analytics enable|disable|status [--output text|json]\n\n' +
@@ -610,7 +665,7 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     }
     case 'logs': {
       const [target, follow] = positional;
-      if (output || positional.length > 2 || ![...targets, 'gateway', 'kanban', 'workspace'].includes(target) || (follow && !['--follow', '-f'].includes(follow))) return invalid();
+      if (output || positional.length > 2 || ![...targets, 'gateway', 'kanban', 'workspace', 'broker'].includes(target) || (follow && !['--follow', '-f'].includes(follow))) return invalid();
       return logs(target, Boolean(follow));
     }
     case 'camofox': {

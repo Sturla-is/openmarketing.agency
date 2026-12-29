@@ -185,7 +185,7 @@ def test_search_foundation_card_checks_properties_with_the_bundled_helper(board)
     _start(board.run, board.home)
     body = board.tasks()["Brand: search foundation"]["body"]
     helper = board.script.parents[2] / "oma-campaigns" / "scripts" / "campaign.py"
-    assert f"{helper} search-properties <host>" in body and "research/search/queries.json" in body
+    assert "`hermes --run-module hermes_cli.oma_campaigns search-properties <host>" in body and "research/search/queries.json" in body
     result = subprocess.run(
         [sys.executable, str(helper), "search-properties", "https://www.brand.example/", "docs.brand.example"],
         cwd=board.home, env={**board.env, "HERMES_HOME": str(board.home)},
@@ -253,13 +253,15 @@ def test_start_builds_the_research_and_prepares_the_first_campaign_without_sched
     assert parents("Strategy: playbook refresh") == {"Strategy: playbook and campaigns", "Brand: design system"}
     assert parents("Campaign 1: agents and plan") == {"Strategy: playbook refresh"}
     assert "slot is empty" in run("brief", str(home), "campaign-1"), "the playbook names it"
-    assert "board.py" in first["Strategy: playbook and campaigns"]["body"]
+    helper = "hermes --run-module hermes_cli.oma_workspace.skill_script"
+    assert f"`{helper} board campaigns {home} " in first["Strategy: playbook and campaigns"]["body"]
+    assert not [title for title, card in first.items() if ".py" in card["body"]], "a session reaches OMA through hermes alone"
     assert parents("Brand: search foundation") == {"Brand: website, channels, integrations, docs"}
     assert parents("Strategy: playbook and campaigns") == {
         "Brand: website, channels, integrations, docs", "Brand: market research", "Brand: search foundation",
         "Creatives: the brand's own posts and summary"}
     search = first["Brand: search foundation"]["body"]
-    assert "validate_search.py" in search and not re.search(r"\{[a-z_]+\}", search), "every placeholder is rendered"
+    assert f"`{helper} validate-search {home}/oma/brand`" in search and not re.search(r"\{[a-z_]+\}", search), "every placeholder is rendered"
     assert not [title for title in first if "ompetitor" in title or "epository" in title]
     own = first["Creatives: the brand's own posts and summary"]["body"]
     assert "--defer" in own and "{" not in own

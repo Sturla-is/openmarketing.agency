@@ -19,15 +19,15 @@ This Next.js version has breaking changes from older releases. Before you write 
 | `app/(console)/@conversation/` | The chat panel, a parallel route shown beside each workspace page. |
 | `app/login`, `app/register`, `app/agent-setup`, `app/onboarding` | Sign-in, first-run setup and project onboarding. |
 | `app/apps`, `app/incidents`, `app/external-mcps` | Catalog apps, incidents and Maintenance, and external MCP servers. Blocked tasks are answered in Approvals. |
-| `app/api/` | Route handlers the Console's own pages call. They check the session through `lib/dal.ts`. |
+| `app/api/` | Route handlers the Console's own pages call. They check the session through `lib/auth/dal.ts`. |
 | `app/api/v1/[...segments]` | The versioned bearer-token API for external clients. |
 | `app/mcp/route.ts`, `app/oauth`, `lib/server/mcp/` | OMA's own MCP server for AI clients, its OAuth sign-in, its tool registry and its MCP Apps widgets. See [MCP server](/docs/developer/mcp). |
 | `app/docs`, `app/openapi.json`, `app/openapi.yaml` | The API reference (Swagger UI) and its OpenAPI document. |
 | `app/health`, `app/health/ready` | Health probes. |
 | `app/preview-files`, `app/static` | Sandboxed previews (signed link token) and files agents publish for anyone with the link. |
-| `components/` | React components. `components/ui/` holds the shadcn/ui components. |
-| `lib/` | Shared helpers and the OpenUI component libraries (`document-library.tsx`, `plan-library.tsx`, `chat-library.tsx`, `reply-library.tsx`, `analytics-library.ts`). |
-| `lib/server/` | Server-only code: the Workspace API client, the control-plane API, identity, integrations, settings. |
+| `components/<feature>/` | React components with their styles, in a folder per feature: `apps`, `brand`, `campaigns`, `channels`, `chat`, `documents`, `publications`, `settings` and `shell`. `components/design-system/` and `components/ui/` (shadcn/ui) hold what all of them draw with. |
+| `lib/<feature>/` | Code the browser and the server share, in the same folders. The OpenUI component libraries are `documents/document-library.tsx`, `campaigns/plan-library.tsx`, `chat/reply-library.tsx` and `results/analytics-library.ts`. |
+| `lib/server/<feature>/` | Server-only code: the Workspace API client (`agent/agent-workspace.ts`), the control-plane API, identity, integrations, settings. |
 | `lib/db/index.ts` | Opens the SQLite database, creates the schema and runs migrations. |
 | `proxy.ts` | Sign-in redirects (Next.js 16 renamed `middleware.ts` to `proxy.ts`). |
 | `scripts/` | Startup scripts, the owner bootstrap and the OpenUI spec generators. |
@@ -36,16 +36,16 @@ This Next.js version has breaking changes from older releases. Before you write 
 
 ## How a request flows
 
-- **Pages and server actions** call `lib/dal.ts`, which checks the session, then `lib/backend.ts`. `backend.ts` calls the control plane (`lib/server/control-plane.ts`) in-process, without HTTP.
-- **External clients** reach the same control plane at `/api/v1/`. It serves `auth`, `users` and `mcp-integrations`. `lib/server/openapi.ts` describes these routes for `/docs`.
-- **Agent data** goes through `lib/server/agent-workspace.ts`. It validates each request and sends it to the Agent's Workspace API at `OMA_WORKSPACE_URL` with a bearer token from `OMA_WORKSPACE_API_KEY_FILE` (or `OMA_WORKSPACE_API_KEY`). The token must be 64 hex characters. When the Workspace API can't be reached, the Console answers 503 with "Couldn’t reach the agent workspace. Check that oma-agent is running." The CLI sets these variables for you in the full stack; the Workspace API listens on port `18643` by default.
+- **Pages and server actions** call `lib/auth/dal.ts`, which checks the session, then `lib/auth/backend.ts`. `backend.ts` calls the control plane (`lib/server/shared/control-plane.ts`) in-process, without HTTP.
+- **External clients** reach the same control plane at `/api/v1/`. It serves `auth`, `users` and `mcp-integrations`. `lib/server/shared/openapi.ts` describes these routes for `/docs`.
+- **Agent data** goes through `lib/server/agent/agent-workspace.ts`. It validates each request and sends it to the Agent's Workspace API at `OMA_WORKSPACE_URL` with a bearer token from `OMA_WORKSPACE_API_KEY_FILE` (or `OMA_WORKSPACE_API_KEY`). The token must be 64 hex characters. When the Workspace API can't be reached, the Console answers 503 with "Couldn’t reach the agent workspace. Check that oma-agent is running." The CLI sets these variables for you in the full stack; the Workspace API listens on port `18643` by default.
 - **The database** is `oma.sqlite` in `OMA_DATA_DIR` (default `data/`). `lib/db/index.ts` creates the schema on first use and migrates older databases.
 
-`proxy.ts` only does optimistic redirects. It is not the authorization boundary: `lib/dal.ts` checks every protected read against the API. Paths are protected unless `proxy.ts` lists them as public, so a new page is private by default.
+`proxy.ts` only does optimistic redirects. It is not the authorization boundary: `lib/auth/dal.ts` checks every protected read against the API. Paths are protected unless `proxy.ts` lists them as public, so a new page is private by default.
 
 ### Owner bootstrap
 
-`scripts/owner-bootstrap.ts` is a host-only entry point, not an HTTP route. The CLI runs it with `docker exec` for `oma register`, `oma reset-password`, `oma configure-agents` and the `oma mcp` server switch and key commands. It is compiled for plain Node with `tsconfig.owner-bootstrap.json`. Files it imports, such as `lib/server/agent-workspace.ts`, must use relative imports, not the `@/` alias.
+`scripts/owner-bootstrap.ts` is a host-only entry point, not an HTTP route. The CLI runs it with `docker exec` for `oma register`, `oma reset-password`, `oma configure-agents` and the `oma mcp` server switch and key commands. It is compiled for plain Node with `tsconfig.owner-bootstrap.json`. Files it imports, such as `lib/server/agent/agent-workspace.ts`, must use relative imports, not the `@/` alias.
 
 ## The MCP server
 
@@ -112,7 +112,7 @@ npm run build
   node --import tsx --test tests/agent-setup.test.ts
   ```
 
-- `npm run typecheck` runs `next typegen` first, then checks the app and the owner bootstrap.
+- `npm run typecheck` runs `next typegen` first, then checks the app and the owner bootstrap with TypeScript 7, the native compiler (`@typescript/native`). `npm run build` starts with the same check. The `typescript` package is version 6, because ESLint needs its JavaScript API.
 - CI also runs the routing smoke test after the build, against a production server and a dev server:
 
   ```sh

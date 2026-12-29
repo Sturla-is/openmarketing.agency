@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { connection } from "next/server";
 
-import { loadSettings } from "@/lib/server/settings";
+import { loadSettings } from "@/lib/server/shared/settings";
 
 const assets = {
   "swagger-ui.css": "text/css",

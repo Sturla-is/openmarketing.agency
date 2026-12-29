@@ -3,12 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { observationDashboard } from "../lib/observation-dashboard";
-import { dashboardSystemPrompt, validateAnalyticsProgram } from "../lib/server/analytics-program";
-import { documentLayoutPrompt, validateDocumentLayout } from "../lib/server/document-layout";
-import { designSystemRules, documentBriefs, exampleMarkdown, exampleProgram } from "../lib/server/document-layout-guide";
-import { extractProgram, positionalArguments, repairStrings, sourceColors } from "../lib/server/openui-repair";
-import documentSpec from "../lib/server/document-library.spec.json";
+import { observationDashboard } from "../lib/results/observation-dashboard";
+import { dashboardSystemPrompt, validateAnalyticsProgram } from "../lib/server/results/analytics-program";
+import { documentLayoutPrompt, validateDocumentLayout } from "../lib/server/documents/document-layout";
+import { designSystemRules, documentBriefs, exampleMarkdown, exampleProgram } from "../lib/server/documents/document-layout-guide";
+import { extractProgram, positionalArguments, repairStrings, sourceColors } from "../lib/server/documents/openui-repair";
+import documentSpec from "../lib/server/documents/document-library.spec.json";
 
 const markdown = "# Brand\n\n## Voice\n\nWe speak plainly.\n";
 const program = 'root = Stack([h, t], "column", "xl")\nh = InlineHeader("Voice")\nt = TextContent("We speak plainly.")';

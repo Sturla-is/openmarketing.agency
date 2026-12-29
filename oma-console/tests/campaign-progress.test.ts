@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readCampaignProgress, readCampaignTaskActivity } from "../lib/server/campaign-progress";
+import { readCampaignProgress, readCampaignTaskActivity } from "../lib/server/campaigns/campaign-progress";
 
 test("loads task activity and current publication statuses, even when one source is unavailable", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "oma-progress-"));

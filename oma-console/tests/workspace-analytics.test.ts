@@ -11,19 +11,19 @@ import { createParser, evaluateRoot, type LibrarySpec } from "@openuidev/lang-co
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AnalyticsGenerationDetails } from "../components/analytics-generation-details";
-import { SavedRecords } from "../components/analytics-saved-records";
-import { lastUpdateNotice } from "../lib/analytics";
+import { AnalyticsGenerationDetails } from "../components/campaigns/results/analytics-generation-details";
+import { SavedRecords } from "../components/campaigns/results/analytics-saved-records";
+import { lastUpdateNotice } from "../lib/results/analytics";
 import { getDb, sqliteSchemaVersion } from "../lib/db";
-import { analyticsLibrary } from "../lib/analytics-library";
-import spec from "../lib/server/analytics-library.spec.json";
-import { validateAnalyticsProgram } from "../lib/server/analytics-program";
-import { repairDashboard } from "../lib/server/analytics-repair";
-import { generateAnalytics, queryAnalytics, queryLegacyAnalytics, readAnalytics, requireAnalyticsCampaign } from "../lib/server/analytics";
-import { analyticsQueryResult, summarizeAnalytics } from "../lib/server/analytics-data";
-import type { MeasurementField } from "../lib/server/campaign-observations";
-import { observationDashboard, observationQueryStatement } from "../lib/observation-dashboard";
-import type { CampaignProgressSnapshot } from "../lib/server/campaign-progress";
+import { analyticsLibrary } from "../lib/results/analytics-library";
+import spec from "../lib/server/results/analytics-library.spec.json";
+import { validateAnalyticsProgram } from "../lib/server/results/analytics-program";
+import { repairDashboard } from "../lib/server/results/analytics-repair";
+import { generateAnalytics, queryAnalytics, queryLegacyAnalytics, readAnalytics, requireAnalyticsCampaign } from "../lib/server/results/analytics";
+import { analyticsQueryResult, summarizeAnalytics } from "../lib/server/results/analytics-data";
+import type { MeasurementField } from "../lib/server/results/campaign-observations";
+import { observationDashboard, observationQueryStatement } from "../lib/results/observation-dashboard";
+import type { CampaignProgressSnapshot } from "../lib/server/campaigns/campaign-progress";
 
 const revision = "a".repeat(64);
 const now = Date.UTC(2026, 10, 24, 12);

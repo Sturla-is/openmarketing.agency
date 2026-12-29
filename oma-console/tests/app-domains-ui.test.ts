@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppDomainsView } from "../components/app-domains";
-import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/app-domains";
-import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps";
+import { AppDomainsView } from "../components/apps/app-domains";
+import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/apps/app-domains";
+import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps/apps";
 
 const HOST = "blog.example.test", SERVER = "console.example.test", GIVEN = "wordpress-k3x9.apps.example.test", REVISION = "a".repeat(64);
 type Mode = AppDomainsStatus["mode"];
@@ -80,7 +80,7 @@ test("tunnels get their own steps: the owner's Cloudflare tunnel, OMA's, and one
   assert.match(own, /aria-label="Copy service http:\/\/oma-tunnel-origin:8093"/);
   assert.match(own, /href="https:\/\/dash\.cloudflare\.com\/\?to=\/:account\/tunnels" target="_blank" rel="noopener noreferrer"/);
   assert.match(one("tunnel", domain({ problem: "not_passed_on" }), { service: "http://oma-tunnel-origin:8093" }), /doesn’t send this domain to OMA yet.*Copy service/);
-  assert.match(one("oma-tunnel", domain({ problem: "record_missing" })), new RegExp(`Copy command sudo oma tunnel sync --publish ${HOST} --apply`));
+  assert.match(one("oma-tunnel", domain({ problem: "record_missing" })), new RegExp(`Copy command sudo oma hosting sync --publish ${HOST} --apply`));
   assert.match(one("controller", domain({ problem: "not_published" })), /Copy command oma console provision/);
 });
 

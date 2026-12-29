@@ -3,10 +3,10 @@
  * happens. `after` is the cursor of the answer before, so only what is new comes back.
  */
 
-import { getSessionUser } from "@/lib/dal";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { readCampaignThinking, thinkingCursor } from "@/lib/server/onboarding-progress";
-import { readProjectSetup } from "@/lib/server/project-setup";
+import { getSessionUser } from "@/lib/auth/dal";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { readCampaignThinking, thinkingCursor } from "@/lib/server/onboarding/onboarding-progress";
+import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
 const headers = { "Cache-Control": "private, no-store" };
 

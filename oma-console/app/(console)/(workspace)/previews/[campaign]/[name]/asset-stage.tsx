@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { ExternalLink, Monitor, Smartphone } from "lucide-react";
 
-import type { AssetType } from "@/lib/asset-library";
+import type { AssetType } from "@/lib/publications/asset-library";
 
 export type Piece = "video" | "thumbnail" | "page";
 

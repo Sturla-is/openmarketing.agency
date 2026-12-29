@@ -9,12 +9,12 @@ import { Check, ChevronLeft, Info, Plus } from "lucide-react";
 import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
 import { agents as mascots, Cushion, HarborWord, type AgentName } from "@/components/design-system";
-import { PlanWindow, type PlanDrawing } from "@/components/plan-graph";
-import { agentLabel } from "@/lib/campaign-agents";
-import { flowAgents } from "@/lib/campaign-plan";
-import { campaignTone } from "@/lib/campaign-tone";
-import { guideSteps, type GuidedCampaign, type GuideStep, type Idea } from "@/lib/first-campaign";
-import { PERSON } from "@/lib/plan-flow";
+import { PlanWindow, type PlanDrawing } from "@/components/campaigns/plan/plan-graph";
+import { agentLabel } from "@/lib/campaigns/campaign-agents";
+import { flowAgents } from "@/lib/campaigns/campaign-plan";
+import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { guideSteps, type GuidedCampaign, type GuideStep, type Idea } from "@/lib/onboarding/first-campaign";
+import { PERSON } from "@/lib/campaigns/plan-flow";
 
 import { campaignWord } from "../campaign-look";
 

@@ -13,10 +13,15 @@ for the visits of the pages it fixed.
 The analyst saves a collector (checked before it is stored), then tests it (run and its rows validated).
 Only a collector whose tested code is unchanged runs on a refresh. A failure is recorded and handed back
 to the analyst as a repair task.
+
+While session sandboxing is on, the code runs in a container without web, folders or keys, and OMA's broker makes its
+calls (`child_runner`). When that container can't be had, nothing is recorded: the code isn't at fault.
 """
 
 import ast
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
@@ -35,6 +40,7 @@ from hermes_cli.oma_campaigns.monitoring import collected_by_oma, read_plan
 from hermes_cli.oma_campaigns.publications import metric_records
 from hermes_cli.oma_campaigns.site_issues import records as issue_records
 from hermes_cli.oma_campaigns.source import _member, read_mapping
+from terminal_backends import sandbox_required
 from utils import atomic_write_text
 
 FOLDER, STATUS = "collectors", "status.json"
@@ -196,28 +202,62 @@ def _child_pythonpath() -> str:
     return os.pathsep.join(parts)
 
 
-def _execute(home: Path, profile: Path, campaign_id: str, measure: dict, code: str) -> list[dict]:
-    # Every collector may read its own campaign's publications: a publications measure counts them, and a platform
-    # measure uses their provider IDs to tell the campaign's posts from the rest of the brand account.
-    directory = campaign_dir(home, campaign_id)
-    payload = json.dumps({"code": code, "measure": measure, "campaign_id": campaign_id, "servers": _servers(profile),
-                          "accounts": _accounts(profile), "publications": metric_records(directory),
-                          "issues": issue_records(directory)})
-    with TemporaryDirectory(prefix="oma-collector-") as scratch:
+Run = Callable[[dict, int], tuple[str, str]]
+
+
+@contextmanager
+def child_runner(child: str, profile: Path) -> Iterator[Run]:
+    """Where the code runs: `run(request, seconds)` gives the child's stdout and stderr, or raises TimeoutError.
+
+    A process for each run, or while session sandboxing is on one container for all runs in the body."""
+    if not sandbox_required.required():
+        yield lambda request, seconds: _in_process(child, profile, request, seconds)
+        return
+    from hermes_cli.oma_broker import jobs
+
+    names = sorted(_servers(profile))
+    with jobs.container(child, profile) as box:
+        def run(request: dict, seconds: int) -> tuple[str, str]:
+            done = box.run(json.dumps({**request, "servers": names}), seconds)
+            if done.late:
+                raise TimeoutError
+            return done.stdout, done.stderr
+        yield run
+
+
+def _in_process(child: str, profile: Path, request: dict, seconds: int) -> tuple[str, str]:
+    payload = json.dumps({**request, "servers": _servers(profile), "accounts": _accounts(profile)})
+    with TemporaryDirectory(prefix=f"oma-{child}-") as scratch:
         env = {"PATH": os.environ.get("PATH", ""), "HOME": scratch, "TMPDIR": scratch, "PYTHONDONTWRITEBYTECODE": "1",
                "PYTHONPATH": _child_pythonpath()}
         try:
-            done = subprocess.run([sys.executable, "-m", "hermes_cli.oma_campaigns.collector_child"], input=payload,
-                                  capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT, cwd=scratch,
+            done = subprocess.run([sys.executable, "-m", f"hermes_cli.oma_campaigns.{child}_child"], input=payload,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=seconds, cwd=scratch,
                                   env=env, check=False)
         except subprocess.TimeoutExpired:
-            raise CollectorError(f"The collector didn't finish within {TIMEOUT} seconds.") from None
-    if len(done.stdout) > MAX_OUTPUT:
+            raise TimeoutError from None
+    return done.stdout, done.stderr
+
+
+def _execute(home: Path, profile: Path, campaign_id: str, measure: dict, code: str, run: Run | None = None) -> list[dict]:
+    if run is None:
+        with child_runner("collector", profile) as run:
+            return _execute(home, profile, campaign_id, measure, code, run)
+    # Every collector may read its own campaign's publications: a publications measure counts them, and a platform
+    # measure uses their provider IDs to tell the campaign's posts from the rest of the brand account.
+    directory = campaign_dir(home, campaign_id)
+    request = {"code": code, "measure": measure, "campaign_id": campaign_id, "publications": metric_records(directory),
+               "issues": issue_records(directory)}
+    try:
+        stdout, stderr = run(request, TIMEOUT)
+    except TimeoutError:
+        raise CollectorError(f"The collector didn't finish within {TIMEOUT} seconds.") from None
+    if len(stdout) > MAX_OUTPUT:
         raise CollectorError("The collector's output is too large.")
     try:
-        result = json.loads(done.stdout.strip().splitlines()[-1])
+        result = json.loads(stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise CollectorError("The collector crashed: " + (done.stderr.strip().splitlines() or ["no output"])[-1][:300]) from None
+        raise CollectorError("The collector crashed: " + (stderr.strip().splitlines() or ["no output"])[-1][:300]) from None
     if result.get("error"):
         raise CollectorError(result["error"][:600])
     return validate_rows(result.get("rows"), measure, campaign_id)
@@ -277,12 +317,13 @@ def run_collectors(home: Path, profile: Path, campaign_id: str) -> dict | None:
 
     def fetch(item):
         try:
-            return _execute(home, profile, campaign_id, *item)
+            return _execute(home, profile, campaign_id, *item, run)
         except CollectorError as error:
             return error
 
     # Each collector waits on its provider, so they run side by side; saving stays on this thread.
-    with ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix="oma-collector") as pool:
+    with (child_runner("collector", profile) as run,
+          ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix="oma-collector") as pool):
         fetched = list(pool.map(fetch, collectors))
     for (measure, _), rows in zip(collectors, fetched, strict=True):
         try:

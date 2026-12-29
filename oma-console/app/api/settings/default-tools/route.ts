@@ -1,5 +1,5 @@
-import { getSessionUser } from "@/lib/dal";
-import { defaultAgentToolsResponse } from "@/lib/server/default-agent-tools-http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { defaultAgentToolsResponse } from "@/lib/server/settings/default-agent-tools-http";
 
 async function handle(request: Request) {
   return defaultAgentToolsResponse(request, getSessionUser);

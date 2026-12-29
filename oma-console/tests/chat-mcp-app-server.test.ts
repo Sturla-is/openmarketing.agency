@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 
-import { projectActivityEvents } from "../lib/server/agent-activity-events";
-import { AgentChatError } from "../lib/server/agent-chat";
-import { readChatSession } from "../lib/server/chat-history";
-import { callMcpAppTool, lookupMcpApps, readMcpApp, readMcpAppResource } from "../lib/server/mcp-apps";
+import { projectActivityEvents } from "../lib/server/agent/agent-activity-events";
+import { AgentChatError } from "../lib/server/agent/agent-chat";
+import { readChatSession } from "../lib/server/chat/chat-history";
+import { callMcpAppTool, lookupMcpApps, readMcpApp, readMcpAppResource } from "../lib/server/chat/mcp-apps";
 
 const key = "fixture-gateway-key";
 const base = "http://vm:8642/p/default/v1/mcp-apps";

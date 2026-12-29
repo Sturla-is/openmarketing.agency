@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/shared/utils";
 
 import { agents, type AgentName } from "./art";
 
@@ -53,13 +53,6 @@ export function CrewAvatar({ role, size = 30, className, title }: { role: string
   );
 }
 
-/** An agent's mascot standing on its own, without the well. */
-export function CrewFigure({ role, height, className }: { role: string; height: number; className?: string }) {
-  // A decorative picture from public/; next/image would add nothing here.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img className={cn("ds-figure", className)} src={agents[crewFace(role)].src ?? undefined} alt="" style={{ height }} />;
-}
-
 /** A team as overlapping faces. Pass roles with the lead first. */
 export function CrewStack({ roles, size = 30, label }: { roles: string[]; size?: number; label?: string }) {
   return (
@@ -82,19 +75,4 @@ export function teamAgents(team: { role: string; lead: boolean }[]): AgentName[]
     taken.add(name);
     return name;
   });
-}
-
-/** A campaign's agents side by side as the design's bare mascots, each titled with its role. */
-export function AgentTeam({ team, size = 22, label }: { team: { role: string; lead: boolean }[]; size?: number; label?: string }) {
-  const names = teamAgents(team);
-  return (
-    <span className="ds-agents" style={{ "--agent-size": `${size}px` } as CSSProperties}
-      role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {team.map(({ role, lead }, index) => (
-        // Small decorative pictures from public/; next/image would add nothing here.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img key={`${role}-${index}`} src={agents[names[index]].src ?? undefined} alt="" title={lead ? "Team lead" : roleLabel(role)} />
-      ))}
-    </span>
-  );
 }

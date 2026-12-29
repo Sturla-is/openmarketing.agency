@@ -54,6 +54,16 @@ def open_relative_file(directory, parts):
         yield directory, parts[-1]
 
 
+def make_folders(folder: int, parts: list[str]) -> None:
+    """Make the folders *parts* below the open *folder* where they are missing, without following a link."""
+    for depth in range(len(parts)):
+        with open_relative_file(folder, parts[:depth + 1]) as (parent, name):
+            try:
+                os.mkdir(name, 0o755, dir_fd=parent)
+            except FileExistsError:
+                pass
+
+
 def read_file(directory, name="config.yaml", *, max_size=MAX_FILE_SIZE):
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     fd = os.open(name, flags, dir_fd=directory)

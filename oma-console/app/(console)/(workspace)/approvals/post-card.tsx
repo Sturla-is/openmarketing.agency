@@ -14,18 +14,18 @@ import { ArrowRight, Info, SquarePen } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { CrewAvatar } from "@/components/design-system";
-import { PlatformMark, characterBudget } from "@/components/native-preview";
-import { PostBody, PostNote, PostShell } from "@/components/post-shell";
-import { ProfileKit, isProfileKit, kitMinutes, kitParts, profileNoun } from "@/components/profile-kit";
-import { canEditCopy } from "@/components/publication-editor";
-import { SkipDraft } from "@/components/skip-draft";
-import { agentDisplayName, agentRole } from "@/lib/agent-name";
-import { connectToApprove } from "@/lib/connect-to-approve";
-import { campaignToolsPath, draftEditorPath } from "@/lib/console-links";
-import { draftPlace } from "@/lib/draft-identity";
-import { filmQuestion, filmYes, isLaunchFilm } from "@/lib/launch-film";
-import { platformName, sentListing } from "@/lib/publication-labels";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
+import { PlatformMark, characterBudget } from "@/components/publications/native-preview";
+import { PostBody, PostNote, PostShell } from "@/components/publications/post-shell";
+import { ProfileKit, isProfileKit, kitMinutes, kitParts, profileNoun } from "@/components/publications/profile-kit";
+import { SkipDraft } from "@/components/publications/skip-draft";
+import { canEditCopy } from "@/lib/publications/can-edit-copy";
+import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
+import { connectToApprove } from "@/lib/publications/connect-to-approve";
+import { campaignToolsPath, draftEditorPath } from "@/lib/shared/console-links";
+import { draftPlace } from "@/lib/publications/draft-identity";
+import { filmQuestion, filmYes, isLaunchFilm } from "@/lib/publications/launch-film";
+import { platformName, sentListing } from "@/lib/publications/publication-labels";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 import { approvedLine, approvesOnCard, blockedLine, cardState, cardWhen, fixLabel, isSubmission, type Row } from "./queue";
 import { canDelete, DeletePublication } from "./delete-publication";
@@ -93,7 +93,7 @@ export function PostCard({ row, now, selected, asked, onOpen, onDone, pager, inC
   const [deleteError, setDeleteError] = useState("");
   const answer = useTaskAnswer(row.type === "task" ? row.task : null, onDone);
   const item = row.type === "task" ? null : row.entry.publication;
-  const campaign = row.type === "task" ? row.task.campaign : { id: row.entry.campaignId, name: row.entry.campaignName };
+  const campaign = row.type === "task" ? row.task.campaign : { id: row.entry.campaignId, name: row.entry.campaignName, tone: row.entry.campaignTone };
   const agent = row.type === "task" ? (row.task.assignee ? agentDisplayName({ id: row.task.assignee, name: row.task.assignee }) : "A task") : "";
   // A task's board says nothing new when it has its agent's name, as "Maintenance" does.
   const where = row.type === "task" ? (row.task.campaign?.name ?? (row.task.boardName.toLowerCase() === agent.toLowerCase() ? "" : row.task.boardName))

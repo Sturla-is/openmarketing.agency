@@ -37,7 +37,8 @@ test('hosting mode help documents CLI-only public HTTP and distinguishes setup f
 test('root help directs interactive users to Hosting while legacy ingress help remains available', async () => {
   const [overall, ingress] = await Promise.all([runCli(['--help']), runCli(['ingress', 'setup', '--help'])]);
   expect(overall.code).toBe(0);
-  expect(overall.out).toContain('oma hosting setup|status');
+  expect(overall.out).toContain('oma hosting setup --mode MODE');
+  expect(overall.out).not.toContain('oma tunnel');
   expect(overall.out).not.toContain('oma ingress setup');
   expect(ingress.code).toBe(0);
   expect(ingress.out).toContain('--mode direct');

@@ -71,11 +71,11 @@ The Console has a rule that surprises people: **everything a person can do there
 
 1. **`oma-console/lib/server/`** for the logic. If you write a route handler, put its body here and pass the session check in as an argument, as `owner-time-zone-http.ts` does. Your MCP tool can then call the same function.
 2. **The entry point**, which stays thin:
-   - a page: `app/(console)/(workspace)/<path>/page.tsx`. Call `requireUser()` from `lib/dal.ts`.
+   - a page: `app/(console)/(workspace)/<path>/page.tsx`. Call `requireUser()` from `lib/auth/dal.ts`.
    - a server action: `app/actions/<area>.ts`. Call `requireUser()` here too.
    - a route: `app/api/<path>/route.ts`. Pass `getSessionUser` to your handler.
 3. **For a page, its chat entry:** `app/(console)/@conversation/<path>/page.tsx`. This is the chat panel beside your page. It is usually one line that re-exports `workspace-page`. Without it, the panel can open empty, and `tests/conversation-slot.test.ts` fails.
-4. **For a page, a way to reach it.** A Settings tab goes in `components/settings-navigation.tsx`.
+4. **For a page, a way to reach it.** A Settings tab goes in `components/settings/settings-navigation.tsx`.
 5. **`proxy.ts`**, only if you need it. New paths are private by default. If your API route answers signed-out callers with its own JSON `401`, add it to the list of such routes, or they get redirected to the login page.
 6. **`lib/server/mcp/tools/<area>.ts`**: define the tool, name your entry points in `covers`, and add the tool to the `tools` list at the bottom of the file. If no tool makes sense, add the entry point to `excluded` with a reason.
 7. **[`mcp/tools.mdx`](https://github.com/useoma/openmarketing.agency/blob/main/oma-docs/content/docs/developer/mcp/tools.mdx)**: add a row under the same area, in the same order as the `tools` list.
@@ -122,7 +122,7 @@ First, check that it belongs there:
 1. **[`oma-cli/src/operator-config.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/operator-config.ts)**: add the key to `schema`, always optional. Put rules that involve two keys in `superRefine`. Error messages must not repeat the value, because someone may have pasted a secret there.
 2. **`oma-cli/src/native-compose.ts`**: give it a default in `resolveNativeSettings()`.
 3. **The code that uses it:**
-   - For the Console, add an `OMA_…` variable to the `console` object in `resolveNativeSettings()`, then read it in `oma-console/lib/server/settings.ts`.
+   - For the Console, add an `OMA_…` variable to the `console` object in `resolveNativeSettings()`, then read it in `oma-console/lib/server/shared/settings.ts`.
    - For the CLI or the supervisor, add it to the `NativeSettings` type and read it from `pin.settings` in `native-stack.ts`. Handle a missing value: a stack installed before your change has saved settings without your key.
 4. **Tests:** `oma-cli/tests/operator-config.test.ts` for what is accepted and refused, and `native-compose.test.ts` or `catalog-runtime.test.ts` for the default in each hosting mode.
 5. **[`config.example.yaml`](https://github.com/useoma/openmarketing.agency/blob/main/config.example.yaml)** at the repository root.
@@ -224,7 +224,7 @@ The first three paths below are under `oma-agent/oma-bundle/skills/oma/oma-campa
 
 5. **`oma-agent/hermes_cli/oma_campaigns/schemas/platform-rules.json`**: text and media limits, and `who_posts`, which says whether OMA or a person sends each kind of action. The key is the platform's ID in `integrations.json`, next to it, and `channel` names your rules file. The two can differ: `google-business-profile` uses `business_profile.md`.
 6. **The three sections the tests require** in your rules file: `## Formats and media`, `## When the platform says no` and `## Public questions`. It also needs a line that reads exactly like `Checked 2026-12-24.`
-7. **`oma-console/lib/platform-look.ts`**, for the platform's name and tile. Without an entry the Console uses the ID and a generic web tile.
+7. **`oma-console/lib/brand/platform-look.ts`**, for the platform's name and tile. Without an entry the Console uses the ID and a generic web tile.
 
 Directories and launch sites are the exception. They have their own code in `hermes_cli/oma_campaigns/` (`directory_*.py` and `launch_*.py`), which this recipe doesn't cover.
 
@@ -276,7 +276,8 @@ Search for a phrase the agent used, and change the text where it lives. Don't ad
 
 1. **Change the skill,** then search `oma-agent/tests/skills/` for the words you changed. Some tests check that a rule is still there.
 2. **If you add a new `oma-*` skill,** also name it in `agent/skill_selection.py`, which decides who gets it: the default agent, a campaign's team lead or the Maintenance agent.
-3. **If the owner will notice,** update the user page.
+3. **If the skill runs a `hermes` or `oma` command,** the session sandbox needs a rule for it. See [Add a broker command](/docs/developer/session-sandbox#add-a-broker-command).
+4. **If the owner will notice,** update the user page.
 
 An upgrade replaces the skills in `skills/oma/` and updates the ones in `skills/functions/`. It never replaces the other collections, such as `marketingskills`, so your edit there reaches new installs, not existing ones.
 

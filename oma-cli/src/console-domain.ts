@@ -13,7 +13,7 @@ import { readManagedTunnelPeer } from './managed-tunnel-peer';
 const busyMessage = 'An OMA operation or local dev stack is active; stop it or retry when it completes.';
 class StackOperationBusy extends Error {}
 class ManagedConsoleDomain extends Error {
-  constructor() { super('The Console URL belongs to the managed tunnel. Use oma tunnel to manage its publication.'); }
+  constructor() { super('The Console URL belongs to the managed tunnel. Use oma hosting to manage its publication.'); }
 }
 
 function protectedState(directory: string) {

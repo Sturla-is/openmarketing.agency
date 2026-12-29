@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { documentPost, pageCount } from "../lib/document-pages";
-import { feedCrops, feedFrame, feedLayout, feedShows, linkedinCollage, pairCollage, pictureFrame, tileCrops, type Collage } from "../lib/picture-frame";
+import { documentPost, pageCount } from "../lib/documents/document-pages";
+import { feedCrops, feedFrame, feedLayout, feedShows, linkedinCollage, pairCollage, pictureFrame, type Collage } from "../lib/publications/picture-frame";
 
 /** Every shape a maker draws, as width × height. */
 const shapes: Record<string, [width: number, height: number]> = {
@@ -85,6 +85,9 @@ test("each network lays out several pictures its own way, and one picture alone"
 const ratio = (shape: string) => shapes[shape][0] / shapes[shape][1];
 const near = (actual: number, expected: number, message?: string) => assert.ok(Math.abs(actual - expected) < 0.0001, message ?? `${actual} ≈ ${expected}`);
 /** Every tile sits inside the block, and no two tiles overlap. */
+/** Whether a picture of shape `ratio` is cut to fit `tile`. */
+const tileCrops = (tile: Collage["tiles"][number], ratio: number) => Math.abs(tile.width / tile.height - ratio) / ratio > 0.01;
+
 function fits(block: Collage) {
   for (const tile of block.tiles) {
     assert.ok(tile.x >= 0 && tile.y >= 0 && tile.x + tile.width <= 1 + 1e-9 && tile.y + tile.height <= block.height + 1e-9, "inside the block");

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { AgentChatError, agentStatus, answerAgentPrompt, getAgentActivityCounts, getAgentRun, getAgentRunProgress, startAgentRun, steerAgentRun, streamAgentRunActivity } from "../lib/server/agent-chat";
-import { chatInstructions } from "../lib/server/chat-instructions";
+import { AgentChatError, agentStatus, answerAgentPrompt, getAgentActivityCounts, getAgentRun, getAgentRunProgress, startAgentRun, steerAgentRun, streamAgentRunActivity } from "../lib/server/agent/agent-chat";
+import { chatInstructions } from "../lib/server/chat/chat-instructions";
 
 const key = "fixture-agent-key";
 const account = "fixture-owner";
@@ -362,7 +362,7 @@ test("streams only public assistant text for the owner and redacts a credential 
 });
 
 test("chat projects public subagent lifecycle and complete reply text without tool payloads", async () => {
-  const { projectActivityEvents } = await import("../lib/server/agent-activity-events");
+  const { projectActivityEvents } = await import("../lib/server/agent/agent-activity-events");
   const events = [
     { seq: 4, event: "subagent.start", subagent_id: "child-one", goal: "Check docs" },
     { seq: 5, event: "tool.started", args: { secret: "invisible" } },
@@ -381,7 +381,7 @@ test("chat projects public subagent lifecycle and complete reply text without to
 });
 
 test("chat shows tool status and a reasoning indicator without forwarding tool payloads or reasoning text", async () => {
-  const { projectActivityEvents } = await import("../lib/server/agent-activity-events");
+  const { projectActivityEvents } = await import("../lib/server/agent/agent-activity-events");
   const events = [
     { seq: 1, event: "tool.started", tool: "web_search", tool_call_id: "call_fixture", preview: "private query" },
     { seq: 2, event: "reasoning.available", text: "private reasoning" },
@@ -436,7 +436,7 @@ test("uses the default profile for chat even when the configured gateway URL nam
 });
 
 test("a terminal step travels as what it does, never as its command", async () => {
-  const { projectActivityEvents } = await import("../lib/server/agent-activity-events");
+  const { projectActivityEvents } = await import("../lib/server/agent/agent-activity-events");
   const cli = "hermes --run-module hermes_cli.";
   const commands: [string, string | undefined][] = [
     [cli + "oma_campaigns change brand <<'JSON' {\"set\": {\"name\": \"Private\"}} JSON", "brand"],

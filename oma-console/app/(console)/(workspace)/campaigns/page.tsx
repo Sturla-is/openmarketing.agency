@@ -3,19 +3,20 @@ import { after } from "next/server";
 import { Suspense } from "react";
 
 import { changeCampaignRunAction } from "@/app/actions/workspace";
-import { CampaignLibrary } from "@/components/campaign-library";
+import { CampaignLibrary } from "@/components/campaigns/campaign-library";
 import { roleLabel } from "@/components/design-system";
-import { campaignAgentIds, campaignLifecycleLabel } from "@/components/workspace-records";
-import { requireUser } from "@/lib/dal";
-import { agentRole } from "@/lib/onboarding-progress";
-import { loadPublicationCalendar } from "@/lib/server/agent-publications";
-import { loadAgentWorkspace, readCampaignKanbanStatus, readCampaignToolConnections } from "@/lib/server/agent-workspace";
-import { startMissingDashboards } from "@/lib/server/analytics";
-import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/project-setup";
-import { campaignChannels } from "@/lib/platform-look";
-import "@/components/campaign-pages.css";
-import "@/components/workspace-document.css";
-import { CampaignsSkeleton } from "@/components/page-skeletons";
+import { campaignAgentIds, campaignLifecycleLabel } from "@/components/documents/workspace-records";
+import { requireUser } from "@/lib/auth/dal";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { readCampaignKanbanStatus, readCampaignToolConnections } from "@/lib/server/agent/agent-workspace";
+import { startMissingDashboards } from "@/lib/server/results/analytics";
+import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { campaignChannels } from "@/lib/brand/platform-look";
+import "@/components/campaigns/campaign-pages.css";
+import "@/components/documents/workspace-document.css";
+import { CampaignsSkeleton } from "@/components/shell/page-skeletons";
 import "./campaigns.css";
 
 export const metadata: Metadata = { title: "Campaigns" };
@@ -52,7 +53,7 @@ export default function CampaignsPage() {
 async function Campaigns() {
   const user = await requireUser();
   const project = readProjectSetup(user.id);
-  const { records, error } = await loadAgentWorkspace();
+  const { records, error } = await loadPageWorkspace();
   // A started campaign's dashboard is designed as soon as its plan exists, before the owner opens Results.
   if (records) {
     const started = records.campaigns.filter((campaign) => campaign.installationState === "installed").map((campaign) => campaign.id);
@@ -67,7 +68,7 @@ async function Campaigns() {
     const team = [...agentIds.filter((id) => id === campaign.orchestrator), ...agentIds.filter((id) => id !== campaign.orchestrator)]
       .map((id) => id === campaign.orchestrator ? "Team lead" : roleLabel(agentRole(id)));
     return {
-      id: campaign.id, name: campaign.name, description: campaign.description, notice: campaign.notice,
+      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone, notice: campaign.notice,
       status: campaignLifecycleLabel(campaign),
       installed: campaign.installationState === "installed",
       revision: campaign.configuration?.revision,

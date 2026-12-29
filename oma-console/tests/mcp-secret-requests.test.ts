@@ -13,7 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { getDb } from "../lib/db";
-import { signInReturnPath } from "../lib/secret-links";
+import { signInReturnPath } from "../lib/auth/secret-links";
 import { registerUser } from "../lib/server/identity/users";
 import { createMcpApiKey, revokeMcpApiKey, setMcpServerEnabled } from "../lib/server/mcp/keys";
 import { readSecretRequest, resetSecretRequests, SECRET_REQUEST_TTL_MS, secretFormToken, submitSecretRequest } from "../lib/server/mcp/secret-requests";

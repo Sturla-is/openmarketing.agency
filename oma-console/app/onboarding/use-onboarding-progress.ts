@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import type { OnboardingProgress } from "@/lib/server/onboarding-progress";
+import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 
 const pollMs = 3_000;
 

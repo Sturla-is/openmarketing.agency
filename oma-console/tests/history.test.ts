@@ -6,8 +6,8 @@ import { test } from "node:test";
 import {
   filterHistory, historyAction, historyDays, historyDetail, historyItem, historyPosts, historyRemake, historySentence,
   type HistoryItem,
-} from "../lib/history";
-import { railDestinationOf } from "../lib/console-rail";
+} from "../lib/publications/history";
+import { railDestinationOf } from "../lib/shared/console-rail";
 
 const viewer = { id: "user-1", email: "owner@example.com" };
 const links = { approval: (campaign: string, id: string) => `/approvals/${campaign}/${id}` };

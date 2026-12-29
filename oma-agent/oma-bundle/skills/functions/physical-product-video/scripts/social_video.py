@@ -19,10 +19,15 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import oma_session  # noqa: E402
+
+NEEDS = {"numpy": "numpy>=1.26,<3", "PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"}  # the same in check_video.py
 
 
 def with_pictures():
-    """Go on in a Python that has numpy and Pillow: OMA's own, when `python3` on the PATH is a bare one."""
+    """Go on in a Python that has numpy and Pillow: OMA's own, when `python3` on the PATH is a bare one. One of OMA's
+    session containers has only a bare one, so there they are installed once in the agent's own folder."""
     try:
         import numpy  # noqa: F401
         import PIL  # noqa: F401
@@ -40,7 +45,9 @@ def with_pictures():
         if subprocess.run([python, "-I", "-c", "import numpy, PIL"], capture_output=True).returncode == 0:
             os.environ["SOCIAL_VIDEO_PYTHON"] = python
             os.execv(python, [python, "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
-    sys.exit("This needs OMA's own Python, the one with numpy and Pillow. None was found on the PATH.")
+    if not oma_session.packages(NEEDS):
+        sys.exit("This needs a Python with numpy, Pillow and ruamel.yaml: OMA's own has them. None was found on the PATH. Put one first on the "
+                 "PATH, or name it in HERMES_PYTHON.")
 
 
 def brand_of(data, file):
@@ -255,6 +262,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     with_pictures()
-    sys.path.insert(0, str(HERE))
     sys.stdout.reconfigure(line_buffering=True)
     sys.exit(main())

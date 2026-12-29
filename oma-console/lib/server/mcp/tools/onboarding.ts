@@ -8,24 +8,24 @@
 
 import { z } from "zod";
 
-import { phaseHome } from "@/lib/onboarding-progress";
-import { planFiles, planRequest } from "@/lib/onboarding-attachments";
-import { AgentChatError, answerAgentPrompt, getAgentRunProgress } from "../../agent-chat";
-import { loadAgentWorkspace, workspaceId, WorkspaceRequestError } from "../../agent-workspace";
-import { pickFirstCampaign, readFirstCampaign } from "../../first-campaign";
+import { phaseHome } from "@/lib/onboarding/onboarding-progress";
+import { planFiles, planRequest } from "@/lib/onboarding/onboarding-attachments";
+import { AgentChatError, answerAgentPrompt, getAgentRunProgress } from "@/lib/server/agent/agent-chat";
+import { loadAgentWorkspace, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { pickFirstCampaign, readFirstCampaign } from "@/lib/server/onboarding/first-campaign";
 import {
   beginOnboarding, completeOnboarding, readOnboarding as readLegacyOnboarding, refreshOnboarding, skipOnboarding,
   submitOnboardingAnswer,
-} from "../../onboarding";
+} from "@/lib/server/onboarding/onboarding";
 import {
   confirmOnboarding, onboardingHome, onboardingSite, readCampaignThinking, readOnboardingPostMedia, readOnboardingProgress,
   readOnboardingReport, requestOnboardingChanges, steerOnboardingChanges, thinkingCursor,
-} from "../../onboarding-progress";
+} from "@/lib/server/onboarding/onboarding-progress";
 import {
   describesProject, filesOnlySetup, isProjectSetupComplete, maxProjectFiles, readProjectFiles, readProjectSetup,
   retrySavedProjectSetup, sendProjectSetup, skipSavedProjectSetup, splitProjectLink, validateProjectDescription,
   validateProjectLinks, type ProjectSetupAnswers,
-} from "../../project-setup";
+} from "@/lib/server/onboarding/project-setup";
 import { defineTool, McpToolError, refreshConsole, type ToolArea } from "../registry";
 import { mcpFileBase64, mcpFileBytes, saveOnboardingFile, saveOnboardingFilePart, startOnboardingFile } from "./onboarding/files";
 import { agentSetupNeeded, requireAgentsReady } from "./onboarding/setup";
@@ -391,7 +391,11 @@ const readFirstCampaignTool = defineTool({
       const read = await readFirstCampaign(context.user.id);
       if ("next" in read) return { next: read.next };
       const { ideas, campaign, revising } = read.screen;
-      return { ideas: ideas.filter(({ picked }) => !picked), campaign: campaign ?? null, revising, next: "/onboarding/plan" };
+      // Without their colours, which are for screens: a model would read a campaign's tone as how it speaks.
+      return {
+        ideas: ideas.filter(({ picked }) => !picked).map((idea) => ({ ...idea, tone: undefined })),
+        campaign: campaign ? { ...campaign, tone: undefined } : null, revising, next: "/onboarding/plan",
+      };
     } catch (error) {
       actionFailure(error, "Couldn’t read the campaign setup. Try again.", "First campaign read failed");
     }

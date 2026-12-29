@@ -278,3 +278,22 @@ test('clears a stale Traefik volume registration even when no containers remain'
   await cleanDocker(root, docker, true, () => {});
   expect(exists).toBeFalse();
 }));
+
+test.each([true, false])('the development session image goes unless another checkout in use needs it (in use: %p)', inUse => fixture(async root => {
+  const other = join(root, 'other-checkout'), id = 'a'.repeat(64);
+  mkdirSync(join(other, '.oma'), { recursive: true });
+  writeFileSync(join(other, '.oma/local-dev'), '1\n');
+  const project = `oma-dev-${createHash('sha256').update(other).digest('hex').slice(0, 16)}`;
+  const container = [id, `/${project}-console-1`, { [projectLabel]: project, [workdirLabel]: other,
+    [configLabel]: join(other, '.oma/compose.local-dev.yaml') }, 'running', 'console-id', []];
+  const installed = `ghcr.io/useoma/oma-session:${'b'.repeat(16)}-v1.0.0`;
+  const removed: string[] = [];
+  await cleanDocker(root, (...args) => {
+    if (args[0] === 'ps') return inUse ? id : '';
+    if (args[0] === 'inspect') return args.slice(4).map(() => JSON.stringify(container)).join('\n');
+    if (args[0] === 'image' && args[1] === 'ls') return `oma-session:dev session-id\n${installed} session-id`;
+    if (args[0] === 'image' && args[1] === 'rm') removed.push(args.at(-1)!);
+    return '';
+  }, true, () => {});
+  expect(removed).toEqual(inUse ? [] : ['oma-session:dev']);
+}));

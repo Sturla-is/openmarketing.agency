@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 spec = importlib.util.spec_from_file_location("site_health", Path(__file__).parents[2] / "oma-bundle/skills/functions/site-health/scripts/site_health.py")
 sh = importlib.util.module_from_spec(spec)
@@ -1094,6 +1095,44 @@ class IssueList(unittest.TestCase):
         before = copy.deepcopy(issues["issues"])
         self.assertEqual(sh.merge(snapshot, issues)["new"], [])
         self.assertEqual(json.dumps(before), json.dumps(issues["issues"]))
+
+
+class NothingAnswered(unittest.TestCase):
+    """A computer without web access sees what a site that is down shows, so nothing is saved and nothing changes."""
+
+    def stops(self, *arguments, pages=None):
+        silent = pages if pages is not None else dict.fromkeys(healthy(), (0, {}, ""))
+
+        class Silent(Web):
+            def __init__(self):
+                super().__init__(silent)
+
+            def get(self, url, agent=sh.PLAIN):
+                return super().get(url, agent) if url in silent else sh.Response(url, 0, {}, b"", "timed out")
+
+        with unittest.mock.patch.object(sh, "Fetcher", Silent), contextlib.redirect_stdout(io.StringIO()):
+            return sh.main(list(arguments))
+
+    def test_discover_and_crawl_stop_and_write_no_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            site, out = f"{folder}/SITE.json", Path(folder, "out.json")
+            sh.save(site, SITE)
+            for arguments in (["discover", site], ["crawl", site, "--mode", "watch"], ["crawl", site, "--mode", "full"]):
+                with self.assertRaises(SystemExit) as stopped:
+                    self.stops(*arguments, "--out", str(out))
+                self.assertIn("says nothing about the site", str(stopped.exception))
+                self.assertFalse(out.exists())
+            broken = dict.fromkeys(healthy(), (500, {}, ""))  # the server answers, so the site is down and the owner hears it
+            self.assertEqual(self.stops("crawl", site, "--mode", "watch", "--out", str(out), pages=broken), 0)
+            self.assertIn("P0", {item["priority"] for item in sh.load(str(out))["findings"]})
+
+    def test_a_read_that_most_pages_did_not_answer_closes_no_issue(self):
+        url, issues = f"https://{MAIN}/pricing", {"issues": []}
+        broken = healthy() | {url: html("Rotafox pricing", url, extra='<meta name="robots" content="noindex">')}
+        sh.merge(sh.crawl(SITE, Web(broken), "full"), issues)
+        partly = {page: (0, {}, "") for page in healthy() if "/blog/" in page or page.endswith("/pricing")}
+        self.assertEqual(sh.merge(sh.crawl(SITE, Web(healthy() | partly), "full", issues=issues), issues)["gone"], [])
+        self.assertIn(f"key-page-noindex:{url}", sh.merge(sh.crawl(SITE, Web(healthy()), "full", issues=issues), issues)["gone"])
 
 
 class Show(unittest.TestCase):

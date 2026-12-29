@@ -5,11 +5,11 @@
  * chat; `check_secret_request` follows either.
  */
 
-import { WorkspaceRequestError } from "../../agent-workspace";
-import { ApiError } from "../../common/api-error";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { ApiError } from "../../shared/api-error";
 import { consoleOrigin } from "../apps";
 import { McpToolError, type ToolContext } from "../registry";
-import { secretRequestPath } from "../../../secret-links";
+import { secretRequestPath } from "@/lib/auth/secret-links";
 import { createSecretRequest, type RefreshPath, type SecretField } from "../secret-requests";
 
 /** The Console address this client's owner opens, without a trailing slash. */

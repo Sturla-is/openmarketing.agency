@@ -37,7 +37,7 @@ An unknown command or argument fails with `Unknown command or arguments. Run oma
 ### oma install
 
 ```sh
-oma install [X.Y.Z | --bundle FILE] [--output text|json]
+oma install [--no-sandbox] [X.Y.Z | --bundle FILE] [--output text|json]
 ```
 
 Downloads and verifies a stack release for this host, loads the Console image into Docker, and prepares stopped services in the current directory. It does not start OMA; run `oma start` next.
@@ -46,6 +46,8 @@ Downloads and verifies a stack release for this host, loads the Console image in
 | --- | --- | --- |
 | `X.Y.Z` | Newest compatible stable release | Install this version. Use the plain version, without a `v` prefix. |
 | `--bundle FILE` | None | Install from an offline stack bundle instead of downloading. Can't be combined with a version. |
+
+`--no-sandbox` installs OMA with the [session sandbox](/docs/user/session-sandbox) off. Use it when this computer can't run the sandbox, for example with an older Docker.
 
 If OMA is already installed, `oma install` with no version reports `unchanged`. Asking for a different version fails with `Use oma upgrade.`
 
@@ -141,7 +143,7 @@ oma status [--output text|json]
 oma doctor [--output text|json]
 ```
 
-`oma status` prints the installed version, whether the stack is ready, and the state of each service. `oma doctor` prints the same plus incident counts and whether the Maintenance agent is on. `oma doctor` exits with code 1 when the stack is not ready. If nothing is installed, both print `OMA is not installed. Run oma install.`
+`oma status` prints the installed version, whether the stack is ready, and the state of each service. `oma doctor` prints the same plus incident counts and whether the Maintenance agent is on. Both show the [session sandbox](/docs/user/session-sandbox): `oma status` while it is on, `oma doctor` always. `oma doctor` exits with code 1 when the stack is not ready, or when the sandbox is on and has a problem. If nothing is installed, both print `OMA is not installed. Run oma install.`
 
 See [Troubleshooting](/docs/user/troubleshooting).
 
@@ -157,8 +159,23 @@ Prints the last 100 log lines for one part of the stack. Add `--follow` or `-f` 
 | --- | --- |
 | `agent` | Supervisor log plus the Gateway, Kanban and Workspace logs. |
 | `gateway`, `kanban`, `workspace` | One Agent worker. |
+| `broker` | The broker, while the [session sandbox](/docs/user/session-sandbox) is on. |
 | `console` | The Console container. |
 | `camofox` | The Camofox container. |
+
+### oma sandbox
+
+```sh
+oma sandbox enable [--output text|json]
+oma sandbox disable [--output text|json]
+oma sandbox status [--output text|json]
+```
+
+Runs agents' commands in containers of their own, or directly on this computer again. It is on by default. You can also switch it in **Settings → Agents**. A change applies when OMA starts the next time: run `oma restart agent`.
+
+`enable` checks Docker, disk space and the session image, and downloads the image if needed. If a check fails, the setting stays as it was.
+
+The JSON has `enabled` (whether it is set to on), `active` (what runs now), `restart_needed`, and, when known, `sessions` and `problem`. The setting is stored in `.oma/session-sandbox.json`. See [Session sandbox](/docs/user/session-sandbox).
 
 ### oma camofox
 
@@ -232,13 +249,16 @@ Previews or applies a hosting mode. `--plan` is the default: it shows the change
 | `local` | None | None needed |
 | `direct` | `--console HTTPS_URL`, `--acme-email EMAIL` | `--bind-address IP`, `--http-port PORT` |
 | `external` | `--console HTTPS_URL`, `--trusted-proxy IP_OR_CIDR` (repeat for each proxy) | `--bind-address IP`, `--http-port PORT` |
-| `tunnel` | `--console HTTPS_URL` | `--connector-token-stdin` (with `--apply`) |
+| `tunnel` | None | See [Automatic tunnel options](#automatic-tunnel-options) |
+| `tunnel --manual` | `--console HTTPS_URL` | `--connector-token-stdin` (with `--apply`) |
 | `managed-tunnel` | `--provisioning-url HTTPS_URL`, `--installation-id ID` | `--enrollment-token-stdin` (required with `--apply`) |
 | `public-http` | `--console HTTP_IP_URL` on first setup | None |
 
 - `--bind-address` takes an IPv4 address. `--http-port` takes a port number.
 - Token flags read the secret from redirected standard input, never from an argument or a terminal.
-- `tunnel`: omit the connector token if you already connected from **Settings → Hosting**.
+- `tunnel` creates the Cloudflare tunnel, its DNS records and an address for each running app. It needs a Cloudflare API token. In a terminal, it asks for the token, shows the plan and asks before it changes anything.
+- `tunnel --manual` uses a tunnel you made in Cloudflare. `--connector-token-stdin` also means `--manual`, and so does a tunnel you already connected in **Settings → Hosting**: leave out the connector token then.
+- OMA 0.3.1 and older have no `--manual`, and their `tunnel` mode is always manual. The automatic way there is `oma tunnel setup`.
 - `public-http` is unencrypted and only available from the CLI. Its URL must be a non-loopback IPv4 HTTP origin, such as `http://203.0.113.10:3000`.
 - `--resume` continues a pending managed-tunnel setup with the saved enrollment.
 - Managed mode and the Console URL lock at enrollment.
@@ -251,7 +271,7 @@ See [Ingress and domains](/docs/user/ingress-and-domains) and [Managed tunnel](/
 oma hosting status [--output text|json]
 ```
 
-Shows the current hosting mode, Console URL, whether the settings are applied, and public access and connector state.
+Shows the current hosting mode, Console URL, whether the settings are applied, and public access and connector state. For a tunnel that OMA created, it also checks the DNS, TLS, route and redirect of each address.
 
 ### oma hosting enroll
 
@@ -259,7 +279,44 @@ Shows the current hosting mode, Console URL, whether the settings are applied, a
 oma hosting enroll --provisioning-url HTTPS_URL --installation-id ID --enrollment-token-stdin [--output text|json]
 ```
 
-Enrolls the installation with a managed hosting controller. It reads the enrollment token from standard input. It does not publish anything; run `oma tunnel start` next. For controller automation, see [Hosting controller](/docs/developer/hosting-controller).
+Enrolls the installation with a managed hosting controller. It reads the enrollment token from standard input. It does not publish anything; run `oma hosting start` next. For controller automation, see [Hosting controller](/docs/developer/hosting-controller).
+
+### oma hosting start
+
+```sh
+oma hosting start [--output text|json]
+```
+
+Starts the connector for an installation enrolled with `oma hosting enroll`. It does not publish hostnames.
+
+### oma hosting sync, disable
+
+These are for a tunnel that OMA created with your Cloudflare API token. See [Managed tunnel](/docs/user/managed-tunnel#run-a-tunnel-with-your-own-cloudflare-api-token).
+
+```sh
+oma hosting sync [--publish HOST]... [--unpublish HOST]... [--plan|--apply]
+oma hosting disable [--plan|--apply]
+```
+
+`sync` publishes or unpublishes app addresses. `disable` stops the connector and keeps it off; the tunnel and DNS records stay in Cloudflare.
+
+### Automatic tunnel options
+
+| Flag | Applies to | Meaning |
+| --- | --- | --- |
+| `--domain NAME` | `setup` | The Cloudflare domain to use. Without it, OMA uses the only one the token can manage, or asks. |
+| `--account-id ID`, `--zone-id ID` | `setup` | Name the Cloudflare account and zone instead of `--domain`. Each is 32 lowercase hexadecimal characters. Needs `--console`. |
+| `--console HTTPS_URL` | `setup` | Public Console URL. The default is `https://oma.<your domain>`. |
+| `--publish HOST` | `setup`, `sync` | Publish an app hostname. Repeat for more. |
+| `--unpublish HOST` | `sync` | Remove a hostname's OMA-owned route and DNS record. Repeat for more. |
+| `--close-registration` | `setup` | Close public sign-up on apply. Create the first Console account privately first. |
+| `--keep-token` | `setup` | Save the token on this machine, so OMA publishes apps you install later by itself. |
+| `--api-token-stdin` | `setup`, `sync` | Read the Cloudflare API token from standard input. |
+| `--api-token-file PATH` | `setup`, `sync` | Read the Cloudflare API token from a file. |
+| `--plan`, `--apply` | `setup`, `sync`, `disable` | Preview (default) or make the change. |
+| `--output text\|json` | All | Output format. |
+
+Without a token flag, OMA uses the token it saved, or asks for one in a hidden prompt. Use only one token source. List each hostname only once.
 
 ### oma console domain
 
@@ -273,7 +330,7 @@ oma console domain set URL [--output text|json]
 ### oma console set
 
 ```sh
-oma console set settings.hosting|settings.updates|settings.backups|apps.domains true|false [--output text|json]
+oma console set settings.hosting|settings.updates|settings.backups|settings.sandbox|apps.domains true|false [--output text|json]
 ```
 
 Allows (`true`) or blocks (`false`) editing in the Console for one area. Every area is editable until you set it to `false`. Live routes are not changed.
@@ -283,6 +340,7 @@ Allows (`true`) or blocks (`false`) editing in the Console for one area. Every a
 | `settings.hosting` | **Settings → Hosting** |
 | `settings.updates` | Starting an update in **Settings → Updates & backups** |
 | `settings.backups` | Making, deleting and going back to backups in **Settings → Updates & backups** |
+| `settings.sandbox` | Turning the session sandbox on or off in **Settings → Agents** |
 | `apps.domains` | App domain settings |
 
 The setting is stored in `.oma/console-edit-policy.json`, not in `config.yaml`.
@@ -314,41 +372,19 @@ The JSON output has `url`, `consoleUrl`, `keySettingsUrl`, `applied`, `stagedCon
 
 `oma mcp key create` makes a key for the Console owner. It has full access unless you pass `--read-only`, and expires after 90 days unless you pass `--expires` (`never` for no expiry). The name defaults to `Created with the oma CLI`. The key is shown once: the CLI copies it to the clipboard when the computer has one and you're not on SSH, and prints it otherwise or with `--print`. `--output json` always includes it, with the key's record, whether the server is on, and the endpoint. `oma mcp key list` shows each key's id, name, access, dates and expiry; `oma mcp key revoke ID` stops a key at once. These need the installation's Console running. See [Connect OMA to AI clients](/docs/user/mcp-clients).
 
-## Tunnels
+## Older hosting commands
 
-### oma tunnel start
+### oma tunnel
 
-```sh
-oma tunnel start [--output text|json]
-```
+The earlier name of the tunnel commands. They still work, so existing scripts keep running.
 
-Starts the connector for an installation enrolled with `oma hosting enroll`. It does not publish hostnames.
-
-### oma tunnel setup, sync, status, disable
-
-These manage a named Cloudflare Tunnel with your own Cloudflare API token. See [Managed tunnel](/docs/user/managed-tunnel).
-
-```sh
-oma tunnel setup --account-id ID --zone-id ID --console HTTPS_URL [--publish HOST]... [--close-registration] [--plan|--apply]
-oma tunnel sync [--publish HOST]... [--unpublish HOST]... [--plan|--apply]
-oma tunnel status [--output text|json]
-oma tunnel disable [--plan|--apply]
-```
-
-| Flag | Applies to | Meaning |
-| --- | --- | --- |
-| `--account-id ID` | `setup` | Cloudflare account ID: 32 lowercase hexadecimal characters. |
-| `--zone-id ID` | `setup` | Cloudflare zone ID: 32 lowercase hexadecimal characters. |
-| `--console HTTPS_URL` | `setup` | Public Console URL. |
-| `--publish HOST` | `setup`, `sync` | Publish an app hostname. Repeat for more. |
-| `--unpublish HOST` | `sync` | Remove a hostname's OMA-owned route and DNS record. Repeat for more. |
-| `--close-registration` | `setup` | Close public sign-up on apply. Create the first Console account privately first. |
-| `--api-token-stdin` | `setup`, `sync` | Read the Cloudflare API token from standard input. |
-| `--api-token-file PATH` | `setup`, `sync` | Read the Cloudflare API token from a file. |
-| `--plan`, `--apply` | `setup`, `sync`, `disable` | Preview (default) or make the change. |
-| `--output text\|json` | All | Output format. |
-
-Without a token flag, OMA asks for the token in a hidden prompt. Use only one token source. List each hostname only once.
+| Earlier | Now |
+| --- | --- |
+| `oma tunnel setup` | `oma hosting setup --mode tunnel` |
+| `oma tunnel sync` | `oma hosting sync` |
+| `oma tunnel status` | `oma hosting status` |
+| `oma tunnel disable` | `oma hosting disable` |
+| `oma tunnel start` | `oma hosting start` |
 
 ### oma ingress setup
 
@@ -358,7 +394,7 @@ oma ingress setup direct --console HTTPS_URL --acme-email EMAIL [--close-registr
 oma ingress setup tunnel --console HTTPS_URL --account-id ID --zone-id ID [--publish HOST]... [--close-registration] [--plan|--apply]
 ```
 
-An older guided command for public ingress. It is not listed in `oma --help`; `oma hosting setup` is the current command. With no mode in a terminal, it asks for one. You can write `--mode direct` or `--mode tunnel` instead of the positional mode. The `tunnel` mode runs `oma tunnel setup` and takes its token flags. It previews by default. Direct `--apply` stages the settings and prints the stop, setup and start commands that activate them. Add `--output json` for scripted output.
+An older guided command for public ingress. It is not listed in `oma --help`; `oma hosting setup` is the current command. With no mode in a terminal, it asks for one. You can write `--mode direct` or `--mode tunnel` instead of the positional mode. The `tunnel` mode runs the automatic `oma hosting setup --mode tunnel` and takes its token flags. It previews by default. Direct `--apply` stages the settings and prints the stop, setup and start commands that activate them. Add `--output json` for scripted output.
 
 ## Catalog apps
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gapTool, suggestedFromGaps } from "../lib/suggested-tools";
+import { gapTool, suggestedFromGaps } from "../lib/campaigns/suggested-tools";
 
 test("reads the tool a measure's gap names", () => {
   assert.equal(gapTool("Needs Google Analytics"), "Google Analytics");

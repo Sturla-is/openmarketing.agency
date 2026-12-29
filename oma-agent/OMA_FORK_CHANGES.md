@@ -298,6 +298,34 @@ The breakdowns are fresh previews for the chosen profile/platform, not measureme
 4. Start a new session to pick up changed tool/skill policy. Use `tools breakdown` and `skills breakdown` to see what the fresh session can access; do not treat the absence of a full schema upfront as the tool being disabled.
 5. Treat content updates and cron setup separately. Check the installed campaign’s `status` before changing its team; a declared job in an agent record is not a registered cron job.
 
+## 11. Session sandbox: agent commands in containers
+
+On by default in every release that has a session image, and with the switch off nothing below applies. The owner turns it on or off for the whole installation in **Settings → Agents**, or with `oma sandbox enable|disable` and `oma restart agent`; no profile, `.env` or config value can turn it on or off. The OMA supervisor starts the services with `OMA_SESSION_SANDBOX=required`, which [`sandbox_required.py`](terminal_backends/sandbox_required.py) reads once from the launch environment, and with a managed scope that sets `terminal.backend: oma_session`. See the [user page](../oma-docs/content/docs/user/session-sandbox.mdx) and the [developer page](../oma-docs/content/docs/developer/session-sandbox.mdx).
+
+**Added by the fork**
+
+| Part | What it does |
+| --- | --- |
+| [`plugins/oma_session_sandbox/`](plugins/oma_session_sandbox/) | The terminal backend `oma_session`. Gives each session one container and a small gate beside it, on a network with no other way out, and removes them with the session. |
+| [`hermes_cli/oma_broker/`](hermes_cli/oma_broker/) | `python -m hermes_cli.oma_broker serve`, a separate process. It runs the listed `hermes` and `oma` commands for a session, holds the approvals and the audit log, and is the web proxy of every container. |
+| [`terminal_backends/session_origin.py`](terminal_backends/session_origin.py) | Which profile, chat, card and kind of turn a command belongs to. The broker's passes are made from it. |
+| [`tools/browser_use_sandbox.py`](tools/browser_use_sandbox.py), [`browser/oma_container_browser.py`](browser/oma_container_browser.py) | `browser_exec` with a Chromium in the session's container. |
+
+**Upstream behaviour that changes while it is on**
+
+| Area | Change |
+| --- | --- |
+| `terminal`, `execute_code`, file tools, background processes | Always the session's container. Any other backend is refused, and there is no fallback to the host. |
+| Containers | One for each session, never shared between sessions or profiles. A subagent uses its parent's. |
+| Cron scripts, collectors and watchers | Run in containers of their own. A script's own interpreter or working folder on the host is refused. |
+| Kanban workers | Start in the card's workspace inside the container. |
+| `browser_exec` | No host Chrome, connected browser or cloud browser. |
+| Local browser launch, raw CDP, computer use, Codex app-server and ACP agents, webhook filter scripts, inline shell in skills | Refused, because each would start a program on the host. |
+
+When you merge upstream Hermes, look for new code that starts a process for an agent. It has to go through the terminal backend or call `sandbox_required.refuse_if_required()`. [`test_oma_sandbox_required.py`](tests/tools/test_oma_sandbox_required.py) covers the known places, and [`test_oma_broker_coverage.py`](tests/hermes_cli/test_oma_broker_coverage.py) fails when a shipped skill names a command that has no rule.
+
+**Changed with the switch off too:** a campaign's agents can take down only public files that their own campaign published. Files from before that record existed can be taken down by the `default` agent.
+
 ## Comparison basis
 
 The baseline is `fe8b920cae0980cef854f478236f525aaf2b93ce`, the merge base with upstream Hermes `main` for the v0.1.4 release. The v0.1.5 through v0.1.9 releases do not import a newer upstream baseline. Reproduce the fork comparison with `git diff fe8b920cae0980cef854f478236f525aaf2b93ce v0.1.9`; comparing directly to a newer upstream tip would mix newer upstream changes into the fork inventory.[7][9][11]

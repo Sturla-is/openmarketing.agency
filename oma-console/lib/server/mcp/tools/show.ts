@@ -4,12 +4,23 @@
  * read_ or list_ tool returns; show_dashboard is made to order.
  */
 
+import { loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import { workspaceTones } from "@/lib/server/campaigns/campaign-tones";
 import type { WidgetName } from "../apps";
 import { ShownCard, ToolResultWithImages, type ConsoleTool, type ToolArea } from "../registry";
 import { area as approvals } from "./approvals";
 import { area as campaigns } from "./campaigns";
 import { showDashboard } from "./results";
 import { readTodayTool } from "./today";
+
+/** The cards that show campaigns in their colours. */
+const coloured = new Set<WidgetName>(["campaigns", "publication", "calendar", "assets"]);
+
+/** Each campaign's own colour by its id, as Console shows it; none when the workspace can't be read. */
+async function campaignTones() {
+  const { records } = await loadAgentWorkspace();
+  return records && Object.fromEntries(workspaceTones(records.campaigns));
+}
 
 const reads = [readTodayTool, ...approvals.tools, ...campaigns.tools] as ConsoleTool[];
 
@@ -19,8 +30,9 @@ function show(name: string, title: string, app: WidgetName, from: string, descri
     name, title, app, access: "read", input: read.input, covers: read.covers,
     description: `${description} Use it when the owner wants to see this or act on it; to answer in words, use ${from}, which takes the same inputs and shows nothing.`,
     run: async (input, context) => {
-      const result = await read.run(input, context);
-      return new ShownCard(result instanceof ToolResultWithImages ? result.value : result);
+      const [result, tones] = await Promise.all([read.run(input, context), coloured.has(app) ? campaignTones() : undefined]);
+      const value = result instanceof ToolResultWithImages ? result.value : result;
+      return new ShownCard(tones ? { ...value as object, campaignTones: tones } : value);
     },
   };
 }

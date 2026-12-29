@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import { monthGrid } from "./calendar-range";
 
 /** When things went live in a month that is over, kept for the visit. One that couldn't be read is asked for again next time. */

@@ -30,9 +30,6 @@ https://github.com/user-attachments/assets/4c27ffd6-4523-4345-b34a-5c413ff903d5
 > [!NOTE]
 > Open Marketing Agency is in active development. Features and setup steps can change between releases.
 
-> [!WARNING]
-> Security improvements are in progress. OMA's agents can run commands with the permissions of the account that runs OMA. Until this work ships, use OMA with care: run it under a [dedicated account](oma-cli/README.md#run-oma-under-a-dedicated-account) or on a separate server, and connect only the accounts it needs.
-
 <br>
 
 ## 💡 Why we built Open Marketing Agency
@@ -316,7 +313,7 @@ For the full flows, see the [architecture guide](docs/architecture.md).
 
 ## ⚡ Quick start
 
-You need a Linux or macOS machine (amd64 or arm64) with **Docker Engine** and **Compose v2**, at least 10 GB of free disk space, and an API key for a model.
+You need a Linux or macOS machine (amd64 or arm64) with **Docker Engine 28 or later** and **Compose v2**, at least 13 GB of free disk space, and an API key for a model.
 
 ### 1. Get the OMA CLI
 

@@ -1,9 +1,9 @@
 /** Reads a campaign's monitoring plan, or asks oma-agent to plan again and queue the analyst's task. */
 
-import { getSessionUser } from "@/lib/dal";
-import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { prepareCampaignDashboard } from "@/lib/server/analytics";
-import { planMonitoring, readMonitoringPlan } from "@/lib/server/campaign-monitoring";
+import { getSessionUser } from "@/lib/auth/dal";
+import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { prepareCampaignDashboard } from "@/lib/server/results/analytics";
+import { planMonitoring, readMonitoringPlan } from "@/lib/server/results/campaign-monitoring";
 
 type Context = RouteContext<"/api/campaigns/[id]/monitoring">;
 const headers = { "Cache-Control": "private, no-store" };

@@ -36,6 +36,7 @@ from browser.lightpanda import merge_sane_path
 from browser import session_lifecycle
 from browser.session import REAL_PROFILE_SUFFIX, register_real_profile_session
 from browser.session_lifecycle import record_session_created_targets
+from terminal_backends import sandbox_required
 from terminal_backends.local import served_profile_child_env
 from tools.browser_use_shot import ACTIVATE_NEVER, CREATED_TARGETS_ENV, harness_command
 from utils import is_truthy_value
@@ -663,6 +664,7 @@ def _run_cli_killing_process_group(cmd, code, env, timeout):
     still holding them, and on Windows ``run()``'s unbounded post-kill ``communicate()`` then
     blocks on pipe EOF forever — so the tool call, plus its activity heartbeat, wedges (#106244).
     """
+    sandbox_required.refuse_if_required("browser code on the host")
     proc = subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", env=env, **_group_popen_kwargs(),
@@ -1027,6 +1029,20 @@ def _exec_refusal(code: str, verdict: _CodeUrlVerdict,
     return None, (shown.digests() if reviewed else None)
 
 
+def _session_name_error(session: str) -> str:
+    return (f"Invalid session name {session!r}: use 1-64 letters, digits, "
+            "dashes, or underscores (e.g. 'r7k2').")
+
+
+def _exec_in_session_container(code: str, session: str, timeout_s: Any, task_id: Optional[str], local: bool):
+    """Session sandboxing is on: neither the code nor a browser runs on this host."""
+    from tools import browser_use_sandbox  # health: allow PLC0415 -- it imports this module, and only sandboxing needs it
+    if session and not _SESSION_RE.match(session):
+        return tool_error(_session_name_error(session))
+    _exec_local_engine.set("local")
+    return browser_use_sandbox.browser_exec(code, session, _clamp_timeout(timeout_s), task_id, local)
+
+
 def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT_S,
                  task_id: Optional[str] = None, local: bool = False):
     """Run Python code through the browser-use CLI, and return its output"""
@@ -1036,6 +1052,8 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     # A direct (non-dispatch) entry meets the same allowlist, before any setup.
     if refusal := hosted_tool_refusal("browser_exec") or _no_code_error(code):
         return tool_error(refusal)
+    if sandbox_required.required():
+        return _exec_in_session_container(code, session, timeout_s, task_id, bool(local))
 
     # The verdict is carried into the route, never re-derived: the predicate resolves DNS, so a second
     # evaluation could relax the floor and still pick the cloud for a rebinding host.
@@ -1057,8 +1075,7 @@ def browser_exec(code: str, session: str = "", timeout_s: int = _DEFAULT_TIMEOUT
     env = _base_subprocess_env()
     if session:
         if not _SESSION_RE.match(session):
-            return tool_error(f"Invalid session name {session!r}: use 1-64 letters, digits, "
-                              "dashes, or underscores (e.g. 'r7k2').")
+            return tool_error(_session_name_error(session))
         env["BU_NAME"] = session
     env, route_err, local_sidecar, generation = _route_exec_current(
         env, session, task_id, bool(local), local_sidecar, route_key)
@@ -1241,6 +1258,10 @@ _HELPERS_DIGEST = (
 
 def _description_header() -> str:
     """Header tailored to whether screenshots ride back natively in this tool's results."""
+    if sandbox_required.required():  # its own Chromium, whatever browser.engine says
+        from tools.browser_use_sandbox import NOTE  # health: allow PLC0415 -- it imports this module
+        native = _lazy_call("tools.vision_tools", "_should_use_native_vision_fast_path", False, "")
+        return _HEADER_BASE + NOTE + (_HEADER_VISION if native else _HEADER_TEXT_ONLY)
     if _lazy_call("browser.lightpanda", "lightpanda_engine_status", (False, ""),
                   "lightpanda engine status unavailable")[0]:  # no screenshots, whatever the model sees
         return _HEADER_BASE + _HEADER_LIGHTPANDA
@@ -1254,7 +1275,7 @@ def _dynamic_schema_overrides() -> dict:
     # ``local`` exists ONLY when the user consented to real-profile browsing — everyone
     # else's schema carries zero extra surface. The caller memoizes on config.yaml mtime,
     # so toggling consent applies next session, not mid-chat.
-    if _real_profile_consented():
+    if _real_profile_consented() and not sandbox_required.required():
         props = dict(BROWSER_EXEC_SCHEMA["parameters"]["properties"])
         props["local"] = {
             "type": "boolean", "default": False,

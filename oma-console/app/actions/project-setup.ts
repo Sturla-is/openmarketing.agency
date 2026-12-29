@@ -5,14 +5,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/dal";
-import { AgentChatError, answerAgentPrompt } from "@/lib/server/agent-chat";
-import { requireAgentSetup } from "@/lib/server/agent-setup";
+import { requireUser } from "@/lib/auth/dal";
+import { AgentChatError, answerAgentPrompt } from "@/lib/server/agent/agent-chat";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import {
   describesProject, filesOnlySetup, readProjectFiles, readProjectSetup, retrySavedProjectSetup, sendProjectSetup,
   skipSavedProjectSetup, splitProjectLink, validateProjectDescription, validateProjectLinks, type ProjectSetupAnswers,
-} from "@/lib/server/project-setup";
-import { captureServerEvent } from "@/lib/server/product-analytics";
+} from "@/lib/server/onboarding/project-setup";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 
 export type ProjectSetupFormState = { error?: string; message?: string; saved?: boolean };
 

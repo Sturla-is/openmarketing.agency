@@ -9,6 +9,8 @@ export const checkoutVersion = 'dev';
 export const composeFileName = (checkout: boolean) => checkout ? 'compose.local-dev.yaml' : 'compose.native.yaml';
 export const composeProject = (project: string, checkout: boolean) => project.replace('oma-', checkout ? 'oma-dev-' : 'oma-native-');
 export const checkoutConsoleImage = ({ uid, gid }: { uid: number; gid: number }) => `oma-console:dev-${uid}-${gid}`;
+// Built with `bash oma/build.sh session`; a checkout has no release to take a pinned image from.
+export const checkoutSessionImage = (env: NodeJS.ProcessEnv = process.env) => env.OMA_SESSION_IMAGE || 'oma-session:dev';
 export const checkoutAgentDirectory = (oma: string, release = checkoutVersion) => join(oma, 'agent-runtime', 'releases', release);
 export type CheckoutArtifacts = { generation: string; camofox: string; release?: string };
 

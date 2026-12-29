@@ -1,7 +1,7 @@
 /** Gives the signed-in owner a fresh sandboxed link to one preview version, for the preview modal. */
-import { getSessionUser } from "@/lib/dal";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { findPreview, previewSandbox, previewToken, validPreviewName } from "@/lib/server/previews";
+import { getSessionUser } from "@/lib/auth/dal";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { findPreview, previewSandbox, previewToken, validPreviewName } from "@/lib/server/publications/previews";
 
 const json = (status: number, body: object) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });

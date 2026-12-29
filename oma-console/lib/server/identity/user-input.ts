@@ -9,7 +9,7 @@ import {
   py,
   requiredString,
   validationError,
-} from "../common/validation";
+} from "../shared/validation";
 
 export interface UserUpdateInput {
   password?: string;

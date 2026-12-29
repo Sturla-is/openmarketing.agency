@@ -10,7 +10,7 @@ Run `hermes --run-module hermes_cli.oma_campaigns launches` for the current list
 
 | Board (`platform`) | How OMA launches | One-time setup | Launch page |
 | --- | --- | --- | --- |
-| Product Hunt (`product-hunt`) | Product Hunt MCP: draft, images, Product Hunt's own checks, preview, then submit when the preview matches the approved draft | Connect Product Hunt: **Product Hunt MCP** in Campaign → Tools, or `hermes mcp add product-hunt --url https://mcp.producthunt.com/mcp --auth oauth` in the default profile | Read from Product Hunt once live |
+| Product Hunt (`product-hunt`) | Product Hunt MCP: draft, images, Product Hunt's own checks, preview, then submit when the preview matches the approved draft | The owner connects **Product Hunt MCP** in the Console, under Campaign → Tools | Read from Product Hunt once live |
 | TinyLaunch (`tinylaunch`) | REST API: sign-in code read from the inbox, maker profile, startup, first free date | Gmail | `tinylaunch.com/launch/<id>`, kept when booked |
 | Toolfound (`toolfound-mcp`) | Toolfound MCP: submit, verify the ownership email, follow the launch date | Toolfound MCP and Gmail, with an inbox on the product's domain | `toolfound.com/tool/<slug>` |
 | SaaS Page (`saas-page`) | Agent API with a dry run first | The publisher creates the Agent API key once in its browser | `saaspa.ge/product/<id>` |

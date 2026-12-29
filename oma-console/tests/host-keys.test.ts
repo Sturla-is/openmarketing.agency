@@ -11,10 +11,10 @@ const directory = mkdtempSync(join(tmpdir(), "oma-host-keys-"));
 process.env.OMA_DATA_DIR = join(directory, "data");
 process.env.OMA_WORKSPACE_SOCKET = join(directory, "ws");
 
-import { signInFallback } from "../lib/campaign-tools-view";
+import { signInFallback } from "../lib/campaigns/campaign-tools-view";
 import { getDb } from "../lib/db";
-import { readCampaignToolConnections, saveCampaignConfiguration } from "../lib/server/agent-workspace";
-import { hostKeysMessage, hostSuppliesKeys, recordHostKeys } from "../lib/server/host-keys";
+import { readCampaignToolConnections, saveCampaignConfiguration } from "../lib/server/agent/agent-workspace";
+import { hostKeysMessage, hostSuppliesKeys, recordHostKeys } from "../lib/server/settings/host-keys";
 
 const revision = "a".repeat(64);
 const writes: string[] = [];

@@ -1,4 +1,4 @@
-"""Console links: one address per screen, the same paths as oma-console/lib/console-links.ts."""
+"""Console links: one address per screen, the same paths as oma-console/lib/shared/console-links.ts."""
 
 import json
 

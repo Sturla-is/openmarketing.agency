@@ -22,7 +22,7 @@ process.env.OMA_CONSOLE_DB_ROLLBACK = "1";
 process.env.OMA_WORKSPACE_SOCKET = join(directory, "workspace.sock");
 delete process.env.OMA_WORKSPACE_URL;
 
-// `lib/server/agent-setup` is marked server-only; outside Next.js the marker would throw.
+// `lib/server/agent/agent-setup` is marked server-only; outside Next.js the marker would throw.
 const serverOnly = require.resolve("server-only");
 const marker = new Module(serverOnly);
 marker.exports = {};
@@ -31,7 +31,7 @@ require.cache[serverOnly] = marker;
 
 const { area } = require("../lib/server/mcp/tools/onboarding") as typeof import("../lib/server/mcp/tools/onboarding");
 const { McpToolError } = require("../lib/server/mcp/registry") as typeof import("../lib/server/mcp/registry");
-const { completeAgentSetup } = require("../lib/server/agent-setup") as typeof import("../lib/server/agent-setup");
+const { completeAgentSetup } = require("../lib/server/agent/agent-setup") as typeof import("../lib/server/agent/agent-setup");
 
 type Seen = { method?: string; url?: string; type?: string; body: Buffer };
 const seen: Seen[] = [];

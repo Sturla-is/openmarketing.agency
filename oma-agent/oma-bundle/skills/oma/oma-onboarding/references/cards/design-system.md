@@ -4,4 +4,4 @@ Load `oma-brand` and its `references/design-system-template.md`, and do step 3 o
 
 Merge `design_system: {guidelines: design/DESIGN.md}` into the config.
 
-**Check:** every component and layout links its examples, and `{python} {campaign} validate brand {brand}/config.yaml` passes.
+**Check:** every component and layout links its examples, and `{campaign} validate brand {brand}/config.yaml` passes.

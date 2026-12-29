@@ -1,10 +1,10 @@
 /** Relays personal WhatsApp pairing for the signed-in operator without caching pairing data. */
 
-import { getSessionUser } from "@/lib/dal";
-import { whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/lib/channel-settings";
-import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { ApiError } from "@/lib/server/common/api-error";
-import { json, readJson, sameOriginPost } from "@/lib/server/http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/lib/settings/channel-settings";
+import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { ApiError } from "@/lib/server/shared/api-error";
+import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 
 export async function POST(request: Request) {
   if (!await getSessionUser()) return json({ error: "Sign in to link WhatsApp." }, 401);

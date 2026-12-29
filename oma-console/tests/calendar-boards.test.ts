@@ -15,12 +15,12 @@ import {
   type BoardStatus, type Placed,
 } from "../app/(console)/(workspace)/calendar/calendar-board";
 import { slidesOf } from "../app/(console)/(workspace)/calendar/publication-preview";
-import type { CalendarPublication, PublicationCalendar } from "../lib/server/agent-publications";
+import type { CalendarPublication, PublicationCalendar } from "../lib/server/publications/agent-publications";
 
 const require = createRequire(import.meta.url);
 const real = {
-  workspace: require("../lib/server/agent-workspace.ts") as typeof import("../lib/server/agent-workspace"),
-  publications: require("../lib/server/agent-publications.ts") as typeof import("../lib/server/agent-publications"),
+  workspace: require("../lib/server/agent/agent-workspace.ts") as typeof import("../lib/server/agent/agent-workspace"),
+  publications: require("../lib/server/publications/agent-publications.ts") as typeof import("../lib/server/publications/agent-publications"),
 };
 
 /** Puts `exports` in place of a module until the test ends. */
@@ -198,10 +198,11 @@ test("the page reads only the days it shows, so what waits on the owner is never
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
   const asked: unknown[] = [];
-  stub(t, "../lib/dal.ts", { requireUser: async () => ({ id: "owner" }) });
-  stub(t, "../lib/server/first-session.ts", { readOpenStep: async () => null });
-  stub(t, "../lib/server/agent-workspace.ts", { ...real.workspace, loadAgentWorkspace: async () => ({ records: { campaigns } }) });
-  stub(t, "../lib/server/agent-publications.ts", { ...real.publications, loadPublicationCalendar: async (range: unknown) => {
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: "owner" }) });
+  stub(t, "../lib/server/onboarding/first-session.ts", { readOpenStep: async () => null });
+  stub(t, "../lib/server/agent/agent-workspace.ts", { ...real.workspace, loadAgentWorkspace: async () => ({ records: { campaigns } }) });
+  fresh(t, "../lib/server/agent/page-workspace.ts");
+  stub(t, "../lib/server/publications/agent-publications.ts", { ...real.publications, loadPublicationCalendar: async (range: unknown) => {
     asked.push(range);
     return { publications: [], skipped: 0, truncated: false, unavailableCampaigns: [] };
   } });
@@ -222,8 +223,8 @@ test("the page reads only the days it shows, so what waits on the owner is never
 
 test("the calendar's route can answer with only the times things went live", async (t) => {
   let signedIn = true;
-  stub(t, "../lib/dal.ts", { getSessionUser: async () => signedIn ? { id: "owner" } : null });
-  stub(t, "../lib/server/agent-publications.ts", { ...real.publications, loadPublicationCalendar: async () => ({
+  stub(t, "../lib/auth/dal.ts", { getSessionUser: async () => signedIn ? { id: "owner" } : null });
+  stub(t, "../lib/server/publications/agent-publications.ts", { ...real.publications, loadPublicationCalendar: async () => ({
     publications: [post("2035-01-15T08:00:00Z", { status: "published", basis: "published" }), post("2035-01-16T08:00:00Z"), blocked(null)],
     planned: [plan("2035-01-17T08:00:00Z")], skipped: 0, truncated: false, unavailableCampaigns: [] }) });
   const { GET } = fresh<typeof import("../app/api/workspace/calendar/route")>(t, "../app/api/workspace/calendar/route.ts");
@@ -238,8 +239,8 @@ test("an opened card reads one publication's words and media, for the signed-in 
   let signedIn = true;
   const { WorkspaceRequestError } = real.workspace;
   const media = [{ assetId: "a1", kind: "image", url: "https://cdn.example/1.png", alt: "" }];
-  stub(t, "../lib/dal.ts", { getSessionUser: async () => signedIn ? { id: "owner" } : null });
-  stub(t, "../lib/server/agent-publications.ts", { ...real.publications, readCampaignPublication: async (campaign: string, id: string) => {
+  stub(t, "../lib/auth/dal.ts", { getSessionUser: async () => signedIn ? { id: "owner" } : null });
+  stub(t, "../lib/server/publications/agent-publications.ts", { ...real.publications, readCampaignPublication: async (campaign: string, id: string) => {
     if (campaign === "down") throw new WorkspaceRequestError(503, "Couldn’t reach the agent workspace.");
     return id === "gone" ? null : { id, revision: 4, content: { text: "Hello", media }, approval: { approvedBy: "owner" } };
   } });

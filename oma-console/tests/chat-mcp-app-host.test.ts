@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { splitAppContext, withAppContext } from "../lib/mcp-app-context";
+import { splitAppContext, withAppContext } from "../lib/chat/mcp-app-context";
 import {
   buildCsp, cspSources, hostContext, hostStyleVariables, McpAppBridge, mcpAppsProtocolVersion, messageText, modelContext,
   openableLink, withCsp, type JsonRpcMessage, type McpAppBridgeOptions, type McpAppConfirmation,
-} from "../lib/mcp-app-host";
+} from "../lib/chat/mcp-app-host";
 
 const record = {
   toolCallId: "call_fixture", server: "weather", tool: "get_weather", csp: null,

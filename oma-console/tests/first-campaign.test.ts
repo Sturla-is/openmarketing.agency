@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { splitAbout } from "@/lib/chat-about";
-import { afterStep, beforeStep, currentStep, guidedCampaign, guidePrefix, placeSteps, planIdeas, readGuide, type Guide } from "@/lib/first-campaign";
+import { splitAbout } from "../lib/chat/chat-about";
+import { afterStep, beforeStep, currentStep, guidedCampaign, guidePrefix, placeSteps, planIdeas, readGuide, type Guide } from "../lib/onboarding/first-campaign";
 
 const chat = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const flow = (goal: string) => ({

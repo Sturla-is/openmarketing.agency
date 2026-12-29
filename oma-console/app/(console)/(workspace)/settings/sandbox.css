@@ -1,0 +1,18 @@
+/* Settings → Agents: the command sandbox and its switch, under the agents' card. */
+.sbs-reason { margin: 0; color: var(--stg-ink); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.sbs-card .code-block { margin: 0; overflow: hidden; border: 1px solid var(--stg-edge); border-radius: 10px; background: var(--stg-subtle); }
+.sbs-card .code-block figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0 14px; color: var(--stg-muted); font-size: 13px; }
+.sbs-card .code-block button {
+  display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border: 1px solid var(--stg-edge); border-radius: 8px;
+  background: #fff; color: var(--stg-ink); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.sbs-card .code-block button:focus-visible { outline: 2px solid #1f6f82; outline-offset: 2px; }
+.sbs-card .code-block pre { margin: 0; padding: 8px 14px 12px; overflow-x: auto; color: var(--stg-ink); font-size: 13px; }
+.hst-card-top > .sbs-switch { flex: none; flex-direction: row; align-items: center; gap: 10px; }
+.sbs-problem { margin: 0; color: #b3261e; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.sbs-progress { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--stg-subtle); font-size: 13.5px; line-height: 1.45; }
+.sbs-progress svg { flex: none; margin-top: 2px; animation: sbs-turn 1s linear infinite; }
+@keyframes sbs-turn { to { transform: rotate(360deg); } }
+.sbs-confirm { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 10px; background: var(--stg-subtle); font-size: 13.5px; line-height: 1.45; }
+.sbs-confirm p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .sbs-progress svg { animation: none; } }

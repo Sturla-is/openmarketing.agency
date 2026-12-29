@@ -1,6 +1,6 @@
-import { getSessionUser } from "@/lib/dal";
-import { hostingResponse } from "@/lib/server/apps-http";
-import { countChange, hostingChanged } from "@/lib/server/settings-events";
+import { getSessionUser } from "@/lib/auth/dal";
+import { hostingResponse } from "@/lib/server/settings/apps-http";
+import { countChange, hostingChanged } from "@/lib/server/settings/settings-events";
 
 async function handle(request: Request) {
   return countChange(request, (asked) => hostingResponse(asked, getSessionUser), hostingChanged);

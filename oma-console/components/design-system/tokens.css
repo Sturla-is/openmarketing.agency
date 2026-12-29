@@ -66,6 +66,11 @@
   --harbor-coral: #f7c2b6;    --harbor-coral-top: #fde0d9;  --harbor-coral-shade: rgba(200, 92, 70, 0.34);
   --harbor-pink: #f3c2d0;     --harbor-pink-top: #fce3ea;   --harbor-pink-shade: rgba(190, 80, 120, 0.32);
   --harbor-beige: #ded7c9;    --harbor-beige-top: #f0ece6;  --harbor-beige-shade: rgba(140, 120, 90, 0.3);
+  /* Only ever a campaign's own colour, when another campaign has its kind's: with these, twelve campaigns need no repeats. */
+  --harbor-lime: #d5e69a;     --harbor-lime-top: #e9f4c9;    --harbor-lime-shade: rgba(130, 150, 45, 0.34);
+  --harbor-blue: #a5d1fe;     --harbor-blue-top: #d2e7fe;    --harbor-blue-shade: rgba(45, 115, 200, 0.32);
+  --harbor-orchid: #eebdef;   --harbor-orchid-top: #f7dff7;  --harbor-orchid-shade: rgba(165, 70, 165, 0.32);
+  --harbor-slate: #bdc9d5;    --harbor-slate-top: #dbe2e9;   --harbor-slate-shade: rgba(75, 95, 120, 0.3);
   --harbor-navy: #2e5262;     --harbor-navy-top: #4a6d7c;   --harbor-navy-shade: rgba(10, 37, 48, 0.42);
   /* Coal: near-black with cream text, for the one main action of an onboarding screen. */
   --harbor-coal: #262422;     --harbor-coal-top: #45423f;   --harbor-coal-deep: #151413; --harbor-cream: #fff7ed;
@@ -75,6 +80,8 @@
   --harbor-peach-deep: #f39a78; --harbor-sky-deep: #83d2e1; --harbor-mint-deep: #8dd5aa;
   --harbor-lemon-deep: #f4cc5e; --harbor-lilac-deep: #bbaaf6;
   --harbor-coral-deep: #e69182; --harbor-pink-deep: #dd95aa; --harbor-beige-deep: #c9bda6;
+  --harbor-lime-deep: #bbd06f; --harbor-blue-deep: #79b9fb;
+  --harbor-orchid-deep: #df9ce0; --harbor-slate-deep: #9dafc2;
 
   /* A card: a warm hairline and a soft, wide shadow. A well: a flat grey inset with a faint edge. */
   --harbor-card-shadow: 0 0 0 1px #ece9e4, 0 16px 40px -12px #1f4d730d, 0 8px 20px -6px #1b1b220d, 0 1px 2px #1b1b220a,
@@ -91,15 +98,13 @@
   --chat-ink: #14232e;          --chat-muted: #6b7680;        --chat-faint: #9aa3aa;        --chat-accent: #276392;
   --chat-positive: #3f9a5c;     --chat-negative: #c2410c;     --chat-icon: #3e4a54;
   --chat-surface: #fff;         --chat-subtle: #f7f5f1;       --chat-field: #f4f2ee;        --chat-approve: #e3f2e7;
-  --chat-bar: #dce3e7;          --chat-track: #efece6;        --chat-foot: #fbfaf8;         --chat-send: #000;
+  --chat-bar: #dce3e7;          --chat-send: #000;
   --chat-edge: #ece9e4;         --chat-edge-strong: #e2ded7;  --chat-row: #f0ede8;
   --chat-button-bevel: inset 0 2px 3px rgba(255, 255, 255, 0.28), inset 0 -3px 5px rgba(0, 0, 0, 0.45),
     inset 2px 0 6px rgba(138, 132, 126, 0.25);
   --chat-card-shadow: 0 1px 2px rgba(27, 27, 34, 0.04), 0 8px 20px -6px rgba(27, 27, 34, 0.05),
     0 16px 40px -12px rgba(31, 77, 115, 0.05), inset 0 2px 3px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(140, 133, 120, 0.06);
   --chat-field-inset: inset 0 2px 5px rgba(61, 51, 36, 0.12), inset 0 0 1px rgba(61, 51, 36, 0.06), inset 0 -1px 1px rgba(255, 255, 255, 0.8);
-  --chat-field-focus: 0 1px 2px rgba(27, 27, 34, 0.05), 0 10px 28px -6px rgba(27, 27, 34, 0.08);
-  --chat-tile-shadow: 0 2px 6px rgba(61, 51, 36, 0.14);
   --chat-pop-shadow: 0 8px 20px -6px rgba(27, 27, 34, 0.08), 0 1px 2px rgba(27, 27, 34, 0.05);
   /* Tones: the band, the icon tile on it and the strong colour (icons, a footer's figure). */
   --chat-info-fill: #e6eef4;    --chat-info-tile: #d6e3ee;    --chat-info: #3b6fd8;
@@ -118,10 +123,14 @@
 [data-tint="coral"] { --harbor: var(--harbor-coral); --harbor-top: var(--harbor-coral-top); --harbor-deep: var(--harbor-coral-deep); --harbor-shade: var(--harbor-coral-shade); }
 [data-tint="pink"] { --harbor: var(--harbor-pink); --harbor-top: var(--harbor-pink-top); --harbor-deep: var(--harbor-pink-deep); --harbor-shade: var(--harbor-pink-shade); }
 [data-tint="beige"] { --harbor: var(--harbor-beige); --harbor-top: var(--harbor-beige-top); --harbor-deep: var(--harbor-beige-deep); --harbor-shade: var(--harbor-beige-shade); }
+[data-tint="lime"] { --harbor: var(--harbor-lime); --harbor-top: var(--harbor-lime-top); --harbor-deep: var(--harbor-lime-deep); --harbor-shade: var(--harbor-lime-shade); }
+[data-tint="blue"] { --harbor: var(--harbor-blue); --harbor-top: var(--harbor-blue-top); --harbor-deep: var(--harbor-blue-deep); --harbor-shade: var(--harbor-blue-shade); }
+[data-tint="orchid"] { --harbor: var(--harbor-orchid); --harbor-top: var(--harbor-orchid-top); --harbor-deep: var(--harbor-orchid-deep); --harbor-shade: var(--harbor-orchid-shade); }
+[data-tint="slate"] { --harbor: var(--harbor-slate); --harbor-top: var(--harbor-slate-top); --harbor-deep: var(--harbor-slate-deep); --harbor-shade: var(--harbor-slate-shade); }
 
 /*
  * One colour per campaign, everywhere it shows: a soft row fill (filters, labels), a dot, and an ink for its word on
- * white. Set on an element with data-tint; campaignTone() in lib/campaign-tone.ts picks the tone.
+ * white. Set on an element with data-tint; campaignTone() in lib/campaigns/campaign-tone.ts picks the tone.
  */
 :root {
   --harbor-mint-row: #dcf1e1;  --harbor-mint-dot: #7dbe8e;  --harbor-mint-ink: #2f6e43;
@@ -132,6 +141,10 @@
   --harbor-coral-row: #fcdcd4; --harbor-coral-dot: #e48877; --harbor-coral-ink: #8f3a2c;
   --harbor-pink-row: #f9dce4;  --harbor-pink-dot: #d98aa1;  --harbor-pink-ink: #8f3a55;
   --harbor-beige-row: #ebe6dc; --harbor-beige-dot: #aea28c; --harbor-beige-ink: #5f5546;
+  --harbor-lime-row: #e5f0c4;  --harbor-lime-dot: #a6bb50;  --harbor-lime-ink: #556215;
+  --harbor-blue-row: #c9e3fe;  --harbor-blue-dot: #64a6e9;  --harbor-blue-ink: #185a95;
+  --harbor-orchid-row: #f3cef3; --harbor-orchid-dot: #cd88ce; --harbor-orchid-ink: #79377b;
+  --harbor-slate-row: #d1dae4; --harbor-slate-dot: #8095aa; --harbor-slate-ink: #414f5d;
 }
 [data-tint="mint"] { --harbor-row: var(--harbor-mint-row); --harbor-dot: var(--harbor-mint-dot); --harbor-ink: var(--harbor-mint-ink); }
 [data-tint="sky"] { --harbor-row: var(--harbor-sky-row); --harbor-dot: var(--harbor-sky-dot); --harbor-ink: var(--harbor-sky-ink); }
@@ -141,3 +154,7 @@
 [data-tint="coral"] { --harbor-row: var(--harbor-coral-row); --harbor-dot: var(--harbor-coral-dot); --harbor-ink: var(--harbor-coral-ink); }
 [data-tint="pink"] { --harbor-row: var(--harbor-pink-row); --harbor-dot: var(--harbor-pink-dot); --harbor-ink: var(--harbor-pink-ink); }
 [data-tint="beige"] { --harbor-row: var(--harbor-beige-row); --harbor-dot: var(--harbor-beige-dot); --harbor-ink: var(--harbor-beige-ink); }
+[data-tint="lime"] { --harbor-row: var(--harbor-lime-row); --harbor-dot: var(--harbor-lime-dot); --harbor-ink: var(--harbor-lime-ink); }
+[data-tint="blue"] { --harbor-row: var(--harbor-blue-row); --harbor-dot: var(--harbor-blue-dot); --harbor-ink: var(--harbor-blue-ink); }
+[data-tint="orchid"] { --harbor-row: var(--harbor-orchid-row); --harbor-dot: var(--harbor-orchid-dot); --harbor-ink: var(--harbor-orchid-ink); }
+[data-tint="slate"] { --harbor-row: var(--harbor-slate-row); --harbor-dot: var(--harbor-slate-dot); --harbor-ink: var(--harbor-slate-ink); }

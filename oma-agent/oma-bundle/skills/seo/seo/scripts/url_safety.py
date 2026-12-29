@@ -99,6 +99,17 @@ no other port on the proxy's address, never link-local or a metadata
 address. The raw HTTP path and the browser guard share the one check
 (``_resolve_proxy_endpoint``).
 
+OMA's session containers
+========================
+An agent's commands can run in a container that has no DNS and one way out,
+OMA's own web proxy (``oma_session.proxy()``). That proxy looks a name up
+once, refuses it unless every address is public, and connects to the address
+it checked. So nothing is resolved here: ``_ask_session_proxy`` asks the
+proxy about each host instead, a strict validator returns
+``BY_SESSION_PROXY`` in place of an address, and the pin refuses to let that
+host be reached any other way. Hostname and IP-literal rules still apply
+first. Any other proxy leaves every check as it is.
+
 Browser fetches
 ===============
 Playwright/Chromium-based fetches (``render_page.py``,
@@ -122,6 +133,7 @@ import ipaddress
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -140,8 +152,14 @@ except ImportError as exc:  # pragma: no cover - hard dependency
         "Install with: pip install -r requirements.txt"
     ) from exc
 
+_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import oma_session  # noqa: E402
+
 
 __all__ = [
+    "BY_SESSION_PROXY",
     "DEFAULT_REQUEST_HEADERS",
     "DEFAULT_USER_AGENT",
     "URLSafetyError",
@@ -206,6 +224,45 @@ _BLOCKED_HOSTNAMES: frozenset[str] = frozenset(
 
 class URLSafetyError(ValueError):
     """Raised when a URL fails SSRF safety checks."""
+
+
+# Stands where an address would, for a host that OMA's session proxy checked
+# and connects to itself. It is no address, so nothing can dial it.
+BY_SESSION_PROXY = "by-session-proxy"
+_SESSION_PROXY_TIMEOUT = 15
+_session_answers: dict[tuple[str, int], str] = {}  # what the proxy said, "" for yes
+
+
+def _goes_through_session_proxy(url: str) -> bool:
+    return oma_session.proxy() is not None and bool(
+        requests.utils.select_proxy(url, requests.utils.get_environ_proxies(url))
+    )
+
+
+def _ask_session_proxy(hostname: str, port: int) -> None:
+    """Raise ``URLSafetyError`` unless the session's proxy connects to this host.
+
+    A host that is public but doesn't answer passes: the request itself
+    reports that, as it does after a normal lookup.
+    """
+    key = (hostname, port)
+    if key not in _session_answers:
+        problem = ""
+        try:
+            oma_session.tunnel(hostname, port, _SESSION_PROXY_TIMEOUT).close()
+        except oma_session.NoWeb as exc:
+            raise URLSafetyError(
+                f"This session can't reach the web now, which says nothing about {hostname}: {exc}"
+            ) from exc
+        except oma_session.Refused as exc:
+            problem = f"Refused by the session's web proxy: {exc}"
+        except oma_session.NoHost as exc:
+            problem = f"DNS resolution failed for {hostname}: {exc}"
+        except OSError:
+            pass
+        _session_answers[key] = problem
+    if _session_answers[key]:
+        raise URLSafetyError(_session_answers[key])
 
 
 def _raw_authority(url: str) -> str:
@@ -545,6 +602,8 @@ def _is_trusted_proxy(hostname: str, port: Optional[int]) -> bool:
         return False
     if _looks_like_ip(hostname) and not _is_allowlistable_ip(hostname):
         return False
+    if oma_session.proxy() == (hostname, port):
+        return True
     for entry_host, entry_port in _trusted_proxies():
         if entry_host != hostname:
             continue
@@ -561,6 +620,8 @@ def _is_trusted_proxy_host(hostname: Optional[str]) -> bool:
     """
     if not hostname:
         return False
+    if hostname == (oma_session.proxy() or (None,))[0]:
+        return True
     return any(entry_host == hostname for entry_host, _ in _trusted_proxies())
 
 
@@ -777,6 +838,10 @@ def _validate_url_addresses(
         ):
             raise URLSafetyError(f"Blocked IP literal: {hostname}")
         return url, (str(literal),)
+
+    if _goes_through_session_proxy(url):
+        _ask_session_proxy(hostname, port)
+        return url, (BY_SESSION_PROXY,)
 
     try:
         addrinfo = socket.getaddrinfo(
@@ -1205,6 +1270,11 @@ def _pin_dns(
         # Branch 1: the originally-pinned host returns the validated IP
         # without any further resolver call.
         if host and host.lower() == target:
+            if pinned_ip == BY_SESSION_PROXY:
+                raise socket.gaierror(
+                    socket.EAI_FAIL,
+                    f"url_safety: {host} is reached through the session's web proxy only",
+                )
             if port_bound and not _local_pin_allows_port(target, port, requested_port):
                 raise socket.gaierror(
                     socket.EAI_FAIL,
@@ -1594,6 +1664,15 @@ class ProxiedRequestRefused(URLSafetyError, requests.exceptions.ConnectionError)
     """
 
 
+_SESSION_PROXY_TITLES = frozenset(
+    {
+        "Address refused", "App copy not running", "Bad answer", "Host not found", "Host not reachable",
+        "Host too slow", "Name lookup too slow", "No web access", "Port refused",
+        "Too many connections",
+    }
+)
+
+
 class _ProxyGuardSession(requests.Session):
     """A ``Session`` that validates every request it sends through a proxy.
 
@@ -1641,7 +1720,19 @@ class _ProxyGuardSession(requests.Session):
                     f"url_safety: refused to send a request through the "
                     f"configured proxy: {exc}"
                 ) from exc
-        return super().send(request, **kwargs)
+        response = super().send(request, **kwargs)
+        # A plain-HTTP request has no tunnel, so the session proxy's own
+        # refusal looks like the site's answer. Its titles are its own.
+        if (
+            response.reason in _SESSION_PROXY_TITLES
+            and url.lower().startswith("http:")
+            and _goes_through_session_proxy(url)
+        ):
+            response.close()
+            raise requests.exceptions.ProxyError(
+                f"{hop_host}: {response.reason} (the session's web proxy)", request=request
+            )
+        return response
 
 
 def _hostname_or_none(url: str) -> Optional[str]:
@@ -1803,6 +1894,11 @@ def make_safe_playwright_route_handler(
             # (e.g. attacker.example/redirect -> metadata.google.internal).
             if normalized in _BLOCKED_HOSTNAMES:
                 route.abort()
+                return
+
+            if _goes_through_session_proxy(request.url):
+                _validate_url_addresses(request.url, local_targets=False)
+                route.continue_()
                 return
 
             # Dual-stack resolution: Chromium may use IPv6 even when a

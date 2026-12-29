@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { WorkspaceRequestError } from "../lib/server/agent-workspace";
-import { ownerTimeZoneResponse } from "../lib/server/owner-time-zone-http";
-import { browserTimeZone, currentTimeZoneName, firstGuessSettled, timeZoneChoices } from "../lib/time-zone";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { ownerTimeZoneResponse } from "../lib/server/settings/owner-time-zone-http";
+import { browserTimeZone, currentTimeZoneName, firstGuessSettled, timeZoneChoices } from "../lib/settings/time-zone";
 
 const origin = "http://localhost:3000";
 const url = `${origin}/api/settings/time-zone`;

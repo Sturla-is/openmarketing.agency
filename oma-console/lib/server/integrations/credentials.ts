@@ -9,7 +9,7 @@
  * integration and account), never returned by the API, and never echoed in errors.
  */
 
-import { fernetDecrypt, fernetEncrypt, parseFernetKey } from "../common/fernet";
+import { fernetDecrypt, fernetEncrypt, parseFernetKey } from "../shared/fernet";
 import {
   ValidationCollector,
   isPlainObject,
@@ -17,7 +17,7 @@ import {
   requiredString,
   validationError,
   type Location,
-} from "../common/validation";
+} from "../shared/validation";
 import { AUTH_TYPES, type AuthType } from "./types";
 
 export type IntegrationAuth =

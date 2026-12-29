@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fileAsk } from "../lib/block-questions";
-import { readBlockedTask, readBlockedTasks } from "../lib/server/blocked-tasks";
-import type { CampaignPublication } from "../lib/server/agent-publications";
-import type { TaskBoard, TaskDetail } from "../lib/tasks";
+import { fileAsk } from "../lib/publications/block-questions";
+import { readBlockedTask, readBlockedTasks } from "../lib/server/campaigns/blocked-tasks";
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+import type { TaskBoard, TaskDetail } from "../lib/campaigns/tasks";
 
 const task = (id: string, status: string, createdAt = 1, failure = "") => ({
   id, title: `Task ${id}`, status, assignee: "launch__writer", createdAt, summary: "", failure, commentCount: 0,

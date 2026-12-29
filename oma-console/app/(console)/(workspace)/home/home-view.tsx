@@ -12,13 +12,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 
-import { CampaignChatContext, type CampaignChat } from "@/components/campaign-chat-context";
+import { CampaignChatContext, type CampaignChat } from "@/components/chat/campaign-chat-context";
 import { Cushion } from "@/components/design-system";
-import { useSeconds } from "@/components/use-now";
+import { useSeconds } from "@/components/shared/use-now";
 import {
   firstSessionThread, focusCampaign, sessionDone, type FirstSessionState, type ThreadCampaign, type ThreadMessage,
-} from "@/lib/first-session";
-import { ago, feedHeading, thinkingFeed } from "@/lib/thinking-feed";
+} from "@/lib/onboarding/first-session";
+import { ago, feedHeading, thinkingFeed } from "@/lib/onboarding/thinking-feed";
 
 const second = 1_000;
 const minute = 60 * second;

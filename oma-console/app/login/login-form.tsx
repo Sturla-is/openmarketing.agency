@@ -3,8 +3,8 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { loginAction, type AuthFormState } from "@/app/actions/auth";
 import { Cushion } from "@/components/design-system";
-import { PasswordField } from "@/components/password-field";
-import { signInReturnPath } from "@/lib/secret-links";
+import { PasswordField } from "@/components/shell/password-field";
+import { signInReturnPath } from "@/lib/auth/secret-links";
 
 const subscribe = () => () => {};
 const returnPath = () => signInReturnPath(new URLSearchParams(window.location.search).get("next")) ?? "";

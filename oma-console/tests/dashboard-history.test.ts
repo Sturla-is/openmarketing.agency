@@ -10,8 +10,8 @@ import { test } from "node:test";
 import { getDb } from "../lib/db";
 import {
   designedWithoutHistory, historyCheckMs, readAnalytics, redesignWithHistory, startMissingDashboards, trendReady,
-} from "../lib/server/analytics";
-import type { MeasurementField } from "../lib/server/campaign-observations";
+} from "../lib/server/results/analytics";
+import type { MeasurementField } from "../lib/server/results/campaign-observations";
 
 const now = Date.UTC(2026, 11, 19, 12);
 const day = 86_400_000;

@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { getDb } from "../lib/db";
-import { campaignActivityQuery, readCampaignActivity } from "../lib/server/campaign-activity";
+import { campaignActivityQuery, readCampaignActivity } from "../lib/server/campaigns/campaign-activity";
 
 const campaign = "fixture";
 const user = "00000000-0000-4000-8000-000000000001";

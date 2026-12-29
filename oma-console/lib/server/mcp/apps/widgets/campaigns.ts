@@ -1,8 +1,8 @@
 /**
- * Campaign list: `list_campaigns`, drawn as the Console's Campaigns page (components/campaign-library.tsx and
+ * Campaign list: `list_campaigns`, drawn as the Console's Campaigns page (components/campaigns/campaign-library.tsx and
  * app/(console)/(workspace)/campaigns/campaigns.css): the heading, the filter tabs and search, and each campaign as its
  * card in its colour. Opening a campaign reads it with `read_campaign` and shows its Overview in place, as the campaign
- * page draws it (components/campaign-overview.tsx, campaign-glance.tsx and campaigns/[id]/campaign.css).
+ * page draws it (components/campaigns/campaign-overview.tsx, campaign-glance.tsx and campaigns/[id]/campaign.css).
  *
  * Pictures (agent mascots, tool logos, channel tiles, the lifebuoy) load from the Console's own public/design-system
  * files through O.consoleLink; when OMA doesn't know the Console's address they're left out (a tool shows its letter).
@@ -15,7 +15,7 @@ const SCRIPT = String.raw`
   var opened = {}, loading = {}, problems = {};
   var filter = "all", query = "";
 
-  // ---- Icons: OmaIcon glyphs (components/oma-icons.tsx) and lucide-react paths, drawn as inline SVG.
+  // ---- Icons: OmaIcon glyphs (components/shared/oma-icons.tsx) and lucide-react paths, drawn as inline SVG.
   function stroke(d, width) {
     return s("path", { d: d, stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round" });
   }
@@ -59,7 +59,8 @@ const SCRIPT = String.raw`
   }
   function mascot(name, size, title) { return art("agents/" + name + ".webp", size, title); }
 
-  // ---- A campaign's word and colour (app/onboarding/campaign-look.ts, lib/campaign-tone.ts).
+  // ---- A campaign's word and colour (app/onboarding/campaign-look.ts, lib/campaigns/campaign-tone.ts). Its own colour comes
+  // with the card; one from before that shows its kind's.
   var WORDS = [
     [/\bai\b.*(search|answer|citation)|\b[ag]eo\b|citation|llm/i, "AEO"],
     [/technical|site health|crawl|index/i, "Tech SEO"],
@@ -104,7 +105,7 @@ const SCRIPT = String.raw`
     return value;
   }
   function toneOf(campaign) {
-    return WORD_TONES[campaignWord(str(campaign.name), str(campaign.description))] || SPARE[hash(str(campaign.id)) % SPARE.length];
+    return O.campaignTone(campaign.id, WORD_TONES[campaignWord(str(campaign.name), str(campaign.description))] || SPARE[hash(str(campaign.id)) % SPARE.length]);
   }
 
   // ---- Agents as mascots (components/design-system/crew.tsx).
@@ -136,7 +137,7 @@ const SCRIPT = String.raw`
   }
   function roleLabel(role) { return str(role).replace(/\b(seo|geo|pr|ai|ux|ui|cms|crm)\b/gi, function (word) { return word.toUpperCase(); }); }
 
-  // ---- Tools and channels (components/tool-logo.tsx, lib/platform-look.ts).
+  // ---- Tools and channels (components/campaigns/tool-logo.tsx, lib/brand/platform-look.ts).
   var TILES = { x: "x", twitter: "x", linkedin: "linkedin", instagram: "instagram", tiktok: "tiktok", email: "email", listmonk: "email" };
   function toolLogo(tool) {
     var name = str(tool.name) || str(tool.id);
@@ -594,6 +595,10 @@ const CSS = String.raw`
 [data-tint="coral"] { --harbor: #f7c2b6; --harbor-top: #fde0d9; --harbor-deep: #e69182; --harbor-shade: rgba(200, 92, 70, 0.34); --harbor-row: #fcdcd4; --harbor-dot: #e48877; --harbor-ink: #8f3a2c; }
 [data-tint="pink"] { --harbor: #f3c2d0; --harbor-top: #fce3ea; --harbor-deep: #dd95aa; --harbor-shade: rgba(190, 80, 120, 0.32); --harbor-row: #f9dce4; --harbor-dot: #d98aa1; --harbor-ink: #8f3a55; }
 [data-tint="beige"] { --harbor: #ded7c9; --harbor-top: #f0ece6; --harbor-deep: #c9bda6; --harbor-shade: rgba(140, 120, 90, 0.3); --harbor-row: #ebe6dc; --harbor-dot: #aea28c; --harbor-ink: #5f5546; }
+[data-tint="lime"] { --harbor: #d5e69a; --harbor-top: #e9f4c9; --harbor-deep: #bbd06f; --harbor-shade: rgba(130, 150, 45, 0.34); --harbor-row: #e5f0c4; --harbor-dot: #a6bb50; --harbor-ink: #556215; }
+[data-tint="blue"] { --harbor: #a5d1fe; --harbor-top: #d2e7fe; --harbor-deep: #79b9fb; --harbor-shade: rgba(45, 115, 200, 0.32); --harbor-row: #c9e3fe; --harbor-dot: #64a6e9; --harbor-ink: #185a95; }
+[data-tint="orchid"] { --harbor: #eebdef; --harbor-top: #f7dff7; --harbor-deep: #df9ce0; --harbor-shade: rgba(165, 70, 165, 0.32); --harbor-row: #f3cef3; --harbor-dot: #cd88ce; --harbor-ink: #79377b; }
+[data-tint="slate"] { --harbor: #bdc9d5; --harbor-top: #dbe2e9; --harbor-deep: #9dafc2; --harbor-shade: rgba(75, 95, 120, 0.3); --harbor-row: #d1dae4; --harbor-dot: #8095aa; --harbor-ink: #414f5d; }
 
 /* The page */
 .camp-page {
@@ -809,6 +814,10 @@ const CSS = String.raw`
 .ds-harbor-word[data-tint="coral"] { --word-1: #f0a898; --word-2: #e69182; --word-3: #d4705f; }
 .ds-harbor-word[data-tint="pink"] { --word-1: #eab0c1; --word-2: #dd95aa; --word-3: #c97790; }
 .ds-harbor-word[data-tint="beige"] { --word-1: #cdc2ad; --word-2: #b3a793; --word-3: #9a8d77; }
+.ds-harbor-word[data-tint="lime"] { --word-1: #c1d47c; --word-2: #aabe58; --word-3: #91a538; }
+.ds-harbor-word[data-tint="blue"] { --word-1: #84befa; --word-2: #64aaf0; --word-3: #4192df; }
+.ds-harbor-word[data-tint="orchid"] { --word-1: #e6aee7; --word-2: #d794d8; --word-3: #bf76c1; }
+.ds-harbor-word[data-tint="slate"] { --word-1: #a6b6c7; --word-2: #879baf; --word-3: #6b8096; }
 .ds-harbor-word-back { display: block; color: transparent; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.75), 0 -1px 0 rgba(10, 37, 48, 0.1); }
 .ds-harbor-word-face {
   position: absolute; top: 0; left: 0; background: linear-gradient(180deg, var(--word-3) 0%, var(--word-2) 32%, var(--word-1) 100%);

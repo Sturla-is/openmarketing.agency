@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WorkspaceRequestError } from "../lib/server/agent-workspace";
-import { defaultAgentToolsResponse } from "../lib/server/default-agent-tools-http";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { defaultAgentToolsResponse } from "../lib/server/settings/default-agent-tools-http";
 
 const origin = "http://localhost:3000";
 const url = `${origin}/api/settings/default-tools`;

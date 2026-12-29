@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
-import { OnboardingStatus } from "../components/onboarding-banner";
-import { mergeActivity, onboardingView, type OnboardingCard, type OnboardingSnapshot } from "../lib/onboarding-progress";
+import { mergeActivity, onboardingView, type OnboardingCard, type OnboardingSnapshot } from "../lib/onboarding/onboarding-progress";
 
 const initial: OnboardingSnapshot = {
   board: "ready", campaignIds: ["search"], cards: [],
@@ -147,15 +144,10 @@ test("an agent's question to the owner shows as written, even when a run also fa
   assert.ok(view.feed.some(({ text }) => text === `Market needs attention: ${question}`));
 });
 
-test("the setup banner shows a stopped launch step in plain words", () => {
+test("a stopped launch step is told in plain words", () => {
   const cards = [...research.map((key) => card(key, "done")), card("visuals", "done"),
     card("design-system", "blocked", { failure: protocolViolation })];
   const view = onboardingView({ ...initial, cards, confirmed: true }, "example.com");
   assert.equal(view.launch.problem, stopped);
-  const html = renderToStaticMarkup(createElement(OnboardingStatus, {
-    progress: { ...view, site: "example.com", brandName: null, setupRun: "active" },
-  }));
-  assert.match(html, /This step stopped before it finished/);
-  assert.match(html, /href="\/approvals"/);
-  assert.doesNotMatch(html, workerText);
+  assert.doesNotMatch(view.launch.problem, workerText);
 });

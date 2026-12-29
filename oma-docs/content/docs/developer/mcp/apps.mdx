@@ -35,7 +35,7 @@ Pictures, such as platform tiles, tool logos and asset previews, are the Console
 
 ### Today
 
-`widgets/today.ts`. The short answer to "what needs me?": drafts to approve, questions to answer, and what went out and goes out within a day. **Approve** shows on a draft that a plain yes sends as it is. A draft that needs a choice first, such as one whose time has passed, says so and opens in the Console. A waiting task shows its agent's answers as buttons. Each part starts with its first three, and a button shows the rest in place.
+`widgets/today.ts`. The short answer to "what needs me?": drafts to approve, questions to answer, and what went out and goes out within a day. **Approve** shows on a draft that a plain yes sends as it is. A draft that needs a choice first, such as one whose time has passed, says so and opens in the Console. A waiting task shows its agent's answers as buttons. When agents in the [session sandbox](/docs/user/session-sandbox) ask for something only the owner may allow, the widget says how many requests wait and opens Approvals; a client can't read or answer them. Each part starts with its first three, and a button shows the rest in place.
 
 <Screenshot src="/images/mcp-apps/today.webp" alt="Today widget: two drafts, two things that need the owner, and what goes out and went out" width={752} height={977} />
 
@@ -203,11 +203,11 @@ On the Console side:
 | Path (under `oma-console/`) | What it holds |
 | --- | --- |
 | `app/api/chat/mcp-apps/` | Routes for the signed-in user that proxy the agent's record, lookup, `tools/call` and `resources/read`. POSTs must be same-origin JSON. |
-| `lib/server/mcp-apps.ts` | The client for the agent's `/v1/mcp-apps/` routes |
-| `lib/mcp-app-host.ts` | The view's Content Security Policy, host context and theme, and the JSON-RPC bridge that answers the view |
-| `components/mcp-app-frame.tsx` | The sandboxed iframe, the owner's confirmations, sizing and full screen |
-| `lib/mcp-app-context.ts` | Model context a view adds with `ui/update-model-context`, attached to the owner's next message |
-| `components/hermes-chat.tsx` | Places each view under its tool step, live and in history |
+| `lib/server/chat/mcp-apps.ts` | The client for the agent's `/v1/mcp-apps/` routes |
+| `lib/chat/mcp-app-host.ts` | The view's Content Security Policy, host context and theme, and the JSON-RPC bridge that answers the view |
+| `components/chat/mcp-app-frame.tsx` | The sandboxed iframe, the owner's confirmations, sizing and full screen |
+| `lib/chat/mcp-app-context.ts` | Model context a view adds with `ui/update-model-context`, attached to the owner's next message |
+| `components/chat/hermes-chat.tsx` | Places each view under its tool step, live and in history |
 
 The user-facing behaviour is in [Apps in the chat](/docs/user/console#apps-in-the-chat).
 

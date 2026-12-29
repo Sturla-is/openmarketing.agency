@@ -7,8 +7,8 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ComponentProps, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { guidedCampaign, guideSteps } from "../lib/first-campaign";
-import type { CampaignToolConnections, ToolIntegration } from "../lib/server/agent-workspace";
+import { guidedCampaign, guideSteps } from "../lib/onboarding/first-campaign";
+import type { CampaignToolConnections, ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 // The step's server actions need a request, and these tests only render it. Stylesheets load as nothing here.
 const require = createRequire(import.meta.url);

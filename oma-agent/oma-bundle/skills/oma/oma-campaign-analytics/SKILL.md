@@ -48,6 +48,7 @@ refuses them from the orchestrator.
 | `analytics-read <id> [--source S] [--account A] [--metric M] [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--breakdown B] [--limit N] [--before C]` | Saved observations, newest first (`--limit` defaults to 50, at most 100). Pass `next_cursor` as `--before` for the next page. Rows with a breakdown appear only when you name it. Never calls a provider. |
 | `analytics-breakdown <id> <source> <breakdown> [--metric M]` | A saved breakdown of a source, such as `google-search-console page`. |
 | `analytics-status <id>` | `state` (`queued`, `running`, `idle` or `unavailable`), `last_outcome`, `last_finished_at` and `last_successful_refresh_at`. |
+| `oma data tables`, `oma data query "SELECT ..."` | Without the prefix, and only in a sandboxed session: the tables of your own campaign's database, and one read-only SELECT on them, for a question the commands above don't answer. Add `--json` for JSON. Where `oma` has no `data` command, use `analytics-read`. |
 | `analytics-refresh <id>` | Asks for fresh numbers now. When idle, it runs the tested collectors directly; otherwise it queues the analyst. |
 | `kanban_create` with `assignee` `<id>__analyst` | Assigns a change to what is measured. The analyst saves the plan (`analytics-plan-save`, its command) and writes and tests the collectors. |
 

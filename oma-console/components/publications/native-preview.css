@@ -1,0 +1,986 @@
+/* Drafts as their platform draws them. Each look follows its platform's type, colours and spacing inside one card. */
+
+.np {
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.1);
+  color: #0f1419;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.np p, .np h3 { margin: 0; }
+.np-link { color: #1d9bf0; }
+
+/* Words the reviewer can click and change in the draft editor. The box keeps the platform's type, so these come
+   first and each look's own rules set the size. */
+.np-edit-area {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  outline: 2px solid #0a6e7e;
+  outline-offset: 3px;
+  background: rgba(10, 110, 126, 0.05);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  white-space: pre-wrap;
+}
+.np-edit {
+  border-radius: 6px;
+  outline: 1.5px dashed transparent;
+  outline-offset: 3px;
+  cursor: text;
+  transition: outline-color 0.15s ease, background 0.15s ease;
+}
+.np-edit:hover { outline-color: rgba(10, 110, 126, 0.5); background: rgba(10, 110, 126, 0.04); }
+.np-edit:focus-visible { outline: 2px solid #0a6e7e; }
+.np-edit-empty { color: #8a969b; font-style: italic; font-weight: 500; }
+
+.np-mark { display: block; flex: none; width: auto; max-width: 24px; }
+.np-mark-any { color: #6b7a80; }
+.np-tile { display: inline-grid; flex: none; place-items: center; border-radius: 28%; color: #fff; }
+.np-tile svg { width: 64%; height: 64%; }
+.np-tile-letter { font-family: system-ui, sans-serif; font-size: 0.8em; font-weight: 800; line-height: 1; }
+.np-tile[data-tone="instagram"] { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.np-tile[data-tone="facebook"] { border-radius: 50%; background: #1877f2; font-size: inherit; }
+.np-tile[data-tone="slack"] { background: #4a154b; }
+.np-tile[data-tone="email"] { background: #2e5262; }
+.np-tile[data-tone="hacker-news"] { border-radius: 3px; background: #ff6600; }
+.np-tile[data-tone="threads"] { background: #000; }
+.np-tile[data-tone="bluesky"] { background: #1083fe; }
+.np-tile[data-tone="telegram"] { border-radius: 50%; background: #2aabee; }
+.np-tile[data-tone="pinterest"] { border-radius: 50%; background: #e60023; }
+.np-tile[data-tone="product-hunt"] { border-radius: 50%; background: #da552f; }
+
+.np-face {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #f1e4d6;
+  color: #5a3e2b;
+  font-family: var(--ds-display, system-ui);
+  font-weight: 700;
+}
+.np-face[data-square] { border-radius: 8px; }
+.np-face img { width: 100%; height: 100%; object-fit: cover; }
+.np-face-other { color: #0a2530; }
+.np-face-other[data-tone="peach"] { background: linear-gradient(135deg, #ffd6c6, #f39a78); }
+.np-face-other[data-tone="sky"] { background: linear-gradient(135deg, #d8ecff, #8cc4f5); }
+.np-face-other[data-tone="mint"] { background: linear-gradient(135deg, #d3f3df, #8fd9ad); }
+.np-face-other[data-tone="lilac"] { background: linear-gradient(135deg, #ece6ff, #b9a8f2); }
+.np-face-other[data-tone="sun"] { background: linear-gradient(135deg, #fff0bf, #f4cc5e); }
+.np-face-other[data-tone="sand"] { background: linear-gradient(135deg, #f4ede4, #dcc9b2); }
+
+/* A post's pictures, laid out as its network's feed lays them out (lib/publications/picture-frame.ts). A picture is cut only where
+   the network cuts it, and exactly as much; the reviewer can still open each one whole. */
+.np-media { display: grid; gap: 2px; overflow: hidden; border-radius: 16px; box-shadow: 0 0 0 1px #cfd9de; }
+.np-media img, .np-media video { display: block; max-width: 100%; }
+/* A lone picture shows whole, as wide as the post. Where the network has a frame (`data-frame`), a picture past its
+   bounds is cut to them once it is measured (`--np-frame`), as the network cuts it. */
+.np-media[data-count="1"] > img { width: 100%; height: auto; }
+.np-media[data-frame] > img { aspect-ratio: var(--np-frame, auto); object-fit: cover; }
+/* Elsewhere a very tall one is made smaller, never cut, and centred. */
+.np-media[data-count="1"]:not([data-frame]) > img { width: auto; max-height: 640px; justify-self: center; }
+/* A video is never cropped: it shows whole on a dark ground. Alone, its frame takes the video's own shape. */
+.np-media video { width: 100%; background: #000; object-fit: contain; }
+.np-media[data-count="1"] video { height: auto; max-height: 560px; aspect-ratio: var(--np-ratio, 16 / 9); }
+/* Every picture whole, side by side at one height, scrolled sideways, as Threads shows them and X shows three or more. */
+.np-media[data-layout="row"] { display: flex; overflow-x: auto; border-radius: 12px; box-shadow: none; gap: 6px; }
+.np-media[data-layout="row"] > .np-cell { flex: none; height: 260px; border-radius: 10px; box-shadow: inset 0 0 0 1px #e1e6e8; }
+.np-media[data-layout="row"] > .np-cell > :is(img, video) { width: auto; max-width: none; height: 100%; object-fit: contain; }
+.np-media[data-layout="row"] > .np-cell > video { aspect-ratio: var(--np-ratio, 9 / 16); }
+/* A grid as Bluesky and Mastodon draw it: 16:9 in all, two side by side, three with a tall one on the left, four in
+   two rows. Each cell is cut to its shape; a click opens the picture whole. */
+.np-media[data-layout="grid"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; aspect-ratio: 16 / 9; }
+.np-media[data-layout="grid"]:is([data-count="3"], [data-count="4"]) { grid-template-rows: 1fr 1fr; }
+.np-media[data-layout="grid"][data-count="3"] > :first-child { grid-row: span 2; }
+/* A block placed tile by tile from the pictures' own shapes (lib/publications/picture-frame.ts): X's two side by side, LinkedIn's
+   block. A tile matches its picture's shape, except LinkedIn's small tiles, cut to fit as LinkedIn cuts them. */
+.np-media:is([data-layout="pair"], [data-layout="linkedin"]) { position: relative; display: block; width: 100%; background: #fff; }
+.np-media:is([data-layout="pair"], [data-layout="linkedin"]) > .np-cell { position: absolute; }
+.np-media:is([data-layout="pair"], [data-layout="linkedin"]):not([data-measured]) > .np-cell > img { object-fit: contain; }
+.np-cell { position: relative; display: block; min-width: 0; min-height: 0; overflow: hidden; padding: 0; border: 0; background: #e8ecee; cursor: zoom-in; }
+.np-cell > img, .np-cell > video { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+.np-cell > video { object-fit: contain; cursor: auto; }
+.np-cell-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 26px; font-weight: 600; }
+.np-media-note { margin-top: 6px; color: #536471; font-size: 13px; }
+.np-media-note button { padding: 0; border: 0; background: none; color: #0a6e7e; font: inherit; font-weight: 700; cursor: pointer; }
+.np-media-note button:hover { text-decoration: underline; }
+.np-fd-post > :is(.np-media-note, .np-files), .np-fd-post > .np-with-tray > :is(.np-media-note, .np-files) { margin: -2px 16px 6px; }
+/* One picture at a time, whole, on a light ground; opened from the feed's crop, it has a way back above it. */
+.np-whole { display: block; width: 100%; height: auto; max-height: 640px; background: #f0f2f5; object-fit: contain; }
+video.np-whole { aspect-ratio: var(--np-ratio, 16 / 9); max-height: 560px; background: #000; }
+.np-whole-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px; padding: 4px 10px 4px 6px; border: 0; border-radius: 999px;
+  background: #eef1f3; color: #0f1419; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.np-whole-back:hover { background: #e2e7ea; }
+.np-fd-post > .np-whole-back, .np-fd-post > .np-with-tray > .np-whole-back { align-self: flex-start; margin-left: 16px; }
+.np-files { color: #536471; font-size: 13px; }
+
+.np-fold-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; white-space: pre-wrap; }
+.np-fold-text[data-open] { display: block; }
+.np-fold-more { margin-top: 2px; padding: 0; border: 0; background: none; color: #536471; font: inherit; font-weight: 600; cursor: pointer; }
+.np-fold-more:hover { text-decoration: underline; }
+.np-act { display: inline-flex; align-items: center; gap: 6px; }
+
+/* X, Threads, Bluesky and Mastodon: posts joined by a grey rail, a reply hanging under the post it answers. */
+.np-mb { width: 100%; max-width: 600px; margin-inline: auto; font-family: -apple-system, "Segoe UI", system-ui, Roboto, sans-serif; }
+.np-mb-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 0 16px 12px; }
+.np-mb-row:first-child { padding-top: 14px; }
+.np-mb-row[data-parent] { padding-bottom: 4px; }
+.np-mb-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.np-mb-rail i { flex: 1; width: 2px; min-height: 14px; border-radius: 1px; background: #cfd9de; }
+.np-mb-who { overflow: hidden; color: #536471; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.np-mb-who strong { color: #0f1419; font-weight: 700; }
+.np-mb-replying { display: block; color: #536471; font-size: 15px; }
+.np-mb-text { margin-top: 2px; font-size: 15px; line-height: 20px; white-space: pre-wrap; }
+.np-mb-media { margin-top: 12px; }
+/* One picture shows whole at any shape: as wide as the post up to a 4:5 box, and a taller one narrower, on the left,
+   as X and Threads show it. */
+.np-mb-body { position: relative; container-type: inline-size; }
+.np-mb-more { position: absolute; top: 2px; right: 0; color: #536471; }
+.np-mb-body:has(> .np-mb-more) > .np-mb-who { padding-right: 24px; }
+.np-mb-media[data-count="1"]:has(> img) { width: fit-content; max-width: 100%; }
+.np-mb-media[data-count="1"] > img { max-height: 125cqw; }
+.np-mb-acts { display: flex; justify-content: space-between; max-width: 440px; margin-top: 10px; color: #536471; font-size: 13px; }
+.np-mb-acts .np-act { gap: 4px; }
+.np-mb-end { display: inline-flex; gap: 14px; }
+.np-mb[data-app="threads"] { color: #000; }
+.np-mb[data-app="threads"] .np-mb-acts { justify-content: flex-start; gap: 18px; color: #000; }
+.np-mb[data-app="threads"] .np-link { color: #0095f6; }
+.np-mb[data-app="bluesky"] .np-link { color: #1083fe; }
+.np-mb[data-app="bluesky"] .np-mb-who strong, .np-mb[data-app="mastodon"] .np-mb-who strong { font-weight: 600; }
+.np-mb[data-app="mastodon"] .np-link { color: #6364ff; }
+
+/* Reddit: the post in its subreddit, comments on a rail, a reply nested under the comment it answers. */
+.np-rd { color: #0f1a1c; font-family: "IBM Plex Sans", -apple-system, system-ui, sans-serif; font-size: 14px; }
+.np-rd .np-link { color: #0045ac; }
+.np-rd-bar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid #e5ebee; font-size: 13px; }
+.np-rd-search { display: flex; flex: 1; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; background: #e5ebee; color: #576f76; }
+.np-rd-create { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.np-rd-me { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #ff4500, #ffb000); }
+.np-rd-post { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 12px; }
+.np-rd-meta { display: flex; align-items: center; gap: 8px; color: #576f76; font-size: 12px; line-height: 1.35; }
+.np-rd-meta strong { color: #0f1a1c; font-weight: 600; }
+/* Our own post: the subreddit's mark beside its name, and who posts under the name. */
+.np-rd-meta[data-ours] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; }
+.np-rd-meta[data-ours] > .np-rd-sub { grid-row: span 2; }
+.np-rd-meta[data-ours] > .np-rd-author { grid-column: 2; }
+.np-rd-more { color: #0f1a1c; }
+.np-rd-sub { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #0045ac; color: #fff; font-size: 13px; font-weight: 800; }
+.np-rd-join { display: inline-flex; align-items: center; height: 28px; margin-left: auto; padding: 0 12px; border-radius: 999px; background: #0a449b; color: #fff; font-size: 12px; font-weight: 600; }
+.np-rd-title { color: #0f1a1c; font-size: 20px; font-weight: 600; line-height: 26px; }
+.np-rd-text { font-size: 14px; line-height: 21px; white-space: pre-wrap; }
+.np-rd-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.np-rd-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 999px; background: #e5ebee; color: #0f1a1c; font-size: 12px; font-weight: 600; }
+.np-rd-join-box { display: flex; align-items: center; height: 40px; margin: 0 16px 10px; padding: 0 16px; border-radius: 999px; box-shadow: inset 0 0 0 1px #c9d4d8; color: #576f76; }
+.np-rd-sort { display: flex; align-items: center; gap: 6px; padding: 0 16px 8px; color: #576f76; font-size: 12px; }
+.np-rd-sort b { color: #0f1a1c; }
+.np-rd-sort span { display: inline-flex; align-items: center; gap: 6px; height: 30px; margin-left: 12px; padding: 0 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px #c9d4d8; }
+.np-rd-comments { padding: 2px 16px 14px; border-top: 1px solid #edf1f3; }
+.np-rd-comment { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding-top: 12px; }
+.np-rd-crail { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.np-rd-crail i { flex: 1; width: 1px; background: #d7dfe2; }
+.np-rd-cbody { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.np-rd-who { color: #576f76; font-size: 12px; }
+.np-rd-who strong { color: #0f1a1c; font-weight: 600; }
+.np-rd-cacts { display: flex; align-items: center; gap: 14px; color: #576f76; font-size: 12px; font-weight: 600; }
+.np-rd-cacts span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* LinkedIn and Facebook: a feed card, then its comments with the composer and the sort above them. */
+.np-fd { width: 100%; max-width: 555px; margin-inline: auto; }
+.np-fd-post { display: flex; flex-direction: column; }
+.np-fd-head { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px 6px; }
+.np-fd-head > div { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.np-fd-head strong { font-size: 14px; font-weight: 600; }
+.np-fd-head > div > span { display: inline-flex; align-items: center; gap: 4px; color: rgba(0, 0, 0, 0.6); font-size: 12px; }
+.np-fd-in { font-weight: 600; }
+.np-fd-follow { display: inline-flex; flex: none; align-items: center; gap: 2px; color: #0a66c2; font-size: 14px; font-weight: 600; }
+.np-fd-more { flex: none; color: #5e5e5e; }
+.np-fd-title { padding: 0 16px 6px; font-size: 16px; font-weight: 700; }
+.np-fd-text { padding: 2px 16px 10px; font-size: 14px; line-height: 20px; white-space: pre-wrap; }
+.np-fd-media { margin: 0 0 6px; border-radius: 0; box-shadow: none; }
+.np-fd-counts { display: flex; justify-content: space-between; gap: 8px; padding: 4px 16px 8px; color: rgba(0, 0, 0, 0.6); font-size: 12px; }
+.np-fd-reacts { display: inline-flex; align-items: center; }
+.np-fd-reacts i { width: 16px; height: 16px; margin-right: -4px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; }
+.np-fd-reacts i[data-r="like"] { background: #378fe9; }
+.np-fd-reacts i[data-r="love"] { background: #df704d; }
+.np-fd-reacts i[data-r="clap"] { background: #6dae4f; }
+.np-fd-reacts i:last-of-type { margin-right: 6px; }
+.np-fd-acts { display: flex; justify-content: space-around; gap: 4px; margin: 0 12px; padding: 2px 0; border-top: 1px solid #e8e8e8; color: rgba(0, 0, 0, 0.6); font-size: 14px; font-weight: 600; }
+.np-fd-acts .np-act { padding: 10px 8px; }
+.np-fd-comments { display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 14px; }
+.np-fd-compose { display: flex; align-items: center; gap: 8px; }
+.np-fd-compose > span:not(.np-face) { display: flex; flex: 1; align-items: center; height: 38px; padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px #8c8c8c; color: rgba(0, 0, 0, 0.6); font-size: 14px; }
+.np-fd-sort { display: inline-flex; align-items: center; gap: 2px; color: rgba(0, 0, 0, 0.6); font-size: 12px; font-weight: 600; }
+.np-fd-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.np-fd-cbody { min-width: 0; }
+.np-fd-bubble { padding: 8px 12px; border-radius: 0 8px 8px 8px; background: #f2f2f2; }
+.np-fd-cwho { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.np-fd-cwho strong { font-weight: 600; }
+.np-fd-cwho svg { flex: none; color: rgba(0, 0, 0, 0.6); }
+.np-fd-cwhen { display: block; color: rgba(0, 0, 0, 0.6); font-size: 12px; line-height: 16px; }
+.np-fd-ctext { margin-top: 4px; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.np-fd-cacts { display: inline-flex; gap: 8px; margin: 4px 0 0 4px; color: rgba(0, 0, 0, 0.6); font-size: 12px; font-weight: 600; }
+.np-fd-nested { margin-left: 48px; }
+.np-linkedin { color: rgba(0, 0, 0, 0.9); font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+.np-linkedin .np-link { color: #0a66c2; font-weight: 600; }
+/* LinkedIn draws a comment on the page itself, with no box around it. */
+.np-linkedin .np-fd-bubble { padding: 0; border-radius: 0; background: none; }
+.np-linkedin .np-fd-cacts { gap: 18px; margin: 8px 0 0; }
+.np-fd-author { margin-left: 6px; padding: 1px 8px; border-radius: 4px; background: #e9e9e8; color: rgba(0, 0, 0, 0.75); font-size: 12px; font-style: normal; font-weight: 400; line-height: 16px; }
+.np-facebook { color: #050505; font-family: "Segoe UI Historic", "Segoe UI", Helvetica, Arial, sans-serif; }
+.np-facebook .np-link { color: #0064d1; }
+.np-facebook .np-fd-head strong { font-size: 15px; }
+.np-facebook .np-fd-head > div > span { color: #65676b; font-size: 13px; }
+.np-facebook .np-fd-text { font-size: 15px; }
+/* Facebook shows one picture whole, centred on a ground as wide as the post, at most 550 high in its 680 column;
+   only a picture taller than 2:3 is cut, top and bottom, to 2:3. */
+.np-facebook .np-fd-media[data-count="1"] { container-type: inline-size; justify-items: center; background: #f0f2f5; }
+.np-facebook .np-fd-media[data-count="1"] img { width: auto; max-width: 100%; max-height: 81cqw; min-width: 54cqw; object-fit: cover; }
+.np-facebook .np-fd-acts { border-top-color: #ced0d4; color: #65676b; }
+.np-facebook .np-fd-compose > span:not(.np-face) { background: #f0f2f5; box-shadow: none; }
+.np-facebook .np-fd-bubble { border-radius: 18px; background: #f0f2f5; }
+.np-facebook .np-fd-cwho { font-size: 13px; }
+.np-facebook .np-fd-ctext { margin-top: 1px; font-size: 15px; }
+.np-facebook .np-fd-cacts { margin-left: 12px; color: #65676b; font-weight: 700; }
+.np-facebook .np-fd-cacts span { margin-right: 4px; font-weight: 400; }
+.np-facebook .np-fd-nested { margin-left: 40px; }
+/* Several pictures step one at a time, each whole at its own shape, with a note on how the feed shows them. */
+.np-fd-slide { display: block; width: 100%; height: auto; max-height: 640px; background: #f0f2f5; object-fit: contain; }
+.np-fd-note { padding: 6px 16px 8px; color: #65676b; font-size: 13px; }
+/* A LinkedIn document (a PDF carousel) in LinkedIn's viewer: the title on top, one whole page at a time at its own
+   shape, and "1 / 7" under it, clear of the page. */
+.np-doc { margin: 0 0 6px; background: #f3f2ef; }
+.np-doc-title { display: flex; align-items: baseline; gap: 8px; padding: 9px 16px; background: #1d2226; color: #fff; font-size: 14px; }
+.np-doc-title strong { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.np-doc-title span { flex: none; color: rgba(255, 255, 255, 0.7); font-size: 12px; }
+.np-doc-page { position: relative; }
+.np-doc-picture { display: block; width: 100%; height: auto; }
+.np-doc-count { display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; padding: 7px 16px; background: #1d2226;
+  color: #fff; font-size: 13px; font-weight: 600; }
+.np-doc-full { position: absolute; right: 10px; display: grid; place-items: center; padding: 2px; border: 0; background: none; color: #fff; cursor: pointer; }
+/* Full screen, the page fills the height between the title and the count, whole. */
+.np-doc:fullscreen { display: flex; flex-direction: column; background: #f3f2ef; }
+.np-doc:fullscreen .np-doc-page { display: grid; flex: 1; min-height: 0; place-items: center; }
+.np-doc:fullscreen .np-doc-picture { width: auto; max-width: 100%; height: 100%; object-fit: contain; }
+.np-doc-file { display: flex; align-items: center; gap: 12px; margin: 4px 16px 10px; padding: 14px 16px; border: 1px solid #e0dfdc; border-radius: 8px;
+  background: #fff; color: rgba(0, 0, 0, 0.6); }
+.np-doc-file > span { display: flex; flex-direction: column; font-size: 12px; }
+.np-doc-file strong { color: rgba(0, 0, 0, 0.9); font-size: 14px; font-weight: 600; }
+
+/* Instagram: the photo or carousel between the handle and the caption; comments under the post. */
+.np-ig { width: 100%; max-width: 470px; margin-inline: auto; color: #000; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+.np-ig .np-link { color: #00376b; }
+.np-ig-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.np-ig-head strong { font-weight: 600; }
+.np-ig-more { margin-left: auto; }
+.np-ig-ring { display: inline-flex; padding: 2px; border-radius: 50%; background: conic-gradient(#feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75); }
+.np-ig-ring .np-face { box-shadow: 0 0 0 2px #fff; }
+.np-slides { position: relative; }
+/* Instagram's frame: the first picture's shape, kept between 4:5 and 1.91:1 (`--np-ig-ratio`); its own shape until measured. */
+.np-ig-photo { display: block; width: 100%; height: auto; aspect-ratio: var(--np-ig-ratio, auto); background: #efefef; object-fit: cover; }
+/* A video shows whole at its own shape; until its size is known, as a vertical Reel. */
+video.np-ig-photo { aspect-ratio: var(--np-ratio, 9 / 16); max-height: 560px; background: #000; object-fit: contain; }
+.np-ig-theirs { aspect-ratio: 4 / 3; background: linear-gradient(135deg, #f2e7dc, #e7d8f2); }
+.np-ig-empty { aspect-ratio: 1; display: grid; place-items: center; align-content: center; gap: 8px; color: #737373; }
+.np-slides-count { position: absolute; top: 12px; right: 12px; padding: 4px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; font-weight: 600; }
+.np-slides-step { position: absolute; top: 50%; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.88); color: #262626; cursor: pointer; transform: translateY(-50%); }
+.np-slides-step[data-side="left"] { left: 10px; }
+.np-slides-step[data-side="right"] { right: 10px; }
+.np-ig-acts { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 12px 6px; }
+.np-ig-dots { position: absolute; left: 50%; display: inline-flex; gap: 4px; transform: translateX(-50%); }
+.np-ig-dots i { width: 6px; height: 6px; border-radius: 50%; background: #c7c7c7; }
+.np-ig-dots i[data-on] { background: #0095f6; }
+.np-ig-save { margin-left: auto; }
+.np-ig-likes { padding: 0 12px; font-weight: 600; }
+.np-ig-caption { padding: 2px 12px 12px; line-height: 18px; }
+.np-ig-caption > strong { font-weight: 600; }
+.np-ig-words { display: inline; white-space: pre-wrap; }
+.np-ig-caption .np-edit-area { display: block; margin-top: 6px; }
+.np-ig-all { padding: 0 12px 10px; color: #737373; }
+.np-ig-comments { display: flex; flex-direction: column; gap: 14px; padding: 10px 12px 14px; border-top: 1px solid #efefef; }
+.np-ig-comment { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.np-ig-cline { line-height: 18px; }
+.np-ig-cline strong { font-weight: 600; }
+.np-ig-cacts { display: inline-flex; gap: 12px; margin-top: 4px; color: #737373; font-size: 12px; font-weight: 600; }
+.np-ig-cheart { margin-top: 6px; color: #737373; }
+.np-ig-nested { margin-left: 40px; }
+
+/* YouTube: the player, its title and description, then the comments; TikTok: a phone-sized video with its caption. */
+.np-yt { color: #0f0f0f; font-family: Roboto, Arial, sans-serif; font-size: 14px; }
+.np-yt .np-link { color: #065fd4; }
+.np-yt-player { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; background: #0f0f0f; }
+/* The still before a video shows whole in the player, with dark bars where its shape is not 16:9. */
+.np-yt-player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* A video shows whole: a wide one in the 16:9 player; a vertical or square one is a Short, in a tall player at its own shape. */
+.np-yt-player[data-film] { aspect-ratio: auto; }
+.np-yt-player video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.np-yt-player video:is([data-shape="vertical"], [data-shape="square"]) { max-height: 600px; aspect-ratio: var(--np-ratio); }
+.np-yt-play { position: relative; display: grid; place-items: center; width: 64px; height: 44px; border-radius: 12px; background: rgba(15, 15, 15, 0.78); color: #fff; }
+.np-yt-bar { position: absolute; right: 12px; bottom: 10px; left: 12px; height: 3px; background: rgba(255, 255, 255, 0.3); }
+.np-yt-bar i { display: block; width: 32%; height: 100%; background: #f00; }
+.np-yt-info { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
+.np-yt-title { font-size: 18px; font-weight: 700; line-height: 26px; }
+.np-yt-channel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.np-yt-cname strong { font-size: 15px; font-weight: 600; }
+.np-yt-sub { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; background: #0f0f0f; color: #fff; font-weight: 600; }
+.np-yt-pills { display: inline-flex; gap: 8px; margin-left: auto; }
+.np-yt-pills > span { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: #f2f2f2; font-weight: 600; }
+.np-yt-pills i { width: 1px; height: 20px; background: #ccc; }
+.np-yt-desc { padding: 12px; border-radius: 12px; background: #f2f2f2; line-height: 20px; }
+.np-yt-desc strong { display: block; font-weight: 600; }
+.np-yt-words, .np-yt-ctext { white-space: pre-wrap; }
+.np-yt-chead { display: flex; align-items: center; gap: 28px; margin-top: 6px; }
+.np-yt-chead strong { font-size: 20px; font-weight: 700; }
+.np-yt-chead span { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.np-yt-add { display: flex; align-items: center; gap: 14px; }
+.np-yt-add > span:last-child { flex: 1; padding-bottom: 4px; border-bottom: 1px solid #ccc; color: #606060; }
+.np-yt-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
+.np-yt-cwho { display: flex; gap: 6px; font-size: 13px; }
+.np-yt-cwho strong { font-weight: 500; }
+.np-yt-cwho span { color: #606060; font-size: 12px; }
+.np-yt-ctext { margin-top: 2px; line-height: 20px; }
+.np-yt-cacts { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.np-yt-cacts b { margin-left: 10px; font-weight: 600; }
+.np-yt-replies { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: #065fd4; font-weight: 600; }
+.np-yt-nested { margin-top: 10px; }
+.np-tt { display: flex; justify-content: center; background: transparent; box-shadow: none; }
+.np-tt-phone { position: relative; width: 300px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 18px; background: linear-gradient(160deg, #1f1f1f, #000); color: #fff; }
+/* A photo post shows each photo whole on the phone, one at a time; the arrows stay clear of the buttons on the right. */
+.np-tt-phone > .np-slides { position: absolute; inset: 0; }
+.np-tt-photo { width: 100%; height: 100%; max-height: none; background: #000; object-fit: contain; }
+.np-tt .np-slides-step { top: 34%; }
+.np-tt-side { position: absolute; right: 10px; bottom: 130px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.np-tt-caption { position: absolute; right: 64px; bottom: 16px; left: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+/* A video plays whole on the phone. Its controls are at the bottom, so the caption and the buttons sit above them. */
+.np-tt-phone > video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
+.np-tt-phone[data-film] .np-tt-caption { bottom: 66px; }
+.np-tt-phone[data-film] .np-tt-side { bottom: 180px; }
+.np-tt-words { line-height: 18px; white-space: pre-wrap; }
+.np-tt-sound { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.np-tt .np-edit-area { background: rgba(0, 0, 0, 0.45); }
+/* A comment or a reply on TikTok: the comment list of the video it is on. */
+.np-ttc { padding: 14px 16px 18px; }
+.np-ttc-on { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #f1f1f2; color: #161823; font-size: 14px; line-height: 19px; }
+.np-ttc-count { margin: 0 0 12px; text-align: center; font-size: 13px; font-weight: 600; }
+.np-ttc-one { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.np-ttc-who { color: #75767d; font-size: 13px; font-weight: 600; }
+.np-ttc-text { margin-top: 2px; color: #161823; font-size: 15px; line-height: 20px; white-space: pre-wrap; }
+.np-ttc-acts { display: flex; align-items: center; gap: 14px; margin-top: 5px; color: #8a8b91; font-size: 13px; }
+.np-ttc-acts > span:last-child { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; }
+.np-ttc-nested { margin-top: 14px; padding-left: 52px; }
+
+/* Hacker News: the orange bar, the story, and comments indented by depth. */
+.np-hn { border-radius: 10px; background: #f6f6ef; color: #000; font-family: Verdana, Geneva, sans-serif; font-size: 13.3px; }
+.np-hn-bar { display: flex; align-items: center; gap: 6px; padding: 3px; background: #ff6600; }
+.np-hn-y { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid #fff; color: #fff; font-size: 12px; font-weight: 700; }
+.np-hn-story { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 8px; }
+.np-hn-title > span[aria-hidden], .np-hn-sub > span[aria-hidden] { color: #9a9a9a; }
+.np-hn-site, .np-hn-sub { color: #828282; font-size: 10.7px; }
+.np-hn-text { margin-top: 6px; font-size: 13.3px; line-height: 1.4; }
+.np-hn-text p + p { margin-top: 8px; }
+.np-hn-comments { display: flex; flex-direction: column; gap: 14px; padding: 4px 12px 14px; }
+.np-hn-comment[data-depth="1"] { margin-left: 40px; }
+.np-hn-reply { display: inline-block; margin-top: 6px; font-size: 10.7px; text-decoration: underline; }
+.np-hn .np-edit-area { background: #fff; }
+
+/* Discord, Slack, Telegram and WhatsApp: the channel, the message answered, then ours. */
+.np-chat { font-family: "gg sans", "Noto Sans", system-ui, sans-serif; font-size: 15px; }
+.np-chat-top { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-bottom: 1px solid #e2e2e2; }
+.np-chat-tools { display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
+.np-chat-search { display: inline-flex; align-items: center; gap: 30px; height: 24px; padding: 0 6px; border-radius: 4px; font-size: 13px; }
+.np-chat-log { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px; }
+.np-chat-msg { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; }
+.np-chat-replying { grid-column: 2; display: flex; overflow: hidden; align-items: center; gap: 6px; font-size: 13px; opacity: 0.8; text-overflow: ellipsis; white-space: nowrap; }
+.np-chat-replying + .np-face { grid-row: 2; }
+.np-chat-body { min-width: 0; }
+.np-chat-who { display: flex; align-items: baseline; gap: 8px; }
+.np-chat-who strong { font-weight: 600; }
+.np-chat-who span { font-size: 12px; opacity: 0.7; }
+.np-chat-text { margin-top: 2px; line-height: 1.375; white-space: pre-wrap; }
+.np-discord { background: #313338; color: #dbdee1; }
+.np-discord .np-chat-top { border-color: #1f2023; color: #f2f3f5; }
+.np-discord .np-chat-search { background: #1e1f22; color: #949ba4; }
+.np-discord .np-chat-who strong { color: #f2f3f5; }
+.np-discord .np-link { color: #00a8fc; }
+.np-discord .np-edit-area { background: rgba(255, 255, 255, 0.05); }
+.np-slack { color: #1d1c1d; font-family: Lato, "Slack-Lato", system-ui, sans-serif; }
+.np-slack .np-chat-search { background: #f4f4f4; color: #616061; }
+.np-slack .np-chat-who strong { font-weight: 900; }
+.np-slack .np-link { color: #1264a3; }
+.np-telegram, .np-whatsapp { background: #e7ebe0; }
+.np-telegram .np-chat-top, .np-whatsapp .np-chat-top { background: #fff; }
+.np-telegram .np-chat-body, .np-whatsapp .np-chat-body { padding: 6px 10px 8px; border-radius: 12px; background: #fff; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12); }
+.np-telegram .np-chat-msg[data-ours] .np-chat-body { background: #effdde; }
+.np-whatsapp .np-chat-msg[data-ours] .np-chat-body { background: #d9fdd3; }
+.np-telegram .np-link { color: #168acd; }
+
+/* A newsletter: when and how it goes, how it shows in an inbox, then the email on desktop or phone. */
+.np-mail-wrap { display: flex; flex-direction: column; gap: 12px; }
+.np-mail-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.np-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; border-radius: 10px; background: #f4f2ee; box-shadow: inset 0 1px 2px rgba(10, 37, 48, 0.08); color: #3e4d53; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.np-seg { display: inline-flex; gap: 3px; margin-left: auto; padding: 4px; border-radius: 13px; background: #f4f2ee; box-shadow: inset 0 1px 2px rgba(10, 37, 48, 0.1); }
+.np-seg button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: #56656b; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.np-seg button[aria-pressed="true"] { background: #fff; color: #0a2530; box-shadow: 0 3px 8px -4px rgba(10, 37, 48, 0.45), 0 0 0 1px rgba(10, 37, 48, 0.05); }
+/* The inbox as Gmail draws it: the newsletter unread and bold on white, two read emails on grey below it. */
+.np-inbox { overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.1), 0 22px 40px -30px rgba(10, 37, 48, 0.55);
+  color: #1f1f1f; font-family: "Google Sans", Roboto, Arial, sans-serif; font-size: 14px; }
+.np-inbox svg { flex: none; }
+.np-inbox-head { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px 0 20px; border-bottom: 1px solid #eceff3; }
+.np-inbox-tools { display: flex; align-items: center; gap: 20px; color: #444746; }
+.np-inbox-tools svg:nth-child(2) { margin-left: -16px; }
+.np-inbox-caption { margin-left: auto; color: #5f6368; font-size: 12px; }
+.np-inbox-row { display: grid; grid-template-columns: 18px 18px 168px minmax(0, 1fr) auto; align-items: center; gap: 12px; height: 40px;
+  padding: 0 18px 0 20px; border-top: 1px solid #eceff3; background: #f2f6fc; color: #a8abb0; }
+.np-inbox-head + .np-inbox-row { border-top: 0; }
+.np-inbox-row[data-ours] { background: #fff; color: #a8abb0; }
+.np-inbox-from, .np-inbox-subject, .np-inbox-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-inbox-from, .np-inbox-subject b, b.np-inbox-subject, .np-inbox-time { color: #1f1f1f; font-weight: 700; }
+.np-inbox-snippet { color: #5f6368; font-weight: 400; }
+.np-inbox-time { padding-left: 16px; font-size: 12px; text-align: right; }
+.np-inbox-row i { display: block; height: 8px; border-radius: 4px; background: #e1e5ea; }
+.np-inbox-row i:nth-of-type(1) { width: 70%; }
+.np-inbox-row i:nth-of-type(2) { width: 60%; }
+.np-inbox-row i:nth-of-type(3) { width: 32px; margin-left: 16px; }
+/* On a phone, the Gmail app: the search bar, then a row per email with the sender's picture. */
+.np-inbox[data-phone] { align-self: center; width: 375px; max-width: 100%; border-radius: 24px; }
+.np-inbox-search { display: flex; align-items: center; gap: 14px; height: 48px; margin: 12px 12px 0; padding: 0 8px 0 16px; border-radius: 28px;
+  background: #eaf1fb; color: #444746; font-size: 16px; }
+.np-inbox-search span { flex: 1; }
+.np-inbox-search i { width: 32px; height: 32px; border-radius: 50%; background: #c4d3e6; }
+.np-inbox[data-phone] .np-inbox-head { height: 36px; padding: 0 16px; border: 0; color: #444746; font-size: 13px; }
+.np-inbox[data-phone] .np-inbox-row { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "face from time" "face subject subject" "face snippet star";
+  align-items: center; gap: 1px 14px; height: auto; padding: 10px 16px 12px; border: 0; background: #fff; line-height: 20px; }
+.np-inbox[data-phone] .np-face { grid-area: face; align-self: start; margin-top: 2px; }
+.np-inbox[data-phone] .np-inbox-from { grid-area: from; font-size: 16px; line-height: 22px; }
+.np-inbox[data-phone] .np-inbox-time { grid-area: time; padding: 0; }
+.np-inbox[data-phone] .np-inbox-subject { grid-area: subject; }
+.np-inbox[data-phone] .np-inbox-snippet { grid-area: snippet; color: #444746; }
+.np-inbox[data-phone] .np-inbox-star { grid-area: star; justify-self: end; color: #444746; }
+.np-inbox[data-phone] .np-inbox-row i:nth-of-type(1) { grid-area: face; width: 40px; height: 40px; border-radius: 50%; }
+.np-inbox[data-phone] .np-inbox-row i:nth-of-type(2) { grid-area: from; width: 45%; height: 10px; margin: 6px 0; }
+.np-inbox[data-phone] .np-inbox-row i:nth-of-type(3) { grid-area: subject; width: 75%; margin: 4px 0 0; }
+.np-inbox[data-phone] .np-inbox-row i:nth-of-type(4) { grid-area: snippet; width: 60%; margin: 8px 0 4px; }
+@media (max-width: 520px) {
+  .np-inbox:not([data-phone]) .np-inbox-row { grid-template-columns: 18px 18px 96px minmax(0, 1fr) auto; gap: 10px; padding-inline: 14px; }
+}
+.np-email { display: flex; justify-content: center; padding: 18px; border-radius: 16px; background: #f4f2ee; box-shadow: inset 0 1px 3px rgba(10, 37, 48, 0.1); }
+.np-email-frame { overflow: hidden; width: 600px; max-width: 100%; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.08); color: #1f2a2e; }
+.np-email[data-phone] .np-email-frame { width: 375px; border-radius: 30px; box-shadow: 0 0 0 10px #0f1a1c, 0 30px 50px -30px rgba(0, 0, 0, 0.7); }
+.np-email-head { display: flex; flex-direction: column; gap: 6px; padding: 14px 20px; border-bottom: 1px solid #eeeae4; font-family: Roboto, Arial, sans-serif; }
+.np-email-subject { color: #1f1f1f; font-size: 20px; font-weight: 500; line-height: 1.3; }
+.np-email-from { display: inline-flex; align-items: center; gap: 6px; color: #5f6368; font-size: 12.5px; }
+.np-email-body { padding: 18px 28px; }
+/* An HTML email brings its own layout, edge to edge; in the editor a click on it opens its code. */
+.np-email-body-html:not(textarea) { padding: 0; }
+.np-email-html { display: block; width: 100%; border: 0; background: #fff; }
+.np-edit .np-email-html { pointer-events: none; }
+.np-email[data-phone] .np-email-body { padding: 16px 18px; }
+.np-email-body.np-edit-area, .np-blog-body.np-edit-area { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; line-height: 1.6; }
+.np-email-foot { padding: 18px 28px 24px; background: #faf8f5; color: #80868b; font-family: Roboto, Arial, sans-serif; font-size: 12px; line-height: 1.6; text-align: center; }
+.np-prose.doc-prose { max-width: none; color: #374151; font-family: Georgia, "Times New Roman", serif; font-size: 16px; line-height: 1.55; }
+.np-email .np-prose.doc-prose { color: #1f2a2e; font-size: 16.5px; line-height: 1.6; }
+/* An article the CMS stores as HTML: its headings, lists, quotes, pictures and tables in the blog's type. */
+.np-html.doc-prose { gap: 14px; }
+.np-html :is(h1, h2, h3, h4, h5, h6) { margin: 6px 0 0; color: #111; font-family: var(--ds-display, system-ui); font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.np-html h1, .np-html h2 { font-size: 22px; }
+.np-html :is(h3, h4, h5, h6) { font-size: 18px; }
+.np-html :is(ul, ol) { display: grid; gap: 6px; margin: 0; padding-left: 1.4em; }
+.np-html li > :is(ul, ol) { margin-top: 6px; }
+.np-html :is(blockquote, figure, pre, dl) { margin: 0; }
+.np-html blockquote { padding-left: 14px; border-left: 3px solid #e5e7eb; color: #4b5563; }
+.np-html img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.np-html figcaption { margin-top: 6px; color: #6b7280; font-size: 13px; }
+.np-html pre { overflow-x: auto; padding: 10px 12px; border-radius: 8px; background: #f3f4f6; font-size: 13.5px; }
+.np-html table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.np-html :is(th, td) { padding: 6px 8px; border: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+
+/* A blog article or a directory page in a browser window. */
+.np-blog-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #f1f3f4; }
+.np-blog-bar i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #d5d9dc; }
+.np-blog-bar span { flex: 1; overflow: hidden; height: 24px; margin-left: 6px; padding: 0 10px; border-radius: 999px; background: #fff; color: #5f6368;
+  font-size: 12px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.np-blog-site { padding: 14px 28px; border-bottom: 1px solid #eee; font-size: 17px; }
+.np-blog-page { display: flex; flex-direction: column; gap: 12px; padding: 22px 28px 26px; }
+.np-blog-title { color: #111; font-family: var(--ds-display, system-ui); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.12; }
+.np-blog-byline { display: flex; align-items: center; gap: 10px; color: #6b7280; font-size: 13px; }
+.np-blog-byline b { display: block; color: #111; font-size: 14px; }
+.np-blog-fields { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; padding: 10px 12px;
+  border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; font-size: 13px; }
+.np-blog-fields div { display: contents; }
+.np-blog-fields dt { color: #6b7280; font-weight: 600; }
+.np-blog-fields dd { margin: 0; color: #111; overflow-wrap: anywhere; }
+.np-blog-fields small { display: block; margin-top: 2px; color: #9ca3af; }
+.np-blog-cover { display: block; width: 100%; height: auto; max-height: 420px; border-radius: 10px; background: #f3f4f6; object-fit: contain; }
+.np-prose .doc-image { display: block; max-width: 100%; height: auto; margin: 14px 0; border: 1px solid #e5e7eb; border-radius: 8px; }
+.np-blog-body .np-fold-text { white-space: normal; }
+.np-blog-body .np-fold-more, .np-listing-text .np-fold-more { margin-top: 8px; color: #1d4ed8; font-weight: 700; }
+
+/* A pull request as GitHub draws it, in GitHub's light theme: repository, title and state, tabs, then the
+   description as the first comment or each changed file's diff. */
+.np-gh { --gh-fg: #1f2328; --gh-muted: #59636e; --gh-border: #d1d9e0; --gh-subtle: #f6f8fa; --gh-accent: #0969da;
+  --gh-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--gh-fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  font-size: 14px; line-height: 1.5; }
+.np-gh code { font-family: var(--gh-mono); }
+.np-gh-repo { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--gh-border);
+  background: var(--gh-subtle); color: var(--gh-accent); font-size: 16px; }
+.np-gh-repo b { font-weight: 600; }
+.np-gh-head { display: grid; gap: 8px; padding: 18px 20px 14px; }
+.np-gh-title { color: var(--gh-fg); font-size: 26px; font-weight: 400; line-height: 1.25; }
+.np-gh-title span { color: var(--gh-muted); font-weight: 300; }
+.np-gh-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--gh-muted); }
+.np-gh-state b { color: var(--gh-fg); font-weight: 600; }
+.np-gh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 2em; background: #59636e;
+  color: #fff; font-weight: 500; }
+.np-gh-pill[data-state="open"] { background: #1f883d; }
+.np-gh-ref { padding: 2px 6px; border-radius: 6px; background: #ddf4ff; color: var(--gh-accent); font-size: 12px; }
+.np-gh-tabs { display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--gh-border); }
+.np-gh-tab { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; padding: 10px 8px; border: 0;
+  border-bottom: 2px solid transparent; background: none; color: var(--gh-muted); font: inherit; cursor: pointer; }
+.np-gh-tab:hover { color: var(--gh-fg); }
+.np-gh-tab[aria-selected="true"] { border-bottom-color: #fd8c73; color: var(--gh-fg); font-weight: 600; }
+.np-gh-count { min-width: 20px; padding: 0 6px; border-radius: 2em; background: rgba(129, 139, 152, 0.18); color: var(--gh-fg);
+  font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; }
+.np-gh-stat { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-family: var(--gh-mono); font-size: 12px;
+  font-weight: 600; }
+.np-gh-stat [data-kind="add"] { color: #1a7f37; }
+.np-gh-stat [data-kind="del"] { color: #d1242f; }
+.np-gh-blocks { display: inline-flex; gap: 1px; }
+.np-gh-blocks i { width: 8px; height: 8px; border-radius: 1px; background: var(--gh-border); }
+.np-gh-blocks i[data-kind="add"] { background: #1f883d; }
+.np-gh-blocks i[data-kind="del"] { background: #cf222e; }
+
+/* Long content stays short until the person opens it. */
+.np-gh-fold { position: relative; padding: 16px 20px 20px; }
+.np-gh-fold-box { max-height: 560px; overflow: hidden; }
+.np-gh-fold-box[data-open] { max-height: none; }
+.np-gh-fold-box[data-cut] { -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+.np-gh-more { display: block; width: 100%; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--gh-border); border-radius: 6px;
+  background: var(--gh-subtle); color: var(--gh-accent); font: inherit; font-weight: 500; cursor: pointer; }
+.np-gh-more:hover { background: #eff2f5; }
+
+/* Conversation: the description as the author's first comment. */
+.np-gh-timeline { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: start; }
+.np-gh-avatar { display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--gh-border); background: #fff; }
+.np-gh-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.np-gh-comment { min-width: 0; border: 1px solid var(--gh-border); border-radius: 6px; }
+.np-gh-comment-head { padding: 8px 16px; border-bottom: 1px solid var(--gh-border); border-radius: 6px 6px 0 0;
+  background: var(--gh-subtle); color: var(--gh-muted); }
+.np-gh-comment-head b { color: var(--gh-fg); font-weight: 600; }
+.np-gh-body { display: grid; gap: 16px; padding: 16px; }
+.np-gh-empty { color: var(--gh-muted); font-style: italic; }
+.np-gh-md.doc-prose { gap: 12px; color: var(--gh-fg); font-size: 14px; line-height: 1.5; }
+.np-gh-md.doc-prose p { max-width: none; }
+.np-gh-md.doc-prose a { color: var(--gh-accent); text-decoration: none; }
+.np-gh-md.doc-prose a:hover { text-decoration: underline; }
+.np-gh-md .doc-subheading { margin: 8px 0 0; padding-bottom: 0.3em; border-bottom: 1px solid var(--gh-border); font-size: 1.4em;
+  font-weight: 600; line-height: 1.25; }
+.np-gh-md :is(h4, h5, h6).doc-subheading { border-bottom: 0; font-size: 1.15em; }
+.np-gh-md.doc-prose code { padding: 0.2em 0.4em; border-radius: 6px; background: rgba(129, 139, 152, 0.12); font-size: 85%; }
+.np-gh-md .doc-code, .np-gh-code { margin: 0; padding: 16px; overflow-x: auto; border-radius: 6px; background: var(--gh-subtle);
+  color: var(--gh-fg); font: 12px/1.45 var(--gh-mono); white-space: pre; overflow-wrap: normal; }
+.np-gh-md .doc-plain-list { gap: 2px; padding-left: 2em; }
+.np-gh-code span[data-kind="add"] { background: #dafbe1; color: #116329; }
+.np-gh-code span[data-kind="del"] { background: #ffebe9; color: #82071e; }
+.np-gh-code span[data-kind="range"] { color: #8250df; font-weight: 600; }
+.np-gh-code span[data-kind="header"] { color: #0550ae; font-weight: 600; }
+
+/* Files changed: one box per file. */
+.np-gh-files { display: grid; gap: 16px; }
+.np-gh-file { overflow: hidden; border: 1px solid var(--gh-border); border-radius: 6px; }
+.np-gh-file > header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--gh-border);
+  background: var(--gh-subtle); color: var(--gh-muted); }
+.np-gh-file > header code { min-width: 0; overflow: hidden; color: var(--gh-fg); font-size: 12px; font-weight: 600;
+  text-overflow: ellipsis; white-space: nowrap; }
+.np-gh-filestat { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--gh-fg); font-family: var(--gh-mono);
+  font-size: 12px; font-weight: 600; }
+/* Lines wrap, as with GitHub's "Wrap lines", so a narrow card needs no sideways scrolling. */
+.np-gh-diff { width: 100%; border-collapse: collapse; font: 12px/20px var(--gh-mono); }
+.np-gh-num { width: 1%; min-width: 40px; padding: 0 10px; color: var(--gh-muted); text-align: right; vertical-align: top;
+  white-space: nowrap; user-select: none; }
+.np-gh-line { padding: 0 10px 0 30px; text-indent: -22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.np-gh-sign { display: inline-block; width: 22px; text-indent: 0; user-select: none; }
+.np-gh-diff tr[data-kind="add"] .np-gh-line { background: #dafbe1; }
+.np-gh-diff tr[data-kind="add"] .np-gh-num { background: #aceebb; color: var(--gh-fg); }
+.np-gh-diff tr[data-kind="del"] .np-gh-line { background: #ffebe9; }
+.np-gh-diff tr[data-kind="del"] .np-gh-num { background: #ffcecb; color: var(--gh-fg); }
+.np-gh-diff tr[data-kind="hunk"] td { background: #ddf4ff; color: var(--gh-muted); }
+.np-gh-diff tr[data-kind="hunk"] .np-gh-line { padding: 4px 10px; text-indent: 0; line-height: 20px; }
+.np-gh-diff tr[data-kind="note"] .np-gh-line { color: var(--gh-muted); font-style: italic; }
+
+/* A reply to a review, a pin, and the plain card for anything else. */
+.np-review { display: flex; flex-direction: column; gap: 12px; padding: 16px; font-family: Roboto, Arial, sans-serif; }
+.np-review-card { display: flex; flex-direction: column; gap: 6px; }
+.np-review-who { display: flex; align-items: center; gap: 10px; }
+.np-review-who strong { font-weight: 500; }
+.np-review-stars { display: inline-flex; align-items: center; gap: 1px; color: #fbbc04; }
+.np-review-stars span { margin-left: 8px; color: #70757a; font-size: 12px; }
+.np-review-text { color: #202124; font-size: 14px; line-height: 20px; white-space: pre-wrap; }
+.np-review-answer { margin-left: 24px; padding: 12px 14px; border-radius: 8px; background: #f1f3f4; font-size: 13px; }
+.np-review-answer > span { color: #70757a; }
+.np-review-answer .np-review-text { margin-top: 6px; }
+.np-pin { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 640px; margin-inline: auto; border-radius: 32px; }
+/* A pin's page shows each picture whole, at its own shape. */
+.np-pin > .np-slides { align-self: start; }
+.np-pin-image { display: block; width: 100%; height: auto; background: #efefef; object-fit: contain; }
+.np-pin-note { color: #767676; font-size: 13px; }
+.np-pin-empty { display: grid; place-items: center; height: 100%; min-height: 260px; color: #767676; }
+.np-pin-side { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+.np-pin-title { font-size: 26px; font-weight: 600; line-height: 1.2; }
+.np-pin-text { font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
+.np-pin-who { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+/* The pictures end the card, so they keep clear of its rounded corners. */
+.np-generic > .np-fd-post { padding-bottom: 10px; }
+.np-generic-them { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 12px 16px; border-bottom: 1px solid #edf1f3; background: #f7f9fa; font-size: 14px; }
+.np-generic-them p { margin-top: 2px; color: #3e4d53; white-space: pre-wrap; }
+
+/* A directory listing. */
+.np-listing-card { display: flex; align-items: center; gap: 12px; padding: 16px 18px 6px; }
+.np-listing-logo { display: grid; flex: none; place-items: center; width: 48px; height: 48px; overflow: hidden; border-radius: 12px; background: linear-gradient(135deg, #2e5262, #0a2530);
+  color: #fff; font-family: var(--ds-display, system-ui); font-size: 22px; font-weight: 800; }
+.np-listing-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.np-listing-copy strong { font-size: 17px; }
+.np-listing-copy span { color: #6b7280; font-size: 13px; }
+.np-listing-tag { flex: none; padding: 4px 10px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 700; }
+.np-listing-text { padding: 8px 18px 16px; }
+.np-listing-text pre { margin: 0; color: #374151; font: inherit; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+.np-listing > .np-media { margin: 0 18px 16px; }
+/* A listing with fields, as a directory's product page: a coloured band, the logo over it, the name and tagline with
+   Visit at the right, category chips, About, screenshots, a Details table and the directory it is listed on. */
+.np-listing-page { padding-bottom: 0; }
+.np-listing-band { height: 64px; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--np-listing-from) 30%, #fff) 0%, transparent 60%),
+  linear-gradient(120deg, color-mix(in srgb, var(--np-listing-from) 16%, #fff), color-mix(in srgb, var(--np-listing-to) 22%, #fff)); }
+.np-listing-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 14px; margin-top: -30px; padding: 0 20px; }
+.np-listing-page .np-listing-logo { width: 64px; height: 64px; overflow: hidden; border-radius: 16px; font-size: 28px;
+  box-shadow: 0 0 0 4px #fff, 0 6px 16px -6px rgba(15, 23, 42, 0.35); }
+.np-listing-logo img { width: 100%; height: 100%; object-fit: contain; }
+.np-listing-name { min-width: 0; padding-bottom: 2px; }
+.np-listing-name h3 { margin: 0; color: #0f172a; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
+.np-listing-name p { margin: 3px 0 0; color: #334155; font-size: 14px; line-height: 1.4; }
+.np-listing-name span { display: block; margin-top: 3px; color: #64748b; font-size: 12.5px; }
+.np-listing-visit { display: inline-flex; align-items: center; gap: 4px; height: 32px; margin-bottom: 4px; padding: 0 12px 0 14px; border-radius: 999px;
+  background: #0f172a; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: 0 4px 10px -6px rgba(15, 23, 42, 0.6); }
+.np-listing-visit:hover { background: #1e293b; }
+.np-listing-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 20px 0; padding: 0; list-style: none; }
+.np-listing-chips li { padding: 3px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 12.5px; font-weight: 600;
+  box-shadow: inset 0 0 0 1px #e2e8f0; }
+.np-listing-section { margin: 16px 20px 0; padding-top: 14px; border-top: 1px solid #eef2f6; }
+.np-listing-section h4 { margin: 0 0 8px; color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.np-listing-pitch .np-fold-text { white-space: normal; }
+.np-listing-pitch p { margin: 0; color: #1e293b; font-size: 14px; line-height: 1.6; }
+.np-listing-pitch p + p { margin-top: 8px; }
+.np-listing-pitch .np-fold-more { margin-top: 6px; color: #2563eb; font-weight: 600; }
+.np-listing-shots { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; margin: 14px 20px 0; }
+.np-listing-shot { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; background: #f1f5f9; object-fit: cover; box-shadow: inset 0 0 0 1px #e2e8f0; }
+.np-listing-facts { display: grid; margin: 0; }
+.np-listing-facts > div { display: grid; grid-template-columns: minmax(110px, 40%) minmax(0, 1fr); gap: 12px; padding: 7px 0; font-size: 13.5px; }
+.np-listing-facts > div + div { border-top: 1px dashed #e2e8f0; }
+.np-listing-facts dt { color: #64748b; }
+.np-listing-facts dd { margin: 0; color: #0f172a; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.np-listing-facts > div[data-long] { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.np-listing-facts > div[data-long] dd { font-weight: 400; line-height: 1.5; text-align: left; }
+.np-listing-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding: 11px 20px; border-top: 1px solid #eef2f6;
+  background: #f8fafc; color: #64748b; font-size: 12.5px; }
+.np-listing-foot b { color: #334155; font-weight: 600; }
+.np-listing-foot .np-listing-tag { padding: 2px 9px; font-size: 11.5px; }
+/* Pages of their own as cards on a board, where only their short version fits: a listing, an email, a pull request and
+   a Product Hunt launch. */
+/* A listing: the product, the form's short fields in two columns, then each longer one as a question and its answer. */
+.np-lt { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+.np-lt-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.np-lt-logo {
+  display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 10px; color: #fff; font-size: 19px; font-weight: 700;
+  box-shadow: inset 0 0 0 1px #ece9e4;
+}
+.np-lt-logo img { width: 100%; height: 100%; object-fit: contain; }
+.np-lt-name { display: flex; flex-direction: column; min-width: 0; }
+.np-lt-name :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-lt-name strong { color: #14232e; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.np-lt-name span { color: #6b7680; font-size: 12.5px; line-height: 1.35; }
+.np-lt :is(dl, dd) { margin: 0; }
+.np-lt-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.np-lt-facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.np-lt-facts dt { color: #8a949c; font-size: 11px; line-height: 1.35; }
+.np-lt-facts dd { color: #14232e; font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+.np-lt-answers { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; border-top: 1px solid #ece9e4; }
+.np-lt-answers dt { margin-bottom: 4px; color: #14232e; font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.np-lt-answers dd, .np-lt-text { color: #14232e; font-size: 12.5px; line-height: 1.5; white-space: pre-line; }
+/* An email opened in an inbox: its subject, who it is from, and its words beside the sender's face. */
+.np-mt { color: #1f1f1f; font-family: "Google Sans", Roboto, Arial, sans-serif; }
+.np-mt-subject { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 0 10px; }
+.np-mt-subject h3 { font-size: 16px; font-weight: 400; line-height: 21px; }
+.np-mt-subject span { flex: none; margin-top: 3px; padding: 2px 6px; border-radius: 4px; background: #e8eaed; color: #444746; font-size: 10px; font-weight: 500; line-height: 12px; }
+.np-mt-from { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; color: #5e5e5e; font-size: 11px; line-height: 15px; }
+.np-mt-from b { color: #1f1f1f; font-size: 13px; font-weight: 600; }
+.np-mt-body { padding: 12px 0 10px 43px; }
+/* An HTML email brings its own layout, so it gets the card's whole width. */
+.np-mt-body[data-html] { padding-left: 0; }
+.np-mt .np-prose.doc-prose { gap: 10px; color: #1f1f1f; font-family: inherit; font-size: 13px; line-height: 19px; }
+/* A pull request: its title and state, then the first files it changes. */
+.np-ght-head { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; }
+.np-ght-head h3 { font-size: 15px; font-weight: 600; line-height: 20px; }
+.np-ght-head h3 span { color: var(--gh-muted); font-weight: 400; }
+.np-ght-head > div { display: flex; align-items: center; gap: 6px; color: var(--gh-muted); font-size: 11px; line-height: 15px; }
+.np-ght .np-gh-pill { flex: none; padding: 3px 9px 3px 8px; font-size: 11px; font-weight: 600; line-height: 14px; }
+.np-ght-head code { color: var(--gh-accent); }
+.np-ght-file > header { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-block: 1px solid var(--gh-border); background: var(--gh-subtle);
+  font-size: 11px; font-weight: 600; line-height: 16px; }
+.np-ght-file > header svg { flex: none; color: var(--gh-muted); }
+.np-ght-file > header code { flex: 1; min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.np-ght-file [data-kind="add"] { color: #1a7f37; }
+.np-ght-file [data-kind="del"] { color: #d1242f; }
+.np-ght-lines { padding: 4px 0; }
+.np-ght-lines code { display: block; padding: 3px 12px; overflow: hidden; color: var(--gh-fg); font-size: 11px; line-height: 15px; text-overflow: ellipsis; white-space: pre; }
+.np-ght-lines code[data-kind="add"] { background: #dafbe1; color: var(--gh-fg); }
+.np-ght-lines code[data-kind="del"] { background: #ffebe9; color: var(--gh-fg); }
+.np-ght-lines i { display: inline-block; width: 15px; color: var(--gh-muted); font-style: normal; }
+.np-ght-more { padding: 8px 12px; border-top: 1px solid var(--gh-border); color: var(--gh-muted); font-size: 11px; }
+.np-ght-text { padding: 12px 14px; border-top: 1px solid var(--gh-border); }
+.np-ght .np-gh-md.doc-prose { font-size: 13px; }
+/* A Product Hunt launch: the top of its page at the card's width. */
+.np-pht { display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; color: #21293c; }
+.np-pht :is(ul, p) { margin: 0; padding: 0; list-style: none; }
+.np-pht > .np-ph-problems { padding: 8px 10px; border: 0; border-radius: 8px; font-size: 12px; }
+.np-pht-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; }
+.np-pht-logo { display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 9px; background: #f3f4f6; color: #9ca3af; }
+.np-pht-logo img { width: 100%; height: 100%; object-fit: cover; }
+.np-pht-head h3 { font-size: 15px; font-weight: 700; line-height: 19px; }
+.np-pht-head p { color: #4b587c; font-size: 11px; line-height: 15px; }
+.np-pht-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; font-weight: 600; }
+.np-pht-acts > span { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; border-radius: 99px; box-shadow: inset 0 0 0 1px #d9e1ec; }
+.np-pht-acts > [data-up] { background: #ff6154; box-shadow: none; color: #fff; }
+.np-pht-tabs { display: flex; gap: 12px; border-bottom: 1px solid #ebecee; color: #4b587c; font-size: 11px; }
+.np-pht-tabs > span { padding-bottom: 7px; }
+.np-pht-tabs > [data-on] { margin-bottom: -1px; border-bottom: 2px solid #21293c; color: #21293c; font-weight: 600; }
+.np-pht-film { position: relative; height: 110px; overflow: hidden; border-radius: 10px; background: #21293c; }
+.np-pht-film img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-pht-film > span { position: absolute; inset: 0; display: grid; place-items: center; width: 40px; height: 40px; margin: auto; border-radius: 50%; background: #000000a6; color: #fff; }
+.np-pht-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.np-pht-gallery li { position: relative; overflow: hidden; aspect-ratio: 127 / 76; border-radius: 8px; background: #f3f4f6; box-shadow: 0 0 0 1px #ece9e4; }
+.np-pht-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-pht-gallery li > span { position: absolute; inset: 0; display: grid; place-items: center; background: #00000080; color: #fff; font-size: 14px; font-weight: 600; }
+.np-pht .np-pht-text { font-size: 11.5px; line-height: 1.45; white-space: pre-line; }
+.np-pht-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.np-pht-tags li { padding: 2px 7px; border: 1px solid #d9e1ec; border-radius: 99px; color: #4b587c; font-size: 10px; font-weight: 500; line-height: 14px; }
+.np-pht-comment { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid #eaeaea; }
+.np-pht-comment > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #21293c; color: #fff; font-size: 11px; font-weight: 700; }
+.np-pht-comment b { font-size: 11px; font-weight: 600; }
+.np-pht-comment em { margin-left: 6px; padding: 0 4px; border: 1px solid #ff6154; border-radius: 3px; color: #d9402f; font-size: 9px; font-style: normal; font-weight: 600; }
+
+/* A product launch as its board's submission form, filled in: labelled boxes, counters against the board's limits,
+   chosen options and images, in the board's own accent. */
+.np-launch { --lf-accent: #2e5262; --lf-tint: #eef3f5; max-width: 640px; margin-inline: auto; }
+.np-launch[data-board="product-hunt"] { --lf-accent: #da552f; --lf-tint: #fff1ec; }
+.np-launch[data-board="tinylaunch"] { --lf-accent: #2563eb; --lf-tint: #eef4ff; }
+.np-launch[data-board="saas-page"] { --lf-accent: #0f766e; --lf-tint: #eaf7f5; }
+.np-launch[data-board="toolfound-mcp"] { --lf-accent: #7c3aed; --lf-tint: #f4efff; }
+.np-launch[data-board="devhunt"] { --lf-accent: #4f46e5; --lf-tint: #f0f0ff; }
+.np-launch[data-board="peerlist"] { --lf-accent: #00aa45; --lf-tint: #ecf9f1; }
+.np-launch-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 16px 20px 14px;
+  border-top: 4px solid var(--lf-accent); background: var(--lf-tint); }
+.np-launch-board { grid-column: 1 / -1; color: var(--lf-accent); font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.np-launch-head h3 { font-size: 19px; font-weight: 750; }
+.np-launch-day { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.12); color: #374151; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.np-launch-section { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; border-top: 1px solid #edf0f2; }
+.np-launch-section h4 { margin: 0; color: #111827; font-size: 14px; font-weight: 750; }
+.np-launch-foot { padding: 12px 20px; border-top: 1px solid #edf0f2; background: #f9fafb; color: #6b7280; font-size: 12px; }
+
+.np-lf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.np-lf-label { display: flex; justify-content: space-between; gap: 12px; color: #374151; font-size: 13px; font-weight: 650; }
+.np-lf-required { color: #dc2626; }
+.np-lf-count { color: #6b7280; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.np-lf-count[data-over] { color: #b91c1c; font-weight: 700; }
+.np-lf-box { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+  background: #fff; color: #111827; font-size: 14px; line-height: 1.45; }
+.np-lf-box[data-long] { display: block; min-height: 72px; white-space: pre-wrap; }
+.np-lf-icon { flex: none; color: #9ca3af; }
+.np-lf-stack { display: flex; flex-direction: column; gap: 6px; }
+.np-lf-empty { color: #9ca3af; font-style: italic; }
+.np-lf[data-problem] .np-lf-box { border-color: #f87171; background: #fef2f2; }
+.np-lf-problem { color: #b91c1c; font-size: 12px; font-weight: 650; }
+.np-lf-hint { color: #6b7280; font-size: 12px; }
+.np-lf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.np-lf-chips li { padding: 4px 10px; border: 1px solid #e5e7eb; border-radius: 999px; background: #f9fafb; color: #374151; font-size: 13px; font-weight: 600; }
+.np-lf-options { display: flex; flex-direction: column; gap: 6px; }
+.np-lf-options > span { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #e5e7eb; border-radius: 8px; color: #4b5563; font-size: 14px; }
+.np-lf-options > span[data-on] { border-color: var(--lf-accent); background: var(--lf-tint); color: #111827; font-weight: 650; }
+.np-lf-radio { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid #9ca3af; border-radius: 50%; color: #fff; }
+[data-on] > .np-lf-radio { border-color: var(--lf-accent); background: var(--lf-accent); }
+.np-lf-image { display: grid; place-items: center; overflow: hidden; width: 72px; height: 72px; border: 1px dashed #d1d5db; border-radius: 12px; background: #f9fafb; color: #9ca3af; }
+.np-lf-image img { width: 100%; height: 100%; object-fit: cover; }
+.np-lf-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.np-lf-gallery li { overflow: hidden; aspect-ratio: 127 / 76; border: 1px solid #e5e7eb; border-radius: 8px; background: #f3f4f6; }
+.np-lf-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-lf-maker { display: flex; align-items: center; gap: 10px; }
+.np-lf-maker > span:last-child { display: flex; flex-direction: column; color: #6b7280; font-size: 13px; }
+.np-lf-maker strong { color: #111827; font-size: 14px; }
+.np-lf-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--lf-accent); color: #fff; font-weight: 800; }
+@media (max-width: 520px) {
+  .np-launch-head { grid-template-columns: 1fr; }
+  .np-launch-day { justify-self: start; }
+  .np-launch-section, .np-launch-head { padding-inline: 14px; }
+}
+
+/* A Product Hunt launch as its launch page: header, description, gallery with the film first, the pinned first
+   comment, and the sidebar. Problems the board would refuse sit above it. The card's own width sets the layout,
+   because it also sits in narrow places: an approval card, the draft editor's preview column. */
+.np-ph { --ph-accent: #ff6154; container: np-ph / inline-size; width: 100%; max-width: 1040px; margin-inline: auto; color: #21293c; }
+.np-ph-problems { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 10px 16px; list-style: none;
+  border-bottom: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 13px; font-weight: 650; }
+.np-ph-problems li { display: flex; align-items: center; gap: 6px; }
+
+.np-ph-page { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 28px; padding: 24px; }
+.np-ph-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.np-ph-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.np-ph-logo { display: grid; place-items: center; overflow: hidden; width: 64px; height: 64px; border-radius: 12px; background: #f3f4f6; color: #9ca3af; }
+.np-ph-logo img { width: 100%; height: 100%; object-fit: cover; }
+.np-ph-title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.np-ph-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+  background: linear-gradient(90deg, #ff6154, #ff9a3c); color: #fff; font-size: 12px; font-weight: 650; }
+.np-ph-tagline { margin: 4px 0 0; color: #4b587c; font-size: 17px; line-height: 1.35; }
+.np-ph-visit { padding: 10px 18px; border: 1px solid #d9e1ec; border-radius: 999px; color: #21293c; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.np-ph-description { margin: 0; color: #4b587c; font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+.np-ph-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.np-ph-tabs span { padding: 8px 14px; border-radius: 999px; color: #4b587c; font-size: 14px; font-weight: 600; }
+.np-ph-tabs span[data-on] { background: #f0f2f5; color: #21293c; }
+.np-ph-gallery { display: flex; gap: 14px; overflow-x: auto; margin: 0; padding: 0 0 8px; list-style: none; scroll-snap-type: x mandatory; }
+.np-ph-gallery li { flex: 0 0 min(420px, 80%); overflow: hidden; aspect-ratio: 127 / 76; border-radius: 10px; background: #f3f4f6; scroll-snap-align: start; }
+.np-ph-gallery img, .np-ph-gallery iframe { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.np-ph-facts { display: flex; flex-direction: column; gap: 6px; margin: 0; color: #4b587c; font-size: 15px; }
+.np-ph-facts div { display: flex; gap: 6px; }
+.np-ph-facts dd { margin: 0; color: #21293c; }
+.np-ph-team, .np-ph-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 12px; }
+.np-ph-team { background: #f5f7fa; font-weight: 650; }
+.np-ph-ask { border: 1px solid #e5e9f0; color: #9aa4b8; }
+.np-ph-ask span:last-child { padding: 7px 14px; border: 1px solid #d9e1ec; border-radius: 999px; color: #21293c; font-weight: 600; white-space: nowrap; }
+.np-ph-avatar { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #21293c; color: #fff; font-weight: 750; }
+.np-ph-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.np-ph-author { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
+.np-ph-author > span:nth-child(2) { color: #4b587c; font-weight: 600; }
+.np-ph-maker { padding: 1px 7px; border-radius: 6px; background: #e8f7ee; color: #15803d; font-size: 12px; font-weight: 700; }
+.np-ph-pin { color: var(--ph-accent); }
+.np-ph-text { margin: 6px 0 0; color: #21293c; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.np-ph-actions { display: flex; gap: 18px; margin: 10px 0 0; color: #6b7589; font-size: 13px; font-weight: 600; }
+.np-ph-nocomment { margin: 0; color: #9ca3af; font-style: italic; }
+.np-ph-side { display: flex; flex-direction: column; gap: 12px; }
+.np-ph-side-head { margin: 8px 0 0; font-size: 16px; font-weight: 700; }
+.np-ph-upvote { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 13px; border-radius: 999px;
+  background: var(--ph-accent); color: #fff; font-size: 16px; font-weight: 650; }
+.np-ph-side-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; color: #4b587c; font-size: 15px; }
+.np-ph-side-list li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.np-ph-when { margin: 4px 0 0; color: #6b7589; font-size: 13px; }
+/* The sidebar stays beside the page only while the page keeps room for its header; narrower, it goes below. */
+@container np-ph (max-width: 819px) {
+  .np-ph-page { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px; }
+  .np-ph-head { grid-template-columns: auto minmax(0, 1fr); }
+  .np-ph-visit { grid-column: 2; justify-self: start; }
+}
+@container np-ph (max-width: 380px) {
+  .np-ph-head { gap: 10px; }
+  .np-ph-logo { width: 48px; height: 48px; }
+  .np-ph-title h3 { font-size: 20px; }
+  .np-ph-tagline { font-size: 15px; }
+}
+
+/* A profile change: why, then the profile with its new fields. */
+.np-profile { display: grid; gap: 12px; }
+.np-profile-why { margin: 0; font-size: 15px; line-height: 1.5; }
+.np-profile-why.doc-prose { gap: 8px; font-size: 15px; line-height: 1.5; }
+.np-profile-card { border: 1px solid #e3e6e8; border-radius: 14px; overflow: hidden; background: #fff; }
+/* A header shows at its own shape; X and LinkedIn cut one to theirs, 3:1 and 4:1. */
+.np-profile-banner { background: #eef1f3; }
+.np-profile-banner img { display: block; width: 100%; height: auto; object-fit: cover; }
+.np-profile-banner:is([data-platform="x"], [data-platform="twitter"]) img { aspect-ratio: 3 / 1; }
+.np-profile-banner[data-platform="linkedin"] img { aspect-ratio: 4 / 1; }
+.np-profile-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 0; }
+.np-profile-card[data-banner] .np-profile-head { align-items: flex-end; padding-top: 0; margin-top: -36px; }
+.np-profile-avatar { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff; background: #f1f3f4; overflow: hidden; }
+.np-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.np-profile-handle { padding-bottom: 6px; color: #536471; font-size: 14px; }
+.np-profile-fields { display: grid; gap: 10px; margin: 0; padding: 12px 16px 16px; }
+.np-profile-fields dt { font-size: 12px; font-weight: 600; color: #536471; text-transform: uppercase; letter-spacing: .02em; }
+.np-profile-fields dd { margin: 2px 0 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.np-profile-value { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.np-profile-value > span { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; }
+.np-profile-copy { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid #cfd9de; border-radius: 999px; background: #fff; color: #0f1419; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.np-profile-copy:hover { background: #f7f9f9; }
+.np-profile-fields small { display: block; margin-top: 2px; color: #8b98a5; font-size: 13px; }
+
+/* A change to a live page: where a person sees the change, the page now beside the page after, and what stays. */
+.np-pe { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 18px; color: #1f2328; font-size: 14px; }
+.np-pe-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.np-pe-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #fff4e5;
+  color: #8a4b08; font-size: 12px; font-weight: 700; letter-spacing: .01em; }
+.np-pe-page { flex: 1 1 260px; min-width: 0; overflow: hidden; color: #1f2328; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.np-pe-open { display: inline-flex; align-items: center; gap: 4px; color: #1d4ed8; font-size: 13px; font-weight: 600; text-decoration: none; }
+.np-pe-open:hover { text-decoration: underline; }
+.np-pe-summary { display: grid; gap: 6px; }
+.np-pe-summary p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.np-pe-summary b { min-width: 60px; color: #57606a; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.np-pe-chip { padding: 2px 9px; border-radius: 999px; background: #f1f3f4; color: #57606a; font-size: 12.5px; }
+.np-pe-chip[data-tone="change"] { background: #e8f0fe; color: #1a4fb4; font-weight: 600; }
+.np-pe-risks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.np-pe-risks li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #fff8e6; color: #7a4a00; }
+.np-pe-risks li[data-level="high"] { background: #fdecec; color: #a32020; font-weight: 600; }
+.np-pe-risks svg { flex: none; margin-top: 2px; }
+.np-pe-part { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid #eceff1; }
+.np-pe-part h4 { margin: 0; color: #57606a; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.np-pe-part h4 small { margin-left: 6px; color: #8b949e; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.np-pe-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.np-pe-serp { display: grid; gap: 3px; align-content: start; padding: 12px 14px; border: 1px solid #e3e6ea; border-radius: 10px; background: #fff;
+  font-family: Arial, Helvetica, sans-serif; }
+.np-pe-serp[data-when="Now"] { background: #fafbfc; opacity: .72; }
+.np-pe-serp[data-when="After"] { border-color: #b7cdf6; box-shadow: 0 0 0 2px #eaf1fe; }
+.np-pe-when { justify-self: start; margin-bottom: 4px; padding: 1px 8px; border-radius: 999px; background: #eceff1; color: #57606a;
+  font: 700 11px/1.6 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.np-pe-serp[data-when="After"] .np-pe-when { background: #e8f0fe; color: #1a4fb4; }
+.np-pe-serp-address { overflow: hidden; color: #4d5156; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.np-pe-serp-title { color: #1a0dab; font-size: 18px; line-height: 1.3; }
+.np-pe-serp-text { color: #4d5156; font-size: 13.5px; line-height: 1.5; }
+.np-pe-serp-count { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; color: #8b949e; font: 500 11.5px/1.4 system-ui, sans-serif; }
+.np-pe-serp-count [data-over] { color: #b42318; font-weight: 700; }
+.np-pe-rows { display: grid; gap: 10px; margin: 0; }
+.np-pe-row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
+.np-pe-row dt { color: #57606a; font-size: 13px; font-weight: 600; }
+.np-pe-row dt small { display: block; color: #8b949e; font-weight: 500; }
+.np-pe-row dd { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin: 0; overflow-wrap: anywhere; }
+.np-pe-old { padding: 2px 6px; border-radius: 6px; background: #fdecec; color: #8c2f2f; text-decoration-color: #d24545; }
+.np-pe-new { padding: 2px 6px; border-radius: 6px; background: #e7f6ec; color: #155c2e; text-decoration: none; }
+.np-pe-gone { align-content: center; border-style: dashed; color: #a32020; }
+.np-pe-added, .np-pe-removed { padding: 1px 8px; border-radius: 999px; background: #e7f6ec; color: #155c2e; font-size: 11.5px; font-weight: 700; }
+.np-pe-removed { background: #fdecec; color: #a32020; }
+.np-pe-picture { display: block; width: 220px; max-width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; object-fit: cover; }
+.np-pe-old .np-pe-picture { opacity: .6; }
+.np-pe-note { margin: 0; color: #57606a; font-size: 13.5px; line-height: 1.55; }
+.np-pe-why .np-pe-note { padding: 10px 12px; border-radius: 8px; background: #f6f8fa; }
+@media (max-width: 560px) { .np-pe-row { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Code the owner adds to their own site before a listing goes out (components/shared/code-block.tsx): where it goes, the
+   code exactly as given, and Copy at the top right. It sits beside the preview, not inside the directory's look. */
+.site-code { display: grid; gap: 10px; margin-top: 14px; }
+.site-code > p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.code-block { margin: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--raised); }
+.code-block figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px;
+  padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.code-block figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-block button { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 4px 10px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.code-block button:hover { background: var(--raised); }
+.code-block button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; color: var(--text); white-space: pre; }
+.code-block code { font: 12.5px/1.6 "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }

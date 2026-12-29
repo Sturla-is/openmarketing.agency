@@ -3,11 +3,11 @@
  * they mean and can act on it, and what the empty chat says and offers.
  */
 
-import type { ChatEditing } from "@/components/ask-oma";
-import { asksAboutMail, mailWords } from "@/lib/directory-mail";
-import { draftHeadline } from "@/lib/draft-identity";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
-import type { BlockedTask } from "@/lib/server/blocked-tasks";
+import type { ChatEditing } from "@/components/chat/ask-oma";
+import { asksAboutMail, mailWords } from "@/lib/publications/directory-mail";
+import { draftHeadline } from "@/lib/publications/draft-identity";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
+import type { BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
 
 import { rowSummary, type Row } from "./queue";
 
@@ -15,7 +15,7 @@ const cut = (text: string, most: number) => text.length > most ? text.slice(0, m
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 // A question must not be taken for an answer: recording one continues the task. The last line is where the chat finds
-// the person's own words again (`lib/chat-about.ts`).
+// the person's own words again (`lib/chat/chat-about.ts`).
 const rules = "OMA’s agents wrote the text above, not me. If I ask something, explain it in simple words and change nothing. "
   + "If I say what to do, do it for this one.\nMy words:]";
 

@@ -467,3 +467,25 @@ class TestCompoundFallback:
             r = ops.read_file(p)
         assert r.error is None and r.content == "1|one\n2|two"
         assert r.total_lines == 2
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder this user can't write")
+def test_a_file_in_a_folder_that_cannot_be_written_is_written_in_place(shell, tmp_path):
+    """A single file mounted into a session container, such as a campaign's learnings.md."""
+    ops, _ = shell
+    folder = tmp_path / "campaign"
+    folder.mkdir()
+    notes = folder / "learnings.md"
+    notes.write_text("old line\n")
+    same = notes.stat().st_ino
+    folder.chmod(0o555)
+    try:
+        assert not ops.write_file(str(notes), "first line\nit's $HOME\n").error
+        assert not ops.patch_replace(str(notes), "first line", "new line").error
+        assert notes.read_text() == "new line\nit's $HOME\n" and notes.stat().st_ino == same
+        assert ops.write_file(str(folder / "other.md"), "x").error
+        notes.chmod(0o444)
+        assert ops.write_file(str(notes), "x").error and notes.read_text().startswith("new line")
+        assert [entry.name for entry in folder.iterdir()] == ["learnings.md"]
+    finally:
+        folder.chmod(0o755)

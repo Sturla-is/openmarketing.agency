@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { analyticsDateRanges } from "../lib/analytics";
-import { dateFilterStatement, observationDashboard, withCurrentDateRanges } from "../lib/observation-dashboard";
-import { validateAnalyticsProgram } from "../lib/server/analytics-program";
-import { measurementFieldId, observationQueryResult, queryCampaignObservations, type MeasurementField } from "../lib/server/campaign-observations";
+import { analyticsDateRanges } from "../lib/results/analytics";
+import { dateFilterStatement, observationDashboard, withCurrentDateRanges } from "../lib/results/observation-dashboard";
+import { validateAnalyticsProgram } from "../lib/server/results/analytics-program";
+import { measurementFieldId, observationQueryResult, queryCampaignObservations, type MeasurementField } from "../lib/server/results/campaign-observations";
 
 const oldPicker = 'SelectFilter($dateRange, [{value: "7d", label: "Last 7 days"}, {value: "28d", label: "Last 28 days"}], "Period")';
 const field: MeasurementField = {

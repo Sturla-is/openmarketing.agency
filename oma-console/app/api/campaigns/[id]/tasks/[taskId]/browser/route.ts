@@ -1,9 +1,9 @@
 /** A publisher card's open tab for a person's step (no listing yet): a picture to look at, and their clicks and typing. */
 
-import { getSessionUser } from "@/lib/dal";
-import { actInLiveBrowser, readLiveBrowser } from "@/lib/server/agent-live-browser";
-import { WorkspaceRequestError } from "@/lib/server/agent-workspace";
-import { sameOriginPost } from "@/lib/server/http";
+import { getSessionUser } from "@/lib/auth/dal";
+import { actInLiveBrowser, readLiveBrowser } from "@/lib/server/agent/agent-live-browser";
+import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { sameOriginPost } from "@/lib/server/shared/http";
 
 const headers = { "Cache-Control": "private, no-store" };
 type Context = RouteContext<"/api/campaigns/[id]/tasks/[taskId]/browser">;

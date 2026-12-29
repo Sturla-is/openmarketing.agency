@@ -12,6 +12,8 @@ export type AgentSupervisorStatus = {
   version: string;
   phase: 'starting' | 'ready' | 'stopping';
   services: Record<NativeAgentService, AgentWorkerState>;
+  /** Only while the session sandbox is on. */
+  broker?: AgentWorkerState;
   credentialsChanged: boolean;
 };
 export const agentSocket = './.oma/agent.sock';
@@ -55,7 +57,7 @@ export async function queryAgentSupervisor(path: string, command: 'status' | 'st
           return;
         }
         if (!/^(?:\d+\.\d+\.\d+|dev)$/.test(reply.version) || !['starting', 'ready', 'stopping'].includes(reply.phase) ||
-          typeof reply.credentialsChanged !== 'boolean' ||
+          typeof reply.credentialsChanged !== 'boolean' || (reply.broker !== undefined && !workerStates.includes(reply.broker)) ||
           !nativeAgentServices.every(service => workerStates.includes(reply.services[service]))) throw new Error();
         resolve(reply);
       } catch { reject(new Error('Invalid OMA agent supervisor reply.')); }
@@ -133,9 +135,11 @@ export async function stopAgentSupervisor(version: string) {
 /**
  * The supervisor starts from a fixed environment. The development stack also lets single-arch catalog apps
  * (OpenScreen is amd64 only) run under Docker's emulation on an Apple Silicon host; installed stacks still refuse them.
+ * It can also use another session image; an installed stack uses the one of its release.
  */
 export const supervisorEnv = (version: string): NodeJS.ProcessEnv =>
-  version === 'dev' ? { ...installedBaseEnv, OMA_APPS_ALLOW_EMULATION: '1' } : installedBaseEnv;
+  version === 'dev' ? { ...installedBaseEnv, OMA_APPS_ALLOW_EMULATION: '1',
+    ...(process.env.OMA_SESSION_IMAGE ? { OMA_SESSION_IMAGE: process.env.OMA_SESSION_IMAGE } : {}) } : installedBaseEnv;
 
 export async function startAgentSupervisor(version: string, cwd: string, logPath: string, operation: string, scope: StartupScope) {
   const entry = process.argv[1];

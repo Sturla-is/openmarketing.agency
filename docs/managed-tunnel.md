@@ -4,20 +4,22 @@ On a private host, a named Cloudflare Tunnel does not require a public IP or inb
 
 Each public hostname needs Cloudflare edge routing and DNS in addition to its matching Traefik route. In your own Cloudflare account, add a **Published application** route to that origin for each alias, preserving the original `Host`. Cloudflare creates the corresponding DNS record. Where supported, a same-zone wildcard route and DNS record can cover several aliases; unmatched hostnames still do not route to an OMA app. On enrolled installations, provisioning asks a compatible controller to publish the Console and configured app hostnames on the same tunnel.
 
-## One command: `oma tunnel setup`
+## One command: `oma hosting setup --mode tunnel`
 
 This is the short way to give OMA and its apps lasting HTTPS addresses on your own domain in Cloudflare. It works from **Private only** and from **Public HTTP** (a new server opened as `http://IP:PORT`). Run it on the server, in a terminal: the token never goes through the browser.
 
 1. In Cloudflare, create an API token with **Account → Cloudflare Tunnel → Edit**, and **Zone → DNS → Edit** and **Zone → Zone → Read** on the domain OMA may use.
-2. Run `oma tunnel setup`. It asks for the token (input hidden), lists the domains the token can manage and asks which one to use (or use `--domain example.com`).
+2. Run `oma hosting setup --mode tunnel`. It asks for the token (input hidden), lists the domains the token can manage and asks which one to use (or use `--domain example.com`).
 3. It shows the plan and asks before it changes anything:
    - the Console moves to `https://oma.example.com` (or `--console URL`);
    - each running app gets a name and goes public: Listmonk `news.`, WordPress or Ghost `blog.`, Shlink `go.` (else `to.` or `links.`), Umami `stats.`, and the app id when that name is taken or the app has none;
    - Console sign-up closes (accounts that exist keep signing in);
    - OMA restarts once.
-4. It asks whether OMA may keep the token. If yes, it is saved on the host in `.oma/managed-tunnel-api-token` (owner-only) and **every app installed later is named and published by itself**, from the Console or for a campaign. Delete that file to stop it; then add aliases and run `oma tunnel sync --publish HOST` yourself.
+4. It asks whether OMA may keep the token. If yes, it is saved on the host in `.oma/managed-tunnel-api-token` (owner-only) and **every app installed later is named and published by itself**, from the Console or for a campaign. Delete that file to stop it; then add aliases and run `oma hosting sync --publish HOST` yourself.
 
-A rerun of `oma tunnel setup` names and publishes apps that have no address yet. Without a kept token, an app OMA installs for a campaign that needs a public page (Listmonk) gets a temporary Cloudflare Quick Tunnel address; it changes when the machine or Docker restarts, and setup replaces it with a lasting name.
+A rerun of `oma hosting setup --mode tunnel` names and publishes apps that have no address yet. Without a kept token, an app OMA installs for a campaign that needs a public page (Listmonk) gets a temporary Cloudflare Quick Tunnel address; it changes when the machine or Docker restarts, and setup replaces it with a lasting name.
+
+OMA 0.3.1 and older use the earlier names `oma tunnel setup`, `sync`, `status`, `disable` and `start`. They still work in newer versions.
 
 For scripts, `--account-id`, `--zone-id`, `--console`, `--keep-token` and `--plan|--apply` still work as described below.
 
@@ -30,7 +32,7 @@ For interactive setup use [Hosting Settings or `oma hosting setup`](hosting-mode
 Use the Agent37 API for VM lifecycle and non-interactive SSH for commands inside the VM. No Agent37 exec fallback or bootstrap HTTP endpoint is needed. From the installed VM, the provisioner runs these as the installation administrator:
 
 1. `sudo oma hosting enroll --provisioning-url HTTPS_URL --installation-id ID --enrollment-token-stdin`. Supply the one-time token through an authenticated SSH stdin stream, not the command text. The command enrolls the VM without starting the connector or publishing a hostname.
-2. `sudo oma tunnel start`. Start and verify the connector using the saved credential. This does not publish hostnames. The connector starts again with the installed stack once enabled.
+2. `sudo oma hosting start`. Start and verify the connector using the saved credential. This does not publish hostnames. The connector starts again with the installed stack once enabled.
 3. `sudo oma register --email EMAIL` (or `--password-stdin`). Alternatively, register through the private loopback Console. CLI registration and the owner readiness check require a Console image that includes the private bootstrap helper.
 4. `sudo oma console provision`. After an owner exists and the connector is ready, fetch the reserved HTTPS URL, apply it locally, and ask the controller to publish it. Then request Published application routes for configured public aliases of enabled apps, using the same private Traefik origin. Settings shows the Console URL as **Managed by OMA**. Provisioning can briefly restart the local stack; keep SSH recovery available. Rerun after adding app aliases or if DNS/TLS is pending. Removing an alias stops local routing; removing the provider's route and DNS is a separate controller operation.
 
@@ -63,17 +65,17 @@ sudo oma ingress setup tunnel \
   --plan
 ```
 
-`sudo oma tunnel setup` accepts the same options. Omit `--publish` to have this command create only the Console's Cloudflare route and DNS record. Repeat the flag for additional app aliases you want the command to publish. This flag controls edge publication, not which configured hostnames Traefik can match. Rerun with `--apply` in place of `--plan` to make the changes. Setup can stop and restart the local stack. It asks for the Cloudflare API token in a hidden prompt; for automation use `--api-token-stdin` or `--api-token-file PATH` with a private file. Never put the token in `.oma/config.yaml` or command arguments.
+`sudo oma hosting setup --mode tunnel` accepts the same options. Omit `--publish` to have this command create only the Console's Cloudflare route and DNS record. Repeat the flag for additional app aliases you want the command to publish. This flag controls edge publication, not which configured hostnames Traefik can match. Rerun with `--apply` in place of `--plan` to make the changes. Setup can stop and restart the local stack. It asks for the Cloudflare API token in a hidden prompt; for automation use `--api-token-stdin` or `--api-token-file PATH` with a private file. Never put the token in `.oma/config.yaml` or command arguments.
 
 OMA checks Cloudflare ownership and DNS conflicts before writes. It runs the connector, confirms that the source IP of a probe from its network namespace matches the peer Traefik saw, then publishes the selected hostnames. The CLI does not trust every proxy if verification fails. It keeps the local recovery listener available and never publishes the private Agent APIs. OMA saves only the tunnel-specific connector token, in a separate private file. Neither OMA lifecycle commands nor status need the management API token.
 
-Run `sudo oma tunnel status` (or `--output json`) to check the connector and each hostname's DNS, TLS, HTTP redirect, and route. Cloudflare DNS and certificates may still be pending after setup returns. Once ready, sign in to the Console on the public URL and open each published app to verify that it works under its hostname. Leave any separately managed edge access policy in place; a successful generic route probe does not prove an authenticated browser session.
+Run `sudo oma hosting status` (or `--output json`) to check the connector and each hostname's DNS, TLS, HTTP redirect, and route. Cloudflare DNS and certificates may still be pending after setup returns. Once ready, sign in to the Console on the public URL and open each published app to verify that it works under its hostname. Leave any separately managed edge access policy in place; a successful generic route probe does not prove an authenticated browser session.
 
 ### Day-to-day changes
 
-- **Publish an app:** add its hostname in OMA, then use `sudo oma tunnel sync --publish HOST --plan`, followed by `--apply` when ready. Cloudflare DNS changes request the API token again.
-- **Unpublish an app:** `sudo oma tunnel sync --unpublish HOST --apply` removes that hostname's OMA-owned Cloudflare route and DNS record. It does not remove the catalog alias or app. A managed hostname cannot be reassigned to another app until it is unpublished.
-- **Pause public access:** `sudo oma tunnel disable --apply` stops the local connector and prevents it from starting with OMA. Cloudflare tunnel and DNS objects remain. Repeat setup with the original account, zone, and Console URL to re-enable. To permanently retire the setup, remove the owned Cloudflare objects after disabling; do not remove unrelated DNS entries.
+- **Publish an app:** add its hostname in OMA, then use `sudo oma hosting sync --publish HOST --plan`, followed by `--apply` when ready. Cloudflare DNS changes request the API token again.
+- **Unpublish an app:** `sudo oma hosting sync --unpublish HOST --apply` removes that hostname's OMA-owned Cloudflare route and DNS record. It does not remove the catalog alias or app. A managed hostname cannot be reassigned to another app until it is unpublished.
+- **Pause public access:** `sudo oma hosting disable --apply` stops the local connector and prevents it from starting with OMA. Cloudflare tunnel and DNS objects remain. Repeat setup with the original account, zone, and Console URL to re-enable. To permanently retire the setup, remove the owned Cloudflare objects after disabling; do not remove unrelated DNS entries.
 - **Keep it available:** `oma start` and `oma stop` manage the connector. Neither command modifies Cloudflare. OMA does not start at boot by default; run `oma service enable` on the VM to start it at boot. Keep the Agent37 VM awake for continuously available tunnel traffic.
 
 The managed setup is intended for a local/private installation, not a silent migration from direct ACME or an existing manually configured external HTTPS edge. Keep a private Console access route while applying or repairing ingress changes.

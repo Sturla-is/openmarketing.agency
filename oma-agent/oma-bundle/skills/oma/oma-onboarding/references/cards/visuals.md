@@ -9,4 +9,4 @@ Merge `logos`, `fonts`, `icons`, `illustrations`, `backgrounds`, `images`, `scre
 
 Not in this card: `design/DESIGN.md` (the design-system card writes it), research, or creatives.
 
-**Check:** every file the config references exists; `{python} {campaign} validate brand {brand}/config.yaml` passes.
+**Check:** every file the config references exists; `{campaign} validate brand {brand}/config.yaml` passes.

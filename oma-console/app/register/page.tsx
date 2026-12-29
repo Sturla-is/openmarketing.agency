@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { AuthLayout } from "@/components/auth-layout";
+import { AuthLayout } from "@/components/shell/auth-layout";
 import { getDb } from "@/lib/db";
-import { loadSettings } from "@/lib/server/settings";
+import { loadSettings } from "@/lib/server/shared/settings";
 import { RegisterForm } from "./register-form";
 
 export const metadata: Metadata = { title: "Create account" };

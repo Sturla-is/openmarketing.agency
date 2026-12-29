@@ -1,7 +1,7 @@
 /** Says, for one directory listing or product launch on its way out, who the wait is on: OMA, the site, or the reviewer. */
 
-import { sentListing, sentListingLine } from "@/lib/publication-labels";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
+import { sentListing, sentListingLine } from "@/lib/publications/publication-labels";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 export type DirectoryOwner = "oma" | "oma-problem" | "directory" | "you" | "done";
 export type DirectoryProgress = { owner: DirectoryOwner; label: string; explanation: string };

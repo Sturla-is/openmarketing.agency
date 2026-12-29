@@ -54,7 +54,7 @@ function publicRouteName(manifest: AppManifest, name?: string) {
 
 type DomainSnapshot = AppDomains & { domains: Record<string, string[]> };
 
-/** How the apps' domains reach this installation. `tunnel` is the owner's own Cloudflare tunnel, `oma-tunnel` one that `oma tunnel` manages. */
+/** How the apps' domains reach this installation. `tunnel` is the owner's own Cloudflare tunnel, `oma-tunnel` one that OMA created and manages. */
 export type AliasTarget = {
   mode: 'direct' | 'external' | 'tunnel' | 'oma-tunnel' | 'controller' | 'public-http';
   /** The Console's own public hostname. */

@@ -1,7 +1,7 @@
 /** The owner's OMA MCP API keys and OAuth connections, for the API keys page and Settings → AI clients. Never served to MCP clients. */
 
-import { ApiError } from "../common/api-error";
-import { json, readJson, sameOriginPost } from "../http";
+import { ApiError } from "../shared/api-error";
+import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 import { createMcpApiKey, listMcpApiKeys, McpKeyError, mcpServerEnabled, revokeMcpApiKey, setMcpServerEnabled } from "./keys";
 import { MCP_PATH } from "./endpoint";
 import { oauthAvailable } from "./oauth/authorize";

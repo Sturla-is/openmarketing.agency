@@ -4,8 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
-import { CampaignAssets } from "../components/campaign-assets";
-import type { LibraryAsset } from "../lib/asset-library";
+import { CampaignAssets } from "../components/campaigns/campaign-assets";
+import type { LibraryAsset } from "../lib/publications/asset-library";
 
 const base = { campaign: "social", campaignName: "Occasionwear", brand: "Miss A", version: 1, versions: 1 };
 const assets: LibraryAsset[] = [

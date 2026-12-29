@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 import { cliAsset, cliVersions, hostNativePlatform, nativeAgentAsset, nativeAgentTarget, nativeBundleAsset, nativeReleases, nativeRegistryManifest, nativeVersions,
-  parseNativeManifest, releaseUrl, stageNativeAgent, verifyNativeConsoleImage, withNativeAgentDownload, withNativeBundle, withNativeBundleDownload } from '../src/release';
+  parseNativeManifest, pullSessionImage, releaseUrl, sessionImage, sessionImageTag, stageNativeAgent, verifyNativeConsoleImage, withNativeAgentDownload, withNativeBundle, withNativeBundleDownload } from '../src/release';
 import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +58,64 @@ test('Darwin metadata preserves Linux registry compatibility and selects only th
     expect(nativeAgentAsset(version, host)).toBe(agent(host).asset);
     expect(cliAsset(version, host)).toBe(`oma-cli-v${version}-${host.replace('/', '-')}.tar.gz`);
   }
+});
+
+const session = `ghcr.io/useoma/oma-session@sha256:${digest}`;
+test('the session image is pinned by digest beside the images older CLIs know, and older releases have none', () => {
+  for (const [manifest, source] of [[registry(), 'registry'], [offline(), 'bundle'], [offline(), 'installed'], [registry(), 'installed']] as const) {
+    expect(sessionImage(parse(manifest, source))).toBeUndefined();
+    const pinned = parse({ ...manifest, session }, source);
+    expect(sessionImage(pinned)).toBe(session);
+    // What an installation and its backups save keeps the pin; `images` stays exactly what older CLIs accept.
+    expect(sessionImage(parse(pinned, 'installed'))).toBe(session);
+    expect(Object.keys(pinned.images)).toEqual(['console', 'camofox']);
+  }
+  for (const value of [null, '', 'oma-session:dev', `ghcr.io/useoma/oma-session:v${version}`, 'ghcr.io/useoma/oma-session', { ref: session },
+    `ghcr.io/useoma/oma-session:v${version}@sha256:${digest}`, `ghcr.io/example/oma-session@sha256:${digest}`, session.toUpperCase(), `${session}\n`]) {
+    expect(() => parse({ ...registry(), session: value })).toThrow(/session image/);
+  }
+  expect(() => parse({ ...registry(), images: { ...registry().images, session } })).toThrow(/image/);
+});
+
+function sessionDocker(images: string[] = []) {
+  const local = new Set(images), calls: string[] = [];
+  return { local, calls, docker(args: string[]) {
+    calls.push(args.join(' '));
+    if (args[1] === 'inspect' && !local.has(args.at(-1)!)) throw new Error('No such image');
+    if (args[0] === 'tag') local.add(args[2]!);
+    return '';
+  }, async pull(image: string) { calls.push(`pull ${image}`); local.add(image); } };
+}
+
+test('the session image is pulled once, after a disk check, and tagged for this installation', async () => {
+  const release = { version, session }, oma = '/srv/one/.oma', d = sessionDocker(), tag = sessionImageTag(oma, version);
+  expect(tag).toMatch(/^ghcr\.io\/useoma\/oma-session:[a-f0-9]{16}-v90\.1\.0$/);
+  expect(sessionImageTag('/srv/two/.oma', version)).not.toBe(tag);
+  await expect(pullSessionImage(release, oma, { ...d, freeSpace: () => 2.9e9 })).rejects.toThrow('needs 3 GB of free disk space for Docker, and 2.9 GB is free');
+  await expect(pullSessionImage(release, oma, { ...d, offline: true, freeSpace: () => 9e9 })).rejects.toThrow(`docker pull ${session}`);
+  expect([...d.local]).toEqual([]);
+  expect(await pullSessionImage(release, oma, { ...d, freeSpace: () => 3e9 })).toBe(session);
+  expect([...d.local]).toEqual([session, tag]);
+  // It is there now, so neither a full disk nor an offline upgrade matters.
+  await pullSessionImage(release, oma, { ...d, offline: true, freeSpace: () => 0 });
+  expect(d.calls.filter(call => call.startsWith('pull'))).toEqual([`pull ${session}`]);
+});
+
+test('a failed pull leaves no tag, and a release without a session image is refused while the sandbox is on', async () => {
+  const d = sessionDocker();
+  await expect(pullSessionImage({ version, session }, '/srv/one/.oma', { docker: d.docker, freeSpace: () => 9e9,
+    pull: async () => { throw new Error('no route to registry'); } })).rejects.toThrow('no route to registry');
+  expect(d.calls.some(call => call.startsWith('tag'))).toBe(false);
+  await expect(pullSessionImage({ version }, '/srv/one/.oma', d)).rejects.toThrow('oma sandbox disable');
+});
+
+test('free disk space is read where Docker keeps its images', async () => {
+  const available = (kilobytes: string) => ({ ...sessionDocker(), docker(args: string[]) {
+    if (args[1] === 'inspect') throw new Error('No such image');
+    return args[0] === 'run' ? `Filesystem           1024-blocks    Used Available Capacity Mounted on\noverlay               25624804   2241588  ${kilobytes}   9% /\n` : '';
+  } });
+  await expect(pullSessionImage({ version, session }, '/srv/one/.oma', available('1000000'))).rejects.toThrow('1.0 GB is free');
+  await expect(pullSessionImage({ version, session }, '/srv/one/.oma', available('lots'))).rejects.toThrow('Could not measure');
 });
 
 const r2Base = 'https://r2.example.test/downloads';

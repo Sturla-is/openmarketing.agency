@@ -8,12 +8,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { previewKind } from "../components/native-preview";
-import { PullRequestTile } from "../components/native/pull-request";
-import { taskTitle } from "../lib/campaign-overview";
-import { draftHeadline, draftSummary } from "../lib/draft-identity";
-import { listCampaignPublications } from "../lib/server/agent-publications";
-import { platformName } from "../lib/publication-labels";
+import { previewKind } from "../components/publications/native-preview";
+import { PullRequestTile } from "../components/publications/native/pull-request";
+import { taskTitle } from "../lib/campaigns/campaign-overview";
+import { draftHeadline, draftSummary } from "../lib/publications/draft-identity";
+import { listCampaignPublications } from "../lib/server/publications/agent-publications";
+import { platformName } from "../lib/publications/publication-labels";
 
 test("lists a pending pull request with its repository and base branch", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "oma-pull-request-"));

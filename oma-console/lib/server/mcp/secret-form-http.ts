@@ -6,8 +6,8 @@
 
 import { z } from "zod";
 
-import { ApiError } from "../common/api-error";
-import { json, keepAliveJson, readJson } from "../http";
+import { ApiError } from "../shared/api-error";
+import { json, keepAliveJson, readJson } from "@/lib/server/shared/http";
 import { mcpServerEnabled } from "./keys";
 import { refreshConsole } from "./registry";
 import { submitSecretForm } from "./secret-requests";

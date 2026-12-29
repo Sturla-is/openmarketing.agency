@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ChatProgress, stepWords } from "../components/chat-progress";
-import type { ChatToolCall } from "../lib/agent-activity";
-import type { ActiveAgentRun } from "../lib/agent-chat";
+import { ChatProgress, stepWords } from "../components/chat/chat-progress";
+import type { ChatToolCall } from "../lib/chat/agent-activity";
+import type { ActiveAgentRun } from "../lib/chat/agent-chat";
 
 const running: ActiveAgentRun = { status: "running", phase: "running" };
 const render = (props: Parameters<typeof ChatProgress>[0]) => renderToStaticMarkup(createElement(ChatProgress, props));

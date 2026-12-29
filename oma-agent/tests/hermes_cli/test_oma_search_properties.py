@@ -147,6 +147,25 @@ def test_a_connected_tool_that_does_not_answer_is_unknown_and_an_unconnected_one
     assert "did not list its sites" in result["search_console"]["note"]
 
 
+def test_the_answer_is_never_saved_through_a_link(tmp_path, monkeypatch):
+    monkeypatch.setattr(search_properties, "composio_credentials", lambda _root: ({}, ""))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "file").write_text("PRIVATE")
+    folder = tmp_path / "oma/brand/research/search"
+    folder.mkdir(parents=True)
+    (folder / "queries.json").symlink_to(outside / "file")
+    search_properties.check(tmp_path, ["www.example.com"])
+    assert (outside / "file").read_text() == "PRIVATE" and not (folder / "queries.json").is_symlink()
+    (folder / "queries.json").unlink()
+    (folder / "properties.json").unlink()
+    folder.rmdir()
+    folder.symlink_to(outside)
+    with pytest.raises(ValueError, match="real folder"):
+        search_properties.check(tmp_path, ["www.example.com"])
+    assert [entry.name for entry in outside.iterdir()] == ["file"]
+
+
 def test_missing_composio_is_could_not_check_never_not_connected(tmp_path, monkeypatch):
     monkeypatch.setattr(search_properties, "composio_credentials", lambda _root: (None, ""))
 

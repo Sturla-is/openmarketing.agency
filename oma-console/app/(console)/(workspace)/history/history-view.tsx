@@ -15,15 +15,16 @@ import {
 
 import { loadMoreHistoryAction } from "@/app/actions/history";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { PlatformMark } from "@/components/native-preview";
-import { PublicationNote } from "@/components/publication-note";
-import { useNow } from "@/components/use-now";
-import { campaignTone } from "@/lib/campaign-tone";
-import { approvalPath } from "@/lib/console-links";
+import type { HarborTone } from "@/components/design-system";
+import { PlatformMark } from "@/components/publications/native-preview";
+import { PublicationNote } from "@/components/publications/publication-note";
+import { useNow } from "@/components/shared/use-now";
+import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { approvalPath } from "@/lib/shared/console-links";
 import {
   filterHistory, historyAction, historyDays, historyDetail, historyPosts, historyRemake, historySentence, historyWho,
   type HistoryEvent, type HistoryFilter, type HistoryItem, type HistoryPage, type Viewer,
-} from "@/lib/history";
+} from "@/lib/publications/history";
 import { DeletePublication } from "../approvals/delete-publication";
 
 const icons: Record<HistoryEvent, ReactNode> = {
@@ -39,7 +40,7 @@ const links = { approval: approvalPath };
 
 type Props = {
   viewer: Viewer;
-  campaigns: { id: string; name: string }[];
+  campaigns: { id: string; name: string; tone?: HarborTone }[];
   campaign?: string;
   first: HistoryPage;
   error?: string;
@@ -143,7 +144,8 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
                 {remade.link.label}</Link></>}</p>}
               <PublicationNote note={item.note} />
               <p className="history-meta"><time dateTime={item.at}>{clock.format(new Date(item.at))}</time>
-                {!campaign && <><i className="history-dot" data-tint={campaignTone({ id: item.campaignId, name: item.campaignName })}
+                {!campaign && <><i className="history-dot" data-tint={campaignTone(campaigns.find(({ id }) => id === item.campaignId)
+                  ?? { id: item.campaignId, name: item.campaignName })}
                   aria-hidden="true" />{item.campaignName}</>}</p>
             </div>
             {action && <div className="history-act">

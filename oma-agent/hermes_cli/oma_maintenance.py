@@ -157,7 +157,7 @@ class Incident:
                 "is not ready, and neither the Console nor any published app domain answered with this installation's "
                 "public identity. You cannot restart the connector from here. Check the `tunnel` line of "
                 "`oma doctor --output json` and outbound connectivity, then hand off: the operator runs "
-                "`oma tunnel start` for a provider-enrolled installation, otherwise `oma restart`. Check the "
+                "`oma hosting start` for a provider-enrolled installation, otherwise `oma restart`. Check the "
                 "connector token or Cloudflare tunnel only if restarting does not help. The private Console stays "
                 "available on the host.\n"
             )

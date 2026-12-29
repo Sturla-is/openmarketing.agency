@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { changeCampaignRunState, syncCampaignTools } from "../lib/server/agent-workspace";
+import { changeCampaignRunState, syncCampaignTools } from "../lib/server/agent/agent-workspace";
 
 const campaignId = "example";
 const campaignPath = `/workspace/campaigns/${campaignId}`;

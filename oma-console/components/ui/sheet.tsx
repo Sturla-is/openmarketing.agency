@@ -3,7 +3,7 @@
 "use client"
 
 import type * as React from "react"
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/shared/utils"
 import { XIcon } from "lucide-react"
 import * as SheetPrimitive from "@radix-ui/react-dialog"
 

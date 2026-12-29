@@ -13,8 +13,8 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { canUnapprove, unapproveFields } from "../app/(console)/(workspace)/approvals/queue";
-import { listCampaignPublications, loadPublicationCalendar, unapproveCampaignPublication } from "../lib/server/agent-publications";
-import { WorkspaceRequestError } from "../lib/server/agent-workspace";
+import { listCampaignPublications, loadPublicationCalendar, unapproveCampaignPublication } from "../lib/server/publications/agent-publications";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
 
 // The pages' server actions need a request, and these tests render without one.
 const require = createRequire(import.meta.url);

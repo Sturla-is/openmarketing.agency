@@ -1137,7 +1137,10 @@ def socket_safe_tmpdir() -> str:
 # ``skipped_protected``) and ``onepassword.apply_onepassword_secrets``; refused by the ``.env``
 # writers (``validate_env_var_name_for_write``) and never mirrored by ``_publish_env_value``.
 LAUNCH_ONLY_ENV_KEYS = frozenset({"HERMES_MANAGED_DIR", "HERMES_HOME", "GATEWAY_STATUS_REPORT_URL",
-                                  "HERMES_INSTALL_STATE_DIR", "HERMES_POOL_CLAIM_SECRET"})
+                                  "HERMES_INSTALL_STATE_DIR", "HERMES_POOL_CLAIM_SECRET",
+                                  # The session sandbox (hermes_cli/oma_broker/protocol.py), set by the OMA supervisor.
+                                  "OMA_SESSION_SANDBOX", "OMA_BROKER_DIR", "OMA_SESSION_IMAGE", "OMA_INSTALL_ID",
+                                  "OMA_BROKER_GATE_PORT", "OMA_BROKER_PROXY_PORT", "OMA_BROKER_HOST_KEY_FILE"})
 
 
 def is_launch_only_env_key(name: str) -> bool:

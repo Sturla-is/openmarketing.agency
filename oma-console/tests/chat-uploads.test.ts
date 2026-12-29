@@ -57,9 +57,9 @@ async function fakeAgent(t: TestContext, reply: (request: AgentRequest) => { sta
 /** The chat's file routes, loaded afresh for `session`: who is signed in, and whether oma-agent is set up. */
 function routes(t: TestContext, session: { user: { id: string } | null; setUp: boolean }) {
   stub(t, require.resolve("server-only"), {});
-  stub(t, require.resolve("../lib/dal"), { getSessionUser: async () => session.user });
-  stub(t, require.resolve("../lib/server/agent-setup"), { needsAgentSetup: () => !session.setUp });
-  const modules = ["../lib/server/uploads", "../app/api/chat/files/route", "../app/api/chat/files/uploads/route",
+  stub(t, require.resolve("../lib/auth/dal"), { getSessionUser: async () => session.user });
+  stub(t, require.resolve("../lib/server/agent/agent-setup"), { needsAgentSetup: () => !session.setUp });
+  const modules = ["../lib/server/agent/uploads", "../app/api/chat/files/route", "../app/api/chat/files/uploads/route",
     "../app/api/chat/files/uploads/[id]/route"].map((path) => require.resolve(path));
   for (const file of modules) delete require.cache[file];
   t.after(() => { for (const file of modules) delete require.cache[file]; });
@@ -230,9 +230,9 @@ test("the agent's refusal of a part passes through, and a reply about another up
 /** The kept files' part routes (answers to an agent's question, Brand · Assets), loaded afresh like the chat's. */
 function keptRoutes(t: TestContext) {
   stub(t, require.resolve("server-only"), {});
-  stub(t, require.resolve("../lib/dal"), { getSessionUser: async () => ({ id: "owner" }) });
-  stub(t, require.resolve("../lib/server/agent-setup"), { needsAgentSetup: () => false });
-  const modules = ["../lib/server/uploads", "../app/api/onboarding/files/uploads/route",
+  stub(t, require.resolve("../lib/auth/dal"), { getSessionUser: async () => ({ id: "owner" }) });
+  stub(t, require.resolve("../lib/server/agent/agent-setup"), { needsAgentSetup: () => false });
+  const modules = ["../lib/server/agent/uploads", "../app/api/onboarding/files/uploads/route",
     "../app/api/onboarding/files/uploads/[id]/route"].map((path) => require.resolve(path));
   for (const file of modules) delete require.cache[file];
   t.after(() => { for (const file of modules) delete require.cache[file]; });

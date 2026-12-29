@@ -21,10 +21,10 @@ const requireArtifacts = (stack: ReturnType<typeof runtime>) => {
 };
 
 export function applyStack(command: 'install' | 'upgrade', requested?: string, bundle?: string, dev = false, signal?: AbortSignal,
-  onStage?: (stage: UpgradeStage) => void) {
+  onStage?: (stage: UpgradeStage) => void, noSandbox = false) {
   const dir = dev ? workingDir() : stackProjectDirectory();
   if (dev) validateStackProjectDirectory(dir);
-  return native(dir).apply(command, { requested, bundle: bundle && resolve(bundle), dev, createProject: !dev, signal, onStage });
+  return native(dir).apply(command, { requested, bundle: bundle && resolve(bundle), dev, createProject: !dev, noSandbox, signal, onStage });
 }
 
 export async function stackStatus(doctor = false): Promise<StackStatus> {
@@ -107,6 +107,12 @@ export async function rollBack(id: string, signal?: AbortSignal) {
 export async function deleteBackup(id: string) {
   const { oma } = installedStack();
   await (await (await import('./stack-backups')).deleteBackup(oma, id)).removed;
+}
+export async function applyQueuedSandbox() {
+  const dir = workingDir();
+  validateStackProjectDirectory(dir);
+  const [{ runQueuedSandbox }, { enableSandbox }] = await Promise.all([import('./sandbox-switch'), import('./sandbox-command')]);
+  return runQueuedSandbox(dir, { enable: () => enableSandbox(dir, join(dir, '.oma')), restart: () => lifecycle('restart', 'agent', dir) });
 }
 export async function applyQueuedBackup() {
   const dir = workingDir();

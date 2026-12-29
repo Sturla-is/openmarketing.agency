@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { campaignChannels } from "../lib/platform-look";
+import { campaignChannels } from "../lib/brand/platform-look";
 
 const post = (platform: string) => ({ platform, kind: "post" as const });
 

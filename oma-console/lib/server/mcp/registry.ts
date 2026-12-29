@@ -12,7 +12,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { unwrapKeepAlive } from "../../keepalive";
+import { unwrapKeepAlive } from "@/lib/shared/keepalive";
 import type { WidgetName } from "./apps";
 import type { McpPrincipal } from "./keys";
 

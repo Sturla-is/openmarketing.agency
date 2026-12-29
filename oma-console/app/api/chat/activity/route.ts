@@ -1,7 +1,7 @@
 /** Read an account-owned Hermes session or stream an account-bound run. */
-import { getSessionUser } from "@/lib/dal";
-import { AgentChatError, streamAgentRunActivity } from "@/lib/server/agent-chat";
-import { readChatSession } from "@/lib/server/chat-history";
+import { getSessionUser } from "@/lib/auth/dal";
+import { AgentChatError, streamAgentRunActivity } from "@/lib/server/agent/agent-chat";
+import { readChatSession } from "@/lib/server/chat/chat-history";
 
 const headers = { "Cache-Control": "private, no-store" };
 

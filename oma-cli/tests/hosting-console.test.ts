@@ -99,7 +99,7 @@ test('no owner or connector means no provider action or staged configuration', (
   expect(events).toEqual([]);
   deps.hasOwner = owner;
   deps.connector = async () => ({ state: 'degraded' });
-  await expect(provisionHostedConsole(oma, deps)).rejects.toThrow(/oma tunnel start/);
+  await expect(provisionHostedConsole(oma, deps)).rejects.toThrow(/oma hosting start/);
   expect(events).toEqual(['owner']);
   expect(await readFile(file, 'utf8')).toBe(privateConfig);
 }));

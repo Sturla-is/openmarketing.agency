@@ -7,16 +7,16 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { flowAgents, planStep } from "../lib/campaign-plan";
-import { parsePlanFlow, type PlanFlow } from "../lib/plan-flow";
+import { flowAgents, planStep } from "../lib/campaigns/campaign-plan";
+import { parsePlanFlow, type PlanFlow } from "../lib/campaigns/plan-flow";
 
 const require = createRequire(import.meta.url);
 require.extensions[".css"] = () => {};
-const { CampaignPlan } = require("../components/campaign-plan.tsx") as typeof import("../components/campaign-plan");
-const { PlanFlowView } = require("../components/plan-flow.tsx") as typeof import("../components/plan-flow");
-const { CampaignToolsContext } = require("../lib/use-campaign-tools-state.ts") as typeof import("../lib/use-campaign-tools-state");
+const { CampaignPlan } = require("../components/campaigns/plan/campaign-plan.tsx") as typeof import("../components/campaigns/plan/campaign-plan");
+const { PlanFlowView } = require("../components/campaigns/plan/plan-flow.tsx") as typeof import("../components/campaigns/plan/plan-flow");
+const { CampaignToolsContext } = require("../lib/campaigns/use-campaign-tools-state.ts") as typeof import("../lib/campaigns/use-campaign-tools-state");
 
-const example = readFileSync(new URL("../lib/plan-flow/example.yaml", import.meta.url), "utf8");
+const example = readFileSync(new URL("../lib/campaigns/plan-flow/example.yaml", import.meta.url), "utf8");
 const flow = (parsePlanFlow(example) as { ok: true; flow: PlanFlow }).flow;
 const agentIds = ["technical-seo__orchestrator", "technical-seo__technical-auditor", "technical-seo__publisher", "technical-seo__analyst"];
 const tools = [

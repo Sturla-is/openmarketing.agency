@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { splitAbout } from "../lib/chat-about";
-import { draftAboutPrefix } from "../lib/draft-chat";
+import { splitAbout } from "../lib/chat/chat-about";
+import { draftAboutPrefix } from "../lib/chat/draft-chat";
 
 test("a message about a draft shows the draft's name, not the words sent ahead of it", () => {
   const draft = {

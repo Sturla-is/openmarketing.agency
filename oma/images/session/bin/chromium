@@ -1,0 +1,4 @@
+#!/bin/sh
+# Chromium's own sandbox needs user namespaces, which a session container doesn't have: the container is the sandbox.
+# Its shared memory folder is small, so Chromium uses /tmp.
+exec /opt/chromium/chrome --no-sandbox --disable-dev-shm-usage "$@"

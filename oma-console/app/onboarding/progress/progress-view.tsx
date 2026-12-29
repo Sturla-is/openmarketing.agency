@@ -16,12 +16,12 @@ import { retryProjectSetup } from "@/app/actions/project-setup";
 import {
   ChannelMark, CrewStack, Cushion, findings as findingArt, HarborDialog, objects, type FindingArt, type HarborTone,
 } from "@/components/design-system";
-import { captureUsage } from "@/components/product-analytics";
-import { MarkdownContent } from "@/components/workspace-document";
-import { minutesLeft, researchRemaining, typicalMs, waitText } from "@/lib/onboarding-eta";
-import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding-findings";
-import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding-progress";
-import type { OnboardingProgress } from "@/lib/server/onboarding-progress";
+import { captureUsage } from "@/components/shell/product-analytics";
+import { MarkdownContent } from "@/components/documents/workspace-document";
+import { minutesLeft, researchRemaining, typicalMs, waitText } from "@/lib/onboarding/onboarding-eta";
+import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding/onboarding-findings";
+import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
+import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 
 import { campaignCount } from "../campaign-look";
 import { useSailIn } from "../sail-in";

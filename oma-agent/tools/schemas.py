@@ -16,6 +16,7 @@ import threading
 import time
 from typing import Any, Optional
 
+from terminal_backends import sandbox_required
 from tools import context as tool_context, schema_sanitizer
 from tools.registry import (
     CHECK_FN_CACHE_BYPASS, check_fn_cache_epoch, check_fn_cache_scope, check_fn_verdict_window, discover_builtin_tools,
@@ -270,7 +271,7 @@ def _rewrite_browser_vault(td: dict[str, Any], available: set) -> Optional[dict[
     """Name the concrete input tool for typing the login identifier (`fill_input` inside browser_exec code).
     Resolved here because the two live in different toolsets."""
     preview = "drive_preview" in available
-    if "browser_exec" in available:
+    if "browser_exec" in available and not sandbox_required.required():  # then its browser is in the session's container
         concrete = "`fill_input` inside browser_exec" + (
             " (or drive_preview action=type on the in-app browser)" if preview else "")
     elif preview:
@@ -289,10 +290,11 @@ _VAULT_NO_PASSWORD_NOTE = (" Vault: on a login, checkout or 2FA form, call brows
 def _rewrite_input_tool_for_vault(td: dict[str, Any], available: set) -> Optional[dict[str, Any]]:
     """The model reads the input tool's description at the moment it decides how to fill a password field; the
     vault tools' own descriptions are too far away to win that decision (live: it typed a demo password shown on
-    the page). Say it where the temptation is."""
-    if "browser_vault" not in available:
-        return td
+    the page). Say it where the temptation is. While sandboxing is required the vault can't reach the browser of
+    browser_exec, so there the note would only send the model to a tool that fails."""
     fn = td["function"]
+    if "browser_vault" not in available or (fn["name"] == "browser_exec" and sandbox_required.required()):
+        return td
     note = _VAULT_NO_PASSWORD_NOTE
     if fn["name"] == "drive_preview":
         note += " For this in-app page pass target=preview (the default when no managed browser page is open)."

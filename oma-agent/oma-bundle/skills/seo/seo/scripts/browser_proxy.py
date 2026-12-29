@@ -28,7 +28,9 @@ What it enforces
   unless every address is public, the proxy's own address included. The
   guard dials the proxy at an address that check returned. What it cannot
   do behind any proxy, public or trusted, is pin the destination: the proxy
-  looks the name up again and connects where its own resolver says.
+  looks the name up again and connects where its own resolver says. The
+  exception is OMA's own session proxy, which checks and pins the address
+  itself (see ``url_safety``).
 * ``guarded_chromium`` gives its guard a random per-run credential and hands
   it to Chromium, so another local process cannot use the listener. A guard
   started with plain ``guarded_proxy()`` (Unlighthouse, whose Chrome takes
@@ -71,6 +73,8 @@ from typing import Optional
 from urllib.parse import urlsplit
 
 from url_safety import (
+    _SESSION_PROXY_TITLES,
+    BY_SESSION_PROXY,
     URLSafetyError,
     is_safe_ip,
     upstream_http_proxy,
@@ -168,7 +172,7 @@ def _destination(url: str) -> tuple[tuple[str, ...], str, int]:
     normalized, addresses = validate_public_url_addresses(url)
     # Belt and braces: the validator above never reads the operator's
     # local-target allowlist, which applies to raw HTTP only.
-    if not addresses or not all(is_safe_ip(ip) for ip in addresses):
+    if addresses != (BY_SESSION_PROXY,) and not (addresses and all(is_safe_ip(ip) for ip in addresses)):
         raise URLSafetyError("Browser destination is not public")
     parsed = urlsplit(normalized)
     assert parsed.hostname is not None
@@ -668,6 +672,9 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             reader.deadline = time.monotonic() + _RESPONSE_HEAD_TIMEOUT
             status_line, status, headers = _read_final_response_head(reader)
             reader.deadline = None
+            reason = status_line.split(b" ", 2)[-1].decode("latin-1")
+            if pinned == (BY_SESSION_PROXY,) and reason in _SESSION_PROXY_TITLES:
+                raise OSError(f"the session's web proxy answered: {reason}")
             # The page's own status line and headers reach the audit as sent:
             # no Server or Date header of this proxy is added. The origin's
             # framing headers go through too, because the body is relayed as

@@ -3,15 +3,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { BackupSettings } from "@/components/backup-settings";
-import { SettingsBodySkeleton } from "@/components/page-skeletons";
-import { SettingsPage } from "@/components/settings-navigation";
-import { UpdateSettings } from "@/components/update-settings";
-import { requireUser } from "@/lib/dal";
-import { readBackups, readUpdates } from "@/lib/server/apps-http";
+import { BackupSettings } from "@/components/settings/backup-settings";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
+import { SettingsPage } from "@/components/settings/settings-navigation";
+import { UpdateSettings } from "@/components/settings/update-settings";
+import { requireUser } from "@/lib/auth/dal";
+import { readBackups, readUpdates } from "@/lib/server/settings/apps-http";
 
-import "@/components/settings-shell.css";
-import "@/components/agent-settings.css";
+import "@/components/settings/settings-shell.css";
+import "@/components/settings/agent-settings.css";
 import "../settings.css";
 import "./updates.css";
 import "./backups.css";

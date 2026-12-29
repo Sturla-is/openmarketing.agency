@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { browserReport, stackFrames } from "../lib/error-reports";
-import { scrubEvent } from "../lib/product-analytics";
-import { rememberAnalytics } from "../lib/server/product-analytics";
-import { reportServerError, routeOf } from "../lib/server/error-reports";
-import { SURVEY, surveyEvent, surveyScores } from "../lib/survey";
+import { browserReport, stackFrames } from "../lib/shared/error-reports";
+import { scrubEvent } from "../lib/shared/product-analytics";
+import { rememberAnalytics } from "../lib/server/shared/product-analytics";
+import { reportServerError, routeOf } from "../lib/server/shared/error-reports";
+import { SURVEY, surveyEvent, surveyScores } from "../lib/settings/survey";
 
 const installId = "0c9b0d42-8f3e-4a51-9c55-0b0b7f2b6a11";
 const live = { OMA_ENVIRONMENT: "production", OMA_VERSION: "1.2.3" };

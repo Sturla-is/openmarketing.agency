@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   readCampaignToolConnections, refreshCampaignToolConnections, saveCampaignIntegrationConnection, saveCampaignConfiguration,
-} from "../lib/server/agent-workspace";
+} from "../lib/server/agent/agent-workspace";
 
 const revision = "a".repeat(64);
 const binding = { source: "oma-managed", instance_id: "inst_0123456789ab", app_id: "wordpress",
@@ -125,7 +125,7 @@ test("reads tool sources without leaking unknown properties and stages only a ty
   refreshError = undefined;
 
   const require = createRequire(import.meta.url);
-  const dalPath = require.resolve("../lib/dal.ts");
+  const dalPath = require.resolve("../lib/auth/dal.ts");
   const routePath = require.resolve("../app/api/campaigns/[id]/tools/route.ts");
   const previousDal = require.cache[dalPath];
   const dal = new Module(dalPath);

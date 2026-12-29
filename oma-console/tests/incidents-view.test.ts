@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { IncidentDetails, MaintenanceTasksPanel } from "../components/incidents-view";
-import type { Incident } from "../lib/incidents";
+import { IncidentDetails, MaintenanceTasksPanel } from "../components/settings/incidents-view";
+import type { Incident } from "../lib/settings/incidents";
 
 const incident: Incident = {
   id: "d71c8a3b-86fb-4fdc-a07e-63d17bc93b72", source: "catalog", target: "CMS", app_id: "wordpress", instance_id: "local",

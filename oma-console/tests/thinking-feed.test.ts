@@ -6,8 +6,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { HomeStart } from "../app/(console)/(workspace)/home/home-view";
-import type { FirstSessionState, SessionCampaign } from "../lib/first-session";
-import { ago, clock, feedHeading, thinkingFeed } from "../lib/thinking-feed";
+import type { FirstSessionState, SessionCampaign } from "../lib/onboarding/first-session";
+import { ago, clock, feedHeading, thinkingFeed } from "../lib/onboarding/thinking-feed";
 
 const campaign = (fields: Partial<SessionCampaign> & Pick<SessionCampaign, "id" | "name">): SessionCampaign => ({
   state: "ready", revision: "rev-1", mode: "approve", replies: "approve", tools: [], ...fields,

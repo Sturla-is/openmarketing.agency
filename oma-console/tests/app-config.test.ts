@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { configValues } from "../components/app-config";
-import { appConfig } from "../lib/apps";
+import { configValues } from "../components/apps/app-config";
+import { appConfig } from "../lib/apps/apps";
 
 const config = appConfig.parse({
   deployment_id: "0f9b7c33-9f2d-4c43-9a51-0e7a7c1e2b11",

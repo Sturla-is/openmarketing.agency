@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { ProductAnalytics } from "@/components/product-analytics";
-import { browserAnalytics } from "@/lib/server/product-analytics";
+import { ConfirmDialog } from "@/components/design-system/confirm-dialog";
+import { ProductAnalytics } from "@/components/shell/product-analytics";
+import { browserAnalytics } from "@/lib/server/shared/product-analytics";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         {children}
+        <ConfirmDialog />
         <Suspense fallback={null}>
           <AnalyticsBoot />
         </Suspense>

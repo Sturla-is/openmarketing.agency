@@ -14,6 +14,7 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Dict, Optional
+from terminal_backends import sandbox_required
 from terminal_backends.backends import (
     _container_config_from_config,
     _local_config_from_config,
@@ -163,8 +164,9 @@ def _call_in_flight(*keys: Optional[str]):
                     _last_activity[k] = now
 
 
-def _cleanup_inactive_envs(lifetime_seconds: int = 300):
-    """Clean up environments that have been inactive for longer than lifetime_seconds."""
+def _cleanup_inactive_envs(lifetime_seconds: float = 300, *, at_most: Optional[int] = None):
+    """Clean up environments that have been inactive for longer than lifetime_seconds; with *at_most*,
+    only that many, the longest inactive first."""
     from tools.terminal_tool import (
         _active_environments, _calls_in_flight, _creation_locks, _creation_locks_lock, _env_lock,
         _last_activity,
@@ -184,6 +186,10 @@ def _cleanup_inactive_envs(lifetime_seconds: int = 300):
                 _last_activity[task_id] = current_time
     except ImportError:
         pass
+    # A session container also knows about programs left running with ``nohup … &``, which no registry lists.
+    for task_id, env in list(_active_environments.items()):
+        if getattr(env, "is_busy", None) is not None and env.is_busy():
+            _last_activity[task_id] = current_time
 
     # Phase 1: unregister stale entries atomically under the lock; phase 2:
     # stop them outside it (see _unregister_env for why).
@@ -191,6 +197,8 @@ def _cleanup_inactive_envs(lifetime_seconds: int = 300):
         # A key with a foreground call in flight is busy, however old its stamp.
         stale = [t for t, last in list(_last_activity.items())
                  if current_time - last > lifetime_seconds and t not in _calls_in_flight]
+        if at_most is not None:
+            stale = sorted((t for t in stale if t in _active_environments), key=_last_activity.__getitem__)[:at_most]
         envs_to_stop = [(t, _active_environments.pop(t, None)) for t in stale]
         for t in stale:
             _last_activity.pop(t, None)
@@ -320,7 +328,7 @@ def is_persistent_env(task_id: str) -> bool:
     The agent loop skips per-turn teardown for these (persistent docker,
     daytona, modal, …); non-persistent backends are torn down at end of turn
     to prevent leakage, and the idle reaper handles the rest. Session-scoped
-    docker containers count as persistent HERE: their lifetime is the session
+    containers (docker, the session sandbox) count as persistent HERE: their lifetime is the session
     (removed by ``AIAgent.close()`` → ``cleanup_vm`` and the idle reaper).
     """
     env = get_active_env(task_id)
@@ -387,6 +395,10 @@ def cleanup_vm(task_id: str, *, force_remove: bool = False):
         if not force_remove:
             return
         task_id = sandbox
+    elif sandbox_required.required():
+        # By ID alone, never by the calling turn: a finished subagent must not remove its parent's container.
+        _clear_file_ops_cache(task_id)
+        task_id = sandbox_required.session_key(task_id)
     env = _unregister_env(task_id)
     _clear_file_ops_cache(task_id)
     if env is None:
@@ -405,7 +417,7 @@ def _evict_environment_for_task(task_id: Optional[str]) -> None:
     )
     from terminal_backends.hosted_scope import hosted_scope
     keys = {_resolve_container_task_id(task_id)}
-    if task_id and hosted_scope() is None:  # a hosted scope evicts only its own sandbox
+    if task_id and hosted_scope() is None and not sandbox_required.required():  # these evict only their own sandbox
         keys.add(task_id)
     evicted = []
     with _env_lock:

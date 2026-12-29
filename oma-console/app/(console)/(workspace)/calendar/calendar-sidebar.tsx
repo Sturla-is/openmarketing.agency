@@ -7,8 +7,8 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 
-import { OmaIcon } from "@/components/oma-icons";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import { boardStatusLabels, type BoardStatus, type CampaignLook } from "./calendar-board";
 import { CalendarLink } from "./calendar-link";
 import { miniMonth, monthHref, monthName, shiftMonth, weekHref, type CalendarMode } from "./calendar-range";

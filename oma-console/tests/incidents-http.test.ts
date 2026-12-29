@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { incidentsResponse } from "../lib/server/incidents-http";
+import { incidentsResponse } from "../lib/server/settings/incidents-http";
 
 const id = "d71c8a3b-86fb-4fdc-a07e-63d17bc93b72";
 const cursor = `1725673511000.${id}`;

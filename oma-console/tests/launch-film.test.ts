@@ -8,7 +8,6 @@ import Module, { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createContext, runInContext } from "node:vm";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,12 +15,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   approveLabel, approvedLine, approvesOnCard, approvesWithAll, blockedLine, cardWhen, queueRows, rowTimes, scheduleExpired, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
-import { missedTime } from "../lib/campaign-overview";
-import type { FirstSessionState } from "../lib/first-session";
-import { filmApproved, filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/launch-film";
-import { skipChoices } from "../lib/skip-reasons";
-import type { CalendarPublication, CampaignPublication } from "../lib/server/agent-publications";
-import { widgetHtml } from "../lib/server/mcp/apps";
+import { missedTime } from "../lib/campaigns/campaign-overview";
+import { filmConnect, filmQuestion, filmRefused, filmWhen, isLaunchFilm } from "../lib/publications/launch-film";
+import { skipChoices } from "../lib/publications/skip-reasons";
+import type { CalendarPublication, CampaignPublication } from "../lib/server/publications/agent-publications";
+import { widget } from "./widget-page";
 
 const require = createRequire(import.meta.url);
 let clock: number | null = null;
@@ -30,7 +28,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
-  "../components/use-now.ts": { useNow: () => clock },
+  "../components/shared/use-now.ts": { useNow: () => clock },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -44,9 +42,8 @@ const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approv
   typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CalendarPopover } = require("../app/(console)/(workspace)/calendar/calendar-popover.tsx") as
   typeof import("../app/(console)/(workspace)/calendar/calendar-popover");
-const { ChatBlockContext, DraftPreview } = require("../components/chat-blocks.tsx") as typeof import("../components/chat-blocks");
-const { DraftEditor } = require("../components/draft-editor.tsx") as typeof import("../components/draft-editor");
-const { SkipDraft, SkipReasons } = require("../components/skip-draft.tsx") as typeof import("../components/skip-draft");
+const { DraftEditor } = require("../components/publications/draft-editor.tsx") as typeof import("../components/publications/draft-editor");
+const { SkipDraft, SkipReasons } = require("../components/publications/skip-draft.tsx") as typeof import("../components/publications/skip-draft");
 
 const noop = () => {};
 const render = (element: ReactElement) => renderToStaticMarkup(createElement(AppRouterContext.Provider, {
@@ -166,7 +163,7 @@ test("the mark reaches the Console's drafts and its calendar", async (t) => {
   });
   await new Promise<void>((resolve) => server.listen(socket, resolve));
   process.env.OMA_WORKSPACE_SOCKET = socket;
-  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/agent-publications");
+  const { loadPublicationCalendar, readCampaignPublication } = await import("../lib/server/publications/agent-publications");
   for (const marked of [true, false]) {
     answer = { campaign_id: "ph", mode: "yolo", publications: [{ ...native, launch_film: marked || undefined }], next_cursor: null };
     assert.equal(isLaunchFilm(await readCampaignPublication("ph", id)), marked);
@@ -261,66 +258,6 @@ test("a no asks what to change, every time, or launches without a film", async (
   ]);
 });
 
-/** Just enough of a page to run a chat-app widget: its elements, their words, clicks, and the messages it sends the chat. */
-class PageNode {
-  children: PageNode[] = []; attributes = new Map<string, string>(); listeners = new Map<string, (event: unknown) => void>();
-  nodeType = 1; style = { setProperty: noop }; classList = { add: noop, remove: noop }; className = ""; id = ""; disabled = false; hidden = false;
-  isConnected = true; scrollHeight = 0; clientHeight = 0; words = "";
-  constructor(readonly tag: string, words = "") { this.words = words; }
-  get firstChild() { return this.children[0]; }
-  get lastChild() { return this.children.at(-1); }
-  get textContent(): string { return this.words + this.children.map((child) => child.textContent).join(""); }
-  set textContent(words: string) { this.children = []; this.words = words; }
-  appendChild(child: PageNode) { this.children.push(child); return child; }
-  removeChild(child: PageNode) { this.children.splice(this.children.indexOf(child), 1); }
-  setAttribute(name: string, value: string) { this.attributes.set(name, value); if (name === "id") this.id = value; }
-  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name: string) { this.attributes.delete(name); }
-  addEventListener(type: string, listener: (event: unknown) => void) { this.listeners.set(type, listener); }
-  closest() { return null; }
-  querySelector() { return null; }
-  getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
-  focus() {}
-  all(): PageNode[] { return [this, ...this.children.flatMap((child) => child.all())]; }
-}
-
-/** A widget as a chat app runs it, showing `data`. */
-function widget(name: "publication" | "calendar", data: object) {
-  const [config, ...scripts] = [...widgetHtml(name, { canWrite: true, consoleOrigin: "https://oma.example" })
-    .matchAll(/<script(?: type="application\/json" id="oma-config")?>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-  const body = new PageNode("body"), settings = new PageNode("script", config);
-  settings.id = "oma-config";
-  body.appendChild(settings);
-  const calls: Array<{ name: string; arguments: Record<string, unknown> }> = [], errors: unknown[] = [];
-  let receive: (event: unknown) => void = noop;
-  const parent = { postMessage: (message: { method?: string; params?: never }) => { if (message.method === "tools/call") calls.push(message.params!); } };
-  const document = {
-    body, documentElement: new PageNode("html"), activeElement: body, addEventListener: noop,
-    createElement: (tag: string) => new PageNode(tag), createElementNS: (_: string, tag: string) => new PageNode(tag),
-    createTextNode: (words: string) => new PageNode("#text", words),
-    getElementById: (key: string) => body.all().find((node) => node.id === key) ?? null, querySelector: () => null,
-    querySelectorAll: () => body.all().filter((node) => node.tag === "button" && node.attributes.has("data-busy")),
-  };
-  const window = { parent, document, console: true, innerWidth: 900, addEventListener: (type: string, listener: (event: unknown) => void) => {
-    if (type === "message") receive = listener;
-  } };
-  const page = createContext({ window, document, URL, setTimeout: noop, console: { error: (error: unknown) => errors.push(error) } });
-  for (const script of scripts) runInContext(script, page);
-  receive({ source: parent, data: { jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: data } } });
-  assert.deepEqual(errors, []);
-  const buttons = () => body.all().filter(({ tag }) => tag === "button");
-  return {
-    words: () => body.children.slice(1).map((node) => node.textContent).join(" "),
-    buttons: () => buttons().map((node) => node.textContent.trim()).filter(Boolean),
-    click: (label: string) => {
-      buttons().find((node) => node.textContent.trim() === label)!.listeners.get("click")!({ target: body, preventDefault: noop });
-      assert.deepEqual(errors, []);
-    },
-    type: (words: string) => body.all().find(({ tag }) => tag === "textarea")!.listeners.get("input")!({ target: { value: words } }),
-    calls,
-  };
-}
-
 test("a chat app's cards ask the same, and send the same answers", () => {
   const listed = { ...film, campaignId: "ph", campaignName: "Product Hunt launch", scheduledAt: "2025-01-01T08:00:00+00:00" };
   const ids = { campaign_id: "ph", publication_id: id, revision: 1 };
@@ -363,25 +300,9 @@ test("a chat app's cards ask the same, and send the same answers", () => {
   assert.ok(week.buttons().includes("Watch it and answer") && !week.buttons().includes("Save changes"));
 });
 
-test("the chat, the calendar and the editor ask the same", () => {
+test("the calendar and the editor ask the same", () => {
   clock = now;
   try {
-    const session = { brand: "Presenton", confirmed: true, phase: "launching", finished: false, started: false,
-      setup: { steps: [], running: false, problem: "" }, campaigns: [{ id: "ph", name: "Product Hunt launch", state: "ready", revision: "r",
-        mode: "yolo", replies: "approve", tools: [] }], draft: { campaignId: "ph", item: film }, waiting: 1, approved: null,
-      rules: { saved: false }, apps: { telegram: false, slack: false, whatsapp: false, discord: false }, tips: [], today: [] } as unknown as FirstSessionState;
-    const actions = { saveRules: async () => ({}), closeTip: async () => {}, changeRun: async () => ({}), updatePublication: async () => ({}) };
-    const chat = (state: FirstSessionState) => render(createElement(ChatBlockContext.Provider, { value: { session: state, actions, refresh: noop } as never },
-      createElement(DraftPreview, { campaignId: "ph", publicationId: id })));
-    const asked = chat(session);
-    assert.ok(asked.includes(filmQuestion) && asked.includes(filmWhen));
-    assert.deepEqual(offers(asked).slice(-2), ["No, change it", "Yes, upload it"]);
-    assert.match(asked, /name="operation" value="approve"/, "a late yes is still a plain yes");
-    assert.doesNotMatch(asked, /It was due|Ask for changes/);
-    const said = chat({ ...session, draft: null, approved: { id, campaignId: "ph", title: "Presenton", platform: "youtube", at: film.scheduledAt!,
-      status: "approved", sentAt: null, by: "person", film: true } });
-    assert.ok(said.includes(filmApproved));
-
     const item = { campaignId: "ph", campaignName: "Product Hunt launch", id, revision: 1, status: "pending_approval", kind: "post",
       platform: "youtube", account: "", title: "Presenton", excerpt: "Slides", mediaCount: 1, approvalSource: null, error: "",
       scheduledAt: film.scheduledAt, scheduleVersion: 1, scheduleEditable: true, at: film.scheduledAt, basis: "scheduled", launchFilm: true,

@@ -6,14 +6,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 
-import { renderDocumentBlocks } from "@/components/workspace-document";
-import { WorkspaceRecordEditor } from "@/components/workspace-record-editor";
-import { approvalWords } from "@/lib/brand-profile";
-import { campaignPath } from "@/lib/console-links";
-import { parseWorkspaceDocument, type DocumentGroup } from "@/lib/workspace-document";
+import { renderDocumentBlocks } from "@/components/documents/workspace-document";
+import { WorkspaceRecordEditor } from "@/components/documents/workspace-record-editor";
+import { approvalWords } from "@/lib/brand/brand-profile";
+import { campaignPath } from "@/lib/shared/console-links";
+import { parseWorkspaceDocument, type DocumentGroup } from "@/lib/documents/workspace-document";
 import { BrandFrame, BrandMissing, CardHead, EditLink, SideMenu, loadBrandPage } from "../brand-page";
-import "@/components/workspace-record-detail.css";
-import "@/components/workspace-document.css";
+import "@/components/documents/workspace-record-detail.css";
+import "@/components/documents/workspace-document.css";
 import { BrandSkeleton } from "../brand-skeleton";
 import "../brand.css";
 

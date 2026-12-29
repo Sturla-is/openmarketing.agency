@@ -13,7 +13,7 @@ import { useActionState, useRef, useState, type FormEvent, type KeyboardEvent } 
 
 import { submitProjectSetup, type ProjectSetupFormState } from "@/app/actions/project-setup";
 import { Cushion } from "@/components/design-system";
-import { fileSize, maxAttachmentBytes, uploadAttachment } from "@/lib/chat-attachments";
+import { fileSize, maxAttachmentBytes, uploadAttachment } from "@/lib/chat/chat-attachments";
 
 import { markSailIn } from "./sail-in";
 
@@ -21,8 +21,8 @@ const emptyState: ProjectSetupFormState = {};
 const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i;
 /** As the server decides: a link never has spaces, so text with them describes the business. */
 const describes = (value: string) => /\s/.test(value.trim());
-const descriptionMin = 12; // descriptionLimits.min in lib/server/project-setup.ts
-const maxFiles = 10; // maxProjectFiles in lib/server/project-setup.ts
+const descriptionMin = 12; // descriptionLimits.min in lib/server/onboarding/project-setup.ts
+const maxFiles = 10; // maxProjectFiles in lib/server/onboarding/project-setup.ts
 
 /** A file given at onboarding, as the agent workspace saved it. */
 export type OnboardingFile = { id: string; name: string; size: number; type: string };

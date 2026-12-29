@@ -2,11 +2,11 @@
 
 import type { Metadata } from "next";
 
-import { ApiKeys } from "@/components/mcp-key-settings";
-import { OmaIcon } from "@/components/oma-icons";
-import { requireUser } from "@/lib/dal";
+import { ApiKeys } from "@/components/settings/mcp-key-settings";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import { requireUser } from "@/lib/auth/dal";
 
-import "@/components/settings-shell.css";
+import "@/components/settings/settings-shell.css";
 import "../settings/settings.css";
 import "../settings/mcp/mcp.css";
 

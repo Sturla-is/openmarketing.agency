@@ -5,16 +5,16 @@
 
 import { Suspense } from "react";
 
-import { BrandResearch } from "@/components/brand-sources";
-import { loadBrandDocument } from "@/lib/server/agent-workspace";
-import { readDocumentLayout } from "@/lib/server/document-layout";
+import { BrandResearch } from "@/components/brand/brand-sources";
+import { loadBrandDocument } from "@/lib/server/agent/agent-workspace";
+import { readDocumentLayout } from "@/lib/server/documents/document-layout";
 import { BrandFrame, BrandMissing, loadBrandPage } from "../brand-page";
-import "@/components/workspace-record-detail.css";
-import "@/components/workspace-document.css";
+import "@/components/documents/workspace-record-detail.css";
+import "@/components/documents/workspace-document.css";
 import "@openuidev/react-ui/components.css";
-import "@/components/designed-document.css";
-import "@/components/document-reader.css";
-import "@/components/workspace-record-view.css";
+import "@/components/documents/designed-document.css";
+import "@/components/documents/document-reader.css";
+import "@/components/documents/workspace-record-view.css";
 import { BrandSkeleton } from "../brand-skeleton";
 import "../brand.css";
 

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ApiError } from "../lib/server/common/api-error";
+import { ApiError } from "../lib/server/shared/api-error";
 import { verifyPassword } from "../lib/server/identity/password";
 import {
   FAILURE_WINDOW_MS, MAX_FAILURES_PER_CLIENT, MAX_FAILURES_PUBLIC, admitLogin, clientAddress,

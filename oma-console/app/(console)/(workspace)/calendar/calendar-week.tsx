@@ -8,8 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
-import { OmaIcon } from "@/components/oma-icons";
-import type { CalendarPublication } from "@/lib/server/agent-publications";
+import { OmaIcon } from "@/components/shared/oma-icons";
+import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import {
   dayPart, dayParts, daySlots, dayTag, partLabel, smallHours, type CampaignLook, type DayPart, type Placed, type Slot,
 } from "./calendar-board";

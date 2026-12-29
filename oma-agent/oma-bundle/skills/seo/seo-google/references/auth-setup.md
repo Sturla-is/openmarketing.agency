@@ -70,7 +70,8 @@ The JSON file has `"type": "service_account"`, a `project_id`, a `private_key` a
 
 Save `google-api.json` in the active OMA profile's
 `$HERMES_HOME/seo/credentials/` directory, or in the private directory
-configured by `SEO_PROFILE_DIR`. Keep credentials out of chat and version control.
+configured by `SEO_PROFILE_DIR`. In a session container `HERMES_HOME` is empty and the
+helpers read the agent's `saves/seo/credentials/` instead. Keep credentials out of chat and version control.
 
 ```json
 {

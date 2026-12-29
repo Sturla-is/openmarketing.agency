@@ -10,8 +10,8 @@ import { Maximize2, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { agents as mascots } from "@/components/design-system";
-import { flowAgents } from "@/lib/campaign-plan";
-import type { GuidedCampaign } from "@/lib/first-campaign";
+import { flowAgents } from "@/lib/campaigns/campaign-plan";
+import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
 
 import { Stepper } from "./steps";
 

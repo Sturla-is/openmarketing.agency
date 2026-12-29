@@ -15,4 +15,4 @@ If the brand has an official public GitHub organization or repository (linked fr
 
 Not in this card: screenshots and assets, the design system, market research, competitors, creatives, the playbook, or campaigns.
 
-**Check:** `{python} {campaign} validate brand {brand}/config.yaml` passes, and every supported platform has a `channels.social` entry.
+**Check:** `{campaign} validate brand {brand}/config.yaml` passes, and every supported platform has a `channels.social` entry.

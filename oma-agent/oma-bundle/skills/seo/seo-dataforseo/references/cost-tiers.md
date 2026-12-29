@@ -27,7 +27,8 @@
 
 The active OMA profile stores the configuration and spend ledger under
 `$HERMES_HOME/seo/dataforseo/` unless `SEO_CONFIG_DIR` points to
-a different directory.
+a different directory. In a session container, where `HERMES_HOME` is
+empty, it is `saves/seo/dataforseo/` in the agent's own folder.
 
 | Preset | Daily Limit | Threshold | Mode | Best For |
 |--------|------------|-----------|------|----------|

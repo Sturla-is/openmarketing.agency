@@ -40,6 +40,7 @@ The parts:
 - **CLI and supervisor** (`oma-cli/`). Installs and upgrades the stack, starts and stops it, supervises the native Agent workers, runs health checks and records incidents, and manages catalog apps. See [`native-stack.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/native-stack.ts) and [`native-compose.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/native-compose.ts).
 - **Console** (`oma-console/`). A Next.js app in Docker. It renders the UI, holds sign-in sessions, and calls the Agent from the server side. It keeps only app-owned data, such as the account and sessions, in SQLite. It holds no model keys.
 - **OMA Agent** (`oma-agent/`). A fork of Hermes Agent that runs as a native process under the installing account. Each campaign role is a Hermes profile. Each campaign has its own Kanban board. The Agent owns the brand, playbook, campaigns, agent records, publications, schedules and run state.
+- **Session sandbox**. While it is on, each agent session runs its commands in a container, and a broker beside the Agent decides what they may do. The Agent itself stays on the host. It is on by default, except in a source checkout. See [Session sandbox](/docs/developer/session-sandbox).
 - **Camofox** (optional). A browser container that agents use for sites with no API. It is off by default.
 - **Catalog apps**. WordPress, Ghost, Listmonk, Umami, Shlink and OpenScreen, installed by the host app manager behind the shared Traefik ingress.
 
@@ -105,12 +106,12 @@ Each flow below is drawn step by step in `docs/architecture.md`.
 
 | Topic | Files |
 | --- | --- |
-| Sign-in and sessions | [`app/actions/auth.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/auth.ts), [`lib/dal.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/dal.ts) |
-| Console calls to the Workspace API | [`lib/server/agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-workspace.ts) |
-| Console calls to the Gateway | [`lib/server/agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent-chat.ts) |
+| Sign-in and sessions | [`app/actions/auth.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/app/actions/auth.ts), [`lib/auth/dal.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/auth/dal.ts) |
+| Console calls to the Workspace API | [`lib/server/agent/agent-workspace.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-workspace.ts) |
+| Console calls to the Gateway | [`lib/server/agent/agent-chat.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/agent/agent-chat.ts) |
 | Workspace API routes | [`hermes_cli/oma_workspace/server.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/hermes_cli/oma_workspace/server.py) |
 | Chat delivery in the Agent | [`gateway/oma_chat_delivery.py`](https://github.com/useoma/openmarketing.agency/blob/main/oma-agent/gateway/oma_chat_delivery.py) |
-| Host app manager | [`src/host-app-manager.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/host-app-manager.ts), [`lib/server/apps-http.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/apps-http.ts) |
+| Host app manager | [`src/host-app-manager.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/host-app-manager.ts), [`lib/server/settings/apps-http.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-console/lib/server/settings/apps-http.ts) |
 | Generated Compose | [`src/native-compose.ts`](https://github.com/useoma/openmarketing.agency/blob/main/oma-cli/src/native-compose.ts) |
 
 When the stack is running, the Console serves its public API reference at `http://localhost:3000/docs` (on by default in local mode).

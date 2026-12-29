@@ -1,6 +1,6 @@
 /** Serve only declared brand files to the signed-in console owner. */
-import { getSessionUser } from "@/lib/dal";
-import { loadBrandAsset, WorkspaceRequestError } from "@/lib/server/agent-workspace";
+import { getSessionUser } from "@/lib/auth/dal";
+import { loadBrandAsset, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const headers = {
   "Cache-Control": "private, no-store",

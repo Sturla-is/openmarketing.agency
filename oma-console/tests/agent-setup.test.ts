@@ -9,15 +9,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { modelCatalog, speedsFor } from "../lib/model-catalog";
-import { saveStandaloneModel } from "../lib/server/agent-workspace";
+import { modelCatalog, speedsFor } from "../lib/settings/model-catalog";
+import { saveStandaloneModel } from "../lib/server/agent/agent-workspace";
 
 test("agent setup leaves submission available for browser validation before hydration", (t) => {
   const require = createRequire(import.meta.url);
-  const view = require.resolve("../components/standalone-model-settings.tsx");
+  const view = require.resolve("../components/settings/standalone-model-settings.tsx");
   const dependencies = [
     [require.resolve("../app/actions/workspace.ts"), { saveStandaloneModelAction: async () => ({}) }],
-    [require.resolve("../components/standalone-model-settings.css"), {}],
+    [require.resolve("../components/settings/standalone-model-settings.css"), {}],
     [require.resolve("next/navigation"), { useRouter: () => ({ refresh() {} }) }],
   ] as const;
   const original = new Map(dependencies.map(([path]) => [path, require.cache[path]]));
@@ -35,7 +35,7 @@ test("agent setup leaves submission available for browser validation before hydr
     delete require.cache[view];
   });
 
-  const { StandaloneModelSettings } = require(view) as typeof import("../components/standalone-model-settings");
+  const { StandaloneModelSettings } = require(view) as typeof import("../components/settings/standalone-model-settings");
   const selection = { provider: "", modelId: "", baseUrl: "", reasoningEffort: "" } as const;
   const models = { revision: "a".repeat(64), default: selection, maintenance: selection, composioUrl: "", hasComposioKey: false };
   const html = renderToStaticMarkup(createElement(StandaloneModelSettings, { setup: true, models }));

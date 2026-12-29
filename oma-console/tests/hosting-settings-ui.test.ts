@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { applyHosting, connectHosting, HostingEditor, HostingModeFields, HostingPlanReview, HostingSettings, planHosting, readHostingInputs, requestHosting, resumeProvisioning } from "../components/hosting-settings";
-import { SettingsNavigation } from "../components/settings-navigation";
+import { applyHosting, connectHosting, HostingEditor, HostingModeFields, HostingPlanReview, HostingSettings, planHosting, readHostingInputs, requestHosting, resumeProvisioning } from "../components/settings/hosting-settings";
+import { SettingsNavigation } from "../components/settings/settings-navigation";
 
 const local = { mode: "local", consoleUrl: "http://localhost:3000", managed: false, applied: true } as const;
 const publicUrl = "https://console.example.test";
@@ -232,7 +232,7 @@ test("a switchable Cloudflare tunnel offers only non-tunnel modes and defaults t
   assert.match(picker, /checked="" value="local"\/><span class="hst-mode-top">(?:(?!<\/label>).)*<\/span><b>Private only<\/b>/);
   assert.match(html, /A managed tunnel only works from Private only/);
   assert.match(html, /Publish your address.*on another network.*Confirm public access/);
-  assert.doesNotMatch(html, /oma tunnel disable|name="connectorToken"/);
+  assert.doesNotMatch(html, /oma hosting disable|name="connectorToken"/);
 });
 
 test("the tunnel switch capability does not override hosting locks or an in-progress apply", () => {
@@ -442,20 +442,20 @@ test("the tunnel step offers the terminal command first, only where the command 
     assert.match(html, /aria-current="step"[^>]*>[^]*?<span>Configure<\/span>/);
     assert.match(html, /checked="" value="automatic"\/><b>Automatic \(terminal\)/);
     assert.match(html, /value="manual"\/><b>Manual \(connector token\)/);
-    assert.match(html, /Open Cloudflare API tokens.*<code>oma tunnel setup<\/code>/);
+    assert.match(html, /Open Cloudflare API tokens.*<code>oma hosting setup --mode tunnel<\/code>/);
     assert.doesNotMatch(html, /name="connectorToken"|>Connect tunnel<|>Review change</);
   }
   for (const mode of ["direct", "external"] as const) {
     const html = render({ ...direct, mode });
     assert.match(html, /name="connectorToken".*>Connect tunnel</);
-    assert.doesNotMatch(html, /oma tunnel setup|name="tunnelMethod"/);
+    assert.doesNotMatch(html, /oma hosting setup --mode tunnel|name="tunnelMethod"/);
   }
 });
 
 test("a tunnel already being set up by hand keeps the manual steps", () => {
   for (const connectorState of ["connected", "starting", "degraded"] as const) {
     const html = renderToStaticMarkup(createElement(HostingEditor, { initial: { ...local, connectorState }, startTunnel: true }));
-    assert.doesNotMatch(html, /oma tunnel setup|name="tunnelMethod"/);
+    assert.doesNotMatch(html, /oma hosting setup --mode tunnel|name="tunnelMethod"/);
   }
 });
 
@@ -464,7 +464,7 @@ test("the tunnel link does not open setup where a tunnel cannot be set up", () =
     const html = renderToStaticMarkup(createElement(HostingEditor, { initial, startTunnel: true }));
     assert.doesNotMatch(html, /name="connectorToken"|name="tunnelMethod"/);
   }
-  assert.doesNotMatch(renderToStaticMarkup(createElement(HostingEditor, { initial: local })), /oma tunnel setup/);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(HostingEditor, { initial: local })), /oma hosting setup --mode tunnel/);
 });
 
 test("a failed Connect clears the field, ignores echoed credentials, and can be retried", async (t) => {

@@ -10,12 +10,12 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 
-import { BrandMarks } from "@/components/brand-mark";
-import { launchFormFields } from "@/components/launch-preview";
-import { NativePreview } from "@/components/native-preview";
-import { draftWords } from "@/lib/draft-words";
-import { openWidth } from "@/lib/look-width";
-import type { CampaignPublication } from "@/lib/server/agent-publications";
+import { BrandMarks } from "@/components/brand/brand-mark";
+import { launchFormFields } from "@/components/publications/launch-preview";
+import { NativePreview } from "@/components/publications/native-preview";
+import { draftWords } from "@/lib/publications/draft-words";
+import { openWidth } from "@/lib/publications/look-width";
+import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 
 export function OpenItem({ head, sheet, children, dock }: {
   /** Where it goes, its state and its campaign, across the top. */

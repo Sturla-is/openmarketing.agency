@@ -3,12 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { maxChatMessageLength } from "../../../agent-chat";
-import { incidentCursor, incidentId, incidentState, maxIncidentPage } from "../../../incidents";
-import { maintenanceResponse, readMaintenance } from "../../apps-http";
-import { incidentsResponse } from "../../incidents-http";
-import { maintenanceChatResponse } from "../../maintenance-chat";
-import { maintenanceTasks } from "../../workspace-tasks";
+import { maxChatMessageLength } from "@/lib/chat/agent-chat";
+import { incidentCursor, incidentId, incidentState, maxIncidentPage } from "@/lib/settings/incidents";
+import { maintenanceResponse, readMaintenance } from "@/lib/server/settings/apps-http";
+import { incidentsResponse } from "@/lib/server/settings/incidents-http";
+import { maintenanceChatResponse } from "@/lib/server/chat/maintenance-chat";
+import { maintenanceTasks } from "@/lib/server/agent/workspace-tasks";
 import { callConsoleHandler, defineTool, refreshConsole, type ConsoleTool, type ToolContext } from "../registry";
 import { defaultWaitSeconds, describeTurn, maxWaitSeconds, waitForRun } from "./chat-shared";
 

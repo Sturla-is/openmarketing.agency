@@ -79,9 +79,19 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Pairs each architecture's Linux build with its macOS Agent; the only step that waits for both.
+  # Builds, checks and publishes the image for session sandboxing. Installations pull it from GHCR only when they use it.
+  session-image:
+    if: github.repository == 'useoma/openmarketing.agency' && !github.event.deleted
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/session-image.yml
+    with:
+      tag: ${{ github.ref_name }}
+
+  # Pairs each architecture's Linux build with its macOS Agent; the only step that waits for all builds.
   bundle:
-    needs: [darwin-build, linux-build]
+    needs: [darwin-build, linux-build, session-image]
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +124,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends pigz
       - name: Package and verify the Linux and Darwin stack bundles
         env:
+          SESSION_IMAGE: ${{ needs.session-image.outputs.image }}
           OMA_R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || secrets.R2_PUBLIC_URL }}
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -125,7 +136,7 @@ jobs:
           rm -- "$RUNNER_TEMP/linux-build/console-image.tar"
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$console")" = "linux/$ARCH"
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$console")" = "$GITHUB_SHA"
-          bun oma/package.ts bundle-pair "$version" "$bundles" --agent-dir "$agents" --platform "linux/$ARCH"
+          bun oma/package.ts bundle-pair "$version" "$bundles" --agent-dir "$agents" --platform "linux/$ARCH" --session-image "$SESSION_IMAGE"
           rm -- "$agents/oma-agent-v$version-"{linux,darwin}"-$ARCH.tar.gz"{,.sha256}
           bun install --cwd oma-cli --frozen-lockfile
           (cd oma-cli && bun run build --current)

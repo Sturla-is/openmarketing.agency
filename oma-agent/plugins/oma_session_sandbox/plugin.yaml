@@ -1,0 +1,5 @@
+name: oma-session-sandbox
+version: 1.0.0
+description: "Runs every command of a session in its own Docker container. OMA turns it on with `oma sandbox enable`."
+author: OMA
+kind: backend
