@@ -30,10 +30,10 @@ All are made with `cinetic`. Never the same type twice in a row on a channel.
 | `story` | 2d | A joke or small story told with the brand's own files or mascot, one a beat, with a last line that lands | A script that is funny when read aloud | Serious news |
 | `solid-3d` | 3d | Flat files become solid objects: one big hero moves, a few fall and land, then the hero again | Vector files | Explaining a feature |
 
-- `demo`: show the page only as long as a person needs to know where they are, then go close. Cut no word at the edge. Hold the result for half a second, not for two. End on the result or the site, never on an app that does not exist.
-- `styles`: six styles are not six times the same picture with another colour behind it. After 3 changes in one place the file moves, grows past the edge, or makes way for a group. Every style is still shown and named once.
+**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its subject, words and order: a recipe is a start, not a template.
+
 - `styles` and `new`: big things first, a wall for a moment only. The change must be easy to see on a phone, so take files where it is large. The label and the file change on the same frame.
-- `solid-3d`: the hero fills half of the frame. No wall of small solid icons: the depth is lost. Wide, smooth bevels and light from the side make it look solid. At most twice a month.
+- `solid-3d`: at most twice a month.
 - 16:9 videos use `question`, `side-by-side` or `new`.
 
 ## Real use

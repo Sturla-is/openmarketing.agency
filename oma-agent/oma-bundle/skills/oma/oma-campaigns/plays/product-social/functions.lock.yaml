@@ -7,7 +7,7 @@
 # gives prices in public; weekly-review reads founder-posts metrics; brand-look serves the tutorial kit
 # (physical-product-video reads the brand record itself).
 play: product-social
-play_version: 10
+play_version: 11
 functions:
   physical-product-video: 5   # also has the check, the licensed music and the pictures of all photos and clips for the other two
   digital-product-video: 3

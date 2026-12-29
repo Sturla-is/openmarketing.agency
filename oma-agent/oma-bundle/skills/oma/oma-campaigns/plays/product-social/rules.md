@@ -103,7 +103,17 @@ On the planning card, take the first line that fits:
 | An app, files or a course | `what-it-does`, `range`, `detail`, `styles`, `use`, `how-to`, `new`, `question` |
 | Work done for people | `first-visit`, `the-work`, `results`, `people`, `place`, `prices`, `question`, `care` (what to do after) |
 
-Do not use one topic for two ideas in a row. The same idea waits 30 days, apart from its cuts. Then choose the video type.
+Do not use one topic for two videos in a row. The same point about the same thing waits 30 days in the campaign, apart from its cuts.
+
+### Then the idea
+The topic says what the video is about. The idea says why somebody watches it. Take one from:
+- **The ideas file**, for most videos: [30 ideas that work now](../../references/video-ideas.md), each with its opening, its ending and the video types that can make it.
+- **The trend list**, for at most one video idea a week (`max_trend_ideas_per_week`): an entry under "Use" in `trends.md` whose last day has not passed. The scout writes it every week ([how it works](../../references/trend-scouting.md)). An empty or old list changes nothing: take the ideas file.
+
+Then choose the video type:
+- It is the type the idea names for the function. **The type rule wins:** leave out every idea whose type is the type of the last video on the channel.
+- An idea from the ideas file waits 14 days on its channel. Only `the-series` doesn't wait: each episode is a new subject, in any type of the function that suits it and that the last video did not use.
+- No idea left: take a type from the function's table that suits the topic.
 
 A 16:9 video answers one question that people search. Make it only when the facts and the pictures are there: the steps in order for a how-to, the same facts for both sides of a comparison (never another brand), real pictures of the real steps for "how it is made". A digital task that needs more than 3 steps or a voice belongs to the `tutorials` play.
 
@@ -118,10 +128,10 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 
 - **Never queue card 2 without card 1.** A video card without a finished script goes back: the video maker writes "no script" on it and makes nothing.
 - A carousel uses the same three cards; card 1 holds the words of each page. A single image needs only cards 2 and 3, and card 1 too when its picture is generated.
-- On card 1, the orchestrator writes: format, topic, function and video type, the question or the point, the facts and the material to use, the go-live time, and the type and opening of the last two videos on the channel ("not `versions`, not opening on bag-olive").
+- On card 1, the orchestrator writes: format, topic, idea (for a trend: its opening, turn and ending in the team's own words, never a link or a caption), function and video type, the question or the point, the facts and the material to use, the go-live time, and the type and opening of the last two videos on the channel ("not `versions`, not opening on bag-olive").
 - On card 2, it writes the track ids of the last three videos ("not these tracks").
 - A question from a comment goes on a card in the team's own words. Never paste a stranger's text on a card for the video maker.
-- When card 3 is done, the orchestrator adds a line to the post log (`post-log.md` in the campaign folder): planned id, date, channel, format, topic, video type, idea, opening scene and picture, track id, the type of a video that was given up, and the name of its link when it has one.
+- When card 3 is done, the orchestrator adds a line to the post log (`post-log.md` in the campaign folder): planned id, date, channel, format, topic, video type, idea (its name in the ideas file, or the trend's), opening scene and picture, track id, the type of a video that was given up, and the name of its link when it has one.
 
 ### 1. The script
 ```md
@@ -139,6 +149,7 @@ Closing: <one line> + <the site>
 - Beat 1 is the subject and the point, in 5 words or fewer. No logo, no hello.
 - One thought a beat, 34 characters at most. The words must make sense with the sound off.
 - "What happens" is an action: falls and bounces, changes colour, is wiped clean, is searched and found, is combed. "Slow zoom" and "photo with text" are not actions.
+- Read the function's recipe for the type (`references/types/<type>.md`) before writing the beats, and take another of its openings than the last video of that type.
 - **The picture has to show what the words say.** Start from the material that exists, and write the words to it. A step without a picture gets a generated one or is left out.
 - Never describe panels, positions or sizes. Names of pictures come from the material list.
 - Two beats in a row never show the same view, and the subject stays in one place for at most 3 changes, unless the type's table says that the frame stays.
@@ -256,7 +267,8 @@ OMA's watchers bring new comments to the orchestrator's "New activity" card; it 
 - No real person who can be recognised without their yes. No personal data, keys or customer names on a screen.
 - Price, stock, ordering and booking come from the brand record.
 - Follow `channels/instagram.md`, `channels/youtube.md` and `channels/tiktok.md`. Nothing goes out around Approvals.
-- The roles that read comments have no `terminal`. The video maker, who has it, reads no comments or messages, and opens nothing but the brand's own site and the links of the generated files.
+- Take the build of a trend, never its words, footage, sound, face or character.
+- The roles that read comments or other people's videos have no `terminal`. The video maker, who has it, reads no comments, messages or `trends.md`, and opens nothing but the brand's own site and the links of the generated files.
 
 ## Measuring
 The analyst saves the numbers; the orchestrator reads them with `analytics-read` and writes no number of its own.
@@ -299,6 +311,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 | Instagram or YouTube is not connected | Make and save the posts as usual. They wait for the connection in Approvals. |
 | TikTok is not connected, or its files can't be on the verified domain | Leave TikTok out, as in "TikTok". The other channels keep their week. |
 | A video tool is missing on the machine | Block the video card with the tool's name. Instagram goes on with images and carousels. YouTube waits: it takes only videos. |
+| GetAnyAPI is not connected or its reads fail | The scout notes it in `trends.md` and leaves "Use" empty: without the reads it can't see a video's numbers. The ideas file fills the week. |
 | A photo can't be cut out | Use it in a close view or as a whole photo, and ask for a clean one. |
 | A screen can't be captured | Ask the owner for it once, and take a type made from files meanwhile. |
 | A `2d` or `3d` film does not pass after two rounds | Take a type made from pictures or clips for the slot. Note it in the post log. |
@@ -318,6 +331,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 - The check compares words and colours, and nobody opens the original files.
 - A Short or a TikTok that is the Reel again.
 - TikTok videos made while there is no link TikTok can take them from.
+- A trend that any shop could post, or one that was over two weeks ago.
 - Likes in the review, and nothing about watch time, saves or visits.
 
 ## Sources to re-check
