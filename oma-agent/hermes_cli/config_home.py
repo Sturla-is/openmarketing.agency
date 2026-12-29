@@ -23,6 +23,9 @@ OMA_PRIVATE_DENIED_COMMANDS = (
     "*.oma/workspace.key*", "*oma_workspace_api_key_file*",
     "*external-mcp-admin.key*", "*oma_external_mcp_admin_key_file*", "*oma_app_manager_inventory_key_file*",
     "*oma_app_manager_provision_key_file*", "*oma_app_manager_recovery_key_file*", "*external_admin*",
+    # The other secret files the file tools refuse (``agent.file_safety``), and the vaults with the owner's passwords.
+    "*camofox.key*", "*.integration-key*", "*catalog-apps/secrets*", "*catalog-apps/state*",
+    "*directory-submissions/web-accounts*", "*.oma/agent/vault*", "*vault/accounts/vault*", "*vault/app-logins/vault*",
 )
 # `approvals.deny` globs that keep OMA agents off the operator's own browsers. Agents browse with OMA's packaged
 # Chromium (`browser_exec`); an installed browser started from `terminal` runs under the profile's HOME, which has no
