@@ -25,9 +25,9 @@ _PRODUCT = "product_"
 _APP = "app_"
 
 
-def _app(item: str, name: str, site: str | None, identifier: str) -> dict:
+def _app(item: str, name: str, site: str | None, identifier: str, *, revealable: bool = True) -> dict:
     return {"id": item, "kind": "app", "name": name, "site": site, "identifier": identifier, "made_by": "install",
-            "created_at": None, "changed_at": None, "reset_pending": False, "has_previous": False, "revealable": True}
+            "created_at": None, "changed_at": None, "reset_pending": False, "has_previous": False, "revealable": revealable}
 
 
 def _copied_apps(home: Path) -> list[dict]:
@@ -48,31 +48,33 @@ def _installed_apps() -> set[str] | None:
     return {vault.item_id("app", app["app_id"]) for app in apps if app["deployment"]}
 
 
-def _copy_apps(home: Path, found: dict[str, bindings.AppLogin]) -> None:
-    """Bring the vault's copy up to what the apps say now. Their own settings stay the source.
+def _copy_apps(home: Path, found: dict[str, bindings.AppLogin]) -> bool:
+    """Bring the vault's copy up to what the apps say now. Their own settings stay the source. False when it couldn't.
 
     The app manager leaves out an app whose settings it can't read, and then this copy is the only one. So a copy goes
     only when its app is known to be gone."""
     if not found and not has_store(home):
-        return
+        return True
     try:
+        # Asked before the vault is locked: a slow app manager must not hold up a sign-in that needs it.
+        left_out = [item for item in vault.read_all(home) if item.startswith(_APP) and item not in found]
+        installed = _installed_apps() if left_out else None
         with vault.edit(home) as logins:
-            left_out = [item for item in logins if item.startswith(_APP) and item not in found]
-            installed = _installed_apps() if left_out else None
             for item in left_out:
                 if installed is not None and item not in installed:
-                    del logins[item]
+                    logins.pop(item, None)
             for item, app in found.items():
                 fresh = vault.SavedLogin(app.name, app.identifier, app.password, extra={"url": app.url} if app.url else {})
                 old = logins.get(item)
                 logins[item] = replace(fresh, created_at=old.created_at) if old else fresh
     except vault.AccountVaultError:
-        pass  # said once, with the accounts
+        return False
+    return True
 
 
 def _products(home: Path) -> list[dict]:
     return [{"id": _PRODUCT + login["id"], "kind": "product", "name": urlsplit(login["app"]).netloc or login["app"],
-             "site": login["origin"], "identifier": login["identifier"], "made_by": "you",
+             "site": login["origin"], "identifier": login["identifier"] or "", "made_by": "you",
              "created_at": login["saved_at"] or None, "changed_at": None, "reset_pending": False, "has_previous": False,
              "revealable": False} for login in app_logins.list_logins(home)]
 
@@ -94,8 +96,10 @@ def listing(home: Path) -> dict:
         accounts += _copied_apps(home)
         missing("apps", "OMA can't reach your apps right now, so their sign-ins may be missing or out of date.")
     else:
-        _copy_apps(home, found)
-        accounts += [_app(item, app.name, app.url, app.identifier) for item, app in found.items()]
+        copied = _copy_apps(home, found)  # what Show reads
+        accounts += [_app(item, app.name, app.url, app.identifier, revealable=copied) for item, app in found.items()]
+        if not copied and not unavailable:  # else it is said already, with the accounts
+            missing("apps", "OMA can't open its saved passwords right now, so it can't show the ones of your apps.")
         if kept := [app for app in _copied_apps(home) if app["id"] not in found]:
             accounts += kept
             missing("apps", f"OMA can't read the sign-in of {', '.join(sorted(app['name'] for app in kept))} right now, "

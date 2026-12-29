@@ -200,6 +200,10 @@ _FILLER = r"(?:(?:a|an|the|your|my|new|user|account|strong|secure)\s*)*"
 _RE_CURRENT_PASSWORD = re.compile(
     rf"\b(?:current|curr?|old|existing|previous|prev|original)\s*{_FILLER}{_PASSWORD_WORD}\d*\b"
     rf"|\b{_PASSWORD_WORD}\s*(?:current|old|existing|previous)\b")
+# "Password (must differ from your old password)": the old one is named only to rule it out.
+_RE_NOT_CURRENT = re.compile(
+    rf"\b(?:not|never|cannot|can t|don t|differs?|different|other than|unlike|reuse)\s+(?:\w+\s+){{0,4}}?"
+    rf"(?:current|old|existing|previous|last)\s*{_FILLER}{_PASSWORD_WORD}s?\b")
 _RE_CONFIRM_PASSWORD = re.compile(
     rf"\b(?:confirm\w*|repeat\w*|re(?:\s*(?:type|enter)\w*)?|verify|second)\s*{_FILLER}{_PASSWORD_WORD}\d*\b"
     rf"|\b{_PASSWORD_WORD}\s*(?:confirm\w*|repeat\w*|re\s*(?:type|enter)\w*|verif\w*|again|check|second|2)\b")
@@ -228,6 +232,9 @@ def _password_role(control: LoginControl) -> Optional[str]:
         return None
     confirms = news = False
     for text in (_words(control.name), _words(control.label)):
+        # Only after the box has named itself: "Not your current password?" alone says too little.
+        if (ruled_out := _RE_NOT_CURRENT.search(text)) and re.search(rf"\b{_PASSWORD_WORD}\b", text[:ruled_out.start()]):
+            text = text[:ruled_out.start()] + text[ruled_out.end():]
         current, confirm, new = (p.search(text) for p in (_RE_CURRENT_PASSWORD, _RE_CONFIRM_PASSWORD, _RE_NEW_PASSWORD))
         # "New password (not your old password)" asks for the new one: the first mention names the box.
         if current and all(other is None or current.start() <= other.start() for other in (confirm, new)):

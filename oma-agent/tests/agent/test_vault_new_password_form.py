@@ -42,8 +42,19 @@ def test_a_second_box_that_repeats_the_password_gets_it_too(second):
     assert _filled(_page({"label": "Password", "name": "password"}, second)) == {0: PASSWORD, 1: PASSWORD}
 
 
-def test_a_label_that_warns_about_the_old_password_still_asks_for_the_new_one():
-    assert _filled(_page({"label": "New password (not your old password)"})) == {0: PASSWORD}
+@pytest.mark.parametrize("label", [
+    "New password (not your old password)", "Password (must differ from your old password)",
+    "Password. It can't be your previous password.", "Password, different from the current password",
+])
+def test_a_label_that_warns_about_the_old_password_still_asks_for_the_new_one(label):
+    assert _filled(_page({"label": label})) == {0: PASSWORD}
+
+
+@pytest.mark.parametrize("label", [
+    "Current password (not your old password)", "Password (enter your current password)", "Not your current password?",
+])
+def test_a_box_for_the_current_password_stays_one_whatever_else_its_label_says(label):
+    assert _filled(_page({"label": label})) == "none"
 
 
 @pytest.mark.parametrize("boxes", [

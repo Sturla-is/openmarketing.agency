@@ -179,7 +179,7 @@ def _parse_app_login(value: object) -> AppLogin:
         raise ValueError
     url = value.get("url")
     words = [word for key in ("app_id", "name", "identifier", "password")
-             if isinstance(word := value.get(key), str) and 0 < len(word) <= 512]
+             if isinstance(word := value.get(key), str) and 0 < len(word) <= 1024]  # the app manager's own limit
     if (len(words) != 4 or not IDENTIFIER.fullmatch(words[0])
             or not (url is None or isinstance(url, str) and url.startswith(("https://", "http://")))):
         raise ValueError

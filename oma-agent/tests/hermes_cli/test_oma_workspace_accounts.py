@@ -1,5 +1,6 @@
 """The owner's Passwords page: ``/workspace/accounts`` over the real Workspace service, with a fake app manager."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -201,6 +202,41 @@ def test_an_installed_app_the_manager_cannot_read_keeps_its_last_copy(workspace,
     found, unavailable = listed(workspace)
     assert ("app", "Umami") in found and "Umami" in unavailable[0]["message"]
     assert reveal(workspace, app) == (200, {"password": APP, "previous_password": None})
+
+
+def test_the_vault_is_not_locked_while_the_app_manager_answers(workspace, apps, home, monkeypatch):
+    listed(workspace)
+    apps.answer = {"logins": []}
+    asked = []
+
+    def inventory():
+        with ThreadPoolExecutor(1) as other:  # another sign-in needs the vault meanwhile
+            asked.append(other.submit(vault.read_all, home).result(timeout=10))
+        return {"apps": []}
+
+    monkeypatch.setattr(saved_accounts.bindings, "load_inventory", inventory)
+    assert ("app", "Umami") not in listed(workspace)[0] and len(asked) == 1
+
+
+def test_apps_without_a_copy_say_so_and_offer_no_password(home, apps, monkeypatch):
+    @contextmanager
+    def closed(*_):
+        raise vault.AccountVaultError("closed")
+        yield
+
+    monkeypatch.setattr(saved_accounts.directory_accounts, "saved_accounts", lambda *_: [])
+    monkeypatch.setattr(vault, "edit", closed)
+    answer = saved_accounts.listing(home)
+    assert [(account["name"], account["revealable"]) for account in answer["accounts"]] == [("Umami", False)]
+    assert [entry["source"] for entry in answer["unavailable"]] == ["apps"]
+
+
+def test_an_account_without_a_name_and_a_long_password_are_listed_too(home, product, apps, monkeypatch):
+    login = app_logins.list_logins(home)[0]
+    monkeypatch.setattr(app_logins, "list_logins", lambda *_: [login, {**login, "id": "other", "identifier": None}])
+    apps.answer = {"logins": [{**UMAMI, "password": "x" * 1024}]}
+    answer = saved_accounts.listing(home)
+    assert answer["unavailable"] == [] and "" in [account["identifier"] for account in answer["accounts"]]
 
 
 def test_the_manager_is_asked_with_the_provision_key_only(apps, tmp_path, monkeypatch):
