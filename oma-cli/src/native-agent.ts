@@ -186,6 +186,8 @@ export interface NativeAgentOptions {
   consoleUrl?: string;
   /** Set by the supervisor while the session sandbox is on. */
   sandbox?: SandboxRuntime;
+  /** OMA Desktop: more settings for every command of the agent, such as where its programs are. */
+  environment?: Record<string, string>;
 }
 
 export const nativeAgentServices = ['gateway', 'kanban', 'workspace'] as const;
@@ -479,7 +481,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
 
   const env = (release: ReturnType<typeof runtime>) => ({ HOME: home, HERMES_HOME: home, PATH: '/usr/local/bin:/usr/bin:/bin',
     HERMES_INSTALL_ROOT: release.repoDir, HERMES_RUNTIME_DIR: release.tools, XDG_CACHE_HOME: join(home, '.cache'),
-    PYTHONPYCACHEPREFIX: join(home, '.cache', 'hermes-pycache'), OMA_GATEWAY_PORT: String(ports.gateway), OMA_MAINTENANCE_QUEUE: '1' });
+    PYTHONPYCACHEPREFIX: join(home, '.cache', 'hermes-pycache'), OMA_GATEWAY_PORT: String(ports.gateway), OMA_MAINTENANCE_QUEUE: '1', ...options.environment });
 
   const agentArgv = (command: readonly [string, ...string[]]) => sameUser ? command : installedAgentArgv(identity, command);
   const asAgent = (command: readonly [string, ...string[]], settings: CommandOptions) => runner(agentArgv(command), {

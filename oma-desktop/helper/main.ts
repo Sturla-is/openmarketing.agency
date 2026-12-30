@@ -71,7 +71,8 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     sandbox.broker = { ...sandbox.broker, ...desktop };
 
     const agent = nativeAgent({ project: install, omaDir: at.oma, releaseDir: agentDir, identity, consoleIdentity: identity,
-      ports, consoleUrl: consoleUrl(ports.console), sandbox },
+      // The setup step starts an installer that runs on by itself. It needs our git, and the mark, so that it stops with OMA.
+      ports, consoleUrl: consoleUrl(ports.console), sandbox, environment: desktop },
     { callerOwned: true, foreground: supervisor, signal: stopped, now: patientClock });
 
     /** `browser`: which address and key the agents of which version have. */

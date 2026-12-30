@@ -265,6 +265,18 @@ describe('native setup', () => {
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   });
 
+  test('gives the settings of OMA Desktop to every command, and none where there are none', async () => {
+    const f = fixture();
+    try {
+      await nativeAgent(f.options, { run: f.run, adminUid: f.administrator }).setup({ provisionMissing: true });
+      const server = f.calls.splice(0).map(([, options]) => options?.env ?? {});
+      expect(server.map(env => env.PATH)).toEqual(server.map(() => '/usr/local/bin:/usr/bin:/bin'));
+      const environment = { OMA_DESKTOP_RUN: 'folder.start', PATH: '/app/git/bin:/usr/bin' };
+      await nativeAgent({ ...f.options, environment }, { run: f.run, adminUid: f.administrator }).setup({ provisionMissing: true });
+      expect(f.calls.map(([, options]) => options?.env)).toEqual(server.map(env => ({ ...env, ...environment })));
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
   test('syncs the new release\'s dependencies with the data root\'s plugins after seeding', async () => {
     const f = fixture();
     try {
