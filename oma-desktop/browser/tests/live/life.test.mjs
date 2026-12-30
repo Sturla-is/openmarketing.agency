@@ -9,7 +9,7 @@ import { platform } from '../../src/platform/index.mjs';
 import { familyOf, signal } from '../../src/processes.mjs';
 import { asker, evaluate, pause, skip, start } from './support.mjs';
 
-const site = 'https://example.com/', form = 'https://en.wikipedia.org/wiki/Special:Search', user = 'oma-demo__publisher', other = 'oma-demo__writer';
+const site = 'https://example.com/', form = 'http://late-form.example/', user = 'oma-demo__publisher', other = 'oma-demo__writer';
 const signIn = (value) => `document.cookie = 'session=${value}; max-age=86400; secure'; localStorage.setItem('session', '${value}'); document.cookie`;
 const signedIn = `document.cookie + '|' + localStorage.getItem('session')`;
 // A WebAssembly program of one instruction that fails. The browser catches that in a way a profile can forbid by mistake.
@@ -100,24 +100,29 @@ test('a role moves to a window and back with its sign-in and its tab', { skip, t
 
 test('what was typed in a form is there in the window, and back again', { skip, timeout: 110_000 }, async () => {
   const { browser, folder, servers, ask, end } = await start();
-  const typed = `document.querySelector('#searchText input, input[name=search]').value`;
+  // tests/live/late-form.html: it replaces the first field, draws one late, and empties one after two seconds.
+  const seen = `['#top input', '[name=about]', '[name=late]', '#second', '[hidden] input'].map((at) => document.querySelector(at)?.value ?? '-').join('|')`;
+  const type = (page, text) => evaluate(ask, user, page, `['#top input', '[name=about]', '[name=late]'].forEach((at, i) => { document.querySelector(at).value = '${text} ' + i; })`);
+  const ready = (page) => until('the last change of the page', () => evaluate(ask, user, page, `document.title === 'Ready'`));
+  const has = async (page, text) => { await ready(page); assert.equal(await evaluate(ask, user, page, seen), `${text} 0|${text} 1|${text} 2||`); };
   try {
     const mine = await tab(ask, user, form);
-    assert.notEqual(await evaluate(ask, user, mine, `${typed} = 'a made-up title'`), undefined);
+    await ready(mine);
+    await type(mine, 'a made-up title');
     await browser.openWindow(user);
-    assert.equal(await evaluate(ask, user, mine, typed), 'a made-up title');
-    await evaluate(ask, user, mine, `${typed} = 'a better title'`);
+    await has(mine, 'a made-up title');
+    await type(mine, 'a better title');
     await browser.closeWindow(user);
-    assert.equal(await evaluate(ask, user, mine, typed), 'a better title');
+    await has(mine, 'a better title');
     // Now with six newer pages, and a person who quits the browser with Cmd+Q or a crash in place of pressing Done.
     for (let more = 0; more < 6; more++) await tab(ask, user);
     await browser.openWindow(user);
-    assert.equal(await evaluate(ask, user, mine, typed), 'a better title');
-    await evaluate(ask, user, mine, `${typed} = 'the last title'`);
+    await has(mine, 'a better title');
+    await type(mine, 'the last title');
     await pause(4000);
     await quit(servers.at(-1));
     await until('noticing it', () => browser.status().windows.length === 0);
-    assert.equal(await evaluate(ask, user, mine, typed), 'the last title');
+    await has(mine, 'the last title');
     assert.equal((await ask('GET', `/tabs?userId=${user}`)).body.tabs.length, 7);
     assert.ok(!readdirSync(join(folder, 'camofox')).filter((name) => name.endsWith('.log')).some((name) => /a made-up title|a better title/.test(readFileSync(join(folder, 'camofox', name), 'utf8'))), 'what is typed is in no log');
   } finally { await end(); }

@@ -263,7 +263,7 @@ export class Front {
   async #type(server, identity, tabId, fields = []) {
     for (let time = 0; fields.length && time < FORM_TRIES; time++) {
       if (time) await pause(FORM_WAIT_MS);
-      const { result } = await this.#ask(server, 'POST', `/tabs/${tabId}/evaluate`, { userId: identity, expression: writeFields(fields) }).catch(() => ({}));
+      const { result } = await this.#ask(server, 'POST', `/tabs/${tabId}/evaluate`, { userId: identity, expression: writeFields(fields, time > 0) }).catch(() => ({}));
       if (result) fields = JSON.parse(result);
     }
   }

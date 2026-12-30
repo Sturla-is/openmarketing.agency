@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A form that changes after it has opened</title>
+<!-- What real pages do with their forms, at fixed times. The live tests open it as http://late-form.example/ (webproxy.py). -->
+<div id="top"><input id="searchInput" name="search"></div>
+<form><input id="second" name="search"> <span id="about"><textarea name="about"></textarea></span> <span id="late"></span></form>
+<div hidden><input name="search"></div>
+<script>
+  const field = (kind, name, value = '') => Object.assign(document.createElement(kind), { name, value });
+  // As Wikipedia: once something is typed, the search field is another one. It keeps the text and has no id.
+  searchInput.addEventListener('input', () => setTimeout(() => searchInput.replaceWith(field('input', 'search', searchInput.value)), 300), { once: true });
+  setTimeout(() => late.replaceChildren(field('input', 'late')), 1000);
+  setTimeout(() => { about.replaceChildren(field('textarea', 'about')); document.title = 'Ready'; }, 2000);
+</script>

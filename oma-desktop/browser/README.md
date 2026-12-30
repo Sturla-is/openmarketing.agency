@@ -71,6 +71,10 @@ time: its session closes there, which saves the sign-in, and opens on the other.
 their forms, also when the person closes the window instead of pressing Done. What else a page keeps only in its memory is lost by the
 move, as with a reload: a chosen file, the text in an editor that is no plain form field, the step in a form of many steps.
 
+A page may draw its form late, or build it again after a moment, with other ids or empty. So a field is found by its id, or by its place
+among the fields with the same name and type; when that isn't clear, nothing is written. For ten seconds a rebuilt empty field gets the
+last text of the old one, until somebody presses a key or clicks in the page. A page that empties a field without replacing it keeps it empty.
+
 A window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other people's windows stay.
 
 `completeBrowser` gives the browser the name that a person sees in the Dock, "OMA Browser". Its signature covers only its programs, so
