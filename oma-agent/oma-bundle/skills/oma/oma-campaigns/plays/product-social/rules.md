@@ -227,7 +227,7 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 | 3 | Video | video-maker | card 2 | The check says PASS, the frames were looked at, the preview is published |
 | 4 | Post | writer | card 3 | The post is saved with its video, cover, words and go-live time |
 
-- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every beat, every spoken and written word, the voice, the music, the last shot? For a video tool it adds the price to what the month has cost, and writes the most this film may cost. A gap goes back to card 1. A price over the limit: the next line of [the order](../../references/generated-video.md#the-whole-film-in-one-job).
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every beat, every spoken and written word, the voice, the music, the last shot? Does it name its build, and is it spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk)? Count the words. For a video tool it adds the price to what the month has cost, and writes the most this film may cost. A gap goes back to card 1. A price over the limit: the next line of [the order](../../references/generated-video.md#the-whole-film-in-one-job).
 - **Never queue card 3 of a video without card 2.** A video card without a finished script goes back: the video maker writes "no script" on it and makes nothing.
 - **Stills need no go-ahead.** A carousel uses cards 1, 3 and 4: card 1 holds the words of each page and is the parent of card 3. A single image needs only cards 3 and 4, and card 3 has no parent. When its picture is generated it has card 1 too, as the parent of card 3.
 - On card 1, the orchestrator writes: format, subject (its name, and the one thing about it), topic, the sentence that says who watches it to the end and why, the two ideas that lost, idea (for a trend: its opening, turn and ending in the team's own words, never a link or a caption), function and video type, the question or the point, the facts and the material to use, the go-live time, and the type and opening of the last two videos on the channel ("not `versions`, not opening on bag-olive").
@@ -239,6 +239,7 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 ```md
 # Script: <topic>, <function>, <video type>, <format>, about <seconds> s
 Story: <___ wants, believes or asks ___, but ___. Then ___, and in the end ___>
+Built like: <the build>, after <one to three links from video-builds.md or the owner>
 Point: <one sentence>
 Facts: <each fact, with its line in the facts file>
 Material: <the photos, clips or files it uses, by their names in the material list; a generated one with its link>
@@ -253,7 +254,8 @@ Closing: <one line> + <the site>
 ```
 - A Reel or Short: 10 to 60 seconds, best 10 to 20, with 4 to 8 beats. Over 30 seconds only when each second shows something new, such as a how-to with all its steps: then up to 16 beats.
 - **Above the script stands the sentence from the card:** who watches to the end, what they get, and whom they send it to. The beats lead there: beat 1 opens a question, and the ending closes it. The writer can't make the sentence true with this material: the card goes back, and no script is written.
-- **The story and the spoken lines are written first,** then the beats: [About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice). Read the spoken lines alone: they tell the story. At most 2 words a second.
+- **The story and the spoken lines are written first,** then the beats: [About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice). Read the spoken lines alone: they tell the story, [as fast as people talk](../../references/video-builds.md#how-fast-people-talk), in whole sentences with a reason, never a name and a feature.
+- **The beats follow a [build that people watched](../../references/video-builds.md#the-builds),** and `Built like:` names it with its links. Not the build of the last three videos on the channel. No presenter: a voice off screen, or people who talk to each other.
 - Beat 1 opens the story, in 5 words or fewer on screen. No logo, no hello.
 - Every line is in the brand's voice (`brand-voice.md`), the first and the last above all.
 - One thought a beat, 34 characters at most. The words must make sense with the sound off.

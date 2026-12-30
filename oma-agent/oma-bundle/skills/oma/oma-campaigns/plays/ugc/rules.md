@@ -175,14 +175,15 @@ Cards for one idea, always in this order. Use the ids from the `oma-campaign-pla
 - The later openings of the same idea need only cards 5 and 6. Everything that is paid for is made once, on card 3.
 - With clips of real people and real photos only, cards 3 and 4 are left out.
 - A second try after card 4 is paid for and judged too: queue cards 3 and 4 once more for it.
-- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every shot, every spoken and written word, the voice, the music, the last shot? Then it adds the price to what the video and the month have cost, and writes the most this film may cost. A gap, or a price over the limit, goes back to card 1.
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every shot, every spoken and written word, the voice, the music, the last shot? Does it name its build, and is it spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk)? Count the words. Then it adds the price to what the video and the month have cost, and writes the most this film may cost. A gap, or a price over the limit, goes back to card 1.
 - **Never queue card 3 without card 2, or card 5 without the verdicts.** A card without them goes back.
 - On card 1 the orchestrator writes: the product, the point, who watches to the end and why, the type, the version, the kinds of the openings, the facts and material to use, the go-live times, and what is left of the budget. For an opening from the scout: what is seen and said in our own words, never a link.
 - When card 6 is done, the orchestrator adds a line to `post-log.md`: planned id, account, idea, type, version, the kind and words of the opening, where the opening came from (winner, scout, ideas file, comment), track id, go-live time.
 
 ### 1. The script
 The shape is in `ugc-video`. It is finished when it has:
-- **the story in one line, then the spoken lines,** written before the shots ([how](../../references/video-types.md#about-something-told-by-a-voice)). Without the product the line still says something. At most 2 words a second;
+- **the story in one line, then the spoken lines,** written before the shots ([how](../../references/video-types.md#about-something-told-by-a-voice)). Without the product the line still says something. Spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk), in whole sentences with a reason, never a name and a feature;
+- **its build,** as `Built like: <build>, after <links>` ([Builds of videos that people watched](../../references/video-builds.md#choosing-one)). The first opening is the first beat of the build. A build with a presenter's lines fits only the version `presenter`;
 - the point in one sentence, and each fact with its line in the facts file;
 - **one body and 2 or 3 openings,** each opening with its kind, what is seen, and what is said;
 - 12 to 60 seconds in all, best 15 to 20, over 30 only when the point needs it and the price still fits the limits, and 3 seconds for each opening;
