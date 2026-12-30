@@ -38,6 +38,7 @@ from hermes_cli.kanban_constants import (
     VALID_STATUSES,
 )
 from hermes_cli.kanban_db_project_link import board_project_link, lookup_project, project_from_source_task
+from hermes_cli.oma_campaigns.admission import one_pass
 from tools.toolsets import get_toolset_names
 from utils import unlink_files_older_than
 
@@ -2059,7 +2060,6 @@ def recompute_ready(conn: sqlite3.Connection, failure_limit: int | None = None) 
     """
     if failure_limit is None:
         failure_limit = DEFAULT_FAILURE_LIMIT
-    from hermes_cli.oma_campaigns.admission import one_pass
     promoted = 0
     with write_txn(conn), one_pass():
         promoted += _release_held_publications(conn)

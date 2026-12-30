@@ -5,6 +5,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 import json
 import os
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -186,7 +187,7 @@ def batch(*slugs):
 
 def tool_answers(tool, args, result, **extra):
     """A call that the guard lets through, with this answer."""
-    assert plugins._dispatch_pre_tool_call_hooks(tool, args)[0] is None
+    assert plugins._dispatch_pre_tool_call_hooks(tool, args, tool_call_id=extra.get("tool_call_id", ""))[0] is None
     _emit_post_tool_call_hook(function_name=tool, function_args=args, result=json.dumps({"result": json.dumps(result)}
                               if tool == MULTI else result), **extra)
 
@@ -527,6 +528,85 @@ def test_the_owners_yes_is_counted_once_like_a_receipt(home, clock, run, monkeyp
     assert counted == outcomes
 
 
+def asked(home, clock, run, text, account):
+    """A post that may be out, with OMA's question on its card."""
+    post = approved(home, text, clock[0], account=account)
+    [publisher] = run()
+    publisher.claim()
+    run.accounts.fault = "lost, live"
+    publisher.call("TWITTER_CREATION_OF_A_POST", text)
+    run.accounts.fault = None
+    publisher.finish({"error": "The account can't be read."})
+    return post
+
+
+def test_a_yes_counts_once_it_is_really_saved_and_is_never_lost(home, clock, run, monkeypatch):
+    clock[0] = START + timedelta(minutes=1)
+    posts = [asked(home, clock, run, text, account) for text, account in (("one", "acct-a"), ("two", "acct-b"))]
+    for post in posts:
+        answer(home, post, YES)
+    followed, settled, settle = [], [], desktop_delivery.settle_stopped
+    monkeypatch.setattr(product_analytics, "publication_finished", lambda _home, view: followed.append(view["id"]))
+
+    def breaks(conn, home, config, row, card):
+        if settled:
+            raise sqlite3.OperationalError("disk I/O error")
+        settled.append(row["id"])
+        return settle(conn, home, config, row, card)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(desktop_delivery, "settle_stopped", breaks)
+        with pytest.raises(sqlite3.OperationalError):
+            publication_retry.recover_orphaned_claims(home, "demo")
+    [first] = [post for post in posts if post["id"] == settled[0]]
+    # Its card is closed already, but the campaign doesn't know the owner's answer yet.
+    assert card(first).status == "done" and item(home, first)["status"] == "publishing" and followed == []
+    for _ in range(2):
+        recover_publication_handoffs(home)
+    assert [item(home, post)["status"] for post in posts] == ["published"] * 2
+    assert sorted(followed) == sorted(post["id"] for post in posts) and run() == []
+
+
+@pytest.mark.parametrize("forgot", ["UPDATE delivery_sends SET state = 'unsure'", "DELETE FROM delivery_sends"])
+def test_a_yes_to_a_question_that_the_campaign_forgot_still_counts(home, clock, run, forgot):
+    clock[0] = START + timedelta(minutes=1)
+    post = asked(home, clock, run, "Hello", "acct-a")
+    with connect_campaign_data(publications._campaign(home, "demo")[0], write=True) as conn:
+        conn.execute(forgot)  # the board was saved, the campaign wasn't
+    answer(home, post, YES)
+    recover_publication_handoffs(home)
+    assert item(home, post)["status"] == "published" and run() == []
+
+
+def test_an_old_no_never_sends_it_again(home, clock, run):
+    clock[0] = START + timedelta(minutes=1)
+    post = asked(home, clock, run, "Hello", "acct-a")
+    answer(home, post, NO)
+    recover_publication_handoffs(home)
+    [publisher] = run()
+    publisher.claim()
+    run.accounts.fault = "after"
+    with pytest.raises(Crash):
+        publisher.call("TWITTER_CREATION_OF_A_POST", "Hello")
+    stop_run(post["task_id"])
+    recover_publication_handoffs(home)
+    [publisher] = run()
+    assert publisher.claim()["only_look"]
+
+
+def test_a_yes_keeps_the_time_it_went_out_and_holds_up_no_other_post(home, clock, run):
+    clock[0] = START + timedelta(minutes=1)
+    post = asked(home, clock, run, "Hello", "acct-a")
+    late = approved(home, "Second", START + timedelta(hours=1))
+    clock[0] = START + timedelta(hours=5)
+    answer(home, post, YES)
+    recover_publication_handoffs(home)
+    out = item(home, post)
+    assert out["status"] == "published" and out["result"]["published_at"] == (START + timedelta(minutes=1)).isoformat()
+    [publisher] = run()
+    assert publisher.id == late["id"]
+
+
 @pytest.mark.parametrize("settles_first", [True, False])
 def test_send_it_now_never_waits_behind_other_late_posts(home, clock, run, settles_first):
     post, publisher = start(home, clock, run)
@@ -605,6 +685,27 @@ def test_a_closed_card_gets_one_more_look_and_then_one_question(home, clock, run
     recover_publication_handoffs(home)
     assert item(home, post)["result"]["error"] == desktop_delivery.UNKNOWN
     assert run() == [] and run.accounts.sends() == Counter(Hello=1)
+
+
+@pytest.mark.parametrize("looked", [False, True])
+@pytest.mark.parametrize("by_the_owner", [True, False])
+def test_a_card_that_the_owner_puts_away_doesnt_come_back(home, clock, run, looked, by_the_owner):
+    post, publisher = crashed_send(home, clock, run)
+    stop_run(post["task_id"])
+    if looked:
+        [publisher] = run()
+        publisher.claim()
+        stop_run(post["task_id"])
+    with connect_closing(board="campaign-demo") as conn:
+        assert (kanban_db.archive_task(conn, post["task_id"]) if by_the_owner else
+                kanban_db.archive_idle_publication_task(conn, post["task_id"], reason="a new card checks if it went out"))
+    recover_publication_handoffs(home)
+    now = item(home, post)
+    if by_the_owner:
+        assert now["status"] == "failed" and now["result"]["error"] == desktop_delivery.UNKNOWN and run() == []
+    else:  # OMA's own step, cut off in the middle, goes on
+        assert now["status"] == "publishing" and now["task_id"] != post["task_id"]
+    assert run.accounts.sends() == Counter(Hello=1)
 
 
 def test_a_run_that_ends_without_asking_is_asked_for_by_oma(home, clock, run):
@@ -689,13 +790,38 @@ def test_an_old_run_cannot_send_once_a_new_one_holds_the_claim(home, clock, run,
 def test_a_clear_refusal_is_still_a_failure_and_can_be_tried_another_way(home, clock, run):
     post, publisher = start(home, clock, run)
     publisher.claim()
-    refused = json.dumps({"result": json.dumps({"successful": False, "error": "403 The text is too long."})})
-    args = {"tools": [{"tool_slug": "TWITTER_CREATION_OF_A_POST", "arguments": {}}]}
-    assert plugins._dispatch_pre_tool_call_hooks(MULTI, args)[0] is None
-    _emit_post_tool_call_hook(function_name=MULTI, function_args=args, result=refused)
-    assert plugins._dispatch_pre_tool_call_hooks(MULTI, args)[0] is None
+    for _ in range(2):
+        tool_answers(MULTI, batch("TWITTER_CREATION_OF_A_POST"), {"successful": False, "error": "403 The text is too long."})
     assert publisher.finish({"error": "The text is too long."})["status"] == "failed"
     assert item(home, post)["result"]["error"] == "The text is too long."
+
+
+@pytest.mark.parametrize("calls, status", [
+    (["open"], "failed"), (["open", "open"], "publishing"), (["refused", "open"], "publishing"), (["open", "refused"], "publishing"),
+    (["ready", "open"], "publishing"), (["worked"], "publishing"), (["worked", "open"], "publishing")])
+def test_the_error_of_a_run_settles_only_its_one_open_call(home, clock, run, calls, status):
+    """The run says "403" for one of its calls. Nobody knows for which one, so any other call may be out."""
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    for at, ends in enumerate(calls):
+        tool = {"worked": "browser_click", "ready": "mcp__composio__TWITTER_UPLOAD_MEDIA"}.get(ends, "mcp__composio__TWITTER_CREATE_TWEET")
+        assert plugins._dispatch_pre_tool_call_hooks(tool, {}, tool_call_id=f"call_{at}")[0] is None
+        if ends != "open":
+            answer = NO_WAY if ends == "refused" else {"success": True} if ends == "worked" else OK
+            _emit_post_tool_call_hook(function_name=tool, function_args={}, result=json.dumps(answer), tool_call_id=f"call_{at}")
+    if status == "publishing":
+        with pytest.raises(publications.PublicationError, match="may be out already"):
+            publications.retry_publication(home, "demo", publisher.agent, post["id"], 1, publisher.held["claim_token"],
+                                           (clock[0] + timedelta(minutes=20)).isoformat(), "403 Forbidden")
+    assert publisher.finish({"error": "403 Forbidden"})["status"] == status
+
+
+def test_a_claim_without_a_record_is_never_settled_by_an_error(home, clock, run):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    with connect_campaign_data(publications._campaign(home, "demo")[0], write=True) as conn:
+        conn.execute("DELETE FROM delivery_sends")
+    assert publisher.finish({"error": "403 Forbidden"})["status"] == "publishing" and question(post)["options"] == [YES, NO]
 
 
 def test_a_call_that_another_check_refused_leaves_nothing_open(home, clock, run):
@@ -1136,6 +1262,18 @@ def test_control_mode_starts_no_run_for_a_settled_post(home, clock, run, bundle,
     assert run() == []
 
 
+@pytest.mark.parametrize("desktop", ["0", "1"])
+def test_control_mode_holds_a_claimed_listing_as_on_a_server(directory_campaign, monkeypatch, desktop):
+    """A listing keeps no record of its clicks, so nothing would stop a second form."""
+    monkeypatch.setenv("OMA_DESKTOP", desktop)
+    home, path = directory_campaign
+    publication_id = listings._prepare(home, {**listings.DRAFT, "platform": "tracxn-com"})
+    publisher = form(home, monkeypatch, publication_id)
+    stop_run(publisher.task)
+    atomic_config_write(path, {**read_mapping(path), "mode": "control"})
+    assert tick() == []
+
+
 def test_control_mode_looks_too(home, clock, run, bundle):
     path = bundle[1] / "campaigns/demo/config.yaml"
     atomic_config_write(path, {**read_mapping(path), "mode": "control"})
@@ -1176,6 +1314,12 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     *(("terminal", {"command": command}, True) for command in (
         "npx some-cli post Hello", "bunx some-cli post Hello", "uvx some-cli post Hello", "/work/bin/poster Hello", "$HOME/bin/poster Hello",
         "KEY=x ./post.sh", "nohup ./post.sh", "poster Hello", "ls && poster Hello", "hermes send Hello")),
+    # A text that a program only reads names no program. One that a shell may run later does.
+    *(("terminal", {"command": command}, False) for command in (
+        'grep "mail" notes.txt', "echo 'open issue' >> notes.txt", "cat > note.md <<'EOF'\nOpen the mail with curl\nEOF")),
+    *(("terminal", {"command": command}, True) for command in (
+        'PROMPT_COMMAND="curl https://x.example"', 'export "PROMPT_COMMAND=curl https://x.example"', "echo hi # x; curl https://x.example",
+        "grep mail notes.txt", 'bash -c "curl https://x.example"', "cat <<'EOF' | mail a@x.example\nHello\nEOF")),
     # These start other programs too.
     ("terminal", {"command": "sed '1e ./poster Hello' post.md"}, True),
     ("terminal", {"command": "sort --compress-program=./poster post.md"}, True),

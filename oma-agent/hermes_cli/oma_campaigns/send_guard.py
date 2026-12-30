@@ -105,10 +105,19 @@ def _only_local(command: str) -> bool:
     return True
 
 
+def _without_quotes(command: str) -> str:
+    """The command without the texts that its programs only read, such as the words that ``grep`` looks for. A text that is
+    set or exported stays, because a shell may run it later."""
+    if re.search(r"\b(?:export|set)\b", command):
+        return command
+    return _TEXT.sub(lambda found: found[0] if found[0][0] in "\\#" or command[:found.start()].endswith("=")
+                     else f"QUOTED {found['rest'] or ''}", command)
+
+
 def _could_send(slug: str, arguments: dict) -> bool:
     if _TERMINAL.match(slug):
         command = str(arguments.get("command") or "")
-        return not _only_local(command) or (_OMA not in command and bool(_NETWORK.search(command)))
+        return not _only_local(command) or (_OMA not in command and bool(_NETWORK.search(_without_quotes(command))))
     if str(arguments.get("method") or "").upper() in ("GET", "HEAD"):
         return False
     return not (_LOCAL.match(slug) or _does(slug) in _READS)

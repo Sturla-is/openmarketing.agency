@@ -290,12 +290,13 @@ def one_look() -> Iterator[None]:
 
 
 def may_run(directory: Path, task_id: str, *, control: bool) -> bool:
-    """Whether this linked delivery card may run now on the owner's computer. In control mode a claimed one may too, because
-    its next run can't send it again: it only looks if it went out. A settled one may not."""
+    """Whether this linked delivery card may run now on the owner's computer. In control mode a claimed one may too when its
+    claim has a record, because its next run can't send it again: it only looks if it went out. A settled one may not."""
     try:
         with connect_campaign_data(directory) as conn:
             row = conn.execute(pubs._SELECT + " WHERE p.task_id = ?", (task_id,)).fetchone() if conn else None
-        return row is not None and (not control or row["status"] in ("approved", "publishing")) and may_start(directory, row)
+        looks = row is not None and row["status"] == "publishing" and keeps_record(row)
+        return row is not None and (not control or row["status"] == "approved" or looks) and may_start(directory, row)
     except (OSError, ValueError, sqlite3.Error):
         return False
 
@@ -498,12 +499,11 @@ def _claimed_by(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
 
 
 def _surely_not_out(conn: sqlite3.Connection, row: sqlite3.Row, error: str) -> bool:
-    """Whether this claim's run sent nothing: its record says so, or ``error`` is the platform's clear no to the call that
-    is still open. When one call got its own clear no, the error is that one's and says nothing about a click beside it."""
-    state = send_state(conn, row)
-    if state != SENDING or not refused(error):
-        return state == CLAIMED
-    return _record(conn, row) is None or not {WORKED, REFUSED} <= set(_outcomes(conn, row["id"]))
+    """Whether this claim's run sent nothing: its record says so, or ``error`` is the platform's clear no to its only call,
+    which has no answer yet. Beside any other call nobody knows which one the error is about."""
+    if send_state(conn, row) == CLAIMED:
+        return True
+    return refused(error) and _record(conn, row) is not None and _outcomes(conn, row["id"]) == [None]
 
 
 def check_may_wait(conn: sqlite3.Connection, row: sqlite3.Row, reason: str) -> None:
@@ -522,7 +522,7 @@ def claim(conn: sqlite3.Connection, home: Path, campaign_id: str, config: dict, 
     step = "send" if row["status"] == "approved" else take_over(conn, home, board, row)
     if step is None:
         out = pubs._view(pubs._row(conn, row["id"]))
-        unlocked.callback(follow_up, home, campaign_id, config, out)
+        follow_up_later(unlocked, home, campaign_id, config, out)
         return {**out, "do": "It is out: the owner said so. Complete this card."}
     if step == "look":
         token = uuid4().hex
@@ -547,8 +547,8 @@ def ask_if_unsure(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3
 
 # --- A delivery whose run stopped without a receipt ---
 
-# The owner closed the question instead of answering it.
-UNKNOWN = "OMA doesn't know if this one went out, and you closed the question about it."
+# The owner closed the card instead of answering.
+UNKNOWN = "OMA doesn't know if this one went out. Its card was closed before anybody said so."
 
 
 def _needs_link(view: dict) -> bool:
@@ -574,10 +574,14 @@ def _newest_comment(cards: sqlite3.Connection, task_id: str) -> sqlite3.Row | No
 
 def _answer(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row) -> str | None:
     """What the owner wrote after OMA asked whether it went out; None while they said nothing new."""
-    record, newest = _record(conn, row), _newest_comment(cards, row["task_id"])
-    if record is None or record["state"] != ASKED or newest is None or newest["id"] <= record["comment"]:
+    if (newest := _newest_comment(cards, row["task_id"])) is None:
         return None
-    return str(newest["body"])
+    # The board is saved before the campaign. When that failed, the claim doesn't know that OMA asked, or that it is out.
+    # Nothing goes out after a "Yes", so it is never an old answer. An old "No" may be one.
+    record = _record(conn, row)
+    if _picked(newest["body"], YES) or (record and record["state"] == ASKED and newest["id"] > record["comment"]):
+        return str(newest["body"])
+    return None
 
 
 def _picked(answer: str | None, option: str) -> bool:
@@ -613,11 +617,16 @@ def follow_up(home: Path, campaign_id: str, config: dict, view: dict) -> None:
     product_analytics.publication_finished(home, view)
 
 
+def follow_up_later(unlocked: ExitStack, home: Path, campaign_id: str, config: dict, view: dict) -> None:
+    """``follow_up`` once the campaign lock is free, and only when the receipt was really saved."""
+    unlocked.push(lambda failed, *_: None if failed else follow_up(home, campaign_id, config, view))
+
+
 def _published_by_owners_word(conn: sqlite3.Connection, row: sqlite3.Row, seen: dict) -> None:
-    at = pubs._now()
-    result = {**seen, "note": "You said that this one is out.", "published_at": at}
+    # It went out while its run held the claim, and not when the owner said so.
+    result = {**seen, "note": "You said that this one is out.", "published_at": row["updated_at"]}
     conn.execute("UPDATE publications SET status = 'published', claim_token = NULL, result = ?, updated_at = ? "
-                 "WHERE id = ?", (json.dumps(result), at, row["id"]))
+                 "WHERE id = ?", (json.dumps(result), pubs._now(), row["id"]))
     pubs._clear_person_step(conn, row["id"])
 
 
@@ -645,7 +654,7 @@ def take_over(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row
 
 def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqlite3.Row, card: str) -> str | None:
     """Move on a claim whose run is gone (``card`` is its card's status); the caller holds the campaign lock. Returns
-    ``failed`` for one that surely sent nothing and whose card is closed, ``unknown`` when the owner closed the question,
+    ``failed`` for one that surely sent nothing and whose card is closed, ``unknown`` when the owner closed the card,
     ``released`` for one that goes on by itself, and ``published``, ``asked`` or ``looking`` for one that may be out. None
     when nothing changed."""
     if card == "running":
@@ -662,12 +671,24 @@ def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqli
 
 def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str,
                    *, archived: bool) -> str:
-    state = send_state(conn, row)
-    if state == ASKED:
+    state, answer = send_state(conn, row), _answer(conn, cards, row)
+    if seen := _seen(row, answer):
+        _published_by_owners_word(conn, row, seen)
+        return "published"
+    if archived and _put_away_by_a_person(cards, row["task_id"]):
+        return "unknown"
+    if state == ASKED and answer is None:
         event = kanban_db.latest_block_event(cards, row["task_id"])
-        if archived or (event and question(pubs._view(row)) in (event["payload"] or "")):
+        if event and question(pubs._view(row)) in (event["payload"] or ""):
             return "unknown"
     return _new_card(conn, cards, row, publisher, board, ask=state in (LOOKING, ASKED))
+
+
+def _put_away_by_a_person(cards: sqlite3.Connection, task_id: str) -> bool:
+    """OMA writes a reason when it archives a delivery card itself (``archive_idle_publication_task``)."""
+    event = cards.execute("SELECT payload FROM task_events WHERE task_id = ? AND kind = 'archived' ORDER BY id DESC LIMIT 1",
+                          (task_id,)).fetchone()
+    return event is None or '"reason"' not in (event["payload"] or "")
 
 
 def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str) -> str | None:

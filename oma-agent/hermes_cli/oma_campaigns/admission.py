@@ -44,6 +44,7 @@ def _blocked(home: Path, campaign: str, *, profile: str | None = None,
         # A pull request's merge card is created blocked and runs only once a person unblocks it with their decision.
         return False
     if task_id is not None and (mode == "control" or publication_task):
+        # Not at the top: they load 500 more modules, and every process asks here whether its profile is paused.
         from hermes_cli.oma_campaigns import desktop_delivery
         from hermes_cli.oma_campaigns.publications import linked_publication_task
         control, desktop = mode == "control", desktop_delivery.desktop()
