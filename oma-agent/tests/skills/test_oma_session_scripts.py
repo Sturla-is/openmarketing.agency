@@ -399,6 +399,7 @@ def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkey
     else:
         with pytest.raises(AssertionError, match="MISSING: a folder for temporary files"):
             kit("screen-tutorial", session=True)
+        assert not kit.folder.exists(), "it says so before it downloads anything"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
