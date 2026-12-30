@@ -10,7 +10,7 @@ import { TryAgain } from './engine';
 
 export type AgentSettings = Record<string, string | boolean>;
 export type Installation = { id: string; secret: string; appVersion: string };
-export interface KeySource { read(installation: Installation): Promise<AgentSettings> }
+export interface KeySource { read(installation: Installation, stopped?: AbortSignal): Promise<AgentSettings> }
 
 const names = new Set(['provider', 'modelId', 'baseUrl', 'modelKey', 'reasoningEffort', 'composioUrl', 'composioKey', 'composioHeader', 'hostKeys']);
 const limit = 4096; // bytes, as in oma-console/scripts/owner-bootstrap.ts
@@ -48,11 +48,11 @@ export function serverKeys(address: string, request: typeof fetch = fetch): KeyS
   const url = new URL('v1/desktop/installations', address.endsWith('/') ? address : `${address}/`);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('The key server needs a plain https:// address.');
   return {
-    async read({ id, secret, appVersion }) {
+    async read({ id, secret, appVersion }, stopped) {
       let answer: Response, text: string;
       try {
         answer = await request(url, {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
+          method: 'POST', redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(stopped ? [stopped] : [])]),
           headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({ installationId: id, appVersion, platform: process.platform, arch: process.arch }),
         });

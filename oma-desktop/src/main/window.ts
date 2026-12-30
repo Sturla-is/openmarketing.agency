@@ -14,6 +14,9 @@ export class MainWindow {
   private window: BrowserWindow | undefined;
   private shown: Page = { page: 'starting', first: false };
   private signedInAt = 0;
+  /** The Console's address, also while it is being started again: a window of its own may still be open then. */
+  private origin: string | undefined;
+  private over = false;
 
   constructor(private readonly options: {
     session: Session;
@@ -26,18 +29,18 @@ export class MainWindow {
     options.session.setPermissionCheckHandler((_, permission) => allowed.has(permission));
   }
 
-  private get origin() { return this.shown.page === 'console' ? new URL(this.shown.url).origin : undefined; }
-
   /** What the window shows, now or when it is opened again. */
   show(page: Page) {
     const before = this.shown;
     this.shown = page;
+    if (page.page === 'console') this.origin = new URL(page.url).origin;
     if (!this.window) return;
     if (page.page === 'starting' && before.page === 'starting' && isOwnPage(this.window.webContents.getURL())) this.tell();
     else this.load();
   }
 
   open() {
+    if (this.over) return;
     if (this.window) {
       if (this.window.isMinimized()) this.window.restore();
       this.window.show();
@@ -58,7 +61,11 @@ export class MainWindow {
     this.load();
   }
 
-  close() { this.window?.destroy(); }
+  /** For good: OMA quits, and the window would end with it a moment later. */
+  close() {
+    this.over = true;
+    this.window?.destroy();
+  }
 
   private load() {
     const { window, shown } = this;

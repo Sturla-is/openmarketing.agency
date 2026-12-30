@@ -16,7 +16,8 @@ oma-helper (Bun, compiled)    oma-cli's own modules: prepares, starts, watches a
    └─ host service            answers "no apps, no domains" where a server would manage them
 ```
 
-The app and the helper change nothing in `oma-agent`, `oma-console` or `oma-cli`; they give them the settings a server gives them.
+The app and the helper run the code of `oma-agent`, `oma-console` and `oma-cli` as a server does, and give it the settings a server gives it. One
+option in `oma-cli/src/native-agent.ts` is only for this app: `environment`, more settings for every command of the agent.
 
 | Folder | What |
 | --- | --- |
@@ -24,7 +25,7 @@ The app and the helper change nothing in `oma-agent`, `oma-console` or `oma-cli`
 | `src/platform` | Everything that differs between a Mac and Windows |
 | `src/shared` | Used by the app and the helper: folders, files, ports, the Console's settings |
 | `src/pages` | The app's own two pages: starting, and "OMA couldn't start" |
-| `helper` | The helper. It imports `oma-cli/src/{native-agent,foreground-supervisor,sandbox-runtime,host-app-manager,product-analytics}.ts` unchanged |
+| `helper` | The helper. It imports `oma-cli/src/{native-agent,foreground-supervisor,sandbox-runtime,host-app-manager,product-analytics}.ts` |
 
 ## Start it from the source
 

@@ -56,10 +56,10 @@ function main(onSecondStart: (openWindow: () => void) => void) {
   const firstStart = () => !existsSync(at.file('installed'));
 
   async function signIn() { if (office) await keep(await owner.signIn(office)); }
-  const readKeys = () => onlyWithPerson(() => {
+  const readKeys = (stopped: AbortSignal) => onlyWithPerson(() => {
     const source = keySource();
     if (!source) throw new Error('There is no key source.');
-    return source.read(owner.installation());
+    return source.read(owner.installation(), stopped);
   });
   /** The cookie the Console's own sign-in sets (oma-console/lib/server/identity). */
   const keep = (token: string) => windowSession.cookies.set({ url: consoleUrl(ports()), name: 'oma_access', value: token, path: '/',
@@ -73,7 +73,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
     async prepare(signal): Promise<StartRequest> {
       const first = firstStart(), payload = await onlyWithPerson(ownPayload);
       // Before anything heavy starts: when the server says no, the person knows in seconds.
-      if (owner.needsKeys()) keys = await readKeys();
+      if (owner.needsKeys()) keys = await readKeys(signal);
       const sandbox = system.sandbox.find(payload);
       // Agents still think, write and use their tools, but no command of theirs runs without it.
       if ('missing' in sandbox) log(`Agents can't run commands: ${sandbox.missing}`);

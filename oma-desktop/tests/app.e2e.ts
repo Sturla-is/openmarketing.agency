@@ -59,6 +59,8 @@ async function website() {
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 280_000 });
   await until('The first question', async () => /website/i.test(await text()));
 }
+/** What the app sent to the person's browser, from the links test on. */
+const opened = () => app!.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
 /** Quit as a person does it. The app ends by itself, and with it every part. */
 async function quit() {
   const ended = once(app!.process(), 'exit');
@@ -146,7 +148,7 @@ test('the agents get what the sandbox needs, and the browser and the limits run 
 test('the page has no way into the app, and other sites open in the browser', { timeout: 60_000 }, async () => {
   assert.deepEqual(await page.evaluate(() => [typeof (globalThis as { oma?: unknown }).oma, typeof (globalThis as { require?: unknown }).require]), ['undefined', 'undefined']);
   await app!.evaluate(({ shell }) => { shell.openExternal = async url => { (globalThis as { opened?: string[] }).opened = [...(globalThis as { opened?: string[] }).opened ?? [], url]; }; });
-  const here = page.url(), opened = () => app!.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
+  const here = page.url();
   await page.evaluate(() => { window.open('https://example.com/new'); });
   await page.evaluate(() => { location.href = 'https://example.com/here'; });
   // As the Console opens a sign-in page: an empty tab in the click, and its address a moment later.
@@ -201,7 +203,16 @@ test('a part that crashes comes back by itself', { timeout: 120_000 }, async () 
 test('after a crash of the helper the app stops what is left and starts all parts again', { timeout: 120_000 }, async () => {
   const { helper, parts: old } = await parts();
   assert.ok(old.length >= 5);
+  const next = app!.waitForEvent('window'), before = await opened();
+  await page.evaluate(() => { window.open('/'); });
+  const second = await next;
+  await second.waitForURL(/^http:/);
   await crash(helper);
+  await until('The starting page', async () => /OMA is starting/.test(await text()), 20_000);
+  await second.evaluate(() => { location.href = '/home'; });
+  await wait(700);
+  assert.deepEqual(await opened(), before, 'the Console never opens in the person\'s browser, where nobody is signed in');
+  await app!.evaluate(({ BrowserWindow }) => { for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.getURL().startsWith('file:')) window.destroy(); });
   await until('The new start', () => logs().split('OMA is ready.').length === 3, 90_000);
   const now = await thisComputer.list();
   assert.deepEqual(old.filter(part => now.some(same(part))).map(({ command }) => command.slice(0, 60)), []);
@@ -209,6 +220,12 @@ test('after a crash of the helper the app stops what is left and starts all part
 });
 
 test('quit leaves no process, and the next start is signed in too, and removes the old versions that nothing uses', { timeout: 200_000 }, async () => {
+  const windows = await app!.evaluate(({ app, BrowserWindow }) => {
+    app.quit();
+    app.emit('activate'); // The person opens OMA again while its parts are still being stopped.
+    return BrowserWindow.getAllWindows().length;
+  });
+  assert.equal(windows, 0);
   await quit();
   const [used, unused] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'], has = (folder: string, name: string) => existsSync(join(folder, name));
   for (const name of [used, unused]) for (const folder of [at.agentReleases, at.consoleReleases]) mkdirSync(join(folder, name, 'tools'), { recursive: true });

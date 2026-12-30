@@ -1,6 +1,7 @@
 /**
  * Runs the agent and the Console of OMA Desktop, without Docker. It is one compiled program beside the app, and most of it is
- * the server version's own code: `oma-cli`'s native agent, supervisor and sandbox files, unchanged.
+ * the server version's own code: `oma-cli`'s native agent, supervisor and sandbox files. The one thing that they have for this app is
+ * the agent's `environment` option.
  *
  * The app writes a StartRequest and later `{"do":"stop"}`. When the app is gone, even after a crash, stdin ends and
  * everything stops too.

@@ -62,6 +62,22 @@ test('a network that is not there yet is asked again, and a real no needs the pe
   assert.deepEqual([got, waited], [good, [1_000, 5_000]]);
 });
 
+test('a quit does not wait for the key server', async () => {
+  let asked = () => {};
+  const began = new Promise<void>(resolve => { asked = resolve; }), seen: string[] = [];
+  const silent = ((_: URL, { signal }: RequestInit) => new Promise((_, reject) => { signal!.addEventListener('abort', () => reject(signal!.reason)); asked(); })) as unknown as typeof fetch;
+  const engine = new Engine({
+    prepare: async stopped => { await onlyWithPerson(() => serverKeys('https://keys.example', silent).read(installation, stopped)); throw new Error('no answer can come'); },
+    spawn: () => { throw new Error('nothing starts here'); }, sweep: async () => {}, log: text => seen.push(text),
+  }, { starting() {}, ready: async () => {}, running() {}, gaveUp: reason => seen.push(reason) });
+  engine.start();
+  await began;
+  const from = performance.now();
+  await engine.stop();
+  assert.ok(performance.now() - from < 1_000);
+  assert.deepEqual(seen, []);
+});
+
 test('an answer without an end is not read to its end', async () => {
   let sent = 0, ended = false;
   const endless = new ReadableStream({ pull(stream) { sent += 1000; stream.enqueue(Buffer.alloc(1000, 'x')); }, cancel() { ended = true; } });
