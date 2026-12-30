@@ -12,6 +12,7 @@ import { createForegroundSupervisor, type ForegroundCommand } from '../../oma-cl
 import { nativeAgent, nativeCallerIdentity, type SupervisedService } from '../../oma-cli/src/native-agent';
 import { prepareSandbox, type SandboxRuntime } from '../../oma-cli/src/sandbox-runtime';
 import { stopLeftovers } from '../src/platform/processes';
+import { again } from '../src/shared/again';
 import { consoleEnv, consoleUrl } from '../src/shared/console-env';
 import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
@@ -78,7 +79,8 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     /** `browser`: which address and key the agents of which version have. */
     let installed = readJson<{ agent?: string; browser?: string }>(at.file('installed'), {});
     const note = (change: typeof installed) => writeJson(at.file('installed'), installed = { ...installed, ...change });
-    if (installed.agent !== agentDir) {
+    const installing = installed.agent !== agentDir;
+    if (installing) {
       // The first start of this version. Keys are made only where there are none yet.
       await agent.setup({ provisionMissing: !existsSync(join(at.agentHome, '.oma', 'workspace.key')) || !installed.agent, signal: stopped });
       note({ agent: agentDir });
@@ -109,7 +111,10 @@ async function run(request: StartRequest, stopped: AbortSignal) {
       startPart('browser', { ...browser, keepTrying: true });
       if (!await answers('browser', `${browser.env.CAMOFOX_URL}/health`, 10_000)) throw new Error('it did not answer');
       const known = createHash('sha256').update([agentDir, ports.camofox, readFileSync(join(at.oma, 'camofox.key'), 'utf8')].join('\0')).digest('hex');
-      if (installed.browser !== known) { await agent.configureCamofox(true); note({ browser: known }); }
+      if (installed.browser === known) return;
+      // The setup step's installer may be getting the browser's plugin at this very moment. Then ours can't, but finds it soon after.
+      await again(() => agent.configureCamofox(true), { ms: installing ? 90_000 : 0, stopped });
+      note({ browser: known });
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
