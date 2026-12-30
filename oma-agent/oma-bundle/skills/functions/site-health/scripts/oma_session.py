@@ -97,8 +97,8 @@ def saves(mounts="/proc/self/mounts"):
     try:
         rows = [row.split(" ") for row in Path(mounts).read_text(encoding="utf-8").splitlines()]
     except OSError:  # no list of mounts, as on a Mac
-        named = Path(os.environ.get(NAMED, ""))
-        return named if named.is_absolute() and named.is_dir() and os.access(named, os.W_OK) else None
+        named = os.environ.get(NAMED, "")
+        return Path(named) if os.path.isabs(named) and os.path.isdir(named) and os.access(named, os.W_OK) else None
     for _, path, _, options, *_ in rows:
         if _SAVES.search(path) and "rw" in options.split(","):
             return Path(re.sub(r"\\([0-7]{3})", lambda found: chr(int(found[1], 8)), path))  # \\040 is a space

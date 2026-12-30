@@ -163,7 +163,7 @@ def test_a_proxy_that_the_owner_of_a_computer_set_is_not_a_sessions(monkeypatch)
     assert helper.packages({"no_such_module_here": "no-such-package"}) is False  # and nothing was installed
 
 
-def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path):
+def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path, request):
     helper = _load(HELPERS[0], "oma_session", monkeypatch)
     _session(monkeypatch, 3128)
     mounts = tmp_path / "mounts"
@@ -181,7 +181,11 @@ def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path
         closed.setattr(helper.os, "access", lambda path, mode: False)
         assert helper.saves(missing) is None  # it can't be written to
     monkeypatch.chdir(tmp_path)
-    for wrong in ("", "OMA data/saves", str(tmp_path / "gone")):
+    shut = tmp_path / "shut"
+    (shut / "saves").mkdir(parents=True)
+    shut.chmod(0)
+    request.addfinalizer(lambda: shut.chmod(0o700))
+    for wrong in ("", "OMA data/saves", str(tmp_path / "gone"), str(shut / "saves")):
         monkeypatch.setenv("OMA_SAVES", wrong)
         assert helper.saves(missing) is None
     monkeypatch.setenv("OMA_SAVES", str(named))
@@ -385,12 +389,13 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
     assert subprocess.run([python, "-I", "-c", ""], check=False).returncode == 0
 
 
-@pytest.mark.parametrize("other", [None, "gone", "a-file", "there"])
+@pytest.mark.parametrize("other", [None, "gone", "a-file", "shut", "there"])
 def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkeypatch, other):
     (tmp_path / "tools" / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # /tmp is closed
     (tmp_path / "tools" / "mktemp").chmod(0o755)
     (tmp_path / "there").mkdir()
     (tmp_path / "a-file").touch()
+    (tmp_path / "shut").mkdir(mode=0o200)
     monkeypatch.delenv("TMPDIR", raising=False)
     if other:
         monkeypatch.setenv("TMPDIR", str(tmp_path / other))
