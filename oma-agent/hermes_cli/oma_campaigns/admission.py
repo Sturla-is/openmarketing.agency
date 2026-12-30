@@ -46,11 +46,10 @@ def _blocked(home: Path, campaign: str, *, profile: str | None = None,
     if task_id is not None and (mode == "control" or publication_task):
         from hermes_cli.oma_campaigns import desktop_delivery
         from hermes_cli.oma_campaigns.publications import linked_publication_task
-        return not linked_publication_task(path.parent, task_id, require_human=mode != "yolo", config=run,
-                                           require_unclaimed=publication_release or mode == "control",
-                                           # On the owner's computer a claimed post's next run can't send it again: it
-                                           # only looks if it went out.
-                                           allow_claimed=not publication_release and desktop_delivery.desktop())
+        control, desktop = mode == "control", desktop_delivery.desktop()
+        linked = linked_publication_task(path.parent, task_id, require_human=mode != "yolo", config=run,
+                                         require_unclaimed=publication_release or (control and not desktop))
+        return not linked or (desktop and not desktop_delivery.may_run(path.parent, task_id, control=control))
     return False
 
 

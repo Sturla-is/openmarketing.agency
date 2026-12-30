@@ -1444,7 +1444,7 @@ def _dispatch_pre_tool_call_hooks(
     if block_msg is None and os.environ.get("OMA_DESKTOP") == "1":
         # Last, once nothing else stops the call: it notes that the claimed publication goes out now.
         from hermes_cli.oma_campaigns import send_guard
-        block_msg = send_guard.refusal(tool_name, args if changed is None else changed)
+        block_msg = send_guard.refusal(tool_name, args if changed is None else changed, hook_kwargs.get("tool_call_id") or "")
     return (block_msg, changed)
 
 

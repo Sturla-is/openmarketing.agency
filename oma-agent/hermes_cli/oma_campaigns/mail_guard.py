@@ -16,6 +16,7 @@ import json
 import logging
 import re
 
+from hermes_cli.oma_campaigns.storage import connect_campaign_data
 from hermes_cli.oma_campaigns.tool_accounts import CARRIERS, parsed
 
 _LOG = logging.getLogger(__name__)
@@ -121,13 +122,16 @@ def _recipients(value) -> set[str]:
 def _approved() -> dict | None:
     """The approved draft that the card this worker runs now has claimed for delivery."""
     from agent.delegation_context import owned_kanban_task
-    from hermes_cli.oma_campaigns.publications import _agent_campaign, claimed_draft
+    from hermes_cli.oma_campaigns import publications
 
     task_id = owned_kanban_task()
     if not task_id:
         return None
-    home, campaign_id, _agent_id = _agent_campaign()
-    return claimed_draft(home, campaign_id, task_id)
+    home, campaign_id, _agent_id = publications._agent_campaign()
+    with connect_campaign_data(publications._campaign(home, campaign_id)[0]) as conn:
+        row = conn.execute(publications._SELECT + " WHERE p.task_id = ? AND p.status = 'publishing' AND p.approved_at IS NOT "
+                           "NULL", (task_id,)).fetchone() if conn else None
+        return publications._view(row) if row else None
 
 
 def _in_campaign() -> bool:

@@ -5,9 +5,9 @@ The computer can sleep, lose the internet or be switched off at any moment, also
 (``hermes_cli.plugins._dispatch_pre_tool_call_hooks``), and its answer passes ``answered``
 (``tools.calls._emit_post_tool_call_hook``):
 
-- Each call that could send something is noted on the claim before it runs, and the note goes away only when the platform
-  clearly refused that call. A run that stops without a note sent nothing, and OMA goes on by itself; with one, OMA first
-  looks on the account (``desktop_delivery``).
+- Each call that could send something is noted on the claim before it runs, by the call's own id. Its note goes away only
+  when the platform clearly refused that call, or when a later check stopped it before it ran. A run that stops without an
+  open note sent nothing, and OMA goes on by itself; with one, OMA first looks on the account (``desktop_delivery``).
 - When the platform took one, an error at the end no longer means that nothing went out: OMA asks the owner then.
 - When such a call fails in any other way, the post may be out. Then this run may only look for it, and so may a run that
   takes over the claim of one that stopped.
@@ -17,13 +17,14 @@ A call counts as one that could send unless its name says that it only reads, so
 second post. Other cards, chats and servers pass through untouched.
 """
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 import json
 import logging
 import os
 import re
 
 from hermes_cli.oma_campaigns import desktop_delivery
+from hermes_cli.oma_campaigns.publications import PULL_REQUEST_KIND
 from hermes_cli.oma_campaigns.source import campaign_role_id
 from hermes_cli.oma_campaigns.tool_accounts import CARRIERS, parsed
 
@@ -44,16 +45,21 @@ _READS = {"GET", "LIST", "SEARCH", "FIND", "FETCH", "READ", "RETRIEVE", "LOOKUP"
 _WRITES = {"CREATE", "PUBLISH", "SEND", "REPLY", "UPDATE", "DELETE", "ADD", "UPLOAD", "SUBMIT", "EDIT", "REMOVE", "SET",
            "PUT", "PATCH", "INSERT", "POST", "SHARE", "FORWARD", "WRITE", "EXECUTE", "RUN", "SCHEDULE", "COMMENT"}
 # Getting a file ready for the platform shows nothing to anyone, so a lost answer to it leaves nothing open. In a chat app
-# the file is the message.
-_PREPARES = re.compile(r"^(?!.*(?:SLACK|DISCORD|TELEGRAM|WHATSAPP|CHANNEL|CHAT|MESSAGE)).*(?:CONTAINER|REGISTER|"
-                       r"INITIALI[SZ]E|_INIT\b|PRESIGN|UPLOAD_(?:MEDIA|IMAGE|DOCUMENT|FILE)|(?:MEDIA|IMAGE|DOCUMENT|FILE)_UPLOAD)", re.IGNORECASE)
+# the file is the message, and an uploaded video or photo is often live at once.
+_PREPARES = re.compile(r"^(?!.*(?:SLACK|DISCORD|TELEGRAM|WHATSAPP|CHANNEL|CHAT|MESSAGE|PUBLISH|SEND|SHARE|TWEET|REPLY|COMMENT|"
+                       r"CREAT\w*POST|AND_POST)).*(?:CONTAINER|REGISTER|INITIALI[SZ]E|_INIT\b|PRESIGN|IG_USER_MEDIA$|"
+                       r"UPLOAD_(?:(?:AN?|LARGE|CHUNKED|MULTIPLE)_)?(?:MEDIA|IMAGE|DOCUMENT|FILE)|(?:MEDIA|IMAGE|DOCUMENT|FILE)_UPLOAD)",
+                       re.IGNORECASE)
+# The branch and the files of a change, before its pull request. OMA can't write to a main branch (``merge_guard``).
+_BRANCH = {"REFERENCE", "REF", "BRANCH", "FORK", "BLOB", "TREE", "COMMIT", "FILE", "FILES"}
+_NOT_BRANCH = {"PULL", "MERGE", "COMMENT", "ISSUE", "RELEASE", "GIST", "DEPLOYMENT", "DISPATCH"}
 _TERMINAL = re.compile(r"^(?:terminal|bash|shell)$", re.IGNORECASE)
 # A command of OMA itself takes its JSON as text, which may name any program: only then the quoted text doesn't count.
 _OMA = "hermes_cli.oma_campaigns"
 _STARTS = re.compile(r"\bapp-login\b(?!\s+(?:list|checked)\b)")  # its ``run`` starts any program
-# Programs that only handle text and files of this computer.
-_LOCAL_PROGRAMS = {"echo", "printf", "cat", "jq", "head", "tail", "grep", "sed", "cd", "ls", "pwd", "date", "test", "true",
-                   "sleep", "export", "set", "mkdir", "cp", "mv", "rm", "touch", "wc", "sort", "uniq", "cut", "tr", "diff",
+# Programs that only handle text and files of this computer. Not sed and sort: they can start any other program.
+_LOCAL_PROGRAMS = {"echo", "printf", "cat", "jq", "head", "tail", "grep", "cd", "ls", "pwd", "date", "test", "true",
+                   "sleep", "export", "set", "mkdir", "cp", "mv", "rm", "touch", "wc", "uniq", "cut", "tr", "diff",
                    "stat", "file", "du", "basename", "dirname", "realpath", "which"}
 # What a shell takes as text and not as a program, from left to right: an escaped sign, a comment, quotes, a heredoc.
 _TEXT = re.compile(r"\\.|(?<![^\s;|&(])#[^\n]*|(?<!\$)\$'(?:\\.|[^'\\])*'|'[^']*'|\"(?P<open>(?:\\.|[^\"\\])*)\"|"
@@ -158,12 +164,7 @@ def _card() -> tuple:
     return home, campaign_id, task_id, int(run) if run.isdigit() else 0
 
 
-def _counted(tool_name: str) -> int:
-    """The Tool Search wrapper hands its calls back to these checks one by one, so it isn't one more call itself."""
-    return 0 if tool_name == "tool_call" else 1
-
-
-def refusal(tool_name: str, args) -> str | None:
+def refusal(tool_name: str, args, call_id: str = "") -> str | None:
     """Why this call may not run now, or None. Whatever goes wrong here refuses: a post can't be taken back, and a call
     that didn't run can be tried again."""
     if not desktop_delivery.desktop():
@@ -174,13 +175,12 @@ def refusal(tool_name: str, args) -> str | None:
         *scope, run_id = card
         if (claim := desktop_delivery.open_send(*scope)) is None:
             return NOT_YOURS if desktop_delivery.run_is_over(*card) else None
-        state, owner = claim
-        if state in (desktop_delivery.UNSURE, desktop_delivery.LOOKING, desktop_delivery.ASKED):
+        if claim.state in (desktop_delivery.UNSURE, desktop_delivery.LOOKING, desktop_delivery.ASKED):
             return ONLY_LOOK
-        if owner != run_id or not desktop_delivery.note_send(*card, calls=_counted(tool_name)):
+        if claim.run_id != run_id or not desktop_delivery.note_send(*card, (call_id, tool_name)):
             return NOT_YOURS
         return None
-    except Exception:
+    except Exception:  # health: allow BLE001 -- a call that can't be noted must not run, whatever broke
         _LOG.warning("Could not note on its claim that a publication goes out; refusing %s.", tool_name, exc_info=True)
         return NOT_NOTED
 
@@ -228,30 +228,47 @@ def _answers(tool_name: str, args, result) -> Iterator[tuple[str, str]]:
             yield slug, _error(rows[at]) if fits else whole
 
 
-def _outcome(answers: Iterable[tuple[str, str]]) -> str | None:
-    """What the answers prove about the whole call; None when they prove nothing, such as a click that worked."""
-    states = set()
-    for slug, error in answers:
-        if _PREPARES.search(slug):
-            states.add(desktop_delivery.SENDING)
-        elif error:
-            states.add(desktop_delivery.CLAIMED if desktop_delivery.refused(error) else desktop_delivery.UNSURE)
+def _prepares(slug: str, kind: str) -> bool:
+    """Whether a call only gets something ready for the send itself."""
+    words = set(slug.upper().split("_"))
+    return bool(_PREPARES.search(slug)) or (kind == PULL_REQUEST_KIND and bool(words & _BRANCH) and not words & _NOT_BRANCH)
+
+
+def _outcome(tool_name: str, args, result, kind: str, *, cut_off: bool) -> str | None:
+    """What the answer proves about the whole call. None when nothing in it could send."""
+    outcomes = set()
+    for slug, error in _answers(tool_name, args, result):
+        if _prepares(slug, kind):
+            outcomes.add(desktop_delivery.READY)
+        elif cut_off or error:
+            clear = not cut_off and desktop_delivery.refused(error)
+            outcomes.add(desktop_delivery.REFUSED if clear else desktop_delivery.UNSURE)
         else:
-            states.add(desktop_delivery.SENT if _does(slug) in _WRITES - {"EXECUTE", "RUN"} else None)
-    return next((state for state in (desktop_delivery.UNSURE, desktop_delivery.SENT, None, desktop_delivery.SENDING,
-                                     desktop_delivery.CLAIMED) if state in states), None)
+            sent = _does(slug) in _WRITES - {"EXECUTE", "RUN"}
+            outcomes.add(desktop_delivery.SENT if sent else desktop_delivery.WORKED)
+    return next((one for one in (desktop_delivery.UNSURE, desktop_delivery.SENT, desktop_delivery.WORKED,
+                                 desktop_delivery.REFUSED, desktop_delivery.READY) if one in outcomes), None)
 
 
-def answered(tool_name: str, args, result) -> None:
-    """Note how a call that could send ended, so nothing goes out a second time."""
-    if not desktop_delivery.desktop():
+# A call that ended in one of these ways was never noted.
+_NEVER_NOTED = {"plugin_block", "tool_scope_block", "hosted_tool_refused", "invalid_tool_arguments"}
+
+
+def answered(tool_name: str, args, result, call_id: str = "", *, status: str | None = None, error_type: str | None = None,
+             cancellation: dict | None = None) -> None:
+    """Note how a call that could send ended, so nothing goes out a second time. The agent may report one call more than
+    once: only the first answer to it counts."""
+    if not desktop_delivery.desktop() or error_type in _NEVER_NOTED:
         return
     try:
-        state, calls = _outcome(_answers(tool_name, args, result)), _counted(tool_name)
-        if state is None or (state in (desktop_delivery.CLAIMED, desktop_delivery.SENDING) and not calls):
+        never_ran = status == "blocked" or (cancellation or {}).get("phase") == "not_started"
+        if not (never_ran or _sends(tool_name, args)) or not (card := _card()):
             return
-        if (card := _card()) and desktop_delivery.open_send(*card[:3]):
-            desktop_delivery.note_answer(*card, state, calls=calls)
-    except Exception:
-        # The claim still says that it may be out, so a later run looks first.
+        if (claim := desktop_delivery.open_send(*card[:3])) is None:
+            return
+        outcome = desktop_delivery.NEVER_RAN if never_ran else _outcome(
+            tool_name, args, result, claim.kind, cut_off=status in ("cancelled", "timeout"))
+        if outcome is not None:
+            desktop_delivery.note_answer(*card, (call_id, tool_name), outcome)
+    except Exception:  # health: allow BLE001 -- the claim still says that it may be out, so a later run looks first
         _LOG.warning("Could not note how %s ended.", tool_name, exc_info=True)

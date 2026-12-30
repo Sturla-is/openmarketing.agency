@@ -8,15 +8,15 @@ stored, so the calendar shows them. A post that is on time goes out on time and 
 the owner sends now goes out at once. Replies don't wait in this line: someone waits for the answer, it is worth less
 every minute, and it doesn't land in the followers' feed the way a row of posts does.
 
-**Nothing goes out twice.** Each claim has a record of what its run did. ``send_guard`` writes ``sending`` before each
-tool call that could send, and takes it back only when the platform clearly refused that call. So when a run ends without
-a receipt, a claim without that note sent nothing and goes on by itself. Any other claim may be out already: the card's
-next run may only look for it on the account, and records it when it is there. When it can't tell, the owner answers one
-question. Only their "No" sends it again.
+**Nothing goes out twice.** Each claim has a record of what its run did. ``send_guard`` notes each tool call that could
+send before it runs, and settles the note only when the platform clearly refused that call, or when it never ran. So when
+a run ends without a receipt, a claim without an open note sent nothing and goes on by itself. Any other claim may be
+out already: the card's next run may only look for it on the account, and records it when it is there. When it can't
+tell, the owner answers one question. Only their "No" sends it again.
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -26,6 +26,8 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from typing import NamedTuple
+from uuid import uuid4
 
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
@@ -48,10 +50,16 @@ MOVED = "The computer was off at its time. OMA sends late posts about 30 minutes
 # ``sending``: a call that could send was let through, and nothing says yet how it ended. ``sent``: the platform took one.
 # ``unsure``: one failed without a clear refusal. ``looking``: a run that may only look. ``asked``: the owner decides.
 CLAIMED, SENDING, SENT, UNSURE, LOOKING, ASKED = "claimed", "sending", "sent", "unsure", "looking", "asked"
-# One new table, made on the first claim here, so a server's campaign data never changes.
+# How one of its calls ended, besides ``sent`` and ``unsure``. ``worked``: nobody can tell what it did, such as a click.
+# ``ready``: it only got something ready. ``refused``: the platform's clear no. ``never ran``: OMA stopped it before.
+WORKED, READY, REFUSED, NEVER_RAN = "worked", "ready", "refused", "never ran"
+# Two new tables, made on the first claim here, so a server's campaign data never changes. ``outcome`` is empty while a call
+# has no answer.
 _SENDS = """CREATE TABLE IF NOT EXISTS delivery_sends (
     publication_id TEXT PRIMARY KEY, token TEXT NOT NULL, run_id INTEGER NOT NULL, state TEXT NOT NULL,
-    comment INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0)"""
+    comment INTEGER NOT NULL DEFAULT 0)"""
+_CALLS = """CREATE TABLE IF NOT EXISTS delivery_calls (
+    id INTEGER PRIMARY KEY, publication_id TEXT NOT NULL, call_id TEXT NOT NULL, tool TEXT NOT NULL, outcome TEXT)"""
 YES, NO = "Yes, it is there", "No, send it now"
 _PULL_REQUEST = re.compile(r"https://github\.com/[^\s/]+/[^\s/]+/pull/(\d+)")
 LOOK = ("OMA stopped while it sent this, so it may be out already. Only look now: OMA refuses every call that could send, "
@@ -118,6 +126,12 @@ def desktop() -> bool:
     return os.environ.get("OMA_DESKTOP") == "1"
 
 
+def keeps_record(row: sqlite3.Row) -> bool:
+    """Whether this publication's claim has a record: on the owner's computer only. Not for a listing or a launch: its run
+    first looks for the product on the site, here as on a server, and a form is many clicks."""
+    return desktop() and pubs._view(row).get("kind") not in SUBMISSION_KINDS
+
+
 def refused(error: str) -> bool:
     """Whether an error is the platform's clear no, so that this surely didn't go out. Anything else may be out."""
     error = re.sub(r"\\+[nrt\"]|\s+", " ", error)  # it may be JSON text
@@ -138,9 +152,12 @@ class _Post:
     version: int
 
 
-def _account(view: dict) -> str:
+def _names(campaign: str, view: dict) -> list[str]:
+    """What this post calls its account. Posts on one account may use its id, its handle or both."""
     account = view.get("account") or {}
-    return f"{view.get('platform')}:{account.get('id') or account.get('handle') or ''}".lower()
+    names = {str(account.get(key) or "").strip().removeprefix("@").lower() for key in ("id", "handle")} - {""}
+    # Without an account it goes out from the one that its campaign is connected to.
+    return [f"{view.get('platform')}:{name}" for name in sorted(names) or [f"({campaign})"]]
 
 
 def _in_line(draft: dict) -> bool:
@@ -161,9 +178,10 @@ class _Accounts:
 
     def __init__(self, home: Path, now: datetime) -> None:
         self.now = now
-        self.late: dict[str, list[_Post]] = {}
-        self.on_time: dict[str, list[datetime]] = {}
-        self.last: dict[str, datetime] = {}
+        self.late: list[_Post] = []
+        self.on_time: list[tuple[str, datetime]] = []
+        self.posted: list[tuple[str, datetime]] = []
+        self._same: dict[str, str] = {}
         try:
             directories = sorted(_campaigns_dir(home).iterdir())
         except FileNotFoundError:
@@ -176,51 +194,75 @@ class _Accounts:
                 # One broken campaign must not stop the posts of the others.
                 _LOG.warning("Late posts leave out campaign %s: its data can't be read now.", directory.name)
 
-    def _posted(self, account: str, at: datetime) -> None:
-        # A clock set back leaves times in the future; they must not hold the line until then.
-        at = min(at, self.now)
-        self.last[account] = max(at, self.last.get(account, at))
+    def line(self, name: str) -> str:
+        """The one name that stands for every name of this account."""
+        while name in self._same:
+            name = self._same[name]
+        return name
+
+    def _learn(self, names: list[str]) -> str:
+        """These names are one account's; returns its line."""
+        first = self.line(names[0])
+        for other in names[1:]:
+            if (other := self.line(other)) != first:
+                self._same[other] = first
+        return first
 
     def _add(self, home: Path, directory: Path) -> None:
         _directory, config = pubs._campaign(home, directory.name)
         with connect_campaign_data(directory) as conn:
+            if conn is None:
+                return
             rows = conn.execute(
                 pubs._SELECT + " WHERE p.approved_at IS NOT NULL AND (p.status IN ('approved', 'publishing') OR ("
                 "p.status = 'published' AND COALESCE(json_extract(p.result, '$.published_at'), p.updated_at) >= ?)) "
-                "ORDER BY p.seq", ((self.now - GAP).isoformat(),)).fetchall() if conn else []
+                "ORDER BY p.seq", ((self.now - GAP).isoformat(),)).fetchall()
+            # Every draft may tell which handle belongs to which id.
+            for platform, *names in conn.execute(
+                    "SELECT DISTINCT json_extract(draft, '$.platform'), json_extract(draft, '$.account.id'), "
+                    "json_extract(draft, '$.account.handle') FROM publication_revisions "
+                    "WHERE json_extract(draft, '$.account.handle') IS NOT NULL").fetchall() if rows else ():
+                self._learn(_names(directory.name, {"platform": platform, "account": dict(zip(("id", "handle"), names, strict=True))}))
         rows = [(row, view) for row in rows if _in_line(view := pubs._view(row))]
         board, tasks = config.get("kanban_board"), [row["task_id"] for row, _ in rows if row["task_id"]]
         cards = pubs._publication_task_states(home, board, tasks) if board and tasks else None
         active = (config.get("installation_state") == "installed"
                   and config.get("lifecycle_state", "resumed") == "resumed")
         for row, view in rows:
-            account = _account(view)
+            account = self._learn(_names(directory.name, view))
             card = cards.get(row["task_id"], ("missing",))[0] if cards is not None and row["task_id"] else None
             if row["status"] == "published":
-                self._posted(account, datetime.fromisoformat((view["result"] or {}).get("published_at") or row["updated_at"]))
+                self.posted.append((account, datetime.fromisoformat((view["result"] or {}).get("published_at") or row["updated_at"])))
             elif card == "running":
-                self._posted(account, self.now)
+                self.posted.append((account, self.now))
             elif row["status"] == "publishing":
-                self._posted(account, datetime.fromisoformat(row["updated_at"]))
+                self.posted.append((account, datetime.fromisoformat(row["updated_at"])))
             elif (not active or row["result"] or card in ("blocked", "done", "archived", "missing")
+                    or view.get("account_choice") == "choose"  # the owner hasn't picked its account yet
                     or pubs.person_sends(config, view) or pubs.needs_connection(config, view)
                     or not (row["approved_by"] or pubs.automatic_approval(config, view))):
                 continue  # it can't go out now, so nothing waits for it
             elif pubs._schedule(row) is None:
-                self.on_time.setdefault(account, []).append(self.now)  # the owner sends it now
+                self.on_time.append((account, self.now))  # the owner sends it now
             elif _behind(row, self.now):
-                self.late.setdefault(account, []).append(_Post(
+                self.late.append(_Post(
                     directory.name, row["id"], account, datetime.fromisoformat(row["scheduled_at"]),
                     pubs._column(row, "retry_reason") == MOVED, pubs._schedule_version(row)))
             else:
-                self.on_time.setdefault(account, []).append(datetime.fromisoformat(row["scheduled_at"]))
+                self.on_time.append((account, datetime.fromisoformat(row["scheduled_at"])))
 
-    def times(self, account: str) -> Iterator[tuple[_Post, datetime]]:
+    def _of(self, line: str, times: list[tuple[str, datetime]]) -> list[datetime]:
+        return sorted(at for account, at in times if self.line(account) == line)
+
+    def times(self, line: str) -> Iterator[tuple[_Post, datetime]]:
         """When each late post of the account goes out, oldest first."""
-        before = self.last.get(account)
-        for post in sorted(self.late.get(account, []), key=lambda post: (post.at, post.campaign, post.id)):
+        # A clock set back leaves times in the future; they must not hold the line until then.
+        before = max((min(at, self.now) for at in self._of(line, self.posted)), default=None)
+        planned_times = self._of(line, self.on_time)
+        for post in sorted((post for post in self.late if self.line(post.account) == line),
+                           key=lambda post: (post.at, post.campaign, post.id)):
             at = self.now if before is None else max(self.now, before + GAP)
-            for planned in sorted(self.on_time.get(account, [])):
+            for planned in planned_times:
                 if planned - GAP + SLACK < at < planned + GAP - SLACK:
                     at = planned + GAP
             if post.moved and abs(post.at - at) <= SLACK:
@@ -247,6 +289,17 @@ def one_look() -> Iterator[None]:
         _look.reset(token)
 
 
+def may_run(directory: Path, task_id: str, *, control: bool) -> bool:
+    """Whether this linked delivery card may run now on the owner's computer. In control mode a claimed one may too, because
+    its next run can't send it again: it only looks if it went out. A settled one may not."""
+    try:
+        with connect_campaign_data(directory) as conn:
+            row = conn.execute(pubs._SELECT + " WHERE p.task_id = ?", (task_id,)).fetchone() if conn else None
+        return row is not None and (not control or row["status"] in ("approved", "publishing")) and may_start(directory, row)
+    except (OSError, ValueError, sqlite3.Error):
+        return False
+
+
 def may_start(directory: Path, row: sqlite3.Row) -> bool:
     """Whether this approved, due delivery may start now. Only a late post can be told to wait."""
     now, view = _now(), pubs._view(row)
@@ -258,24 +311,30 @@ def may_start(directory: Path, row: sqlite3.Row) -> bool:
         accounts = _Accounts(home, now)
         if shared is not None:
             shared[home] = accounts
-    return next((at <= accounts.now for post, at in accounts.times(_account(view)) if post.id == row["id"]), True)
+    line = accounts.line(_names(directory.name, view)[0])
+    return next((at <= accounts.now for post, at in accounts.times(line) if post.id == row["id"]), True)
 
 
 def space_late_posts(home: Path) -> list[str]:
-    """Store the new times of the late posts that must wait, so the calendar shows when each goes out."""
+    """Store the new times of the late posts that must wait, so the calendar shows when each goes out. When a post drops
+    out of the line, those behind it move up again."""
     accounts, moved = _Accounts(home, _now()), []
-    for account in accounts.late:
-        for post, at in list(accounts.times(account)):
+    for line in dict.fromkeys(accounts.line(post.account) for post in accounts.late):
+        for post, at in list(accounts.times(line)):
             # Whole minutes, never earlier than the line allows.
             slot = at if at == at.replace(second=0, microsecond=0) else (
                 at.replace(second=0, microsecond=0) + timedelta(minutes=1))
-            if at <= accounts.now or slot == post.at:
+            if slot == post.at or max(at, post.at) <= accounts.now:
                 continue
             try:
-                if _move(home, post, slot):
-                    moved.append(post.id)
+                stored = _move(home, post, slot)
             except (OSError, ValueError, sqlite3.Error):
+                stored = False
+            if not stored:
+                # The next ones count on this time, so they wait for the next pass too.
                 _LOG.debug("The new time of publication %s is stored later.", post.id)
+                break
+            moved.append(post.id)
     return moved
 
 
@@ -289,11 +348,25 @@ def _move(home: Path, post: _Post, at: datetime) -> bool:
         if row["task_id"]:
             _publisher, board = pubs._publisher(home, config)
             with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards, write_txn(cards):
-                if not kanban_db.hold_waiting_publication(cards, row["task_id"], reason=f"{MOVED} New time: {at.isoformat()}."):
+                if not _hold(cards, row["task_id"], reason=f"{MOVED} New time: {at.isoformat()}."):
                     return False
                 _store(conn, post, at)
         else:
             _store(conn, post, at)
+    return True
+
+
+def _hold(cards: sqlite3.Connection, task_id: str, *, reason: str) -> bool:
+    """Put a publication card that waits for its publisher back behind its publication hold. False when a run has it, or
+    when it isn't waiting anymore."""
+    task = cards.execute("SELECT status FROM tasks WHERE id = ? AND created_by = 'oma-publications' AND claim_lock IS NULL "
+                         "AND status IN ('scheduled', 'todo', 'ready')", (task_id,)).fetchone()
+    if task is None:
+        return False
+    if task["status"] != "scheduled":
+        cards.execute("UPDATE tasks SET status = 'scheduled', publication_hold = 1, scheduled_until = NULL WHERE id = ?",
+                      (task_id,))
+        kanban_db._append_event(cards, task_id, "publication_retry_scheduled", {"reason": reason})
     return True
 
 
@@ -313,6 +386,8 @@ def forget_move(conn: sqlite3.Connection, publication_id: str) -> None:
 
 def note_claim(conn: sqlite3.Connection, publication_id: str, token: str, run_id: int, state: str = CLAIMED) -> None:
     conn.execute(_SENDS)
+    conn.execute(_CALLS)
+    conn.execute("DELETE FROM delivery_calls WHERE publication_id = ?", (publication_id,))
     conn.execute("INSERT OR REPLACE INTO delivery_sends (publication_id, token, run_id, state) VALUES (?, ?, ?, ?)",
                  (publication_id, token, run_id, state))
 
@@ -337,49 +412,74 @@ def _set_state(conn: sqlite3.Connection, row: sqlite3.Row, state: str, comment: 
     conn.execute("UPDATE delivery_sends SET state = ?, comment = ? WHERE publication_id = ?", (state, comment, row["id"]))
 
 
-def open_send(home: Path, campaign_id: str, task_id: str) -> tuple[str, int] | None:
-    """The state and the run of the claim this card holds, or None when it holds none. A listing or a launch keeps no
-    record: its run first looks for the product on the site, here as on a server, and a form is many clicks."""
+class Claim(NamedTuple):
+    """An open claim of a card: what its run did, which run holds it, and the publication's kind."""
+
+    state: str
+    run_id: int
+    kind: str
+
+
+def open_send(home: Path, campaign_id: str, task_id: str) -> Claim | None:
+    """The claim this card holds, or None when it holds none, or one without a record (``keeps_record``)."""
     with connect_campaign_data(pubs._campaign(home, campaign_id)[0]) as conn:
-        if conn is None or (row := _claimed_by(conn, task_id)) is None or pubs._view(row).get("kind") in SUBMISSION_KINDS:
+        if conn is None or (row := _claimed_by(conn, task_id)) is None or not keeps_record(row):
             return None
-        record = _record(conn, row)
-        return (record["state"], record["run_id"]) if record else (SENDING, 0)
+        record, kind = _record(conn, row), str(pubs._view(row).get("kind"))
+        return Claim(record["state"], record["run_id"], kind) if record else Claim(SENDING, 0, kind)
+
+
+def _outcomes(conn: sqlite3.Connection, publication_id: str) -> list[str | None]:
+    """How each call of the claim's run ended, in the order in which they went out."""
+    return [row["outcome"] for row in conn.execute(
+        "SELECT outcome FROM delivery_calls WHERE publication_id = ? ORDER BY id", (publication_id,))]
+
+
+def _state(conn: sqlite3.Connection, publication_id: str) -> str:
+    """What the calls of the claim's run say together. Every doubt means that it may be out."""
+    outcomes = _outcomes(conn, publication_id)
+    if clear := next((state for state in (UNSURE, SENT) if state in outcomes), None):
+        return clear
+    # Something that only got ready is settled by the platform's no to a later call.
+    return SENDING if {None, WORKED} & set(outcomes) or outcomes[-1:] == [READY] else CLAIMED
 
 
 def _with_claim(home: Path, campaign_id: str, task_id: str, run_id: int, change) -> bool:
-    """Run ``change(conn, row, record)`` on the claim that this run of the card holds. False when it no longer does, or
-    may only look."""
+    """Run ``change(conn, publication_id)`` on the calls of the claim that this run of the card holds. False when it no
+    longer does, or may only look."""
     with connect_campaign_data(pubs._campaign(home, campaign_id)[0], write=True) as conn:
         if (row := _claimed_by(conn, task_id)) is None:
             return False
         record = _record(conn, row)
         if record is None or record["run_id"] != run_id or record["state"] not in (CLAIMED, SENDING, SENT):
             return False
-        change(conn, row, record)
+        change(conn, row["id"])
+        conn.execute("UPDATE delivery_sends SET state = ? WHERE publication_id = ?", (_state(conn, row["id"]), row["id"]))
         return True
 
 
-def note_send(home: Path, campaign_id: str, task_id: str, run_id: int, *, calls: int = 1) -> bool:
-    """Note that calls which could send go out now. False when this run may not send."""
-    def change(conn: sqlite3.Connection, row: sqlite3.Row, record: sqlite3.Row) -> None:
-        # A next call takes back nothing that went out.
-        conn.execute("UPDATE delivery_sends SET state = ?, calls = calls + ? WHERE publication_id = ?",
-                     (SENT if record["state"] == SENT else SENDING, calls, row["id"]))
-
-    return _with_claim(home, campaign_id, task_id, run_id, change)
+def note_send(home: Path, campaign_id: str, task_id: str, run_id: int, call: tuple[str, str]) -> bool:
+    """Note that this ``call``, its id and its tool, could send and goes out now. False when this run may not send."""
+    return _with_claim(home, campaign_id, task_id, run_id, lambda conn, publication_id: conn.execute(
+        "INSERT INTO delivery_calls (publication_id, call_id, tool) VALUES (?, ?, ?)", (publication_id, *call)))
 
 
-def note_answer(home: Path, campaign_id: str, task_id: str, run_id: int, state: str, *, calls: int = 1) -> bool:
-    """Note how such calls ended: ``SENT``, ``UNSURE``, ``SENDING`` when they only got something ready, or ``CLAIMED``
-    when the platform clearly refused them. The claim is back at ``claimed`` once no call it let through is open."""
-    def change(conn: sqlite3.Connection, row: sqlite3.Row, record: sqlite3.Row) -> None:
-        left = record["calls"] - calls
-        if state == SENDING or (state == CLAIMED and (left or record["state"] == SENT)):
-            new = record["state"]
-        else:
-            new = state
-        conn.execute("UPDATE delivery_sends SET state = ?, calls = ? WHERE publication_id = ?", (new, left, row["id"]))
+def note_answer(home: Path, campaign_id: str, task_id: str, run_id: int, call: tuple[str, str], outcome: str) -> bool:
+    """Note how such a call ended. Only the first answer to a call counts, because the agent may report one twice."""
+    def change(conn: sqlite3.Connection, publication_id: str) -> None:
+        rows = conn.execute("SELECT id, outcome FROM delivery_calls WHERE publication_id = ? AND call_id = ? AND tool = ? "
+                            "ORDER BY id DESC", (publication_id, *call)).fetchall()
+        waiting, may_be_out = [row["id"] for row in rows if row["outcome"] is None], outcome in (SENT, UNSURE)
+        if waiting and (may_be_out or len(waiting) == 1):
+            if outcome == NEVER_RAN:
+                conn.execute("DELETE FROM delivery_calls WHERE id = ?", (waiting[0],))
+            else:
+                conn.execute("UPDATE delivery_calls SET outcome = ? WHERE id = ?", (outcome, waiting[0]))
+        elif may_be_out and not waiting and not (rows and call[0]):
+            # Nobody noted this one, but it went out.
+            conn.execute("INSERT INTO delivery_calls (publication_id, call_id, tool, outcome) VALUES (?, ?, ?, ?)",
+                         (publication_id, *call, outcome))
+        # Else it was answered already, or it stands for one of several calls without an id: those stay open.
 
     return _with_claim(home, campaign_id, task_id, run_id, change)
 
@@ -395,6 +495,54 @@ def run_is_over(home: Path, campaign_id: str, task_id: str, run_id: int) -> bool
 
 def _claimed_by(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
     return conn.execute(pubs._SELECT + " WHERE p.task_id = ? AND p.status = 'publishing'", (task_id,)).fetchone()
+
+
+def _surely_not_out(conn: sqlite3.Connection, row: sqlite3.Row, error: str) -> bool:
+    """Whether this claim's run sent nothing: its record says so, or ``error`` is the platform's clear no to the call that
+    is still open. When one call got its own clear no, the error is that one's and says nothing about a click beside it."""
+    state = send_state(conn, row)
+    if state != SENDING or not refused(error):
+        return state == CLAIMED
+    return _record(conn, row) is None or not {WORKED, REFUSED} <= set(_outcomes(conn, row["id"]))
+
+
+def check_may_wait(conn: sqlite3.Connection, row: sqlite3.Row, reason: str) -> None:
+    """A delivery that may be out already is never queued again for a later time."""
+    if keeps_record(row) and not _surely_not_out(conn, row, reason):
+        raise pubs.PublicationError(409, "This one may be out already, so it can't wait and go out again. Look for it on "
+                                         "the account, then run finish with its receipt or with `error`.")
+
+
+def claim(conn: sqlite3.Connection, home: Path, campaign_id: str, config: dict, row: sqlite3.Row, unlocked: ExitStack) -> dict:
+    """``publications.claim_publication`` for a delivery that keeps a record. ``unlocked`` runs after the campaign lock."""
+    publisher, board = pubs._publisher(home, config)
+    if row["status"] not in ("approved", "publishing"):
+        raise pubs.PublicationError(409, "This revision is not available to publish.")
+    run_id = pubs._active_publisher_task(home, board, publisher, row)
+    step = "send" if row["status"] == "approved" else take_over(conn, home, board, row)
+    if step is None:
+        out = pubs._view(pubs._row(conn, row["id"]))
+        unlocked.callback(follow_up, home, campaign_id, config, out)
+        return {**out, "do": "It is out: the owner said so. Complete this card."}
+    if step == "look":
+        token = uuid4().hex
+        conn.execute("UPDATE publications SET claim_token = ? WHERE id = ?", (token, row["id"]))
+        note_claim(conn, row["id"], token, run_id, LOOKING)
+        return {**pubs._with_delivery(config, pubs._view(row)), "claim_token": token, "only_look": True, "do": LOOK}
+    token = pubs._claim(conn, row)
+    note_claim(conn, row["id"], token, run_id)
+    return {**pubs._for_delivery(pubs._with_delivery(config, pubs._view(pubs._row(conn, row["id"])))), "claim_token": token}
+
+
+def ask_if_unsure(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row, result: dict) -> dict | None:
+    """An error never settles a delivery that may be out already: it keeps its claim, and the publisher blocks its card with
+    one question for the owner. None when the result settles it."""
+    if ("error" not in result or result.get("dropped") or not row["task_id"] or not keeps_record(row)
+            or _surely_not_out(conn, row, result["error"])):
+        return None
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
+        block = ask_owner(conn, cards, row)
+    return {**pubs._view(row), "block_card": {"tool": "kanban_block", "task_id": row["task_id"], **block}}
 
 
 # --- A delivery whose run stopped without a receipt ---
@@ -500,48 +648,58 @@ def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqli
     ``failed`` for one that surely sent nothing and whose card is closed, ``unknown`` when the owner closed the question,
     ``released`` for one that goes on by itself, and ``published``, ``asked`` or ``looking`` for one that may be out. None
     when nothing changed."""
-    state, closed = send_state(conn, row), card in ("done", "archived", "missing")
     if card == "running":
         return None
-    if state == CLAIMED and closed:
+    closed = card in ("done", "archived", "missing")
+    if closed and send_state(conn, row) == CLAIMED:
         return "failed"
     publisher, board = pubs._publisher(home, config)
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
-        task = None if closed else kanban_db.get_task(cards, row["task_id"])
         if closed:
-            event = kanban_db.latest_block_event(cards, row["task_id"]) if state == ASKED else None
-            if state == ASKED and (card == "archived" or (event and question(pubs._view(row)) in (event["payload"] or ""))):
-                return "unknown"
-            return _new_card(conn, cards, row, publisher, board, ask=state in (LOOKING, ASKED))
-        if task is None:
+            return _settle_closed(conn, cards, row, publisher, board, archived=card == "archived")
+        return _settle_open(conn, cards, row, publisher, board)
+
+
+def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str,
+                   *, archived: bool) -> str:
+    state = send_state(conn, row)
+    if state == ASKED:
+        event = kanban_db.latest_block_event(cards, row["task_id"])
+        if archived or (event and question(pubs._view(row)) in (event["payload"] or "")):
+            return "unknown"
+    return _new_card(conn, cards, row, publisher, board, ask=state in (LOOKING, ASKED))
+
+
+def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str) -> str | None:
+    task, state = kanban_db.get_task(cards, row["task_id"]), send_state(conn, row)
+    # The failure breaker blocks a card without a kind; an agent that asks the owner something names one.
+    paused = task is not None and task.status == "blocked" and task.block_kind is None
+    if task is None or (task.status not in ("ready", "todo", "scheduled") and not paused):
+        return None
+    answer = _answer(conn, cards, row)
+    if state == CLAIMED or _picked(answer, NO):
+        conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
+                     (pubs._now(), row["id"]))
+        pubs._clear_person_step(conn, row["id"])
+        if state != CLAIMED:
+            _leave_line(conn, row)
+        return "released"
+    if seen := _seen(row, answer):
+        # A card that waits (held, or for another card) can't be completed, so it is put away.
+        if not (kanban_db.complete_task(cards, row["task_id"], result="The owner says that this one is out.")
+                or kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="the owner says it is out")):
             return None
-        # The failure breaker blocks a card without a kind; an agent that asks the owner something names one.
-        paused = task.status == "blocked" and task.block_kind is None
-        if task.status not in ("ready", "todo", "scheduled") and not paused:
+        _published_by_owners_word(conn, row, seen)
+        return "published"
+    unanswered = state == ASKED and answer is None
+    if task.status in ("todo", "scheduled"):
+        # Such a card is never blocked, and a held one is only released for a publication that nobody claimed.
+        if not kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="a new card checks if it went out"):
             return None
-        answer = _answer(conn, cards, row)
-        if state == CLAIMED or _picked(answer, NO):
-            conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
-                         (pubs._now(), row["id"]))
-            pubs._clear_person_step(conn, row["id"])
-            if state != CLAIMED:
-                _leave_line(conn, row)
-            return "released"
-        if seen := _seen(row, answer):
-            # A card that waits (held, or for another card) can't be completed, so it is put away.
-            if not (kanban_db.complete_task(cards, row["task_id"], result="The owner says that this one is out.")
-                    or kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="the owner says it is out")):
-                return None
-            _published_by_owners_word(conn, row, seen)
-            return "published"
-        if task.status in ("todo", "scheduled"):
-            # Such a card is never blocked, and a held one is only released for a publication that nobody claimed.
-            if not kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="a new card checks if it went out"):
-                return None
-            return _new_card(conn, cards, row, publisher, board, ask=state == LOOKING or (state == ASKED and answer is None))
-        if paused or (state == ASKED and answer is None):
-            block = ask_owner(conn, cards, row)
-            return "asked" if kanban_db.block_task(cards, row["task_id"], **block) else None
+        return _new_card(conn, cards, row, publisher, board, ask=state == LOOKING or unanswered)
+    if paused or unanswered:
+        block = ask_owner(conn, cards, row)
+        return "asked" if kanban_db.block_task(cards, row["task_id"], **block) else None
     return None  # the card's next run looks for it
 
 
@@ -561,7 +719,7 @@ def _new_card(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.
               "card with exactly that."),
         user_summary="Look if this one went out. OMA stopped while it sent it.",
         idempotency_key=f"oma-publication:{row['id']}:{row['revision']}",
-        **({"initial_status": "blocked"} if ask else {}))
+        initial_status="blocked" if ask else "running")
     conn.execute("UPDATE publications SET task_id = ? WHERE id = ?", (task_id, row["id"]))
     row = pubs._row(conn, row["id"])
     if ask:

@@ -5,9 +5,11 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
+from agent import tool_executor
 from agent.delegation_context import DELEGATED_CHILD_ENV_MARKER, delegated_child_context
 from hermes_cli import kanban_db, plugins
 from hermes_cli.config import atomic_config_write
@@ -19,7 +21,9 @@ from hermes_cli.oma_campaigns.storage import connect_campaign_data
 from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task
 from hermes_cli.oma_workspace.publication_recovery import recover_publication_handoffs
 from tests import oma_campaign_fixtures
+from tests.agent import test_tool_call_guardrail_runtime as agents
 from tests.hermes_cli import test_oma_directory_listings as listings, test_oma_product_launches as launches
+from tools import calls as tool_calls
 from tools.calls import _emit_post_tool_call_hook
 
 bundle = oma_campaign_fixtures.bundle
@@ -312,6 +316,69 @@ def test_a_blocked_or_paused_post_never_holds_up_the_line(home, clock, bundle, r
         assert kanban_db.block_task(conn, stuck["task_id"], kind="needs_input", reason="Which picture?")
     [publisher] = run()
     assert publisher.id == going["id"] and publisher.work()["status"] == "published"
+
+
+def test_the_line_closes_up_when_a_post_drops_out(home, clock, run):
+    late = [approved(home, text, START + timedelta(hours=hours)) for text, hours in (("one", 1), ("two", 2), ("three", 3))]
+    clock[0] = woke = START + timedelta(hours=8)
+    recover_publication_handoffs(home)
+    [publisher] = run()
+    publisher.claim()
+    clock[0] += timedelta(minutes=10)
+    assert publisher.finish({"error": "403 Forbidden"})["status"] == "failed"
+    went = {}
+    for _minute in range(80):
+        recover_publication_handoffs(home)
+        for publisher in run():
+            publisher.work()
+        for _slug, text in run.accounts.live:
+            went.setdefault(text, clock[0] - woke)
+        clock[0] += timedelta(minutes=1)
+    assert run.accounts.sends() == Counter(two=1, three=1) and item(home, late[0])["status"] == "failed"
+    assert went["two"] <= timedelta(minutes=12) and timedelta(minutes=25) <= went["three"] - went["two"] <= timedelta(minutes=35)
+
+
+def test_no_later_post_takes_a_time_that_the_one_before_it_did_not_get(home, clock, run, monkeypatch):
+    late = [approved(home, text, START + timedelta(hours=hours)) for text, hours in (("one", 1), ("two", 2), ("three", 3))]
+    clock[0] = START + timedelta(hours=8)
+    recover_publication_handoffs(home)
+    before = item(home, late[2])["scheduled_at"]
+    [publisher] = run()
+    publisher.claim()
+    clock[0] += timedelta(minutes=10)
+    publisher.finish({"error": "403 Forbidden"})
+    move = desktop_delivery._move
+    monkeypatch.setattr(desktop_delivery, "_move", lambda home, post, at: post.id != late[1]["id"] and move(home, post, at))
+    recover_publication_handoffs(home)
+    assert item(home, late[2])["scheduled_at"] == before
+
+
+@pytest.mark.parametrize("known", ["approved", "draft"])  # another post says which handle belongs to the id
+@pytest.mark.parametrize("first, second, lines", [
+    ({"id": "18273", "handle": "@Acme"}, {"id": "acme"}, 1), ({"id": "acme"}, {"id": "@acme", "handle": "Acme"}, 1),
+    ({"id": "18273", "handle": "acme"}, {"id": "18274", "handle": "acme-two"}, 2)])
+def test_one_account_has_one_line_by_whatever_name_a_post_calls_it(home, clock, run, first, second, lines, known):
+    approved(home, "one", START + timedelta(hours=1), account=first["id"])
+    for text, name, campaign in (("two", second, "next"), ("three", first, "demo")):
+        saved = publications.save_publication(home, campaign, f"{campaign}__worker", {
+            "kind": "post", "platform": "x", "account": name, "content": {"text": text},
+            "scheduled_at": (START + timedelta(hours=2)).isoformat()})
+        if text == "three" and known == "draft":
+            continue
+        publications.approve_publication(home, campaign, saved["id"], 1, "owner", schedule_version=saved["schedule_version"])
+    clock[0] = START + timedelta(hours=8)
+    assert len(run()) + len(run("next")) == lines
+
+
+def test_a_post_without_an_account_yet_is_in_no_line(home, clock, run):
+    waits = approved(home, "which account?", START + timedelta(hours=1))
+    with connect_campaign_data(home / "oma/campaigns/demo", write=True) as conn:
+        draft = json.loads(conn.execute("SELECT draft FROM publication_revisions WHERE publication_id = ?", (waits["id"],)).fetchone()[0])
+        account = draft.pop("account")
+        conn.execute("UPDATE publication_revisions SET draft = ? WHERE publication_id = ?", (json.dumps(
+            {**draft, "account_choice": "choose", "account_options": [account, {"id": "acct-b"}]}), waits["id"]))
+    clock[0] = START + timedelta(hours=8)
+    assert not desktop_delivery._Accounts(home, clock[0]).late
 
 
 @pytest.mark.parametrize("jump", [timedelta(days=1), timedelta(days=-1)])
@@ -689,6 +756,11 @@ def test_each_call_of_a_batch_is_judged_on_its_own(home, clock, run, rows, settl
 
 @pytest.mark.parametrize("prepares, works, status", [
     ("TWITTER_UPLOAD_MEDIA", True, "failed"), ("TWITTER_UPLOAD_MEDIA", False, "failed"),
+    ("TWITTER_UPLOAD_LARGE_MEDIA", True, "failed"), ("TWITTER_UPLOAD_LARGE_MEDIA", False, "failed"),
+    ("LINKEDIN_INITIALIZE_IMAGE_UPLOAD", True, "failed"), ("INSTAGRAM_POST_IG_USER_MEDIA", True, "failed"),
+    ("INSTAGRAM_CREATE_CAROUSEL_CONTAINER", True, "failed"), ("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", True, "publishing"),
+    ("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", False, "publishing"), ("THREADS_PUBLISH_CONTAINER", False, "publishing"),
+    ("YOUTUBE_MULTIPART_UPLOAD_VIDEO", True, "publishing"), ("FACEBOOK_UPLOAD_PHOTO", True, "publishing"),
     ("SLACK_UPLOAD_FILE", True, "publishing"), ("SLACK_UPLOAD_FILE", False, "publishing")])
 def test_a_file_that_only_got_ready_leaves_nothing_open(home, clock, run, prepares, works, status):
     _post, publisher = start(home, clock, run)
@@ -727,6 +799,122 @@ def test_a_refusal_never_covers_a_call_that_still_runs(home, clock, run):
     stop_run(post["task_id"])
     [again] = run()
     assert again.claim()["only_look"]
+
+
+TWEET, CLICK = "mcp__composio__TWITTER_CREATE_TWEET", "browser_click"
+
+
+@pytest.fixture
+def turn(home, monkeypatch):
+    """The real agent makes these calls, one after the other or at the same time; each tool gives its answer."""
+    def run_turn(*wanted, at_once=False, ids=None, before=lambda agent: None):
+        answers, ran = {name: result for name, _args, result in wanted}, []
+        agent = agents._make_agent(*answers, config=agents._hard_stop_config())
+        monkeypatch.setattr(tool_calls, "_execute_tool", lambda name, *_args, **_named: (ran.append(name), json.dumps(answers[name]))[1])
+        monkeypatch.setattr(agent, "_invoke_tool", lambda name, args, task, call_id=None, **_named: tool_calls.handle_function_call(
+            name, args, task, tool_call_id=call_id, skip_pre_tool_call_hook=True))
+        before(agent)
+        message = SimpleNamespace(content="", tool_calls=[
+            agents._mock_tool_call(name, args if isinstance(args, str) else json.dumps(args), ids and ids[at])
+            for at, (name, args, _result) in enumerate(wanted)])
+        (agent._execute_tool_calls_concurrent if at_once else agent._execute_tool_calls_sequential)(message, [], "task-1")
+        return ran
+
+    return run_turn
+
+
+@pytest.mark.parametrize("at_once", [False, True])
+@pytest.mark.parametrize("ids", [("call_1", "call_2"), ("call_0", "call_0")])
+def test_a_clear_refusal_never_covers_a_click_that_may_have_sent_it(home, clock, run, turn, at_once, ids):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    for call, call_id in (((CLICK, {"ref": "e1"}, {"success": True}), ids[0]), ((TWEET, {"text": "Hello"}, NO_WAY), ids[1])):
+        assert turn(call, at_once=at_once, ids=[call_id]) == [call[0]]
+    stop_run(post["task_id"])
+    recover_publication_handoffs(home)
+    assert item(home, post)["status"] == "publishing"
+    [again] = run()
+    assert again.claim()["only_look"]
+
+
+def test_the_error_of_a_refused_call_says_nothing_about_a_click_before_it(home, clock, run, turn):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    turn((CLICK, {"ref": "e1"}, {"success": True}))
+    turn((TWEET, {"text": "Hello"}, NO_WAY))
+    assert publisher.finish({"error": "403 Forbidden"})["status"] == "publishing" and question(post)["options"] == [YES, NO]
+
+
+@pytest.mark.parametrize("at_once", [False, True])
+@pytest.mark.parametrize("check", ["_pruned_arguments_block", "refuse_unrecorded_dispatch", "_release_post_claim", "guardrails"])
+def test_a_call_that_a_later_check_stopped_never_ran(home, clock, run, turn, monkeypatch, check, at_once):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    args = {"text": "Hello"}
+    with monkeypatch.context() as patch:
+        if check != "guardrails":
+            patch.setattr(tool_executor, check, lambda *_: False if check == "_release_post_claim" else {"error": "stopped_here"})
+        assert turn((TWEET, args, OK), at_once=at_once, before=lambda agent: check == "guardrails" and agents._seed_exact_failures(
+            agent, TWEET, args)) == []
+    assert publisher.finish({"error": "OMA stopped this call."})["status"] == "failed"
+    assert item(home, post)["result"]["error"] == "OMA stopped this call."
+
+
+def test_a_stopped_call_takes_back_only_its_own_note(home, clock, run, turn, monkeypatch):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    turn((CLICK, {"ref": "e1"}, {"success": True}))
+    with monkeypatch.context() as patch:
+        patch.setattr(tool_executor, "refuse_unrecorded_dispatch", lambda *_: {"error": "stopped_here"})
+        turn((TWEET, {"text": "Hello"}, OK), (CLICK, {"ref": "e1"}, {"success": True}))
+    stop_run(post["task_id"])
+    [again] = run()
+    assert again.claim()["only_look"]
+
+
+def test_calls_that_were_unreadable_or_skipped_leave_nothing_open(home, clock, run, turn):
+    _post, publisher = start(home, clock, run)
+    publisher.claim()
+    assert turn((TWEET, "{\"text\": ", OK)) == []
+    assert turn((TWEET, {"text": "Hello"}, OK), before=lambda agent: agent.interrupt("stop")) == []
+    assert publisher.finish({"error": "Nothing worked."})["status"] == "failed"
+
+
+@pytest.mark.parametrize("extra", [{"status": "cancelled", "cancellation": {"issuer": "user", "phase": "in_flight"}},
+                                   {"status": "timeout", "error_type": "tool_timeout"}])
+def test_a_call_that_was_cut_off_lets_the_run_only_look(home, clock, run, extra):
+    _post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers(TWEET, {"text": "Hello"}, "[Tool execution interrupted: it was already running]", tool_call_id="call_1", **extra)
+    assert publisher.call("TWITTER_CREATE_TWEET", "Hello") == send_guard.ONLY_LOOK
+    # Its own late answer changes nothing.
+    _emit_post_tool_call_hook(function_name=TWEET, function_args={"text": "Hello"}, result=json.dumps(NO_WAY), tool_call_id="call_1")
+    assert publisher.call("TWITTER_CREATE_TWEET", "Hello") == send_guard.ONLY_LOOK
+
+
+def test_calls_without_an_id_are_never_taken_for_each_other(home, clock, run):
+    """A script's calls carry no id: with two of them on their way, one clear no settles neither."""
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    for _ in range(2):
+        assert plugins._dispatch_pre_tool_call_hooks(TWEET, {"text": "Hello"})[0] is None
+    for _ in range(2):
+        _emit_post_tool_call_hook(function_name=TWEET, function_args={"text": "Hello"}, result=json.dumps(NO_WAY))
+    stop_run(post["task_id"])
+    [again] = run()
+    assert again.claim()["only_look"]
+
+
+@pytest.mark.parametrize("change, status", [(True, "failed"), (False, "publishing")])
+def test_the_branch_of_a_pull_request_is_not_the_pull_request(home, clock, run, change, status):
+    approved(home, "Hello", START + timedelta(minutes=1), **({**CHANGE, "content": {"title": "Render the prices", "text": "Hello"}} if change else {}))
+    clock[0] = START + timedelta(minutes=1)
+    [publisher] = run()
+    publisher.claim()
+    for slug in ("GITHUB_CREATE_A_REFERENCE", "GITHUB_CREATE_OR_UPDATE_FILE_CONTENTS", "GITHUB_COMMIT_MULTIPLE_FILES"):
+        tool_answers(f"mcp__composio__{slug}", {"owner": "acme", "repo": "site", "branch": "oma/prices"}, OK, tool_call_id=slug)
+    tool_answers("mcp__composio__GITHUB_CREATE_A_PULL_REQUEST", {"owner": "acme", "repo": "site"}, NO_WAY, tool_call_id="call_9")
+    assert publisher.finish({"error": "403 Forbidden"})["status"] == status
 
 
 @pytest.mark.parametrize("status", ["todo", "scheduled"])
@@ -988,6 +1176,9 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     *(("terminal", {"command": command}, True) for command in (
         "npx some-cli post Hello", "bunx some-cli post Hello", "uvx some-cli post Hello", "/work/bin/poster Hello", "$HOME/bin/poster Hello",
         "KEY=x ./post.sh", "nohup ./post.sh", "poster Hello", "ls && poster Hello", "hermes send Hello")),
+    # These start other programs too.
+    ("terminal", {"command": "sed '1e ./poster Hello' post.md"}, True),
+    ("terminal", {"command": "sort --compress-program=./poster post.md"}, True),
     *(("terminal", {"command": command}, False) for command in (
         "cd /work && ls -la | head -5", "cat post.md | wc -c", "mkdir -p out && cp a.png out/a.png 2>/dev/null", "KEY=x echo hi > note.txt",
         "/opt/oma/bin/hermes --run-module hermes_cli.oma_campaigns.publications show a")),
@@ -1234,7 +1425,7 @@ def test_a_server_sends_late_posts_at_once_and_keeps_its_campaign_data(home, clo
         answer = publisher.call("TWITTER_CREATION_OF_A_POST", post["content"]["text"])
         assert publisher.finish({"provider_id": json.loads(answer)["data"]["id"]})["status"] == "published"
     with connect_campaign_data(home / "oma/campaigns/demo") as conn:
-        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'delivery_sends'").fetchone()
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name LIKE 'delivery_%'").fetchone()
 
 
 def test_a_server_keeps_a_stopped_claim_until_its_card_closes(home, clock, run, monkeypatch):
