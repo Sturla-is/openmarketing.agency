@@ -7,6 +7,7 @@ and when the governor says nothing for a while. Waking a process that runs chang
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -17,7 +18,10 @@ from threading import Thread
 
 from hermes_cli.oma_desktop.machine import Process, this_machine
 
+logger = logging.getLogger(__name__)
+
 _SILENT = 10.0
+_STARTS = 5.0
 _RETRY = 5.0
 _ENDS = 5.0
 
@@ -34,8 +38,12 @@ class Guard:
     def pid(self) -> int | None:
         return self._helper.pid if self._helper else None
 
+    @property
+    def alive(self) -> bool:
+        return self._helper is not None and self._helper.poll() is None
+
     def watch(self, processes: Iterable[Process]) -> bool:
-        """False when no helper listens. Nothing may be frozen then."""
+        """False when no helper listens. Nothing may be frozen then, also not while this starts one, which takes a moment."""
         if not self._listens():
             return False
         new = set(processes) - self._watched
@@ -43,10 +51,8 @@ class Guard:
         return self._tell(new)
 
     def beat(self) -> bool:
-        """At least every few seconds. False when the helper had ended: everything it watched must be woken."""
-        if self._helper is None:
-            return True
-        return self._helper.poll() is None and self._say("\n")
+        """At least every few seconds. False when there is no helper: whatever is frozen must be woken."""
+        return self.alive and self._say("\n")
 
     def forget(self, alive: set[Process]) -> None:
         self._watched &= alive
@@ -75,21 +81,43 @@ class Guard:
         return True
 
     def _listens(self) -> bool:
-        if self._helper and self._helper.poll() is None:
+        if self.alive:
             return True
         if time.monotonic() < self._next_start:
             return False
-        # The launcher finds OMA's packages at its start, through `sys.path` alone.
-        paths = os.pathsep.join(path for path in sys.path if path)
-        self._helper = subprocess.Popen(
+        self._helper = _started()
+        if self._helper and self._tell(self._watched):  # the last helper took its list with it
+            return True
+        logger.warning("The helper that wakes held commands does not start, so OMA holds none.")
+        self._next_start = time.monotonic() + _RETRY  # don't try at each look
+        return False
+
+
+def _started() -> subprocess.Popen[str] | None:
+    """A helper that has said that it listens."""
+    # The launcher finds OMA's packages at its start, through `sys.path` alone.
+    paths = os.pathsep.join(path for path in sys.path if path)
+    try:
+        helper = subprocess.Popen(
             [sys.executable, "-m", __name__], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
             env=os.environ | {"PYTHONPATH": paths},
             start_new_session=True)  # detached-spawn: ok — must outlive a killed governor, and ends when its input ends
-        if self._helper.stdout.readline():
-            return self._tell(self._watched)  # some may be frozen now, and the last helper took its list with it
-        self._helper.wait()
-        self._next_start = time.monotonic() + _RETRY  # it can't start here: don't try twice a second
-        return False
+    except OSError:
+        logger.debug("The helper could not be started.", exc_info=True)
+        return None
+    answer: Queue[str] = Queue()
+    try:
+        Thread(target=lambda: answer.put(helper.stdout.readline()), daemon=True).start()
+        if answer.get(timeout=_STARTS):
+            return helper
+    except (Empty, RuntimeError):  # too slow, or the system has no thread left
+        pass
+    helper.kill()  # it watches nothing yet
+    try:
+        helper.wait(timeout=_ENDS)
+    except subprocess.TimeoutExpired:
+        logger.debug("The helper has not ended yet.")
+    return None
 
 
 def main() -> None:

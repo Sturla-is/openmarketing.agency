@@ -14,6 +14,8 @@ _RECORDERS = frozenset({"capture.mjs"})  # openscreen-capture; the tutorial kit 
 _RECORDING_PROGRAMS = frozenset({"ffmpeg-mac", "ffmpeg-linux", "ffmpeg-win64"})
 _RUNNERS = ("node", "bun", "npx", "npm", "python")
 _BEFORE_THE_PROGRAM = frozenset({"--", "-c", "-e", "--eval", "-m", "-u", "-y", "--yes"})  # the next word is what runs
+_BEFORE_A_HELPER = frozenset({"-r", "--require", "--import", "--loader", "--experimental-loader", "--preload"})  # the next word only helps it
+_SCRIPT = frozenset({".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".py"})
 
 
 def is_render(arguments: list[str]) -> bool:
@@ -38,16 +40,18 @@ def is_recording(arguments: list[str]) -> bool:
 def _leading(words: list[str]) -> Iterable[str]:
     """The script or package a runner starts. What follows belongs to the script, and what comes before is options.
 
-    The word after an option can be its value, as in ``node --import tsx render.mjs``, so then the next one counts too.
+    The word after an option can be its value, as in ``node -C dev render.mjs``, so then the next one counts too.
     """
     option = ""
     for word in words:
         if word.startswith("-"):
             option = word
             continue
-        yield word
-        if word not in ("exec", "run", "x") and (not option or "=" in option or option in _BEFORE_THE_PROGRAM):
-            return
+        if option not in _BEFORE_A_HELPER:
+            yield word
+            if PurePath(word).suffix in _SCRIPT or word not in ("exec", "run", "x") and (
+                    not option or "=" in option or option in _BEFORE_THE_PROGRAM):
+                return
         option = ""
 
 

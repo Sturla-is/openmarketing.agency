@@ -53,7 +53,7 @@ class Computer:
         return {} if self.silent else {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped) for pid in self.work}
 
     def cpu_seconds(self, pid, *, children=True):
-        return self.used.get(pid, 0.0)
+        return self.used[pid] if pid in self.work else 0.0
 
     def arguments(self, pid):
         return self.words[pid]
@@ -79,6 +79,10 @@ class Watcher:
 
     def __init__(self, works=True):
         self.works, self.closed, self.known = works, False, set()
+
+    @property
+    def alive(self):
+        return self.works
 
     def watch(self, processes):
         self.known |= set(processes)
@@ -305,7 +309,7 @@ def test_a_recording_that_oma_does_not_know_by_name_is_not_slowed_down(desk):
 
 def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     """Every program of the owner is a busy ffmpeg here, and a command file names it, but one fact is always wrong."""
-    wrong = [{"late": 3600}, {"late": -3600}, {"late": 1}, {"late": -0.001}, {"startedAt": None}, {"startedAt": "today"},
+    wrong = [{"late": 3600}, {"late": -3600}, {"late": 0.01}, {"late": -0.01}, {"startedAt": None}, {"startedAt": "today"},
              {"pgid": 0}, {"pgid": 1}, {"pgid": 5}, {"pgid": None}, {"pgid": -1}, {"pid": None}, {"pid": "50"}]
     for pid, fact in enumerate(wrong, 50):
         desk.computer.start(pid, FFMPEG, 8)
@@ -327,9 +331,10 @@ def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     assert desk.computer.touched == {90, 91}
 
 
-def test_the_files_time_may_have_more_digits_than_the_systems(desk):
+@pytest.mark.parametrize("late", [-0.0005, 0.0005])
+def test_the_files_time_may_be_rounded_also_over_the_edge_of_a_second(desk, late):
     desk.computer.start(90, FFMPEG, 8)
-    desk.record("film", 90, late=0.999)
+    desk.record("film", 90, late=late)
     assert desk.pass_time(5) == {"film": "running None"}
 
 
@@ -347,6 +352,55 @@ def test_nothing_is_frozen_without_the_helper(desk):
     desk.run("b", 20, FFMPEG, 8)
     desk.pass_time(5)
     assert desk.computer.stopped == set()
+
+
+def test_nothing_is_frozen_while_a_new_helper_starts(desk, monkeypatch):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    assert 20 in desk.computer.stopped
+    frozen = []
+
+    def starts(processes):
+        frozen.append(set(desk.computer.stopped))
+        monkeypatch.setattr(Watcher, "alive", True)
+        return True
+    monkeypatch.setattr(Watcher, "alive", False)
+    monkeypatch.setattr(desk.guard, "watch", starts, raising=False)
+    desk.pass_time(2)
+    assert frozen[0] == set() and 20 in desk.computer.stopped
+
+
+def test_all_runs_again_without_the_helper_also_when_the_computer_gives_no_answer(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    desk.computer.silent, desk.guard.works = True, False
+    desk.pass_time(1)
+    assert desk.computer.stopped == set()
+
+
+def test_all_runs_again_when_no_new_helper_starts(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    desk.computer.start(21, FFMPEG, 8, parent=20)  # so a part of it runs and a part is frozen
+    desk.guard.works = False
+    desk.pass_time(1)
+    assert desk.computer.stopped == set()
+    desk.computer.touched.clear()
+    desk.pass_time(10)
+    assert desk.computer.touched <= desk.computer.lowered  # and nobody is woken again and again
+
+
+def test_all_runs_again_when_a_look_fails(desk, monkeypatch):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    monkeypatch.setattr(desk.computer, "cpu_seconds", lambda *_, **__: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        desk.governor.run(lambda: False)
+    assert desk.computer.stopped == set() and desk.guard.closed
 
 
 def test_the_helper_knows_a_process_before_its_first_freeze(desk):
@@ -423,6 +477,41 @@ def test_the_next_governor_goes_on_where_the_last_one_was_killed(desk):
     desk.governor = None
     assert desk.pass_time(3) == {"a": "waiting queue", "b": "running None"}
     assert held_seconds("a") > held > 5
+
+
+def test_what_a_film_used_before_this_governor_slows_nobody_down(desk):
+    desk.run("film", 10, FFMPEG, 4)
+    desk.run("small", 20, NODE, 0.1)
+    desk.pass_time(150)
+    desk.governor.close()
+    desk.governor = None
+    desk.computer.frozen.clear()
+    desk.pass_time(5)
+    assert desk.computer.frozen == set()
+
+
+def test_a_film_that_a_governor_finds_is_on_hold_at_once(desk):
+    held_for(desk, 10)
+    desk.governor.close()
+    desk.governor = None
+    used = desk.computer.used[10]
+    assert desk.pass_time(0.1) == {"film": "paused user"}
+    assert desk.computer.used[10] - used < 1
+
+
+def test_a_film_made_by_many_short_programs_stays_below_half_too(desk):
+    """What a new program used before OMA saw it is OMA's use as well."""
+    desk.run("film", 10, ["node", "render.mjs"], 0.1)
+    desk.pass_time(5)
+    began, before = desk.computer.now, desk.computer.used[10]
+    for pid in range(100, 160):
+        desk.computer.start(pid, FFMPEG, 10, parent=10)
+        while desk.computer.used[pid] < 4:
+            desk.pass_time(0.04)
+        desk.computer.end(pid)
+        desk.computer.used[10] += desk.computer.used[pid]  # as the system does when its parent has waited for it
+    share = (desk.computer.used[10] - before) / (desk.computer.now - began) / desk.computer.cores
+    assert 0.4 < share < 0.52
 
 
 def test_shows_the_renders_progress(desk):

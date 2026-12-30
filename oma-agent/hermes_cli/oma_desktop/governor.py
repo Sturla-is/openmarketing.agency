@@ -32,6 +32,7 @@ _RENDER_STARTS = 2.0  # CPU seconds: reading a video's length or cutting one sou
 _SLICE = 5.0  # seconds of running over which steady work is judged
 _BUSY, _IDLE = 0.7, 0.05  # CPUs
 _BUSY_SLICES, _IDLE_SLICES = 4, 6
+_SAME_START = 0.002  # seconds: the command file has the system's own time, perhaps rounded
 _KEPT = 60.0  # seconds a command's held time stays after its end: its caller still reads its output against the limit
 
 
@@ -104,6 +105,7 @@ class Governor:
         self._app = os.getppid() if app is None else app  # its other processes count too
         self._jobs: dict[str, _Job] = {}
         self._refused: set[str] = set()
+        self._any_frozen = False  # perhaps
         self._turn: str | None = None
         self._budget = Budget(machine.cores * folder.cpu_share())
         self._others, self._others_used = 0.0, dict[Process, float]()
@@ -196,6 +198,8 @@ class Governor:
     # --- what there is
     def _scan(self, now: float) -> None:
         passed, self._scanned = now - self._scanned, now
+        if not self._guard.beat():
+            self._let_all_run()
         self._paused, self._battery = self._folder.paused(), self._folder.battery_low()
         self._start_now = self._folder.start_now()
         self._budget.cpus = self._machine.cores * self._folder.cpu_share()
@@ -223,9 +227,6 @@ class Governor:
             self._refresh(job, seen, children)
             if not job.members:  # also when its file is gone: what it left in the background still counts
                 del self._jobs[name]
-        if not self._guard.beat():
-            for job in self._jobs.values():
-                self._let_run(job)
         self._guard.forget({process for job in self._jobs.values() for process in job.members})
         self._count_others(passed, seen, children)
 
@@ -233,16 +234,16 @@ class Governor:
         root = seen.get(command.pid)
         if root is None or command.id in self._refused:
             return None
-        # The file has the system's own time of the start. In another second, the number is somebody else's by now.
-        ours = (int(command.started) == int(root.started)
+        ours = (abs(command.started - root.started) < _SAME_START  # else the number is somebody else's by now
                 and command.pid == command.group == root.group)  # else its group may have others in it
         members = self._members({command.pid}, command.group, seen, children) if ours else None
         if not members:
             logger.warning("Command %s can't be proven to be process %s, so OMA leaves it alone.", command.id, command.pid)
             self._refused.add(command.id)
             return None
-        job = _Job(command, members)
-        job.held = self._held.get(command.id, 0.0)
+        job = _Job(command, members, held=self._held.get(command.id, 0.0))
+        if self._written is None:  # it ran before this governor did, so what it has used isn't from now
+            job.used = job.spent = sum(self._machine.cpu_seconds(process.pid) for process in members)
         self._let_run(job)  # whatever an earlier governor left frozen
         return job
 
@@ -288,10 +289,22 @@ class Governor:
             return
         if not frozen:
             self._let_run(job, gap=min(0.1, 1 / max(1, len(job.members))) if job.on_hold else 0.0)
-        elif self._guard.watch(job.members):
+            return
+        if not self._guard.alive:  # nothing stays frozen while a new one starts
+            self._let_all_run()
+        if self._guard.watch(job.members):
+            self._any_frozen = job.frozen = True
             for process in job.members:
                 self._machine.stop(process)
-            job.frozen = True
+        else:
+            self._let_all_run()
+
+    def _let_all_run(self) -> None:
+        """Also a command that is frozen only in part, as one with a new child is."""
+        if self._any_frozen:
+            for job in self._jobs.values():
+                self._let_run(job)
+            self._any_frozen = False
 
     def _let_run(self, job: _Job, *, gap: float = 0.0) -> None:
         """Newest first: a parent that waits for its child's answer must find it there before its own time limit rings."""
