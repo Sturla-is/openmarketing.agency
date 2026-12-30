@@ -13,12 +13,12 @@ import { serverFolder } from '../../scripts/prepare.mjs';
 import { listen } from '../../src/gate.mjs';
 import { platform } from '../../src/platform/index.mjs';
 import { familyOf, stillRunning } from '../../src/processes.mjs';
-import { asker, browserFolder, evaluate, skip, webProxy } from './support.mjs';
+import { asker, browserFolder, evaluate, processes, skip, webProxy } from './support.mjs';
 
 const starter = fileURLToPath(new URL('../../bin/start.mjs', import.meta.url)), user = 'oma-demo__publisher';
 
 test('the helper starts it, agents use it with the key from its file, and SIGTERM saves the sign-ins', { skip, timeout: 90_000 }, async (t) => {
-  const { executable, processes } = platform(), dir = realpathSync(mkdtempSync(join(tmpdir(), 'oma-service-')));
+  const { executable } = platform(), dir = realpathSync(mkdtempSync(join(tmpdir(), 'oma-service-')));
   const probe = createServer(), port = await listen(probe);
   probe.close();
   const proxy = await webProxy(join(dir, '.oma/sandbox/camofox/access.json'));

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import { trueInnerSize, webSettings } from '../plugin/oma-desktop/index.js';
 import { platform } from '../src/platform/index.mjs';
@@ -54,4 +56,8 @@ test('the start time of a process is the same text in every time zone', { skip: 
   if (!mine) return t.skip('this place may not list processes');
   const began = Date.now() - process.uptime() * 1000;
   assert.ok(Math.abs(Date.parse(`${mine.started} UTC`) - began) < 5000, `${mine.started} is not the time in UTC`);
+  // And a program is named as we have started it, in any folder.
+  const name = '/Users/josé/a  b/ü', child = spawn('/bin/sleep', ['5'], { argv0: name, stdio: 'ignore' });
+  await once(child, 'spawn');
+  try { assert.equal((await processes()).find(({ pid }) => pid === child.pid)?.program, name); } finally { child.kill(); }
 });

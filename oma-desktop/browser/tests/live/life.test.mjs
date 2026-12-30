@@ -2,13 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { platform } from '../../src/platform/index.mjs';
 import { familyOf, signal, stillRunning } from '../../src/processes.mjs';
 import { CamofoxServer } from '../../src/server.mjs';
-import { asker, evaluate, pause, skip, start } from './support.mjs';
+import { asker, browserFolder, evaluate, pause, processes, skip, start } from './support.mjs';
 
 const site = 'https://example.com/', form = 'http://late-form.example/', user = 'oma-demo__publisher', other = 'oma-demo__writer';
 const signIn = (value) => `document.cookie = 'session=${value}; max-age=86400; secure'; localStorage.setItem('session', '${value}'); document.cookie`;
@@ -23,7 +23,6 @@ const until = async (what, check, ms = 20_000) => {
 const tab = async (ask, userId, url = site) => (await ask('POST', '/tabs', { userId, sessionKey: 'work', url })).body.tabId;
 /** Ends the browser that this server has started, without its server. */
 const quit = async (server) => {
-  const { processes } = platform();
   assert.ok(await signal(familyOf(server, await processes()), 'SIGKILL', { processes }) > 0);
 };
 /** The browser with windows: its parts, not its server. */
@@ -231,7 +230,7 @@ test('a window that opens while the background still stops and saves has the lat
 });
 
 test('after a crash of the window server its role comes back only when the old browser is gone', { skip, timeout: 110_000 }, async () => {
-  const { browser, folder, servers, ask, end } = await start(), { processes } = platform();
+  const { browser, folder, servers, ask, end } = await start();
   const opened = () => readFileSync(join(folder, 'camofox/camofox-background.log'), 'utf8').split('\n').filter((line) => line.includes('"session created"') && line.includes(user)).map((line) => Date.parse(JSON.parse(line).ts));
   try {
     const page = await tab(ask, user);
@@ -240,7 +239,7 @@ test('after a crash of the window server its role comes back only when the old b
     await browser.openWindow(user);
     await pause(2500);
     const server = servers.at(-1), parts = familyOf(server, await processes()), main = parts.filter(({ parent }) => parent === server.pid);
-    assert.equal(main.length, 1);
+    assert.deepEqual(main.map(({ program }) => program), [platform().executable(realpathSync(browserFolder))], 'by this name it counts also when nobody noted it');
     assert.equal(await signal(main, 'SIGSTOP', { processes }), 1); // it hangs, so it doesn't notice that its server is gone
     assert.ok(server.kill('SIGKILL'));
     let ran, found;

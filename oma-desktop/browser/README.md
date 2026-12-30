@@ -85,7 +85,9 @@ window that hangs while it closes keeps its role until it is really out. Meanwhi
 20 seconds the window browser ends for all of them: it saves every sign-in, and all pages go back to the background.
 
 When a browser server has ended, also by a crash, something of its browser may still run for some seconds. Until that is gone, none of
-its roles opens on the other server, and the ended one doesn't start again.
+its roles opens on the other server, and the ended one doesn't start again. Only a clear list of the system's processes proves that it is
+gone. Without one, OMA asks again for nine seconds. Then the move fails: the window doesn't open, or the role waits for its way back and
+an agent hears "try again". The next request asks the system anew.
 
 `completeBrowser` gives the browser the name that a person sees in the Dock, "OMA Browser". Its signature covers only its programs, so
 nothing has to be signed again. The browser's own menus still say Camoufox in a few places ("About", "Quit").

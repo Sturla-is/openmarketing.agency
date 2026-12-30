@@ -6,7 +6,7 @@
  *   bringToFront(pid)   Puts the windows of a process we started in front of the person.
  *   hide(pid)           Hides them; the pages keep running.
  *   browserPid(pid)     The browser started by the server process `pid`, or undefined.
- *   processes()         Every process as { pid, parent, started }, for `processes.mjs`. Empty when that isn't certain.
+ *   processes()         Every process as { pid, parent, started, program }, for `processes.mjs`. Empty when that isn't certain.
  *   executable(folder)  The browser program in an unpacked Camoufox folder, and folderOf(program) the other way.
  *
  * @typedef {{ command: string, args: string[], listen: number, gate: number, reads: string[], writes: string[], window: boolean }} Launch

@@ -37,7 +37,7 @@ const fieldsIn = (text) => { try { const found = JSON.parse(text); return Array.
 const idle = { ok: true, engine: 'camoufox', browserConnected: false, browserRunning: false, activeTabs: 0, activeSessions: 0 };
 
 export class Front {
-  /** identity -> { state, moving?, showing?, checking?, last } while it isn't in the background server */
+  /** identity -> { state, moving?, showing?, checking?, last, entered?, out? } while it isn't in the background server */
   #windows = new Map();
   /** identity -> its RolePages */
   #pages = new Map();
@@ -267,11 +267,15 @@ export class Front {
     await this.#front();
   }
 
-  /** Moves a role. Others wait for `moving`, so it always ends: each step in it has a limit. The role has its window afterwards, unless `work` leaves it `closing`. */
+  /**
+   * Moves a role. Others wait for `moving`, so it always ends: each step in it has a limit. The role is the background's
+   * afterwards when `work` says that it is `out` of the window server. Else it stays the window's, also while it is `closing`
+   * because nobody can tell yet whether that server's browser is gone. Then the next request for it, or `#check`, tries again.
+   */
   #move(identity, held, work) {
     held.moving = work().finally(() => {
       held.moving = undefined;
-      if (held.state === 'closing') this.#windows.delete(identity);
+      if (held.out) this.#windows.delete(identity);
     });
     return held.moving;
   }
@@ -314,7 +318,7 @@ export class Front {
     let made;
     try {
       if (!await this.#drained(identity, this.busyMs)) throw new Error(BUSY); // better no window than a page cut off
-      await this.background.ending;
+      await this.background.over();
       await this.#look(identity, this.background, { mover: true });
       await this.#read(identity, this.background);
       await this.#leave(identity, this.background);
@@ -325,8 +329,9 @@ export class Front {
     } catch (error) {
       // Back to where it was: the window's session must be gone before the background server may have the role again.
       held.state = 'closing';
-      await this.#leave(identity, this.window);
       if (made) pages.drop([made]);
+      if (held.entered) await this.#leave(identity, this.window);
+      held.out = true;
       await this.#back(identity);
       throw error;
     }
@@ -406,7 +411,8 @@ export class Front {
   }
 
   async #open(identity, server, page) {
-    const pages = this.#of(identity), { url, group, fields } = page;
+    const pages = this.#of(identity), { url, group, fields } = page, held = this.#windows.get(identity);
+    if (held && server === this.window) held.entered = true; // from now on the role may have a session there
     let tabId;
     try {
       ({ tabId } = await this.#ask(server, 'POST', '/tabs', { userId: identity, sessionKey: group, ...(/^https?:/.test(url) ? { url } : {}) }));
@@ -433,7 +439,8 @@ export class Front {
   /**
    * Ends the role's session in `server`, which saves its sign-ins. This is the one way out of a server, in both directions,
    * because two servers must never write one profile. It is over when the server says so, or when the server doesn't run:
-   * one that starts right now has no session of this role yet, and of one that ended nothing may run any more (`ending`).
+   * one that starts right now has no session of this role yet, and of one that ended nothing may run any more (`over`).
+   * When that isn't certain it fails, and the role may not open anywhere else.
    *
    * A session that doesn't close stays in the background, because everybody's agents work there. A window server ends for
    * it: at once when nobody else has a window, else after `releaseMs`. That saves everybody's sign-ins, and all pages go back.
@@ -451,7 +458,7 @@ export class Front {
         if (!others || Date.now() >= end) await server.stop(); else await pause(RETRY_MS);
       }
     }
-    await server.ending;
+    await server.over();
   }
 
   /** Which pages the agent closes with this path: one, a group of them, or its whole session. */
@@ -490,6 +497,7 @@ export class Front {
       // When it doesn't answer, the pages are what they were at the last look.
       if (pages) await this.#look(identity, this.window, { mover: true }).then(() => this.#read(identity, this.window)).catch(() => {});
       await this.#leave(identity, this.window);
+      held.out = true;
       this.#of(identity).left();
       if (pages) await this.#arrive(identity, this.background).catch((error) => this.log(`The pages of ${identity} wait: ${error.message}`));
     });
@@ -497,7 +505,7 @@ export class Front {
   }
 
   async #lastWindow() {
-    if (this.#windows.size) return;
+    if (this.#windows.size) return this.#watch();
     clearInterval(this.#timer); this.#timer = undefined;
     await this.window.stop();
   }

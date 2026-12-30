@@ -9,19 +9,19 @@ import { test } from 'node:test';
 import { endLeft, familyOf, MOST, parse, signal, stillRunning } from '../src/processes.mjs';
 
 const self = 500, began = 'Wed Dec 30 15:37:50 2026', later = 'Wed Dec 30 15:41:02 2026';
-const child = { pid: 600, exitCode: null, signalCode: null };
+const child = { pid: 600, exitCode: null, signalCode: null }, program = '/Users/josé/OMA/Camoufox.app/Contents/MacOS/camoufox';
 const one = (pid, parent, started = began) => ({ pid, parent, started });
 /** The system, the terminal we run under, and us. */
 const up = [one(1, 0), one(400, 1), one(450, 400), one(self, 450)];
 const ours = [one(601, 600), one(602, 601), one(603, 601)];
 const strangers = Array.from({ length: 260 }, (_, at) => one(1000 + at, at % 3 ? 1 : 400));
-const run = async (noted, lists, act = endLeft) => {
+const run = async (noted, lists, { act = endLeft, patience = 60 } = {}) => {
   const sent = [], notes = [];
   let look = 0;
   const processes = async () => typeof lists === 'function' ? lists(sent) : lists[Math.min(look++, lists.length - 1)];
-  await act(noted, act === signal ? 'SIGKILL' : { processes, send: (pid, name) => sent.push([pid, name]), self, patience: 30, log: (line) => notes.push(line) },
+  const over = await act(noted, act === signal ? 'SIGKILL' : { processes, program, send: (pid, name) => sent.push([pid, name]), self, patience, log: (line) => notes.push(line) },
     { processes, send: (pid, name) => sent.push([pid, name]), self });
-  return { sent, notes };
+  return { sent, notes, over, looks: look };
 };
 
 test('the family is what our own running child started, and nothing else', () => {
@@ -38,7 +38,7 @@ test('strangers get no signal when every one of them has a number we noted', asy
   // Our processes ended, and the system gave each of their numbers to a program of the person.
   const noted = strangers.slice(0, 90).map(({ pid }) => one(pid, 600, later));
   assert.deepEqual((await run(noted, [[...up, ...strangers]])).sent, []);
-  assert.deepEqual((await run(noted, [[...up, ...strangers]], signal)).sent, []);
+  assert.deepEqual((await run(noted, [[...up, ...strangers]], { act: signal })).sent, []);
 });
 
 test('nothing gets a signal when far too much was noted, and the log says so', async () => {
@@ -63,7 +63,8 @@ test('an empty, cut or strange list means that nothing is ours', async () => {
     const list = parse(text);
     assert.deepEqual(familyOf(child, list, self), [], String(text));
     assert.deepEqual(stillRunning(ours, list, self), [], String(text));
-    assert.deepEqual((await run(ours, [list])).sent, []);
+    const { sent, over } = await run(ours, [list]);
+    assert.deepEqual([sent, over], [[], false], String(text));
   }
 });
 
@@ -74,4 +75,35 @@ test('ours get time to end, then a request, then the end; strangers beside them 
   // The number 602 goes to another program between the two signals.
   const reused = await run(ours, (sent) => [...up, ...strangers, ours[0], sent.length ? one(602, 1, later) : ours[1]]);
   assert.deepEqual(reused.sent.filter(([pid]) => pid === 602), []);
+});
+
+test('only a clear list says that the noted ones are gone; an unclear one is asked for again', async () => {
+  const still = [...up, ...strangers, ...ours.map((item) => ({ ...item, parent: 1 }))], gone = [...up, ...strangers];
+  // `ps` fails twice, and then tells the truth.
+  for (const nothing of [[], parse('ps: Operation not permitted'), strangers]) {
+    const { over, looks } = await run(ours, [nothing, nothing, still, gone], { patience: 3000 });
+    assert.deepEqual([over, looks], [true, 4]);
+  }
+  assert.equal((await run([], [[], gone])).looks, 2, 'nothing noted: the notes may come from a list that failed too');
+  // It never tells, in each way in which that can happen.
+  for (const lists of [() => [], () => { throw new Error('no ps'); }, () => new Promise(() => {})]) for (const noted of [ours, [], strangers]) {
+    const began = Date.now(), { sent, over, notes } = await run(noted, lists);
+    assert.deepEqual([sent, over], [[], false]);
+    assert.match(notes.at(-1), /isn't certain/);
+    assert.ok(Date.now() - began < 1500, 'and nobody waits for it without an end');
+  }
+  assert.equal((await run(ours, [still])).over, false, 'they even outlive the last signal');
+});
+
+test('a browser of ours without its server counts as left, also when nobody noted it, but gets no signal', async () => {
+  const lost = { ...one(700, 1, later), program }, theirs = { ...one(701, 1), program: '/Applications/Camoufox.app/Contents/MacOS/camoufox' };
+  const held = { ...one(702, self), program }; // it belongs to the other server, which runs
+  assert.deepEqual(await run([], [[...up, lost, theirs]]).then(({ sent, over }) => [sent, over]), [[], false]);
+  assert.deepEqual(await run(ours, [[...up, lost], [...up, theirs, held]]).then(({ sent, over }) => [sent, over]), [[], true]);
+});
+
+test('a line may name any program, and none makes the list unclear', () => {
+  for (const name of [program, '/a b/c  d', '(sleep)', 'odd\u2028name', '']) {
+    assert.equal(parse(`    1     0 ${began}     /sbin/launchd\n  601     1 ${began}     ${name}\n`)[1]?.program, name);
+  }
 });

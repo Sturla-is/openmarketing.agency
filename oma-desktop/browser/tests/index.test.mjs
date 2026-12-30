@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createBrowser } from '../src/index.mjs';
+import { platform } from '../src/platform/index.mjs';
 
 const mac = { skip: process.platform !== 'darwin' && 'only a Mac runs it so far', timeout: 30_000 }, KEY = 'key', user = 'oma-demo__publisher';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,7 +24,9 @@ function make() {
   writeFileSync(join(browserFolder, 'addons', 'UBO', 'manifest.json'), '{}');
   writeFileSync(join(serverFolder, 'server.js'), FAKE);
   // Without the Mac's sandbox around it, which can't start inside another one.
-  const browser = createBrowser({ folder: join(folder, 'data'), serverFolder, browserFolder, accessFile: join(folder, 'access.json'), key: KEY,
+  // And with a made-up list of processes, because `ps` can't run in there either.
+  const at = { started: 'Wed Dec 30 15:37:50 2026' }, system = { ...platform('darwin'), processes: async () => [{ pid: 1, parent: 0, ...at }, { pid: process.pid, parent: 1, ...at }] };
+  const browser = createBrowser({ system, folder: join(folder, 'data'), serverFolder, browserFolder, accessFile: join(folder, 'access.json'), key: KEY,
     spawn: (_command, _args, how) => { const child = spawn(process.execPath, [join(serverFolder, 'server.js')], how); children.push(child); return child; } });
   return { browser, children };
 }

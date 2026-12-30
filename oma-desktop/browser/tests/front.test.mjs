@@ -16,8 +16,9 @@ const clashes = [];
 class Fake {
   /** `refuse` says which requests fail, as `METHOD /path`. A tab then leaves its session open; a session stays open, or with 'after' closes and doesn't say so. */
   constructor(name) { Object.assign(this, { name, owners, running: false, tabs: new Map(), starts: 0, seen: [], refuse: () => false, tabMs: 0 }); }
-  get gone() { return !this.running && !this.starting && !this.ending; }
-  ensure() { return this.starting ??= Promise.resolve(this.ending).then(() => this.start()).finally(() => { this.starting = undefined; }); }
+  /** With `unclear` nobody can tell what still runs, so it may be all of it. */
+  over() { return Promise.resolve(this.ending).then(() => { if (this.unclear) throw new Error('not certain'); if (this.held) this.close(); }); }
+  ensure() { return this.starting ??= this.over().then(() => this.start()).finally(() => { this.starting = undefined; }); }
   async start() {
     if (this.running) return;
     const { owners } = this;
@@ -71,16 +72,17 @@ class Fake {
   }
   async health() { return (await fetch(`http://127.0.0.1:${this.port}/health`)).json(); }
   stop() {
-    if (!this.running) return this.ending;
+    if (!this.running) return this.over();
     this.running = false;
-    return this.ending = pause(this.stopMs ?? 0).then(() => this.close()).finally(() => { this.ending = undefined; });
+    return this.ending = pause(this.stopMs ?? 0).then(() => this.ends()).finally(() => { this.ending = undefined; });
   }
   /** Its process is gone at once. What it leaves behind runs for `leftMs` more. */
   crash() {
     this.running = false; this.pid = this.port = undefined; this.tabs.clear(); this.server.closeAllConnections(); this.server.close();
-    this.ending = pause(this.leftMs ?? 0).then(() => this.close()).finally(() => { this.ending = undefined; });
+    this.ending = pause(this.leftMs ?? 0).then(() => this.ends()).catch(() => {}).finally(() => { this.ending = undefined; });
   }
-  close() { this.pid = this.port = undefined; for (const [id, name] of this.owners) if (name === this.name) this.owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
+  ends() { this.held = this.unclear; if (this.unclear) throw new Error('not certain'); this.close(); }
+  close() { this.held = false; this.pid = this.port = undefined; for (const [id, name] of this.owners) if (name === this.name) this.owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
 }
 
 let front, background, window, shown, ask;
@@ -751,7 +753,7 @@ test('at the end of the app each role is in one server only, whatever happens to
     await pause(30);
     const began = Date.now();
     await front.stop();
-    await Promise.all([moves, background.stop(), window.stop(), background.ending, window.ending]);
+    await Promise.all([moves, background.stop(), window.stop()]);
     assert.ok(Date.now() - began < 7000, `${way}, ${during}: ${Date.now() - began} ms`);
     assert.deepEqual([background.running, window.running, owners.size, clashes], [false, false, 0, []], `${way}, ${during}`);
     await fresh();
@@ -789,4 +791,41 @@ test('a role leaves a server only after the page that Camofox still opens there,
   await pause(500);
   assert.deepEqual([window.tabs.get(user), background.tabs.get(user).map(({ url }) => url), owners.get(user)],
     [undefined, ['https://late.example/', 'https://late.example/'], 'background'], 'the page is the agent\'s, as on a server');
+});
+
+test("a role moves nowhere while nobody can tell whether its server's browser is gone, and does so by itself after that", { timeout: 40_000 }, async () => {
+  for (const others of [false, true]) {
+    if (others) { await fresh(); await open(other); await front.open(other); }
+    // To the window: it fails with the normal words, and the role stays with the background.
+    const mine = await open(user);
+    background.unclear = true; background.crash();
+    await assert.rejects(front.open(user), /not certain/);
+    assert.deepEqual([front.state(user), owners.get(user), window.tabs.has(user)], [{ state: 'closed', error: 'not certain' }, 'background', false]);
+    assert.equal((await ask('POST', `/tabs/${mine}/click`, { userId: user })).status, 503, 'an agent may try again later');
+    background.unclear = false;
+    await front.open(user, 'https://sign-in.example/');
+    assert.deepEqual([front.state(user), owners.get(user)], [{ state: 'open' }, 'window']);
+    // Back: the window goes away for the person, but its role waits.
+    const tab = (await list(user))[0];
+    window.unclear = true; window.crash();
+    await assert.rejects(front.close(user), /not certain/);
+    assert.deepEqual([front.state(user), owners.get(user), background.tabs.has(user)], [{ state: 'closing' }, 'window', false]);
+    assert.equal((await ask('POST', `/tabs/${tab}/click`, { userId: user })).status, 503);
+    await assert.rejects(front.open(user), /not certain/); // a press doesn't help either
+    assert.equal(front.state(user).state, 'closing');
+    window.unclear = false;
+    await closed(user); // nobody has to ask for that
+    assert.equal(await on(user, tab), 'background');
+    if (others) { await closed(other); assert.equal(owners.get(other), 'background', 'theirs too'); }
+  }
+});
+
+test("a window server that ends without a clear answer while it opens a role keeps that role until it is certain", { timeout: 20_000 }, async () => {
+  const mine = await open(user);
+  window.refuse = (what) => { if (what === 'POST /tabs') { window.unclear = true; window.crash(); return true; } };
+  await assert.rejects(front.open(user));
+  assert.deepEqual([front.state(user).state, owners.get(user), background.tabs.has(user)], ['closing', 'window', false]);
+  window.refuse = () => false; window.unclear = false;
+  await closed(user);
+  assert.equal(await on(user, mine), 'background');
 });

@@ -62,10 +62,10 @@ export async function browserPid(pid) {
   return Number(first) || undefined;
 }
 
-/** Read only. An error is an empty list, which proves nothing about any process. */
+/** Read only. An error is an empty list, which proves nothing about any process. Paths come as they are, dates always in the same words. */
 export const processes = () => new Promise((resolve) => {
   try {
-    execFile('/bin/ps', ['-axo', 'pid=,ppid=,lstart='], { timeout: 10_000, maxBuffer: 16 * 1024 ** 2, env: { LANG: 'C', LC_ALL: 'C', TZ: 'UTC' } },
+    execFile('/bin/ps', ['-axww', '-o', 'pid=,ppid=,lstart=,comm='], { timeout: 10_000, maxBuffer: 16 * 1024 ** 2, env: { LANG: 'C', LC_CTYPE: 'en_US.UTF-8', TZ: 'UTC' } },
       (error, stdout) => resolve(error ? [] : parse(stdout)));
   } catch { resolve([]); } // the system may refuse to start it at all
 });

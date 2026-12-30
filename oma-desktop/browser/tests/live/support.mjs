@@ -17,13 +17,23 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBrowser } from '../../src/index.mjs';
 import { platform } from '../../src/platform/index.mjs';
-import { familyOf, stillRunning } from '../../src/processes.mjs';
+import { clear, familyOf, stillRunning } from '../../src/processes.mjs';
 import { serverFolder } from '../../scripts/prepare.mjs';
 
 export const browserFolder = process.env.OMA_TEST_BROWSER_DIR, python = process.env.OMA_TEST_PYTHON;
 export const skip = !browserFolder || !python ? 'set OMA_TEST_BROWSER_DIR and OMA_TEST_PYTHON' : false;
 export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const here = dirname(fileURLToPath(import.meta.url));
+
+/** What runs on this computer. An unclear list would prove nothing, so it is asked for again. */
+export async function processes() {
+  for (let time = 0; time < 25; time++) {
+    const list = await platform().processes();
+    if (clear(list)) return list;
+    await pause(200);
+  }
+  throw new Error("The system doesn't tell what runs.");
+}
 
 /** Asks a Camofox address the way an agent does. */
 export const asker = (port, key) => async (method, path, body) => {
@@ -47,7 +57,7 @@ export async function webProxy(accessFile, said = () => {}) {
 export async function start(idle) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'oma-browser-'))), accessFile = join(folder, 'access.json');
   const key = randomBytes(16).toString('hex'), lines = [], proxy = await webProxy(accessFile, (text) => lines.push(text));
-  const servers = [], { processes } = platform();
+  const servers = [];
   const browser = createBrowser({ folder: join(folder, 'camofox'), serverFolder, browserFolder, accessFile, key, idle, environment: { OMA_DESKTOP_RUN: 'live-test', DEBUG: process.env.OMA_TEST_DEBUG ?? '' },
     log: (text) => lines.push(`${text}\n`), spawn: (...how) => { const child = spawn(...how); servers.push(child); return child; } });
   const { port } = await browser.start();

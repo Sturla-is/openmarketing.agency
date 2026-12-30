@@ -8,15 +8,15 @@ import { createServer } from 'node:net';
 import { totalmem } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { listen } from './gate.mjs';
-import { endLeft, familyOf, stillRunning } from './processes.mjs';
+import { clear, endLeft, familyOf, listed, stillRunning } from './processes.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 // The app gives all of OMA 40 seconds to stop.
-const START_MS = 45_000, STOP_MS = 25_000, WATCH_MS = 15_000, NOTE_MS = 1000;
+const START_MS = 45_000, STOP_MS = 25_000, WATCH_MS = 15_000, NOTE_MS = 1000, LIST_MS = 3000;
 // More than this many crashes in a minute: wait for the next request, and at least this long.
 const CRASHES = 3, CRASH_WINDOW_MS = 60_000, REST_MS = 30_000;
 const GIB = 1024 ** 3;
-const STOPPED = "OMA's browser was stopped.";
+const STOPPED = "OMA's browser was stopped.", UNCERTAIN = "OMA's old browser hasn't surely ended yet. Try again in a moment.";
 
 /** The browser's memory limit, at which Camofox starts it again and every tab closes. Small Macs give it less. */
 export const memoryMb = (bytes = totalmem()) => bytes >= 15 * GIB ? 3072 : 2048;
@@ -28,29 +28,32 @@ async function freePort() {
 }
 
 export class CamofoxServer {
-  #child; #ending; #stopping = false; #retired = false; #crashes = []; #watch; #misses = 0;
+  #child; #up = false; #ending; #stopping = false; #retired = false; #crashes = []; #watch; #misses = 0;
   /** The start under way: `ready` resolves when it answers, and `cut` ends it. */
   #starting;
   /** What the server has started: the browser and its parts, which could outlive it. */
-  #family = []; #clearing = Promise.resolve();
+  #family = [];
+  /** Those of a server that has ended, until it is certain that nothing of it runs any more. */
+  #left; #clearing;
   port; error; onCrash = () => {};
 
-  /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function }} options */
+  /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function, patience?: number }} options */
   constructor(options) {
     this.options = options;
   }
 
   get name() { return this.options.window ? 'window' : 'background'; }
   get running() { return Boolean(this.#child && this.port && !this.#starting && !this.#stopping); }
-  /** Nothing of it is there: not one that starts, and not one that still saves and ends. */
-  get gone() { return !this.#child && !this.#starting && !this.#ending; }
+  /** Nothing of it is there: not one that starts, not one that still saves and ends, and surely nothing that it left. */
+  get gone() { return !this.#child && !this.#starting && !this.#ending && !this.#left; }
   get pid() { return this.#child?.pid; }
   /**
-   * While something of a server that has ended or is told to end still runs: the server, its browser or a part of that,
-   * after a stop, a crash or a start that failed. Then this is the promise that nothing of it runs any more, so that
-   * nothing can write a profile. Whoever takes over from this server waits for it, the next start of this one too.
+   * For whoever takes over from a server that has ended or is told to end, by a stop, a crash or a start that failed; also
+   * for the next start of this one. Resolves when nothing of it runs any more, so that nothing can write a profile. Fails
+   * when that isn't certain in time, for example because the system doesn't tell what runs. Then nobody may go on. Who
+   * asks after that has the system asked anew.
    */
-  get ending() { return this.#ending; }
+  over() { return this.#ending ?? this.#clear(); }
 
   /** Starts the server unless it runs, when nothing of the one before runs any more. Resolves when it answers. A `stop` after this ends it. */
   ensure() {
@@ -72,7 +75,7 @@ export class CamofoxServer {
     /** Waits for one step, but not when somebody stops the server meanwhile. */
     const step = async (work) => { await Promise.race([stopped, work]); goesOn(); };
     goesOn();
-    await step(this.#ending);
+    await step(this.over());
     const recent = this.#crashes.filter((at) => Date.now() - at < CRASH_WINDOW_MS);
     if (recent.length > CRASHES && Date.now() - recent.at(-1) < REST_MS) throw new Error("OMA's browser stopped several times. It tries again in a moment.");
     const { folder, serverFolder, browserFolder, node, key, gate, system, window, reads = [], idle = {}, environment = {}, logs = folder, prepare, spawn: start = spawn } = this.options;
@@ -100,7 +103,7 @@ export class CamofoxServer {
       BROWSER_IDLE_TIMEOUT_MS: String(idle.browserMs ?? 300_000), BROWSER_RSS_RESTART_THRESHOLD_MB: String(memoryMb()),
       ...launch.environment, ...environment } });
     if (!child.pid) throw (await once(child, 'error'))[0];
-    this.#child = child; this.port = port; this.#family = [];
+    this.#child = child; this.port = port; this.#family = []; this.#up = false;
     const file = createWriteStream(join(logs, `camofox-${this.name}.log`), { flags: 'w', mode: 0o600 }), says = [child.stdout, child.stderr];
     for (const from of says) from.on('error', () => {}).pipe(file, { end: false });
     // A full disk, for example. Somebody must go on reading, or the server waits for that.
@@ -123,7 +126,7 @@ export class CamofoxServer {
       // Until its first browser is up, Camofox answers some requests with "retry shortly".
       const health = await Promise.race([this.health(), ended]); // another program at this port may never answer
       goesOn();
-      if (health?.ok && health.browserRunning) return step(this.#look(child));
+      if (health?.ok && health.browserRunning && this.#child === child) { this.#up = true; return step(this.#look(child)); }
     }
     await this.stop();
     throw new Error("OMA's browser did not start in time.");
@@ -153,8 +156,8 @@ export class CamofoxServer {
 
   /** Remembers which processes the server has now, and those of before that still run. */
   async #note() {
-    const child = this.#child, list = await this.options.system.processes().catch(() => []), now = familyOf(child, list);
-    if (!list.length || child !== this.#child) return;
+    const child = this.#child, list = await listed(this.options.system.processes, LIST_MS), now = familyOf(child, list);
+    if (!clear(list) || child !== this.#child) return; // an unclear list says nothing about those of before
     this.#family = [...now, ...stillRunning(this.#family, list).filter((old) => !now.some(({ pid }) => pid === old.pid))];
   }
 
@@ -163,13 +166,20 @@ export class CamofoxServer {
     clearInterval(this.#watch);
     this.#child = this.port = undefined;
     // The browser goes when its server is gone. One that hangs would keep running, with the person's sign-ins open.
-    const { system, log } = this.options, left = this.#family;
-    this.#clearing = this.#clearing.then(() => endLeft(left, { processes: system.processes, log })).catch((error) => log?.(error.message));
-    this.#endsWith(this.#clearing);
-    if (this.#stopping) return;
+    this.#left = this.#family;
+    this.#endsWith(this.#clear());
+    if (this.#stopping || !this.#up) return; // told to end, or it never ran: another program had its port, for example
     this.#crashes = [...this.#crashes.slice(-CRASHES), Date.now()];
     this.options.log?.(`The ${this.name} browser stopped by itself (${how}).`);
     this.onCrash();
+  }
+
+  /** Ends what the last server has left. One at a time. When it isn't certain that all is gone, `#left` stays for the next try. */
+  #clear() {
+    if (!this.#left) return Promise.resolve();
+    const { system, browserFolder, patience, log } = this.options;
+    return this.#clearing ??= endLeft(this.#left, { processes: system.processes, program: system.executable(browserFolder), patience, log })
+      .then((over) => { if (!over) throw new Error(UNCERTAIN); this.#left = undefined; }).finally(() => { this.#clearing = undefined; });
   }
 
   /** For the end of the app: nothing starts any more, also what somebody still waits for. What runs goes on until `stop`. */
@@ -184,17 +194,19 @@ export class CamofoxServer {
     return this.#ending ?? this.#endsWith(this.#stop());
   }
 
-  /** Keeps the one promise for `ending`. A stop under way waits for what its server leaves behind by itself. */
+  /** Keeps the one promise for `over`. A stop under way waits for what its server leaves behind by itself. */
   #endsWith(work) {
-    return this.#ending ??= work.finally(() => { this.#ending = undefined; });
+    const mine = this.#ending ??= work.finally(() => { this.#ending = undefined; });
+    for (const one of [work, mine]) one.catch(() => {}); // nobody may be there to hear it, and `over` asks anew
+    return mine;
   }
 
   async #stop() {
     const child = this.#child;
-    if (!child) return this.#clearing;
+    if (!child) return this.#clear();
     this.#stopping = true;
     await this.#note();
-    if (this.#child !== child) return this.#clearing;
+    if (this.#child !== child) return this.#clear();
     const ended = new Promise((resolve) => { for (const event of ['exit', 'close']) child.once(event, resolve); });
     child.stdin.end();
     if (process.platform !== 'win32') child.kill('SIGTERM');
@@ -202,7 +214,7 @@ export class CamofoxServer {
       child.kill('SIGKILL');
       await ended;
     }
-    await this.#clearing;
+    await this.#clear();
   }
 }
 

@@ -22,9 +22,10 @@ function make(more = {}, options = {}) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'oma-server-'))), serverFolder = join(folder, 'modules', 'camofox');
   mkdirSync(serverFolder, { recursive: true });
   writeFileSync(join(serverFolder, 'server.js'), FAKE);
-  const system = { closed: ({ command, args }) => ({ command, args, environment: {} }), executable: (path) => path, processes: async () => [], ...more };
+  const system = { closed: ({ command, args }) => ({ command, args, environment: {} }), executable: (path) => path, processes: async () => root, ...more };
   return new CamofoxServer({ window: false, folder, serverFolder, browserFolder: folder, node: process.execPath, key: 'k', gate: 1, system, ...options });
 }
+const began = 'Wed Dec 30 15:37:50 2026', root = [{ pid: 1, parent: 0, started: began }, { pid: process.pid, parent: 1, started: began }];
 const ask = async (server, path) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).json();
 
 test("gets none of the app's own environment", async () => {
@@ -66,10 +67,10 @@ test('tells about a crash, and rests after several', async () => {
 
 test('of the browser\'s processes only those that outlive the server get a signal, and no stranger does', async (t) => {
   // The system's list and its signals are made up. Strangers have the numbers of ended browser processes.
-  const sent = [], began = 'Wed Dec 30 15:37:50 2026';
+  const sent = [];
   t.mock.method(process, 'kill', (pid, name) => { sent.push([pid, name]); return true; });
   let server, over = false;
-  const root = [{ pid: 1, parent: 0, started: began }, { pid: process.pid, parent: 1, started: began }], left = { pid: 90_001, parent: 1, started: began };
+  const left = { pid: 90_001, parent: 1, started: began };
   server = make({ processes: async () => over ? [...root, ...(sent.some(([, name]) => name === 'SIGKILL') ? [] : [left]),
     ...Array.from({ length: 80 }, (_, at) => ({ pid: 90_002 + at, parent: 1, started: 'Wed Dec 30 15:41:02 2026' }))]
     : [...root, { pid: server.pid, parent: process.pid, started: began }, ...Array.from({ length: 81 }, (_, at) => ({ pid: 90_001 + at, parent: server.pid, started: began }))] });
@@ -142,16 +143,26 @@ test("a log that can't be written, or a program that can't start, ends nothing e
   assert.deepEqual([none.running, none.gone], [false, true]);
 });
 
-test("a stop ends the server also when the system doesn't tell its processes", { timeout: 20_000 }, async () => {
-  let broken = false;
-  const server = make({ processes: async () => { if (broken) throw new Error('no list'); return []; } });
-  await server.ensure();
-  broken = true;
-  await server.stop();
-  assert.deepEqual([server.gone, server.running], [true, false]);
-  await server.ensure();
-  assert.equal(server.running, true);
-  await server.stop();
+test("nothing starts, and nobody hears that all is gone, while the system doesn't tell its processes", { timeout: 20_000 }, async () => {
+  const ways = { throws: async () => { throw new Error('no list'); }, 'says nothing': async () => [], 'never answers': () => new Promise(() => {}) };
+  for (const [way, broken] of Object.entries(ways)) for (const end of ['a stop', 'a crash']) {
+    let list = async () => root;
+    const starts = [], server = make({ processes: () => list() }, { patience: 200, spawn: (...how) => { const child = spawn(...how); starts.push(child); return child; } });
+    await server.ensure();
+    list = broken;
+    if (end === 'a stop') await assert.rejects(server.stop(), /hasn't surely ended/, way);
+    else { starts[0].kill('SIGKILL'); while (server.running) await pause(5); await assert.rejects(server.over(), /hasn't surely ended/, way); }
+    assert.ok(starts[0].exitCode !== null || starts[0].signalCode !== null, 'the server itself has ended all the same');
+    assert.deepEqual([server.gone, server.running], [false, false], `${way}, ${end}`);
+    await assert.rejects(server.ensure(), /hasn't surely ended/, way); // asked anew each time
+    assert.equal(starts.length, 1);
+    list = async () => root;
+    await server.over();
+    assert.equal(server.gone, true);
+    await server.ensure();
+    assert.deepEqual([server.running, starts.length], [true, 2]);
+    await server.stop();
+  }
 });
 
 test('a port that another program takes first costs one more try, not more', { timeout: 20_000 }, async (t) => {
@@ -173,9 +184,8 @@ test('a port that another program takes first costs one more try, not more', { t
 
 /** A server with one part that runs on for a while after the server itself has ended, as the browser does. The system's list is made up. */
 function withLeftover(t, leftMs = 700, options = {}) {
-  const sent = [], starts = [], began = 'Wed Dec 30 15:37:50 2026';
+  const sent = [], starts = [];
   t.mock.method(process, 'kill', (pid, name) => { sent.push([pid, name]); return true; });
-  const root = [{ pid: 1, parent: 0, started: began }, { pid: process.pid, parent: 1, started: began }];
   const children = [], left = () => children.filter(({ endedAt }) => endedAt && Date.now() - endedAt < leftMs);
   const server = make({ processes: async () => [...root, ...children.filter(({ endedAt }) => !endedAt).flatMap(({ child, part }) => [
     { pid: child.pid, parent: process.pid, started: began }, { pid: part, parent: child.pid, started: began }]),
@@ -202,9 +212,8 @@ test('whatever ended a server, the next one starts only when nothing of it runs 
     await end(all);
     while (server.pid) await pause(5);
     assert.deepEqual([left().length, server.gone, server.running], [1, false, false], `${way}: its browser still runs`);
-    assert.ok(server.ending, way);
-    await server.ending;
-    assert.deepEqual([left().length, server.gone, server.ending], [0, true, undefined], way);
+    await server.over();
+    assert.deepEqual([left().length, server.gone], [0, true], way);
     await server.ensure();
     assert.deepEqual([starts, sent], [[0, 0], []], way);
     children(all).at(-1).kill('SIGKILL');
@@ -222,6 +231,47 @@ test('a start that fails tries again only when nothing of the first try runs any
   const all = withLeftover(t, 700, { environment: { DIES: '1500' } }), { server, starts, sent } = all;
   await assert.rejects(server.ensure(), /could not start/);
   assert.deepEqual([starts, sent], [[0, 0], []]);
-  await server.ending;
+  await server.over();
   assert.equal(server.gone, true);
+});
+
+test("a port that another program takes is no crash, however often: the next good start has no rest time", { timeout: 20_000 }, async (t) => {
+  for (const taken of [3, 5]) {
+    const others = [], lines = [];
+    const server = make({}, { log: (line) => lines.push(line), spawn: (command, args, how) => {
+      if (others.length < taken) others.push(createServer().listen(Number(how.env.CAMOFOX_PORT), '127.0.0.1').unref());
+      return spawn(command, args, how);
+    } });
+    let crashes = 0;
+    server.onCrash = () => { crashes++; };
+    t.after(async () => { await server.stop(); for (const other of others) other.close(); });
+    for (let time = 0; time < (taken - 1) / 2; time++) await assert.rejects(server.ensure(), /could not start/);
+    await server.ensure();
+    assert.deepEqual([server.running, others.length, crashes, lines], [true, taken, 0, []]);
+    await ask(server, '/crash').catch(() => {});
+    while (server.running) await pause(5);
+    assert.deepEqual([crashes, lines.length], [1, 1], 'a real one still counts');
+  }
+});
+
+test('a browser that nobody could note still counts, and gets no signal', { timeout: 20_000 }, async (t) => {
+  // The system told nothing, or only a part, for as long as the server ran. So what it had started has no proven number.
+  for (const before of [[], [{ pid: 90_001, parent: 1, started: began, program: 'something' }]]) {
+    const sent = [];
+    let list = before, child;
+    const server = make({ processes: async () => list }, { spawn: (...how) => (child = spawn(...how)) });
+    await server.ensure();
+    t.mock.method(process, 'kill', (...how) => { sent.push(how); return true; });
+    list = [...root, { pid: 90_002, parent: 1, started: began, program: server.options.browserFolder }]; // its browser, by the stand-in's `executable`
+    child.kill('SIGKILL');
+    while (server.running) await pause(5);
+    let over = false;
+    const waits = server.over().then(() => { over = true; });
+    await pause(600);
+    assert.deepEqual([over, server.gone], [false, false]);
+    list = root;
+    await waits;
+    assert.deepEqual([server.gone, sent], [true, []]);
+    t.mock.restoreAll();
+  }
 });
