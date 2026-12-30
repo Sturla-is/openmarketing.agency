@@ -110,7 +110,7 @@ test('the agents get what the sandbox needs, and the browser and the limits run 
   const camofox = `http://127.0.0.1:${readJson<{ camofox?: number }>(at.file('ports'), {}).camofox}`;
   const agents = existsSync(join(at.agentHome, '.env')) ? readFileSync(join(at.agentHome, '.env'), 'utf8') : '';
   assert.equal(await fetch(`${camofox}/health`).then(answer => answer.ok, () => false), hasBrowser);
-  assert.equal(agents.includes(`CAMOFOX_URL=${camofox}`) && /CAMOFOX_API_KEY=\S{64}/.test(agents), hasBrowser);
+  assert.deepEqual([agents.includes(`CAMOFOX_URL='${camofox}'`), /CAMOFOX_API_KEY='[0-9a-f]{64}'/.test(agents)], [hasBrowser, hasBrowser], logs());
   assert.equal(/The agents have no browser: this app was built without one/.test(logs()), !hasBrowser);
   const [limits, ...more] = all.filter(({ command }) => /hermes_cli\.oma_desktop'/.test(command.split(' OMA_')[0]));
   assert.equal(Boolean(limits), hasLimits);
