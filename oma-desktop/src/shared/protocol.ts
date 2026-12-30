@@ -1,7 +1,7 @@
 /** What the app and its helper say to each other: one JSON object for each line, over the helper's stdin and stdout. */
 
-export type Ports = { gateway: number; workspace: number; dashboard: number; console: number; appManager: number };
-export const portNames = ['gateway', 'workspace', 'dashboard', 'console', 'appManager'] as const satisfies readonly (keyof Ports)[];
+export type Ports = { gateway: number; workspace: number; dashboard: number; console: number; appManager: number; camofox: number };
+export const portNames = ['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'] as const satisfies readonly (keyof Ports)[];
 
 /** The first line the helper reads. */
 export type StartRequest = {
@@ -9,6 +9,8 @@ export type StartRequest = {
   /** The agent's own copy of this version, and the Console's. */
   agentDir: string;
   consoleDir: string;
+  /** The agents' browser in the payload, when the app was built with one. */
+  browserDir?: string;
   node: string;
   ports: Ports;
   /** At most this many agents work at the same time (`kanban.max_in_progress`). */

@@ -3,16 +3,18 @@
  * (`npm run stage`). It uses its own folder, made-up keys and a PATH without developer tools, and starts nothing at login.
  *
  *   npm run test:app            OMA_TEST_SHOTS=<folder> keeps a picture of each step
+ *                               OMA_TEST_BROWSERS=<data folder of another start> saves the download of the browsers
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import { openPayload } from '../src/main/payload';
 import { ownProcesses, thisComputer, type Running } from '../src/platform/processes';
 import { readJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
@@ -23,6 +25,11 @@ const dir = realpathSync(mkdtempSync('/private/tmp/oma-app-')), at = layout(dir)
 const modelKey = 'sk-ant-api03-made-up-for-a-test', composioKey = 'ak_made_up_for_a_test', shots = process.env.OMA_TEST_SHOTS;
 const env = { HOME: process.env.HOME!, USER: process.env.USER!, TMPDIR: tmpdir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8',
   OMA_DESKTOP_DIR: dir, OMA_DESKTOP_DEV_SETTINGS: fake, ...(process.env.OMA_DESKTOP_PAYLOAD && { OMA_DESKTOP_PAYLOAD: process.env.OMA_DESKTOP_PAYLOAD }) };
+const payload = openPayload(env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources')), browsers = process.env.OMA_TEST_BROWSERS;
+const hasBrowser = Boolean(payload.browser), hasLimits = existsSync(join(payload.agent, 'oma-agent', 'hermes_cli', 'oma_desktop', '__main__.py'));
+for (const folder of browsers ? ['chromium', join('camofox', 'browser')] : []) {
+  cpSync(join(browsers!, '.oma', folder), join(at.oma, folder), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+}
 // No question from this Mac's Keychain during a test.
 const args = [root, '--use-mock-keychain', '--password-store=basic'];
 
@@ -86,6 +93,29 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
     const written = readFileSync(join(at.logs, file), 'utf8');
     assert.ok(!written.includes(modelKey) && !written.includes(composioKey), `a key is in ${file}`);
   }
+});
+
+/** What a process has in its environment. Only names and harmless values get into a message. */
+const settingsOf = ({ command }: Running) => Object.fromEntries([...command.matchAll(/ ((?:OMA|CAMO|HERMES)[A-Z_]*)=(\S*)/g)].map(([, name, value]) => [name, value]));
+
+test('the agents get what the sandbox needs, and the browser and the limits run when the app has them', { timeout: 60_000 }, async () => {
+  const all = await running(), gateway = all.find(({ command }) => / gateway run /.test(command));
+  assert.ok(gateway, 'the gateway runs');
+  const settings = settingsOf(gateway), names = ['OMA_INSTALL_ID', 'OMA_BROKER_DIR', 'OMA_BROKER_GATE_PORT', 'OMA_BROKER_PROXY_PORT', 'OMA_DESKTOP_DIR', 'OMA_DESKTOP_STATE_DIR', 'OMA_DESKTOP_NODE', 'OMA_DESKTOP_RUN',
+    ...(payload.sandboxRuntime ? ['OMA_DESKTOP_SRT', 'OMA_DESKTOP_CA_FILE', 'OMA_DESKTOP_SESSION_FILES', 'OMA_DESKTOP_TOOLS'] : [])];
+  assert.deepEqual(names.filter(name => !settings[name]), []);
+  assert.deepEqual([settings.OMA_DESKTOP, settings.OMA_SANDBOX_BACKEND], ['1', 'desktop']);
+  assert.match(readFileSync(join(settings.HERMES_MANAGED_DIR, 'config.yaml'), 'utf8'), /backend: oma_session/);
+
+  const camofox = `http://127.0.0.1:${readJson<{ camofox?: number }>(at.file('ports'), {}).camofox}`;
+  const agents = existsSync(join(at.agentHome, '.env')) ? readFileSync(join(at.agentHome, '.env'), 'utf8') : '';
+  assert.equal(await fetch(`${camofox}/health`).then(answer => answer.ok, () => false), hasBrowser);
+  assert.equal(agents.includes(`CAMOFOX_URL=${camofox}`) && /CAMOFOX_API_KEY=\S{64}/.test(agents), hasBrowser);
+  assert.equal(/The agents have no browser: this app was built without one/.test(logs()), !hasBrowser);
+  const [limits, ...more] = all.filter(({ command }) => /hermes_cli\.oma_desktop'/.test(command.split(' OMA_')[0]));
+  assert.equal(Boolean(limits), hasLimits);
+  assert.equal(more.length, 0);
+  assert.equal(/no limits: this app was built without them/.test(logs()), !hasLimits);
 });
 
 test('the page has no way into the app, and other sites open in the browser', { timeout: 60_000 }, async () => {

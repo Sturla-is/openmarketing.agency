@@ -12,7 +12,8 @@ const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'oma-payload-'));
   root = join(dir, 'payload');
-  put('payload.json', JSON.stringify({ agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', ca: 'ca/all.pem', sandboxRuntime: 'sandbox' }));
+  put('payload.json', JSON.stringify({ agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', ca: 'ca/all.pem', sandboxRuntime: 'sandbox',
+    sessionFiles: 'session', tools: ['git', 'ffprobe'], browser: 'browser', camofox: 'browser/server' }));
   put('agent/manifest.json', '{}');
   put('agent/oma-source-revision', 'one');
   put('console/.next/BUILD_ID', 'one');
@@ -37,9 +38,11 @@ test('each version gets a copy of its own, and the old one goes once the new one
 
 test('the settings come from the payload and from its first-start step', async () => {
   const seen: number[] = [], read = () => payloadSettings(openPayload(root), dir, new AbortController().signal, done => seen.push(done));
-  assert.deepEqual(await read(), { PATH: `${join(root, 'bin')}:/usr/bin:/bin:/usr/sbin:/sbin`, OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem') });
-  put('start/first-start.mjs', 'export const prepare = async ({ payload, data, onProgress }) => { onProgress({ step: "browser", done: 0.5 }); return { env: { PATH: payload, DATA: data } }; };');
-  assert.deepEqual(await read(), { PATH: root, DATA: dir, OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem') });
+  const settings = { OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem'), OMA_DESKTOP_SESSION_FILES: join(root, 'session'), OMA_DESKTOP_TOOLS: `${join(root, 'git')}:${join(root, 'ffprobe')}`,
+    OMA_DESKTOP_CAMOFOX: join(root, 'browser/server') };
+  assert.deepEqual(await read(), { ...settings, PATH: `${join(root, 'bin')}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  put('start/first-start.mjs', 'export const prepare = async ({ payload, data, onProgress }) => { onProgress({ step: "browser", done: 0.5 }); return { env: { PATH: payload, OMA_DESKTOP_TOOLS: data } }; };');
+  assert.deepEqual(await read(), { ...settings, PATH: root, OMA_DESKTOP_TOOLS: dir });
   assert.deepEqual(seen, [0.5]);
   assert.throws(() => openPayload(dir), /no payload/);
 });

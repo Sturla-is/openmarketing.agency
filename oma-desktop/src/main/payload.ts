@@ -12,7 +12,11 @@ import { readJson } from '../shared/files';
 import type { Layout } from '../shared/layout';
 
 /** Paths in the payload. A development payload (scripts/stage.mjs) has only the first three. */
-type Listed = { agent: string; console: string; node: string; path?: string; sandboxRuntime?: string; ca?: string };
+type Listed = { agent: string; console: string; node: string; path?: string; sandboxRuntime?: string; ca?: string;
+  /** What a session of an agent finds beside its tools, and folders with more programs for it. */
+  sessionFiles?: string; tools?: string[];
+  /** The agents' browser: its starter and its server. */
+  browser?: string; camofox?: string };
 export type Payload = { root: string; helper: string } & Listed;
 
 /** `start/first-start.mjs` of the packaging part: it downloads the browsers and says which settings OMA's processes need. */
@@ -24,7 +28,8 @@ export function openPayload(root: string): Payload {
   if (!listed.agent || !listed.console || !listed.node) throw new Error(`There is no payload in ${root}.`);
   const at = (path?: string) => path && join(root, path);
   return { root, agent: join(root, listed.agent), console: join(root, listed.console), node: join(root, listed.node),
-    path: at(listed.path), sandboxRuntime: at(listed.sandboxRuntime), ca: at(listed.ca),
+    path: at(listed.path), sandboxRuntime: at(listed.sandboxRuntime), ca: at(listed.ca), sessionFiles: at(listed.sessionFiles),
+    tools: listed.tools?.map(folder => join(root, folder)), browser: at(listed.browser), camofox: at(listed.camofox),
     helper: join(root, 'helper', process.platform === 'win32' ? 'oma-helper.exe' : 'oma-helper') };
 }
 
@@ -66,6 +71,9 @@ export async function payloadSettings(payload: Payload, dir: string, signal: Abo
   const settings: Record<string, string> = {
     PATH: [payload.path ?? join(payload.node, '..'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter),
     ...(payload.ca && { OMA_DESKTOP_CA_FILE: payload.ca }),
+    ...(payload.sessionFiles && { OMA_DESKTOP_SESSION_FILES: payload.sessionFiles }),
+    ...(payload.tools && { OMA_DESKTOP_TOOLS: payload.tools.join(delimiter) }),
+    ...(payload.camofox && { OMA_DESKTOP_CAMOFOX: payload.camofox }),
   };
   if (!existsSync(step)) return settings;
   const { prepare } = await import(pathToFileURL(step).href) as { prepare: Prepare };

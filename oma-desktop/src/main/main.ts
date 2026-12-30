@@ -70,7 +70,7 @@ function main() {
       const settings = await payloadSettings(payload, at.dir, signal, done => window.show({ page: 'starting', first, done }));
       if (first) window.show({ page: 'starting', first });
       const copies = await installCopies(payload, at);
-      return { dir: at.dir, ...copies, node: payload.node, ports: await choosePorts(at.file('ports')), maxAgents: maxAgents(), desktop: {
+      return { dir: at.dir, ...copies, browserDir: payload.browser, node: payload.node, ports: await choosePorts(at.file('ports')), maxAgents: maxAgents(), desktop: {
         ...settings, ...('settings' in sandbox ? sandbox.settings : {}),
         OMA_DESKTOP: '1', OMA_DESKTOP_DIR: at.dir, OMA_DESKTOP_STATE_DIR: at.state, OMA_SANDBOX_BACKEND: 'desktop', OMA_DESKTOP_NODE: payload.node,
         OMA_VERSION: app.getVersion(),

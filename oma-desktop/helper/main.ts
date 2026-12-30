@@ -5,10 +5,10 @@
  * The app writes a StartRequest and later `{"do":"stop"}`. When the app is gone, even after a crash, stdin ends and
  * everything stops too.
  */
-import { randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createForegroundSupervisor } from '../../oma-cli/src/foreground-supervisor';
+import { createForegroundSupervisor, type ForegroundCommand } from '../../oma-cli/src/foreground-supervisor';
 import { nativeAgent, nativeCallerIdentity, type SupervisedService } from '../../oma-cli/src/native-agent';
 import { prepareSandbox, type SandboxRuntime } from '../../oma-cli/src/sandbox-runtime';
 import { stopLeftovers } from '../src/platform/processes';
@@ -16,13 +16,16 @@ import { consoleEnv, consoleUrl } from '../src/shared/console-env';
 import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../src/shared/protocol';
+import { browserPart, limitsPart } from './extra-parts';
 import { serveHost } from './host-service';
 
-type Part = SupervisedService | 'console';
-const parts: readonly Part[] = ['broker', 'gateway', 'kanban', 'workspace', 'console'];
+type Part = SupervisedService | 'browser' | 'limits' | 'console';
+const parts: readonly Part[] = ['broker', 'gateway', 'kanban', 'workspace', 'browser', 'limits', 'console'];
 
 process.umask(0o077);
-const say = (event: HelperEvent) => { process.stdout.write(`${JSON.stringify(event)}\n`); };
+// After a crash of the app nobody reads these. Without a listener, the next line would end this program before it stops the parts.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+const say = (event: HelperEvent, written?: () => void) => { process.stdout.write(`${JSON.stringify(event)}\n`, written); };
 // The app keeps this in its own log. Never print a value from a key file or a request here.
 const log = (text: string) => { console.error(`${new Date().toISOString()} ${text}`); };
 const words = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -71,12 +74,43 @@ async function run(request: StartRequest, stopped: AbortSignal) {
       ports, consoleUrl: consoleUrl(ports.console), sandbox },
     { callerOwned: true, foreground: supervisor, signal: stopped, now: patientClock });
 
-    const installed = readJson<{ agent?: string }>(at.file('installed'), {});
+    /** `browser`: which address and key the agents of which version have. */
+    let installed = readJson<{ agent?: string; browser?: string }>(at.file('installed'), {});
+    const note = (change: typeof installed) => writeJson(at.file('installed'), installed = { ...installed, ...change });
     if (installed.agent !== agentDir) {
       // The first start of this version. Keys are made only where there are none yet.
       await agent.setup({ provisionMissing: !existsSync(join(at.agentHome, '.oma', 'workspace.key')) || !installed.agent, signal: stopped });
-      writeJson(at.file('installed'), { agent: agentDir });
+      note({ agent: agentDir });
     }
+    stopped.throwIfAborted();
+
+    const startPart = (part: Part, spec: Omit<ForegroundCommand, 'log'>) => {
+      const path = join(at.logs, `oma-${part}.log`);
+      if (!existsSync(path)) writeFileSync(path, '', { mode: 0o600, flag: 'wx' });
+      supervisor.start(part, { ...spec, log: path });
+    };
+    const answers = async (part: Part, url: string, ms: number) => {
+      for (const deadline = patientClock() + ms; patientClock() < deadline && supervisor.state(part) !== 'failed'; await Bun.sleep(200)) {
+        stopped.throwIfAborted();
+        if (supervisor.state(part) === 'active' && await fetch(url, { signal: AbortSignal.timeout(2_000) }).then(answer => answer.ok, () => false)) return true;
+      }
+      return false;
+    };
+
+    /** The agents work without a browser too, so nothing here stops OMA. */
+    async function startBrowser() {
+      const browser = browserPart(request, desktop, sandbox.services.OMA_BROKER_DIR);
+      if ('missing' in browser) {
+        log(browser.missing);
+        if (installed.browser) { await agent.configureCamofox(false); note({ browser: undefined }); }
+        return;
+      }
+      startPart('browser', { ...browser, keepTrying: true });
+      if (!await answers('browser', `${browser.env.CAMOFOX_URL}/health`, 10_000)) throw new Error('it did not answer');
+      const known = createHash('sha256').update([agentDir, ports.camofox, readFileSync(join(at.oma, 'camofox.key'), 'utf8')].join('\0')).digest('hex');
+      if (installed.browser !== known) { await agent.configureCamofox(true); note({ browser: known }); }
+    }
+    await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
     host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey });
 
@@ -84,18 +118,19 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     await agent.start();
     await agent.maintenance().catch(error => log(`The Maintenance board is unavailable: ${words(error)}`));
     stopped.throwIfAborted();
+    // After the agents, so that it stops before them: it lets go of the commands it holds, and they can hear their end.
+    const limits = limitsPart(request, desktop);
+    if ('missing' in limits) log(limits.missing);
+    else startPart('limits', { ...limits, keepTrying: true });
 
     say({ event: 'stage', stage: 'console' });
-    const consoleLog = join(at.logs, 'oma-console.log');
-    if (!existsSync(consoleLog)) writeFileSync(consoleLog, '', { mode: 0o600, flag: 'wx' });
-    supervisor.start('console', { argv: [node, '--require', './compose-startup.cjs', 'server.js'], cwd: consoleDir,
-      env: consoleEnv({ dir, ports, desktop }), log: consoleLog });
-    await consoleReady(ports.console, supervisor.state, stopped);
+    startPart('console', { argv: [node, '--require', './compose-startup.cjs', 'server.js'], cwd: consoleDir, env: consoleEnv({ dir, ports, desktop }) });
+    if (!await answers('console', `${consoleUrl(ports.console)}/health/ready`, 60_000)) throw new Error('The Console did not become ready.');
     say({ event: 'ready' });
 
-    const running = new Map(parts.map(part => [part, true]));
+    const running = new Map(parts.filter(part => supervisor.state(part) !== 'inactive').map(part => [part, true]));
     watch = setInterval(() => {
-      for (const part of parts) {
+      for (const part of running.keys()) {
         const now = supervisor.state(part) === 'active';
         if (running.get(part) === now) continue;
         running.set(part, now);
@@ -115,17 +150,6 @@ async function run(request: StartRequest, stopped: AbortSignal) {
   }
 }
 
-async function consoleReady(port: number, state: (part: Part) => string, stopped: AbortSignal) {
-  const deadline = patientClock() + 60_000;
-  while (patientClock() < deadline) {
-    stopped.throwIfAborted();
-    if (state('console') === 'failed') break;
-    if (state('console') === 'active' && await fetch(`${consoleUrl(port)}/health/ready`, { signal: AbortSignal.timeout(2_000) }).then(answer => answer.ok, () => false)) return;
-    await Bun.sleep(200);
-  }
-  throw new Error('The Console did not become ready.');
-}
-
 const stop = new AbortController();
 let work: Promise<void> | undefined;
 const read = lineReader<StartRequest | Command>(message => {
@@ -135,7 +159,7 @@ const read = lineReader<StartRequest | Command>(message => {
     log(`OMA stopped: ${words(error)}${error instanceof Error && error.cause ? ` (${words(error.cause)})` : ''}`);
     say({ event: 'failed', reason: words(error) });
     return 1;
-  }).then(code => { say({ event: 'stopped' }); process.exit(code); });
+  }).then(code => say({ event: 'stopped' }, () => process.exit(code))); // not before the last lines are out
 });
 process.stdin.on('data', read);
 process.stdin.on('end', () => { stop.abort(); if (!work) process.exit(0); });
