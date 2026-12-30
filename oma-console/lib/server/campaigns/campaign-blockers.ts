@@ -5,6 +5,7 @@ import { clip } from "@/lib/onboarding/onboarding-findings";
 import { blockedReason, isRunFailure, stoppedSummary, type TaskBoard, type TaskDetail, type TaskThread } from "@/lib/campaigns/tasks";
 import { readCampaignPublication } from "@/lib/server/publications/agent-publications";
 import { listWorkspaceTasks, readWorkspaceTask } from "@/lib/server/agent/workspace-tasks";
+import { plain } from "@/lib/server/desktop/plain";
 
 /** At most this many are read in full; the rest are counted and open from Tasks. */
 const shown = 8;
@@ -92,7 +93,7 @@ export async function readCampaignBlockers(campaign: { id: string; board: string
   try {
     const found = campaignBoard(await load(), campaign);
     if (!found) return { items: [], more: 0 };
-    if (found.unavailable) return { items: [], more: 0, error: "Couldn’t read the campaign’s board, so some tasks that need you may be missing." };
+    if (found.unavailable) return { items: [], more: 0, error: plain("Couldn’t read the campaign’s board, so some tasks that need you may be missing.") };
     const blocked = found.tasks.filter(({ status }) => status === "blocked");
     const items = await Promise.all(blocked.slice(0, shown).map(async (task) => {
       const [detail, named] = await Promise.all([read(found.slug, task.id).catch(() => undefined),
@@ -104,6 +105,6 @@ export async function readCampaignBlockers(campaign: { id: string; board: string
     }));
     return { items, more: Math.max(0, blocked.length - shown) };
   } catch {
-    return { items: [], more: 0, error: "Couldn’t load the tasks that need you. Refresh to try again." };
+    return { items: [], more: 0, error: plain("Couldn’t load the tasks that need you. Refresh to try again.") };
   }
 }

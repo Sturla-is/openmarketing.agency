@@ -14,6 +14,7 @@ import { useNow } from "@/components/shared/use-now";
 import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
 import { confirmWord, expired, type SandboxApproval, type SandboxApprovals, type SandboxState } from "@/lib/sandbox/sandbox-approvals";
 import { answerSandboxRequest, readSandboxRequests, requestKey } from "@/lib/sandbox/sandbox-approvals-client";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 const stateWords: Record<SandboxState, [label: string, tone?: "good" | "busy" | "warn"]> = {
   pending: ["Needs your answer", "warn"],
@@ -180,7 +181,8 @@ export function SandboxRequests({ requests, now, reload, campaigns }: Omit<Retur
   const id = useId();
   const [gone, setGone] = useState<string>();
   const { items } = requests;
-  const errors = gone ? [gone, ...requests.errors] : requests.errors;
+  // The page says once that OMA is still starting.
+  const errors = (gone ? [gone, ...requests.errors] : requests.errors).filter((line) => line !== stillStarting);
   if (!items.length && !errors.length) return null;
   const open = items.filter((item) => ["pending", "running"].includes(stateAt(item, now))).length;
   return <section className="sbx" aria-labelledby={id}>

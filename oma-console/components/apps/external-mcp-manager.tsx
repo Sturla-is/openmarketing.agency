@@ -15,6 +15,8 @@ import type { saveCampaignIntegrationConnectionAction } from "@/app/actions/work
 import { emptyTiles, mapMiddle } from "@/components/channels/channels-settings";
 import { objects } from "@/components/design-system";
 import { SettingsPage } from "@/components/settings/settings-navigation";
+import { StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 import type { ExternalMcpFlow, ExternalMcps } from "@/lib/server/settings/external-mcp-http";
 import type { ExternalMcpSetup, ExternalMcpSetupResult } from "@/lib/server/settings/external-mcp-setup";
 import { endpointAt, externalMcpSetupPath, signedInToMcp } from "@/lib/settings/external-mcp";
@@ -345,6 +347,7 @@ export function ExternalMcpManager({ setup, setupProblem, connect }: {
   const page = useRef<HTMLDivElement>(null);
   const busy = Boolean(working);
   const toolName = setup?.tool.name;
+  const look = () => { setError(""); setNotice(""); setAttempt((value) => value + 1); };
   // The form opens by itself once, for a tool whose server isn't added yet.
   const offered = useRef(false);
 
@@ -510,10 +513,10 @@ export function ExternalMcpManager({ setup, setupProblem, connect }: {
     <section className="mcp-card" aria-label="Your services" ref={page}>
       <div className="chn-card-top">
         <p>Plug in outside services, and your agents can use their tools.</p>
-        <button type="button" className="chn-secondary" disabled={busy} onClick={() => { setError(""); setNotice(""); setAttempt((value) => value + 1); }}>
-          <span aria-hidden="true">↻</span> Refresh status</button>
+        {error !== stillStarting && <button type="button" className="chn-secondary" disabled={busy} onClick={look}>
+          <span aria-hidden="true">↻</span> Refresh status</button>}
       </div>
-      {!dialog && error && <p className="chn-problem" role="alert">{error}</p>}
+      {!dialog && error && (error === stillStarting ? <StillStarting retry={look} /> : <p className="chn-problem" role="alert">{error}</p>)}
       {(working || notice) && !dialog && <p className="chn-note" role="status">{working || notice}</p>}
       {!data && !error && <SectionSkeleton label="Loading External MCPs…" count={3} bare />}
       {data && !data.available && <p className="chn-note" role="status">Registration is unavailable on this deployment. It requires a protected native OMA installation. Operator-approved endpoints, if configured, can still be used in Campaign Tools.</p>}

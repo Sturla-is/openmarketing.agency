@@ -7,6 +7,8 @@ import { Check } from "lucide-react";
 
 import { browserTimeZone, savedTimeZone, timeZoneChoices, type SavedTimeZone, type TimeZoneUpdate } from "@/lib/settings/time-zone";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 const loadFailure = "Could not load your time zone. Try again in a moment.";
 const saveFailure = "Could not save your time zone. Try again.";
@@ -99,10 +101,10 @@ export function TimeZoneSettings() {
         </div>
       </div>
       {load.status === "loading" && <SectionSkeleton label="Loading your time zone…" shape="fields" count={1} bare />}
-      {load.status === "failed" && <div className="agt-foot">
+      {load.status === "failed" && (load.error === stillStarting ? <StillStarting retry={() => setLoad({ status: "loading" })} /> : <div className="agt-foot">
         <p className="agt-problem" role="alert">{load.error}</p>
         <button type="button" className="agt-primary" onClick={() => setLoad({ status: "loading" })}>Try again</button>
-      </div>}
+      </div>)}
       {load.status === "ready" && !editing && <div className="agt-zone" role="status">
         <span className="agt-zone-clock" aria-hidden="true">
           <svg width="30" height="30" viewBox="0 0 30 30" fill="none">

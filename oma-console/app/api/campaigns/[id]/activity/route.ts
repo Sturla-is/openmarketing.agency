@@ -3,6 +3,7 @@
 import { getSessionUser } from "@/lib/auth/dal";
 import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { campaignActivityQuery, readCampaignActivity } from "@/lib/server/campaigns/campaign-activity";
+import { plain } from "@/lib/server/desktop/plain";
 
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -17,9 +18,9 @@ export async function GET(request: Request, context: RouteContext<"/api/campaign
     return Response.json(await readCampaignActivity(user.id, id, query.data), { headers });
   } catch (error) {
     const status = error instanceof WorkspaceRequestError ? error.status : 503;
-    const message = status === 404 ? "This campaign activity is unavailable. Confirm the workspace service is up to date."
+    const message = status === 404 ? plain("This campaign activity is unavailable. Confirm the workspace service is up to date.")
       : status === 413 ? "This runtime log exceeds the display size limit."
-        : "Couldn’t read campaign activity from oma-agent. Try refreshing.";
+        : plain("Couldn’t read campaign activity from oma-agent. Try refreshing.");
     return Response.json({ error: message }, { status: status === 404 || status === 413 ? status : 503, headers });
   }
 }

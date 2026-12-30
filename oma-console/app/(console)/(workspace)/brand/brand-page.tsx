@@ -14,6 +14,8 @@ import { requireUser } from "@/lib/auth/dal";
 import type { SavedBrand, SavedCampaign } from "@/lib/server/agent/agent-workspace";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import { BrandScope } from "./brand-scope";
+import { plain } from "@/lib/server/desktop/plain";
+import { Problem } from "@/components/shell/still-starting";
 
 export type BrandTab = "overview" | "channels" | "research" | "playbook" | "assets";
 
@@ -108,8 +110,8 @@ export function BrandMissing({ error }: { error?: string }) {
         <div>
           <h1>Brand</h1>
           {error
-            ? <p className="ds-problem" role="alert">{error}</p>
-            : <p>No brand is saved yet. oma-agent saves it when it researches your business at the start.</p>}
+            ? <Problem error={error}><p className="ds-problem" role="alert">{error}</p></Problem>
+            : <p>{plain("No brand is saved yet. oma-agent saves it when it researches your business at the start.")}</p>}
         </div>
       </header>
     </div>

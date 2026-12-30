@@ -11,6 +11,7 @@ import { chatInstructions } from "@/lib/server/chat/chat-instructions";
 import { loadAgentWorkspace, workspaceId } from "./agent-workspace";
 import { loadSettings } from "@/lib/server/shared/settings";
 import { readText } from "@/lib/server/shared/http";
+import { plain } from "@/lib/server/desktop/plain";
 
 const runId = z.string().regex(/^run_[A-Za-z0-9_-]{1,128}$/);
 export const scopedAgentSessionId = /^oma_[a-f0-9]{32}_([a-f0-9-]{36})$/;
@@ -77,7 +78,7 @@ const handleSchema = z.string().regex(/^run_[A-Za-z0-9_-]{1,128}\.[A-Za-z0-9_-]{
 
 export class AgentChatError extends Error {
   constructor(readonly status: number, message: string) {
-    super(message);
+    super(plain(message));
   }
 }
 
@@ -214,7 +215,7 @@ function projectRun(payload: unknown, key: string): AgentRun {
   const run = parsed.data;
   const pendingSteer = run.pending_steer ? { pendingSteer: run.pending_steer.replaceAll(key, "[redacted]") } : {};
   if (run.status === "completed") return { status: "completed", answer: (run.output ?? "").replaceAll(key, "[redacted]"), ...pendingSteer };
-  if (run.status === "failed") return { status: "failed", failureReason: describeRunFailure(run, "chat"), ...pendingSteer };
+  if (run.status === "failed") return { status: "failed", failureReason: plain(describeRunFailure(run, "chat")), ...pendingSteer };
   if (!runningStatuses.has(run.status)) return { status: "failed", ...pendingSteer };
   const prompt = pendingRunPrompt(run.pending_controls, key);
   const phase = prompt?.kind === "approval" ? "waiting_for_approval"
@@ -424,7 +425,7 @@ export async function getAgentRunProgress(userId: string, handle: unknown, scope
     status,
     ...(message ? { message } : {}),
     ...(prompt ? { prompt } : {}),
-    ...(status === "failed" ? { failureReason: describeRunFailure(parsed.data, "setup") } : {}),
+    ...(status === "failed" ? { failureReason: plain(describeRunFailure(parsed.data, "setup")) } : {}),
     ...(outputTokens === undefined ? {} : { outputTokens }),
     ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
     ...runActivity(parsed.data, config.key, status === "running"),

@@ -14,6 +14,7 @@ import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
 import { hostKeysMessage, hostSuppliesKeys } from "../settings/host-keys";
 import { isDesktop } from "../shared/desktop";
+import { plain } from "../desktop/plain";
 
 export const workspaceId = z.string().max(64).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+|__[a-z0-9]+)*$/);
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -315,7 +316,7 @@ const savedCampaignJob = z.object({ revision, job: savedAgentJob.extend({ id: sc
 export class WorkspaceRequestError extends Error {
   /** `code`: a stable reason the agent gave beside its message, such as `schedule_expired`. */
   constructor(readonly status: number, message: string, readonly code?: string) {
-    super(message);
+    super(plain(message));
   }
 }
 
@@ -482,7 +483,7 @@ export async function loadAgentWorkspace(): Promise<{ records?: AgentWorkspace; 
   if (!workspaceConfigured()) return {};
   try {
     const result = inventory.safeParse(await workspaceRequest("/workspace"));
-    return result.success ? { records: result.data } : { error: "The agent workspace returned invalid records." };
+    return result.success ? { records: result.data } : { error: plain("The agent workspace returned invalid records.") };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return { error: error.message };
     throw error;
@@ -515,7 +516,7 @@ export async function loadBrandDocument(id: string, docId: string) {
   }
   try {
     const parsed = brandDocument.safeParse(await workspaceRequest("/workspace/brands/" + id + "/documents/" + docId));
-    return parsed.success ? { document: parsed.data } : { error: "The agent workspace returned an invalid document.", status: 502 };
+    return parsed.success ? { document: parsed.data } : { error: plain("The agent workspace returned an invalid document."), status: 502 };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return { error: error.message, status: error.status };
     throw error;
@@ -526,7 +527,7 @@ export async function loadAgentProfile(id: string) {
   if (!workspaceId.safeParse(id).success) return { error: "This agent profile was not found." };
   try {
     const parsed = documentBody.safeParse(await workspaceRequest("/workspace/agents/" + id + "/profile"));
-    return parsed.success ? { profile: parsed.data } : { error: "The agent workspace returned an invalid profile." };
+    return parsed.success ? { profile: parsed.data } : { error: plain("The agent workspace returned an invalid profile.") };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return error.status === 404 ? {} : { error: error.message };
     throw error;
@@ -1412,7 +1413,7 @@ async function applyCampaignConfiguration(
   if (workspace.error) return { error: workspace.error };
   const campaign = workspace.records?.campaigns.find((item) => item.id === id);
   const current = campaign?.configuration;
-  if (!campaign || !current) return { error: "Couldn’t load this campaign’s settings. Check that oma-agent is running." };
+  if (!campaign || !current) return { error: plain("Couldn’t load this campaign’s settings. Check that oma-agent is running.") };
   if (current.revision !== settings.revision) return { error: "This campaign changed. Reload its settings and try again." };
   // Blank fields mean the workspace's model, which the host supplies; a campaign's saved override may stay.
   const ownModel = Boolean(settings.provider || settings.modelId || settings.baseUrl) && (settings.provider !== current.provider
@@ -1443,7 +1444,7 @@ async function applyCampaignConfiguration(
     }));
   } catch (error) {
     const message = error instanceof WorkspaceRequestError && [404, 409, 422].includes(error.status)
-      ? error.message : "Couldn’t save the campaign settings. Check that oma-agent is running.";
+      ? error.message : plain("Couldn’t save the campaign settings. Check that oma-agent is running.");
     return stopped.resume
       ? { configuration: { ...current, revision: stopped.revision }, error: "Campaign stopped. " + message }
       : { error: message };
@@ -1460,7 +1461,7 @@ async function applyCampaignConfiguration(
       : "Reload campaign settings and try again.";
     return {
       configuration: saved,
-      error: (stopped.resume ? "Campaign stopped. " : "") + "Settings were saved, but oma-agent could not sync the campaign. " + recovery,
+      error: (stopped.resume ? "Campaign stopped. " : "") + plain("Settings were saved, but oma-agent could not sync the campaign. ") + recovery,
     };
   }
   if (!start) {

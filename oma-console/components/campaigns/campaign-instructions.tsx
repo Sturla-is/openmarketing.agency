@@ -11,6 +11,7 @@ import { agents as mascots, teamAgents } from "@/components/design-system";
 import { InstructionsHistory } from "@/components/campaigns/instructions-history";
 import { instructionsStatus, type Tone } from "@/lib/campaigns/campaign-instructions";
 import type { CampaignInstructions as SavedInstructions } from "@/lib/server/agent/agent-workspace";
+import { Problem } from "@/components/shell/still-starting";
 import "./campaign-instructions.css";
 
 const statusState: Record<Tone, string | undefined> = { good: "connected", working: "working", attention: "attention", idle: undefined };
@@ -53,7 +54,7 @@ export function CampaignInstructions({ campaignId, instructions, error, team }: 
     return (
       <section className="ins-card" aria-labelledby="set-instructions">
         <div className="ins-intro"><h2 id="set-instructions">Instructions</h2></div>
-        <p className="cmp-problem" role="alert">{error ?? "Couldn’t load the campaign’s instructions. Refresh to try again."}</p>
+        <Problem error={error}><p className="cmp-problem" role="alert">{error ?? "Couldn’t load the campaign’s instructions. Refresh to try again."}</p></Problem>
       </section>
     );
   }

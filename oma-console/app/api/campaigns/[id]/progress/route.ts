@@ -3,6 +3,7 @@
 import { getSessionUser } from "@/lib/auth/dal";
 import { campaignTaskId, readCampaignProgress, readCampaignTaskActivity } from "@/lib/server/campaigns/campaign-progress";
 import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -19,7 +20,7 @@ export async function GET(request: Request, context: RouteContext<"/api/campaign
   } catch (error) {
     const missing = error instanceof WorkspaceRequestError && error.status === 404;
     return Response.json({ error: missing && task ? "Task not found on this campaign’s board."
-      : "Couldn’t read campaign progress. Check that oma-agent is running with the updated workspace service." },
+      : plain("Couldn’t read campaign progress. Check that oma-agent is running with the updated workspace service.") },
     { status: missing ? 404 : 503, headers });
   }
 }

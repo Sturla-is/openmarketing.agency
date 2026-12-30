@@ -12,6 +12,7 @@ import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import "@/components/documents/workspace-record-detail.css";
 import "@/components/documents/workspace-document.css";
 import { AgentProfileSkeleton } from "@/components/shell/page-skeletons";
+import { Problem } from "@/components/shell/still-starting";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -35,7 +36,7 @@ async function AgentProfile({ params }: Props) {
         <header className="record-heading">
           <div>
             <h1>Agent profile unavailable</h1>
-            <p className="form-error" role="alert">{error}</p>
+            <Problem error={error}><p className="form-error" role="alert">{error}</p></Problem>
           </div>
         </header>
       </div>

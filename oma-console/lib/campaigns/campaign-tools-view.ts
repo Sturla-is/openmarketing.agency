@@ -317,7 +317,8 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
   }
   const alternative = isAlternative(row, status);
   if (way === "connect") {
-    if (status.hostKeys && !status.configured) return { note: `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
+    if (status.hostKeys && !status.configured) return { note: status.desktop ? `${name} can’t be connected yet. Try again in a moment.`
+      : `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
     if (!status.configured) return { note: `Add your Composio key in Settings to connect ${name}.`, label: "Open Settings", href: "/settings#composio-url" };
     const signedIn = row.composio ? status.connections[row.composio] === true && !row.account_missing : false;
     const binding = connectionForSource(row, status, localAppPreview(row), { source: "composio" }) ?? undefined;

@@ -12,6 +12,7 @@ import { workspaceConfigured, workspaceRequest, WorkspaceRequestError, type Save
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 import { campaignPath } from "@/lib/shared/console-links";
+import { plain } from "@/lib/server/desktop/plain";
 
 const PATH = "/workspace/accounts";
 
@@ -50,7 +51,7 @@ export async function readSavedAccounts(): Promise<SavedAccounts> {
     if (error instanceof WorkspaceRequestError && error.status === 404) return nothing("Update OMA to see its passwords here.");
     // The vault can't be opened, or the workspace can't be reached: the message says which.
     if (error instanceof WorkspaceRequestError && error.status === 503) return nothing(error.message);
-    return nothing("Couldn’t read the accounts OMA keeps. Reload the page to try again.");
+    return nothing(plain("Couldn’t read the accounts OMA keeps. Reload the page to try again."));
   }
 }
 

@@ -1,13 +1,15 @@
 /** Shows the live data sources and the saved inputs and output for a campaign dashboard. */
 
 import type { AnalyticsReport } from "@/lib/results/analytics";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 export function AnalyticsGenerationDetails({ report }: { report?: AnalyticsReport | null }) {
+  const say = usePlainWords();
   return (
     <details className="analytics-generation">
       <summary>Generation details</summary>
       <div className="analytics-generation-body">
-        <p>oma-agent’s default profile generates the OpenUI layout once. The console saves its source in SQLite and reads new observations as they become available.</p>
+        <p>{say("oma-agent’s default profile generates the OpenUI layout once. The console saves its source in SQLite and reads new observations as they become available.")}</p>
         <h3>Data sources</h3>
         <dl>
           <div>

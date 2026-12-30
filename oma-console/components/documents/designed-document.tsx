@@ -12,6 +12,7 @@ import { DocumentCoverTitle, documentLibrary } from "@/lib/documents/document-li
 import type { DocumentLayout } from "@/lib/server/documents/document-layout";
 import { parseWorkspaceDocument } from "@/lib/documents/workspace-document";
 import { Cushion } from "@/components/design-system";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 type DocumentProps = DesignRequest & {
   markdown: string;
@@ -101,6 +102,7 @@ function DocumentPage(props: DocumentProps) {
 
 /** Shows the saved prompts and OpenUI source behind a designed page, as the analytics dashboard does. */
 function DocumentGenerationDetails({ layout }: { layout: DocumentLayout }) {
+  const say = usePlainWords();
   return (
     <details className="document-generation">
       <summary>Generation details</summary>
@@ -108,7 +110,7 @@ function DocumentGenerationDetails({ layout }: { layout: DocumentLayout }) {
         <p>The default agent saved this layout on <time dateTime={new Date(layout.generatedAt).toISOString()}>{new Date(layout.generatedAt).toISOString().slice(0, 10)}</time>.</p>
         {layout.generation ? <>
           <GenerationText label="System prompt" text={layout.generation.systemPrompt} />
-          <GenerationText label="User message" text={layout.generation.userMessage}>The user message is unavailable for this oma-agent version.</GenerationText>
+          <GenerationText label="User message" text={layout.generation.userMessage}>{say("The user message is unavailable for this oma-agent version.")}</GenerationText>
         </> : <p>Prompts were unavailable when this page was designed. Redesign to capture them.</p>}
         <GenerationText label="Agent-generated OpenUI source" text={layout.source} />
       </div>

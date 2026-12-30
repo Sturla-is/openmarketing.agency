@@ -46,6 +46,8 @@ import "@/components/campaigns/app-login.css";
 import "@/components/publications/block-questions-form.css";
 import "./reply/reply-blocks.css";
 import { CrewAvatar, CrewStack, Cushion, logos, objects } from "@/components/design-system";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
+import { Problem } from "@/components/shell/still-starting";
 
 function runKey(threadId: string, campaignId?: string) {
   return "oma:run:" + (campaignId ?? "workspace") + ":" + threadId;
@@ -227,6 +229,7 @@ export function HermesChat({
   if (history.active && hasBlocks(history.active.messages)) use(loadReplyParts());
   const router = useRouter();
   const showChatError = useContext(ChatErrorToastContext);
+  const desktop = useDesktopMode();
   const headingId = useId();
   const [navigating, startTransition] = useTransition();
   const [draft, setDraft] = useState<string>();
@@ -822,13 +825,14 @@ export function HermesChat({
         {!handle && " This chat will resume when the results arrive."}
       </p>}
       {unavailable && !error && <p className="runtime-progress" role="status">Couldn’t refresh session activity.</p>}
-      {(error || history.error) && <p className="form-error chat-error" role="alert">{error || history.error}</p>}
+      {(error || history.error) && (status.ready || !desktop) && <Problem error={error ? undefined : history.error}>
+        <p className="form-error chat-error" role="alert">{error || history.error}</p></Problem>}
       {guidanceError && <p className="form-error chat-error" role="status">{guidanceError}</p>}
       {!status.ready ? (
-        <div className="runtime-composer runtime-chat-offline">
+        <div className="runtime-composer runtime-chat-offline" data-starting={desktop || undefined}>
           <p>{status.message}</p>
           <Cushion size="sm" disabled={navigating} onClick={() => startTransition(() => router.refresh())}>
-            <RefreshCw size={16} aria-hidden="true" /> {navigating ? "Checking…" : "Check connection"}
+            <RefreshCw size={16} aria-hidden="true" /> {navigating ? "Checking…" : desktop ? "Try again" : "Check connection"}
           </Cushion>
         </div>
       ) : <>

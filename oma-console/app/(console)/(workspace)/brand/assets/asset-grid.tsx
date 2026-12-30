@@ -9,6 +9,7 @@ import { Download } from "lucide-react";
 import { BrandAssetPreview } from "@/components/brand/brand-asset-preview";
 import { darkColor } from "@/lib/brand/brand-board";
 import { uploadKeptFile } from "@/lib/chat/chat-attachments";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 export type AssetShow = "logos" | "colours" | "images" | "fonts" | "files";
 
@@ -34,6 +35,7 @@ const kinds: { id: AssetShow; label: string; note: string }[] = [
 const countOf = (items: BrandAssetItem[]) => items.reduce((sum, item) => sum + (item.swatches?.length ?? 1), 0);
 
 export function BrandAssetGrid({ items }: { items: BrandAssetItem[] }) {
+  const say = usePlainWords();
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [show, setShow] = useState<AssetShow | "all">("all");
@@ -113,8 +115,7 @@ export function BrandAssetGrid({ items }: { items: BrandAssetItem[] }) {
         ))}
         {!items.length && (
           <p className="bp-empty">
-            No assets saved yet. oma-agent saves the logos, colours and images it finds when it researches your brand.
-            Upload your own files, and it uses them too.
+            {say("No assets saved yet. oma-agent saves the logos, colours and images it finds when it researches your brand. Upload your own files, and it uses them too.")}
           </p>
         )}
       </section>

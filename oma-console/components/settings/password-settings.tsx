@@ -7,6 +7,7 @@ import Link from "next/link";
 import { KeyRound } from "lucide-react";
 
 import { lastChanged, madeByWords, type AccountKind, type SavedAccount, type SavedAccounts } from "@/lib/settings/saved-accounts";
+import { Problem } from "@/components/shell/still-starting";
 import { PasswordReveal } from "./password-reveal";
 
 /** `source` is the part of OMA whose failure leaves the group unread. */
@@ -45,7 +46,7 @@ function AccountRow({ account }: { account: SavedAccount }) {
 }
 
 export function PasswordSettings({ saved: { accounts, unavailable, skipped, error } }: { saved: SavedAccounts }) {
-  if (error) return <div className="pwd-page"><p className="ds-warn" role="alert">{error}</p></div>;
+  if (error) return <div className="pwd-page"><Problem error={error}><p className="ds-warn" role="alert">{error}</p></Problem></div>;
   const shown = groups.flatMap((group) => {
     const rows = accounts.filter(({ kind }) => kind === group.kind);
     // The vault holds the online accounts and the inbox, so one line says that neither could be read.

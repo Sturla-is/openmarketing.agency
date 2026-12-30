@@ -30,6 +30,7 @@ import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
 import { stepTools } from "@/lib/campaigns/plan-flow";
 import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
 import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 import "@/components/campaigns/app-login.css";
 import "@/components/campaigns/badge-choice.css";
 import "@/components/campaigns/campaign-tool-picker.css";
@@ -74,7 +75,8 @@ export function ConnectStep({ campaign, drawing, initial, appLogin, badges, revi
 }
 
 /** Without Composio nothing can be signed in to: the owner adds its key, unless the hosting service supplies the keys. */
-function ComposioKeyNote({ hostKeys }: { hostKeys?: boolean }) {
+function ComposioKeyNote({ hostKeys, desktop }: { hostKeys?: boolean; desktop?: boolean }) {
+  if (desktop) return <p className="fc-notice">App sign-ins aren’t ready yet. Try again in a moment.</p>;
   if (hostKeys) return <p className="fc-notice">Your hosting service hasn’t turned on app sign-ins yet.</p>;
   return <p className="fc-notice">OMA signs in to your apps through Composio. <a href="/settings#composio-url" target="_blank" rel="noreferrer">Add your Composio key</a> first, then come back here.</p>;
 }
@@ -84,7 +86,8 @@ function ComposioKeyNote({ hostKeys }: { hostKeys?: boolean }) {
  * meanwhile. The owner only signs in; the campaign takes the accounts over once it is installed.
  */
 function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; setup: "planning" | "installing"; initial?: CampaignToolConnections }) {
-  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
+  const say = usePlainWords();
+  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked));
   const rows = data?.early ? data.integrations ?? [] : [];
   const alone = data ? ungroupedTools(data) : [];
   const groups = data ? toolGroups(data) : [];
@@ -105,7 +108,7 @@ function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; se
       </p>
       {data && rows.length > 0 && (
         <>
-          {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} />}
+          {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} desktop={data.desktop} />}
           {alone.length > 0 && <div className="fc-tools">{tiles(alone, data)}</div>}
           {groups.map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
         </>
@@ -125,7 +128,8 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
   savedRevision?: string; onReady: (ready: boolean) => void;
 }) {
   const router = useRouter();
-  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
+  const say = usePlainWords();
+  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked));
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
   const { data, loading } = status;
@@ -159,7 +163,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
         <PlanDialog name={campaign.name} plan={drawing} open={reading} onOpenChange={setReading}
           trigger={<button type="button" className="fc-plan-ready"><Check size={14} strokeWidth={2.6} aria-hidden="true" />The full plan is ready <span>· {steps} {steps === 1 ? "step" : "steps"}, written for your brand</span></button>} />
       )}
-      {data?.configured === false && rows.some(({ composio }) => composio) && <ComposioKeyNote hostKeys={data.hostKeys} />}
+      {data?.configured === false && rows.some(({ composio }) => composio) && <ComposioKeyNote hostKeys={data.hostKeys} desktop={data.desktop} />}
       {!data && status.loading && <SectionSkeleton label="Checking the campaign’s tools…" shape="cards" count={3} />}
       {status.error && <p className="fc-problem" role="alert">{status.error} <button type="button" className="ds-quiet-link" onClick={() => void refresh(true)}>Try again</button></p>}
       {data && (

@@ -32,6 +32,8 @@ import { noSandboxApprovals, type SandboxApprovals } from "@/lib/sandbox/sandbox
 import type { CampaignPublicationGroup } from "@/lib/server/publications/agent-publications";
 import type { BlockedTasks } from "@/lib/server/campaigns/blocked-tasks";
 import type { CampaignAppLogin } from "@/lib/server/agent/agent-workspace";
+import { StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 import { useAsked } from "./asked";
 import { PublicationBlocker, TaskBlocker } from "./blockers";
@@ -321,6 +323,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
   const lead = twoSections ? "Posts and replies OMA drafted. Nothing goes out until you say so."
     : "See each post the way it will look on its platform, then approve it.";
 
+  const starting = [error, blocked?.error, ...groups.map((group) => group.error), ...requests.requests.errors].includes(stillStarting);
   return (
     <div className="apx-page">
       <header className="apx-head">
@@ -331,10 +334,11 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
         {hasAny && section === "posts" && approvable.length > 1 && <button type="button" className="apx-all" disabled={bulk.busy} onClick={approveAll}>
           <Check size={16} strokeWidth={2.4} aria-hidden="true" />{bulk.busy ? "Approving…" : `Approve all ${approvable.length}`}</button>}
       </header>
-      {error && <p role="alert" className="ds-problem">{error}</p>}
-      {blocked?.error && <p role="alert" className="ds-problem">{blocked.error}</p>}
+      {starting && <StillStarting />}
+      {error && error !== stillStarting && <p role="alert" className="ds-problem">{error}</p>}
+      {blocked?.error && blocked.error !== stillStarting && <p role="alert" className="ds-problem">{blocked.error}</p>}
       {bulk.error && <p role="alert" className="ds-problem">{bulk.error}</p>}
-      {groups.filter((group) => group.error || group.skipped > 0).map((group) => <p key={group.id} role="alert" className="ds-problem">
+      {groups.filter((group) => group.error !== stillStarting && (group.error || group.skipped > 0)).map((group) => <p key={group.id} role="alert" className="ds-problem">
         {group.name}: {group.error ?? `${group.skipped} ${group.skipped === 1 ? "draft has" : "drafts have"} data OMA couldn’t read.`}</p>)}
 
       <SandboxRequests {...requests} campaigns={campaigns} />
@@ -406,7 +410,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
         {section === "posts" && tab !== "approval" && moreTasks > 0 && <p className="apx-hint">
           {moreTasks} more {moreTasks === 1 ? "task needs" : "tasks need"} you. Answer these first and the rest show up here.</p>}
         {older && <Link className="apx-soft apx-older" href={`/approvals?campaign=${encodeURIComponent(chosen)}&before=${older}`}>Older drafts</Link>}
-      </> : !error && !asking && <CaughtUp groups={groups} step={step} />}
+      </> : !error && !asking && !starting && <CaughtUp groups={groups} step={step} />}
 
       {/* The open item, centred over the board: the scrim behind it closes it, as Escape and the close button do. */}
       {current && <div className="apx-scrim" aria-hidden="true" onClick={closeDrawer} />}

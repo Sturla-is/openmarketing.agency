@@ -45,6 +45,8 @@ import type { CampaignAppLogin, CampaignKanbanStatus } from "@/lib/server/agent/
 import type { CampaignActivityIndex } from "@/lib/server/campaigns/campaign-activity";
 import type { CampaignProgressSnapshot, ModelBudget } from "@/lib/server/campaigns/campaign-progress";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 type UpdatePublication = typeof updateCampaignPublicationAction;
 const noRuns: ScheduledRun[] = [];
@@ -119,6 +121,8 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   const connected = toolData?.integrations?.filter((row) => toolConnected(row, toolData)).map(({ name }) => name) ?? [];
   const ids = team?.ids ?? Object.keys(agents);
 
+  const starting = [publicationsError, blockers.error, activity?.error].includes(stillStarting);
+
   if (trace) return <div className="cmp-overview"><Trace row={trace} campaignId={campaignId} onBack={() => setTrace(undefined)} /></div>;
   return (
     <div className="cmp-overview">
@@ -136,8 +140,9 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
             {waitingCount > 0 && <span className="cmp-count">{waitingCount}</span>}
             <Link className="cmp-see-all" href={approvalsPath(campaignId)}>See all<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>
           </div>
-          {publicationsError && <p className="cmp-problem" role="alert">{publicationsError}</p>}
-          {blockers.error && <p className="cmp-problem" role="alert">{blockers.error}</p>}
+          {starting && <StillStarting />}
+          {publicationsError && publicationsError !== stillStarting && <p className="cmp-problem" role="alert">{publicationsError}</p>}
+          {blockers.error && blockers.error !== stillStarting && <p className="cmp-problem" role="alert">{blockers.error}</p>}
           {unblocked && (
             <section className="cmp-dcard cmp-dq" data-done="" role="status">
               <span className="cmp-dq-face" aria-hidden="true"><CrewAvatar role={unblocked.role} size={44} /></span>
@@ -149,7 +154,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
             ? <WaitingDeck key={[...issues.map(({ id }) => id), ...(listing?.listings.map(({ id, revision }) => `${id}:${revision}`) ?? []),
               ...waiting.map(({ id }) => id)].join()} campaignId={campaignId} campaignName={campaignName} blockers={blockers.items} issues={issues}
               ask={listing} items={waiting} publications={publications} agents={agents} update={update} onUnblocked={setUnblocked} />
-            : !publicationsError && !blockers.error && !unblocked && <NothingWaiting campaignId={campaignId} publications={publications} agents={agents}
+            : !publicationsError && !blockers.error && !unblocked && !starting && <NothingWaiting campaignId={campaignId} publications={publications} agents={agents}
               activity={activity} progress={progress} running={running} approves={approves} connected={connected} />}
           {blockers.more > 0 && <p className="cmp-note">{blockers.more} more {blockers.more === 1 ? "task needs" : "tasks need"} your answer.{" "}
             <Link href={approvalsPath(campaignId)}>See them in Approvals</Link></p>}
@@ -527,7 +532,7 @@ function Activities({ campaignId, agents, state, onOpen }: {
         <Link className="cmp-see-all" href={campaignPath(campaignId, "activity")}>See all<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>
       </div>
       {!state && <SectionSkeleton label="Loading activity…" count={4} bare />}
-      {state?.error && <p className="cmp-problem" role="status">{state.error}</p>}
+      {state?.error && state.error !== stillStarting && <p className="cmp-problem" role="status">{state.error}</p>}
       {state?.data && !days.length && <p className="cmp-note">The agents’ work shows up here once the campaign is running.</p>}
       {days.map((day, index) => index === 0 ? (
         <div key={day.label}>

@@ -19,6 +19,8 @@ import {
   firstSessionThread, focusCampaign, sessionDone, type FirstSessionState, type ThreadCampaign, type ThreadMessage,
 } from "@/lib/onboarding/first-session";
 import { ago, feedHeading, thinkingFeed } from "@/lib/onboarding/thinking-feed";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
+import { StillStarting } from "@/components/shell/still-starting";
 
 const second = 1_000;
 const minute = 60 * second;
@@ -104,6 +106,7 @@ export function HomeView({ session: read, error, chat }: {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [retrying, startRetry] = useTransition();
+  const desktop = useDesktopMode();
   const refresh = useCallback(() => startRefresh(() => router.refresh()), [router]);
   // A read that fails leaves the last good session on screen; the banner says so.
   const [kept, setKept] = useState(read);
@@ -136,7 +139,7 @@ export function HomeView({ session: read, error, chat }: {
   return (
     <div className="hm">
       <div className="hm-main">
-        {error && <Unreachable error={error} retrying={retrying} retry={() => startRetry(() => router.refresh())} />}
+        {error && (desktop ? <StillStarting /> : <Unreachable error={error} retrying={retrying} retry={() => startRetry(() => router.refresh())} />)}
         {messages.length > 0 && (
           <section className="hm-thread" aria-label="OMA">
             {messages.map((message) => <Message key={message.id} message={message} />)}

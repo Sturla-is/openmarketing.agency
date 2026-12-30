@@ -22,6 +22,9 @@ import { Cushion } from "@/components/design-system";
 import { PublicationNote } from "@/components/publications/publication-note";
 import { taskFailureLine } from "@/lib/campaigns/campaign-overview";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { usePlainWords } from "@/components/shell/desktop-mode";
+import { Problem, StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 type Group = "all" | TaskGroup;
@@ -75,7 +78,7 @@ function TaskDetail({ path, refresh, agents }: { path: string; refresh: number; 
   if (!state) return <SectionSkeleton label="Loading task activity…" shape="lines" count={5} bare />;
   const task = state.data;
   return <>
-    {state.error && <p className="ds-problem" role="status">{state.error}</p>}
+    {state.error && <Problem error={state.error}><p className="ds-problem" role="status">{state.error}</p></Problem>}
     {task && <>
       <KanbanBody body={task.body} userSummary={task.userSummary} className="doc-compact campaign-progress-text" originalLabel="Original task description" />
       {task.blockReason && <div className="campaign-progress-warning"><strong>Needs you</strong>
@@ -117,6 +120,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
   group?: TaskGroup;
 }) {
   const path = "/api/campaigns/" + campaign + "/progress";
+  const say = usePlainWords();
   const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState<Group>(group ?? "all");
   const [query, setQuery] = useState("");
@@ -150,6 +154,8 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
     return null;
   }
 
+  const starting = state?.error === stillStarting;
+  const look = () => setRefresh((value) => value + 1);
   return (<>
     <section className="campaign-progress" aria-labelledby={id + "-tasks"}>
       <header className="campaign-progress-header">
@@ -161,16 +167,17 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
             {state?.updatedAt && <> · updated {relativeTime(new Date(state.updatedAt))}</>}
           </p>
         </div>
-        <Cushion size="control" type="button" onClick={() => setRefresh((value) => value + 1)}>
+        {!starting && <Cushion size="control" type="button" onClick={look}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </Cushion>
+        </Cushion>}
       </header>
       {!state && <SectionSkeleton label="Loading campaign progress…" count={5} />}
-      {state?.error && <p className="ds-problem" role="status">{state.error}{snapshot ? " Showing the last available progress." : ""}</p>}
+      {starting ? <StillStarting retry={look} />
+        : state?.error && <p className="ds-problem" role="status">{state.error}{snapshot ? " Showing the last available progress." : ""}</p>}
       {kanban.state === "ready" && ((state?.error && !snapshot) || snapshot?.board.state === "unavailable") &&
         <CampaignKanban status={kanban} />}
       {snapshot && <>
-        {snapshot.board.state !== "ready" ? <p className="campaign-progress-empty">{boardMessages[snapshot.board.state]}</p>
+        {snapshot.board.state !== "ready" ? <p className="campaign-progress-empty">{say(boardMessages[snapshot.board.state])}</p>
           : tasks.length === 0 ? <div className="campaign-progress-empty-state">
             <p><strong>No tasks yet.</strong> Tasks appear here as the campaign’s agents add them to Kanban.</p>
           </div>

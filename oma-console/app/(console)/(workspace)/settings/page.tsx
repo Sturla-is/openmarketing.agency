@@ -16,6 +16,7 @@ import { readSandbox } from "@/lib/server/sandbox/sandbox";
 import "@/components/settings/settings-shell.css";
 import "@/components/settings/agent-settings.css";
 import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
+import { StillStarting } from "@/components/shell/still-starting";
 import "./settings.css";
 import "./sandbox.css";
 
@@ -25,9 +26,9 @@ async function AgentSettings() {
   await requireUser();
   const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), readMaintenance(), readSandbox()]);
   if (!records?.standaloneModels) {
+    if (isDesktop()) return <StillStarting />;
     return <p className="ds-warn" role={error ? "alert" : "status"}>
-      {error ?? (isDesktop() ? "OMA isn’t ready yet. Reload in a moment."
-        : "Start the full Open Marketing Agency stack to configure the default and maintenance agents.")}
+      {error ?? "Start the full Open Marketing Agency stack to configure the default and maintenance agents."}
     </p>;
   }
   return <>

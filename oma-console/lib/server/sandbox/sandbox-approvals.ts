@@ -11,6 +11,7 @@ import {
   type SandboxApprovals, type SandboxSource,
 } from "@/lib/sandbox/sandbox-approvals";
 import { workspaceConfigured, workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 import { hostRequest, Missing, readSandbox } from "./sandbox";
@@ -57,7 +58,7 @@ export async function readSandboxApprovals(): Promise<SandboxApprovals> {
       return { items, errors: skipped ? [`${skipped} ${skipped === 1 ? "request has" : "requests have"} data OMA couldn’t read, so you can’t answer ${skipped === 1 ? "it" : "them"} here.`] : [] };
     } catch (error) {
       if (error instanceof Missing || (error instanceof ApiError && error.status === 404)) return noSandboxApprovals;
-      return { items: [], errors: [unreadable[source]] };
+      return { items: [], errors: [plain(unreadable[source])] };
     }
   }));
   const open = (item: SandboxApproval) => item.state === "pending" || item.state === "running";

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
+import { plain } from "@/lib/server/desktop/plain";
 
 const PATH = "/workspace/agents/default/tools";
 const command = z.strictObject({
@@ -43,6 +44,6 @@ export async function defaultAgentToolsResponse(request: Request, getOwner: () =
     if (error instanceof WorkspaceRequestError && [403, 404, 409, 422, 429, 503].includes(error.status)) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: "The agent workspace is unavailable. Check that Console and oma-agent are both up to date." }, 503);
+    return json({ error: plain("The agent workspace is unavailable. Check that Console and oma-agent are both up to date.") }, 503);
   }
 }

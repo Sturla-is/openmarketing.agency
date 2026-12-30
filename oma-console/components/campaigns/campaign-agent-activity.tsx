@@ -13,6 +13,7 @@ import { ActivityLog, Trace } from "./campaign-overview";
 import { useCampaignFeed } from "./use-campaign-feed";
 import { Cushion, objects } from "@/components/design-system";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { Problem } from "@/components/shell/still-starting";
 
 export function CampaignAgentActivity({ campaign, agents }: { campaign: string; agents: Record<string, string> }) {
   const [offset, setOffset] = useState(0);
@@ -41,7 +42,7 @@ export function CampaignAgentActivity({ campaign, agents }: { campaign: string; 
         </label>}
       </div>
       {!state && <SectionSkeleton label="Loading activity…" count={5} bare />}
-      {state?.error && <p className="cmp-problem" role="status">{state.error}</p>}
+      {state?.error && <Problem error={state.error}><p className="cmp-problem" role="status">{state.error}</p></Problem>}
       {state?.data?.partial && <p className="cmp-note" role="status">Some of the agents’ activity couldn’t be read just now.</p>}
       {state?.data && !days.length && <p className="cmp-note">
         {agent ? "Nothing from this agent here yet." : "The agents’ work shows up here once the campaign is running."}</p>}

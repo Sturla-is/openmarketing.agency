@@ -7,6 +7,7 @@ import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import {
   findPreview, loadPreviewPart, previewFileHeaders as headers, previewFileResponse, readPreviewToken,
 } from "@/lib/server/publications/previews";
+import { plain } from "@/lib/server/desktop/plain";
 
 const text = (status: number, body: string) =>
   new Response(body, { status, headers: { ...headers, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
@@ -27,6 +28,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     return response ?? text(404, "This preview file is not available.");
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
-    return text(error.status === 503 ? 503 : 502, "The agent workspace is unavailable.");
+    return text(error.status === 503 ? 503 : 502, plain("The agent workspace is unavailable."));
   }
 }

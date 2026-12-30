@@ -5,6 +5,7 @@ import { whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
+import { plain } from "@/lib/server/desktop/plain";
 
 export async function POST(request: Request) {
   if (!await getSessionUser()) return json({ error: "Sign in to link WhatsApp." }, 401);
@@ -25,6 +26,6 @@ export async function POST(request: Request) {
     if (error instanceof ApiError || (error instanceof WorkspaceRequestError && error.status !== 404)) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: "Linking WhatsApp requires an updated, running OMA Agent." }, 503);
+    return json({ error: plain("Linking WhatsApp requires an updated, running OMA Agent.") }, 503);
   }
 }

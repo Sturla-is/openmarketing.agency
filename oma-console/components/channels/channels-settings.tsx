@@ -13,6 +13,9 @@ import { messagingMarks, objects, type MessagingApp } from "@/components/design-
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { WhatsAppPanel } from "@/components/channels/whatsapp-link";
 import type { ChannelSettings, ChannelUpdate } from "@/lib/settings/channel-settings";
+import { usePlainWords } from "@/components/shell/desktop-mode";
+import { StillStarting } from "@/components/shell/still-starting";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 import "./channels-settings.css";
 
@@ -153,7 +156,8 @@ function Mark({ platform, on, size }: { platform: MessagingApp; on: boolean; siz
 }
 
 function StatusPill({ status }: { status: string }) {
-  return <span className="chn-pill" data-tone={statusTone(status)}><i aria-hidden="true" />{status}</span>;
+  const say = usePlainWords();
+  return <span className="chn-pill" data-tone={statusTone(status)}><i aria-hidden="true" />{say(status)}</span>;
 }
 
 /** The small round badge on a tile's corner: a tick once connected, a plus while it can still be added. */
@@ -169,19 +173,21 @@ function Badge({ on }: { on: boolean }) {
 }
 
 function ChannelTile({ platform, settings, onOpen }: { platform: MessagingApp; settings: ChannelSettings; onOpen: (platform: MessagingApp) => void }) {
+  const say = usePlainWords();
   const status = channelStatus(settings, platform);
+  const line = statusLine(platform, status);
   const on = status === "Connected";
   const card = useId();
   const [left, top] = places[platform];
   return (
     <div className="chn-slot" data-channel={platform} data-on={on} style={{ left, top }}>
-      <button type="button" className="chn-tile" aria-label={`${channelNames[platform]}: ${status}`} aria-describedby={card}
+      <button type="button" className="chn-tile" aria-label={`${channelNames[platform]}: ${say(status)}`} aria-describedby={card}
         onClick={() => onOpen(platform)}>
         <span className="chn-face"><Mark platform={platform} on={false} /><Mark platform={platform} on /><Badge on={on} /></span>
       </button>
       <div className="chn-card-pop" id={card}>
         <div className="chn-pop-top"><strong>{channelNames[platform]}</strong><StatusPill status={status} /></div>
-        <p>{statusLine(platform, status)}</p>
+        <p>{typeof line === "string" ? say(line) : line}</p>
         {isNew(settings.connections[platform])
           ? <button type="button" className="chn-xs" data-kind="primary" tabIndex={-1} onClick={() => onOpen(platform)}>Connect {channelNames[platform]}</button>
           : <button type="button" className="chn-xs" tabIndex={-1} onClick={() => onOpen(platform)}>Manage</button>}
@@ -217,6 +223,7 @@ function ChannelMap({ settings, onOpen }: { settings: ChannelSettings; onOpen: (
 }
 
 function ConnectMenu({ settings, onOpen }: { settings?: ChannelSettings; onOpen: (platform: MessagingApp) => void }) {
+  const say = usePlainWords();
   const [open, setOpen] = useState(false);
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -248,7 +255,7 @@ function ConnectMenu({ settings, onOpen }: { settings?: ChannelSettings; onOpen:
               <button key={platform} type="button" role="menuitem" onClick={() => { setOpen(false); onOpen(platform); }}>
                 <Mark platform={platform} on size={18} />
                 <span>{channelNames[platform]}</span>
-                <small data-tone={statusTone(status)}>{status}</small>
+                <small data-tone={statusTone(status)}>{say(status)}</small>
               </button>
             );
           })}
@@ -320,6 +327,7 @@ function CredentialPanel({ platform, connection, busy, save, onCancel }: {
   save: (update: ManagedChannelUpdate) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const say = usePlainWords();
   const [guide, setGuide] = useState(false);
   const { allowedLabel, placeholder, button } = connectionDetails[platform];
   const saved = (key: string) => connection?.savedFields.includes(key) ?? false;
@@ -347,7 +355,7 @@ function CredentialPanel({ platform, connection, busy, save, onCancel }: {
             ? <>Discord blocked the connection. In the Developer Portal, open <strong>Bot → Privileged Gateway Intents</strong>. Turn on <strong>Server Members Intent</strong> and <strong>Message Content Intent</strong>, and select <strong>Save Changes</strong>. Then disconnect and reconnect Discord here.</>
             : connection.issue === "discord_auth_error"
               ? <>Discord rejected the bot token. In the Developer Portal, open <strong>Bot → Reset Token</strong>, then paste and save the new token here.</>
-              : "The gateway could not start this channel. Check the credentials and agent logs."}
+              : say("The gateway could not start this channel. Check the credentials and agent logs.")}
         </p>}
         {!connection && <p className="chn-problem">Update OMA Agent to connect {channelNames[platform]}.</p>}
         {connection?.disabled && <p className="chn-text" role="status">Reconnect this channel to resume messages and alerts.</p>}
@@ -412,6 +420,7 @@ function ChannelDialog({ platform, settings, busy, centre, error, save, onClose,
   onClose: () => void;
   onLinked: () => void;
 }) {
+  const say = usePlainWords();
   const connection = settings.connections[platform];
   const fresh = isNew(connection);
   const on = channelStatus(settings, platform) === "Connected";
@@ -429,7 +438,7 @@ function ChannelDialog({ platform, settings, busy, centre, error, save, onClose,
             </div>
             <Dialog.Close className="chn-close" aria-label="Close" disabled={busy}><span aria-hidden="true">✕</span></Dialog.Close>
           </div>
-          {error && <p className="chn-problem" role="alert">{error}</p>}
+          {error && <p className="chn-problem" role="alert">{say(error)}</p>}
           <ChannelPanel platform={platform} settings={settings} busy={busy} save={save} onCancel={onClose} onLinked={onLinked} />
         </Dialog.Content>
       </Dialog.Portal>
@@ -438,6 +447,7 @@ function ChannelDialog({ platform, settings, busy, centre, error, save, onClose,
 }
 
 function Toast({ toast, centre, onDone }: { toast: ChannelToast; centre?: number; onDone: () => void }) {
+  const say = usePlainWords();
   useEffect(() => {
     const timer = setTimeout(onDone, 7000);
     return () => clearTimeout(timer);
@@ -447,12 +457,13 @@ function Toast({ toast, centre, onDone }: { toast: ChannelToast; centre?: number
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <path d="M5 10.4L8.4 13.6L15 6.8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <div><strong>{toast.title}</strong><p>{toast.detail}</p></div>
+      <div><strong>{toast.title}</strong><p>{typeof toast.detail === "string" ? say(toast.detail) : toast.detail}</p></div>
     </div>
   );
 }
 
 export function ChannelsSettings({ initial, initialError }: { initial?: ChannelSettings; initialError?: string }) {
+  const say = usePlainWords();
   const [settings, setSettings] = useState(initial);
   const [error, setError] = useState(initialError ?? "");
   const [notice, setNotice] = useState("");
@@ -528,6 +539,7 @@ export function ChannelsSettings({ initial, initialError }: { initial?: ChannelS
     recheck("whatsapp");
   }
 
+  const starting = say(error) === stillStarting;
   const connected = settings ? apps.filter((platform) => channelStatus(settings, platform) === "Connected").length : 0;
   return (
     <div className="chn-page" ref={page}>
@@ -541,13 +553,13 @@ export function ChannelsSettings({ initial, initialError }: { initial?: ChannelS
       <section className="chn-card" aria-label="Your channels">
         <div className="chn-card-top">
           <p>Each channel only answers the people you allow.</p>
-          <button type="button" className="chn-secondary" disabled={busy} onClick={() => void load()}>
+          {!starting && <button type="button" className="chn-secondary" disabled={busy} onClick={() => void load()}>
             <span aria-hidden="true">↻</span> Refresh status
-          </button>
+          </button>}
         </div>
-        {!open && error && <p className="chn-problem" role="alert">{error}</p>}
+        {!open && error && (starting ? <StillStarting retry={() => void load()} /> : <p className="chn-problem" role="alert">{say(error)}</p>)}
         {(notice || (busy && !open)) && <p className="chn-note" role="status">{busy ? "Updating Channels…" : notice}</p>}
-        {settings && !settings.gatewayRunning && <p className="chn-note" data-tone="warn">The gateway is offline. Saved changes apply when it starts.</p>}
+        {settings && !settings.gatewayRunning && <p className="chn-note" data-tone="warn">{say("The gateway is offline. Saved changes apply when it starts.")}</p>}
         {settings && <ChannelMap settings={settings} onOpen={choose} />}
         {settings && (
           <div className="chn-legend">

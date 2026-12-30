@@ -1,0 +1,26 @@
+/** The desktop app's line while OMA doesn't answer yet, with the one button that looks again. */
+
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useTransition, type ReactNode } from "react";
+
+import { Cushion } from "@/components/design-system";
+import { stillStarting } from "@/lib/desktop/plain-words";
+
+export function StillStarting({ retry }: { /** How a page that reads by itself looks again. */ retry?: () => void }) {
+  const router = useRouter();
+  const [trying, startTry] = useTransition();
+  return (
+    <div className="ds-warn still-starting">
+      <span role="alert">{stillStarting}</span>
+      <Cushion type="button" size="xs" tone="white" disabled={trying} onClick={retry ?? (() => startTry(() => router.refresh()))}>
+        {trying ? "Trying…" : "Try again"}</Cushion>
+    </div>
+  );
+}
+
+/** A page's problem as the page writes it, or that line. Only the desktop app's server answers with it. */
+export function Problem({ error, children }: { error?: string; children: ReactNode }) {
+  return error === stillStarting ? <StillStarting /> : children;
+}

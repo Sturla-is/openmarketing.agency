@@ -51,6 +51,8 @@ import "@/components/publications/block-questions-form.css";
 import "@/components/publications/task-thread.css";
 import { CampaignSkeleton } from "@/components/shell/page-skeletons";
 import "./campaign.css";
+import { plain } from "@/lib/server/desktop/plain";
+import { Problem } from "@/components/shell/still-starting";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -81,7 +83,7 @@ async function Detail({ params, searchParams }: Props) {
       <div className="agent-playbook-page campaign-page">
         <Link className="back-link" href="/campaigns"><ArrowLeft size={14} aria-hidden="true" /> Campaigns</Link>
         <header className="campaign-heading"><h1>Campaign unavailable</h1></header>
-        <p className="form-error" role="alert">{error}</p>
+        <Problem error={error}><p className="form-error" role="alert">{error}</p></Problem>
       </div>
     );
   }
@@ -170,7 +172,7 @@ async function readPublications(id: string): Promise<{ items: CampaignPublicatio
     return { items: (await listCampaignPublications(id, undefined, 50)).publications };
   } catch (error) {
     const old = error instanceof WorkspaceRequestError && error.status === 404 && error.message === "Unknown workspace request.";
-    return { items: [], error: old ? "Reviewing drafts here needs a newer oma-agent." : "Couldn’t load the drafts waiting for you. Refresh to try again." };
+    return { items: [], error: plain(old ? "Reviewing drafts here needs a newer oma-agent." : "Couldn’t load the drafts waiting for you. Refresh to try again.") };
   }
 }
 
@@ -179,7 +181,7 @@ async function readInstructions(id: string): Promise<{ saved?: CampaignInstructi
   try {
     return { saved: await readCampaignInstructions(id) };
   } catch (error) {
-    return { error: error instanceof WorkspaceRequestError ? error.message : "Couldn’t load the campaign’s instructions." };
+    return { error: error instanceof WorkspaceRequestError ? error.message : plain("Couldn’t load the campaign’s instructions.") };
   }
 }
 

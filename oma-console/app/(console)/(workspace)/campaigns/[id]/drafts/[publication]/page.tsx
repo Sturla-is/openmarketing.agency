@@ -23,6 +23,7 @@ import "@/components/documents/workspace-document.css";
 import "@/app/(console)/(workspace)/approvals/approvals.css";
 import "@/components/publications/draft-editor.css";
 import { DraftSkeleton } from "@/components/shell/page-skeletons";
+import { Problem } from "@/components/shell/still-starting";
 
 export const metadata = { title: "Edit post" };
 
@@ -67,7 +68,7 @@ function Unavailable({ campaignId, problem }: { campaignId: string; problem?: st
   return (
     <div className="page-content">
       <Link className="back-link" href={campaignPath(campaignId)}><ArrowLeft size={14} aria-hidden="true" /> Campaign</Link>
-      <p className="form-error" role="alert">{problem}</p>
+      <Problem error={problem}><p className="form-error" role="alert">{problem}</p></Problem>
     </div>
   );
 }

@@ -11,7 +11,8 @@ import { campaignWord } from "@/app/onboarding/campaign-look";
 import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
-import { useDesktopMode } from "@/components/shell/desktop-mode";
+import { useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
+import { StillStarting } from "@/components/shell/still-starting";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { campaignSetupPath } from "@/lib/shared/console-links";
 import { platformName, platformTile } from "@/lib/brand/platform-look";
@@ -130,10 +131,10 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
               {words ? `No campaign matches “${query.trim()}”.` : "No campaigns here yet."}</p>}
           </div>
         </>
-      ) : (
+      ) : desktop ? <StillStarting /> : (
         <div className="empty-state campaign-empty">
           <h3>Campaign workspace unavailable</h3>
-          <p role={error ? "alert" : undefined}>{error ?? (desktop ? "OMA isn’t ready yet. Reload in a moment." : "Start the full Docker stack to access saved campaigns.")}</p>
+          <p role={error ? "alert" : undefined}>{error ?? "Start the full Docker stack to access saved campaigns."}</p>
         </div>
       )}
     </div>
@@ -315,13 +316,14 @@ function RunControl({ campaign, changeRun }: { campaign: SavedCampaignSummary; c
 }
 
 function ProjectSetup({ needsRetry }: { needsRetry: boolean }) {
+  const say = usePlainWords();
   return (
     <section className="campaign-setup" aria-labelledby="campaign-setup-heading">
       <div>
         <h2 id="campaign-setup-heading">{needsRetry ? "Finish sending your project" : "Start with your project"}</h2>
-        <p>{needsRetry
+        <p>{say(needsRetry
           ? "Your project links are saved. Reopen setup to send them to oma-agent."
-          : "Share a website or GitHub repository so oma-agent has context to plan your campaigns."}</p>
+          : "Share a website or GitHub repository so oma-agent has context to plan your campaigns.")}</p>
         <Cushion tone="navy" size="control" asChild><Link href="/onboarding">
           {needsRetry ? "Finish project setup" : "Set up your project"}<ArrowRight size={16} aria-hidden="true" />
         </Link></Cushion>

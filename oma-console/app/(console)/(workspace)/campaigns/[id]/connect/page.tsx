@@ -22,6 +22,7 @@ import "@/components/campaigns/badge-choice.css";
 import "@/components/campaigns/composio-wallet-note.css";
 import "@/components/campaigns/tool-account.css";
 import { ConnectSkeleton } from "@/components/shell/page-skeletons";
+import { Problem } from "@/components/shell/still-starting";
 import "./connect.css";
 
 type Props = { params: Promise<{ id: string }> };
@@ -41,7 +42,7 @@ async function Connect({ params }: Props) {
     return (
       <div className="cnx-page">
         <header className="cnx-top"><Link href="/campaigns">Back to campaigns</Link></header>
-        <main className="cnx-main"><p className="cnx-problem" role="alert">{error}</p></main>
+        <main className="cnx-main"><Problem error={error}><p className="cnx-problem" role="alert">{error}</p></Problem></main>
       </div>
     );
   }

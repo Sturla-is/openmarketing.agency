@@ -4,8 +4,17 @@
 
 import { createContext, useContext } from "react";
 
+import { plainWords } from "@/lib/desktop/plain-words";
+
 export const DesktopMode = createContext(false);
 
 export function useDesktopMode() {
   return useContext(DesktopMode);
+}
+
+const asItIs = (text: string) => text;
+
+/** Turns a message for the owner into the desktop app's plain words. On a server it stays as it is. */
+export function usePlainWords() {
+  return useDesktopMode() ? plainWords : asItIs;
 }
