@@ -19,6 +19,7 @@ class Fake {
   ensure() { return this.starting ??= this.start().finally(() => { this.starting = undefined; }); }
   async start() {
     if (this.running) return;
+    await pause(this.startMs ?? 0);
     if (this.fail) throw new Error('no browser');
     this.server = createServer(async (request, response) => {
       const url = new URL(request.url, 'http://x'), text = (await Array.fromAsync(request)).join(''), body = text ? JSON.parse(text) : {};
@@ -46,6 +47,7 @@ class Fake {
       const tab = mine.find(({ tabId }) => url.pathname.startsWith(`/tabs/${tabId}/`));
       if (!tab) return reply(404, { error: 'Tab not found' });
       if (url.pathname.endsWith('/slow')) await pause(300);
+      if (url.pathname.endsWith('/long')) await pause(5600);
       if (url.pathname.endsWith('/screenshot')) return response.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.from([1, 2, 3]));
       if (body.expression && !body.expression.includes('dispatchEvent')) return reply(200, { result: JSON.stringify([{ at: 0, name: 'title', type: 'text', value: tab.typed ?? 'typed' }]) });
       if (body.expression) {
@@ -287,4 +289,116 @@ test('two windows that fail together do not wait for each other', { timeout: 15_
   window.refuse = () => false;
   assert.deepEqual(opened?.map(({ reason }) => reason?.message), ['No page', 'No page']);
   assert.deepEqual([await on(user, mine), await on(other, theirs), window.running], ['background', 'background', false]);
+});
+
+const list = async (userId) => (await ask('GET', `/tabs?userId=${userId}`)).body.tabs.map(({ tabId }) => tabId);
+/** The person closes the window of one page, or of all. */
+const shut = (userId, ...at) => window.tabs.set(userId, at.length ? window.tabs.get(userId).filter((_, i) => !at.includes(i)) : []);
+
+test('nobody hears that a page is gone when the person has just closed its window', async () => {
+  const mine = await open(user);
+  await front.open(user);
+  shut(user);
+  assert.deepEqual(await list(user), [mine], 'Approvals looks before the front has noticed');
+  assert.equal(await on(user, mine), 'background');
+  await front.open(user);
+  shut(user);
+  assert.equal(await on(user, mine), 'background', 'an agent asks for the page itself');
+  // And the person wants it back at once.
+  await front.open(user);
+  shut(user);
+  await front.open(user);
+  assert.deepEqual([front.state(user).state, await on(user, mine)], ['open', 'window']);
+  // The window's browser ended.
+  await window.stop();
+  assert.deepEqual(await list(user), [mine]);
+  assert.equal(await on(user, mine), 'background');
+});
+
+test('a page whose window the person closed is not lost while other windows stay', async () => {
+  const [asked, second] = [await open(user, 'https://asked.example/'), await open(user, 'https://second.example/')];
+  background.tabs.get(user)[0].typed = 'their words';
+  await front.open(user);
+  window.tabs.get(user).push({ tabId: randomUUID(), url: 'https://popup.example/', listItemId: 'work', fields: [], late: 0 });
+  await pause(2500);
+  shut(user, 0, 2);
+  assert.deepEqual((await list(user)).sort(), [asked, second].sort(), 'a popup that is gone is gone');
+  assert.equal(front.state(user).state, 'open', 'the person may still work in the other window');
+  assert.equal(window.tabs.get(user).length, 1, 'looking opens nothing');
+  await front.open(user); // Show the window
+  assert.deepEqual(window.tabs.get(user).map(({ url, typed }) => [url, typed]), [['https://second.example/', 'typed'], ['https://asked.example/', 'their words']]);
+  shut(user, 1);
+  await front.done(user);
+  assert.deepEqual([await on(user, asked), await on(user, asked), window.tabs.get(user).length], ['window', 'window', 2], 'the agent asks for it, and it opens once');
+  shut(user, 1);
+  await front.close(user);
+  assert.deepEqual([await on(user, asked), await on(user, second), background.tabs.get(user).length], ['background', 'background', 2]);
+});
+
+test('a page that opens nowhere right now is kept for a few tries', async () => {
+  const [mine, down] = [await open(user, 'https://one.example/'), await open(user, 'https://down.example/')];
+  const refuse = (what, { url } = {}) => what === 'POST /tabs' && url.includes('down');
+  Object.assign(window, { refuse }); Object.assign(background, { refuse });
+  await front.open(user); await front.close(user);
+  assert.deepEqual((await list(user)).sort(), [mine, down].sort());
+  background.refuse = () => false;
+  assert.equal(await on(user, down), 'background');
+  // The background browser itself can't start.
+  await front.open(user);
+  await background.stop(); background.fail = true;
+  await front.close(user);
+  assert.deepEqual((await list(user)).sort(), [mine, down].sort());
+  background.fail = false;
+  assert.deepEqual([await on(user, mine), await on(user, down)], ['background', 'background']);
+  assert.equal(background.tabs.get(user)[0].typed, 'typed');
+  // One whose site stays away is gone in the end, and the agent hears it.
+  background.refuse = window.refuse = refuse;
+  await front.open(user); await front.close(user);
+  assert.equal((await ask('POST', `/tabs/${down}/click`, { userId: user })).status, 404);
+  assert.deepEqual(await list(user), [mine]);
+});
+
+test('a role never moves away under a request, however long that takes', { timeout: 40_000 }, async () => {
+  const mine = await open(user), long = ask('POST', `/tabs/${mine}/long`, { userId: user });
+  await pause(50);
+  const moving = front.open(user);
+  assert.deepEqual([(await long).status, (await long).body.on], [200, 'background']);
+  await moving;
+  await front.close(user);
+  background.tabMs = 5600;
+  const made = open(user, 'https://late.example/');
+  await pause(50);
+  background.tabMs = 0;
+  await front.open(user);
+  assert.equal(await on(user, await made), 'window');
+  // One that never ends: the window doesn't open, and nothing is cut off.
+  await front.close(user);
+  front.busyMs = 200;
+  const other = ask('POST', `/tabs/${mine}/slow`, { userId: user });
+  await pause(20);
+  await assert.rejects(front.open(user), /busy/);
+  assert.deepEqual([(await other).body.on, front.state(user).state, await on(user, mine)], ['background', 'closed', 'background']);
+  await front.open(user);
+  const last = ask('POST', `/tabs/${mine}/slow`, { userId: user });
+  await pause(20);
+  await assert.rejects(front.close(user), /busy/);
+  assert.deepEqual([(await last).body.on, front.state(user).state, await on(user, mine)], ['window', 'open', 'window']);
+});
+
+test('a role never opens in the window while its first request still starts the background browser', async () => {
+  background.startMs = 400;
+  const mine = open(user);
+  await pause(50);
+  await front.open(user);
+  assert.equal(await on(user, await mine), 'window');
+});
+
+test('a closed window is noticed also when it could not come to the front', async () => {
+  const mine = await open(user);
+  front.system.bringToFront = async () => { throw new Error('no'); };
+  await assert.rejects(front.open(user), /no/);
+  assert.equal(front.state(user).state, 'open');
+  shut(user);
+  await closed(user);
+  assert.equal(await on(user, mine), 'background');
 });
