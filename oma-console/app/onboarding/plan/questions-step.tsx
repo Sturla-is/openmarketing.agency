@@ -7,15 +7,22 @@
 
 import { useId } from "react";
 
-import { askedQuestions, pressOption, type SetupAnswers, type SetupQuestion } from "@/lib/onboarding/setup-questions";
+import { appsToInstall, askedQuestions, pressOption, type SetupAnswers, type SetupQuestion } from "@/lib/onboarding/setup-questions";
 
-export function QuestionsStep({ questions, answers, done, onChange }: {
+import { AppInstalls } from "./app-installs";
+
+export function QuestionsStep({ questions, answers, done, saved = false, installing = false, onChange }: {
   questions: SetupQuestion[]; answers: SetupAnswers;
   /** The person went on, so this shows what they picked. */
   done: boolean;
+  /** What they picked is saved, so the apps they said yes to can be installed. */
+  saved?: boolean;
+  /** They answered on this page just now, so the installs start without another press. */
+  installing?: boolean;
   onChange: (answers: SetupAnswers) => void;
 }) {
   const id = useId();
+  const apps = done && saved ? appsToInstall(questions, answers) : [];
   const rows = askedQuestions(questions, answers).filter((question) => !done || answers[question.id]?.length);
   return (
     <>
@@ -35,6 +42,7 @@ export function QuestionsStep({ questions, answers, done, onChange }: {
           ))}
         </div>
       )}
+      {apps.length > 0 && <AppInstalls apps={apps} start={installing} />}
     </>
   );
 }

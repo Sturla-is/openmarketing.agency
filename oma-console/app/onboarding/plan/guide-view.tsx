@@ -99,6 +99,8 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
   // What the owner picks; until they do, their saved answers stand in, or what the research suggests.
   const [picked, setPicked] = useState<SetupAnswers>();
   const answers = picked ?? openingAnswers(campaign ?? {});
+  // The campaign whose questions were answered on this page, so what they said yes to is installed right away.
+  const [answeredFor, setAnsweredFor] = useState<string>();
   // Nothing is missing any more, so the owner can start the campaign.
   const [ready, setReady] = useState(false);
   const step = campaign?.running ? undefined : currentStep(guide);
@@ -154,7 +156,8 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
     // Until what they wrote is saved, the page still holds the text from before it.
     const rules = connect === undefined || busy ? text : instructions?.text ?? text;
     if (guide.asked !== undefined) {
-      show("questions", guide.asked, picking, <QuestionsStep questions={campaign.questions ?? []} answers={answers} done={plan !== undefined} onChange={setPicked} />);
+      show("questions", guide.asked, picking, <QuestionsStep questions={campaign.questions ?? []} answers={answers} done={plan !== undefined}
+        saved={screen.campaign?.id === campaign.id && screen.guide.shown[0] !== undefined} installing={answeredFor === campaign.id} onChange={setPicked} />);
     }
     if (plan !== undefined) {
       const answered = Object.keys(givenAnswers(campaign.questions ?? [], answers)).length > 0;
@@ -194,7 +197,10 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
     const next: Record<GuideStep, StepMove> = {
       questions: {
         label: "Continue", disabled: held,
-        press: () => finish("questions", sent, () => finishQuestionsAction(campaign.id, givenAnswers(campaign.questions ?? [], answers), sent)),
+        press: () => {
+          setAnsweredFor(campaign.id);
+          finish("questions", sent, () => finishQuestionsAction(campaign.id, givenAnswers(campaign.questions ?? [], answers), sent));
+        },
       },
       plan: { label: "Continue", disabled: held, press: () => goOnFrom("plan") },
       agents: { label: "Continue", disabled: held, press: () => goOnFrom("agents") },

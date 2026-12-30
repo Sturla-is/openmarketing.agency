@@ -11,8 +11,9 @@ export const setupQuestion = z.object({
   id: text, ask: text,
   /** Several options can be picked. */
   multiple: z.boolean(),
-  /** Asked only once the answer to this earlier question brings a tool. */
+  /** Asked only once the answer to this earlier question brings a tool, or is one of `only`. */
   after: z.string().optional(),
+  only: z.array(z.string()).optional(),
   /** What OMA's research found out already, picked ahead for the owner to check. */
   suggested: z.array(z.string()),
   options: z.array(z.object({
@@ -21,6 +22,8 @@ export const setupQuestion = z.object({
     alone: z.boolean(),
     /** Whether it stands for a tool to connect. */
     tool: z.boolean(),
+    /** The app of OMA that picking it installs. */
+    install: z.string().optional(),
   })).min(1),
 });
 export type SetupQuestion = z.infer<typeof setupQuestion>;
@@ -34,12 +37,18 @@ export function openingAnswers({ questions = [], answers }: { questions?: SetupQ
   return answers ?? Object.fromEntries(questions.flatMap(({ id, suggested }) => suggested.length ? [[id, suggested]] : []));
 }
 
-/** The questions to ask now: one that follows another waits until that one's answer brings a tool. */
+/** The questions to ask now: one that follows another waits until that one's answer brings a tool, or is one of its `only`. */
 export function askedQuestions(questions: SetupQuestion[], answers: SetupAnswers) {
-  return questions.filter(({ after }) => {
+  return questions.filter(({ after, only }) => {
     const first = after === undefined ? undefined : questions.find(({ id }) => id === after);
-    return !first || first.options.some(({ id, tool }) => tool && answers[first.id]?.includes(id));
+    return !first || first.options.some(({ id, tool }) => (only ? only.includes(id) : tool) && answers[first.id]?.includes(id));
   });
+}
+
+/** The apps of OMA that the owner said yes to installing, by id. */
+export function appsToInstall(questions: SetupQuestion[], answers: SetupAnswers) {
+  return [...new Set(askedQuestions(questions, answers).flatMap(({ id, options }) =>
+    options.flatMap(({ id: option, install }) => install && answers[id]?.includes(option) ? [install] : [])))];
 }
 
 /** The answers once an option was pressed. Pressing a picked one again leaves the question open. */

@@ -435,7 +435,9 @@ const answerCampaignQuestionsTool = defineTool({
   description: "Save the owner's answers to the questions of a campaign being set up (questions in read_first_campaign), such as "
     + "which video tool to use or whether the site's code is on GitHub. The campaign then has the tools they picked and not the "
     + "others, and its plan follows the answers. Ask the owner; don't choose for them. Leave out a question they left open. "
-    + "suggested is only what OMA's research found. The answers replace earlier ones, until the campaign first starts.",
+    + "suggested is only what OMA's research found. The answers replace earlier ones, until the campaign first starts. A picked "
+    + "option with `install` names an app of OMA that the owner said yes to: this tool doesn't install it, so do that next with "
+    + "plan_app_change and confirm_app_change. OMA connects it to the campaign once it runs.",
   access: "write",
   idempotent: true,
   input: {

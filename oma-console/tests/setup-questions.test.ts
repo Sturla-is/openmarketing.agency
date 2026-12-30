@@ -6,7 +6,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { QuestionsStep } from "../app/onboarding/plan/questions-step";
-import { askedQuestions, givenAnswers, openingAnswers, pressOption, type SetupAnswers, type SetupQuestion } from "../lib/onboarding/setup-questions";
+import { installApp } from "../lib/apps/install-app";
+import { appsToInstall, askedQuestions, givenAnswers, openingAnswers, pressOption, type SetupAnswers, type SetupQuestion } from "../lib/onboarding/setup-questions";
 
 const option = (id: string, tool = true, alone = false) => ({ id, label: id.toUpperCase(), tool, alone });
 const video: SetupQuestion = { id: "video", ask: "Which video tool?", multiple: true, suggested: [], options: [option("kling"), option("fal"), option("none", false, true)] };
@@ -34,6 +35,38 @@ test("the research picks ahead until the owner answered, also when they left all
   assert.deepEqual(openingAnswers({ questions: known }), { video: ["fal"] });
   assert.deepEqual(openingAnswers({ questions: known, answers: {} }), {});
   assert.deepEqual(openingAnswers({}), {});
+});
+
+test("an app is installed only for a yes to a question that is still asked", () => {
+  const blog: SetupQuestion = { id: "blog", ask: "Where?", multiple: false, suggested: [], options: [option("wordpress"), option("none")] };
+  const own: SetupQuestion = { id: "own", ask: "Install one?", multiple: false, after: "blog", only: ["none"], suggested: [],
+    options: [{ ...option("yes"), install: "wordpress" }, option("no", false)] };
+  const apps = (answers: SetupAnswers) => appsToInstall([blog, own], answers);
+  assert.deepEqual(apps({ blog: ["none"], own: ["yes"] }), ["wordpress"]);
+  assert.deepEqual([apps({ blog: ["none"], own: ["no"] }), apps({ blog: ["none"] }), apps({ blog: ["wordpress"], own: ["yes"] })], [[], [], []]);
+});
+
+test("an install sets the host up first, waits for the end and never installs twice", async () => {
+  const host = { initialized: false, state: "", fails: false, done: [] as string[] };
+  const client = {
+    inventory: async () => ({ instance_id: "host", initialized: host.initialized, apps: [{ app_id: "umami", name: "Umami", description: "", version: "1", installable: true, settings: [],
+      deployment: host.state ? { deployment_id: "one", version: "1", state: host.state, url: null } : null }] }),
+    preview: async ({ action }: { action: string }) => ({ plan_id: action, steps: [] }),
+    execute: async (plan: string) => ({ operation_id: plan, status: "running" as const }),
+    status: async (id: string) => {
+      host.done.push(id);
+      if (id === "install" && host.fails) return { operation_id: id, status: "failed" as const, error: "No space left." };
+      if (id === "init") host.initialized = true; else host.state = "running";
+      return { operation_id: id, status: "succeeded" as const };
+    },
+  };
+  const install = () => installApp("umami", new AbortController().signal, client, 0);
+  host.fails = true;
+  await assert.rejects(install, /No space left/);
+  host.fails = false;
+  assert.equal(await install(), "installed");
+  assert.equal(await install(), "installed");
+  assert.deepEqual(host.done, ["init", "install", "install"]);
 });
 
 test("the owner sees what they picked, and afterwards only what they answered", () => {
