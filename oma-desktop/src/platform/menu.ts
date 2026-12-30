@@ -3,7 +3,7 @@ import type { HeavyTask, MenuActions, MenuState } from './types';
 
 export type Line = { type?: 'separator' | 'checkbox'; label?: string; enabled?: boolean; checked?: boolean; click?: () => void };
 
-const why: Record<string, string> = { battery: 'waits until the Mac is plugged in', queue: 'waits for its turn', memory: 'waits for free memory', user: 'paused' };
+const why: Record<string, string> = { battery: 'battery is low, waits for power', queue: 'waits for its turn', memory: 'waits for free memory', user: 'paused' };
 function describe({ title, state, reason, progress }: HeavyTask) {
   if (state !== 'running') return `${title}: ${why[reason ?? ''] ?? (state === 'paused' ? 'paused' : 'waits')}`;
   return progress === null ? title : `${title}: ${Math.round(progress)}%`;

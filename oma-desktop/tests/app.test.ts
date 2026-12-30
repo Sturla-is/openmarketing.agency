@@ -79,7 +79,7 @@ test('the menu shows the heavy work and holds it', () => {
   const { tasks, paused } = readTasks(at);
   const actions: MenuActions = { open: () => did.push('open'), pause: on => did.push(`pause ${on}`), startNow: id => did.push(`now ${id}`), startAtLogin: on => did.push(`login ${on}`), quit: () => did.push('quit') };
   const lines = menuLines({ status: 'OMA is running', tasks, paused, startAtLogin: true }, actions);
-  assert.deepEqual(lines.map(({ label, type }) => label ?? type), ['OMA is running', 'Video for Monday: 42%', 'Clip: waits until the Mac is plugged in', 'Pause', 'Start now on battery',
+  assert.deepEqual(lines.map(({ label, type }) => label ?? type), ['OMA is running', 'Video for Monday: 42%', 'Clip: battery is low, waits for power', 'Pause', 'Start now on battery',
     'separator', 'Open OMA', 'Start OMA when I log in', 'separator', 'Quit OMA']);
   for (const { click } of lines) click?.();
   assert.deepEqual(did, ['pause true', 'now b', 'open', 'login false', 'quit']);
