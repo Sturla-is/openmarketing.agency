@@ -26,14 +26,15 @@ const require = createRequire(import.meta.url);
 // The reader's clock: null as on the server, unless a test sets the minute it reads the page at.
 let clock: number | null = null;
 // The publisher's browser as a window in OMA Desktop: nothing, as on a server, unless a test shows one.
-let appWindow: Pick<ReturnType<typeof import("../app/(console)/(workspace)/approvals/use-browser-window").useBrowserWindow>, "shown" | "opened"> = { shown: undefined, opened: false };
+function noWindow() { return { shown: undefined, opened: false, inApp: false, silent: false }; }
+let appWindow: Pick<ReturnType<typeof import("../app/(console)/(workspace)/approvals/use-browser-window").useBrowserWindow>, "shown" | "opened" | "inApp" | "silent"> = noWindow();
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/post-media.ts": { postFilesAction: async () => ({}), addPostFileAction: async () => ({}), linkPostFileAction: async () => ({}) },
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
   "../components/shared/use-now.ts": { useNow: () => clock },
-  "../app/(console)/(workspace)/approvals/use-browser-window.ts": { useBrowserWindow: () => ({ ...appWindow, setShown: () => {}, ask: async () => true }) },
+  "../app/(console)/(workspace)/approvals/use-browser-window.ts": { useBrowserWindow: () => ({ ...appWindow, setShown: () => {}, heard: () => {}, ask: async () => true }) },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -396,22 +397,37 @@ test("draws a blocked task's Markdown as links, bold and numbered steps, not as 
 test("in OMA Desktop the publisher's browser is a window with one short question", () => {
   const { WindowStep } = require("../app/(console)/(workspace)/approvals/live-browser-window.tsx") as
     typeof import("../app/(console)/(workspace)/approvals/live-browser-window");
-  const step = ({ opened = false, ...shown }: { state?: "opening" | "open"; failed?: boolean; opened?: boolean }) =>
-    render(createElement(WindowStep, { paused: false, window: { opened, setShown: () => {}, ask: async () => true,
+  const step = ({ opened = false, silent = false, ...shown }: { state?: "opening" | "open"; failed?: boolean; opened?: boolean; silent?: boolean }) =>
+    render(createElement(WindowStep, { paused: false, window: { opened, silent, inApp: true, setShown: () => {}, heard: () => {}, ask: async () => true,
       shown: { mode: "window", state: "closed", failed: false, url: "https://saas.test", reason: "Sign in", ...shown } } }));
   assert.match(step({}), /This opens in its own window\. Come back here when you are done\.<\/p><button[^>]*>.*Open the window/);
   assert.match(step({ state: "opening" }), /Opening the window…<\/p><button[^>]*disabled=""/);
   assert.match(step({ state: "open", opened: true }), /Did you finish in the window\?<\/p><button[^>]*>.*Show the window/);
   assert.match(step({ opened: true }), /Did you finish in the window\?/, "closing the window may mean done or not: the person says it");
   assert.match(step({ failed: true }), /role="alert"[^>]*>The window didn’t open\. Try again\./);
-  assert.doesNotMatch(step({}), /role="alert"/);
+  assert.doesNotMatch(step({}), /role="alert"|doesn’t answer/);
+  assert.match(step({ state: "opening", silent: true }), /Opening the window….*The browser doesn’t answer yet\. OMA keeps trying\./);
+});
+
+test("in OMA Desktop a browser that doesn't answer at first is waited for, without a picture's buttons", () => {
+  const { LiveBrowser } = require("../app/(console)/(workspace)/approvals/live-browser.tsx") as
+    typeof import("../app/(console)/(workspace)/approvals/live-browser");
+  const page = () => render(createElement(LiveBrowser, { campaignId: "launch", publicationId: "l1", revision: 1, url: "https://saas.test", reason: "Sign in" }));
+  assert.doesNotMatch(page(), /doesn’t answer/);
+  appWindow = { ...noWindow(), inApp: true, silent: true };
+  try {
+    assert.match(page(), /The browser doesn’t answer yet\. OMA keeps trying\.<\/p>.*Loading the browser….*Done<\/button>/);
+    assert.doesNotMatch(page(), /Type into the page/);
+  } finally {
+    appWindow = noWindow();
+  }
 });
 
 test("in OMA Desktop a person who finished has the Done button, also after a reload or on another screen", () => {
   const { LiveBrowser } = require("../app/(console)/(workspace)/approvals/live-browser.tsx") as
     typeof import("../app/(console)/(workspace)/approvals/live-browser");
   const page = (state: "closed" | "opening" | "open" | "done" | "closing", opened = false) => {
-    appWindow = { opened, shown: { mode: "window", state, failed: false, url: "https://saas.test", reason: "Sign in" } };
+    appWindow = { opened, inApp: true, silent: false, shown: { mode: "window", state, failed: false, url: "https://saas.test", reason: "Sign in" } };
     return render(createElement(LiveBrowser, { campaignId: "launch", publicationId: "l1", revision: 1, url: "https://saas.test", reason: "Sign in" }));
   };
   try {
@@ -421,7 +437,7 @@ test("in OMA Desktop a person who finished has the Done button, also after a rel
     assert.match(page("closed"), /data-tone="navy"[^>]*>Open the window/, "one button leads: first the window");
     assert.match(page("open", true), /data-tone="navy"[^>]*type="submit"[^>]*>Done/, "then Done");
   } finally {
-    appWindow = { shown: undefined, opened: false };
+    appWindow = noWindow();
   }
 });
 

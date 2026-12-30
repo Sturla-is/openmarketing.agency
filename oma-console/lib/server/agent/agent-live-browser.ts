@@ -1,6 +1,7 @@
 /** Shows the publisher's open browser tab to a person and passes their clicks and typing to it. */
 
 import { z } from "zod";
+import { IN_APP } from "@/app/(console)/(workspace)/approvals/browser-view";
 import { publicationId, workspaceId, workspaceRequest, WorkspaceRequestError } from "./agent-workspace";
 
 const picture = z.object({
@@ -64,6 +65,9 @@ const appWindow = z.object({
 export type LiveBrowserWindow = z.infer<typeof appWindow>;
 const windowAction = z.object({ type: z.literal("window"), open: z.boolean() }).strict();
 const onDesktop = () => process.env.OMA_DESKTOP === "1";
+
+/** The headers of each answer about the browser. The page must know that it is in the app also when it hears of no window yet. */
+export const liveBrowserHeaders = (): Record<string, string> => ({ "Cache-Control": "private, no-store", ...(onDesktop() && { [IN_APP]: "1" }) });
 
 function checkedWindow(value: unknown) {
   const result = appWindow.safeParse(value);

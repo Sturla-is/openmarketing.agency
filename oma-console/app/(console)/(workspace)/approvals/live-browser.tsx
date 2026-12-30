@@ -2,7 +2,7 @@
 
 "use client";
 
-import { startTransition, useActionState, useCallback, useEffect, useId, useState, type FormEvent, type PointerEvent } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { answerBlockedTask } from "@/app/actions/tasks";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
@@ -11,7 +11,8 @@ import type { TaskActionResult } from "@/lib/campaigns/tasks";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
-import { WindowStep } from "./live-browser-window";
+import { browserView, endWindow, IN_APP, type StepResult } from "./browser-view";
+import { StillAsking, WindowStep } from "./live-browser-window";
 import { useBrowserWindow } from "./use-browser-window";
 
 const REFRESH_MS = 1500;
@@ -20,6 +21,8 @@ const SCREEN_CHECK_MS = 5000;
 // While OMA opens a closed page again: how often its card is looked for, and when that takes longer than it should.
 const REOPEN_CHECK_MS = 10_000;
 const REOPEN_SLOW_MS = 15 * 60_000;
+// How soon OMA Desktop is asked again for its window when the first answer failed.
+const ASK_AGAIN_MS = 2000;
 // The publisher's tab closed (OMA's browser restarted, or it sat idle too long).
 const GONE = 410;
 // Screen pixels a press must travel before it counts as a drag rather than a click.
@@ -76,7 +79,10 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   const router = useRouter();
   // OMA Desktop: the browser is a window of its own, and this page only asks about it.
   const appWindow = useBrowserWindow(path, useCallback(() => setGone(true), []));
-  const { setShown: showWindow } = appWindow;
+  const { heard: heardOfWindow } = appWindow;
+  // The first request got no answer at all, so nobody knows yet where this is. `asked` counts how often that is found out.
+  const unanswered = useRef(false);
+  const [asked, setAsked] = useState(0);
   const finish = task
     ? async (): Promise<{ message?: string; error?: string }> => {
       const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event,
@@ -86,10 +92,8 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       return answered.message ? { message: "Done. The publisher carries on from here." } : { error: answered.error };
     }
     : updateCampaignPublicationAction.bind(null, campaignId, publicationId);
-  const [result, action, pending] = useActionState(appWindow.shown ? async (last: { message?: string; error?: string }, form: FormData) => {
-    await appWindow.ask(false); // first, because nobody can ask for it once the step is done
-    return finish(last, form);
-  } : finish, {});
+  const [result, action, pending] = useActionState(appWindow.inApp && screen !== null ? (last: StepResult, form: FormData) =>
+    endWindow(appWindow.ask, last, () => finish(last, form)) : finish, {});
   const [reopened, reopen, reopening] = useActionState(async (): Promise<{ message?: string; error?: string }> => {
     if (!task) return {};
     const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: "The tab closed "
@@ -110,20 +114,30 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, [gone, task, finished, reopening, reopened.error, reopen]);
 
   useEffect(() => {
-    let stopped = false;
-    fetch(`${path}/screen`, { cache: "no-store" }).then(async (response) => {
-      const body = await response.json().catch(() => ({}));
+    let stopped = false, timer: number | undefined;
+    async function look() {
+      const response = await fetch(`${path}/screen`, { cache: "no-store" }).catch(() => undefined);
+      const body = await response?.json().catch(() => ({})) ?? {};
       if (stopped) return;
-      if (response.status === GONE) setGone(true);
-      if (response.ok && body.mode === "window") return showWindow(body);
-      if (!response.ok || typeof body.password !== "string") return setScreen(null);
+      if (response?.status === GONE) setGone(true);
+      unanswered.current = !response;
+      const view = browserView(response, body);
+      if (view === "gone") return;
+      if (view === "window") return heardOfWindow(body);
+      if (view === "again") {
+        heardOfWindow();
+        timer = window.setTimeout(look, ASK_AGAIN_MS);
+        return;
+      }
+      if (view === "picture") return setScreen(null);
       const base = `browser-screen/${campaignId}/${key}`;
       const settings = new URLSearchParams({ autoconnect: "true", reconnect: "true", resize: "scale", show_dot: "true",
         path: `${base}/websockify`, password: body.password });
       setScreen(`/${base}/vnc.html#${settings}`);
-    }, () => { if (!stopped) setScreen(null); });
-    return () => { stopped = true; };
-  }, [path, campaignId, key, showWindow]);
+    }
+    void look();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [path, campaignId, key, heardOfWindow, asked]);
 
   // While the real screen shows, notice when its tab goes away (the screen itself would just show another page).
   useEffect(() => {
@@ -138,6 +152,12 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, [path, screen, finished]);
 
   const show = useCallback(async (response: Response) => {
+    // OMA Desktop answers now, and it has a window in place of the picture.
+    if (unanswered.current && response.headers.has(IN_APP)) {
+      unanswered.current = false;
+      setScreen(undefined);
+      return setAsked((before) => before + 1);
+    }
     const body = await response.json().catch(() => ({ error: "Couldn’t reach the publisher’s browser." }));
     if (!response.ok) {
       if (response.status === GONE) setGone(true);
@@ -217,7 +237,9 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
         allow="clipboard-read; clipboard-write" />
     </>}
     {appWindow.shown && !finished && !gone && <WindowStep window={appWindow} paused={pending} />}
-    {screen === undefined && !appWindow.shown && !finished && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}
+    {screen === undefined && !appWindow.shown && !finished && !gone && <>
+      {appWindow.silent && <StillAsking />}
+      <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy></>}
     {screen === null && <>
     <p className="live-browser-hint">This is the publisher&rsquo;s tab on {url}. Click in the picture as you would on
       the page, or press, move and let go to drag. When the check is done, press Done and the publisher carries on

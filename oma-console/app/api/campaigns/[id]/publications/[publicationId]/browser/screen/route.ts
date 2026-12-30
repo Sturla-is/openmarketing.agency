@@ -1,10 +1,10 @@
 /** Where the real screen of the publisher's browser is, while a publication waits on a person's step. */
 
 import { getSessionUser } from "@/lib/auth/dal";
-import { readLiveScreen } from "@/lib/server/agent/agent-live-browser";
+import { liveBrowserHeaders, readLiveScreen } from "@/lib/server/agent/agent-live-browser";
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
-const headers = { "Cache-Control": "private, no-store" };
+const headers = liveBrowserHeaders();
 type Context = RouteContext<"/api/campaigns/[id]/publications/[publicationId]/browser/screen">;
 
 export async function GET(_request: Request, context: Context) {

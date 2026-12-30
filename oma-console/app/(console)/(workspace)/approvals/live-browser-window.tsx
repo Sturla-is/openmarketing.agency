@@ -11,7 +11,12 @@ import type { useBrowserWindow } from "./use-browser-window";
 const OPENING_CHECK_MS = 1000;
 const CHECK_MS = 5000;
 
-export function WindowStep({ window: { shown, opened, setShown, ask }, paused }: {
+/** While the browser doesn't answer: it still starts, or a page is on its way to the window. */
+export function StillAsking() {
+  return <p className="live-browser-hint" role="status">The browser doesn’t answer yet. OMA keeps trying.</p>;
+}
+
+export function WindowStep({ window: { shown, opened, silent, setShown, ask }, paused }: {
   window: ReturnType<typeof useBrowserWindow>;
   /** Done is on its way: nobody may ask about the step meanwhile. */
   paused: boolean;
@@ -33,6 +38,7 @@ export function WindowStep({ window: { shown, opened, setShown, ask }, paused }:
   return <>
     <p className="live-browser-hint" role="status">{busy ? "Opening the window…"
       : opened ? "Did you finish in the window?" : "This opens in its own window. Come back here when you are done."}</p>
+    {silent && !shown.failed && <StillAsking />}
     {shown.failed && !busy && <p role="alert" className="ds-problem">The window didn’t open. Try again.</p>}
     <Cushion tone={opened ? undefined : "navy"} size="control" type="button" disabled={busy || paused} onClick={() => void open(shown)}>
       {opened ? "Show the window" : "Open the window"}</Cushion>

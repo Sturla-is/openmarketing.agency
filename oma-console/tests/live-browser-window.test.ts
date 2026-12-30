@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { actInLiveBrowser, readLiveScreen } from "../lib/server/agent/agent-live-browser";
+import { browserView, endWindow, IN_APP } from "../app/(console)/(workspace)/approvals/browser-view";
+import { actInLiveBrowser, liveBrowserHeaders, readLiveScreen } from "../lib/server/agent/agent-live-browser";
 
 const id = "a".repeat(32), path = `/workspace/campaigns/demo/publications/${id}/browser`;
 const shown = { mode: "window", state: "closed", failed: false, url: "https://example.com/submit", reason: "Sign in, then press Done" };
@@ -49,4 +50,34 @@ test("the desktop opens the window, hears its state, and says when the person is
   await assert.rejects(actInLiveBrowser("demo", id, { type: "window", open: true, url: "https://example.com" }), /Send a click/);
   answer = { ...shown, state: "strange" };
   await assert.rejects(readLiveScreen("demo", id), /invalid browser window/);
+});
+
+test("each answer about the browser says when it comes from OMA Desktop, and never on a server", () => {
+  assert.deepEqual(liveBrowserHeaders(), { "Cache-Control": "private, no-store" });
+  process.env.OMA_DESKTOP = "1";
+  assert.deepEqual(liveBrowserHeaders(), { "Cache-Control": "private, no-store", [IN_APP]: "1" });
+});
+
+test("in OMA Desktop a first look that fails is made again, and a server falls back to the picture", () => {
+  const view = (status: number, body: object = { error: "The publisher's browser did not answer. Try again." }) =>
+    [false, true].map((app) => browserView(new Response(null, { status, headers: app ? { [IN_APP]: "1" } : {} }), body));
+  assert.deepEqual(view(200, shown), ["window", "window"]);
+  assert.deepEqual(view(200, screen), ["screen", "screen"]);
+  for (const passing of [500, 502, 503]) assert.deepEqual(view(passing), ["picture", "again"], String(passing));
+  assert.deepEqual(view(410), ["picture", "gone"], "a page that is gone is no reason to show the picture's buttons in the app");
+  assert.deepEqual(view(409), ["picture", "picture"], "the person's own Chrome has no window of its own");
+  assert.equal(browserView(undefined, {}), "picture", "no answer at all doesn't say where it is");
+});
+
+test("Done tells the window first, and says when that failed, but never holds a person up twice", async () => {
+  const done: string[] = [];
+  const end = (told: boolean, last: { error?: string } = {}) => endWindow(async (open) => { done.push(`window ${open}`); return told; }, last,
+    async () => { done.push("step"); return { message: "Done." }; });
+  assert.deepEqual(await end(true), { message: "Done." });
+  assert.deepEqual(done.splice(0), ["window false", "step"]);
+  const failed = await end(false);
+  assert.match(failed.error ?? "", /Press Done again/);
+  assert.deepEqual(done.splice(0), ["window false"], "the step waits, because nobody can ask the window once it is over");
+  assert.deepEqual(await end(false, failed), { message: "Done." });
+  assert.deepEqual(await end(false, { error: "Couldn’t reach OMA. Try again." }), failed, "another problem is not this one");
 });
