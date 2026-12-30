@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+import shlex
 import subprocess
 from collections.abc import Sequence
+from contextlib import suppress
 from contextvars import ContextVar
 from functools import partial
 from secrets import token_hex
@@ -27,6 +30,16 @@ if TYPE_CHECKING:
 
 _LONG = '__oma_script=$(cat "$1"; echo x); rm -f "$1"; set --; eval "${__oma_script%x}"'
 _ASKED: ContextVar[str] = ContextVar("oma_asked", default="")  # what the agent wrote, for the list of running commands
+
+_BACKGROUND = re.compile(r"mkdir -p .+? && \{ set -m; \( nohup bash -lc ")  # Hermes puts this before a background command
+
+
+def _written(command: str) -> str:
+    """What the agent wrote. Only for the list: what runs is *command*, unchanged."""
+    if (found := _BACKGROUND.match(command)) is not None:
+        with suppress(ValueError, IndexError):  # the agent's own words, which only look the same
+            return shlex.split(command[found.end():])[0]
+    return command
 
 
 class DesktopCommand(Command):
@@ -76,7 +89,7 @@ class DesktopBackend(SessionBackend):
 
     # --- commands
     def prepare(self, command: str, cwd: str) -> str:
-        _ASKED.set(command)
+        _ASKED.set(_written(command))
         return super().prepare(command, cwd)
 
     def _exec(self, container: str, request: ShellScript, values: dict[str, str]) -> Any:

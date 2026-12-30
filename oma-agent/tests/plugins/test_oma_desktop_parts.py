@@ -34,6 +34,7 @@ from plugins.oma_session_sandbox.desktop.session.programs import Program
 from plugins.oma_session_sandbox.passes import COMMAND_ENV
 from plugins.oma_session_sandbox.settings import SandboxError
 from terminal_backends import environment, streams
+from terminal_backends.process_registry import ProcessRegistry
 from tests.terminal_backends import test_drain_high_fd
 from tests.waiting import wait_until
 
@@ -201,6 +202,23 @@ def test_a_command_that_ends_while_it_is_put_on_the_list_comes_off_it(backend, m
     backend.run("one")
     list_ids()
     assert backend.on_the_list() == set()
+
+
+@pytest.mark.parametrize("asked", ["npm run dev -- --port 20001", "echo 'a b' && echo \"$HOME\"\nsleep 5", "nohup bash -lc 'x' &"])
+def test_a_background_command_is_listed_as_the_agent_wrote_it(backend, tmp_path, asked):
+    """Hermes' own registry wraps it, so this fails when it does that in another way."""
+    runs = []
+    env = SimpleNamespace(get_temp_dir=lambda: f"/private/var/folders/{'x' * 60}/a b",
+                          execute=lambda command, **_: runs.append(command) or {"output": "123", "returncode": 0})
+    registry = ProcessRegistry()
+    registry._track_started = lambda *_: None
+    registry.spawn_via_env(env, asked)
+    assert backend.prepare(runs[0], "/").endswith(runs[0])  # what runs is the same
+    backend.run("one")
+    backend.prepare(asked, "/")
+    backend.run("two")
+    shown = [json.loads(path.read_text())["command"] for path in (tmp_path / "commands").iterdir()]
+    assert shown == [asked, asked]
 
 
 @pytest.mark.parametrize("fixed, card", [(False, "t_2"), (True, "t_1")])
@@ -432,6 +450,28 @@ def test_what_a_sandbox_said_last_is_why_it_did_not_start(tmp_path):
     with pytest.raises(SandboxError, match="did not start: the reason$"):
         channel.wait_ready()
     channel.close()
+    with pytest.raises(SandboxError, match=r"did not start\.$"):  # as when the session is closed while someone still waits for it
+        channel.wait_ready()
+
+
+@pytest.mark.parametrize("way", ["it ends", "no program", "no thread"])
+def test_no_file_stays_open_for_a_sandbox_that_is_gone(monkeypatch, tmp_path, way):
+    files, make = [], channel_module.tempfile.TemporaryFile
+    monkeypatch.setattr(channel_module.tempfile, "TemporaryFile", lambda: files.append(make()) or files[-1])
+
+    def fail() -> None:
+        raise RuntimeError("can't start new thread")
+
+    if way == "it ends":
+        Channel([sys.executable, "-I", "-c", ""], dict(os.environ), tmp_path).close()
+    elif way == "no program":
+        with pytest.raises(SandboxError, match="No such file"):
+            Channel([str(tmp_path / "none")], dict(os.environ), tmp_path)
+    else:
+        monkeypatch.setattr(channel_module, "spawn_context_thread", lambda work, name: SimpleNamespace(start=fail))
+        with pytest.raises(RuntimeError):
+            Channel([sys.executable, "-I", "-c", ""], dict(os.environ), tmp_path)
+    assert [file.closed for file in files] == [True]
 
 
 class Pipes:

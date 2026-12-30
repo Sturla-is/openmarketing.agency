@@ -178,6 +178,7 @@ class Channel:
                 stdin=subprocess.DEVNULL, stdout=self._said, stderr=self._said, start_new_session=True)  # detached-spawn: ok — ends when the channel closes
         except OSError as error:
             self._socket.close()
+            self._said.close()
             raise SandboxError(f"This session's sandbox could not be started: {why(error)}.") from error
         finally:
             other.close()
@@ -187,12 +188,15 @@ class Channel:
             self._reader.start()
         except RuntimeError:  # no more threads: nobody will have this channel, and the program ends itself without one
             self._socket.close()
+            self._said.close()
             raise
 
     def wait_ready(self) -> None:
         if not self._ready.wait(_START_S) or not self._works:
-            self._said.seek(max(0, self._said.seek(0, os.SEEK_END) - 4000))  # why it ended is what it said last
-            said = self._said.read(4000).decode(errors="replace").strip().splitlines()
+            said: list[str] = []
+            with suppress(ValueError):  # someone closed the session meanwhile
+                self._said.seek(max(0, self._said.seek(0, os.SEEK_END) - 4000))  # why it ended is what it said last
+                said = self._said.read(4000).decode(errors="replace").strip().splitlines()
             raise SandboxError(f"This session's sandbox did not start{f': {said[-1][:300]}' if said else '.'}")
 
     def alive(self) -> bool:
@@ -287,6 +291,7 @@ class Channel:
                 self._socket.shutdown(socket.SHUT_RDWR)
         self._reader.join(_ANSWER_S)
         self._socket.close()
+        self._said.close()
         return ended
 
     def reap(self) -> None:
