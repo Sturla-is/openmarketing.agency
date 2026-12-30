@@ -1,0 +1,488 @@
+"""OMA Desktop ends only programs that it can prove are its own. Nothing here asks the real system or sends a real signal."""
+
+from __future__ import annotations
+
+import os
+import random
+import signal
+import sys
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from plugins.oma_session_sandbox.desktop import box as box_module
+from plugins.oma_session_sandbox.desktop import saved
+from plugins.oma_session_sandbox.desktop.session.programs import NoAnswer, Program, Record, end, send
+
+BEGAN = 1_000_000_000
+LAUNCHD, APP, OMA, FIRST = 1, 40, 50, 1000  # unique numbers
+
+
+class Computer:
+    """A computer with a full process list. ``sent`` has every signal; none of them is real."""
+
+    def __init__(self) -> None:
+        self.list: dict[int, Program] = {}
+        self.sent: list[tuple[int, int]] = []
+        self.deaf: set[int] = set()  # programs that go on after being asked to end
+        self.held: set[int] = set()
+        self.next = FIRST
+        self.add(1, LAUNCHD, 0, above=0, started=BEGAN - 900)
+        self.add(os.getppid(), APP, LAUNCHD, above=1, started=BEGAN - 800)
+        self.add(os.getpid(), OMA, APP, above=os.getppid(), started=BEGAN - 700)
+        self.strangers = {1, os.getppid(), os.getpid()}
+        for number in range(266):  # what the owner has open: some older than the session, some younger
+            pid = 100_000 + number
+            self.add(pid, 200 + number if number % 2 else 5_000_000 + number, LAUNCHD if number % 3 else 200,
+                     above=1, started=BEGAN - 500 + number * 7)
+            self.strangers.add(pid)
+        self.first = self.run(OMA, above=os.getpid())
+        self.strangers.add(self.first.pid)  # it isn't ended either: it ends itself
+
+    def add(self, pid: int, unique: int, parent: int, *, above: int, started: int, session: int = 1) -> Program:
+        self.list[pid] = Program(pid, unique, parent, started, above, session or pid)
+        return self.list[pid]
+
+    def run(self, parent: int, above: int = 1, session: int = 1) -> Program:
+        """*session* 0 begins a new one."""
+        self.next += 1
+        return self.add(200_000 + self.next, self.next, parent, above=above, started=BEGAN + self.next, session=session)
+
+    def ended(self, *programs: Program) -> None:
+        """They end, and the system's first program becomes the parent of what they started, as on a real Mac."""
+        for ended in programs:
+            self.list.pop(ended.pid, None)
+            for program in list(self.list.values()):
+                if program.parent == ended.unique:
+                    self.list[program.pid] = program._replace(parent=LAUNCHD, above=1)
+
+    def programs(self) -> list[Program]:
+        return list(self.list.values())
+
+    def ask(self, pid: int) -> Program | None:
+        return self.list.get(pid)
+
+    def deliver(self, pid: int, number: int) -> None:
+        self.sent.append((pid, number))
+        if number == signal.SIGCONT:
+            self.held.discard(pid)
+        elif (number == signal.SIGKILL or pid not in self.deaf | self.held) and pid in self.list:
+            self.ended(self.list[pid])
+
+    def end(self, record: Record, command: str | None = None, **options):
+        return end(record, command, deliver=self.deliver, pause=lambda _: None, **options)
+
+    def hit(self) -> set[int]:
+        return {pid for pid, _ in self.sent}
+
+
+@pytest.fixture
+def computer():
+    made = Computer()
+    yield made
+    assert not made.hit() & made.strangers, "a program of the owner got a signal"
+
+
+def _command(computer: Computer, record: Record, name: str) -> Program:
+    started: list[Program] = []
+
+    def start() -> int:
+        started.append(computer.run(computer.first.unique, above=computer.first.pid, session=0))
+        return started[0].pid
+
+    assert record.start(name, start) == started[0]
+    return started[0]
+
+
+def test_a_command_is_ended_with_all_it_started_and_nothing_else(computer):
+    record = Record(computer, computer.first)
+    one, other = _command(computer, record, "one"), _command(computer, record, "other")
+    child = computer.run(one.unique, above=one.pid)
+    record.look()
+    grandchild = computer.run(child.unique, above=child.pid)
+    del computer.list[child.pid]  # it has ended, but the system still has it as the parent
+    record.look()
+    computer.ended(child, one)
+    assert computer.list[grandchild.pid].parent == LAUNCHD
+    assert record.commands() == {"one", "other"}
+    assert computer.end(record, "one") == []
+    assert computer.hit() == {grandchild.pid}
+    assert record.commands() == {"other"} and other.pid in computer.list
+
+
+def test_all_of_a_session_is_ended_and_the_deaf_are_forced(computer):
+    record = Record(computer, computer.first)
+    one, other = _command(computer, record, "one"), _command(computer, record, "other")
+    computer.deaf.add(other.pid)
+    assert computer.end(record) == []
+    assert computer.sent == [(one.pid, signal.SIGCONT), (one.pid, signal.SIGTERM), (other.pid, signal.SIGCONT),
+                             (other.pid, signal.SIGTERM), (other.pid, signal.SIGKILL)]
+    assert computer.first.pid in computer.list
+
+
+def test_a_command_that_is_held_goes_on_before_it_is_asked_to_end(computer):
+    record = Record(computer, computer.first)
+    held = _command(computer, record, "render")
+    computer.held.add(held.pid)
+    assert computer.end(record, "render") == []
+    assert computer.sent == [(held.pid, signal.SIGCONT), (held.pid, signal.SIGTERM)]  # it never had to be forced
+
+
+def test_a_pid_that_changes_hands_between_two_signals_gets_no_second_one(computer):
+    record = Record(computer, computer.first)
+    mine = _command(computer, record, "one")
+
+    def deliver(pid: int, number: int) -> None:
+        computer.sent.append((pid, number))
+        computer.list[pid] = mine._replace(unique=mine.unique + 1000, parent=LAUNCHD)
+
+    assert send(record, [mine], force=False, deliver=deliver) == 0
+    assert computer.sent == [(mine.pid, signal.SIGCONT)]
+
+
+def test_every_program_of_the_owner_looks_like_a_match(computer):
+    """What happened on 2026-12-30: a check said yes to programs of the owner. A yes makes nobody ours."""
+    record = Record(computer, computer.first)
+    mine = _command(computer, record, "one")
+    assert computer.end(record, confirm=lambda _: True) == []
+    assert computer.hit() == {mine.pid}
+    computer.sent.clear()
+    assert computer.end(record, confirm=lambda _: True) == [] and computer.sent == []
+
+
+def test_a_no_leaves_even_our_own_running(computer):
+    record = Record(computer, computer.first)
+    mine = _command(computer, record, "one")
+    assert computer.end(record, confirm=lambda _: False) == [mine]
+    assert computer.sent == []
+
+
+def test_a_program_without_proof_stays(computer):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    between = computer.run(one.unique, session=0)
+    lost = computer.run(between.unique, session=between.pid)
+    computer.ended(between)  # before anyone looked, so nothing says whose child ``lost`` is, nor whose session that was
+    assert computer.end(record) == []
+    assert computer.hit() == {one.pid} and lost.pid in computer.list
+
+
+@pytest.mark.parametrize("change", [
+    {"unique": 9_000_000, "parent": LAUNCHD}, {"unique": 9_000_000, "parent": 300, "started": BEGAN + 77_777},
+    {"started": BEGAN + 77_777, "parent": LAUNCHD}, {"unique": 300, "parent": LAUNCHD, "started": BEGAN - 5}])
+def test_a_pid_that_was_given_to_a_stranger_gets_nothing(computer, change):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    held = record.programs()
+    computer.list[one.pid] = one._replace(**change)
+    computer.strangers.add(one.pid)
+    assert send(record, held, force=True, deliver=computer.deliver) == 0
+    assert computer.end(record) == [] and computer.end(record, look=False) == [] and computer.sent == []
+
+
+@pytest.mark.parametrize("pid", [0, 1, -1, -500, "self", "parent", "first", "above"])
+def test_a_record_with_a_pid_that_cannot_be_ours_ends_nobody(computer, pid):
+    """The rest of such a record isn't believed either."""
+    grandparent = computer.add(77, 41, LAUNCHD, above=1, started=BEGAN - 850)
+    computer.strangers.add(77)
+    computer.list[os.getppid()] = computer.list[os.getppid()]._replace(above=grandparent.pid)
+    known = {"self": os.getpid(), "parent": os.getppid(), "first": computer.first.pid, "above": 77}
+    good = computer.run(computer.first.unique)
+    bad = Program(known.get(pid, pid), 8_000_000, computer.first.unique, BEGAN + 9_000, 1, 1)
+    computer.list[bad.pid] = bad
+    computer.strangers.add(bad.pid)
+    record = Record(computer, computer.first, [good, bad])
+    for force in (False, True):
+        assert send(record, record.programs(), force=force, deliver=computer.deliver) == 0
+    assert computer.sent == []
+
+
+@pytest.mark.parametrize("change", [{"started": BEGAN - 1}, {"unique": 900}])
+def test_a_record_with_a_program_older_than_the_session_ends_nobody(computer, change):
+    good, old = computer.run(computer.first.unique), computer.run(computer.first.unique)._replace(**change)
+    computer.list[old.pid] = old
+    record = Record(computer, computer.first, [good, old])
+    assert send(record, record.programs(), force=True, deliver=computer.deliver) == 0 and computer.sent == []
+
+
+def test_a_program_outside_the_record_stops_the_whole_round(computer):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    everyone = [one, *(program for program in computer.programs() if program.pid in computer.strangers)]
+    assert send(record, everyone, force=True, deliver=computer.deliver) == 0 and computer.sent == []
+
+
+def test_without_an_answer_nobody_is_ended(computer, monkeypatch):
+    record = Record(computer, computer.first)
+    _command(computer, record, "one")
+    monkeypatch.setattr(computer, "programs", list)
+    with pytest.raises(NoAnswer):
+        computer.end(record)
+    monkeypatch.setattr(computer, "ask", lambda _: None)
+    assert send(record, record.programs(), force=True, deliver=computer.deliver) == 0
+    assert computer.end(record, look=False) == [] and computer.sent == []
+
+
+@pytest.mark.parametrize("answer", [{"parent": 0}, {"unique": 0}, {"unique": 0, "parent": 0}, {"started": 0}])
+def test_broken_answers_make_nobody_ours(computer, answer, monkeypatch):
+    record = Record(computer, computer.first)
+    list_ = computer.programs()
+    own = computer.list[os.getpid()]
+    monkeypatch.setattr(computer, "programs", lambda: [own, *(one._replace(**answer) for one in list_)])
+    record.look()
+    assert record.programs() == [] and computer.end(record) == []
+
+
+def test_a_command_that_ended_at_once_or_is_not_our_child_is_not_taken_in(computer):
+    record = Record(computer, computer.first)
+    assert record.start("gone", lambda: 999_999) is None
+    assert record.start("stranger", lambda: 100_005) is None
+    assert record.programs() == [] and record.commands() == set()
+
+
+def test_a_saved_record_takes_in_nobody_new(computer):
+    mine = computer.run(computer.first.unique)
+    later = computer.run(mine.unique)
+    record = Record(computer, computer.first, [mine])
+    del computer.list[computer.first.pid]
+    assert computer.end(record, look=False) == []
+    assert computer.hit() == {mine.pid} and later.pid in computer.list
+
+
+def _orphan(computer: Computer, one: Program) -> Program:
+    """As with ``(server &)``: started by a program that ended at once, and so did the command."""
+    between = computer.run(one.unique, session=one.pid)
+    left = computer.run(between.unique, session=one.pid)
+    computer.ended(between, one)
+    return left
+
+
+def test_a_session_that_a_command_began_is_proof_too(computer):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    left = _orphan(computer, one)
+    record.look()
+    assert [program.pid for program in record.programs("one")] == [left.pid]
+    assert computer.end(record) == [] and computer.hit() == {left.pid}
+
+
+def test_an_empty_session_proves_nothing_any_more(computer):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    left = _orphan(computer, one)
+    record.look()
+    computer.ended(left)
+    record.look()
+    stranger = computer.add(one.pid, 6_000_000, LAUNCHD, above=1, started=BEGAN + 90_000, session=0)
+    his = computer.run(stranger.unique, session=one.pid)
+    computer.strangers |= {stranger.pid, his.pid}
+    for gone in ((), (stranger,)):  # also when the one that began it has ended
+        computer.ended(*gone)
+        assert computer.end(record) == [] and computer.sent == []
+
+
+def test_a_session_number_of_a_stranger_is_not_ours(computer):
+    """Taken between two looks, and held by its new owner."""
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    stranger = computer.add(one.pid, 6_000_000, LAUNCHD, above=1, started=BEGAN + 90_000, session=0)
+    old = computer.add(150_000, 700, 699, above=1, started=BEGAN - 9, session=one.pid)
+    his = computer.run(stranger.unique, session=one.pid)
+    computer.strangers |= {stranger.pid, his.pid, old.pid}
+    assert computer.end(record) == [] and computer.sent == []
+
+
+def test_after_a_time_without_looking_a_session_number_proves_nothing(computer):
+    """This process was stopped for minutes, say. In that time the number may have gone to a stranger, who has ended too."""
+    at = [0.0]
+    record = Record(computer, computer.first, clock=lambda: at[0])
+    one = _command(computer, record, "one")
+    record.look()
+    his = _orphan(computer, one)
+    computer.strangers.add(his.pid)
+    at[0] = 60.0
+    assert computer.end(record) == [] and computer.sent == []
+
+
+def test_a_program_that_starts_while_the_list_is_made_is_not_lost(computer, monkeypatch):
+    record = Record(computer, computer.first)
+    one = _command(computer, record, "one")
+    real, late = computer.programs, []
+
+    def programs() -> list[Program]:
+        if late:
+            return real()
+        late.append(computer.run(one.unique, session=one.pid))
+        computer.ended(one)
+        return [program for program in real() if program.pid != late[0].pid]
+
+    monkeypatch.setattr(computer, "programs", programs)
+    record.look()
+    assert [program.pid for program in record.programs("one")] == [late[0].pid]
+
+
+@pytest.mark.parametrize("seed", range(120))
+def test_any_order_of_starts_and_ends_hits_only_what_we_started(computer, seed):
+    """Random programs come, go, lose their parent and get pids that were used before."""
+    chance = random.Random(seed)
+    record, ours, commands = Record(computer, computer.first), set(), 0
+    for _ in range(150):
+        what = chance.random()
+        mine = [program for program in computer.programs() if program.unique in ours]
+        others = [program for program in computer.programs() if program.unique not in ours and program.pid > 100_000]
+        if what < 0.2:
+            commands += 1
+            ours.add(_command(computer, record, f"c{commands % 4}").unique)
+        elif what < 0.5 and mine:
+            parent = chance.choice(mine)
+            ours.add(computer.run(parent.unique, above=parent.pid, session=chance.choice([0, parent.session])).unique)
+        elif what < 0.65:
+            parent = chance.choice(others)
+            if parent.pid != computer.first.pid:
+                computer.strangers.add(computer.run(parent.unique, above=parent.pid, session=parent.session).pid)
+        elif what < 0.85 and mine:
+            gone = chance.choice(mine)
+            computer.ended(gone)
+            taken = any(program.session == gone.pid for program in computer.programs())  # then the system keeps the number
+            if not taken and chance.random() < 0.5:  # a program of the owner gets its pid
+                computer.next += 1
+                computer.add(gone.pid, computer.next, LAUNCHD, above=1, started=BEGAN + computer.next, session=0)
+        elif what < 0.95:
+            record.look()
+        else:
+            before = {program.pid for program in computer.programs() if program.unique in ours}
+            computer.sent.clear()
+            computer.end(record, chance.choice([None, "c1", "c2"]))
+            assert computer.hit() <= before
+    before = {program.pid for program in computer.programs() if program.unique in ours}
+    computer.sent.clear()
+    computer.end(record)
+    assert computer.hit() <= before
+    computer.strangers -= before  # a pid can have been a stranger's once and ours later
+
+
+# --- the end of a session, with the parts that OMA's own process has
+
+
+class FakeSystem:
+    """Says of every program of the owner that it is closed in in our session, as the kernel did when a file was missing."""
+
+    def __init__(self, computer: Computer) -> None:
+        self.computer, self.yes = computer, True
+
+    def table(self) -> Computer:
+        return self.computer
+
+    def boot(self) -> str:
+        return "this start"
+
+    def holds(self, folder: Path, pid: int) -> bool:
+        return self.yes
+
+
+@pytest.fixture
+def builder(computer, monkeypatch, tmp_path):
+    settings = SimpleNamespace(session_files=tmp_path, gate_port=1, proxy_port=2)
+    made = box_module.Builder(settings, FakeSystem(computer))
+    monkeypatch.setattr(box_module, "end", partial(end, deliver=computer.deliver, pause=lambda _: None))
+    monkeypatch.setattr(saved, "spawn_context_thread", lambda work, name: SimpleNamespace(start=lambda: None))
+    return made
+
+
+def _box(computer: Computer, folder: Path, *, ends: bool) -> SimpleNamespace:
+    folder.mkdir()
+    watch = saved.Watch(computer, computer.first.pid, folder, (40001, 40002), "this start")
+    channel = SimpleNamespace(close=lambda: ends, reap=lambda: None)
+    return SimpleNamespace(folder=folder, watch=watch, channel=channel, gate=SimpleNamespace(stop=list, ports=(40001, 40002)))
+
+
+def test_the_end_of_a_session_when_every_program_looks_closed_in(computer, builder, tmp_path):
+    computer.strangers.discard(computer.first.pid)
+    box = _box(computer, tmp_path / "s", ends=False)
+    one = box.watch.start("one", computer.run(computer.first.unique).pid)
+    child = computer.run(one.unique)
+    assert builder.remove(box) is False  # the strangers "are" closed in and run on, so its folder stays
+    assert computer.hit() == {computer.first.pid, one.pid, child.pid} and box.folder.is_dir()
+
+
+def test_the_end_of_a_session_when_the_system_says_no_to_all(computer, builder, tmp_path):
+    box = _box(computer, tmp_path / "s", ends=False)
+    box.watch.start("one", computer.run(computer.first.unique).pid)
+    builder._system.yes = False
+    assert builder.remove(box) is True and computer.sent == []
+
+
+def test_a_session_of_a_dead_run_is_ended_by_its_record(computer, builder, tmp_path):
+    computer.strangers.discard(computer.first.pid)
+    box = _box(computer, tmp_path / "s", ends=False)
+    one = box.watch.start("one", computer.run(computer.first.unique).pid)
+    box.watch._looked()
+    later = computer.run(one.unique)  # after the last time it was saved
+    builder._gates.hold = lambda ports: None
+    assert builder.remove_left(box.folder) is False
+    assert computer.hit() == {computer.first.pid, one.pid} and later.pid in computer.list
+
+
+@pytest.mark.parametrize("damage", [
+    None, "", "[]", "{}", '{"boot": "this start"}', '{"boot": "this start", "ports": [], "first": [1], "programs": []}',
+    '{"boot": "this start", "ports": [], "first": [1, 1, 1, 1, 1, 1], "programs": [[0, 0, 0, 0, 0, 0]]}',
+    '{"boot": "this start", "ports": [], "first": [1, 1, 1, 1, 1, 1], "programs": "all"}'])
+def test_a_missing_or_broken_record_ends_nobody(computer, builder, tmp_path, damage):
+    folder = tmp_path / "s"
+    folder.mkdir()
+    if damage is not None:
+        (folder / "programs.json").write_text(damage)
+    builder.remove_left(folder)
+    assert computer.sent == []
+
+
+def test_a_record_from_before_the_computer_started_anew_ends_nobody(computer, builder, tmp_path):
+    box = _box(computer, tmp_path / "s", ends=False)
+    box.watch.start("one", computer.run(computer.first.unique).pid)
+    box.watch._looked()
+    builder._gates.hold = lambda ports: None
+    for boot in ("another start", ""):
+        builder._system.boot = lambda boot=boot: boot
+        builder.remove_left(box.folder)
+    assert computer.sent == []
+
+
+def test_a_record_that_names_every_program_of_the_owner_ends_nobody(computer, builder, tmp_path):
+    folder = tmp_path / "s"
+    folder.mkdir()
+    everyone = Record(computer, computer.first, computer.programs(), whole=True)
+    saved.save(folder, everyone, (), "this start")
+    builder.remove_left(folder)
+    assert computer.sent == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+@pytest.mark.parametrize("missing", [("of-this-session",), ("of-nobody",), ("of-this-session", "of-nobody"), ()])
+def test_a_missing_mark_file_is_a_no(tmp_path, monkeypatch, missing):
+    """The kernel says "refused" to everyone for a file that isn't there. That was taken as a yes on 2026-12-30."""
+    from plugins.oma_session_sandbox.desktop import seatbelt
+
+    for name in ("of-this-session", "of-nobody"):
+        if name not in missing:
+            (tmp_path / name).touch()
+    monkeypatch.setattr(seatbelt, "_asked", lambda pid, path: 1 if path is None or path.name == "of-nobody" else 0)
+    assert seatbelt.Seatbelt().holds(tmp_path, 4_000) is (not missing)
+    assert not seatbelt.Seatbelt().holds(tmp_path, 1) and not seatbelt.Seatbelt().holds(tmp_path, 0)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+def test_no_program_that_runs_now_is_closed_in_in_a_session_of_ours(tmp_path):
+    """The real question to the real kernel, about every program of this user. It only reads."""
+    from plugins.oma_session_sandbox.desktop import seatbelt
+
+    system = seatbelt.Seatbelt()
+    everyone = system.table().programs()
+    assert os.getpid() in {program.pid for program in everyone} and system.boot()
+    for made in ((), ("of-this-session",), ("of-nobody",), ("of-this-session", "of-nobody")):
+        folder = tmp_path / "-".join(("s", *made))
+        folder.mkdir()
+        for name in made:
+            (folder / name).touch()
+        assert [program.pid for program in everyone if system.holds(folder, program.pid)] == []

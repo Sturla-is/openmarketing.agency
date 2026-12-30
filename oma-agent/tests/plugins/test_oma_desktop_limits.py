@@ -1,0 +1,123 @@
+"""How far a command is and how long it was held, without a sandbox: both come from another part of OMA Desktop."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from plugins.oma_session_sandbox.desktop import limits
+from plugins.oma_session_sandbox.desktop.records import Records
+from plugins.oma_session_sandbox.desktop.relay import Relay
+from plugins.oma_session_sandbox.desktop.session.programs import Program
+
+PART = "hermes_cli.oma_desktop"
+ORIGIN = SimpleNamespace(profile="default", task_id="t_1")
+
+
+class Ear:
+    def __init__(self, fails: bool = False) -> None:
+        self.heard, self.fails = b"", fails
+
+    def hear(self, printed: bytes) -> None:
+        self.heard += printed
+        if self.fails:
+            raise ValueError("a line it can't read")
+
+    def due(self) -> float | None:
+        return None
+
+
+def _relay(ear) -> tuple[Relay, int]:
+    source, write = os.pipe()
+    return Relay(source, ear), write
+
+
+def _read(file: int) -> bytes:
+    with os.fdopen(file, "rb") as output:
+        return output.read()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_every_byte_comes_through_whatever_the_listener_does(fails):
+    ear = Ear(fails)
+    relay, write = _relay(ear)
+    printed = os.urandom(1_000_000) + b"\xc3"
+
+    def write_all() -> None:
+        with os.fdopen(write, "wb") as command:
+            command.write(printed)
+
+    threading.Thread(target=write_all).start()
+    assert _read(relay.output) == printed
+    ended = threading.Event()
+    relay.ended(ended.set)
+    relay.ended(ended.set)  # the session may end at the same time
+    assert ended.wait(5) and (fails or ear.heard == printed)
+
+
+def test_the_end_of_a_command_comes_after_all_that_it_printed():
+    for _ in range(50):
+        relay, write = _relay(Ear())
+        os.write(write, b"last words")
+        ended = threading.Event()
+        relay.ended(ended.set)
+        assert ended.wait(5)
+        os.set_blocking(relay.output, False)
+        assert os.read(relay.output, 100) == b"last words"  # what it left running still has the other end
+        os.close(write)
+        os.close(relay.output)
+
+
+def test_nobody_has_to_read_what_is_left_running():
+    relay, write = _relay(Ear())
+    ended = threading.Event()
+    relay.ended(ended.set)
+    assert ended.wait(5)
+    os.close(relay.output)
+    os.write(write, b"more")
+    deadline = time.monotonic() + 5
+    with pytest.raises(BrokenPipeError):  # as without the relay
+        while time.monotonic() < deadline:
+            os.write(write, b"more")
+            time.sleep(0.01)
+    os.close(write)
+
+
+def test_a_new_value_is_shown_at_most_once_a_second():
+    now, shown = [0.0], []
+    progress = limits.Progress(SimpleNamespace(feed=lambda text: int(text) if text else None), shown.append, lambda: now[0])
+    assert progress.due() is None
+    for at, printed, wait, so_far in ((0.0, b"1", None, [1]), (0.25, b"2", 0.75, [1]), (0.5, b"3", 0.5, [1]), (1.0, b"3", None, [1, 3]),
+                                      (1.1, b"3", None, [1, 3]), (5.0, b"", None, [1, 3, None])):
+        now[0] = at
+        progress.hear(printed)
+        assert progress.due() == wait and shown == so_far
+
+
+def test_a_value_that_comes_late_brings_no_ended_command_back(tmp_path):
+    records = Records(tmp_path, "run")
+    records.write("one", Program(200, 9, 8, 1_700_000_000_250_000, 100, 200), "render", ORIGIN, None)
+    records.progress("one", 40)
+    row = json.loads((tmp_path / "commands" / "run-one.json").read_text())
+    assert (row["id"], row["pid"], row["pgid"], row["progress"]) == ("run-one", 200, 200, 40)
+    assert row["startedAt"] == "2023-11-14T22:13:20.250000Z"
+    records.remove("one")
+    records.progress("one", 50)
+    assert list((tmp_path / "commands").iterdir()) == []
+
+
+@pytest.mark.parametrize("env, part, held", [
+    ("1", SimpleNamespace(held_seconds=lambda record: 7.0 if record == "run-one" else 0.0, ProgressReader=object), 7.0),
+    ("1", None, 0.0),  # it isn't there: None makes the import fail
+    ("", SimpleNamespace(), 0.0)])  # it is there, but this isn't the desktop: asking it would fail
+def test_without_the_other_part_a_command_has_neither(monkeypatch, env, part, held):
+    monkeypatch.setenv("OMA_DESKTOP", env)
+    monkeypatch.setitem(sys.modules, PART, part)
+    assert limits.held_seconds("run-one") == held
+    assert (limits.progress(lambda _: None) is None) == (held == 0.0)
