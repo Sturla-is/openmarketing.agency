@@ -31,7 +31,7 @@ LOCAL_PORTS = "OMA_LOCAL_PORTS"  # the first and the last one, as in 20000-20015
 _INSIDE = Path(__file__).with_name("session")  # all of OMA's code that a session can read
 _TOOLS = ("python", "node", "npm", "pnpm", "ripgrep", "ffmpeg")  # what the session image has too
 _HURRY_S = 0.01  # twenty of these between asking a program to end and forcing it
-_SEO = {"SEO_HOME": "", "SEO_DATA_DIR": "runtime", "SEO_PROFILE_DIR": "credentials", "SEO_CONFIG_DIR": "dataforseo"}  # as they name them
+_SAVES = "OMA_SAVES"  # the skills' oma_session.py reads it
 _HEADLESS = "chrome-headless-shell"  # Chromium for programs only. It comes in a folder of OMA_DESKTOP_TOOLS
 
 
@@ -225,14 +225,13 @@ class Builder:
         web = {"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "ALL_PROXY": proxy, "NO_PROXY": direct}
         trust = ("CURL_CA_BUNDLE", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO")
         browser = {"CHROME_PATH": str(chromium), "PUPPETEER_EXECUTABLE_PATH": str(chromium)} if chromium else {}
-        # In a container the SEO tools find the agent's lasting folder in the list of mounts. A Mac has no such list.
+        # In a container the skills find the agent's lasting folder in the list of mounts. A Mac has no such list.
         lasting = next((Path(mount.path) for mount in opened.mounts if mount.write and Path(mount.path).name == "saves"), None)
-        seo = {name: str(lasting / "seo" / part) for name, part in _SEO.items()} if lasting else {}
         return {
             **self._system.environment(), "HOME": str(home), "TMPDIR": f"{folder / 'tmp'}/", "USER": "agent", "LOGNAME": "agent",
             "PATH": os.pathsep.join([*map(str, dict.fromkeys(places)), "/usr/bin", "/bin", "/usr/sbin", "/sbin"]),
             **web, **{name.lower(): value for name, value in web.items()}, "NODE_USE_ENV_PROXY": "1",
-            **dict.fromkeys(trust, str(self._settings.ca_file)), **browser, **seo,
+            **dict.fromkeys(trust, str(self._settings.ca_file)), **browser, **({_SAVES: str(lasting)} if lasting else {}),
             "NPM_CONFIG_PREFIX": str(home / ".local"), "NPM_CONFIG_UPDATE_NOTIFIER": "false",
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PIP_USE_DEPRECATED": "legacy-certs",  # else pip asks macOS itself about certificates, and that service is closed here

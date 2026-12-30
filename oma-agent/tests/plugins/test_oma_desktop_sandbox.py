@@ -308,11 +308,10 @@ def test_every_program_can_check_a_sites_certificate(mac, shell, program):
     assert any(line.startswith(b"GET /page") for line in mac.safe_site.asked[before:]), said
 
 
-def test_the_seo_tools_keep_their_things_in_the_agents_lasting_folder(mac, shell):
-    code, said = run(shell, 'mkdir -p "$SEO_DATA_DIR" && echo "$SEO_HOME|$SEO_DATA_DIR|$SEO_PROFILE_DIR|$SEO_CONFIG_DIR"')
-    home = mac.root / "oma" / "agents" / "default" / "saves" / "seo"
-    assert code == 0 and said.strip() == "|".join(map(str, (home, home / "runtime", home / "credentials", home / "dataforseo")))
-    assert (home / "runtime").is_dir()
+def test_the_skills_are_told_the_agents_lasting_folder(mac, shell):
+    code, said = run(shell, 'echo kept > "$OMA_SAVES/kept.txt" && echo "$OMA_SAVES"')
+    saves = mac.root / "oma" / "agents" / "default" / "saves"
+    assert (code, said.strip()) == (0, str(saves)) and (saves / "kept.txt").read_text() == "kept\n"
 
 
 def test_chromium_works_and_stays_closed_in(mac, shell):
