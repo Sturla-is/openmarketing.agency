@@ -6,7 +6,7 @@ import pytest
 
 from agent import prompt_builder
 from hermes_cli.oma_campaigns import install
-from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog, one_click
+from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog, offers_sign_in, one_click
 from hermes_cli.oma_workspace import app_installs, default_tools
 
 HOSTED = {"ghost", "listmonk", "openscreen", "shlink", "umami"}
@@ -45,6 +45,14 @@ def test_wordpress_can_be_planned_but_no_one_click_sign_in_is_offered(monkeypatc
     assert one_click(row) and connectable(row)
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert connectable(row) and not one_click(row)
+
+
+def test_the_console_offers_no_sign_in_that_can_only_be_refused(monkeypatch):
+    rows = integration_catalog().values()
+    assert all(offers_sign_in(row) == connectable(row) for row in rows), "nothing changes on a server"
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert not offers_sign_in(integration_catalog()["wordpress"])
+    assert all(one_click(row) or row.get("external_mcp") for row in rows if offers_sign_in(row))
 
 
 def test_a_hosted_app_in_a_group_beside_a_connectable_tool_is_refused_too(monkeypatch):

@@ -49,6 +49,12 @@ def connectable(row: dict) -> bool:
     ``one_click``, or the provider's official remote MCP server (``external_mcp``: its address and sign-in)."""
     if row.get("local") and not hosts_apps():
         return not hosted_only(row)
+    return offers_sign_in(row)
+
+
+def offers_sign_in(row: dict) -> bool:
+    """Whether the Console can offer a button that connects a catalog tool. It says the same as ``connectable`` on a server.
+    On OMA Desktop a plan may name the brand's own WordPress, but there is no button that could connect it."""
     return one_click(row) or bool(row.get("external_mcp"))
 
 
