@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,7 +41,7 @@ test('adds the token to the first head, also when it comes in pieces', async () 
 });
 
 test('opens nothing for a client that has gone meanwhile', async () => {
-  const slow = join(mkdtempSync(join(tmpdir(), 'oma-gate-')), 'access.json'), open = new Set();
+  const folder = mkdtempSync(join(tmpdir(), 'oma-gate-')), slow = join(folder, 'access.json'), open = new Set();
   let came = 0;
   const lasting = createServer((socket) => { came++; open.add(socket); socket.on('error', () => {}).on('close', () => open.delete(socket)); });
   // The gate reads this for some time.
@@ -57,7 +57,7 @@ test('opens nothing for a client that has gone meanwhile', async () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));
     assert.deepEqual([came, open.size], [0, 0]);
-  } finally { late.close(); for (const socket of open) socket.destroy(); lasting.close(); }
+  } finally { late.close(); for (const socket of open) socket.destroy(); lasting.close(); rmSync(folder, { recursive: true }); }
 });
 
 test('listens on this computer only', () => assert.equal(gate.address().address, '127.0.0.1'));
