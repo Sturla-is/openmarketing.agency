@@ -76,6 +76,31 @@ test('power.json follows the battery, sleep, wake and the internet', async () =>
   assert.equal(removed, true);
 });
 
+test('when the internet comes back, power.json says since when, in the same write', async t => {
+  const file = join(dir, 'power.json'), read = () => { const { online, resumedAt } = JSON.parse(readFileSync(file, 'utf8')); return [online, resumedAt]; };
+  let online = false, clock = 0, tell: (change: PowerChange) => void = () => {};
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 30, 10, 0, seconds)).toISOString(), soon = () => new Promise(resolve => setTimeout(resolve, 40));
+  const start = () => watchPower({ file, everyMs: 5, online: () => online, now: () => new Date(at(clock)),
+    source: { onBattery: () => false, batteryPercent: async () => null, onChange: use => { tell = use; return () => {}; } } });
+  let power = start();
+  t.after(() => power.stop()); // also when a check fails: its timer would keep the test run open
+  await soon();
+  assert.deepEqual(read(), [false, null], 'no break has ended yet');
+  for (const [seconds, back, since] of [[10, true, 10], [20, true, 10], [30, false, 10], [40, true, 40], [50, false, 40]] as const) {
+    clock = seconds; online = back;
+    await soon();
+    assert.deepEqual(read(), [back, at(since)], `after ${seconds} seconds`);
+  }
+  power.stop();
+  online = true; clock = 60;
+  power = start(); // A start with internet is no break that ended.
+  await soon();
+  assert.deepEqual(read(), [true, null]);
+  clock = 70;
+  tell('wake');
+  assert.deepEqual(read(), [true, at(70)]);
+});
+
 test('on battery from the start, nobody reads that without its level', async () => {
   const file = join(dir, 'power.json'), seen: unknown[] = [];
   let level: (percent: number) => void = () => {};

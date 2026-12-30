@@ -18,7 +18,7 @@ export type EngineEvents = {
 export type EngineParts = {
   prepare(signal: AbortSignal): Promise<StartRequest>;
   spawn(): ChildProcessWithoutNullStreams;
-  /** Stops what may be left after the helper is gone. */
+  /** Stops what may be left when no helper runs: before each one, and after it. */
   sweep(): Promise<unknown>;
   log(text: string): void;
   wait?(ms: number, signal: AbortSignal): Promise<void>;
@@ -85,6 +85,9 @@ export class Engine {
 
   /** One life of the helper. Returns why it ended, as an error. */
   private async once(stopped: AbortSignal, onReady: () => void): Promise<unknown> {
+    // After a crash of the whole app, its parts still run and hold their ports. `prepare` would then give OMA another address.
+    await this.parts.sweep();
+    if (stopped.aborted) return undefined;
     const request = await this.parts.prepare(stopped);
     if (stopped.aborted) return undefined;
     const helper = this.parts.spawn(), send = (message: StartRequest | Command) => { helper.stdin.write(`${JSON.stringify(message)}\n`); };

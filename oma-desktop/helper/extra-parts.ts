@@ -18,7 +18,9 @@ export function browserPart({ dir, node, ports, browserDir }: StartRequest, desk
   const starter = browserDir && join(browserDir, 'bin', 'start.mjs');
   const { OMA_DESKTOP_CAMOFOX: server, CAMOUFOX_EXECUTABLE_PATH: program } = desktop;
   if (!starter || !server || !program || ![starter, server, program].every(existsSync)) return { missing: 'The agents have no browser: this app was built without one.' };
-  return { argv: [node, starter], cwd: layout(dir).oma, env: { ...desktop, LANG: 'C', OMA_BROKER_DIR: broker, CAMOFOX_URL: `http://127.0.0.1:${ports.camofox}` } };
+  // The starter gives the browser itself a home of its own in this folder.
+  const at = layout(dir);
+  return { argv: [node, starter], cwd: at.oma, env: { ...desktop, LANG: 'C', HOME: at.camofox, OMA_BROKER_DIR: broker, CAMOFOX_URL: `http://127.0.0.1:${ports.camofox}` } };
 }
 
 export function limitsPart({ dir, agentDir }: StartRequest, desktop: Settings): Extra {

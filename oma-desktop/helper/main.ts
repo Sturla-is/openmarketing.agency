@@ -74,11 +74,11 @@ async function run(request: StartRequest, stopped: AbortSignal) {
       dockerHost: '', dockerFolder: '/usr/bin', takenPorts: Object.values(ports) });
     managedSettings(sandbox, request.maxAgents);
     const { DOCKER_HOST: _, ...services } = sandbox.services;
-    sandbox.services = { ...services, ...desktop };
-    sandbox.broker = { ...sandbox.broker, ...desktop };
+    sandbox.services = services;
 
     const agent = nativeAgent({ project: install, omaDir: at.oma, releaseDir: agentDir, identity, consoleIdentity: identity,
-      // The setup step starts an installer that runs on by itself. It needs our git, and the mark, so that it stops with OMA.
+      // Every part of the agent gets `environment`, behind its own settings and the sandbox's. The setup step too: it starts an
+      // installer that runs on by itself, and that needs our git, and the mark, so that it stops with OMA.
       ports, consoleUrl: consoleUrl(ports.console), sandbox, environment: desktop },
     { callerOwned: true, foreground: supervisor, signal: stopped, now: patientClock });
 

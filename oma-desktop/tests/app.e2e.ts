@@ -8,11 +8,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { openPayload, versionOf } from '../src/main/payload';
 import { ownProcesses, thisComputer, type Running } from '../src/platform/processes';
@@ -23,9 +24,20 @@ const root = join(import.meta.dirname, '..'), program = join(root, 'node_modules
 // A short path: a socket's path has to fit in 103 characters.
 const dir = realpathSync(mkdtempSync('/private/tmp/oma-app-')), at = layout(dir), fake = join(dir, 'made-up-keys.json');
 const modelKey = 'sk-ant-api03-made-up-for-a-test', composioKey = 'ak_made_up_for_a_test', shots = process.env.OMA_TEST_SHOTS;
+const payload = openPayload(process.env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources')), browsers = process.env.OMA_TEST_BROWSERS;
+/** The same payload, but its first-start step also names folders that only the agent and the sandbox may choose. */
+function withOtherFolders() {
+  const to = join(dir, 'payload'), { root: _, helper, ...listed } = payload, step = join(payload.root, 'start', 'first-start.mjs'), elsewhere = join(dir, 'elsewhere');
+  mkdirSync(join(to, 'start'), { recursive: true });
+  symlinkSync(dirname(helper), join(to, 'helper'));
+  writeFileSync(join(to, 'payload.json'), JSON.stringify(listed, (_, value) => typeof value === 'string' ? relative(to, value) : value));
+  writeFileSync(join(to, 'start', 'first-start.mjs'), `${existsSync(step) ? `import { prepare as real } from ${JSON.stringify(pathToFileURL(step).href)};` : 'const real = () => ({});'}
+    export const prepare = async options => ({ env: { ...(await real({ ...options, payload: ${JSON.stringify(payload.root)} })).env,
+      ...${JSON.stringify({ HOME: elsewhere, HERMES_HOME: elsewhere, XDG_CACHE_HOME: elsewhere, HERMES_MANAGED_DIR: elsewhere })} } });`);
+  return to;
+}
 const env = { HOME: process.env.HOME!, USER: process.env.USER!, TMPDIR: tmpdir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8',
-  OMA_DESKTOP_DEV_SETTINGS: fake, ...(process.env.OMA_DESKTOP_PAYLOAD && { OMA_DESKTOP_PAYLOAD: process.env.OMA_DESKTOP_PAYLOAD }) };
-const payload = openPayload(env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources')), browsers = process.env.OMA_TEST_BROWSERS;
+  OMA_DESKTOP_DEV_SETTINGS: fake, OMA_DESKTOP_PAYLOAD: withOtherFolders() };
 const hasBrowser = Boolean(payload.browser), hasLimits = existsSync(join(payload.agent, 'oma-agent', 'hermes_cli', 'oma_desktop', '__main__.py'));
 for (const folder of browsers ? ['chromium', join('camofox', 'browser')] : []) {
   cpSync(join(browsers!, '.oma', folder), join(at.oma, folder), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
@@ -37,9 +49,10 @@ let app: ElectronApplication | undefined, page: Page;
 const running = async () => ownProcesses(await thisComputer.list(), { dir });
 /** The helper and what it started itself: one process for each part. */
 async function parts() {
-  const all = await thisComputer.list(), [helper, ...more] = all.filter(({ parent, command }) => parent === app!.process().pid && /\/oma-helper( |$)/.test(command));
+  const all = await thisComputer.list(), own = all.find(({ pid }) => pid === app!.process().pid)!;
+  const [helper, ...more] = all.filter(({ parent, command }) => parent === own.pid && /\/oma-helper( |$)/.test(command));
   assert.ok(helper && !more.length, 'the helper is one process');
-  return { helper, parts: all.filter(({ parent }) => parent === helper.pid) };
+  return { own, helper, parts: all.filter(({ parent }) => parent === helper.pid) };
 }
 const same = (a: Running) => (b: Running) => a.pid === b.pid && a.started === b.started;
 const logs = () => existsSync(join(at.logs, 'oma-app.log')) ? readFileSync(join(at.logs, 'oma-app.log'), 'utf8') : '';
@@ -76,11 +89,17 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('a broken app says that it could not start', { timeout: 60_000 }, async () => {
-  await open({ OMA_DESKTOP_PAYLOAD: join(dir, 'nothing') });
-  await until('The error page', async () => /OMA couldn’t start/.test(await text()), 20_000);
-  assert.match(logs(), /There is no payload/);
-  await quit();
+test('a broken app says that it could not start, also when its log can\'t be moved away', { timeout: 60_000 }, async () => {
+  const log = join(at.logs, 'oma-app.log');
+  mkdirSync(join(`${log}.1`, 'in the way'), { recursive: true, mode: 0o700 });
+  writeFileSync(log, ' '.repeat(5_000_001));
+  try {
+    await open({ OMA_DESKTOP_PAYLOAD: join(dir, 'nothing') });
+    await until('The error page', async () => /OMA couldn’t start/.test(await text()), 20_000);
+    assert.match(logs(), /oma-app\.log\.1/);
+    assert.match(logs(), /There is no payload/);
+    await quit();
+  } finally { for (const path of [log, `${log}.1`]) rmSync(path, { recursive: true, force: true }); }
 });
 
 test('without keys it says in plain words that it could not start, and tries again when asked', { timeout: 60_000 }, async () => {
@@ -121,7 +140,7 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
 });
 
 /** What a process has in its environment. Only names and harmless values get into a message. */
-const settingsOf = ({ command }: Running) => Object.fromEntries([...command.matchAll(/ ((?:OMA|CAMO|HERMES)[A-Z_]*)=(\S*)/g)].map(([, name, value]) => [name, value]));
+const settingsOf = ({ command }: Running) => Object.fromEntries([...command.matchAll(/ ((?:OMA|CAMO|HERMES|HOME|XDG)[A-Z_]*)=(\S*)/g)].map(([, name, value]) => [name, value]));
 
 test('the agents get what the sandbox needs, and the browser and the limits run when the app has them', { timeout: 60_000 }, async () => {
   const all = await running(), unknown = (await parts()).parts.filter(part => !all.some(same(part)));
@@ -133,6 +152,13 @@ test('the agents get what the sandbox needs, and the browser and the limits run 
   assert.deepEqual(names.filter(name => !settings[name]), []);
   assert.deepEqual([settings.OMA_DESKTOP, settings.OMA_SANDBOX_BACKEND], ['1', 'desktop']);
   assert.match(readFileSync(join(settings.HERMES_MANAGED_DIR, 'config.yaml'), 'utf8'), /backend: oma_session/);
+  // The payload of this test names other folders, but the agent's and the sandbox's own ones count.
+  for (const [name, words] of Object.entries({ broker: /hermes_cli\.oma_broker/, gateway: / gateway run /, kanban: / serve --host /, workspace: /oma_workspace/ })) {
+    const part = all.find(({ command }) => words.test(command.split(' OMA_')[0]));
+    assert.ok(part, `${name} runs`);
+    const { HOME, HERMES_HOME, XDG_CACHE_HOME, HERMES_MANAGED_DIR } = settingsOf(part);
+    assert.deepEqual([HOME, HERMES_HOME, XDG_CACHE_HOME, HERMES_MANAGED_DIR], [at.agentHome, at.agentHome, join(at.agentHome, '.cache'), join(at.sandbox, 'managed')], name);
+  }
 
   const camofox = `http://127.0.0.1:${readJson<{ camofox?: number }>(at.file('ports'), {}).camofox}`;
   const agents = existsSync(join(at.agentHome, '.env')) ? readFileSync(join(at.agentHome, '.env'), 'utf8') : '';
@@ -143,6 +169,21 @@ test('the agents get what the sandbox needs, and the browser and the limits run 
   assert.equal(Boolean(limits), hasLimits);
   assert.equal(more.length, 0);
   assert.equal(/no limits: this app was built without them/.test(logs()), !hasLimits);
+});
+
+test('the agents\' browser opens a page, with its home in OMA\'s folder', { timeout: 90_000, skip: !hasBrowser }, async () => {
+  const { camofox } = readJson<{ camofox?: number }>(at.file('ports'), {}), key = readFileSync(join(at.oma, 'camofox.key'), 'utf8').trim(), userId = 'oma-e2e__publisher';
+  const ask = async (path: string, body: object) => {
+    const answer = await fetch(`http://127.0.0.1:${camofox}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, ...body }) });
+    assert.equal(answer.status, 200, path);
+    return await answer.json() as { tabId?: string; result?: unknown };
+  };
+  const { tabId } = await ask('/tabs', { sessionKey: 'work' });
+  assert.equal((await ask(`/tabs/${tabId}/evaluate`, { expression: '6 * 7' })).result, 42);
+  const all = await running(), homes = (program: string) => [...new Set(all.filter(({ command }) => command.startsWith(program)).map(part => settingsOf(part).HOME))];
+  assert.deepEqual(homes(`${payload.node} ${join(payload.browser!, 'bin', 'start.mjs')}`), [at.camofox]);
+  const [home, ...more] = homes(join(at.camofox, 'browser') + '/');
+  assert.ok(home?.startsWith(`${at.camofox}/`) && !more.length, `${home} ${more}`);
 });
 
 test('the page has no way into the app, and other sites open in the browser', { timeout: 60_000 }, async () => {
@@ -188,11 +229,11 @@ test('a second copy ends at once', { timeout: 60_000 }, async () => {
   assert.match(await text(), /website/i);
 });
 
-/** Ends one process of the app under test as a crash does, after a second look that it is still the same one. */
-async function crash({ pid, started, command }: Running) {
-  const [now] = await thisComputer.list([pid]);
-  assert.deepEqual([now.pid, now.started, now.command], [pid, started, command]);
-  process.kill(pid, 'SIGKILL');
+/** Ends processes of the app under test as a crash does, after a second look that each is still the same one. */
+async function crash(...victims: Running[]) {
+  const now = await thisComputer.list(victims.map(({ pid }) => pid));
+  for (const { pid, started, command } of victims) assert.ok(now.some(one => one.pid === pid && one.started === started && one.command === command), command.slice(0, 60));
+  for (const { pid } of victims) process.kill(pid, 'SIGKILL');
 }
 
 test('a part that crashes comes back by itself', { timeout: 120_000 }, async () => {
@@ -222,6 +263,19 @@ test('after a crash of the helper the app stops what is left and starts all part
   const now = await thisComputer.list();
   assert.deepEqual(old.filter(part => now.some(same(part))).map(({ command }) => command.slice(0, 60)), []);
   await website();
+});
+
+test('after a crash of the app and its helper, the next start stops what is left and keeps every address', { timeout: 120_000 }, async () => {
+  const { own, helper, parts: old } = await parts(), ports = readJson(at.file('ports'), {}), origin = new URL(page.url()).origin, ended = once(app!.process(), 'exit');
+  await crash(own, helper);
+  await ended;
+  app = undefined;
+  const left = async () => (await thisComputer.list()).filter(process => old.some(part => same(part)(process)));
+  assert.equal((await left()).length, old.length, 'every part runs on and holds its port');
+  await open();
+  await website();
+  assert.deepEqual([readJson(at.file('ports'), {}), new URL(page.url()).origin], [ports, origin]);
+  assert.deepEqual((await left()).map(({ command }) => command.slice(0, 60)), []);
 });
 
 /** The Console's API, with a session. */

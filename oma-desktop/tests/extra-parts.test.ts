@@ -29,12 +29,12 @@ test('an app that was built without the browser or the limits says so, and start
   without({}, { OMA_DESKTOP: '1' });
 });
 
-test('the browser gets the address that the agents get, the way to the broker and the mark', () => {
+test('the browser gets the address that the agents get, the way to the broker, the mark, and a home in OMA\'s folder', () => {
   for (const path of ['browser/bin/start.mjs', 'server/package.json', 'camoufox']) put(path);
   const part = browserPart(request, desktop, '/short/run');
   assert.ok('argv' in part);
   assert.deepEqual(part.argv, ['/payload/bin/node', join(root, 'browser', 'bin', 'start.mjs')]);
-  assert.deepEqual(part.env, { ...desktop, LANG: 'C', OMA_BROKER_DIR: '/short/run', CAMOFOX_URL: 'http://127.0.0.1:40001' });
+  assert.deepEqual(part.env, { ...desktop, LANG: 'C', HOME: join(request.dir, '.oma', 'camofox'), OMA_BROKER_DIR: '/short/run', CAMOFOX_URL: 'http://127.0.0.1:40001' });
 });
 
 test('the limits run in the agent, with its folder', () => {

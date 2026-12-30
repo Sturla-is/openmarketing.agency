@@ -2,6 +2,7 @@
 import { writeJson } from '../shared/files';
 import type { PowerSource } from '../platform/types';
 
+/** `resumedAt`: when the last break ended, because the computer woke or the internet came back. */
 export type PowerState = { onBattery: boolean; batteryPercent: number | null; asleep: boolean; resumedAt: string | null; online: boolean };
 
 export function watchPower({ file, source, online, everyMs = 10_000, now = () => new Date() }: {
@@ -11,7 +12,9 @@ export function watchPower({ file, source, online, everyMs = 10_000, now = () =>
   let state: PowerState = { onBattery: false, batteryPercent: null, asleep: false, resumedAt: null, online: online() };
   /** With a full disk, for example, nothing can be written. The next look tries again. */
   const set = (change: Partial<PowerState> = {}) => {
-    state = { ...state, ...change };
+    // In the same write, so that the agents also hear of a break that began and ended between two of their looks.
+    const back = change.online && !state.online;
+    state = { ...state, ...(back && { resumedAt: now().toISOString() }), ...change };
     const text = JSON.stringify(state);
     if (text === written) return;
     try { writeJson(file, state); written = text; } catch { /* the file is as before */ }

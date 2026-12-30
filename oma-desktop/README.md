@@ -133,7 +133,8 @@ When the mark or the folder also
 matches another app, or most of the account's processes match, the proof must be wrong and none gets a signal. A note counts only when its
 process started in the very second it says and isn't an app. Change it only together with its tests.
 
-When the app itself is gone, the helper sees its input end and stops everything.
+When the app itself is gone, the helper sees its input end and stops everything. If the helper is gone too, the next start of the app stops
+what is left before it chooses its ports, so OMA keeps its address.
 
 ## Signature
 

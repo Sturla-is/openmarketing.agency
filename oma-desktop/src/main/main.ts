@@ -31,13 +31,13 @@ app.setName('OMA');
 const onSecondStart = onlyCopy(app); // It counts for the window's folder, so not earlier. And not later: the log below is the first copy's.
 
 const logFile = join(at.logs, 'oma-app.log');
-if (onSecondStart && existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`);
 const log = (text: string) => {
   try { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); } catch { /* a full disk must not stop the app */ }
 };
 if (app.isPackaged && process.env.OMA_DESKTOP_DIR) log('OMA_DESKTOP_DIR changes nothing in the installed app. Use --oma-data-dir=<folder>.');
 /** For what the app can do without. */
 const attempt = (action: () => void) => { try { action(); } catch (error) { log(String(error)); } };
+if (onSecondStart) attempt(() => { if (existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`); });
 
 /** One agent for each 2 GB of memory, from 1 to 10. */
 const maxAgents = () => Math.max(1, Math.min(10, Math.floor(totalmem() / 2 ** 31)));
@@ -173,6 +173,6 @@ function appMenu() {
 
 if (!onSecondStart) app.exit(0);
 else {
-  chmodSync(at.oma, 0o700);
+  attempt(() => chmodSync(at.oma, 0o700)); // The helper does it too, and doesn't start OMA without it.
   void app.whenReady().then(() => { appMenu(); main(onSecondStart); }).catch(error => { log(`OMA could not open: ${error?.stack ?? error}`); app.exit(1); });
 }

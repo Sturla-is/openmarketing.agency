@@ -26,10 +26,10 @@ class Helper extends EventEmitter {
   kill() { this.killed = true; this.end(); return true; }
 }
 
-function engine({ polite = true, prepare = async () => request, ready = async (_: AbortSignal) => {}, time = { now: 0 } } = {}) {
+function engine({ polite = true, prepare = async () => request, ready = async (_: AbortSignal) => {}, sweep = async () => {}, time = { now: 0 } } = {}) {
   const helpers: Helper[] = [], seen: string[] = [], waited: number[] = [], errors: unknown[] = [];
   const parts = new Engine({
-    prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); }, stopMs: 30, lastWordsMs: 30, now: () => time.now,
+    prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); await sweep(); }, stopMs: 30, lastWordsMs: 30, now: () => time.now,
     spawn: () => { helpers.push(new Helper(polite)); return helpers.at(-1) as unknown as ChildProcessWithoutNullStreams; },
     wait: async ms => { waited.push(ms); await turn(); },
   }, { starting: again => seen.push(again ? 'again' : 'first'), ready: (_, life) => ready(life), running: () => seen.push('ready'), gaveUp: (reason, error) => { seen.push(`gave up: ${reason}`); errors.push(error); } });
@@ -49,7 +49,28 @@ test('it gives the helper its settings, and a stop leaves nothing', async () => 
   await parts.stop();
   assert.equal(helpers.length, 1);
   assert.deepEqual(helpers[0].heard, [request, { do: 'stop' }]);
-  assert.deepEqual(seen, ['first', 'ready', 'sweep']);
+  assert.deepEqual(seen, ['first', 'sweep', 'ready', 'sweep']);
+});
+
+test('what a crash of the app left is stopped before the next start looks for free ports', async () => {
+  let left = true, kept: boolean | undefined;
+  const { parts, settle } = engine({ sweep: async () => { await turn(); left = false; }, prepare: async () => { kept = !left; return request; } });
+  parts.start();
+  await settle();
+  assert.equal(kept, true);
+  await parts.stop();
+});
+
+test('a stop while that is being stopped prepares nothing', async () => {
+  let go = () => {}, prepared = false;
+  const gone = new Promise<void>(resolve => { go = resolve; });
+  const { parts, helpers, settle } = engine({ sweep: () => gone, prepare: async () => { prepared = true; return request; } });
+  parts.start();
+  await settle();
+  const stopped = parts.stop();
+  go();
+  await stopped;
+  assert.deepEqual([prepared, helpers.length], [false, 0]);
 });
 
 test('after a crash it starts again, each time a little later, and then gives up until it is asked again', async () => {
@@ -66,7 +87,7 @@ test('after a crash it starts again, each time a little later, and then gives up
   assert.deepEqual(waited, waits);
   assert.equal(seen.filter(line => line === 'again').length, waits.length);
   assert.equal(seen.at(-1), `gave up: crash ${waits.length}`);
-  assert.equal(seen.filter(line => line === 'sweep').length, waits.length + 1);
+  assert.equal(seen.filter(line => line === 'sweep').length, 2 * (waits.length + 1), 'before and after each helper');
   parts.start();
   await settle();
   assert.equal(helpers.length, waits.length + 2);
