@@ -20,6 +20,16 @@ The build works in its own copy of the source (`build/source`), so nothing in yo
 into the app. A second build skips what didn't change. `--until <step>` stops after one: `source`, `agent`, `console`, `app`,
 `payload` or `dmg`.
 
+**A test build.** The installed app gets its keys from OMA's server only. Until that server exists, a build for your own Mac can read them
+from a file instead:
+
+```sh
+npm run build -- --source <...> --test-keys ~/.config/<folder>/<file>.json
+```
+
+The file is in your home folder and nobody else can read it (`chmod 600`). What must be in it is in `oma-desktop/README.md`. The result ends
+with `-test.dmg`. It has the file's place in it and no keys, so on another Mac it only shows its error page.
+
 Then prove it:
 
 ```sh
@@ -69,8 +79,7 @@ makes a video also gets that kit's own packages from npm (for the film kit: 151 
 needs no developer tools.
 
 **Git:** agents' commands get the app's own. The agent never starts Apple's stand-in, which would ask to install the developer tools: it first
-asks macOS if they are there. `npm run check` proves that with macOS's own log. One gap, outside this folder: the agent's setup step finds no
-Git on a Mac without developer tools, so the five plugins above don't install there until the app passes its settings on to that step.
+asks macOS if they are there. `npm run check` proves that with macOS's own log.
 
 **Left out on purpose:** the full Chromium (its window can't run in the command sandbox, and nothing else uses it), computer use (off with the
 sandbox on), local models, Node's header files, Git's large-file add-on and sign-in window, and other systems' programs.

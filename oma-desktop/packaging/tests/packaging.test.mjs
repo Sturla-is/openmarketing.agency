@@ -19,6 +19,7 @@ import { machO, newer } from '../src/macho.mjs';
 import { checkBrowsers, forgetBuildFolders } from '../src/payload.mjs';
 import { endChild, faults, servicesOf, untilGone } from '../src/services.mjs';
 import { differences, findTools } from '../src/shipped.mjs';
+import { testKeysFile } from '../src/test-keys.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const work = mkdtempSync(join(tmpdir(), 'oma packaging '));
@@ -225,6 +226,18 @@ test('the check takes the DMG that was just built, or none', async () => {
   await assert.rejects(builtDmg(build), /isn't the one/);
   forgetBuilt(build); // what a new build does first
   await assert.rejects(builtDmg(build), /no finished DMG/);
+});
+
+test('a test build names its keys from the home folder, and no other build does', () => {
+  for (const path of ['/home/ann/.config/oma/keys.json', '~/.config/oma/keys.json', '.config/oma/keys.json']) assert.equal(testKeysFile(path, '/home/ann'), '.config/oma/keys.json');
+  for (const path of ['/etc/keys.json', '../bob/keys.json', '/home/ann', '/home/anna/keys.json']) assert.throws(() => testKeysFile(path, '/home/ann'), /home folder/);
+  const code = `const c = require('./electron-builder.config.cjs'); console.log(JSON.stringify([c.extraMetadata, c.artifactName]))`;
+  const app = mkdtempSync(join(work, 'app-'));
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ devDependencies: { electron: '1.0.0' } }));
+  const settings = keys => JSON.parse(execFileSync(process.execPath, ['-e', code], { cwd: here, encoding: 'utf8',
+    env: { ...process.env, OMA_DESKTOP_APP: app, OMA_DESKTOP_VERSION: '1.2.3', OMA_DESKTOP_TEST_KEYS: keys } }));
+  assert.deepEqual(settings(''), [{ version: '1.2.3' }, '${productName}-${version}-${arch}.${ext}']);
+  assert.deepEqual(settings('.config/oma/keys.json'), [{ version: '1.2.3', testKeysFile: '.config/oma/keys.json' }, '${productName}-${version}-${arch}-test.${ext}']);
 });
 
 test('a child that a signal ended counts as finished', { timeout: 20_000 }, async () => {

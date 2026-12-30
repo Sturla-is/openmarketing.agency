@@ -3,6 +3,7 @@
  *
  *   npm run build -- --source <branch, tag or commit>      default: HEAD
  *   npm run build -- --source <...> --until payload        stops after a step: source, agent, console, app, payload or dmg
+ *   npm run build -- --source <...> --test-keys <file>     a test build: its keys are in this private file in the home folder
  *
  * It works in its own copy of the source (build/source), so nothing in this folder's branch changes and nothing that isn't
  * committed gets into the app. A step whose source didn't change is skipped.
@@ -15,11 +16,13 @@ import { parseArgs } from 'node:util';
 import { audit, summary, table } from './audit.mjs';
 import { forgetBuilt, noteBuilt } from './built.mjs';
 import { run } from './files.mjs';
+import { testKeysFile } from './test-keys.mjs';
 import { buildPayload } from './payload.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url))), build = join(here, 'build');
 const source = join(build, 'source'), payload = join(build, 'payload'), cache = join(build, 'cache');
-const { values } = parseArgs({ options: { source: { type: 'string', default: 'HEAD' }, until: { type: 'string', default: 'dmg' } } });
+const { values } = parseArgs({ options: { source: { type: 'string', default: 'HEAD' }, until: { type: 'string', default: 'dmg' }, 'test-keys': { type: 'string' } } });
+const testKeys = values['test-keys'] && testKeysFile(values['test-keys']);
 const say = text => process.stdout.write(`${text}\n`);
 const show = { onOutput: text => process.stdout.write(text) };
 const environment = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', CSC_IDENTITY_AUTO_DISCOVERY: 'false' };
@@ -82,10 +85,11 @@ const steps = {
   },
   async dmg() {
     await run(process.execPath, [join(here, 'node_modules', 'electron-builder', 'cli.js'), '--mac', 'dmg', '--arm64', '--config', join(here, 'electron-builder.config.cjs')],
-      { cwd: here, env: { ...environment, OMA_DESKTOP_APP: at('oma-desktop'), OMA_DESKTOP_VERSION: version }, ...show });
-    const file = join(build, 'dist', readdirSync(join(build, 'dist')).find(name => name.endsWith(`-${version}-arm64.dmg`)));
+      { cwd: here, env: { ...environment, OMA_DESKTOP_APP: at('oma-desktop'), OMA_DESKTOP_VERSION: version, OMA_DESKTOP_TEST_KEYS: testKeys || '' }, ...show });
+    const file = join(build, 'dist', readdirSync(join(build, 'dist')).find(name => name.endsWith(`-${version}-arm64${testKeys ? '-test' : ''}.dmg`)));
     const built = await noteBuilt(build, file, revision);
     say(`\n${file}\n${(built.size / 1e6).toFixed(0)} MB, sha256 ${built.sha256}\nMade from ${revision}`);
+    if (testKeys) say(`A TEST BUILD, for this Mac only: it has no keys in it and reads ~/${testKeys}. Don't give it to anybody.`);
   },
 };
 if (!(values.until in steps)) throw new Error(`There is no step ${values.until}: ${Object.keys(steps).join(', ')}.`);

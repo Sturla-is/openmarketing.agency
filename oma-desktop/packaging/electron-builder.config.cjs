@@ -7,6 +7,7 @@ const json = file => JSON.parse(readFileSync(file, 'utf8'));
 const product = json(join(__dirname, 'product.json'));
 // The app's own code after `npm run build` in it (src/build.mjs does both).
 const app = process.env.OMA_DESKTOP_APP, version = process.env.OMA_DESKTOP_VERSION, payload = join(__dirname, 'build', 'payload');
+const testKeys = process.env.OMA_DESKTOP_TEST_KEYS;
 if (!app || !version) throw new Error('Start this with npm run build.');
 
 /** @type {import('electron-builder').Configuration} */
@@ -14,11 +15,12 @@ module.exports = {
   appId: product.id,
   productName: product.name,
   copyright: product.company ? `Copyright © ${product.company}` : undefined,
-  extraMetadata: { version },
+  // A test build knows where its keys are on the one Mac it is for (src/build.mjs, --test-keys). It has none in it.
+  extraMetadata: { version, ...(testKeys ? { testKeysFile: testKeys } : {}) },
   electronVersion: json(join(app, 'package.json')).devDependencies.electron,
   directories: { app, output: join(__dirname, 'build', 'dist') },
   files: ['package.json', 'dist/**', 'assets/**'],
-  artifactName: '${productName}-${version}-${arch}.${ext}',
+  artifactName: `\${productName}-\${version}-\${arch}${testKeys ? '-test' : ''}.\${ext}`,
   asar: true,
   npmRebuild: false,
   publish: null,
