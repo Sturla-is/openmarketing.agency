@@ -88,7 +88,7 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
     home, _, path, *_ = campaign("technical-seo-sweep")
     [first, second] = play("technical-seo-sweep")["questions"]
     yes, no = {"id": "yes", "label": "Yes", "tools": ["github"]}, {"id": "no", "label": "No"}
-    for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second],
+    for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second], [first, {**second, "after": [CODE]}],
                    [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
                    [{**first, "hint": "x"}], [first, {**second, "after": CODE, "only": ["maybe"]}], [first, {**second, "only": ["yes"]}],
                    [{**first, "options": [{**yes, "install": "github"}, no]}], [{**first, "options": [yes, {**no, "install": "umami"}]}]):
@@ -285,6 +285,43 @@ def test_answers_after_the_plan_was_written_change_the_tools_once_and_its_plan_a
     with pytest.raises(WorkspaceError) as started:
         onboarding.answer_setup_questions(home, "the console user", "demo", {CODE: ["no"]})
     assert started.value.status == 409
+
+
+def test_a_campaign_without_first_tasks_takes_answers_until_it_first_starts_and_shows_them_as_long(campaign, plan_card):
+    home, source, path, main, state = campaign("technical-seo-sweep", integrations=["google-search-console"])
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert "kickoff" not in read_mapping(path)
+
+    def shown():
+        return server.records(source)["campaigns"][0]
+
+    onboarding.answer_setup_questions(home, "the console user", "demo", {CODE: ["yes"]})
+    assert shown()["answers"] == {CODE: ["yes"]} and shown()["questions"], "going back shows them, so nothing is wiped"
+    for target in ("resumed", "paused"):
+        assert main(["lifecycle", "demo", target]) == 0
+        assert "questions" not in shown() and "answers" not in shown()
+        with pytest.raises(WorkspaceError) as started:
+            onboarding.answer_setup_questions(home, "the console user", "demo", {CODE: ["no"]})
+        assert started.value.status == 409
+
+
+def test_answers_reach_a_plan_review_that_is_already_open(campaign, plan_card):
+    home, _, path, main, state = campaign("technical-seo-sweep", integrations=["google-search-console"])
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    record = read_mapping(path)
+    with connect_closing(board="campaign-demo") as conn:
+        card = kanban_db.create_task(conn, title="Update the plan", assignee=record["orchestrator"], created_by=plan_review.AUTHOR)
+    onboarding.answer_setup_questions(home, "the console user", "demo", {SYSTEM: ["own-code"]})
+    for _ in range(2):
+        plan_review.on_resume(home, record, "campaign-demo")
+    with connect_closing(board="campaign-demo") as conn:
+        assert [task.id for task in kanban_db.list_tasks(conn) if task.created_by == plan_review.AUTHOR] == [card]
+        [comment] = kanban_db.list_comments(conn, card)
+    assert "What does your site run on? Our own code" in comment.body
 
 
 def test_the_console_reads_the_questions_and_sends_the_answers(campaign, plan_card):

@@ -28,6 +28,7 @@ from utils import atomic_write_text
 FIELD = "questions"
 FILE = "setup-answers.json"
 MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned"}
+CLOSED = ".setup-answers-closed"  # the campaign started once, so its questions are not asked any more
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
 _QUESTION_KEYS = {"id", "ask", "multiple", "after", "only", "options"}
 _OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install"}
@@ -74,7 +75,7 @@ def problems(value: object) -> list[str]:
             continue
         found += [f"{where}: unknown field {key!r}" for key in question if key not in _QUESTION_KEYS]
         ident, ask, options = question.get("id"), question.get("ask"), question.get("options")
-        if "after" in question and question["after"] not in ids:
+        if "after" in question and (not isinstance(question["after"], str) or question["after"] not in ids):
             found.append(f"{where}: after must be the id of an earlier question")
         only = question.get("only")
         if "only" in question and (not isinstance(only, list) or not only or any(
@@ -208,6 +209,18 @@ def _marked(home: Path, config: dict, marker: str) -> str:
 
 def mark(home: Path, campaign_id: str, marker: str, answers: Answers) -> None:
     atomic_write_text(_folder(home, campaign_id) / MARKERS[marker], _digest(answers) + "\n")
+
+
+def close(home: Path, config: dict) -> None:
+    """The campaign starts, so from now on its tools and instructions are what the owner changes, also while it is paused."""
+    if play_questions(home, config):
+        atomic_write_text(_folder(home, str(config.get("id"))) / CLOSED, "")
+
+
+def is_open(home: Path, config: dict) -> bool:
+    """Whether the owner can still answer: until the campaign first starts."""
+    return not (config.get("kickoff_queued_at") or config.get("lifecycle_state") == "resumed"
+                or (_folder(home, str(config.get("id"))) / CLOSED).exists())
 
 
 def described(home: Path, config: dict, answers: Answers) -> list[dict]:

@@ -43,6 +43,6 @@ Do not edit the draft or provision: once this card is done, the board replaces t
 - Save the agents with `{records} save-agents {home}/oma/staging/agents/<agent-id> ...`, one folder for each agent, and confirm that `saved` names them all. The installation reads only saved agents, so save again after each change.
 - Confirm the plan shows the first deliverable, its evidence and fallback, the channel decisions, and any verified write targets.
 - Confirm that `validate campaign` answers without `flow_notes`: fix each one and run it again.
-- Confirm that each request of the owner in this card's comments is applied, or its conflict explained in your summary.
+- Last, run `kanban_show` once more: the owner can answer or ask while you work. Confirm that each of their comments is applied, or its conflict explained in your summary.
 - Confirm the plan opens with the campaign start: existing work read, waiting replies answered, and the opening batch on each channel before its cadence. A Product Hunt launch does this on Product Hunt only: no step reads, answers or posts on the brand's social accounts, except the film's upload.
 - Confirm the orchestrator's `campaign-review` runs at least once a day, and `2n` times a day when the plan ships `n` items a day (twice a day for directory listings).

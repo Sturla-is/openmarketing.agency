@@ -538,9 +538,10 @@ def project(collection, source, directory, record_id=None, *, home, setups=None)
             "notice": play_notice(home, data),
             **({"playFlow": flow} if not data.get("flow") and (flow := play_flow(home, data)) else {}),
             # How far OMA's setup of a campaign of the onboarding plan is, until it first runs: ``idea`` while nobody picked it.
-            # Until then, OMA asks what the owner uses, so the campaign has only the tools they picked.
-            **({"setup": setup, **setup_questions.projection(home, data)} if (setup := (setups or {}).get(record_id))
+            **({"setup": setup} if (setup := (setups or {}).get(record_id))
                and (installation != "installed" or kickoff_pending(data)) else {}),
+            # What OMA asks the owner about the tools they use, for as long as it takes their answers.
+            **(setup_questions.projection(home, data) if record_id in (setups or {}) and setup_questions.is_open(home, data) else {}),
         }
     jobs = data.get("jobs")
     return {
@@ -2040,8 +2041,11 @@ def settle_setup_answers(root, campaign_id, edit_lock):
 
     try:
         persist_integration_connection(root, campaign_id, edit_lock, revised, None, None, None, None)
-    except WorkspaceError:
-        return  # Another operation changes the campaign now, such as its installation; the next look applies them.
+    except WorkspaceError as error:
+        # Another operation can change the campaign now, such as its installation; the next look applies them.
+        if error.status == 422:
+            print(f"OMA workspace: the setup answers of {campaign_id} can't be applied: {error}", file=sys.stderr)
+        return
     setup_questions.mark(home, campaign_id, "applied", answers)
 
 

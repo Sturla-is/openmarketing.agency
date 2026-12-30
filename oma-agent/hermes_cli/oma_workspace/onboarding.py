@@ -294,7 +294,7 @@ def answer_setup_questions(home: Path, author: str, campaign_id: object, answers
             config = safe_load(read_file(folder)[0])
     except (OSError, ValueError, YAMLError, RecursionError):
         raise WorkspaceError(503, "Could not read the campaign. Try again.") from None
-    if not isinstance(config, dict) or config.get("kickoff_queued_at") or config.get("lifecycle_state") == "resumed":
+    if not isinstance(config, dict) or not setup_questions.is_open(home, config):
         raise WorkspaceError(409, "This campaign already started. Change its tools or its instructions instead.")
     try:
         checked = setup_questions.checked(setup_questions.play_questions(home, config), answers)

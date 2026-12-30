@@ -120,13 +120,19 @@ def on_resume(home: Path, campaign: dict, board: str) -> dict:
         return campaign
     orchestrator = campaign["orchestrator"]
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
-        # The open card reads the current tools when it runs, so a later change needs no second card.
-        if open_review(conn, orchestrator) is None:
+        words = setup_questions.as_lines(setup_questions.described(home, campaign, answers))
+        # The open card reads the current tools when it runs, so a later change needs no second card. It doesn't know
+        # of answers that came after it.
+        card = open_review(conn, orchestrator)
+        if card is not None and answers:
+            kanban_db.add_comment(conn, card, AUTHOR, f"The owner answered these questions at the campaign's setup, and the "
+                                  f"plan must follow the answers:\n{words}", user_summary="What you answered at this campaign's setup")
+        elif card is None:
             kanban_db.create_task(
                 conn, board=board, assignee=orchestrator, created_by=AUTHOR,
                 title="Update the plan for your answers" if answers else "Update the plan for the campaign's changed tools",
                 body=_card_body(changes, grouped=bool(tool_groups.groups(campaign)),
-                                answers=setup_questions.as_lines(setup_questions.described(home, campaign, answers))),
+                                answers=words),
                 user_summary="Revise the campaign plan to follow what you answered at its setup." if answers
                 else "Revise the campaign plan to use the tools it has now.", workspace_kind="scratch",
                 idempotency_key=f"{AUTHOR}:{campaign['id']}:"
