@@ -112,17 +112,42 @@ def test_the_small_logo_can_be_left_out_and_the_card_stays(work):
     assert np.abs(film - film[1500, 540]).max() < 12 and card[100, 100].argmax() == 2
 
 
-def test_the_small_logo_goes_under_words_at_the_top_and_the_label_is_not_on_the_card(work):
+def test_the_small_logo_goes_under_words_at_the_top_and_the_label_stays_to_the_last_frame(work):
     _brand(work)
     label = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     label.paste((255, 255, 255, 255), (40, 372, 300, 436))
     label.save(work / "label.png")
     run = _finish(work, "film.mp4", "--brand", "brand", "--watermark", "low", "--over", "label.png")
     assert run.returncode == 0, run.stderr
-    film, card = _frame(work, 3), _frame(work, 7.2)
-    assert film[400, 100].min() > 200 and np.abs(card[400, 100] - card[100, 100]).max() < 12
+    film, card = _frame(work, 3), _frame(work, 7.7)
+    assert film[400, 100].min() > 200 and card[400, 100].min() > 200 and card[100, 100].min() < 90
     logo = np.argwhere(np.abs(film[:, 700:] - film[1500, 540]).sum(2) > 90)
     assert len(logo) and logo[:, 0].min() > 350
+
+
+@pytest.mark.parametrize("logo", ["#171717", "#e02020"])  # one that may take any ink, and one that keeps its colour
+def test_each_account_gets_a_card_of_its_own_with_a_logo_that_can_be_seen(work, logo):
+    _brand(work, logo)
+    cards = []
+    for kind in ("1", "2", "3"):
+        run = _finish(work, "film.mp4@0-1", "--brand", "brand", "--card", kind)
+        assert run.returncode == 0, run.stderr
+        cards.append(_frame(work, 2.2))
+        middle = cards[-1][700:1100, 200:880]
+        assert np.abs(middle - cards[-1][500, 100]).sum(2).max() > 250
+    for one, two in ((0, 1), (0, 2), (1, 2)):
+        assert np.abs(cards[one] - cards[two]).sum(2).max() > 100
+
+
+def test_the_card_of_a_short_film_that_ends_quietly_is_not_silent(work):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(work / "film.mp4"), "-t", "5", "-af", "afade=t=out:st=4.2:d=0.6", "-c:v", "copy", str(work / "fades.mp4")], check=True)
+    _brand(work)
+    run = _finish(work, "fades.mp4", "--brand", "brand")
+    assert run.returncode == 0, run.stderr
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(work / "out.mp4"), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"], check=True, capture_output=True).stdout
+    sound = np.frombuffer(raw, np.float32)[round(5.05 * RATE):round(6.7 * RATE)]
+    tenths = [20 * np.log10(np.sqrt(np.mean(part ** 2)) + 1e-9) for part in np.array_split(sound, 16)]
+    assert -50 < min(tenths) and max(tenths) < -20, "heard, and far under the film"
 
 
 def test_a_record_without_an_address_and_a_second_ending_are_refused(work):

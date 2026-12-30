@@ -15,6 +15,7 @@ MARK_SHOWS = 0.72  # how solid the mark is
 CARD_W, CARD_H = 640, 420  # the largest the logo may be on the card
 COLOURED = 0.18  # a logo whose colours are richer than this keeps them
 GAP = 84  # between the logo, the address and the line
+BAND = 120  # the height of the band on the cards 2 and 3
 
 
 def font(brand, size, weight=600):
@@ -95,21 +96,25 @@ def watermark(brand, low=False):
     return out
 
 
-def card(brand, line=""):
-    """The last picture of the film: the logo, the address and at most one short line."""
+def card(brand, line="", kind=1):
+    """The last picture of the film: the logo, the address and at most one short line. The kinds 2 and 3 are for the same
+    film on another account: another of the brand's grounds, where the logo can stand on it, and always a band of its colour."""
     pic, _ = logo_of(brand)
-    kind = tone(pic)
-    if kind == "one":
-        ground = brands.painted(brand, brand.accent)
-        wall, ink = ground["wall"], ground["ink"]
-        pic = inked(pic, ink)
+    sort = tone(pic)
+    if sort == "one":
+        ground = brands.painted(brand, (brand.accent, brand.paper, brand.ink)[kind - 1])
+        pic = inked(pic, ground["ink"])
     else:
         seen = [sum(p[:3]) / 765 for p in pic.resize((64, 64)).getdata() if p[3] > 160]
-        pale = kind == "colour" and sum(seen) / max(1, len(seen)) > 0.72
-        wall, ink = (brand.ink, brand.paper) if pale else (brand.paper, brand.ink)
+        pale = sort == "colour" and sum(seen) / max(1, len(seen)) > 0.72
+        ground = brands.painted(brand, brand.ink if pale else brand.paper)
+    wall, ink = ground["wall"], ground["ink"]
     pic = within(pic, CARD_W, CARD_H)
     out = Image.new("RGB", (W, H), wall)
     draw = ImageDraw.Draw(out)
+    if kind > 1:
+        top = H - BAND if kind == 2 else 0
+        draw.rectangle((0, top, W, top + BAND), fill=ground["accent"])
     words = [(text, fitted(text, brand, size, W - 160)) for text, size in ((brand.url, 60), (line, 46)) if text]
     y = round((H - pic.height - GAP * len(words)) / 2) - 40
     out.paste(pic.convert("RGB"), ((W - pic.width) // 2, y), pic.getchannel("A"))

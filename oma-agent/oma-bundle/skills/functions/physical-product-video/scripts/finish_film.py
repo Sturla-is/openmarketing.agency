@@ -2,9 +2,9 @@
 they are.
 
 Usage:
-  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--watermark high|low|off] [--over LABEL.png]
-                            [--patch SHOT.mp4[@FROM-TO]=SECOND] [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]]
-                            [--cover SECOND]
+  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--card 1|2|3] [--watermark high|low|off]
+                            [--over LABEL.png] [--patch SHOT.mp4[@FROM-TO]=SECOND]
+                            [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]] [--cover SECOND]
   python3 -I finish_film.py OUT.mp4 PART [PART ...] --end END.png@SECOND [the others]
 
   PART     a film, or seconds of it: film.mp4, film.mp4@3-, film.mp4@0-9.5. Several follow each other, which cuts a wrong
@@ -12,9 +12,10 @@ Usage:
   --brand  the brand record's folder, with its config.yaml. A small see-through logo stands at the top right while the film
            runs, and a card with the logo and the address comes after its last picture. Both are made from the record.
   --line   one short line under the address, such as "Join the club". Only what the plan names as the next step.
+  --card   1 (the default), 2 or 3: another look of the card, so that the same film gets a file of its own for each account
   --watermark  high (the default); low, under words that stand at the top of the film; off, when the owner doesn't want it
   --end    in place of --brand: a see-through 1080 x 1920 PNG, shown over the film from that second to the end
-  --over   a see-through 1080 x 1920 PNG over the whole film, such as the "AI presenter" label. The brand's card has none.
+  --over   a see-through 1080 x 1920 PNG over the whole film and its card, such as the "AI presenter" label
   --patch  the picture of a shot that was made again, laid over the film from that second. The film's sound goes on.
   --track  a licensed track in place of all the film's sound, for a film whose own voice failed. lay_voice.py comes next.
   --under  a licensed track under the film's own sound, for a film whose voice is right and whose music is thin or stops
@@ -39,8 +40,9 @@ from sv.sound import NoSound
 W, H, FPS = 1080, 1920, 30
 JOIN = 0.01  # seconds of fade on both sides of a cut, so that it doesn't click
 END_FADE = 0.3  # seconds in which the logo comes in
-CARD, CARD_QUIET = 1.8, 1.4  # seconds of the brand's card, with music under it and without: a longer silence fails the check
+CARD = 1.8  # seconds of the brand's card
 CARD_RISE = 0.25  # seconds in which the card comes up from below
+AIR, AIR_REST = 14.0, 24.0  # dB under the film: the breath of air that comes with the card, and what stays of it to the end
 TRACK_OUT = 1.2  # seconds in which a licensed track goes out
 FIT = f"fps={FPS},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p"
 
@@ -115,16 +117,30 @@ def track(text, seconds):
     return music
 
 
+def air(size, loud):
+    """A soft breath of air for the card, *loud* being the film's level in dB: the film ends, but its sound doesn't break off."""
+    noise = np.random.default_rng(7).standard_normal((size + 47, 2))
+    total = np.cumsum(np.insert(noise, 0, 0.0, axis=0), axis=0)
+    soft = total[48:] - total[:-48]  # without its hiss
+    soft /= np.sqrt(np.mean(np.square(soft)))
+    rise = int(CARD_RISE * RATE)
+    shape = np.interp(np.arange(size), [0, rise, 3 * rise, size], [-AIR_REST, -AIR, -AIR_REST, -AIR_REST])
+    return soft * 10 ** ((loud + shape) / 20)[:, None]
+
+
 def branded(args, folder):
     """The mark and the card of the brand as files, and the frames the card takes."""
+    needs = "--brand needs Pillow and a YAML reader ({}): run it with OMA's own python3."
     try:
         import oma_session
         oma_session.packages({"PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"})
         from sv import brand, branding
     except ImportError as error:
-        stop(f"--brand needs Pillow and a YAML reader ({error}): run it with OMA's own python3.")
+        stop(needs.format(error))
     try:
         record = brand.load(args.brand)
+    except ImportError as error:  # the record's reader is only looked for here
+        stop(needs.format(error))
     except brand.NoBrand as error:
         stop(str(error))
     if not record.url:
@@ -132,9 +148,9 @@ def branded(args, folder):
     mark, card = folder / "mark.png", folder / "card.png"
     if args.watermark != "off":
         branding.watermark(record, low=args.watermark == "low").save(mark)
-    branding.card(record, args.line).save(card)
+    branding.card(record, args.line, args.card or 1).save(card)
     print(f"brand: {record.name}, {record.url}, logo: {branding.logo_of(record)[1]}")
-    return None if args.watermark == "off" else mark, card, round((CARD if args.under or args.track else CARD_QUIET) * FPS)
+    return None if args.watermark == "off" else mark, card, round(CARD * FPS)
 
 
 def picture(args, parts, total, out, mark=None, card=None, held=0):
@@ -167,7 +183,7 @@ def picture(args, parts, total, out, mark=None, card=None, held=0):
         at, shown = at + 1, shown + 1
     if args.over:
         command += overlay(args.over)
-        graph.append(f"[v{shown}][{at}:v]overlay=0:0:enable='lt(n,{total})'[v{shown + 1}]")
+        graph.append(f"[v{shown}][{at}:v]overlay=0:0[v{shown + 1}]")
         at, shown = at + 1, shown + 1
     if args.end:
         file, _, second = args.end.rpartition("@")
@@ -191,6 +207,7 @@ def main(argv=None):
     parser.add_argument("parts", nargs="+", metavar="PART")
     parser.add_argument("--brand")
     parser.add_argument("--line", default="")
+    parser.add_argument("--card", type=int, choices=(1, 2, 3))
     parser.add_argument("--watermark", choices=("high", "low", "off"))
     parser.add_argument("--end")
     parser.add_argument("--over")
@@ -203,8 +220,8 @@ def main(argv=None):
         stop("--track takes the place of the film's sound and --under keeps it: give one of them.")
     if args.brand and args.end:
         stop("--brand makes the ending from the brand record and --end is one you made: give one of them.")
-    if not args.brand and (args.line or args.watermark):
-        stop("--line and --watermark belong to --brand.")
+    if not args.brand and (args.line or args.card or args.watermark):
+        stop("--line, --card and --watermark belong to --brand.")
     parts = [piece(text) for text in args.parts]
     if Path(args.out).resolve() in {Path(file).resolve() for file, *_ in parts}:
         stop("OUT has to be another file than the tool's film: keep the film as it came.")
@@ -219,7 +236,7 @@ def main(argv=None):
         if held and not args.track:
             size = int(JOIN * RATE)
             sound[-size:] *= np.linspace(1, 0, size)[:, None]
-            sound = np.concatenate([sound, np.zeros((held * RATE // FPS, 2))])
+            sound = np.concatenate([sound, air(held * RATE // FPS, level(sound))])
         if args.under:
             music = track(args.under, whole)
             sound = sound + music * 10 ** ((level(sound) - UNDER - level(music)) / 20)
