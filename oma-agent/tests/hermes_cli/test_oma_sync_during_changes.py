@@ -84,6 +84,29 @@ def test_one_role_and_inherited_settings_are_synced_the_same_way(installed_campa
     assert native(home, LEAD)["timezone"] == native(home, WORKER)["timezone"] == "Europe/Berlin"
 
 
+def test_the_campaign_lists_the_keys_of_the_profile_that_was_synced(installed_campaign, monkeypatch):
+    home, source = installed_campaign
+    path = home / "profiles" / WORKER / "config.yaml"
+
+    def add_tool(_count):
+        saved = read_user_config_raw(path)
+        servers = {**saved.get("mcp_servers", {}), "late": {"url": "https://late.example.com/mcp", "headers": {"X-Key": "${LATE_TOOL_TOKEN}"}}}
+        atomic_config_replace(path, {**saved, "mcp_servers": servers})
+
+    interrupt(monkeypatch, "_plan_agent", add_tool, times=1)
+    sync.sync_agent(home, WORKER)
+    assert "late" in native(home, WORKER)["mcp_servers"]
+    assert "LATE_TOOL_TOKEN" in read_mapping(source / "campaigns/demo/config.yaml")["all-keys"]
+
+
+def test_a_change_right_before_the_profile_is_replaced_is_kept(installed_campaign, monkeypatch):
+    home, _ = installed_campaign
+    interrupt(monkeypatch, "apply_role_skills", plugin_install(home, WORKER), times=1)
+    assert sync.sync_agent(home, WORKER)["updated"]
+    assert effort(home, WORKER) == "high"
+    assert "plugin-1" in native(home, WORKER)["_default_plugins_installed"]
+
+
 def test_a_profile_that_never_settles_fails_as_before(installed_campaign, monkeypatch):
     home, _ = installed_campaign
     calls = interrupt(monkeypatch, "_plan_agent", plugin_install(home, LEAD), times=10_000)

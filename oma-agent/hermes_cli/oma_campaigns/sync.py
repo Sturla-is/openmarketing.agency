@@ -62,8 +62,9 @@ class ProfileChanged(StaleRecord):
 
 
 # How long a sync waits before it reads the changed profiles again. A new campaign's default plugins are still being
-# installed in the background when it is synced, and each one is recorded in the role's native config.
-PROFILE_WAITS = (0.5, 1, 2, 4)
+# installed in the background when it is synced, and each one is recorded in the role's native config. The sync holds
+# its locks meanwhile, so all waits together stay well below the 10 seconds that another sync waits for them.
+PROFILE_WAITS = (0.25, 0.5, 1, 2)
 
 
 @dataclass(frozen=True)
@@ -370,6 +371,9 @@ def _apply(update: _AgentUpdate) -> tuple[list[str], str]:
                 apply_credential_updates(profile, update.credentials)
                 changed.append("env")
             if update.updated:
+                # Once more right before the whole file is replaced: the skills above can take a moment to copy.
+                if config_version(update.native_path) != update.native_version:
+                    raise ProfileChanged(f"{update.agent_id}: the native profile changed during sync")
                 atomic_config_replace(update.native_path, update.native)
             if update.rendered_soul is not None and update.rendered_soul != update.native_soul:
                 atomic_write_text(_member(profile, "SOUL.md"), update.rendered_soul, preserve_mode=True, create_mode=0o644)
@@ -530,15 +534,16 @@ def _sync_campaign_agent(home: Path, agent_id: str, supplied: dict[str, str], re
             raise ValueError(f"{agent_id}: not on the installed campaign roster")
         replan = partial(_plan_agent, home, agent_id, supplied, campaign=campaign, revision=revision)
         plan = replan()
-        pairs = [(plan.all_keys, plan.available_keys)]
+        pairs = []
         for member in campaign.status["agents"]:
             if member != agent_id:
                 profile = profile_dir(home, member)
                 native = require_readable_config_before_write(_member(profile, "config.yaml"))
                 pairs.append(key_status(credential_keys(settings_from(native, member)), load_env_file(_member(profile, ".env"))))
         _verify_campaign(campaign)
-        changed, digest = _settled(plan, replan, _apply)
-        _publish_campaign_keys(campaign, pairs)
+        plan, (changed, digest) = _settled(plan, replan, lambda plan: (plan, _apply(plan)))
+        # The keys of the plan that was applied, which can be a later one than the first.
+        _publish_campaign_keys(campaign, [(plan.all_keys, plan.available_keys), *pairs])
     return {"id": agent_id, "revision": digest, "updated": changed}
 
 
