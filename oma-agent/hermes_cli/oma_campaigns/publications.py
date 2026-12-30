@@ -1543,7 +1543,7 @@ def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_i
     publisher, board = _publisher(home, config)
     if agent_id != publisher:
         raise PublicationError(403, "Only the campaign publisher can claim publications.")
-    with connect_campaign_data(directory, write=True) as conn:
+    with ExitStack() as unlocked, connect_campaign_data(directory, write=True) as conn:
         row = _row(conn, publication_id)
         _check_revision(row, revision)
         _validate_publish_authority(config, row)
@@ -1561,7 +1561,9 @@ def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_i
             run_id = _active_publisher_task(home, board, publisher, row)
             step = desktop_delivery.take_over(conn, home, board, row)
             if step is None:
-                return {**_view(_row(conn, publication_id)), "do": "It is out: the owner said so. Complete this card."}
+                out = _view(_row(conn, publication_id))
+                unlocked.callback(desktop_delivery.follow_up, home, campaign_id, config, out)
+                return {**out, "do": "It is out: the owner said so. Complete this card."}
             if step == "look":
                 token = uuid4().hex
                 conn.execute("UPDATE publications SET claim_token = ? WHERE id = ?", (token, publication_id))
@@ -1605,8 +1607,10 @@ def claimed_draft(home: Path, campaign_id: str, task_id: str) -> dict | None:
 
 
 def linked_publication_task(directory: Path, task_id: str, *, require_human: bool = False,
-                            require_unclaimed: bool = False, config: dict | None = None) -> bool:
-    """Do not run a delivery card before the approved revision has linked it.
+                            require_unclaimed: bool = False, allow_claimed: bool = False,
+                            config: dict | None = None) -> bool:
+    """Do not run a delivery card before the approved revision has linked it. ``allow_claimed`` lets a claimed one pass
+    ``require_unclaimed`` too, but no settled one.
 
     With ``require_human``, the revision needs a person's approval unless the campaign ``config`` lets OMA approve
     it itself (``automatic_approval``)."""
@@ -1616,7 +1620,8 @@ def linked_publication_task(directory: Path, task_id: str, *, require_human: boo
                                (task_id,)).fetchone() if conn else None
             human = require_human and not (config is not None and row and automatic_approval(config, _view(row)))
             return bool(row and (not human or row["approved_by"])
-                        and (not require_unclaimed or row["status"] == "approved") and not _waiting(_schedule(row))
+                        and (not require_unclaimed or row["status"] == "approved"
+                             or (allow_claimed and row["status"] == "publishing")) and not _waiting(_schedule(row))
                         and (not desktop_delivery.desktop() or desktop_delivery.may_start(directory, row)))
     except (OSError, ValueError, sqlite3.Error):
         return False

@@ -195,7 +195,7 @@ def recover_orphaned_claims(home: Path, campaign_id: str) -> dict[str, list[str]
         if not _claims(conn):
             return settled
     # Read the cards under the campaign lock: a card's next run can only take a claim over through it.
-    with connect_campaign_data(directory, write=True) as conn:
+    with ExitStack() as unlocked, connect_campaign_data(directory, write=True) as conn:
         claims = _claims(conn)
         states = _publication_task_states(home, board, [task for task, _ in claims.values()]) if claims else None
         if states is None:
@@ -205,6 +205,8 @@ def recover_orphaned_claims(home: Path, campaign_id: str) -> dict[str, list[str]
             card, error = states.get(task_id, ("missing",))[0], STOPPED
             if desktop_delivery.desktop() and not submission:
                 step = desktop_delivery.settle_stopped(conn, home, config, _row(conn, publication_id), card)
+                if step == "published":
+                    unlocked.callback(desktop_delivery.follow_up, home, campaign_id, config, _view(_row(conn, publication_id)))
                 if step not in ("failed", "unknown"):
                     if step == "released":
                         settled["released"].append(publication_id)

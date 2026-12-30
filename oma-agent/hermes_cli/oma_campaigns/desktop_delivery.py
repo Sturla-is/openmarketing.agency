@@ -30,8 +30,11 @@ import sqlite3
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
-from hermes_cli.oma_campaigns import mail_guard, platform_rules, publications as pubs
+from hermes_cli.oma_campaigns import (
+    launch_film, mail_guard, platform_rules, product_analytics, publications as pubs, website_changes,
+)
 from hermes_cli.oma_campaigns.install import _campaigns_dir
+from hermes_cli.oma_campaigns.launch_catalog import SUBMISSION_KINDS
 from hermes_cli.oma_campaigns.storage import campaign_data_exists, connect_campaign_data
 
 _LOG = logging.getLogger(__name__)
@@ -50,36 +53,65 @@ _SENDS = """CREATE TABLE IF NOT EXISTS delivery_sends (
     publication_id TEXT PRIMARY KEY, token TEXT NOT NULL, run_id INTEGER NOT NULL, state TEXT NOT NULL,
     comment INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0)"""
 YES, NO = "Yes, it is there", "No, send it now"
+_PULL_REQUEST = re.compile(r"https://github\.com/[^\s/]+/[^\s/]+/pull/(\d+)")
 LOOK = ("OMA stopped while it sent this, so it may be out already. Only look now: OMA refuses every call that could send, "
         "post, reply or change something. With the connector's reading tools, open what this account sent last (its newest "
         "posts, the comments under a reply's target, the mailbox's sent mail, the repository's pull requests) and look for "
-        "this exact text. When it is there, finish with its receipt. When it isn't, or you can't tell, finish with `error` "
-        "and one short sentence that says where you looked: OMA then asks the owner.")
-# Words that leave open whether it went out, whatever else the error says: no answer, a server that broke, a doubt, or
-# the platform's word that it has this one already.
+        "this exact text. The owner may have written its link on this card. When it is there, finish with its receipt. "
+        "When it isn't, or you can't tell, finish with `error` and one short sentence that says where you looked: OMA then "
+        "asks the owner.")
+# An error counts as "not sent" only when it is the platform's clear no: a status that says so, or a whole phrase about what
+# is sent, the account or its limits. Every other error may hide a post that is out, so the owner is asked about it.
+# These leave it open whatever else the error says: no answer in time, a lost line, a server that broke, a doubt, and a
+# sign that something went out already.
 _OPEN = re.compile(
-    r"tim(?:ed?|ing)[ _-]?out|connection\W+(?:was\W+|has been\W+)?(?:lost|reset|closed|aborted|dropped)|disconnected|"
-    r"lost (?:the |its )?connection|broken pipe|econnreset|incomplete read|network error|server closed|remote end closed|"
-    r"(?:http|status|code|error)\W{0,4}5\d\d\b|\b5\d\d\W{1,3}(?:internal|server|bad gateway|service|gateway)|"
-    r"gateway time|bad gateway|service unavailable|internal server|interrupted|cancell?ed|uncertain|unconfirmed|unclear|"
-    r"unsure|not (?:sure|clear|certain)|can(?:'t|not) tell|could(?:n't| not) (?:confirm|verify|tell)|no (?:answer|response)|"
-    r"(?:may|might|could) (?:already |still )?(?:be|have (?:been|gone)) (?:out|live|up|posted|published|sent|through)|"
-    r"duplicate|already (?:been )?(?:posted|published|sent|submitted|shared|tweeted|exists?)", re.IGNORECASE)
-# The platform's own no, by its status or in its words.
+    r"tim(?:e|ed|es|ing)[ _-]?out|deadline|time[ _-]?limit|(?:execution|run|running)[ _-]?time|\bt(?:ake|akes|aking|aken|ook) too long|"
+    r"\bawait|\bwaiting for|(?<!no active )\bconnection|\bconnect(?:error| error)|\bto connect\b|\bnetwork\b|\bsocket|\bdns\b|\binternet\b|"
+    r"\boffline\b|unreachable|\bE(?:CONN\w+|TIMEDOUT|HOST\w+|NET\w+|PIPE|AI_\w+|NOTFOUND|ACCES|PERM|MFILE|NOENT|NOSPC|PROTO)\b|\berrno\b|"
+    r"broken pipe|h[ua]ng up|disconnected|closed by|(?:server|peer|remote end) closed|\bgoaway\b|\brst\b|\btransport\b|\beof\b|"
+    r"incomplete ?read|\bstream (?:error|closed|reset|id|was)|fetch failed|\bund_err|\bredirects?\b|"
+    r"interrupt|\babort|cancell?ed|internal (?:server )?error|server error|unavailable|overloaded|gateway|upstream|retries|"
+    r"\b(?:https?(?:/[\d.]+)?|status(?:[ _-]?code)?|code|error)\W{0,4}5\d\d\b|"
+    r"\b5\d\d\W{1,3}(?:error|internal|server|service|origin|web server|ssl|a timeout|unknown)|"
+    r"uncertain|unconfirmed|unclear|unsure|not (?:sure|clear|certain)|can(?:'t|not) tell|could(?:n't| not) (?:confirm|verify|tell)|"
+    r"no (?:answer|response)|(?:may|might|could) (?:already |still )?(?:be|have (?:been|gone)) (?:out|live|up|posted|published|sent|through)|"
+    r"\bduplicate|already (?:been )?(?:posted|published|sent|submitted|shared|tweeted|exists?)|went out|\bpartial|\b\d+ (?:out )?of \d+\b|"
+    r"\b(?:post|tweet|comment|reply|message|e?mail|video|thread|article|submission|listing|pin)s? (?:(?:was|were|is|are|has been|have been) )?"
+    r"(?:successfully )?(?:created|published|posted|sent|submitted|shared|live)\b|"
+    r"\b(?:created|published|posted|sent|submitted|succeeded|success(?:ful(?:ly)?)?)\W+but\b|\b(?:created|published|new) (?:post|tweet|comment|reply)\b|"
+    r"\bafter (?:it |the )?(?:was |post(?:ing)? |tweet )?(?:creat|post|publish|sen[dt]|submi|upload)|permalink", re.IGNORECASE)
+# Only the statuses that mean "not processed", and only where the number is a status.
+_CODE = r"4(?:0[0-7]|1[0-7]|2[269]|31|51)\b"
 _STATUS = re.compile(
-    r"\b(?:https?(?:/[\d.]+)?|status(?:[ _-]?code)?|code)\W{0,4}4(?!0[89]|99)\d\d\b|\berror\W{0,4}4(?!0[89]|99)\d\d\b(?!\s*[a-z])|"
-    r"(?<![\w.-])4(?!0[89]|99)\d\d\W{1,3}(?:client error|bad request|unauthori[sz]ed|payment required|forbidden|not found|"
-    r"not allowed|method not|gone|content too|payload too|unprocessable|unsupported|too many)", re.IGNORECASE)
+    rf"\bhttps?(?:/[\d.]+)?[ :=]{{1,3}}{_CODE}|\b(?:status(?:[ _-]?code)?|(?:error[ _-]?)?code)\W{{0,4}}{_CODE}|\berror\W{{0,4}}{_CODE}(?!\s*[a-z])|"
+    rf"(?<![\w.-]){_CODE}\W{{1,3}}(?:client error|bad request|unauthori[sz]ed|payment required|forbidden|not found|not allowed|"
+    r"method not|gone|content too|payload too|unprocessable|unsupported|too many)", re.IGNORECASE)
+_WORDS = r"(?:text|title|caption|body|message|post|tweet|comment|reply|description|headline|subject|bio|commentary|name|tag|hashtag)s?"
+_FILES = r"(?:image|picture|photo|video|media|file|attachment|thumbnail|gif)s?"
 _REFUSED = re.compile(
-    r"\btoo (?:long|short|large|small|big|many)\b|\bexceed(?:s|ed)?\b|\bat most\b|\binvalid\b(?! (?:response|answer|json))|"
-    r"\bmalformed\b|\brequired\b|\bunsupported\b|\bnot (?:allowed|permitted|supported|authori[sz]ed|connected)\b|"
-    r"\b(?:unauthori[sz]ed|forbidden|denied|refused|rejected|declined|suspended)\b|"
-    r"\b(?:token|session|login|key|credentials?)\b[^.]{0,30}\bexpired\b|\bno (?:active |connected )+(?:account|connection)\b|"
-    r"\btool\b[^.]{0,80}\bnot found\b|"
-    r"\b(?:rate|daily|hourly|character|size|length|post(?:ing)?|usage)[ _-]?limit|\blimit (?:reached|exceeded)|\bquota\b",
+    # What is sent: its length, its size, or a part that the platform wants.
+    rf"\b(?:this|{_WORDS}|{_FILES})\W{{1,3}}(?:(?:text|length|size|file|duration) )?(?:(?:is|are|was|were) )?(?:\w+ )?too (?:long|short)\b|"
+    rf"\b{_FILES}\W{{1,3}}(?:(?:size|file) )?(?:(?:is|are|was|were) )?(?:\w+ )?too (?:large|small|big)\b|"
+    rf"\b{_WORDS}\b[^.]{{0,30}}\bexceed(?:s|ed)?\b[^.]{{0,30}}\b(?:characters|chars|words)\b|\bat most \d[\d,]* (?:characters|chars|words|hashtags)\b|"
+    rf"\bneeds? to be (?:a bit )?shorter\b|\b{_FILES} (?:(?:file|size|duration) )*exceed(?:s|ed)?\b[^.]{{0,30}}\b(?:\d+ ?[kmg]i?b|seconds|minutes)\b|"
+    rf"\b(?:{_WORDS}|{_FILES}|flair|subreddit|topic)\W{{1,3}}(?:is|are) (?:required|invalid|not (?:valid|allowed|permitted|supported))\b|"
+    r"\btoo many (?:requests|characters|hashtags|tags|links|images|posts|tweets)\b|"
+    rf"\b(?:rejected|refused|declined) (?:the|this|your) (?:{_WORDS}|{_FILES}|link|request)\b|"
+    # The account, its rights and its limits.
+    r"\bunauthori[sz]ed\b|\bforbidden\b|\b(?:permission|access) (?:is |was )?denied\b|(?:\bnot|n't) (?:authori[sz]ed|permitted|allowed)\b|"
+    r"\bbad request\b|\binvalid form body\b|\b(?:missing|insufficient) (?:\w+ )?(?:permissions?|scopes?|access)\b|"
+    r"\b(?:invalid|expired|revoked|incorrect) (?:or expired )?(?:(?:access|api|auth|bearer|refresh|oauth) ?)?(?:token|key|credentials?|login|password)\b|"
+    r"\b(?:token|api key|credentials?|login|password)\b[^.]{0,30}\b(?:expired|invalid|revoked)\b|"
+    r"\baccount\b[^.]{0,30}\b(?:suspended|locked|disabled|restricted|banned|not connected)\b|"
+    r"\brate[ _-]?limit(?:ed)?(?![a-z]|[_-](?:re|li|us|po))|\b(?:daily|hourly|weekly|monthly) (?:\w+ ){0,3}limit\b|"
+    r"\b(?:post|posting|tweet|usage|character) limit\b|\brequest limit (?:reached|exceeded)\b|"
+    r"\bquota (?:is |was |has been )?(?:reached|exceeded|used up)\b|\bexceeded (?:your |the )(?:\w+ )?quota\b|"
+    # OMA's connector never handed it to the platform.
+    r"\bno (?:active |connected )+(?:account|connection)\b|\btool\W{1,3}[a-z\d]+_\w+\W{1,3}(?:was |is )?not found\b|\bunknown tool\b",
     re.IGNORECASE)
-# The tool itself broke. Whatever word it broke on isn't the platform's.
-_RAISED = re.compile(r"\berror executing\b", re.IGNORECASE)
+# The tool itself broke, or it couldn't read the answer. The words of that aren't the platform's; a status in it is.
+_RAISED = re.compile(r"\berror executing\b|\bcall failed\b|\bvalidation errors?\b|\bstructured content\b|\btraceback\b|\b(?:output|response|schema)s?\b|"
+                     r"json|unexpected|\bpars(?:e|er|ing)\b|decod|unmarshal|well-formed|\bline \d", re.IGNORECASE)
 
 
 def desktop() -> bool:
@@ -88,6 +120,7 @@ def desktop() -> bool:
 
 def refused(error: str) -> bool:
     """Whether an error is the platform's clear no, so that this surely didn't go out. Anything else may be out."""
+    error = re.sub(r"\\+[nrt\"]|\s+", " ", error)  # it may be JSON text
     if _OPEN.search(error):
         return False
     return bool(_STATUS.search(error)) or bool(_REFUSED.search(error) and not _RAISED.search(error))
@@ -305,9 +338,10 @@ def _set_state(conn: sqlite3.Connection, row: sqlite3.Row, state: str, comment: 
 
 
 def open_send(home: Path, campaign_id: str, task_id: str) -> tuple[str, int] | None:
-    """The state and the run of the claim this card holds, or None when it holds none."""
+    """The state and the run of the claim this card holds, or None when it holds none. A listing or a launch keeps no
+    record: its run first looks for the product on the site, here as on a server, and a form is many clicks."""
     with connect_campaign_data(pubs._campaign(home, campaign_id)[0]) as conn:
-        if conn is None or (row := _claimed_by(conn, task_id)) is None:
+        if conn is None or (row := _claimed_by(conn, task_id)) is None or pubs._view(row).get("kind") in SUBMISSION_KINDS:
             return None
         record = _record(conn, row)
         return (record["state"], record["run_id"]) if record else (SENDING, 0)
@@ -360,7 +394,7 @@ def run_is_over(home: Path, campaign_id: str, task_id: str, run_id: int) -> bool
 
 
 def _claimed_by(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT * FROM publications WHERE task_id = ? AND status = 'publishing'", (task_id,)).fetchone()
+    return conn.execute(pubs._SELECT + " WHERE p.task_id = ? AND p.status = 'publishing'", (task_id,)).fetchone()
 
 
 # --- A delivery whose run stopped without a receipt ---
@@ -369,13 +403,20 @@ def _claimed_by(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
 UNKNOWN = "OMA doesn't know if this one went out, and you closed the question about it."
 
 
+def _needs_link(view: dict) -> bool:
+    """Whether something waits for this one's link: the card that asks to merge a pull request, or the launch page that
+    shows the film. "Yes" alone has no link, so OMA asks for it."""
+    return view.get("kind") == pubs.PULL_REQUEST_KIND or launch_film.film_item(view) is not None
+
+
 def question(view: dict) -> str:
     platform = str(view.get("platform") or "the platform")
-    name = platform_rules.rules().get(platform, {}).get("name") or platform.replace("-", " ").title()
+    name = platform_rules.rules().get(platform, {}).get("name") or platform.replace("-", " ").title().replace("Github", "GitHub")
     if mail_guard.address(view):
         return f"Did this email go out? OMA stopped while it sent it. Look in your sent mail for {view['target']['id']}."
     what = {"reply": "reply", "pull-request": "change", "profile-update": "profile change"}.get(str(view.get("kind")), "post")
-    return f"Did this {what} go out? OMA stopped while it sent it. Open {name} and look for it."
+    link = " If it is there, write its link here." if _needs_link(view) else ""
+    return f"Did this {what} go out? OMA stopped while it sent it. Open {name} and look for it.{link}"
 
 
 def _newest_comment(cards: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:
@@ -399,15 +440,43 @@ def ask_owner(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.
     """Nobody can tell whether it went out, so only the owner may decide: what the card's block asks them."""
     newest = _newest_comment(cards, row["task_id"]) if row["task_id"] else None
     _set_state(conn, row, ASKED, newest["id"] if newest else 0)
-    return {"kind": "needs_input", "reason": question(pubs._view(row)), "options": [YES, NO]}
+    view = pubs._view(row)
+    return {"kind": "needs_input", "reason": question(view), "options": [NO] if _needs_link(view) else [YES, NO]}
 
 
-def _published_by_owners_word(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+def _seen(row: sqlite3.Row, answer: str | None) -> dict | None:
+    """The receipt that the owner's answer is: their "Yes", or the link that OMA asked for. A run can't take that link
+    from the card: the dispatcher holds back a card with a pull request link in a comment."""
+    if _picked(answer, YES):
+        return {"provider_id": "seen-by-owner"}
+    view = pubs._view(row)
+    if answer and view.get("kind") == pubs.PULL_REQUEST_KIND and (found := _PULL_REQUEST.search(answer)):
+        return {"provider_id": found[1], "url": found[0]}
+    if answer and launch_film.film_item(view) and (link := launch_film.watch_link({"url": answer})):
+        return {"provider_id": "seen-by-owner", "url": link}
+    return None
+
+
+def follow_up(home: Path, campaign_id: str, config: dict, view: dict) -> None:
+    """What a receipt starts (``publications.finish_publication``), for one that is out by the owner's word. Call it
+    without the campaign lock."""
+    website_changes.ask_to_merge(home, config, view)
+    launch_film.finish_page(home, campaign_id, view)
+    product_analytics.publication_finished(home, view)
+
+
+def _published_by_owners_word(conn: sqlite3.Connection, row: sqlite3.Row, seen: dict) -> None:
     at = pubs._now()
-    result = {"provider_id": "seen-by-owner", "note": "You said that this one is out.", "published_at": at}
+    result = {**seen, "note": "You said that this one is out.", "published_at": at}
     conn.execute("UPDATE publications SET status = 'published', claim_token = NULL, result = ?, updated_at = ? "
                  "WHERE id = ?", (json.dumps(result), at, row["id"]))
     pubs._clear_person_step(conn, row["id"])
+
+
+def _leave_line(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """The owner said "send it now", so it leaves the line of late posts."""
+    if pubs._schedule(row):
+        pubs._store_schedule(conn, row["id"], None)
 
 
 def take_over(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row) -> str | None:
@@ -417,10 +486,13 @@ def take_over(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row
         return "send"
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
         answer = _answer(conn, cards, row)
-    if _picked(answer, YES):
-        _published_by_owners_word(conn, row)
+    if seen := _seen(row, answer):
+        _published_by_owners_word(conn, row, seen)
         return None
-    return "send" if _picked(answer, NO) else "look"
+    if _picked(answer, NO):
+        _leave_line(conn, row)
+        return "send"
+    return "look"
 
 
 def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqlite3.Row, card: str) -> str | None:
@@ -452,13 +524,15 @@ def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqli
             conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
                          (pubs._now(), row["id"]))
             pubs._clear_person_step(conn, row["id"])
+            if state != CLAIMED:
+                _leave_line(conn, row)
             return "released"
-        if _picked(answer, YES):
+        if seen := _seen(row, answer):
             # A card that waits (held, or for another card) can't be completed, so it is put away.
             if not (kanban_db.complete_task(cards, row["task_id"], result="The owner says that this one is out.")
                     or kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="the owner says it is out")):
                 return None
-            _published_by_owners_word(conn, row)
+            _published_by_owners_word(conn, row, seen)
             return "published"
         if task.status in ("todo", "scheduled"):
             # Such a card is never blocked, and a held one is only released for a publication that nobody claimed.

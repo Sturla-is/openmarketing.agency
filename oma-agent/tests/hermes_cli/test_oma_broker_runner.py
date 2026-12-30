@@ -192,10 +192,12 @@ def test_nothing_of_the_brokers_own_environment(root, script, monkeypatch):
 
 @pytest.mark.parametrize("value", [None, "1"])
 def test_a_command_knows_that_it_runs_on_the_owners_computer(root, monkeypatch, value):
-    monkeypatch.delenv("OMA_DESKTOP", raising=False)
-    if value:
-        monkeypatch.setenv("OMA_DESKTOP", value)
-    assert caller_env.environment(caller(root), None).get("OMA_DESKTOP") == value
+    for name in ("OMA_DESKTOP", "OMA_DESKTOP_STATE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+        if value:
+            monkeypatch.setenv(name, value)
+    env = caller_env.environment(caller(root), None)
+    assert env.get("OMA_DESKTOP") == env.get("OMA_DESKTOP_STATE_DIR") == value
 
 
 def guard(monkeypatch, env):

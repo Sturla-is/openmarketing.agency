@@ -13,15 +13,17 @@ from hermes_cli import kanban_db, plugins
 from hermes_cli.config import atomic_config_write
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.kanban_db_dispatch import dispatch_once
-from hermes_cli.oma_campaigns import desktop_delivery, publication_retry, publications, send_guard
+from hermes_cli.oma_campaigns import desktop_delivery, product_analytics, publication_retry, publications, send_guard
 from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_campaigns.storage import connect_campaign_data
 from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task
 from hermes_cli.oma_workspace.publication_recovery import recover_publication_handoffs
 from tests import oma_campaign_fixtures
+from tests.hermes_cli import test_oma_directory_listings as listings, test_oma_product_launches as launches
 from tools.calls import _emit_post_tool_call_hook
 
 bundle = oma_campaign_fixtures.bundle
+directory_campaign, launch_campaign, film_campaign = listings.directory_campaign, launches.launch_campaign, launches.film_campaign
 START = datetime(2035, 1, 1, 8, tzinfo=UTC)
 MULTI = "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
 YES, NO = desktop_delivery.YES, desktop_delivery.NO
@@ -434,6 +436,79 @@ def test_the_owner_says_that_it_is_out(home, clock, run, settles_first):
     assert run.accounts.sends() == Counter(Hello=1)
 
 
+@pytest.mark.parametrize("settles_first", [True, False])
+@pytest.mark.parametrize("option, outcomes", [(YES, ["published"]), (NO, [])])
+def test_the_owners_yes_is_counted_once_like_a_receipt(home, clock, run, monkeypatch, settles_first, option, outcomes):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    run.accounts.fault = "lost, live"
+    publisher.call("TWITTER_CREATION_OF_A_POST", "Hello")
+    publisher.finish({"error": "The account can't be read."})
+    counted = []
+
+    def capture(home, event, properties):
+        with connect_campaign_data(publications._campaign(home, "demo")[0], write=True):  # nothing holds the campaign now
+            counted.append(properties["outcome"])
+
+    monkeypatch.setattr(product_analytics, "capture", capture)
+    answer(home, post, option)
+    if settles_first:
+        recover_publication_handoffs(home)
+    for publisher in run():
+        publisher.claim()
+    recover_publication_handoffs(home)
+    assert counted == outcomes
+
+
+@pytest.mark.parametrize("settles_first", [True, False])
+def test_send_it_now_never_waits_behind_other_late_posts(home, clock, run, settles_first):
+    post, publisher = start(home, clock, run)
+    for number in (1, 2):
+        approved(home, f"late {number}", START + timedelta(hours=number))
+    publisher.claim()
+    run.accounts.fault = "lost, not live"
+    publisher.call("TWITTER_CREATION_OF_A_POST", "Hello")
+    publisher.finish({"error": "The account can't be read."})
+    run.accounts.fault = None
+    clock[0] = START + timedelta(hours=8)
+    recover_publication_handoffs(home)  # the late posts have their new times
+    answer(home, post, NO)
+    if settles_first:
+        recover_publication_handoffs(home)
+    [publisher] = run()
+    assert publisher.id == post["id"] and publisher.work()["status"] == "published" and item(home, post)["scheduled_at"] is None
+    recover_publication_handoffs(home)
+    # The others keep away from it, as from every post that just went out.
+    assert run() == [] and run.accounts.sends() == Counter(Hello=1)
+
+
+CHANGE = {"kind": "pull-request", "platform": "github", "account": "acme/site",
+          "target": {"id": "main", "url": "https://github.com/acme/site"}, "outcome": "Let Google read your prices"}
+
+
+def test_a_pull_request_that_may_be_open_asks_for_its_link_so_it_can_still_be_merged(home, clock, run):
+    change = approved(home, "Render the table on the server.", START + timedelta(minutes=1), **CHANGE,
+                      content={"title": "Render the prices", "text": "Render the table on the server."})
+    clock[0] = START + timedelta(minutes=1)
+    [publisher] = run()
+    publisher.claim()
+    run.accounts.fault = "lost, live"
+    publisher.call("GITHUB_CREATE_A_PULL_REQUEST", "Hello")
+    publisher.finish({"error": "The repository can't be read."})
+    asked = question(change)
+    assert asked["options"] == [NO] and asked["reason"].endswith("Open GitHub and look for it. If it is there, write its link here.")
+    link = "https://github.com/acme/site/pull/42"
+    with connect_closing(board="campaign-demo") as conn:
+        answer_blocked_task(conn, change["task_id"], {"action": "answer", "body": f"Yes: {link}", "author": "owner@example.com",
+                                                      "blockEvent": kanban_db.latest_block_event(conn, change["task_id"])["id"]})
+    recover_publication_handoffs(home)
+    out = item(home, change)
+    assert run() == [] and out["status"] == "published" and (out["result"]["provider_id"], out["result"]["url"]) == ("42", link)
+    with connect_closing(board="campaign-demo") as conn:
+        [merge] = [one for one in kanban_db.list_tasks(conn) if one.created_by == publications.MERGE_AUTHOR]
+        assert merge.status == "blocked" and link in kanban_db.latest_block_event(conn, merge.id)["payload"]
+
+
 def crashed_send(home, clock, run):
     post, publisher = start(home, clock, run)
     publisher.claim()
@@ -736,6 +811,143 @@ def test_a_claim_that_cannot_be_noted_sends_nothing(home, clock, run, monkeypatc
     assert run.accounts.sends() == Counter()
 
 
+def test_only_the_publisher_waits_for_these_checks(home, clock, run, monkeypatch):
+    """A writer's card can't hold a claim, so a busy database never stops its calls."""
+    start(home, clock, run)
+
+    def locked(*_args, **_kwargs):
+        raise OSError("database is locked")
+
+    monkeypatch.setattr(desktop_delivery, "connect_campaign_data", locked)
+    monkeypatch.setattr(desktop_delivery, "connect_closing", locked)
+    calls = (("mcp__composio__GMAIL_SEND_EMAIL", {}), ("browser_click", {"ref": "e1"}), ("delegate_task", {"goal": "x"}))
+    assert [send_guard.refusal(*call) for call in calls] == [send_guard.NOT_NOTED] * 3
+    for agent in ("demo__worker", "demo__orchestrator"):
+        monkeypatch.setattr(publications, "_agent_campaign", lambda agent=agent: (home, "demo", agent))
+        assert [send_guard.refusal(*call) for call in calls] == [None] * 3
+
+
+@pytest.mark.parametrize("kind", [
+    {}, {"kind": "reply", "target": {"id": "tweet-1", "url": "https://x.com/a/status/1"}},
+    {"platform": "email", "account": "hello@demo.example", "target": {"id": "support@toolhub.example"},
+     "content": {"title": "Correction", "text": "Hello"}},
+    {"platform": "email", "account": "hello@demo.example",
+     "target": {"id": "toolhub.example", "url": "https://toolhub.example/contact"}, "content": {"title": "Correction", "text": "Hello"}},
+    {"kind": "profile-update", "platform": "mastodon", "target": {"id": "demo", "url": "https://mastodon.example/settings/profile"},
+     "content": {"text": "Hello", "fields": [{"label": "Bio", "value": "Decks you can host yourself.", "current": "Decks"}]}},
+    {**CHANGE, "content": {"title": "Render the prices", "text": "Hello"}},
+], ids=["post", "reply", "mail", "contact form", "profile", "pull request"])
+def test_every_other_kind_goes_from_the_claim_to_its_receipt(home, clock, run, kind):
+    saved = approved(home, "Hello", START + timedelta(minutes=1), **kind)
+    clock[0] = START + timedelta(minutes=1)
+    [publisher] = run()
+    publisher.claim()
+    for tool, args in (("browser_click", {"ref": "e1"}), ("browser_type", {"ref": "e2", "text": "Hello"}),
+                       ("terminal", {"command": "git push origin change"})):
+        tool_answers(tool, args, {"success": True})
+    assert publisher.finish({"provider_id": "1", "url": "https://github.com/acme/site/pull/1"})["status"] == "published"
+    assert item(home, saved)["status"] == "published"
+
+
+def form(home, monkeypatch, publication_id):
+    """The publisher of a listing or a launch, which fills a site's form: many clicks, and one that fails."""
+    with connect_closing(board="campaign-demo") as conn:
+        [held] = kanban_db.list_tasks(conn, status="running", assignee="demo__publisher")
+    publisher = Publisher(home, monkeypatch, Accounts(), held.id, held.current_run_id)
+    assert publisher.id == publication_id
+    publisher.claim()
+    tool_answers("browser_type", {"ref": "e1", "text": "Demo"}, {"success": True})
+    tool_answers("terminal", {"command": "hermes --run-module hermes_cli.oma_campaigns directory-account tracxn-com a@demo.example"}, {"output": "{}"})
+    tool_answers("browser_click", {"ref": "e2"}, {"success": False, "error": "Timed out"})
+    tool_answers("browser_click", {"ref": "e3"}, {"success": True})
+    return publisher
+
+
+@pytest.mark.parametrize("crashes", [False, True])
+def test_a_whole_directory_listing_goes_out(directory_campaign, monkeypatch, crashes):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    home, _path = directory_campaign
+    publication_id = listings._prepare(home, {**listings.DRAFT, "platform": "tracxn-com"})
+    publisher = form(home, monkeypatch, publication_id)
+    if crashes:
+        old = publisher.task, os.environ["HERMES_KANBAN_RUN_ID"]
+        stop_run(publisher.task)
+        recover_publication_handoffs(home)
+        tick()
+        publisher = form(home, monkeypatch, publication_id)  # it looks for the product first, as its card says
+        monkeypatch.setenv("HERMES_KANBAN_RUN_ID", old[1])
+        assert plugins._dispatch_pre_tool_call_hooks("browser_click", {"ref": "e4"})[0] == send_guard.NOT_YOURS
+    assert publisher.finish({"provider_id": "tracxn-com:demo", "url": "https://tracxn.com/d/demo"})["status"] == "published"
+
+
+def test_a_whole_launch_goes_out(launch_campaign, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    home, _path = launch_campaign
+    publication_id, _body = launches._approve(home, launches._launch(
+        "devhunt", {"tagline": "Release notes your users read", "description": "Demo for developers."}))
+    publisher = form(home, monkeypatch, publication_id)
+    assert publisher.finish({"provider_id": "devhunt:demo", "url": "https://devhunt.org/tool/demo"})["status"] == "published"
+    [record] = launches.launches.campaign_launches(home, "demo")
+    assert record["state"] == "launched"
+
+
+def test_a_launch_by_the_boards_own_route_goes_out(launch_campaign, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    home, _path = launch_campaign
+    publication_id, _body = launches._approve(home, launches._launch())
+    with connect_closing(board="campaign-demo") as conn:
+        [held] = kanban_db.list_tasks(conn, status="running", assignee="demo__publisher")
+    publisher, board = Publisher(home, monkeypatch, Accounts(), held.id, held.current_run_id), launches.LaunchBoard()
+    command = f"hermes --run-module hermes_cli.oma_campaigns.publications launch-submit {publication_id} 1"
+    assert plugins._dispatch_pre_tool_call_hooks("terminal", {"command": command})[0] is None
+    launches.directory_listings.start_submission(home, "demo", publisher.agent, publication_id, 1, provider=board, now=100)
+    assert plugins._dispatch_pre_tool_call_hooks("browser_click", {"ref": "e1"})[0] is None
+    recover_publication_handoffs(home)
+    launches._tick(home, board, 100)
+    recover_publication_handoffs(home)
+    assert len(board.submissions) == 1
+    assert launches.directory_listings.submission_status(home, "demo", publication_id)["state"] == "queued"
+
+
+@pytest.mark.parametrize("settles_first", [True, False])
+def test_a_launch_film_that_may_be_out_asks_for_its_link(film_campaign, monkeypatch, settles_first):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    home, _path = film_campaign
+    page = publications.save_publication(home, "demo", launches.AUTHOR, launches._page_without_film())
+    launches._approve(home, launches._upload())
+    with connect_closing(board="campaign-demo") as conn:
+        [held] = kanban_db.list_tasks(conn, status="running", assignee="demo__publisher")
+    publisher = Publisher(home, monkeypatch, Accounts(), held.id, held.current_run_id)
+    publisher.claim()
+    tool_answers("mcp__composio__YOUTUBE_MULTIPART_UPLOAD_VIDEO", {}, LOST)
+    block = publisher.finish({"error": "The channel can't be read."})["block_card"]
+    assert block["options"] == [NO] and block["reason"].endswith("If it is there, write its link here.")
+    with connect_closing(board="campaign-demo") as conn:
+        answer_blocked_task(conn, held.id, {"action": "answer", "body": launches.FILM_OUT["url"], "author": "owner@example.com",
+                                            "blockEvent": kanban_db.latest_block_event(conn, held.id)["id"]})
+    if settles_first:
+        recover_publication_handoffs(home)
+    else:
+        [(task, run_id)] = tick()
+        assert Publisher(home, monkeypatch, Accounts(), task, run_id).claim()["status"] == "published"
+    # The launch page that waited for the film has its link now.
+    assert launches._saved(home, page["id"]) == ("pending_approval", launches.FILM_LINK)
+
+
+@pytest.mark.parametrize("status", ["published", "failed"])
+def test_control_mode_starts_no_run_for_a_settled_post(home, clock, run, bundle, status):
+    path = bundle[1] / "campaigns/demo/config.yaml"
+    atomic_config_write(path, {**read_mapping(path), "mode": "control"})
+    post = approved(home, "Hello", START + timedelta(minutes=1))
+    clock[0] = START + timedelta(minutes=1)
+    with connect_closing(board="campaign-demo") as conn:
+        kanban_db.recompute_ready(conn)
+    assert card(post).status == "ready"
+    with connect_campaign_data(publications._campaign(home, "demo")[0], write=True) as conn:
+        conn.execute("UPDATE publications SET status = ? WHERE id = ?", (status, post["id"]))
+    assert run() == []
+
+
 def test_control_mode_looks_too(home, clock, run, bundle):
     path = bundle[1] / "campaigns/demo/config.yaml"
     atomic_config_write(path, {**read_mapping(path), "mode": "control"})
@@ -779,28 +991,231 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     *(("terminal", {"command": command}, False) for command in (
         "cd /work && ls -la | head -5", "cat post.md | wc -c", "mkdir -p out && cp a.png out/a.png 2>/dev/null", "KEY=x echo hi > note.txt",
         "/opt/oma/bin/hermes --run-module hermes_cli.oma_campaigns.publications show a")),
+    ("terminal", {"command": "hermes --run-module hermes_cli.oma_campaigns app-login run https://app.example ./poster Hello"}, True),
+    ("terminal", {"command": "hermes --run-module hermes_cli.oma_campaigns app-login list"}, False),
+    # In $'...' a backslash keeps the quote inside the text.
+    ("terminal", {"command": "printf $'it\\'s out' > note.txt; npx poster 'x'; echo done"}, True),
+    ("terminal", {"command": "echo $$'a\\'; npx poster 'x'"}, True),
+    ("terminal", {"command": "printf $'it\\'s out' > note.txt; echo 'done'"}, False),
     ("something_new", {}, True),
 ])
 def test_what_counts_as_a_call_that_could_send(tool, args, sends):
     assert bool(send_guard._sends(tool, args)) is sends
 
 
+# What clients, proxies and tools say when nobody knows what became of the call.
+NO_ANSWER = """\
+context deadline exceeded
+Post "https://api.x.com/2/tweets": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+net/http: request canceled (Client.Timeout exceeded while awaiting headers)
+net/http: request canceled while waiting for connection
+net/http: TLS handshake timeout
+net/http: HTTP/1.x transport connection broken: malformed HTTP response
+dial tcp 10.0.0.1:443: i/o timeout
+read tcp 10.0.0.1:52100->10.0.0.2:443: read: connection reset by peer
+write tcp 10.0.0.1:52100->10.0.0.2:443: write: broken pipe
+dial tcp: lookup api.x.com: no such host
+unexpected EOF
+http2: server sent GOAWAY and closed the connection; LastStreamID=1, ErrCode=NO_ERROR
+http2: client connection force closed via ClientConn.Close
+stream error: stream ID 1; INTERNAL_ERROR; received from peer
+http: server closed idle connection
+invalid character '<' looking for beginning of value
+json: cannot unmarshal string into Go struct field Post.id: invalid token
+malformed chunked encoding
+DEADLINE_EXCEEDED: Deadline exceeded
+4 DEADLINE_EXCEEDED: Deadline exceeded after 30.001s
+rpc error: code = DeadlineExceeded desc = context deadline exceeded
+rpc error: code = Unavailable desc = transport is closing
+14 UNAVAILABLE: upstream connect error or disconnect/reset before headers
+rpc error: code = ResourceExhausted desc = grpc: received message larger than max (5242880 vs. 4194304)
+RESOURCE_EXHAUSTED: Received message exceeds the maximum configured message size
+rpc error: code = Canceled desc = context canceled
+The read operation timed out
+httpx.ReadTimeout
+httpx.ConnectTimeout: timed out
+Server disconnected without sending a response.
+peer closed connection without sending complete message body (incomplete chunked read)
+[Errno 54] Connection reset by peer
+[Errno 8] nodename nor servname provided, or not known
+[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol
+All connection attempts failed
+ClosedResourceError
+HTTPSConnectionPool(host='api.linkedin.com', port=443): Read timed out. (read timeout=30)
+HTTPSConnectionPool(host='api.linkedin.com', port=443): Max retries exceeded with url: /rest/posts (Caused by ResponseError('too many 502 error responses'))
+HTTPSConnectionPool(host='api.linkedin.com', port=443): Max retries exceeded with url: /rest/posts (Caused by ResponseError('too many 429 error responses'))
+('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+('Connection broken: IncompleteRead(0 bytes read)', IncompleteRead(0 bytes read))
+Exceeded 30 redirects.
+fetch failed
+TypeError: terminated
+UND_ERR_HEADERS_TIMEOUT: Headers Timeout Error
+UND_ERR_BODY_TIMEOUT
+UND_ERR_SOCKET: other side closed
+UND_ERR_RES_EXCEEDED_MAX_SIZE: Response content exceeded max size
+read ECONNRESET
+connect ETIMEDOUT 104.16.0.1:443
+getaddrinfo ENOTFOUND api.x.com
+getaddrinfo EAI_AGAIN api.x.com
+write EPIPE
+socket hang up
+timeout of 30000ms exceeded
+stream has been aborted
+AbortError: This operation was aborted
+maxContentLength size of 2000 exceeded
+Maximum number of redirects exceeded
+Unexpected token < in JSON at position 0
+KeyError: 'x-rate-limit-remaining'
+could not read x-ratelimit-reset
+SyntaxError: Invalid or unexpected token
+not well-formed (invalid token): line 1, column 0
+error code: 520
+error code: 521
+error code: 524
+520: Web server is returning an unknown error
+521 Web server is down
+522 Connection timed out
+523 Origin is unreachable
+524 A timeout occurred
+525 SSL handshake failed
+526 Invalid SSL certificate
+530
+HTTP 500
+HTTP/1.1 502 Bad Gateway
+status 503
+{"status_code": 503, "message": "Forbidden by an overloaded server"}
+504 Gateway Timeout
+408 Request Timeout
+425 Too Early
+499 Client Closed Request
+460
+upstream request timeout
+upstream connect error or disconnect/reset before headers. reset reason: connection termination
+no healthy upstream
+Endpoint request timed out
+Task timed out after 30.03 seconds
+Service Unavailable
+Internal Server Error
+Tool execution failed
+Execution time limit exceeded
+Tool execution exceeded 60s
+Maximum execution time of 60 seconds exceeded
+The tool exceeded its maximum run time
+MCP error -32001: Request timed out
+MCP error -32001: Request exceeded the maximum time
+MCP error -32000: Connection closed
+MCP error -32603: Internal error
+MCP call failed: ClosedResourceError:
+MCP call failed: TimeoutError:
+MCP call failed: RuntimeError: Invalid structured content returned by tool TWITTER_CREATION_OF_A_POST: 'text' is required
+MCP call failed: ValidationError: 1 validation error for CallToolResult
+Output validation error: 'id' is a required property
+1 validation error for PostResponse id Field required [type=missing, input_value={}, input_type=dict]
+Missing required field `id` in the tool output
+field 'id' is required in response
+Response too large
+Response body too large
+Response too large to return
+Output exceeded the size limit
+The output file is too large
+Error executing LINKEDIN_CREATE_POST:
+Error executing X: invalid literal for int()
+Error executing X: 'NoneType' object has no attribute 'get'
+Error executing X: [Errno 13] Permission denied: '/tmp/answer.json'
+EACCES: permission denied, open '/tmp/answer.json'"""
+# What they say when a part of it may be out.
+MAYBE_OUT = """\
+Post created, but the image was rejected
+The post was published but its first comment is too long
+The tweet was sent, but reading it back gave 403 Forbidden
+Failed to fetch the created post: 404 Not Found
+Could not read the permalink: 400 Bad Request
+Reached the maximum of tool rate limit after posting
+2 of 3 posts sent: rate limit reached
+Partial success: the video is too long
+403 You already posted this
+409 Conflict
+423 Locked
+Status is a duplicate.
+400 Bad Request: duplicate content
+X refused it, or it may be out already
+The post was not found on the timeline.
+Sending the post took too long
+The request limit exceeded its timeout
+Invalid response from the server
+The call was cancelled
+Your plan was cancelled
+Error: 500 characters is the limit
+It stopped after 420 seconds
+error: 450 characters went out
+HTTPSConnectionPool(host='localhost', port=443)
+See https://x.example/403 for help
+It did not work.
+2 of 3 tools failed"""
+CLEAR_NO = """\
+403 Forbidden
+Error 403
+Forbidden (403)
+HTTP 422: the title is empty
+HTTP/1.1 400 Bad Request
+{"status_code": 403, "message": "You can't post here"}
+{"error_code": 401}
+Request failed with status code 403
+Error executing X: Client error '403 Forbidden' for url 'https://api.x.com/2/tweets'
+MCP call failed: 403 Forbidden
+MCP call failed: HTTPStatusError: Client error '401 Unauthorized' for url 'https://mcp.example/mcp'
+402 Payment Required
+413 Payload Too Large
+429 Too Many Requests
+Too many requests
+401 invalid api key
+Text exceeds 500 characters
+The text exceeds the maximum of 280 characters
+The text is too long: at most 280.
+Your Tweet text is too long
+Your Tweet needs to be a bit shorter.
+Title must be at most 300 characters
+The image is too large
+The video file exceeds 512 MB
+Too many hashtags
+You may have reached the daily limit
+You have reached your daily limit
+Daily limit reached
+Rate limit exceeded
+RATE_LIMIT_EXCEEDED
+Quota exceeded
+RATELIMIT: You are doing that too much. Take a break for 9 minutes before trying again.
+TOO_LONG: this is too long (max: 300)
+SUBREDDIT_NOTALLOWED: you aren't allowed to post there.
+Bad Request: chat not found
+Forbidden: bot was blocked by the user
+Invalid Form Body
+Missing Permissions
+Request had insufficient authentication scopes.
+Daily user sending limit exceeded
+Application request limit reached
+Reddit rejected the post: a flair is required
+LinkedIn refused the PDF: the file is not supported
+invalid token
+Invalid or expired token
+Your token has expired
+Invalid credentials
+Your account is suspended
+Permission denied
+You are not allowed to post in this community
+You are not authorized to post here
+No connected account for x
+No active connection found for toolkit linkedin
+Tool TWITTER_POST not found"""
+
+
 @pytest.mark.parametrize("error, clear", [
-    ("403 Forbidden", True), ("HTTP 422: the title is empty", True), ("Text exceeds 500 characters", True),
-    ("The text is too long: at most 280.", True), ("You may have reached the daily limit", True), ("429 Too Many Requests", True),
-    ("401 invalid api key", True), ("Reddit rejected the post: a flair is required", True),
-    ("Error executing X: Client error '403 Forbidden' for url", True),
-    ("Your token has expired", True), ("No connected account for x", True), ("Tool TWITTER_POST not found", True),
-    ("Error 403", True), ("It stopped after 420 seconds", False), ("error: 450 characters went out", False),
-    ("Error executing X: invalid literal for int()", False), ("Error executing X: 'NoneType' object has no attribute 'get'", False),
-    ("HTTP 500", False), ("status 503", False), ("504 Gateway Timeout", False), ("408 Request Timeout", False),
-    ("The request limit exceeded its timeout", False), ("Invalid response from the server", False),
-    ("403 You already posted this", False), ("409 Conflict", False), ("Status is a duplicate.", False),
-    ("The call was cancelled", False), ("X refused it, or it may be out already", False), ("It did not work.", False),
-    ("The post was not found on the timeline.", False), ("2 of 3 tools failed", False), ("", False),
-])
+    *((error, False) for error in ("", *NO_ANSWER.splitlines(), *MAYBE_OUT.splitlines())),
+    *((error, True) for error in CLEAR_NO.splitlines())])
 def test_only_the_platforms_clear_no_counts_as_not_sent(error, clear):
     assert desktop_delivery.refused(error) is clear
+    # The connector's answer arrives as JSON text, and such an error can stand on a second line in it.
+    assert desktop_delivery.refused(json.dumps([f"It did not work.\n{error}", None])) is clear
 
 
 # --- A server stays as it was ---

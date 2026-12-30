@@ -24,6 +24,7 @@ import os
 import re
 
 from hermes_cli.oma_campaigns import desktop_delivery
+from hermes_cli.oma_campaigns.source import campaign_role_id
 from hermes_cli.oma_campaigns.tool_accounts import CARRIERS, parsed
 
 _LOG = logging.getLogger(__name__)
@@ -49,12 +50,13 @@ _PREPARES = re.compile(r"^(?!.*(?:SLACK|DISCORD|TELEGRAM|WHATSAPP|CHANNEL|CHAT|M
 _TERMINAL = re.compile(r"^(?:terminal|bash|shell)$", re.IGNORECASE)
 # A command of OMA itself takes its JSON as text, which may name any program: only then the quoted text doesn't count.
 _OMA = "hermes_cli.oma_campaigns"
+_STARTS = re.compile(r"\bapp-login\b(?!\s+(?:list|checked)\b)")  # its ``run`` starts any program
 # Programs that only handle text and files of this computer.
 _LOCAL_PROGRAMS = {"echo", "printf", "cat", "jq", "head", "tail", "grep", "sed", "cd", "ls", "pwd", "date", "test", "true",
                    "sleep", "export", "set", "mkdir", "cp", "mv", "rm", "touch", "wc", "sort", "uniq", "cut", "tr", "diff",
                    "stat", "file", "du", "basename", "dirname", "realpath", "which"}
 # What a shell takes as text and not as a program, from left to right: an escaped sign, a comment, quotes, a heredoc.
-_TEXT = re.compile(r"\\.|(?<![^\s;|&(])#[^\n]*|'[^']*'|\"(?P<open>(?:\\.|[^\"\\])*)\"|"
+_TEXT = re.compile(r"\\.|(?<![^\s;|&(])#[^\n]*|(?<!\$)\$'(?:\\.|[^'\\])*'|'[^']*'|\"(?P<open>(?:\\.|[^\"\\])*)\"|"
                    r"<<-?[ \t]*(?P<quote>['\"]?)(?P<end>\w+)(?P=quote)(?P<rest>[^\n]*)\n(?P<body>.*?)^[ \t]*(?P=end)[ \t]*$",
                    re.DOTALL | re.MULTILINE)
 _SUBSTITUTES = re.compile(r"\$\(|`|[<>]\(")
@@ -91,7 +93,8 @@ def _only_local(command: str) -> bool:
         return False
     for part in re.split(r"[;\n|&()]+", _REDIRECT.sub(" ", rest)):
         words = [word for word in part.split() if not re.fullmatch(r"\w+=\S*", word)]
-        if words and words[0] not in _LOCAL_PROGRAMS and not (words[0].rsplit("/", 1)[-1] == "hermes" and _OMA in part):
+        if words and words[0] not in _LOCAL_PROGRAMS and not (
+                words[0].rsplit("/", 1)[-1] == "hermes" and _OMA in part and not _STARTS.search(part)):
             return False
     return True
 
@@ -134,7 +137,8 @@ def _sends(name: str, value) -> list[str]:
 
 
 def _card() -> tuple:
-    """The campaign, the card and the run this worker owns; empty for any other work."""
+    """The campaign, the card and the run of a campaign's publisher; empty for any other work. Only the publisher can
+    claim a publication, so another agent's calls never wait for these checks."""
     from agent.delegation_context import is_delegated_child_process_context, owned_kanban_task
     from hermes_cli.oma_campaigns.publications import PublicationError, _agent_campaign
 
@@ -145,8 +149,10 @@ def _card() -> tuple:
     if not task_id:
         return ()
     try:
-        home, campaign_id, _agent_id = _agent_campaign()
+        home, campaign_id, agent_id = _agent_campaign()
     except PublicationError:
+        return ()
+    if agent_id != campaign_role_id(campaign_id, "publisher"):
         return ()
     run = (os.environ.get("HERMES_KANBAN_RUN_ID") or "").strip()
     return home, campaign_id, task_id, int(run) if run.isdigit() else 0
