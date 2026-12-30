@@ -20,7 +20,7 @@ from hermes_cli.oma_desktop.machine import Process, this_machine
 
 logger = logging.getLogger(__name__)
 
-_SILENT = 10.0
+SILENT = 10.0  # seconds without a word from the governor, after which the helper wakes all
 _STARTS = 5.0
 _RETRY = 5.0
 _ENDS = 5.0
@@ -134,7 +134,7 @@ def main() -> None:
     print("ready", flush=True)
     while True:
         try:
-            line = lines.get(timeout=_SILENT)
+            line = lines.get(timeout=SILENT)
         except Empty:
             line = ""
             _wake(machine, watched)

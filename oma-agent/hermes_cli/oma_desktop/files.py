@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 from utils.files import atomic_json_write, read_json_or_empty
 
@@ -57,7 +57,7 @@ class Item:
 
 class Activity(NamedTuple):
     written: float | None  # when
-    items: dict[str, dict]  # by command
+    states: dict[str, State]  # by command: those in the bar
     held: dict[str, float]  # seconds, by command: also of one that isn't in the bar, or that has just ended
 
 
@@ -105,8 +105,9 @@ class StateFolder:
     def activity(self) -> Activity:
         read = self._read("activity")
         items, held = read.get("items"), read.get("held")
-        found = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
-        return Activity(_time(read.get("updatedAt")), {str(item.get("id")): item for item in found},
+        found = [(item.get("id"), item.get("state")) for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+        return Activity(_time(read.get("updatedAt")),
+                        {command: state for command, state in found if isinstance(command, str) and state in get_args(State)},
                         {command: seconds for command, seconds in held.items() if _is_time(seconds)} if isinstance(held, dict) else {})
 
     def _read(self, name: str) -> dict:
@@ -122,9 +123,9 @@ def held_seconds(command: str) -> float:
     folder = StateFolder.from_environment()
     if folder is None:
         return 0.0
-    written, items, held = folder.activity()
+    written, states, held = folder.activity()
     seconds = held.get(command, 0.0)
-    if written is not None and command in items and items[command].get("state") != "running":  # still held since it was written
+    if written is not None and states.get(command, "running") != "running":  # still held since it was written
         seconds += min(max(0.0, datetime.now(UTC).timestamp() - written), _LATE)
     return seconds
 

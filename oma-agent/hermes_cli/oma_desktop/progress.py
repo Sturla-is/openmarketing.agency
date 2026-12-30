@@ -1,4 +1,5 @@
-"""How far a render is, read from what it prints."""
+"""How far a render is, read from what it prints. The sandbox reads each command's output with it and writes the answer into
+the command's file (``plugins/oma_session_sandbox/desktop/limits.py``)."""
 
 from __future__ import annotations
 

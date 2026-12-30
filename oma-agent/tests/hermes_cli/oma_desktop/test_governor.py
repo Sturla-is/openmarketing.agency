@@ -10,7 +10,7 @@ from hermes_cli.oma_desktop import held_seconds
 from hermes_cli.oma_desktop.files import StateFolder
 from hermes_cli.oma_desktop.governor import Governor
 from hermes_cli.oma_desktop.machine import Memory, Process, Seen
-from utils.files import atomic_json_write
+from utils.files import atomic_json_write, read_json_or_empty
 
 BORN = datetime(2026, 1, 1, tzinfo=UTC)
 FFMPEG, NODE = ["ffmpeg", "-i", "a.mp4", "b.mp4"], ["node", "server.mjs"]
@@ -135,8 +135,11 @@ class Desk:
             self.computer.wait(self.governor.step())
         return self.shown()
 
+    def bar(self):
+        return {item["id"]: item for item in read_json_or_empty(self.path / "activity.json").get("items", [])}
+
     def shown(self):
-        return {name: f"{item['state']} {item['reason']}" for name, item in StateFolder(self.path).activity().items.items()}
+        return {name: f"{item['state']} {item['reason']}" for name, item in self.bar().items()}
 
 
 @pytest.fixture
@@ -435,6 +438,48 @@ def test_a_held_program_that_a_look_misses_goes_on_later(desk, missed, until_its
     assert desk.computer.used[20] > before[0] + 1 and desk.computer.used[21] > before[1] + 8
 
 
+@pytest.mark.parametrize("answers", [True, False])
+def test_a_new_governor_wakes_what_it_finds_stopped(desk, answers):
+    """The one before it and the helper were both killed, and nobody else would ever wake it."""
+    desk.run("small", 10, NODE, 0.1)
+    desk.computer.stopped = {10}
+    desk.computer.silent = not answers
+    desk.pass_time(1)
+    desk.computer.silent = False
+    desk.pass_time(1)
+    assert not desk.computer.stopped
+
+
+def test_a_command_that_somebody_stopped_before_oma_saw_it_stays_stopped(desk):
+    desk.pass_time(2)
+    desk.run("small", 10, NODE, 0.1)
+    desk.computer.stopped = {10}
+    desk.pass_time(5)
+    assert desk.computer.stopped == {10} and 10 not in desk.computer.touched
+
+
+def test_a_film_that_somebody_stopped_stays_stopped_after_a_pause(desk):
+    desk.say("control", cpuPercent=100)
+    desk.run("film", 10, FFMPEG, 4)
+    desk.computer.start(11, NODE, 0.5, parent=10)
+    desk.pass_time(5)
+    desk.computer.stopped = {10}
+    desk.pass_time(1)
+    desk.say("control", paused=True)
+    desk.pass_time(3)
+    assert desk.computer.stopped == {10, 11}
+    desk.say("control", cpuPercent=100)
+    desk.pass_time(3)
+    assert desk.computer.stopped == {10}
+    desk.computer.stopped = set()
+    desk.say("control", paused=True)
+    desk.pass_time(3)
+    assert desk.computer.stopped == {10, 11}
+    desk.say("control", cpuPercent=100)
+    desk.pass_time(3)
+    assert not desk.computer.stopped
+
+
 def test_a_held_command_that_is_being_ended_may_clean_up(desk):
     """Who ends it wakes it first, or it wouldn't hear that it shall end."""
     desk.run("first", 10, FFMPEG, 8)
@@ -601,7 +646,7 @@ def test_shows_the_renders_progress(desk):
     file = desk.path / "commands" / "film.json"
     atomic_json_write(file, json.loads(file.read_text(encoding="utf-8-sig")) | {"progress": 42, "campaign": "coffee"})
     desk.pass_time(4)
-    shown = StateFolder(desk.path).activity().items["film"]
+    shown = desk.bar()["film"]
     assert (shown["progress"], shown["campaign"], shown["title"]) == (42, "coffee", "Making a video")
 
 
@@ -610,7 +655,7 @@ def test_a_wrong_progress_is_no_progress(desk, progress):
     desk.run("film", 10, FFMPEG, 8)
     desk.record("film", 10, progress=progress)
     assert desk.pass_time(4) == {"film": "running None"}
-    assert StateFolder(desk.path).activity().items["film"]["progress"] is None
+    assert desk.bar()["film"]["progress"] is None
 
 
 @pytest.mark.parametrize("held", [float("nan"), float("inf"), -5, "9", None])
@@ -628,6 +673,32 @@ def held_for(desk, seconds):
     desk.say("control", paused=True)
     desk.pass_time(seconds)
     assert held_seconds("film") > seconds - 2
+
+
+@pytest.mark.parametrize(("late", "stood_still"), [(3, 3), (9, 9), (60, 10)])  # after 10 the helper has woken it
+def test_held_time_is_the_real_time_when_the_looks_come_late(desk, late, stood_still):
+    held_for(desk, 5)
+    before = StateFolder(desk.path).activity().held["film"]
+    for _ in range(5):
+        desk.computer.wait(late)
+        desk.governor.step()
+    assert StateFolder(desk.path).activity().held["film"] - before == pytest.approx(5 * stood_still, abs=1.1)
+
+
+def test_a_command_that_does_not_stop_was_not_held(desk, monkeypatch):
+    monkeypatch.setattr(desk.computer, "stop", lambda process: False)
+    desk.run("film", 10, FFMPEG, 8)
+    desk.pass_time(4)
+    desk.say("control", paused=True)
+    desk.pass_time(30)
+    assert StateFolder(desk.path).activity().held == {} and held_seconds("film") < 2
+
+
+@pytest.mark.parametrize("item", ["film", {"id": 5, "state": "paused"}, {"id": "film"}, {"id": "film", "state": "flying"},
+                                  {"id": "film", "state": ["paused"]}])
+def test_a_line_of_the_bar_with_an_unknown_state_holds_nobody(desk, item):
+    desk.say("activity", updatedAt=datetime.now(UTC).isoformat(), items=[item])
+    assert StateFolder(desk.path).activity().states == {} and held_seconds("film") == 0.0
 
 
 def test_held_time_stays_when_the_command_then_only_waits(desk):

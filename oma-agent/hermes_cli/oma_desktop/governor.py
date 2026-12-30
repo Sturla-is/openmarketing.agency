@@ -8,6 +8,8 @@ freezes them for some hundredths of a second when they are ahead. A frozen comma
 
 Only a process that OMA started is ever touched: the one a command file names by number and start time, which leads a
 process group of its own, and what it started. Any doubt means that the process isn't ours: it runs on, and the log says so.
+
+``startNow`` lets a render run on low battery. It doesn't change whose turn it is, and the app offers it only for the battery.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder
-from hermes_cli.oma_desktop.guard import Guard
+from hermes_cli.oma_desktop.guard import SILENT, Guard
 from hermes_cli.oma_desktop.machine import Machine, Process, Seen
 from hermes_cli.oma_desktop.renders import is_recording, is_render
 
@@ -62,7 +64,7 @@ class _Job:
     def add(self, used: float, passed: float) -> None:
         self.spent += used
         if self.frozen:
-            self.held += passed
+            self.held += min(passed, SILENT)  # after that the helper woke it
             return
         self.slice_used += used
         self.slice_time += passed
@@ -109,6 +111,7 @@ class Governor:
         self._jobs: dict[str, _Job] = {}
         self._refused: set[str] = set()
         self._stopped: dict[Process, bool] = {}  # all that stand still because of OMA, and whether a look has seen that
+        self._stopped_by_others: set[Process] = set()  # OMA never wakes these
         self._turn: str | None = None
         self._budget = Budget(machine.cores * folder.cpu_share())
         self._others, self._others_used = 0.0, dict[Process, float]()
@@ -117,6 +120,7 @@ class Governor:
         self._looked = self._scanned = clock()
         _, self._before, self._held = folder.activity()  # a governor that ended left its count and whose turn it was
         self._listed = dict.fromkeys(self._held, self._looked)  # when each command was last seen in the folder
+        self._first_look = True
         self._written: float | None = None
         self._shown: list[tuple] = []
         self._saved: dict[str, float] | None = {}  # `None` when the last write failed
@@ -137,14 +141,15 @@ class Governor:
     def step(self) -> float:
         """One look. The answer is how long to wait for the next one."""
         now = self._clock()
-        passed, self._looked = min(now - self._looked, 1.0), now
+        really_passed, self._looked = now - self._looked, now
+        passed = min(really_passed, 1.0)  # a late look gives the budget no more than a second
         if now - self._scanned >= _SCAN:
             self._scan(now)
         used, taken = 0.0, self._others * passed
         for job in self._jobs.values():
             total = sum(self._machine.cpu_seconds(process.pid) for process in job.members)
             now_used, job.used = max(0.0, total - job.used), total
-            job.add(now_used, passed)
+            job.add(now_used, really_passed)
             job.judge()
             if job.recording:
                 taken += now_used
@@ -156,12 +161,12 @@ class Governor:
             if job.heavy:
                 self._lower(job)
             held = holds.get(name) is not None
-            job.frozen = not job.recording and now >= job.ended_until and (held or self._must_slow(name, job))
-            if job.frozen:
+            stands = not job.recording and now >= job.ended_until and (held or self._must_slow(name, job))
+            if stands:
                 still |= job.members
             elif job.on_hold:
                 self._wake(job.members & self._stopped.keys(), gap=min(0.1, 1 / max(1, len(job.members))))
-            job.on_hold = job.frozen and (job.on_hold or held)
+            job.on_hold = stands and (job.on_hold or held)
         self._keep_still(still)
         self._write(now, holds)
         return _FAST if self._budget.short or (self._turn and not holds.get(self._turn)) else _SLOW
@@ -193,7 +198,7 @@ class Governor:
         return None
 
     def _order(self, name: str) -> tuple[bool, bool, float]:
-        before = self._before.get(name, {}).get("state") == "running"
+        before = self._before.get(name) == "running"
         return not before, name not in self._start_now, self._jobs[name].command.started
 
     def _must_slow(self, name: str, job: _Job) -> bool:
@@ -234,8 +239,12 @@ class Governor:
             self._refresh(job, seen, children)
             if not job.members:  # also when its file is gone: what it left in the background still counts
                 del self._jobs[name]
+        self._first_look = False
         self._check_stopped(now, passed, seen)
-        self._guard.forget({process for job in self._jobs.values() for process in job.members} | self._stopped.keys())
+        members = {process for job in self._jobs.values() for process in job.members}
+        self._stopped_by_others = {process for process in members - self._stopped.keys()
+                                   if process.pid in seen and seen[process.pid].stopped}
+        self._guard.forget(members | self._stopped.keys())
         self._count_others(passed, seen, children)
 
     def _found(self, command: Command, seen: Mapping[int, Seen], children: Mapping[int, list[int]]) -> _Job | None:
@@ -250,9 +259,10 @@ class Governor:
             self._refused.add(command.id)
             return None
         job = _Job(command, members, held=self._held.get(command.id, 0.0))
-        if self._written is None:  # it ran before this governor did, so what it has used isn't from now
+        if self._first_look:  # it ran before this governor did, so what it has used isn't from now
             job.used = job.spent = sum(self._machine.cpu_seconds(process.pid) for process in members)
-        self._stopped |= {process: True for process in members if seen[process.pid].stopped}  # by an earlier governor
+            # If the last governor and its helper were both killed, nobody else would ever wake what they stopped.
+            self._stopped |= {process: True for process in members if seen[process.pid].stopped}
         return job
 
     def _members(self, roots: set[int], group: int | None, seen: Mapping[int, Seen],
@@ -295,14 +305,14 @@ class Governor:
         """These and no others, and none while there is no helper, also not while a new one starts."""
         self._wake(self._stopped.keys() - still if self._guard.alive else self._stopped)
         if still and self._guard.watch(still):
-            for process in still - self._stopped.keys():
+            for process in still - self._stopped.keys() - self._stopped_by_others:
                 self._stopped[process] = False
                 if not self._machine.stop(process):
                     del self._stopped[process]
-            return
-        self._wake(self._stopped)
+        else:
+            self._wake(self._stopped)
         for job in self._jobs.values():
-            job.frozen = False
+            job.frozen = not job.members.isdisjoint(self._stopped)
 
     def _wake(self, processes: Iterable[Process], *, gap: float = 0.0) -> None:
         """Newest first: a parent that waits for its child's answer must find it there before its own time limit rings.
