@@ -279,3 +279,12 @@ test('the idle check never stops the server that a role is moving to', async () 
   await front.rest(1000);
   assert.equal(background.running, false, 'and it does stop when nobody uses it');
 });
+
+test('two windows that fail together do not wait for each other', { timeout: 15_000 }, async () => {
+  const [mine, theirs] = [await open(user), await open(other)];
+  window.refuse = (what) => what !== 'GET /tabs';
+  const opened = await Promise.race([Promise.allSettled([front.open(user), front.open(other)]), pause(6000)]);
+  window.refuse = () => false;
+  assert.deepEqual(opened?.map(({ reason }) => reason?.message), ['No page', 'No page']);
+  assert.deepEqual([await on(user, mine), await on(other, theirs), window.running], ['background', 'background', false]);
+});

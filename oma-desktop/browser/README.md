@@ -67,8 +67,14 @@ Ask the same address, with `Authorization: Bearer <key>`:
 `start()`, `stop()`, `status()`, `openWindow(identity, { url })` and `closeWindow(identity)`.
 
 Camofox shows windows for all roles or for none, and two servers must not write the same profile. So a role belongs to one server at a
-time: its session closes there, which saves the sign-in, and opens on the other. Its tabs keep their ids and what was typed in
-their forms. Anything else a page keeps only in its memory is lost by the move, as with a reload.
+time: its session closes there, which saves the sign-in, and opens on the other. All its tabs move, with their ids and what is typed in
+their forms, also when the person closes the window instead of pressing Done. What else a page keeps only in its memory is lost by the
+move, as with a reload: a chosen file, the text in an editor that is no plain form field, the step in a form of many steps.
+
+A window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other people's windows stay.
+
+`completeBrowser` gives the browser the name that a person sees in the Dock, "OMA Browser". Its signature covers only its programs, so
+nothing has to be signed again. The browser's own menus still say Camoufox in a few places ("About", "Quit").
 
 ## What closes it off
 

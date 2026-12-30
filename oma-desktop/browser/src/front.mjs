@@ -211,6 +211,7 @@ export class Front {
         { state: 'open', moving: undefined });
     } catch (error) {
       // Back to where it was: the window's session must be gone before the background server may have the role again.
+      mine.state = 'closing';
       await this.#release(identity);
       const kept = this.background.running ? await this.#ask(this.background, 'GET', tabsOf(identity)).catch(() => ({})) : {};
       if (pages.length && !kept.tabs?.length) await this.#arrive(this.background, identity, pages).catch(() => {});
