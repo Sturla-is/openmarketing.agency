@@ -247,3 +247,18 @@ def test_the_browser_gets_a_port_that_is_free(ports, tmp_path):
     finally:
         for one in taken:
             one.close()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="no Node here")
+@pytest.mark.parametrize(("name", "words", "more", "heard"), [
+    ("chrome-headless-shell", ["--one", "about:blank"], {}, ["--proxy-server=http://127.0.0.1:1", "--one", "about:blank"]),
+    ("chrome-headless-shell", ["--proxy-server=http://127.0.0.1:2"], {}, ["--proxy-server=http://127.0.0.1:2"]),
+    ("chrome-headless-shell", ["--one"], {"HTTPS_PROXY": ""}, ["--one"]),
+    ("something-else", ["--one"], {}, ["--one"])])
+def test_a_browser_that_a_node_program_brings_hears_of_the_web_proxy(tmp_path, name, words, more, heard):
+    browser = tmp_path / name
+    browser.write_text(f"#!{sys.executable}\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+    browser.chmod(0o700)
+    for start in ("spawn(...what, { stdio: 'inherit' })", "execFile(...what, (_, said) => process.stdout.write(said))"):
+        code = f"const what = {json.dumps([str(browser), words])}; require('node:child_process').{start}"
+        assert _run([str(shutil.which("node")), "-e", code], _env((1, 2), **{"HTTPS_PROXY": "http://127.0.0.1:1", **more})) == heard

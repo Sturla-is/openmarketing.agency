@@ -1,11 +1,16 @@
 // Runs first in every Node program of a session (NODE_OPTIONS). The session may only listen on 127.0.0.1, on the ports in
 // OMA_LOCAL_PORTS ("20000-20015"), so whoever asks for any port gets one of those, and whoever asks for all addresses gets
-// that one. The system's service for names is closed too, so `localhost` is answered here.
+// that one. The system's service for names is closed too, so `localhost` is answered here. And a headless Chromium that a
+// program brings itself, as Playwright does, hears of the web proxy: on a Mac it doesn't look for it in the environment.
 'use strict';
+const { ChildProcess } = require('node:child_process');
 const dns = require('node:dns');
 const net = require('node:net');
+const path = require('node:path');
 
 const HOST = '127.0.0.1';
+const BROWSERS = ['chrome-headless-shell', 'headless_shell'];
+const PROXY = '--proxy-server=';
 const [first, last] = (process.env.OMA_LOCAL_PORTS ?? '').split('-').map(Number);
 
 /** One that nobody listens on. It begins at another one in every program: two may ask at the same time. */
@@ -45,4 +50,13 @@ if (last) {
     );
   }
   require('node:module').syncBuiltinESMExports();
+
+  const { spawn } = ChildProcess.prototype;
+  ChildProcess.prototype.spawn = function (options) {
+    const { file, args } = options ?? {};
+    const proxy = process.env.HTTPS_PROXY;
+    if (proxy && BROWSERS.includes(path.basename(String(file))) && Array.isArray(args) && !args.some((arg) => String(arg).startsWith(PROXY)))
+      return spawn.call(this, { ...options, args: [args[0], PROXY + proxy, ...args.slice(1)] });
+    return spawn.call(this, options);
+  };
 }

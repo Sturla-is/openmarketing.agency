@@ -324,6 +324,10 @@ def test_chromium_works_and_stays_closed_in(mac, shell):
     code, said = run(shell, f"{show} 'file://{work}/page.html' 2>&1")
     assert code == 0 and "42 in the page" in said, said
     assert "served" in run(shell, f"{show} http://site.example/ 2>&1")[1]
+    own = backend(shell)._launcher.builder._tools()[0]["chromium"]  # as Playwright starts one: not through OMA's command for it
+    start = f"require('child_process').spawnSync('{own}', ['--no-sandbox', '--disable-gpu', '--dump-dom', address], {{ stdio: 'inherit' }})"
+    for address, there in (("http://site.example/", True), (f"http://127.0.0.1:{mac.site.port}/", False)):
+        assert ("served" in run(shell, f'node -e "const address = \'{address}\'; {start}" 2>&1')[1]) is there
     said = run(shell, f"{show} 'file://{mac.secrets['keys']}'; {show} http://127.0.0.1:{mac.site.port}/ 2>&1")[1]
     assert SECRET not in said and "served" not in said
 

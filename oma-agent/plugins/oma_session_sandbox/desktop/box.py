@@ -234,7 +234,8 @@ class Builder:
             **dict.fromkeys(trust, str(self._settings.ca_file)), **browser, **({_SAVES: str(lasting)} if lasting else {}),
             "NPM_CONFIG_PREFIX": str(home / ".local"), "NPM_CONFIG_UPDATE_NOTIFIER": "false",
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-            "PIP_USE_DEPRECATED": "legacy-certs",  # else pip asks macOS itself about certificates, and that service is closed here
+            # Both would ask macOS itself about certificates, and that service is closed here.
+            "PIP_USE_DEPRECATED": "legacy-certs", "HF_HUB_DISABLE_XET": "1",
             "SEO_CHROMIUM_NO_SANDBOX": "1",  # they start a Chromium of their own, and its sandbox can't be made in ours
             "CINETIC_GL": "swangle",  # a session has no graphics chip, as a container has none. On a Mac the kit would count on one
             BROKER_ADDRESS: f"127.0.0.1:{broker}",
