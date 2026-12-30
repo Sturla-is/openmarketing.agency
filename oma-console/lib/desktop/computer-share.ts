@@ -21,7 +21,7 @@ export function choiceSaver(saved: number, save: (percent: number) => Promise<bo
     if (saving) return;
     saving = true;
     for (;;) {
-      const asked = wanted, ok = await save(asked);
+      const asked = wanted, ok = await save(asked).catch(() => false);
       if (ok) saved = asked;
       if (wanted !== asked) continue;
       saving = false;

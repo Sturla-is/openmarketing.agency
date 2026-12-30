@@ -40,7 +40,7 @@ async function AgentSettings() {
 async function ComputerShare() {
   await requireUser();
   const share = await readComputerShare();
-  return share === undefined ? null : <ComputerShareSettings saved={share} />;
+  return share === undefined ? null : <ComputerShareSettings key={share} saved={share} />;
 }
 
 export default function AgentSettingsPage() {

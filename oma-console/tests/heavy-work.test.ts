@@ -1,7 +1,8 @@
 /** The desktop app's bar about heavy work: what it says in each state, and how the owner's choice is saved for the app. */
 
 import assert from "node:assert/strict";
-import fs, { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import fs, { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import Module, { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { HeavyTask, HeavyWorkRequest, HeavyWorkStatus } from "../lib/desktop/heavy-work";
-import { heavyWorkResponse, readHeavyWork } from "../lib/server/desktop/heavy-work";
+import { heavyWorkResponse, owner, readHeavyWork } from "../lib/server/desktop/heavy-work";
 
 const require = createRequire(import.meta.url);
 (require as unknown as { extensions: Record<string, () => void> }).extensions[".css"] = () => {};
@@ -157,6 +158,67 @@ test("Pause, Resume and Start now are saved whole, private, and without losing t
   assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"], "no half-written file stays behind");
 });
 
+test("one bad id or a very long list loses nothing else", async () => {
+  running({ ...film, state: "waiting", reason: "battery" }, { ...film, id: "render-2" });
+  save("control.json", { paused: false, startNow: ["render-1", "", 7, null, "x".repeat(201), "render-2"] });
+  assert.deepEqual((await readHeavyWork()).items.map(({ starting }) => starting), [true, false]);
+  await ask({ action: "pause" });
+  assert.deepEqual(control(), { paused: true, startNow: ["render-1", "render-2"] });
+  running(...Array.from({ length: 1200 }, (_, index) => ({ ...film, id: `render-${index}` })));
+  assert.equal((await readHeavyWork()).items.length, 1000);
+});
+
+/** Another program that writes the file by the contract: it counts up in its own part, and tells how often its last number was gone. */
+const menuBar = `
+  const { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } = require("node:fs");
+  const [path, times] = process.argv.slice(1), wait = new Int32Array(new SharedArrayBuffer(4));
+  let lost = 0;
+  for (let count = 1; count <= Number(times); count += 1) {
+    for (;;) { try { mkdirSync(path + ".lock"); break; } catch { Atomics.wait(wait, 0, 0, 1); } }
+    const now = JSON.parse(readFileSync(path, "utf8"));
+    if (count > 1 && now.menu !== count - 1) lost += 1;
+    writeFileSync(path + ".menu", JSON.stringify({ ...now, menu: count }));
+    renameSync(path + ".menu", path);
+    rmdirSync(path + ".lock");
+  }
+  process.stdout.write(String(lost));`;
+
+test("two programs that save again and again at the same moment lose none of each other's choices", async () => {
+  running(film);
+  save("control.json", { paused: false, startNow: [], cpuPercent: 100 });
+  const other = spawn(process.execPath, ["-e", menuBar, join(dir, "control.json"), "1500"], { stdio: ["ignore", "pipe", "inherit"] });
+  let said = "", ended = false;
+  other.stdout.on("data", (part) => { said += part; });
+  const end = new Promise<number | null>((done) => other.once("exit", (code) => { ended = true; done(code); }));
+  let lost = 0, saves = 0, last = 100;
+  while (!ended) {
+    const percent = last === 25 ? 75 : 25;
+    if (saves && (control() as { cpuPercent: number }).cpuPercent !== last) lost += 1;
+    assert.equal((await ask({ action: "share", percent })).status, 200);
+    last = percent;
+    saves += 1;
+    await new Promise((done) => setImmediate(done));
+  }
+  assert.equal(await end, 0);
+  assert.ok(saves > 20, `only ${saves} saves met the other program`);
+  assert.deepEqual([lost, said, (control() as { menu: number }).menu], [0, "0", 1500]);
+  assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"]);
+});
+
+test("the turn of a program that died ends by itself", async () => {
+  running(film);
+  mkdirSync(join(dir, "control.json.lock"));
+  const old = new Date(Date.now() - 5_000);
+  utimesSync(join(dir, "control.json.lock"), old, old);
+  assert.equal((await ask({ action: "pause" })).status, 200);
+  // One that has just begun is waited for, not pushed aside.
+  mkdirSync(join(dir, "control.json.lock"));
+  const began = Date.now();
+  assert.equal((await ask({ action: "resume" })).status, 200);
+  assert.ok(Date.now() - began >= 1_900);
+  assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"]);
+});
+
 /** Runs `meanwhile` once, just before the Console's next file is written, as when the menu bar saves at the same moment. */
 function justBeforeWriting(meanwhile: () => void) {
   const { promises } = fs, real = { now: fs.writeFileSync, later: promises.writeFile };
@@ -236,6 +298,28 @@ test("the bar goes away when the session ends, and stays while the app only does
   for (const status of [500, 502, 503]) assert.equal(nextStatus(last, await answer(() => new Response("", { status }))), last, String(status));
   assert.equal(nextStatus(last, await answer(() => { throw new TypeError("fetch failed"); })), last);
   assert.equal(nextStatus(last, await answer(() => new Response("<html>"))), last);
+});
+
+test("only a rejected sign-in is signed out: when nobody could check it, the bar stays", async () => {
+  running(film);
+  const answer = (token: string | undefined, status: number) => heavyWorkResponse(new Request(`${origin}/api/desktop/activity`),
+    () => owner(token, async () => status === 200 ? { ok: true, data: { id: "owner", email: "owner@example.com" } } : { ok: false, error: { status, code: "X", message: "x" } }));
+  assert.equal((await answer("token", 200)).status, 200);
+  assert.equal((await answer(undefined, 200)).status, 401);
+  assert.equal((await answer("token", 401)).status, 401);
+  for (const status of [500, 503]) assert.equal((await answer("token", status)).status, 503);
+});
+
+test("Start now on a task that has just ended shows what is true now, not a failure", async () => {
+  const real = globalThis.fetch, now = { paused: false, cpuPercent: 50, items: [] };
+  let calls = 0;
+  globalThis.fetch = async (_path, init) => { calls += 1; return init?.method === "POST" ? Response.json({ error: "This task has already ended." }, { status: 409 }) : Response.json(now); };
+  try {
+    assert.deepEqual(await askHeavyWork({ action: "start", id: "render-1" }), now);
+    assert.equal(calls, 2);
+    globalThis.fetch = async () => Response.json({}, { status: 409 });
+    assert.equal(await askHeavyWork(), undefined, "asked once more at most");
+  } finally { globalThis.fetch = real; }
 });
 
 test("only the signed-in owner, from the app itself, and only in the desktop app", async () => {

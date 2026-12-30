@@ -16,6 +16,8 @@ export async function askHeavyWork(request?: HeavyWorkRequest): Promise<HeavyWor
   const response = await fetch(DESKTOP_ACTIVITY_PATH, { cache: "no-store", credentials: "same-origin", redirect: "error", ...(request && {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
   }) }).catch(() => undefined);
+  // The task ended while the owner pressed: what is true now is the answer.
+  if (response?.status === 409 && request) return askHeavyWork();
   if (response?.status === 401 || response?.status === 404) return "gone";
   return response?.ok ? await response.json().catch(() => undefined) as HeavyWorkStatus | undefined : undefined;
 }

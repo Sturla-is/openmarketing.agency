@@ -78,6 +78,20 @@ test("without the app there is no such question", async () => {
   assert.doesNotMatch(await settings(), /How much of your computer|type="radio"/);
 });
 
+test("a share that changed elsewhere starts the question afresh", async () => {
+  type Element = { type?: unknown; props?: Record<string, unknown>; key?: string | null };
+  const find = (node: unknown): ((props: object) => Promise<Element>) | undefined => {
+    if (Array.isArray(node)) return node.map(find).find(Boolean);
+    const { type, props } = (node ?? {}) as Element;
+    return typeof type === "function" && type.name === "ComputerShare" ? type as never : props && find(props.children);
+  };
+  const share = find(AgentSettingsPage())!;
+  for (const cpuPercent of [75, 25]) {
+    writeFileSync(join(dir, "control.json"), JSON.stringify({ cpuPercent }));
+    assert.equal((await share({})).key, String(cpuPercent));
+  }
+});
+
 /** A saver whose saves end when the test says so. */
 function trial(saved: number) {
   const shown: ShareChoice[] = [], asked: number[] = [], ends: ((ok: boolean) => void)[] = [];
@@ -115,4 +129,15 @@ test("with the arrow keys through the choices, the last one is what stays", asyn
   assert.deepEqual([now(), asked], [{ percent: 100, state: "saving" }, [50, 100]]);
   await end(false);
   assert.deepEqual(now(), { percent: 50, state: "failed" }, "the first one was saved");
+});
+
+test("a save that breaks counts as not saved, and the next choice works", async () => {
+  const shown: ShareChoice[] = [];
+  let broken = true;
+  const choose = choiceSaver(50, async () => { if (broken) throw new Error("x"); return true; }, (choice) => { shown.push(choice); });
+  await choose(75).catch(() => {});
+  assert.deepEqual(shown.at(-1), { percent: 50, state: "failed" });
+  broken = false;
+  await choose(75);
+  assert.deepEqual(shown.at(-1), { percent: 75, state: "saved" });
 });
