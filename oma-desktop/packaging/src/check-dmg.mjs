@@ -40,8 +40,8 @@ const size = async folder => (Number((await run('/usr/bin/du', ['-sk', folder]))
 async function startApp() {
   writeFileSync(join(dir, '.oma', 'desktop', 'keys.json'), JSON.stringify({ givenAt: new Date().toISOString() }), { mode: 0o600 });
   const log = join(dir, '.oma', 'logs', 'oma-app.log'), read = () => existsSync(log) ? readFileSync(log, 'utf8') : '', start = Date.now();
-  const child = spawn(join(app, 'Contents', 'MacOS', product.name), ['--use-mock-keychain', '--password-store=basic'],
-    { env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME, OMA_DESKTOP_DIR: dir }, stdio: 'ignore' });
+  const child = spawn(join(app, 'Contents', 'MacOS', product.name), ['--use-mock-keychain', '--password-store=basic', `--oma-data-dir=${dir}`],
+    { env: { PATH: '/usr/bin:/bin', HOME: process.env.HOME }, stdio: 'ignore' }); // an installed app reads no folder from its environment
   const ended = new Promise(done => child.once('close', done));
   async function stop() {
     child.kill('SIGTERM'); // our own child: a normal quit, in which the app stops its parts itself
