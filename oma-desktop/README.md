@@ -114,7 +114,8 @@ Console has refused the saved one.
 Quit stops every part and then looks for what is left, such as a render of an agent. `src/platform/processes.ts` has the rule for
 that: a signal goes only to a process that is proven to be OMA's own at that moment, by the mark of exactly this folder in its environment, its
 program in this folder, or the sandbox's note of a command with the same start time. The helper's own last look takes only its own run:
-a note counts there only when its `run` is the mark of that run. Whatever is unclear keeps running. Change it only together with its tests.
+a note counts there only when its `run` is the mark of that run. Whatever is unclear keeps running.
+When another app is among the matches, or most of the account's processes, the proof must be wrong and none gets a signal. Change it only together with its tests.
 
 When the app itself is gone, the helper sees its input end and stops everything.
 

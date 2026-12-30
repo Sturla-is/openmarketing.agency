@@ -35,6 +35,13 @@ const args = [root, '--use-mock-keychain', '--password-store=basic'];
 
 let app: ElectronApplication | undefined, page: Page;
 const running = async () => ownProcesses(await thisComputer.list(), { dir });
+/** The helper and what it started itself: one process for each part. */
+async function parts() {
+  const all = await thisComputer.list(), [helper, ...more] = all.filter(({ parent, command }) => parent === app!.process().pid && /\/oma-helper( |$)/.test(command));
+  assert.ok(helper && !more.length, 'the helper is one process');
+  return { helper, parts: all.filter(({ parent }) => parent === helper.pid) };
+}
+const same = (a: Running) => (b: Running) => a.pid === b.pid && a.started === b.started;
 const logs = () => existsSync(join(at.logs, 'oma-app.log')) ? readFileSync(join(at.logs, 'oma-app.log'), 'utf8') : '';
 const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `shell-${name}.png`) }); };
 const text = () => page.locator('body').innerText();
@@ -44,8 +51,8 @@ async function until(what: string, done: () => boolean | Promise<boolean>, ms = 
     await wait(250);
   }
 }
-async function open() {
-  app = await _electron.launch({ executablePath: program, args, env, timeout: 60_000 });
+async function open(more = {}) {
+  app = await _electron.launch({ executablePath: program, args, env: { ...env, ...more }, timeout: 60_000 });
   page = await app.firstWindow();
 }
 async function website() {
@@ -65,6 +72,13 @@ async function quit() {
 after(async () => {
   await app?.close().catch(() => {});
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('a broken app says that it could not start', { timeout: 60_000 }, async () => {
+  await open({ OMA_DESKTOP_PAYLOAD: join(dir, 'nothing') });
+  await until('The error page', async () => /OMA couldn’t start/.test(await text()), 20_000);
+  assert.match(logs(), /There is no payload/);
+  await quit();
 });
 
 test('without keys it says in plain words that it could not start, and tries again when asked', { timeout: 60_000 }, async () => {
@@ -99,7 +113,9 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
 const settingsOf = ({ command }: Running) => Object.fromEntries([...command.matchAll(/ ((?:OMA|CAMO|HERMES)[A-Z_]*)=(\S*)/g)].map(([, name, value]) => [name, value]));
 
 test('the agents get what the sandbox needs, and the browser and the limits run when the app has them', { timeout: 60_000 }, async () => {
-  const all = await running(), gateway = all.find(({ command }) => / gateway run /.test(command));
+  const all = await running(), unknown = (await parts()).parts.filter(part => !all.some(same(part)));
+  assert.deepEqual(unknown.map(({ command }) => command.slice(0, 60)), [], 'after a crash, these would run on');
+  const gateway = all.find(({ command }) => / gateway run /.test(command));
   assert.ok(gateway, 'the gateway runs');
   const settings = settingsOf(gateway), names = ['OMA_INSTALL_ID', 'OMA_BROKER_DIR', 'OMA_BROKER_GATE_PORT', 'OMA_BROKER_PROXY_PORT', 'OMA_DESKTOP_DIR', 'OMA_DESKTOP_STATE_DIR', 'OMA_DESKTOP_NODE', 'OMA_DESKTOP_RUN',
     ...(payload.sandboxRuntime ? ['OMA_DESKTOP_SRT', 'OMA_DESKTOP_CA_FILE', 'OMA_DESKTOP_SESSION_FILES', 'OMA_DESKTOP_TOOLS'] : [])];
@@ -129,14 +145,20 @@ test('the page has no way into the app, and other sites open in the browser', { 
   await until('Three links in the browser', async () => (await opened()).length === 3, 10_000);
   assert.deepEqual((await opened()).sort(), ['https://example.com/here', 'https://example.com/later', 'https://example.com/new']);
   assert.equal(page.url(), here);
+  // An empty tab that is sent to an empty page is still nothing to look at.
+  await page.evaluate(() => { const tab = window.open('about:blank', '_blank')!; tab.location.href = 'about:blank'; setTimeout(() => tab.close(), 1_500); });
+  await wait(700);
+  assert.deepEqual(await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(window => window.isVisible()).sort()), [false, true]);
   await until('The empty window went away', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 1, 5_000);
 });
 
 test('a closed window leaves OMA running, and opens again signed in', { timeout: 60_000 }, async () => {
-  const before = (await running()).length;
+  const before = (await parts()).parts;
+  assert.ok(before.length >= 5);
   await app!.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
   await until('The window closed', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 0, 5_000);
-  assert.equal((await running()).length, before);
+  const now = (await parts()).parts;
+  assert.ok(before.every(part => now.some(same(part))), 'every part runs on');
   const next = app!.waitForEvent('window');
   await app!.evaluate(({ app }) => { app.emit('activate'); });
   page = await next;
@@ -168,13 +190,12 @@ test('a part that crashes comes back by itself', { timeout: 120_000 }, async () 
 });
 
 test('after a crash of the helper the app stops what is left and starts all parts again', { timeout: 120_000 }, async () => {
-  const [helper, ...more] = (await thisComputer.list()).filter(({ parent, command }) => parent === app!.process().pid && /\/oma-helper( |$)/.test(command));
-  assert.ok(helper && !more.length, 'the helper is one process');
-  let old: number[] = [];
-  await until('All parts run', async () => (old = (await running()).map(({ pid }) => pid)).length >= 5, 20_000);
+  const { helper, parts: old } = await parts();
+  assert.ok(old.length >= 5);
   await crash(helper);
   await until('The new start', () => logs().split('OMA is ready.').length === 3, 90_000);
-  assert.ok((await running()).every(({ pid }) => !old.includes(pid)));
+  const now = await thisComputer.list();
+  assert.deepEqual(old.filter(part => now.some(same(part))).map(({ command }) => command.slice(0, 60)), []);
   await website();
 });
 

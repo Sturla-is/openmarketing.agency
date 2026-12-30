@@ -7,15 +7,16 @@ export type PowerState = { onBattery: boolean; batteryPercent: number | null; as
 export function watchPower({ file, source, online, everyMs = 10_000, now = () => new Date() }: {
   file: string; source: PowerSource; online(): boolean; everyMs?: number; now?: () => Date;
 }) {
-  let asked = 0;
+  let asked = 0, written = '';
   let state: PowerState = { onBattery: source.onBattery(), batteryPercent: null, asleep: false, resumedAt: null, online: online() };
-  writeJson(file, state);
-  const set = (change: Partial<PowerState>) => {
-    const next = { ...state, ...change };
-    if (JSON.stringify(next) === JSON.stringify(state)) return;
-    state = next;
-    writeJson(file, state);
+  /** With a full disk, for example, nothing can be written. The next look tries again. */
+  const set = (change: Partial<PowerState> = {}) => {
+    state = { ...state, ...change };
+    const text = JSON.stringify(state);
+    if (text === written) return;
+    try { writeJson(file, state); written = text; } catch { /* the file is as before */ }
   };
+  set();
   /** Both together, so nobody reads "on battery" without its level. A newer answer wins. */
   const look = async (onBattery = source.onBattery()) => {
     const mine = ++asked, percent = onBattery ? await source.batteryPercent().catch(() => null) : null;

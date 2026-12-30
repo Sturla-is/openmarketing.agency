@@ -25,6 +25,8 @@ export type EngineParts = {
   now?(): number;
   /** How long a clean stop may take before the helper is ended. The browser alone may need 25 seconds to save its sign-ins. */
   stopMs?: number;
+  /** How long its last lines may take after its end. */
+  lastWordsMs?: number;
 };
 
 /** Another try alone doesn't help, so the person hears about it at once. */
@@ -81,19 +83,26 @@ export class Engine {
     const over = new AbortController(), life = AbortSignal.any([stopped, over.signal]);
     let reason = 'the helper ended', timer: ReturnType<typeof setTimeout> | undefined;
     const ended = new Promise<void>(resolve => {
-      helper.once('exit', () => resolve());
-      helper.once('error', error => { reason = error.message; resolve(); });
-    }).then(() => over.abort());
+      // Its last line, with the reason, can come after its end: `close` is after both. A program that holds its output open must not
+      // hold up the next start.
+      helper.once('close', () => resolve());
+      helper.once('exit', () => {
+        over.abort();
+        const late = setTimeout(resolve, this.parts.lastWordsMs ?? 2_000);
+        helper.once('close', () => clearTimeout(late));
+      });
+      helper.once('error', error => { reason = error.message; over.abort(); resolve(); });
+    });
     const stop = () => {
       send({ do: 'stop' });
       timer ??= setTimeout(() => helper.kill('SIGKILL'), this.parts.stopMs ?? 60_000);
     };
     helper.stdin.on('error', () => { /* it is gone; its exit is what counts */ });
-    helper.stderr.on('data', (text: Buffer) => this.parts.log(text.toString().trimEnd()));
+    helper.stderr.setEncoding('utf8').on('data', (text: string) => this.parts.log(text.trimEnd()));
     helper.stdout.on('data', lineReader<HelperEvent>(message => {
       if (message.event === 'failed') reason = message.reason;
       else if (message.event === 'part') this.parts.log(`${message.part} ${message.running ? 'runs again' : 'stopped and is started again'}`);
-      else if (message.event === 'ready') {
+      else if (message.event === 'ready' && !life.aborted) {
         this.events.ready(request, life).then(() => {
           if (life.aborted) return;
           onReady();

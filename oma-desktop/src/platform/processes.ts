@@ -17,8 +17,22 @@ export type Running = { pid: number; parent: number; group: number; user: number
 /** Which processes count: `run` keeps it to one start of the helper, its agents' commands too; without it, every one of this folder. */
 export type Scope = { dir: string; run?: string };
 
-/** OMA leaves a handful behind, even after a crash. More than this means that the proof is wrong, so nothing gets a signal. */
-export const mostLeftovers = 60;
+/** The app that a program belongs to, when it is in an Applications folder. */
+const appOf = (command = '') => /^(?:\/System|\/Users\/[^/]+)?\/Applications\/.*?\.app(?=\/)/.exec(command)?.[0];
+
+/**
+ * A second look at the proof itself. When it seems wrong, nothing gets a signal. Returns why, or undefined.
+ *
+ * The number of matches alone can't tell. A full OMA has about 205, from counts on a Mac: 8 parts, 10 of the browser, and 17 for each of
+ * 11 sessions that renders a video. But a proof that matched everything would find fewer there: macOS shows the environment of only 85 of
+ * the account's 388 processes. Those are the person's own programs, though, and OMA leaves none of another app behind.
+ */
+function whyWrong(found: Running[], account: Running[], self: number): string | undefined {
+  const own = appOf(account.find(({ pid }) => pid === self)?.command);
+  const other = found.map(({ command }) => appOf(command)).find(app => app && app !== own && !/\/OMA[^/]*$/.test(app));
+  if (other) return `${other} is one of them`;
+  if (found.length > 60 && found.length > account.length * 2 / 3) return `the whole account has only ${account.length}`;
+}
 
 /** A folder that can't be a real OMA folder proves nothing. */
 export const isOwnFolder = (dir: string) => isAbsolute(dir) && normalize(dir) === dir && !dir.endsWith(sep)
@@ -67,7 +81,7 @@ function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
 
 /**
  * OMA's own processes in a list of all. Each belongs to this user and either has the exact mark of this folder in its
- * environment, runs a program from this folder's copy of the agent or the Console, or belongs to a command that an agent started.
+ * environment, runs a program from this folder's copy of the agent, the Console or a browser, or belongs to a command that an agent started.
  */
 export function ownProcesses(all: Running[], { dir, run }: Scope, self = process.pid): Running[] {
   const line = isOwnFolder(dir) ? lineage(all, self) : undefined;
@@ -75,7 +89,7 @@ export function ownProcesses(all: Running[], { dir, run }: Scope, self = process
   const at = layout(dir), user = all.find(({ pid }) => pid === self)!.user, groups = commandGroups(all, { dir, run });
   const marked = (command: string) => command.split(' ').some(word => run ? word === processMark(dir, run) : word.startsWith(processMark(dir, '')));
   // A program's path comes first in its command. Anywhere else it is only a file that some other program has open.
-  const programs = run ? [] : [join(at.oma, 'agent-runtime') + sep, at.consoleReleases + sep];
+  const programs = run ? [] : [join(at.oma, 'agent-runtime'), at.consoleReleases, join(at.oma, 'chromium'), join(at.camofox, 'browser')].map(folder => folder + sep);
   return all.filter(process => process.pid > 1 && process.user === user && !line.has(process.pid)
     && (marked(process.command) || programs.some(program => process.command.startsWith(program)) || groups.has(process.group)));
 }
@@ -103,7 +117,10 @@ export const thisComputer: System = {
 export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   { system = thisComputer, patience = 8_000, again = 700, self = process.pid } = {}): Promise<number> {
   if (process.platform !== 'darwin') return 0; // Windows: a job object ends every process with the app (WINDOWS.md).
-  const look = async () => ownProcesses(await system.list(), scope, self);
+  async function look() {
+    const all = await system.list(), user = all.find(({ pid }) => pid === self)?.user;
+    return { found: ownProcesses(all, scope, self), account: all.filter(process => process.user === user) };
+  }
   /** Looks at the process once more right before the signal: the same one as before, and not a number with a special meaning. */
   async function signal({ pid, started, command }: Running, name: NodeJS.Signals) {
     if (!Number.isInteger(pid) || pid <= 1 || pid === self) return;
@@ -119,7 +136,7 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
     const same = (a: Running) => found.some(b => a.pid === b.pid && a.started === b.started);
     for (let left = found, begin = Date.now(), ended = false; left.length && Date.now() - begin < patience + 5_000;) {
       await wait(Math.min(150, patience));
-      left = (await look()).filter(same);
+      left = (await look()).found.filter(same);
       if (ended || Date.now() - begin <= patience) continue;
       ended = true;
       for (const process of left) await signal(process, 'SIGKILL');
@@ -129,10 +146,11 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   // the first ones there is another look.
   let count = 0;
   for (let round = 0; round < 3; round++) {
-    const found = await look();
+    const { found, account } = await look();
     if (!found.length) break;
-    if (found.length > mostLeftovers) {
-      log(`Left ${found.length} processes alone: so many can't be OMA's own.`);
+    const wrong = whyWrong(found, account, self);
+    if (wrong) {
+      log(`Left ${found.length} processes alone, as they can't all be OMA's own: ${wrong}.`);
       break;
     }
     count += found.length;

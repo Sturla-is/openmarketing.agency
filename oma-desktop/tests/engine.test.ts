@@ -21,14 +21,14 @@ class Helper extends EventEmitter {
     } });
   }
   say(event: object) { this.stdout.write(`${JSON.stringify(event)}\n`); }
-  end(code = 0) { this.emit('exit', code); }
+  end(code = 0) { this.emit('exit', code); this.emit('close', code); }
   kill() { this.killed = true; this.end(); return true; }
 }
 
 function engine({ polite = true, prepare = async () => request, ready = async (_: AbortSignal) => {}, time = { now: 0 } } = {}) {
   const helpers: Helper[] = [], seen: string[] = [], waited: number[] = [];
   const parts = new Engine({
-    prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); }, stopMs: 30, now: () => time.now,
+    prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); }, stopMs: 30, lastWordsMs: 30, now: () => time.now,
     spawn: () => { helpers.push(new Helper(polite)); return helpers.at(-1) as unknown as ChildProcessWithoutNullStreams; },
     wait: async ms => { waited.push(ms); await turn(); },
   }, { starting: again => seen.push(again ? 'again' : 'first'), ready: (_, life) => ready(life), running: () => seen.push('ready'), gaveUp: reason => seen.push(`gave up: ${reason}`) });
@@ -69,6 +69,31 @@ test('after a crash it starts again, each time a little later, and then gives up
   parts.start();
   await settle();
   assert.equal(helpers.length, waits.length + 2);
+  await parts.stop();
+});
+
+test('why the helper ended counts, also when its last line comes after its end', async () => {
+  const { parts, helpers, seen, settle } = engine();
+  parts.start();
+  await settle();
+  helpers[0].emit('exit', 1);
+  await settle();
+  helpers[0].say({ event: 'failed', reason: 'the port of Zoë is taken' });
+  await settle();
+  helpers[0].emit('close', 1);
+  await settle();
+  assert.ok(seen.includes('log OMA stopped by itself: the port of Zoë is taken'), seen.join('\n'));
+  await parts.stop();
+});
+
+test('a program that holds the output of an ended helper open does not hold up the next start', async () => {
+  const { parts, helpers, settle } = engine();
+  parts.start();
+  await settle();
+  helpers[0].emit('exit', 1); // and no `close`
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await settle();
+  assert.equal(helpers.length, 2);
   await parts.stop();
 });
 

@@ -13,7 +13,7 @@ import { nativeAgent, nativeCallerIdentity, type SupervisedService } from '../..
 import { prepareSandbox, type SandboxRuntime } from '../../oma-cli/src/sandbox-runtime';
 import { stopLeftovers } from '../src/platform/processes';
 import { again } from '../src/shared/again';
-import { consoleEnv, consoleUrl } from '../src/shared/console-env';
+import { consoleCommand, consoleEnv, consoleUrl } from '../src/shared/console-env';
 import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../src/shared/protocol';
@@ -33,6 +33,9 @@ const words = (error: unknown) => error instanceof Error ? error.message : Strin
 
 /** The server version starts on a machine that does nothing else. A laptop that just woke up gets three times as long. */
 const patientClock = () => performance.now() / 3;
+
+/** Any answer counts: this is where the agents' plugins come from (`oma-agent/plugin-catalog`). */
+const pluginsInReach = () => fetch('https://github.com/NousResearch/hermes-official-plugins', { method: 'HEAD', signal: AbortSignal.timeout(3_000) }).then(() => true, () => false);
 
 function folders(at: ReturnType<typeof layout>, { uid, gid }: { uid: number; gid: number }) {
   for (const path of [at.dir, at.oma, at.agentHome, at.console, at.static, at.logs, at.camofox, join(at.camofox, 'profiles'), at.state, at.commands]) {
@@ -113,7 +116,8 @@ async function run(request: StartRequest, stopped: AbortSignal) {
       const known = createHash('sha256').update([agentDir, ports.camofox, readFileSync(join(at.oma, 'camofox.key'), 'utf8')].join('\0')).digest('hex');
       if (installed.browser === known) return;
       // The setup step's installer may be getting the browser's plugin at this very moment. Then ours can't, but finds it soon after.
-      await again(() => agent.configureCamofox(true), { ms: installing ? 90_000 : 0, stopped });
+      // The window waits for this, as the agents read these settings only when they start. So without a network it isn't tried again.
+      await again(() => agent.configureCamofox(true), { ms: installing ? 90_000 : 0, stopped, useful: pluginsInReach });
       note({ browser: known });
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
@@ -130,7 +134,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     else startPart('limits', { ...limits, keepTrying: true });
 
     say({ event: 'stage', stage: 'console' });
-    startPart('console', { argv: [node, '--require', './compose-startup.cjs', 'server.js'], cwd: consoleDir, env: consoleEnv({ dir, ports, desktop }) });
+    startPart('console', { argv: consoleCommand(node), cwd: consoleDir, env: consoleEnv({ dir, ports, desktop }) });
     if (!await answers('console', `${consoleUrl(ports.console)}/health/ready`, 60_000)) throw new Error('The Console did not become ready.');
     say({ event: 'ready' });
 

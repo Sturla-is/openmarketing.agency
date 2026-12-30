@@ -12,6 +12,14 @@ test('something that is busy for a moment is tried again, but not for ever', asy
   assert.equal(once.tries(), 1);
 });
 
+test('it does not wait for something that waiting does not change', { timeout: 5_000 }, async () => {
+  const stopped = new AbortController().signal, offline = failing(Infinity), later = failing(Infinity);
+  await assert.rejects(again(offline.action, { ms: 60_000, stopped, useful: async () => false }), /try 1/);
+  assert.equal(offline.tries(), 1);
+  // The network can go in the middle too.
+  await assert.rejects(again(later.action, { ms: 60_000, pause: 5, stopped, useful: async () => later.tries() < 3 }), /try 3/);
+});
+
 test('it ends at once when OMA stops', { timeout: 5_000 }, async () => {
   const stop = new AbortController(), busy = failing(Infinity);
   const work = again(busy.action, { ms: 60_000, pause: 30_000, stopped: stop.signal });

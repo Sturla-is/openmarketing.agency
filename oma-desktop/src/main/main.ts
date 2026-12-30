@@ -14,6 +14,7 @@ import { chooseKeySource, type AgentSettings } from './key-source';
 import { Owner, ownerBootstrap, type OpenConsole } from './owner';
 import { forgetOldCopies, installCopies, openPayload, payloadSettings } from './payload';
 import { watchPower } from './power';
+import { Quit } from './quit';
 import { onlyCopy } from './single';
 import { readTasks, setPaused, startNow } from './tasks';
 import { isOwnPage, MainWindow } from './window';
@@ -28,7 +29,11 @@ app.setName('OMA');
 
 const logFile = join(at.logs, 'oma-app.log');
 if (existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`);
-const log = (text: string) => { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); };
+const log = (text: string) => {
+  try { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); } catch { /* a full disk must not stop the app */ }
+};
+/** For what the app can do without. */
+const attempt = (action: () => void) => { try { action(); } catch (error) { log(String(error)); } };
 
 /** One agent for each 2 GB of memory, from 1 to 10. */
 const maxAgents = () => Math.max(1, Math.min(10, Math.floor(totalmem() / 2 ** 31)));
@@ -36,22 +41,26 @@ const maxAgents = () => Math.max(1, Math.min(10, Math.floor(totalmem() / 2 ** 31
 function main() {
   // The environment decides nothing about the installed app's programs or keys.
   const packaged = app.isPackaged, env = packaged ? {} : process.env;
-  const payload = openPayload(packaged ? join(process.resourcesPath, 'payload') : env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources'));
+  // Both throw when the app is broken or built wrong. So they are asked at each start, where that leads to the error page.
+  const ownPayload = () => openPayload(packaged ? join(process.resourcesPath, 'payload') : env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources'));
   const built = readJson<{ keyServer?: string; testKeysFile?: string }>(join(root, 'package.json'), {});
-  const keySource = chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? built.keyServer, file: env.OMA_DESKTOP_DEV_SETTINGS,
+  const keySource = () => chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? built.keyServer, file: env.OMA_DESKTOP_DEV_SETTINGS,
     testFile: built.testKeysFile });
   const windowSession = session.defaultSession;
   const owner = new Owner({ file: at.file('owner'), keysFile: at.file('keys'), secrets: safeStorage, appVersion: app.getVersion(), log });
-  let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…', quitting = false;
+  let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…';
   const firstStart = () => !existsSync(at.file('installed'));
 
   async function signIn() { if (office) await keep(await owner.signIn(office)); }
-  async function readKeys() {
-    try {
-      if (!keySource) throw new Error('There is no key source.');
-      return await keySource.read(owner.installation());
-    } catch (error) { throw new NeedsPerson(error instanceof Error ? error.message : String(error)); }
+  /** What another try alone doesn't change. */
+  async function onlyWithPerson<T>(action: () => T | Promise<T>) {
+    try { return await action(); } catch (error) { throw new NeedsPerson(error instanceof Error ? error.message : String(error)); }
   }
+  const readKeys = () => onlyWithPerson(() => {
+    const source = keySource();
+    if (!source) throw new Error('There is no key source.');
+    return source.read(owner.installation());
+  });
   /** The cookie the Console's own sign-in sets (oma-console/lib/server/identity). */
   const keep = (token: string) => windowSession.cookies.set({ url: consoleUrl(ports()), name: 'oma_access', value: token, path: '/',
     httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 30 * 86_400 });
@@ -62,7 +71,7 @@ function main() {
   const engine = new Engine({
     log, sweep: () => system.processes.stopLeftovers(at.dir, log),
     async prepare(signal): Promise<StartRequest> {
-      const first = firstStart();
+      const first = firstStart(), payload = await onlyWithPerson(ownPayload);
       // Before anything heavy starts: without an answer the person knows in seconds.
       if (owner.needsKeys()) keys = await readKeys();
       const sandbox = system.sandbox.find(payload);
@@ -77,7 +86,7 @@ function main() {
         OMA_VERSION: app.getVersion(),
       } };
     },
-    spawn: () => spawn(payload.helper, [], { stdio: 'pipe', cwd: at.dir, env: { HOME: homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' } }),
+    spawn: () => spawn(ownPayload().helper, [], { stdio: 'pipe', cwd: at.dir, env: { HOME: homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' } }),
   }, {
     starting(again) {
       status = again ? 'OMA is starting again…' : 'OMA is starting…';
@@ -111,8 +120,8 @@ function main() {
 
   const menu = system.menuBar.show({
     open: () => window.open(),
-    pause: paused => { setPaused(at, paused); refresh(); },
-    startNow: id => { startNow(at, id); refresh(); },
+    pause: paused => { attempt(() => setPaused(at, paused)); refresh(); },
+    startNow: id => { attempt(() => startNow(at, id)); refresh(); },
     startAtLogin: on => { system.login.set(on); refresh(); },
     quit: () => app.quit(),
   });
@@ -127,27 +136,25 @@ function main() {
 
   // On from the first start, as the person can see and change in the menu.
   const preferences = readJson<{ loginAsked?: boolean }>(at.file('preferences'), {});
-  if (!preferences.loginAsked && system.login.set(true)) writeJson(at.file('preferences'), { ...preferences, loginAsked: true });
+  if (!preferences.loginAsked && system.login.set(true)) attempt(() => writeJson(at.file('preferences'), { ...preferences, loginAsked: true }));
 
   ipcMain.on('oma:retry', event => { if (event.senderFrame && isOwnPage(event.senderFrame.url)) engine.start(); });
   app.on('activate', () => window.open());
   app.on('window-all-closed', () => { /* OMA keeps working in the menu bar */ });
 
-  let systemStops = false;
-  powerMonitor.on('shutdown', () => { systemStops = true; });
-  app.on('before-quit', event => {
-    if (quitting) { event.preventDefault(); return; }
-    quitting = true;
-    clearInterval(menuTimer);
-    power.stop();
-    // Holding a quit would stop the Mac from shutting down. The helper sees its input end, and stops every part by itself.
-    if (systemStops) return;
-    event.preventDefault();
-    window.close();
-    menu.remove();
-    log('Quit.');
-    void engine.stop().catch(error => log(`Quit: ${error}`)).finally(() => app.exit(0));
+  const quit = new Quit({
+    begin() {
+      clearInterval(menuTimer);
+      power.stop();
+      window.close();
+      menu.remove();
+      log('Quit.');
+    },
+    stop: () => engine.stop().catch(error => log(`Quit: ${error}`)),
+    exit: () => app.exit(0),
   });
+  powerMonitor.on('shutdown', () => quit.systemStops());
+  app.on('before-quit', event => quit.asked(event));
 
   refresh();
   if (!system.login.startedAtLogin()) window.open();

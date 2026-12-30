@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { targetOf } from '../src/main/links';
 import { watchPower } from '../src/main/power';
+import { Quit } from '../src/main/quit';
 import { percentOf } from '../src/platform/battery';
 import { onlyCopy } from '../src/main/single';
 import { readTasks, setPaused, startNow } from '../src/main/tasks';
@@ -16,7 +17,7 @@ import { windows } from '../src/platform/windows';
 import { changeJson, readJson, writeJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
 import { choosePorts } from '../src/shared/ports';
-import { portNames } from '../src/shared/protocol';
+import { lineReader, portNames } from '../src/shared/protocol';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'oma-app-test-')); });
@@ -68,6 +69,47 @@ test('power.json follows the battery, sleep, wake and the internet', async () =>
   assert.equal(read().online, false);
   power.stop();
   assert.equal(removed, true);
+});
+
+test('a disk that was full for a while stops nothing, and power.json is right again after it', async () => {
+  const folder = join(dir, 'state'), file = join(folder, 'power.json');
+  writeFileSync(folder, 'in the way'); // so no file can be written there
+  let tell: (change: PowerChange) => void = () => {};
+  const power = watchPower({ file, everyMs: 5, online: () => true, source: { onBattery: () => false, batteryPercent: async () => null, onChange: use => { tell = use; return () => {}; } } });
+  tell('sleep'); tell('wake');
+  rmSync(folder);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  power.stop();
+  assert.equal(readJson<{ asleep?: boolean }>(file, {}).asleep, false);
+});
+
+test('a quit stops every part first, but never holds up a computer that shuts down', async () => {
+  const quit = () => {
+    const did: string[] = [], how = { stopped: () => {} };
+    const it = new Quit({ begin: () => did.push('begin'), stop: () => new Promise(resolve => { how.stopped = resolve; }), exit: () => did.push('exit') });
+    /** True when the system may go on. */
+    const ask = () => { let free = true; it.asked({ preventDefault: () => { free = false; } }); return free; };
+    return { did, ask, it, stopped: () => how.stopped() };
+  };
+  const person = quit();
+  assert.deepEqual([person.ask(), person.ask(), person.did], [false, false, ['begin']]);
+  person.it.systemStops();
+  assert.equal(person.ask(), true, 'the shutdown came while the parts were being stopped');
+  person.stopped();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(person.did, ['begin', 'exit']);
+  const system = quit();
+  system.it.systemStops();
+  assert.deepEqual([system.ask(), system.ask(), system.did], [true, true, ['begin']]);
+});
+
+test('a message is read right wherever its text is cut', () => {
+  const line = Buffer.from('{"reason":"/Users/Zoë/Ünïcode 🐋"}\n');
+  for (let cut = 1; cut < line.length; cut++) {
+    const got: { reason: string }[] = [], read = lineReader<{ reason: string }>(message => got.push(message));
+    read(line.subarray(0, cut)); read(line.subarray(cut));
+    assert.deepEqual(got, [{ reason: '/Users/Zoë/Ünïcode 🐋' }]);
+  }
 });
 
 test('the menu shows the heavy work and holds it', () => {

@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { isOwnFolder, mostLeftovers, ownProcesses, parseProcesses, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
+import { isOwnFolder, ownProcesses, parseProcesses, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
+import { consoleCommand } from '../src/shared/console-env';
 import { layout, markName, processMark } from '../src/shared/layout';
 
 const time = 'Wed Dec 30 15:37:50 2026', self = 500, user = 501;
@@ -45,6 +46,7 @@ test('only the processes of this folder get a signal when every process of the u
   const ours = [
     process(20, `/usr/local/bin/python3 -m gateway HOME=/x ${mark} LANG=C`),
     process(21, '/usr/bin/sandbox-exec -p profile bash'), process(22, 'ffmpeg -i a.mp4', { group: 21, parent: 21 }),
+    process(25, `${at.oma}/chromium/headless/chrome-headless-shell --type=gpu-process`), process(26, `${at.camofox}/browser/1/Camoufox.app/Contents/MacOS/camoufox -headless`),
     process(23, `${at.consoleReleases}/v1/node server.js`), process(24, `${at.oma}/agent-runtime/releases/v1/tools/python3 -I x`),
   ];
   const strangers = [
@@ -55,6 +57,7 @@ test('only the processes of this folder get a signal when every process of the u
     process(38, `python3 X${mark}`), process(39, 'python3 OMA_DESKTOP_RUN='), process(40, 'python3 OMA_DESKTOP_RUN=.a'),
     process(41, `/Applications/Code.app/Contents/MacOS/Code ${at.oma}/agent-runtime/releases/v1/file.py`), // only has a file open
     process(42, `/usr/bin/tail -f ${at.consoleReleases}/v1/x.log`), process(43, `${dir}2/.oma/console-runtime/v1/node`),
+    process(46, `${dir}2/.oma/chromium/x`), process(47, `/usr/bin/open ${at.camofox}/browser/1/Camoufox.app`),
     process(44, `python3 OMA_DESKTOP_DIR=${dir}`), process(45, 'Electron --type=renderer', { parent: self, group: self }),
   ];
   const { stop, signalled } = computer([...strangers, ...ours]);
@@ -63,22 +66,50 @@ test('only the processes of this folder get a signal when every process of the u
   assert.deepEqual(notes, []);
 });
 
-test('nothing gets a signal when far too many processes match, and the log says so', async () => {
-  const many = (count: number) => Array.from({ length: count }, (_, i) => process(1000 + i, `/Applications/App${i}.app/x ${processMark(dir, 'a')}`));
-  for (const count of [mostLeftovers + 1, 266]) {
-    const { sent, stop } = computer([...family(), ...many(count)]);
+const many = (count: number, program: string, mark = ` ${processMark(dir, 'a')}`, first = 1000) =>
+  Array.from({ length: count }, (_, i) => process(first + i, `${program}${mark}`));
+/** What macOS itself runs in the account, as counted on a Mac. It doesn't show the environment of these. */
+const macOS = () => many(227, '/System/Library/CoreServices/x', '', 5000);
+
+test('nothing gets a signal when another app matches too, however few there are, and the log says so', async () => {
+  for (const other of ['/Applications/Code.app/Contents/MacOS/Code', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=gpu-process',
+    '/System/Applications/Mail.app/Contents/MacOS/Mail', '/Users/x/Applications/A Game.app/Contents/MacOS/game', '/Applications/Utilities/OMA/Other.app/Contents/MacOS/x']) {
+    for (const count of [0, 54, 84]) {
+      const { sent, stop } = computer([...family(), ...macOS(), ...many(count, '/usr/local/bin/node server.js'), process(4000, `${other} ${processMark(dir, 'a')}`)]);
+      assert.equal(await stop(), 0);
+      assert.deepEqual(sent, []);
+      assert.match(notes.pop()!, new RegExp(`Left ${count + 1} processes alone.*${other.split('/Contents')[0]}`));
+    }
+  }
+});
+
+test('nothing gets a signal when most of the account matches, and the log says so', async () => {
+  for (const [count, others] of [[61, 0], [266, 0], [370, 100]]) {
+    // Processes of other users, such as the system's, say nothing about this account.
+    const { sent, stop } = computer([...family(), ...many(count, 'node'), ...many(others, 'x', '', 5000), ...many(400, 'x', '', 6000).map(one => ({ ...one, user: 0 }))]);
     assert.equal(await stop(), 0);
     assert.deepEqual(sent, []);
     assert.match(notes.pop()!, new RegExp(`Left ${count} processes alone`));
   }
-  assert.equal(await computer([...family(), ...many(mostLeftovers)]).stop(), mostLeftovers);
 });
 
-test('among all real programs of this computer it finds the one that has the mark', { skip: globalThis.process.platform !== 'darwin' }, async t => {
+test('a full OMA is stopped after a crash, also one that ran from another place', async () => {
+  for (const app of ['/Applications/OMA.app', '/Applications/OMA 2.app', '/Volumes/OMA/OMA.app']) {
+    const full = [...many(8, `${app}/Contents/Resources/payload/bin/node`), ...many(10, `${dir}/.oma/camofox/browser/1/Camoufox.app/Contents/MacOS/camoufox`, undefined, 2000),
+      ...many(11 * 17, `${app}/Contents/Resources/payload/bin/ffmpeg`, undefined, 3000)]; // see `whyWrong`
+    const { stop, signalled } = computer([...family(), ...macOS(), ...full]);
+    assert.equal(await stop(), 205);
+    assert.deepEqual(signalled(), full.map(({ pid }) => pid));
+    assert.deepEqual(notes, []);
+  }
+  assert.equal(await computer([...family(), ...many(12, 'node')]).stop(), 12, 'a handful needs no comparison');
+});
+
+test('among all real programs of this computer it finds the one that has the mark, also when it gives itself a new name', { skip: globalThis.process.platform !== 'darwin' }, async t => {
   // Nothing here sends a signal: `send` only takes notes, and the test ends its own child through its handle.
-  const child = spawn(globalThis.process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { env: { [markName]: processMark(dir, 'a').slice(markName.length + 1) }, stdio: 'ignore' });
+  const child = spawn(globalThis.process.execPath, [...consoleCommand('').slice(1, 3), '-e', 'process.title = "next-server"; console.log(process.title); setTimeout(() => {}, 20000)'], { env: { [markName]: processMark(dir, 'a').slice(markName.length + 1) }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => child.kill());
-  await once(child, 'spawn');
+  assert.equal(String((await once(child.stdout, 'data'))[0]), 'node\n');
   if (!(await thisComputer.list()).length) return t.skip('no process list in the test cage');
   const sent: number[] = [];
   const list = async (pid?: number) => (await thisComputer.list(pid)).filter(one => pid !== undefined || !sent.includes(one.pid));

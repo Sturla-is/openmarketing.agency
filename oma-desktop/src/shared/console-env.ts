@@ -1,9 +1,16 @@
-/** The Console's settings, as `oma-cli/src/native-compose.ts` gives them to its container, with this computer's paths. */
+/** The Console's command and settings, as `oma-cli/src/native-compose.ts` gives them to its container, with this computer's paths. */
 import { join } from 'node:path';
 import { layout } from './layout';
 import type { StartRequest } from './protocol';
 
 export const consoleUrl = (port: number) => `http://127.0.0.1:${port}`;
+
+/**
+ * Next.js gives its process a new name, and on a Mac that writes over the environment that others see. Then nothing proves any more that
+ * it is ours, and after a crash of the helper it would run on beside the next one. So here it keeps its name.
+ */
+const keepName = "data:text/javascript,Object.defineProperty(process,'title',{get:()=>'node',set(){}})";
+export const consoleCommand = (node: string): [string, ...string[]] => [node, '--import', keepName, '--require', './compose-startup.cjs', 'server.js'];
 
 export function consoleEnv({ dir, ports, desktop }: Pick<StartRequest, 'dir' | 'ports' | 'desktop'>): Record<string, string> {
   const at = layout(dir), local = (port: number) => `http://127.0.0.1:${port}`, key = (name: string) => join(at.keys, `${name}.key`);

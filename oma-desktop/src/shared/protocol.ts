@@ -1,4 +1,5 @@
 /** What the app and its helper say to each other: one JSON object for each line, over the helper's stdin and stdout. */
+import { StringDecoder } from 'node:string_decoder';
 
 export type Ports = { gateway: number; workspace: number; dashboard: number; console: number; appManager: number; camofox: number };
 export const portNames = ['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'] as const satisfies readonly (keyof Ports)[];
@@ -30,11 +31,12 @@ export type HelperEvent =
   | { event: 'failed'; reason: string }
   | { event: 'stopped' };
 
-/** Splits a stream into its JSON lines. A line that isn't JSON is skipped: a library may print one. */
+/** Splits a stream into its JSON lines. A line that isn't JSON is skipped: a library may print one. A chunk can end inside a letter. */
 export function lineReader<T>(use: (message: T) => void) {
+  const letters = new StringDecoder('utf8');
   let rest = '';
   return (chunk: string | Buffer) => {
-    const lines = (rest + chunk.toString()).split('\n');
+    const lines = (rest + (typeof chunk === 'string' ? chunk : letters.write(chunk))).split('\n');
     rest = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.startsWith('{')) continue;

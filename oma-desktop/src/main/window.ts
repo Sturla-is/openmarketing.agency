@@ -85,7 +85,8 @@ export class MainWindow {
     };
     const check = (event: { preventDefault(): void }, url: string) => {
       const target = targetOf(url, this.origin);
-      if (target === 'inside' || (target === 'blank' && child)) { child?.show(); return; }
+      if (target === 'blank' && child) return; // it stays hidden, as below
+      if (target === 'inside') { child?.show(); return; }
       event.preventDefault();
       outside(url);
     };
