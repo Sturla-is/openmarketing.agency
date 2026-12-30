@@ -1,33 +1,46 @@
 /**
  * The one account of this installation. The Console needs an owner with a password; here the computer's own login already says who
- * it is, so OMA makes the account, keeps a random password in the system's key store and signs the window in by itself.
+ * it is, so OMA makes the account and signs the window in by itself.
  *
- * Setting a new password also ends every connection the owner made to OMA (from Claude, for example). So that happens only after the
- * Console has refused the saved one, and what was saved must be there at the next start, whatever the key store does.
+ * The owner may change the email and the password, and a new password ends every connection that they made to OMA (from Claude, for
+ * example). So the app never uses or sets either of them after the account is made: it makes the session itself, for the one owner in
+ * the Console's data.
  */
 import { execFile } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writeJson } from '../shared/files';
 import type { AgentSettings, Installation } from './key-source';
 
 /** Electron's safeStorage: the Keychain on a Mac, DPAPI on Windows. */
 export interface SecretStore { encryptString(text: string): Buffer; decryptString(data: Buffer): string }
-type Secrets = { password: string; secret: string };
-type Saved = Secrets & { installationId: string };
+type Saved = { installationId: string; secret: string };
 /** On disk: `locked`, which only the key store can read, or once that has refused `plain`, in a file that only this user can read. */
-type Kept = { installationId?: string; locked?: string; plain?: Partial<Secrets> };
-export type RunAction = (action: 'status' | 'register' | 'reset-password' | 'configure-agents', input?: object) => Promise<string>;
+type Kept = { installationId?: string; locked?: string; plain?: { secret?: string } };
+export type RunAction = (action: 'status' | 'register' | 'session' | 'configure-agents', input?: object) => Promise<string>;
 
 const email = 'owner@oma-desktop.app'; // The Console wants an address. Nothing is ever sent to it.
 // The Console asks for upper and lower case letters, a number and a symbol; the rest is 192 random bits.
 const newPassword = () => `Aa1!${randomBytes(24).toString('base64url')}`;
 
+const prefix = 'oma-owner-bootstrap-v1:';
+/** Reads the one owner in the Console's data, as its own command for the host does for `status`. */
+const readOwner = `const { DatabaseSync } = require('node:sqlite'), { consoleDatabasePath } = require('./.owner-bootstrap/lib/db');
+const data = new DatabaseSync(consoleDatabasePath(), { readOnly: true, timeout: 5000 });
+process.stdout.write('${prefix}' + JSON.stringify(data.prepare('SELECT id, session_version AS version FROM users WHERE slot = 1').get()));`;
+
+/** A session of 30 days, as the Console's own sign-in makes it (`signAccessToken` in oma-console/lib/server/identity/tokens.ts). */
+export function sessionToken({ id, version }: { id: string; version: number }, signingKey: string, now = Date.now()): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const text = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, aud: ['fastapi-users:auth'], session_version: version, exp: Math.floor(now / 1000) + 30 * 86_400 })}`;
+  return `${text}.${createHmac('sha256', signingKey).update(text).digest('base64url')}`;
+}
+
 /** Runs the Console's own command for its host, with the input on stdin and never as an argument. It ends with `signal`. */
 export function ownerBootstrap(node: string, consoleDir: string, env: Record<string, string>, signal: AbortSignal): RunAction {
-  const prefix = 'oma-owner-bootstrap-v1:';
-  return (action, input) => new Promise((resolve, reject) => {
-    const child = execFile(node, [join('.owner-bootstrap', 'scripts', 'owner-bootstrap.js'), action], {
+  const run = (action: string, args: string[], input?: object) => new Promise<string>((resolve, reject) => {
+    const child = execFile(node, args, {
       cwd: consoleDir, env, signal, encoding: 'utf8', maxBuffer: 4096, killSignal: 'SIGKILL', timeout: action === 'configure-agents' ? 300_000 : 60_000,
     }, (error, stdout) => {
       // Its error text could quote the input, so it is dropped.
@@ -37,6 +50,8 @@ export function ownerBootstrap(node: string, consoleDir: string, env: Record<str
     child.stdin?.on('error', () => { /* its exit says more */ });
     child.stdin?.end(input && JSON.stringify(input));
   });
+  return async (action, input) => action !== 'session' ? run(action, [join('.owner-bootstrap', 'scripts', 'owner-bootstrap.js'), action], input)
+    : sessionToken(JSON.parse(await run(action, ['-e', readOwner])) as { id: string; version: number }, readFileSync(join(env.OMA_DATA_DIR, '.signing-key'), 'utf8'));
 }
 
 /** The Console that runs now: its command for the host, and its address. `signal` ends with it. */
@@ -51,29 +66,32 @@ export class Owner {
 
   private refuse() {
     this.refused = true;
-    this.options.log?.("The system's key store refused, so OMA keeps its own password in a private file.");
+    this.options.log?.("The system's key store refused, so OMA keeps this installation's secret in a private file.");
   }
 
-  private save({ installationId, ...secrets }: Saved) {
-    let kept: Kept = { plain: secrets };
+  private save({ installationId, secret }: Saved) {
+    let kept: Kept = { plain: { secret } };
     if (!this.refused) {
-      try { kept = { locked: this.options.secrets.encryptString(JSON.stringify(secrets)).toString('base64') }; } catch { this.refuse(); }
+      try { kept = { locked: this.options.secrets.encryptString(JSON.stringify({ secret })).toString('base64') }; } catch { this.refuse(); }
     }
     writeJson(this.options.file, { installationId, ...kept });
   }
 
-  /** What was saved. All of it is made new when a part is missing, or when the key store doesn't give it back: another Mac, a removed
-   * Keychain item, or a person who said no. The key server knows an installation by its secret, so a new one needs a new id too. */
+  /**
+   * What this installation tells the key server. Both parts are made new when one is missing, or when the key store doesn't give the
+   * secret back: another Mac, a removed Keychain item, or a person who said no. The server knows an installation by its secret, so a new one
+   * needs a new id too.
+   */
   private mine() {
     if (this.current) return this.current;
     const { installationId, locked, plain } = readJson<Kept>(this.options.file, {});
-    let { password, secret } = plain ?? {};
+    let secret = plain?.secret;
     this.refused = Boolean(plain);
     if (!plain && locked) {
-      try { ({ password, secret } = JSON.parse(this.options.secrets.decryptString(Buffer.from(locked, 'base64'))) as Secrets); } catch { this.refuse(); }
+      try { ({ secret } = JSON.parse(this.options.secrets.decryptString(Buffer.from(locked, 'base64'))) as Saved); } catch { this.refuse(); }
     }
-    if (installationId && password && secret) return this.current = { installationId, password, secret };
-    this.current = { installationId: randomUUID(), password: newPassword(), secret: randomBytes(32).toString('hex') };
+    if (installationId && secret) return this.current = { installationId, secret };
+    this.current = { installationId: randomUUID(), secret: randomBytes(32).toString('hex') };
     this.save(this.current); // Before anything uses them.
     return this.current;
   }
@@ -83,19 +101,17 @@ export class Owner {
     return { id, secret, appVersion: this.options.appVersion };
   }
 
-  /** A signed-in session for the window. Makes the account at the first start. */
+  /** A signed-in session for the window. Makes the account at the first start. Whatever fails here, the account stays as it is. */
   async signIn({ run, url, signal }: OpenConsole): Promise<string> {
-    const { password } = this.mine();
     if (await run('status') !== 'ready') {
-      const answer = await run('register', { email, password });
+      const answer = await run('register', { email, password: newPassword() });
       if (answer !== 'registered') throw new Error(`The Console could not make the account (${answer}).`);
     }
-    let token = await this.login(url, password, signal);
-    if (!token) { // It was changed in the Console, or the saved one was lost. This computer's login is what counts here.
-      if (await run('reset-password', { password }) !== 'password-reset') throw new Error('The Console could not set the password.');
-      token = await this.login(url, password, signal);
-    }
-    if (!token) throw new Error('The Console refused its own account.');
+    const token = await run('session'), answer = await (this.options.request ?? fetch)(`${url}/api/v1/users/me`, {
+      headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    });
+    await answer.body?.cancel();
+    if (!answer.ok) throw new Error(`The Console answered ${answer.status} to the sign-in.`);
     return token;
   }
 
@@ -106,17 +122,5 @@ export class Owner {
     const answer = await run('configure-agents', settings);
     if (answer !== 'agents-configured' && answer !== 'agents-kept') throw new Error(`The agents did not take their keys (${answer}).`);
     writeJson(this.options.keysFile, { givenAt: new Date().toISOString() });
-  }
-
-  /** Undefined only when the Console says that the password is wrong. Every other refusal is an error. */
-  private async login(url: string, password: string, signal: AbortSignal): Promise<string | undefined> {
-    const answer = await (this.options.request ?? fetch)(`${url}/api/v1/auth/jwt/login`, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), body: new URLSearchParams({ username: email, password }),
-    });
-    const { access_token: token, detail } = await answer.json().catch(() => ({})) as { access_token?: unknown; detail?: unknown };
-    if (answer.status === 400 && detail === 'LOGIN_BAD_CREDENTIALS') return undefined;
-    if (!answer.ok) throw new Error(`The Console answered ${answer.status} to the sign-in.`);
-    if (typeof token !== 'string') throw new Error('The Console gave no session.');
-    return token;
   }
 }

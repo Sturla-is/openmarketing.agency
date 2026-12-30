@@ -113,12 +113,13 @@ here it is off until the person turns it on (`helper/analytics.ts`).
 
 ## The account
 
-The computer's login says who the person is. So the app makes the Console's only account by itself, keeps its random password in
-the system's key store (Electron `safeStorage`), and signs the window in at each start.
+The computer's login says who the person is. So the app makes the Console's only account by itself, with a random
+password that it doesn't keep, and signs the window in at each start. For that it reads the one owner in the Console's data and makes
+the session as the Console's own sign-in does. So the owner may change the email and the password: the app never needs them, and never
+sets them back. A new password ends every connection that the owner made to OMA, so that is only the owner's to do.
 
-If the key store refuses once, the password and the installation's secret are kept from then on in `.oma/desktop/owner.json`, which only
-this user can read, like the agents' own keys. A new password ends every connection that the owner made to OMA, so the app sets one only after the
-Console has refused the saved one.
+The installation's secret (see Keys) is in the system's key store (Electron `safeStorage`). If that refuses once, the secret is kept from then
+on in `.oma/desktop/owner.json`, which only this user can read, like the agents' own keys.
 
 ## Stopping
 
@@ -135,5 +136,5 @@ When the app itself is gone, the helper sees its input end and stops everything.
 ## Signature
 
 The app also runs with an ad-hoc signature, without a company's certificate. The identity of such an app is its own hash, so macOS
-takes each new version for another app. Expect two effects after an update: macOS may ask whether OMA may use its saved password
-(OMA goes on after either answer; after a "no" the owner has to make connections such as the one from Claude again, once), and "Start OMA when I log in" may have to be turned on again. Neither has been tried with an installed app yet.
+takes each new version for another app. Expect two effects after an update: macOS may ask whether OMA may use what it
+saved in the Keychain (OMA goes on after either answer), and "Start OMA when I log in" may have to be turned on again. Neither has been tried with an installed app yet.

@@ -6,7 +6,7 @@
  *                               OMA_TEST_BROWSERS=<data folder of another start> saves the download of the browsers
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
-import { openPayload } from '../src/main/payload';
+import { openPayload, versionOf } from '../src/main/payload';
 import { ownProcesses, thisComputer, type Running } from '../src/platform/processes';
 import { readJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
@@ -164,10 +164,15 @@ test('the page has no way into the app, and other sites open in the browser', { 
 });
 
 test('a closed window leaves OMA running, and opens again signed in', { timeout: 60_000 }, async () => {
-  const before = (await parts()).parts;
+  const before = (await parts()).parts, inDock = () => app!.evaluate(({ app }) => app.dock!.isVisible());
   assert.ok(before.length >= 5);
-  await app!.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
-  await until('The window closed', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 0, 5_000);
+  // A window of the Console's own closes with the main one, so nothing stays on the screen without the Dock icon.
+  const [child] = await Promise.all([app!.waitForEvent('window'), page.evaluate(() => { window.open('/'); })]);
+  await child.waitForURL(/^http:/);
+  assert.equal(await inDock(), true);
+  await app!.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[0].close(); });
+  await until('Both windows closed', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 0, 5_000);
+  assert.equal(await inDock(), false);
   const now = (await parts()).parts;
   assert.ok(before.every(part => now.some(same(part))), 'every part runs on');
   const next = app!.waitForEvent('window');
@@ -217,6 +222,32 @@ test('after a crash of the helper the app stops what is left and starts all part
   const now = await thisComputer.list();
   assert.deepEqual(old.filter(part => now.some(same(part))).map(({ command }) => command.slice(0, 60)), []);
   await website();
+});
+
+/** The Console's API, with a session. */
+const profile = (token: string, change?: object) => fetch(`${new URL(page.url()).origin}/api/v1/users/me`, { method: change ? 'PATCH' : 'GET',
+  headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(change && { body: JSON.stringify(change) }) });
+const session = () => app!.evaluate(async ({ session }) => (await session.defaultSession.cookies.get({ name: 'oma_access' }))[0].value);
+/** The Console's own command for its host, for a connection such as the one from Claude. */
+const connections = (action: string, input = {}) => execFileSync(payload.node, [join('.owner-bootstrap', 'scripts', 'owner-bootstrap.js'), action],
+  { cwd: join(at.consoleReleases, versionOf(payload)), env: { OMA_DATA_DIR: at.console }, input: JSON.stringify(input), encoding: 'utf8' });
+
+test('the owner changes the email and the password, and OMA starts again with everything kept', { timeout: 120_000 }, async () => {
+  const mine = { email: 'someone@example.com', password: 'My-own-made-up-pass-1' };
+  assert.equal((await profile(await session(), { email: mine.email })).status, 200);
+  assert.equal((await profile(await session(), { password: mine.password })).status, 200);
+  await page.reload(); // The new password ended the window's session, so the app makes another one.
+  await website();
+  assert.match(connections('mcp-key-create', { name: 'Claude' }), /:mcp-key /);
+  const before = [await session(), connections('mcp-key-list')];
+  await quit();
+  await open();
+  await website();
+  assert.equal(connections('mcp-key-list'), before[1], 'no connection ended');
+  const answer = await profile(before[0]);
+  assert.deepEqual([answer.status, (await answer.json() as { email?: string }).email], [200, mine.email], 'no session ended');
+  const login = await fetch(`${new URL(page.url()).origin}/api/v1/auth/jwt/login`, { method: 'POST', body: new URLSearchParams({ username: mine.email, password: mine.password }) });
+  assert.equal(login.status, 200, 'the password is still the owner\'s own');
 });
 
 test('quit leaves no process, and the next start is signed in too, and removes the old versions that nothing uses', { timeout: 200_000 }, async () => {
