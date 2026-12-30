@@ -15,6 +15,8 @@ from utils.files import atomic_json_write
 BORN = datetime(2026, 1, 1, tzinfo=UTC)
 FFMPEG, NODE = ["ffmpeg", "-i", "a.mp4", "b.mp4"], ["node", "server.mjs"]
 RECORDER = ["node", "node_modules/@playwright/test/cli.js", "test"]
+# What Playwright's `recordVideo` starts, as seen on a Mac.
+RECORD_VIDEO = ["/Users/me/Library/Caches/ms-playwright/ffmpeg-1013/ffmpeg-mac", "-loglevel", "error", "-f", "matroska"]
 
 
 class Computer:
@@ -26,6 +28,7 @@ class Computer:
         self.work, self.words, self.used, self.stopped, self.parents, self.groups = {}, {}, {}, set(), {}, {}
         self.touched, self.frozen, self.lowered = set(), set(), set()  # since the test last cleared them
         self.silent = False
+        self.start(3, ["login"], 0.0)  # a computer always runs something
 
     def start(self, pid, words, cpus, parent=1, group=None):
         self.work[pid], self.words[pid], self.used[pid], self.parents[pid] = cpus, words, 0.0, parent
@@ -123,8 +126,7 @@ class Desk:
         return self.shown()
 
     def shown(self):
-        _, items = StateFolder(self.path).activity()
-        return {name: f"{item['state']} {item['reason']}" for name, item in items.items()}
+        return {name: f"{item['state']} {item['reason']}" for name, item in StateFolder(self.path).activity().items.items()}
 
 
 @pytest.fixture
@@ -287,6 +289,20 @@ def test_a_live_recording_is_never_frozen_and_the_rest_still_moves(desk):
     assert desk.pass_time(3) == {"other": "paused user", "take": "paused user"}
 
 
+def test_a_recording_that_oma_does_not_know_by_name_is_not_slowed_down(desk):
+    """`node record-demo.mjs` says nothing, but only a recording runs Playwright's own ffmpeg."""
+    desk.run("film", 10, FFMPEG, 8)
+    desk.run("take", 20, ["node", "record-demo.mjs"], 0.1)
+    desk.computer.start(21, ["chrome-headless-shell", "--headless"], 6, parent=20)
+    desk.computer.start(22, RECORD_VIDEO, 1, parent=20)
+    desk.pass_time(3)
+    desk.computer.frozen.clear()
+    before = desk.computer.used[21]
+    assert desk.pass_time(30) == {"film": "running None"}
+    assert desk.computer.used[21] - before == pytest.approx(6 * 30, abs=3)
+    assert desk.computer.frozen == {10}
+
+
 def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     """Every program of the owner is a busy ffmpeg here, and a command file names it, but one fact is always wrong."""
     wrong = [{"late": 3600}, {"late": -3600}, {"late": 11}, {"late": -2}, {"startedAt": None}, {"startedAt": "today"},
@@ -362,13 +378,19 @@ def test_starts_when_the_computer_does_not_tell_its_memory(desk, monkeypatch):
 
 
 def test_goes_on_when_the_disk_is_full(desk, monkeypatch):
-    def fails(self, items):
+    def fails(self, items, held):
         raise OSError("no space left")
-    monkeypatch.setattr(StateFolder, "write_activity", fails)
-    desk.run("a", 10, FFMPEG, 8)
-    desk.run("b", 20, FFMPEG, 8)
-    desk.pass_time(5)
-    assert 20 in desk.computer.stopped
+    desk.say("activity", items=[{"id": "old", "state": "running", "reason": None}])
+    with monkeypatch.context() as full:
+        full.setattr(StateFolder, "write_activity", fails)
+        desk.run("a", 10, FFMPEG, 8)
+        desk.run("b", 20, FFMPEG, 8)
+        desk.pass_time(5)
+        assert 20 in desk.computer.stopped
+        desk.finish("a", 10)
+        desk.finish("b", 20)
+        assert desk.pass_time(5) == {"old": "running None"}
+    assert desk.pass_time(2) == {}
     desk.governor.close()
     assert desk.computer.stopped == set()
 
@@ -409,7 +431,7 @@ def test_shows_the_renders_progress(desk):
     file = desk.path / "commands" / "film.json"
     atomic_json_write(file, json.loads(file.read_text(encoding="utf-8-sig")) | {"progress": 42, "campaign": "coffee"})
     desk.pass_time(4)
-    shown = StateFolder(desk.path).activity()[1]["film"]
+    shown = StateFolder(desk.path).activity().items["film"]
     assert (shown["progress"], shown["campaign"], shown["title"]) == (42, "coffee", "Making a video")
 
 
@@ -418,10 +440,93 @@ def test_a_wrong_progress_is_no_progress(desk, progress):
     desk.run("film", 10, FFMPEG, 8)
     desk.record("film", 10, progress=progress)
     assert desk.pass_time(4) == {"film": "running None"}
-    assert StateFolder(desk.path).activity()[1]["film"]["progress"] is None
+    assert StateFolder(desk.path).activity().items["film"]["progress"] is None
 
 
 @pytest.mark.parametrize("held", [float("nan"), float("inf"), -5, "9", None])
 def test_a_wrong_held_time_never_moves_a_limit(desk, held):
-    desk.say("activity", items=[{"id": "film", "state": "running", "heldSeconds": held}])
+    desk.say("activity", items=[{"id": "film", "state": "running"}], held={"film": held})
     assert held_seconds("film") == 0.0
+    desk.say("activity", items=[], held=held)
+    assert held_seconds("film") == 0.0
+
+
+def held_for(desk, seconds):
+    """A film that had its turn, and that the owner then held on Pause."""
+    desk.run("film", 10, FFMPEG, 4)
+    desk.pass_time(4)
+    desk.say("control", paused=True)
+    desk.pass_time(seconds)
+    assert held_seconds("film") > seconds - 2
+
+
+def test_held_time_stays_when_the_command_then_only_waits(desk):
+    held_for(desk, 1200)
+    desk.say("control", paused=False)
+    desk.computer.work[10] = 0.0  # it sends the film away now
+    assert desk.pass_time(45) == {}
+    assert held_seconds("film") > 1198
+
+
+def test_held_time_stays_when_the_command_then_films_a_page(desk):
+    desk.run("other", 10, FFMPEG, 8)
+    desk.run("take", 20, ["node", "make.mjs"], 0)
+    desk.computer.start(21, FFMPEG, 8, parent=20)
+    desk.pass_time(900)
+    held = held_seconds("take")
+    desk.computer.end(21)
+    desk.computer.start(22, RECORDER, 1, parent=20)
+    assert desk.pass_time(5) == {"other": "running None"}
+    assert held_seconds("take") >= held - 1 > 890
+
+
+@pytest.mark.parametrize("killed", [False, True])
+def test_held_time_stays_when_the_governor_ends(desk, killed):
+    held_for(desk, 600)
+    if not killed:
+        desk.governor.close()
+        assert held_seconds("film") > 598
+    desk.governor = None
+    desk.pass_time(0.1)
+    assert held_seconds("film") > 598
+    desk.pass_time(20)
+    assert held_seconds("film") > 617
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_held_time_stays_until_a_while_after_the_command_has_ended(desk, restart):
+    """Its caller still asks: it reads the last output, and cleans up."""
+    held_for(desk, 600)
+    desk.finish("film", 10)
+    if restart:
+        desk.governor.close()
+        desk.governor = None
+    assert desk.pass_time(20) == {}
+    assert held_seconds("film") > 598
+    desk.pass_time(120)
+    assert held_seconds("film") == 0.0 and StateFolder(desk.path).activity().held == {}
+
+
+def test_held_time_of_a_small_command_counts_too(desk):
+    """It is slowed down when a film alone can't bring OMA back to its share. It is never in the bar."""
+    desk.run("film", 10, FFMPEG, 8)
+    desk.run("small", 20, NODE, 9)
+    desk.pass_time(10)
+    assert desk.computer.used[20] == pytest.approx((10 - held_seconds("small")) * 9, abs=9)
+    assert held_seconds("small") > 1
+
+
+def test_a_film_of_a_governor_that_was_killed_leaves_the_bar(desk):
+    desk.say("activity", items=[{"id": "film", "title": "Making a video", "state": "running", "reason": None}])
+    assert desk.pass_time(0.1) == {}
+
+
+def test_nothing_is_written_while_nothing_changes(desk, monkeypatch):
+    held_for(desk, 30)
+    desk.say("control", paused=False)
+    desk.computer.work[10] = 0.0
+    desk.pass_time(45)
+    writes = []
+    monkeypatch.setattr(StateFolder, "write_activity", lambda *_: writes.append(True))
+    desk.pass_time(60)
+    assert writes == [] and held_seconds("film") > 28

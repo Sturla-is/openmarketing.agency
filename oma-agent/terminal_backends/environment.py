@@ -150,6 +150,12 @@ def _held_seconds(proc: object) -> float:
         return 0.0
 
 
+def _timed_out_note(timeout: object, held: float) -> str:
+    """The last line stays as it is, because others look for it."""
+    note = f"\n[OMA held this command for {held:.0f}s. That time doesn't count.]" if held >= 1 else ""
+    return f"{note}\n[Command timed out after {timeout}s]"
+
+
 def get_sandbox_dir() -> Path:
     """Host-side root for all sandbox storage (Docker workspaces, plugin backends'
     host-side state). ``TERMINAL_SANDBOX_DIR`` overrides ``{HERMES_HOME}/sandboxes``."""
@@ -585,10 +591,10 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                         return handed
                     drain_stop.clear()
                     drain_thread = _start_drain_thread(proc, output, drain_stop)
-                if time.monotonic() > deadline and time.monotonic() > deadline + _held_seconds(proc):
+                if time.monotonic() > deadline and time.monotonic() > deadline + (held := _held_seconds(proc)):
                     trace.timed_out()
                     _kill_and_join()
-                    rendered = output.render(suffix=f"\n[Command timed out after {timeout}s]")
+                    rendered = output.render(suffix=_timed_out_note(timeout, held))
                     if output.total_chars == 0:
                         rendered = rendered.lstrip()
                     # The flag tells Hermes' own deadline apart from a command's own ``exit 124``.
@@ -830,7 +836,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
             raise
 
         if bounded.timed_out:
-            suffix = f"\n[Command timed out after {effective_timeout}s]"
+            suffix = _timed_out_note(effective_timeout, _held_seconds(proc_holder[0]) if proc_holder else 0.0)
             if output_holder:
                 collector = output_holder[0]
                 result = self._finalize_wait_result(collector, collector.render(suffix=suffix).lstrip("\n"), 124)

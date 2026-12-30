@@ -59,3 +59,12 @@ def test_a_command_that_was_held_gets_that_time_back(monkeypatch, desktop, code)
     result = LocalEnvironment()._wait_for_process(command, timeout=1)
     assert result["returncode"] == code
     assert ("done" in result["output"]) is (code == 0)
+
+
+def test_the_agent_reads_that_the_command_was_held(monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    command = HeldCommand(["sleep", "30"], text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, start_new_session=True)
+    monkeypatch.setattr(HeldCommand, "held_seconds", lambda self: 1.4)
+    output = LocalEnvironment()._wait_for_process(command, timeout=1)["output"]
+    assert output == "[OMA held this command for 1s. That time doesn't count.]\n[Command timed out after 1s]"

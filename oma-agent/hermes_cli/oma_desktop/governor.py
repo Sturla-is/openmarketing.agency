@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder, seconds_held
+from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder
 from hermes_cli.oma_desktop.guard import Guard
 from hermes_cli.oma_desktop.machine import Machine, Process, Seen
 from hermes_cli.oma_desktop.renders import is_recording, is_render
@@ -33,6 +33,7 @@ _RENDER_STARTS = 2.0  # CPU seconds: reading a video's length or cutting one sou
 _SLICE = 5.0  # seconds of running over which steady work is judged
 _BUSY, _IDLE = 0.7, 0.05  # CPUs
 _BUSY_SLICES, _IDLE_SLICES = 4, 6
+_KEPT = 60.0  # seconds a command's held time stays after its end: its caller still reads its output against the limit
 
 
 @dataclass(slots=True)
@@ -110,8 +111,11 @@ class Governor:
         self._paused, self._battery, self._full = False, False, False
         self._start_now: frozenset[str] = frozenset()
         self._looked = self._scanned = clock()
-        self._written: tuple[float, list[Item]] | None = None
-        _, self._before = folder.activity()  # a governor that ended left its count and whose turn it was
+        _, self._before, self._held = folder.activity()  # a governor that ended left its count and whose turn it was
+        self._listed = dict.fromkeys(self._held, self._looked)  # when each command was last seen in the folder
+        self._written: float | None = None
+        self._shown: list[tuple] = []
+        self._saved: dict[str, float] | None = {}  # `None` when the last write failed
         self._scan(self._looked)
 
     def run(self, stopping: Callable[[], bool]) -> None:
@@ -124,8 +128,7 @@ class Governor:
     def close(self) -> None:
         for job in self._jobs.values():
             self._let_run(job)
-        if self._written and self._written[1]:
-            self._save([])
+        self._save([])
         self._guard.close()
 
     def step(self) -> float:
@@ -208,7 +211,9 @@ class Governor:
         for pid, process in seen.items():
             children.setdefault(process.parent, []).append(pid)
         commands = self._folder.commands()
-        self._refused &= {command.id for command in commands}
+        listed = {command.id for command in commands}
+        self._listed = {name: when for name, when in (self._listed | dict.fromkeys(listed, now)).items() if now - when <= _KEPT}
+        self._refused &= listed
         for command in commands:
             job = self._jobs.get(command.id)
             if job:
@@ -237,7 +242,7 @@ class Governor:
             self._refused.add(command.id)
             return None
         job = _Job(command, members)
-        job.held = seconds_held(self._before.get(command.id, {}))
+        job.held = self._held.get(command.id, 0.0)
         self._let_run(job)  # whatever an earlier governor left frozen
         return job
 
@@ -302,17 +307,24 @@ class Governor:
         job.lowered = set(job.renders)
 
     def _write(self, now: float, holds: Mapping[str, tuple[State, Reason] | None]) -> None:
+        """At once when the bar changes, and first of all: a governor that was killed left its last work there."""
+        held = self._held | {name: job.held for name, job in self._jobs.items() if job.held}
+        self._held = {name: seconds for name, seconds in held.items() if name in self._listed}
         items = [self._item(self._jobs[name], hold) for name, hold in holds.items()]
-        last, before = self._written or (0.0, [])
-        if [_seen(item) for item in items] != [_seen(item) for item in before] or (items and now - last >= 1.0):
-            self._written = now, items
+        shown = [_seen(item) for item in items]
+        if (self._written is None or shown != self._shown
+                or now - self._written >= 1.0 and (items or self._held != self._saved)):
+            self._written, self._shown = now, shown
             self._save(items)
 
     def _save(self, items: list[Item]) -> None:
         try:
-            self._folder.write_activity(items)
+            self._folder.write_activity(items, self._held)
+            self._saved = self._held
         except OSError as error:  # a full disk, perhaps: the bar is old then, but the limits still hold
-            logger.warning("The bar can't show what runs now: %s", error)
+            if self._saved is not None:
+                logger.warning("The bar can't show what runs now: %s", error)
+            self._saved = None
 
     @staticmethod
     def _item(job: _Job, hold: tuple[State, Reason] | None) -> Item:

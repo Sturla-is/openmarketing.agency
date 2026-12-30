@@ -1,18 +1,22 @@
 """The JSON files in ``OMA_DESKTOP_STATE_DIR``. A missing or broken file means its default.
 
-The sandbox writes ``commands/<id>.json``, the Console and the menu bar write ``control.json``, the app writes
-``power.json``, and the governor writes ``activity.json``.
+``commands/<id>.json``  the sandbox, while a command runs (``plugins/oma_session_sandbox/desktop/records.py``)
+``control.json``        the Console and the menu bar
+``power.json``          the app
+``activity.json``       the governor, which the app starts (``oma-desktop/helper/extra-parts.ts``)
+
+The sandbox and the app join these parts. Without them no command is listed here, so the governor leaves all alone.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from utils.files import atomic_json_write, read_json_or_empty
 
@@ -51,6 +55,12 @@ class Item:
     held_seconds: float
 
 
+class Activity(NamedTuple):
+    written: float | None  # when
+    items: dict[str, dict]  # by command
+    held: dict[str, float]  # seconds, by command: also of one that isn't in the bar, or that has just ended
+
+
 class StateFolder:
     def __init__(self, folder: Path) -> None:
         self.path = folder
@@ -85,27 +95,26 @@ class StateFolder:
         level = power.get("batteryPercent")
         return power.get("onBattery") is True and not (type(level) in (int, float) and level >= RENDER_BATTERY_PERCENT)
 
-    def write_activity(self, items: Iterable[Item]) -> None:
+    def write_activity(self, items: Iterable[Item], held: Mapping[str, float]) -> None:
         atomic_json_write(self.path / "activity.json", {"updatedAt": _text(datetime.now(UTC)), "items": [{
             "id": item.id, "title": item.title, "campaign": item.campaign, "state": item.state, "reason": item.reason,
             "progress": item.progress, "startedAt": _text(datetime.fromtimestamp(item.started, UTC)),
             "heldSeconds": round(item.held_seconds, 1),
-        } for item in items]}, mode=0o600)
+        } for item in items], "held": {command: round(seconds, 1) for command, seconds in held.items()}}, mode=0o600)
 
-    def activity(self) -> tuple[float | None, dict[str, dict]]:
-        """When it was written, and its items by command."""
+    def activity(self) -> Activity:
         read = self._read("activity")
-        items = read.get("items")
+        items, held = read.get("items"), read.get("held")
         found = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
-        return _time(read.get("updatedAt")), {str(item.get("id")): item for item in found}
+        return Activity(_time(read.get("updatedAt")), {str(item.get("id")): item for item in found},
+                        {command: seconds for command, seconds in held.items() if _is_time(seconds)} if isinstance(held, dict) else {})
 
     def _read(self, name: str) -> dict:
         return read_json_or_empty(self.path / f"{name}.json")
 
 
-def seconds_held(item: dict) -> float:
-    held = item.get("heldSeconds")
-    return float(held) if type(held) in (int, float) and 0 <= held < _LONGEST else 0.0
+def _is_time(seconds: object) -> bool:
+    return type(seconds) in (int, float) and 0 < seconds < _LONGEST
 
 
 def held_seconds(command: str) -> float:
@@ -113,14 +122,11 @@ def held_seconds(command: str) -> float:
     folder = StateFolder.from_environment()
     if folder is None:
         return 0.0
-    written, items = folder.activity()
-    item = items.get(command)
-    if item is None:
-        return 0.0
-    held = seconds_held(item)
-    if item.get("state") != "running" and written is not None:  # still held since the file was written
-        held += min(max(0.0, datetime.now(UTC).timestamp() - written), _LATE)
-    return held
+    written, items, held = folder.activity()
+    seconds = held.get(command, 0.0)
+    if written is not None and command in items and items[command].get("state") != "running":  # still held since it was written
+        seconds += min(max(0.0, datetime.now(UTC).timestamp() - written), _LATE)
+    return seconds
 
 
 def _command(name: str, read: dict) -> Command | None:
