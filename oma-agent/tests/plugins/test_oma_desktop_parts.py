@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import runpy
+import select
 import socket
 import subprocess
 import sys
@@ -33,10 +34,12 @@ from plugins.oma_session_sandbox.desktop.session.programs import Program
 from plugins.oma_session_sandbox.passes import COMMAND_ENV
 from plugins.oma_session_sandbox.settings import SandboxError
 from terminal_backends import environment, streams
+from tests.terminal_backends import test_drain_high_fd
 from tests.waiting import wait_until
 
 REPO = Path(__file__).resolve().parents[3]
 PART = "hermes_cli.oma_desktop"
+high_fds = test_drain_high_fd.high_fds
 ORIGIN = SimpleNamespace(profile="default", task_id="t_1")
 
 
@@ -172,7 +175,7 @@ def backend(tmp_path):
     made._box = SimpleNamespace(
         temp=tmp_path, home=tmp_path, environment={}, watch=SimpleNamespace(let_go=lambda command: False),
         channel=SimpleNamespace(commands=lambda: made.answer(), start=lambda *found: found[6](200)))
-    made.on_the_list = lambda: {path.stem.partition("-")[2] for path in (tmp_path / "commands").iterdir()}
+    made.on_the_list = lambda: {path.stem.partition("-")[2] for path in (tmp_path / "commands").glob("*")}
     made.run = lambda command: made._exec("", ShellScript("true", False, 1, None), {COMMAND_ENV: command, PASS_ENV: "a-pass"})
     return made
 
@@ -336,6 +339,58 @@ def test_a_reader_that_is_stuck_holds_nothing_up():
     running.end(-9)  # returns, without the word
     assert running.wait(1) == -9
     running.close()
+
+
+@pytest.fixture
+def high_files(high_fds):
+    """This process has so many files open that ``select.select`` takes none of the next ones."""
+    file = os.open(os.devnull, os.O_RDONLY)
+    with pytest.raises(ValueError, match="out of range"):
+        select.select([file], [], [], 0)
+    os.close(file)
+
+
+@pytest.mark.platforms("posix")
+def test_a_process_with_many_files_open_still_says_why_a_command_ended(high_files, monkeypatch, tmp_path):
+    """Through a session's channel, where a fault would end the whole session."""
+    channel, ear = Deaf(monkeypatch, tmp_path).channel, Ear()
+    for name, listener in (("one", None), ("two", ear)):
+        output, write = os.pipe()
+        channel._commands[name] = running = channel_module.Running(output, write, listener)
+        os.write(write, b"first\n")
+        channel.explain([name], "OMA ended this.")
+        channel._hear({"id": name, "code": -9})
+        assert write > 1023 and running.wait(5) == -9 and running.stdout.read() == "first\n\nOMA ended this.\n"
+        running.close()
+    assert ear.heard.startswith(b"first") and channel.alive()
+    test_a_reader_that_is_stuck_holds_nothing_up()
+    session = Pipes()
+    session.end()
+    assert session.stream.communicate(b"", timeout=5) == (b"", b"")
+    channel.close()
+
+
+def test_the_end_of_a_program_may_come_a_moment_after_all_it_printed():
+    session = Pipes()
+    for file in session.its:
+        os.close(file)
+    threading.Timer(0.3, session.stream.end, (0,)).start()
+    assert session.stream.communicate(timeout=0.1) == (b"", b"") and session.stream.returncode == 0
+
+
+@pytest.mark.parametrize("error, said", [
+    (OSError(24, "Too many open files"), "This command could not be started: Too many open files."),
+    (OSError("no room"), "This command could not be started: no room."),
+    (OSError(), "This command could not be started: the system gave no reason."),
+    (FileNotFoundError(2, "No such file or directory", "/a/404"), "This command could not be started: No such file or directory.")])
+def test_a_command_that_the_system_refuses_says_why(backend, error, said):
+    def refuse(*_) -> None:
+        raise error
+
+    backend._box.channel.start = refuse
+    with pytest.raises(SandboxError) as told:
+        backend.run("one")
+    assert told.value.reason == said and backend.on_the_list() == set()
 
 
 class Deaf:

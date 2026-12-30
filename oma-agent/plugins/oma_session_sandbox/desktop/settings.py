@@ -55,6 +55,11 @@ def read_settings(env: Mapping[str, str] | None = None) -> DesktopSettings:
                            paths[ENV_CA_FILE], paths[ENV_STATE_DIR], paths[ENV_SESSION_FILES], tools)
 
 
+def why(error: OSError) -> str:
+    """For the text of a ``SandboxError``. Without the file: its name could have one of the words that must not be in there."""
+    return error.strerror or str(error) or "the system gave no reason"
+
+
 def check_files(settings: DesktopSettings) -> None:
     """Before a session waits for a place: without one of these it can't start, and then nothing of it runs."""
     session = settings.session_files

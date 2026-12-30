@@ -16,7 +16,9 @@ from plugins.oma_session_sandbox.backend import _KEEP, _PART, Command, SessionBa
 from plugins.oma_session_sandbox.desktop import limits
 from plugins.oma_session_sandbox.desktop.box import Box
 from plugins.oma_session_sandbox.desktop.channel import Stream
+from plugins.oma_session_sandbox.desktop.settings import why
 from plugins.oma_session_sandbox.passes import COMMAND_ENV, Keeper
+from plugins.oma_session_sandbox.settings import SandboxError
 
 if TYPE_CHECKING:
     from plugins.oma_session_sandbox.desktop.launcher import DesktopLauncher
@@ -31,7 +33,7 @@ class DesktopCommand(Command):
     _backend: DesktopBackend
 
     def held_seconds(self) -> float:
-        """The command's limit gets this much longer."""
+        """The command's limit gets this much longer. Who asks comes with #802: Hermes' wait in ``terminal_backends/environment.py``."""
         return limits.held_seconds(self._backend.records.name(self._command))
 
 
@@ -94,11 +96,14 @@ class DesktopBackend(SessionBackend):
             return program is not None
 
         environment = {**box.environment, **values}
-        with TemporaryFile() as source:
-            source.write((request.stdin or "").encode("utf-8", "surrogateescape"))
-            source.seek(0)
-            return box.channel.start(command, argv, environment, box.home, source.fileno(), long, known,
-                                     limits.progress(partial(self.records.progress, command)) if listed else None)
+        try:
+            with TemporaryFile() as source:
+                source.write((request.stdin or "").encode("utf-8", "surrogateescape"))
+                source.seek(0)
+                return box.channel.start(command, argv, environment, box.home, source.fileno(), long, known,
+                                         limits.progress(partial(self.records.progress, command)) if listed else None)
+        except OSError as error:
+            raise SandboxError(f"This command could not be started: {why(error)}.") from error
 
     def kill(self, command: str) -> None:
         self._box.channel.end(command)

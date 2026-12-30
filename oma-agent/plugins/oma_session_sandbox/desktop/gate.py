@@ -17,6 +17,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from plugins.oma_session_sandbox.desktop.settings import why
 from plugins.oma_session_sandbox.settings import SandboxError
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ class Gates:
                     self._held[port] = socket.create_server((_HOST, port), backlog=1, reuse_port=False)
                     new.append(port)
                 except OSError as error:
-                    logger.warning("Port %d of an ended session is not free any more: %s", port, error.strerror)
+                    logger.warning("Port %d of an ended session is not free any more: %s", port, why(error))
         return tuple(new)
 
     def free(self, ports: Iterable[int]) -> None:
@@ -97,7 +98,7 @@ class Gate:
             for listener in self.stop():
                 listener.close()
             if isinstance(error, OSError):
-                raise SandboxError(f"The way out of this session could not be made: {error.strerror}.") from error
+                raise SandboxError(f"The way out of this session could not be made: {why(error)}.") from error
             raise
         self.broker_port, self.proxy_port = (door.sock.getsockname()[1] for door in self._doors)
 

@@ -470,6 +470,20 @@ def test_a_session_that_lost_a_port_while_it_started_does_not_start(computer, bu
     assert did == ["start", "no way out", "close", "reap"] and not (tmp_path / "s").exists()
 
 
+@pytest.mark.parametrize("part", ["_tools", "_local.take"])
+def test_a_session_that_does_not_start_says_the_real_reason(computer, builder, monkeypatch, tmp_path, part):
+    _builds(computer, builder, monkeypatch, tmp_path)
+
+    def fail(*_):
+        raise OSError(24, "Too many open files")
+
+    owner, _, name = part.rpartition(".")
+    setattr(getattr(builder, owner) if owner else builder, name, fail)
+    with pytest.raises(SandboxError) as error:
+        builder.build(tmp_path / "s", SimpleNamespace(web_token="t", mounts=()))
+    assert error.value.reason == "This session could not be started: Too many open files."
+
+
 @pytest.mark.parametrize("fails", ["Bounds.of_this_mac", "Watch", "Box"])
 def test_a_sandbox_that_runs_already_ends_when_its_session_fails(computer, builder, monkeypatch, tmp_path, fails):
     did = _builds(computer, builder, monkeypatch, tmp_path)

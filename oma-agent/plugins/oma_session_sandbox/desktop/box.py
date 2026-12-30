@@ -21,7 +21,7 @@ from plugins.oma_session_sandbox.desktop.channel import Channel
 from plugins.oma_session_sandbox.desktop.gate import Gate, Gates
 from plugins.oma_session_sandbox.desktop.saved import Ports, Watch, load
 from plugins.oma_session_sandbox.desktop.session.programs import NoAnswer, Program, Record, end
-from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
+from plugins.oma_session_sandbox.desktop.settings import DesktopSettings, why
 from plugins.oma_session_sandbox.desktop.system import Rules, System
 from plugins.oma_session_sandbox.settings import SandboxError
 
@@ -110,7 +110,7 @@ class Builder:
                     channel.reap()
                 self._forget(folder, ports._replace(gate=gate.ports))
             if isinstance(error, OSError):
-                raise SandboxError(f"This session's folders could not be made: {error.strerror}.") from error
+                raise SandboxError(f"This session could not be started: {why(error)}.") from error
             raise
         return box
 

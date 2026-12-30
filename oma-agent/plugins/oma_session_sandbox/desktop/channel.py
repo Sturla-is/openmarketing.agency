@@ -18,12 +18,22 @@ from typing import IO
 
 from agent.memory_provider import spawn_context_thread
 from plugins.oma_session_sandbox.desktop.relay import Listener, Relay
+from plugins.oma_session_sandbox.desktop.settings import why
 from plugins.oma_session_sandbox.settings import SandboxError
 
 _START_S = 30.0
 _ANSWER_S = 5.0
+_LAST_S = 1.0  # a program's end comes in a message of its own, after the end of what it prints
 _WORD = 512  # this much fits into a pipe that has room at all
 _END_S = 8.0  # it asks its programs to end, waits a second and forces them
+
+
+def _has_room(pipe: int) -> bool:
+    """Not with ``select.select``: that takes no file number over 1023, and a process with many sessions gets there. This one
+    needs no file of its own either."""
+    asks = select.poll()
+    asks.register(pipe, select.POLLOUT)
+    return bool(asks.poll(0))
 
 
 class _Started:
@@ -73,7 +83,7 @@ class Running(_Started):
         write, self._write = self._write, None
         if write is not None:
             with suppress(OSError):  # nobody reads it any more
-                if self._last_word and select.select([], [write], [], 0)[1]:  # else its reader is stuck, and this must not be
+                if self._last_word and _has_room(write):  # else its reader is stuck, and this must not be
                     os.write(write, self._last_word)
             os.close(write)
         if self._relay is None:
@@ -142,7 +152,7 @@ class Stream(_Started):
                 raise subprocess.TimeoutExpired("a program in the session", timeout or 0)
         if failed:
             raise failed[0]
-        self.wait(None if end is None else max(0.0, end - time.monotonic()))
+        self.wait(None if end is None else max(_LAST_S, end - time.monotonic()))
         return read[self.stdout], read[self.stderr] if self.stderr is not None else None
 
     def close(self) -> None:
@@ -168,7 +178,7 @@ class Channel:
                 stdin=subprocess.DEVNULL, stdout=self._said, stderr=self._said, start_new_session=True)  # detached-spawn: ok — ends when the channel closes
         except OSError as error:
             self._socket.close()
-            raise SandboxError(f"This session's sandbox could not be started: {error.strerror}.") from error
+            raise SandboxError(f"This session's sandbox could not be started: {why(error)}.") from error
         finally:
             other.close()
         self.pid = self._process.pid  # sandbox-exec becomes the program it starts

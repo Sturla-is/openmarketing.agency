@@ -28,6 +28,7 @@ import pytest
 
 from terminal_backends import streams
 from terminal_backends.session_origin import Origin
+from tests.plugins import test_oma_desktop_parts as parts
 from tests.waiting import wait_until
 
 REPO = Path(__file__).resolve().parents[3]
@@ -53,6 +54,7 @@ if sys.platform == "darwin":
     from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
     from plugins.oma_session_sandbox.settings import SandboxError
 
+high_fds, high_files = parts.high_fds, parts.high_files
 SECRET = "the-owners-secret"
 PUBLIC = "93.184.216.34"
 _PROGRAMS = Path(sys._base_executable).resolve().parents[2]  # where OMA's package manager put them, this Python too
@@ -1017,7 +1019,8 @@ def test_a_session_that_takes_too_much_memory_loses_its_commands(small):
 
 
 @pytest.mark.live_system_guard_bypass
-def test_a_session_that_starts_too_many_programs_loses_them(small):
+def test_a_session_that_starts_too_many_programs_loses_them(high_files, small):
+    """Its last words come through a file with a number that not every call of the system takes."""
     code, said = run(small, "for n in $(seq 80); do sleep 300 & done; echo started; sleep 300")
     assert code != 0 and "more than 40 programs running at once" in said, said
     wait_until(lambda: len(backend(small)._box.watch.record.programs()) == 1, timeout=10)
