@@ -869,18 +869,19 @@ def create(home: Path, definition: Path) -> dict:
             "OMA doesn't know anyone's pronouns, so a campaign never guesses them from a name. Write the person's "
             f"name or \"they\" in place of: {'; '.join(guessed[:8])}.")
     if blocked := _unconnectable_tools(config):
+        own_key = ("A Composio toolkit that needs the operator's own key can stay only in an `integration_groups` group "
+                   "beside a tool they can connect.")
         if hosted := [key for key in blocked if hosted_only(integration_catalog().get(key, {}))]:
             others = ", ".join(key for key in blocked if key not in hosted)
             also = f"The owner can't connect {others} either. " if others else ""
             raise ValueError(
                 f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
                 "`integrations` and from their `integration_groups` group, also when the play names them, and drop a "
-                "group with one tool left. Plan those steps with a tool the owner can connect.")
+                f"group with one tool left. Plan those steps with a tool the owner can connect.{f' {own_key}' if others else ''}")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "
-            "with a connectable or native tool. A Composio toolkit that needs the operator's own key can stay only in "
-            "an `integration_groups` group beside a tool they can connect.")
+            f"with a connectable or native tool. {own_key}")
     created = _install(home, config["id"], definition=config)
     product_analytics.campaign_created(home, config)
     return created

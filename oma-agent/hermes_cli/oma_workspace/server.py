@@ -393,7 +393,7 @@ def campaign_integration_catalog(query=None):
     """
     catalog = integration_catalog()
     if query is None:
-        return [_catalog_tool(key, item) for key, item in catalog.items() if item.get("composio")]
+        return [_catalog_tool(key, item) for key, item in catalog.items() if item.get("composio") and not hosted_only(item)]
     try:
         params = parse_qs(query, max_num_fields=8)
     except ValueError:
@@ -2176,8 +2176,6 @@ def update_campaign_integrations(root, campaign_id, request, edit_lock):
     add = request["action"] == "add"
     if add and (key == "composio" or key not in integration_catalog()):
         raise WorkspaceError(422, "Choose a tool from the catalog.")
-    if add and hosted_only(integration_catalog()[key]):
-        raise WorkspaceError(422, _cant_host(key))
 
     def revised(source):
         if sha256(source).hexdigest() != request["revision"]:
@@ -2191,6 +2189,8 @@ def update_campaign_integrations(root, campaign_id, request, edit_lock):
         if add:
             if key in selected:
                 raise WorkspaceError(409, "This tool is already part of the campaign.")
+            if hosted_only(integration_catalog()[key]):
+                raise WorkspaceError(422, _cant_host(key))
             if len(selected) >= 64:
                 raise WorkspaceError(422, "This campaign already has the maximum number of tools.")
             selected = [*selected, key]

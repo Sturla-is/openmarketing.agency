@@ -1,6 +1,8 @@
 """On the owner's own computer OMA hosts nothing, so no agent plans or suggests one of its apps."""
 
 import json
+from hashlib import sha256
+from threading import Lock
 
 import pytest
 
@@ -147,15 +149,14 @@ def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created,
     assert "integration_groups" not in created(["github"], play="rotafox-play"), "nothing of it can be connected there"
 
 
-def test_the_owner_can_neither_find_nor_add_a_hosted_app(tmp_path, monkeypatch):
+def test_the_owner_finds_no_hosted_app(monkeypatch):
     def found():
-        return {row["id"] for name in HOSTED for row in server.campaign_integration_catalog(f"q={name}")["results"]}
+        full = {row["id"] for row in server.campaign_integration_catalog()}
+        return full | {row["id"] for name in HOSTED for row in server.campaign_integration_catalog(f"q={name}")["results"]}
 
     assert HOSTED <= found()
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert not HOSTED & found()
-    with pytest.raises(WorkspaceError, match="can’t host Umami on this computer"):
-        server.update_campaign_integrations(tmp_path, "rotafox-posts", {"revision": "0" * 64, "integration_id": "umami", "action": "add"}, None)
 
 
 def test_the_campaigns_settings_add_no_hosted_app_and_keep_an_old_one(tmp_path, desktop):
@@ -173,6 +174,15 @@ def test_the_campaigns_settings_add_no_hosted_app_and_keep_an_old_one(tmp_path, 
         save("github", "ghost", "umami", "wordpress")
     save("github", "ghost", "linkedin")
     assert "umami" not in (text := (home / "config.yaml").read_text()) and "linkedin" in text
+
+    def add(tool):
+        source = (home / "config.yaml").read_bytes()
+        server.update_campaign_integrations(tmp_path, "rotafox-posts", {
+            "revision": sha256(source).hexdigest(), "integration_id": tool, "action": "add"}, Lock())
+
+    for tool, reason in (("umami", "can’t host Umami on this computer"), ("ghost", "already part of the campaign")):
+        with pytest.raises(WorkspaceError, match=reason):
+            add(tool)
 
 
 def test_an_oma_managed_app_is_refused_with_the_reason(tmp_path, desktop):
