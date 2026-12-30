@@ -1,0 +1,168 @@
+import { app, ipcMain, Menu, net, powerMonitor, safeStorage, session, type MenuItemConstructorOptions } from 'electron';
+import { spawn } from 'node:child_process';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { homedir, totalmem } from 'node:os';
+import { join } from 'node:path';
+import { platform } from '../platform';
+import { consoleEnv, consoleUrl } from '../shared/console-env';
+import { readJson, writeJson } from '../shared/files';
+import { layout } from '../shared/layout';
+import { choosePorts } from '../shared/ports';
+import type { StartRequest } from '../shared/protocol';
+import { Engine, NeedsPerson } from './engine';
+import { chooseKeySource, type AgentSettings } from './key-source';
+import { Owner, ownerBootstrap, type OpenConsole } from './owner';
+import { forgetOldCopies, installCopies, openPayload, payloadSettings } from './payload';
+import { watchPower } from './power';
+import { onlyCopy } from './single';
+import { readTasks, setPaused, startNow } from './tasks';
+import { isOwnPage, MainWindow } from './window';
+
+const root = join(__dirname, '..', '..'), system = platform(join(root, 'assets'));
+const wanted = process.env.OMA_DESKTOP_DIR ?? system.files.dataDir();
+mkdirSync(wanted, { recursive: true, mode: 0o700 });
+const at = layout(realpathSync(wanted));
+for (const folder of [at.oma, at.logs, at.state, at.window]) mkdirSync(folder, { recursive: true, mode: 0o700 });
+app.setPath('userData', at.window);
+app.setName('OMA');
+
+const logFile = join(at.logs, 'oma-app.log');
+if (existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`);
+const log = (text: string) => { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); };
+
+/** One agent for each 2 GB of memory, from 1 to 10. */
+const maxAgents = () => Math.max(1, Math.min(10, Math.floor(totalmem() / 2 ** 31)));
+
+function main() {
+  // The environment decides nothing about the installed app's programs or keys.
+  const packaged = app.isPackaged, env = packaged ? {} : process.env;
+  const payload = openPayload(packaged ? join(process.resourcesPath, 'payload') : env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources'));
+  const keySource = chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? readJson<{ keyServer?: string }>(join(root, 'package.json'), {}).keyServer,
+    file: env.OMA_DESKTOP_DEV_SETTINGS });
+  const windowSession = session.defaultSession;
+  const owner = new Owner({ file: at.file('owner'), keysFile: at.file('keys'), secrets: safeStorage, appVersion: app.getVersion() });
+  let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…', quitting = false;
+  const firstStart = () => !existsSync(at.file('installed'));
+
+  async function signIn() { if (office) await keep(await owner.signIn(office)); }
+  async function readKeys() {
+    try {
+      if (!keySource) throw new Error('There is no key source.');
+      return await keySource.read(owner.installation());
+    } catch (error) { throw new NeedsPerson(error instanceof Error ? error.message : String(error)); }
+  }
+  /** The cookie the Console's own sign-in sets (oma-console/lib/server/identity). */
+  const keep = (token: string) => windowSession.cookies.set({ url: consoleUrl(ports()), name: 'oma_access', value: token, path: '/',
+    httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 30 * 86_400 });
+  const ports = () => readJson<{ console: number }>(at.file('ports'), { console: 0 }).console;
+
+  const window = new MainWindow({ session: windowSession, signIn, visible: shown => system.windowShown(shown) });
+
+  const engine = new Engine({
+    log, sweep: () => system.processes.stopLeftovers(at.dir, log),
+    async prepare(signal): Promise<StartRequest> {
+      const first = firstStart();
+      // Before anything heavy starts: without an answer the person knows in seconds.
+      if (owner.needsKeys()) keys = await readKeys();
+      const sandbox = system.sandbox.find(payload);
+      // Agents still think, write and use their tools, but no command of theirs runs without it.
+      if ('missing' in sandbox) log(`Agents can't run commands: ${sandbox.missing}`);
+      const settings = await payloadSettings(payload, at.dir, signal, done => window.show({ page: 'starting', first, done }));
+      if (first) window.show({ page: 'starting', first });
+      const copies = await installCopies(payload, at);
+      return { dir: at.dir, ...copies, node: payload.node, ports: await choosePorts(at.file('ports')), maxAgents: maxAgents(), desktop: {
+        ...settings, ...('settings' in sandbox ? sandbox.settings : {}),
+        OMA_DESKTOP: '1', OMA_DESKTOP_DIR: at.dir, OMA_DESKTOP_STATE_DIR: at.state, OMA_SANDBOX_BACKEND: 'desktop', OMA_DESKTOP_NODE: payload.node,
+        OMA_VERSION: app.getVersion(),
+      } };
+    },
+    spawn: () => spawn(payload.helper, [], { stdio: 'pipe', cwd: at.dir, env: { HOME: homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' } }),
+  }, {
+    starting(again) {
+      status = again ? 'OMA is starting again…' : 'OMA is starting…';
+      window.show({ page: 'starting', first: firstStart() });
+      refresh();
+    },
+    async ready(request) {
+      const url = consoleUrl(request.ports.console);
+      office = { url, run: ownerBootstrap(request.node, request.consoleDir, consoleEnv(request)) };
+      const token = await owner.signIn(office);
+      if (keys) await owner.giveKeys(office, keys);
+      keys = undefined;
+      await keep(token);
+      status = 'OMA is running';
+      log('OMA is ready.');
+      window.show({ page: 'console', url });
+      refresh();
+      await forgetOldCopies(request).catch(error => log(`Old copies stay: ${error}`));
+    },
+    gaveUp(_, error) {
+      status = 'OMA couldn’t start';
+      const full = ['ENOSPC', 'OMA_DISK_FULL'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+      window.show({ page: 'error', why: full ? 'space' : firstStart() && !net.isOnline() ? 'offline' : undefined });
+      window.open();
+      refresh();
+    },
+  });
+
+  const menu = system.menuBar.show({
+    open: () => window.open(),
+    pause: paused => { setPaused(at, paused); refresh(); },
+    startNow: id => { startNow(at, id); refresh(); },
+    startAtLogin: on => { system.login.set(on); refresh(); },
+    quit: () => app.quit(),
+  });
+  let shown = '';
+  function refresh() {
+    const state = { status, ...readTasks(at), startAtLogin: system.login.isOn() };
+    // An open menu closes when it is replaced, so it changes only when a line does.
+    if (JSON.stringify(state) !== shown) { shown = JSON.stringify(state); menu.update(state); }
+  }
+  const menuTimer = setInterval(refresh, 2_000);
+  const power = watchPower({ file: at.file('power'), source: system.power, online: () => net.isOnline() });
+
+  // On from the first start, as the person can see and change in the menu.
+  const preferences = readJson<{ loginAsked?: boolean }>(at.file('preferences'), {});
+  if (!preferences.loginAsked && system.login.set(true)) writeJson(at.file('preferences'), { ...preferences, loginAsked: true });
+
+  ipcMain.on('oma:retry', event => { if (event.senderFrame && isOwnPage(event.senderFrame.url)) engine.start(); });
+  app.on('activate', () => window.open());
+  app.on('window-all-closed', () => { /* OMA keeps working in the menu bar */ });
+
+  let systemStops = false;
+  powerMonitor.on('shutdown', () => { systemStops = true; });
+  app.on('before-quit', event => {
+    if (quitting) { event.preventDefault(); return; }
+    quitting = true;
+    clearInterval(menuTimer);
+    power.stop();
+    // Holding a quit would stop the Mac from shutting down. The helper sees its input end, and stops every part by itself.
+    if (systemStops) return;
+    event.preventDefault();
+    window.close();
+    menu.remove();
+    log('Quit.');
+    void engine.stop().catch(error => log(`Quit: ${error}`)).finally(() => app.exit(0));
+  });
+
+  refresh();
+  if (!system.login.startedAtLogin()) window.open();
+  engine.start();
+}
+
+/** Only what works in this app: its own menu, editing, zoom and the window. No developer tools in the installed app. */
+function appMenu() {
+  const template: MenuItemConstructorOptions[] = [
+    { role: 'appMenu' }, { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' },
+      ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' } as const])] },
+    { role: 'windowMenu' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+if (!onlyCopy(app, () => app.emit('activate'))) app.exit(0);
+else {
+  chmodSync(at.oma, 0o700);
+  void app.whenReady().then(() => { appMenu(); main(); }).catch(error => { log(`OMA could not open: ${error?.stack ?? error}`); app.exit(1); });
+}

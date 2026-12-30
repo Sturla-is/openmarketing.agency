@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { isOwnFolder, mostLeftovers, ownProcesses, parseProcesses, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
+import { layout, markName, processMark } from '../src/shared/layout';
+
+const time = 'Wed Dec 30 15:37:50 2026', self = 500, user = 501;
+let dir: string, notes: string[];
+beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'oma-processes-'))); notes = []; mkdirSync(layout(dir).commands, { recursive: true }); });
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const process = (pid: number, command: string, more: Partial<Running> = {}): Running =>
+  ({ pid, parent: 1, group: pid, user, started: time, command, ...more });
+/** The app itself and what it runs under. */
+const family = () => [process(400, `/bin/zsh ${processMark(dir, 'a')}`), process(self, `/Applications/OMA.app/Contents/MacOS/OMA ${processMark(dir, 'a')}`, { parent: 400 })];
+const note = (name: string, value: object) => writeFileSync(join(layout(dir).commands, `${name}.json`), JSON.stringify(value));
+
+/** A computer where a process ends at the first signal it doesn't ignore. */
+function computer(all: Running[], { ignores = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
+  const sent: [number, string][] = [];
+  const system: System = {
+    list: async pid => pid === undefined ? [...all] : look(pid, all.filter(process => process.pid === pid)),
+    send(pid, name) {
+      sent.push([pid, name]);
+      if (name === 'SIGKILL' || (name === 'SIGTERM' && !ignores.has(pid))) all = [...all.filter(process => process.pid !== pid), ...late.splice(0)];
+    },
+  };
+  return { sent, stop: () => stopLeftovers({ dir }, text => notes.push(text), { system, patience: 50, again: 5, self }), signalled: () => [...new Set(sent.map(([pid]) => pid))] };
+}
+
+test('only the processes of this folder get a signal when every process of the user looks like one', async () => {
+  const at = layout(dir), began = new Date(Date.parse(time)).toISOString(), mark = processMark(dir, 'a');
+  note('ours', { pid: 21, pgid: 21, startedAt: began });
+  note('older-than-the-restart', { pid: 30, pgid: 30, startedAt: '2026-12-29T08:00:00.000Z' });
+  note('no-time', { pid: 31, pgid: 31 });
+  note('group-of-another', { pid: 32, pgid: 33, startedAt: began });
+  note('everything', { pid: 1, pgid: 1, startedAt: began });
+  note('nothing', { pid: 0, pgid: 0, startedAt: began });
+  note('negative', { pid: -1, pgid: -1, startedAt: began });
+  writeFileSync(join(at.commands, 'broken.json'), '{"pid": 34, "pgid": 34');
+  const ours = [
+    process(20, `/usr/local/bin/python3 -m gateway HOME=/x ${mark} LANG=C`),
+    process(21, '/usr/bin/sandbox-exec -p profile bash'), process(22, 'ffmpeg -i a.mp4', { group: 21, parent: 21 }),
+    process(23, `${at.consoleReleases}/v1/node server.js`), process(24, `${at.oma}/agent-runtime/releases/v1/tools/python3 -I x`),
+  ];
+  const strangers = [
+    ...family(), process(1, `/sbin/launchd ${mark}`), process(0, `kernel ${mark}`),
+    process(30, 'Code Helper'), process(31, 'Discord'), process(32, 'Safari', { group: 33 }), process(33, 'Finder'), process(34, 'Mail'),
+    process(35, `/usr/bin/env ${mark}`, { user: 0 }), // the system's own user
+    process(36, `python3 ${processMark(`${dir}2`, 'a')}`), process(37, `python3 ${processMark(join(dir, '..'), 'a')}`), // another OMA
+    process(38, `python3 X${mark}`), process(39, 'python3 OMA_DESKTOP_RUN='), process(40, 'python3 OMA_DESKTOP_RUN=.a'),
+    process(41, `/Applications/Code.app/Contents/MacOS/Code ${at.oma}/agent-runtime/releases/v1/file.py`), // only has a file open
+    process(42, `/usr/bin/tail -f ${at.consoleReleases}/v1/x.log`), process(43, `${dir}2/.oma/console-runtime/v1/node`),
+    process(44, `python3 OMA_DESKTOP_DIR=${dir}`), process(45, 'Electron --type=renderer', { parent: self, group: self }),
+  ];
+  const { stop, signalled } = computer([...strangers, ...ours]);
+  assert.equal(await stop(), ours.length);
+  assert.deepEqual(signalled().sort(), ours.map(({ pid }) => pid).sort());
+  assert.deepEqual(notes, []);
+});
+
+test('nothing gets a signal when far too many processes match, and the log says so', async () => {
+  const many = (count: number) => Array.from({ length: count }, (_, i) => process(1000 + i, `/Applications/App${i}.app/x ${processMark(dir, 'a')}`));
+  for (const count of [mostLeftovers + 1, 266]) {
+    const { sent, stop } = computer([...family(), ...many(count)]);
+    assert.equal(await stop(), 0);
+    assert.deepEqual(sent, []);
+    assert.match(notes.pop()!, new RegExp(`Left ${count} processes alone`));
+  }
+  assert.equal(await computer([...family(), ...many(mostLeftovers)]).stop(), mostLeftovers);
+});
+
+test('among all real programs of this computer it finds the one that has the mark', { skip: globalThis.process.platform !== 'darwin' }, async t => {
+  // Nothing here sends a signal: `send` only takes notes, and the test ends its own child through its handle.
+  const child = spawn(globalThis.process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { env: { [markName]: processMark(dir, 'a').slice(markName.length + 1) }, stdio: 'ignore' });
+  t.after(() => child.kill());
+  await once(child, 'spawn');
+  if (!(await thisComputer.list()).length) return t.skip('no process list in the test cage');
+  const sent: number[] = [];
+  const list = async (pid?: number) => (await thisComputer.list(pid)).filter(one => pid !== undefined || !sent.includes(one.pid));
+  assert.equal(await stopLeftovers({ dir }, text => notes.push(text), { patience: 50, again: 5, system: { list, send: pid => sent.push(pid) } }), 1);
+  assert.deepEqual([...new Set(sent)], [child.pid]);
+  assert.equal(await stopLeftovers({ dir: `${dir}2` }, text => notes.push(text), { patience: 50, again: 5, system: { ...thisComputer, send: pid => sent.push(-pid) } }), 0);
+  assert.ok(sent.every(pid => pid > 0));
+});
+
+test('a number that another program got since the list, or that is gone, gets no signal', async () => {
+  const mine = [20, 21, 22, 23].map(pid => process(pid, `python3 ${processMark(dir, 'a')}`));
+  const { sent, stop } = computer([...family(), ...mine], { look: (pid, found) => pid === 20 ? found.map(one => ({ ...one, started: 'Wed Dec 30 15:37:51 2026' }))
+    : pid === 21 ? [] : pid === 22 ? found.map(one => ({ ...one, command: 'Code' })) : [...found, ...found] });
+  await stop();
+  assert.deepEqual(sent, []);
+});
+
+test('no answer, half an answer or a strange answer of the system means that nothing is ours', async () => {
+  const mine = process(20, `python3 ${processMark(dir, 'a')}`), [shell, app] = family();
+  for (const list of [[], [mine], [app, mine], [shell, mine], [{ ...shell, parent: self }, app, mine]]) {
+    const { sent, stop } = computer(list);
+    assert.equal(await stop(), 0);
+    assert.deepEqual(sent, []);
+  }
+  assert.deepEqual(parseProcesses('\n ps: illegal option\n 1 2 3\n20 1 20 501 python3 x\n'), []);
+});
+
+test('a folder that can not be an OMA folder matches nothing', () => {
+  for (const wrong of ['', '/', '.', '/tmp', '/Users/me', 'oma/a/b', '/a/b/../c/d', '/a/b/c/', homedir()]) {
+    assert.equal(isOwnFolder(wrong), false, wrong);
+    assert.deepEqual(ownProcesses([...family(), process(20, `python3 ${processMark(wrong, 'a')}`), process(21, `${wrong}/.oma/agent-runtime/x`)], { dir: wrong }, self), []);
+  }
+  assert.equal(isOwnFolder('/Users/me/Library/Application Support/OMA'), true);
+});
+
+test('one run of the helper never touches the next one', () => {
+  const all = [...family(), process(20, `python3 ${processMark(dir, 'one')}`), process(21, `python3 ${processMark(dir, 'two')}`), process(22, `${layout(dir).consoleReleases}/v1/node`)];
+  assert.deepEqual(ownProcesses(all, { dir, run: 'one' }, self).map(({ pid }) => pid), [20]);
+});
+
+test('a part that was just being started is found at the second look', async () => {
+  const { stop, signalled } = computer([...family(), process(20, `python3 ${processMark(dir, 'a')}`)], { late: [process(21, `python3 ${processMark(dir, 'a')}`)] });
+  assert.equal(await stop(), 2);
+  assert.deepEqual(signalled(), [20, 21]);
+});
+
+test('a process that does not listen is ended after a while', async () => {
+  const { sent, stop } = computer([...family(), process(20, `ffmpeg ${processMark(dir, 'a')}`)], { ignores: new Set([20]) });
+  assert.equal(await stop(), 1);
+  assert.deepEqual(sent.map(([, name]) => name), ['SIGCONT', 'SIGTERM', 'SIGKILL']);
+});

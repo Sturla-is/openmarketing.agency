@@ -1,0 +1,163 @@
+/**
+ * The real app on this Mac, with the real agent and Console. Needs `npm run build`, `npm run helper` and a payload
+ * (`npm run stage`). It uses its own folder, made-up keys and a PATH without developer tools, and starts nothing at login.
+ *
+ *   npm run test:app            OMA_TEST_SHOTS=<folder> keeps a picture of each step
+ */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import { ownProcesses, thisComputer, type Running } from '../src/platform/processes';
+import { readJson } from '../src/shared/files';
+import { layout } from '../src/shared/layout';
+
+const root = join(import.meta.dirname, '..'), program = join(root, 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron');
+// A short path: a socket's path has to fit in 103 characters.
+const dir = realpathSync(mkdtempSync('/private/tmp/oma-app-')), at = layout(dir), fake = join(dir, 'made-up-keys.json');
+const modelKey = 'sk-ant-api03-made-up-for-a-test', composioKey = 'ak_made_up_for_a_test', shots = process.env.OMA_TEST_SHOTS;
+const env = { HOME: process.env.HOME!, USER: process.env.USER!, TMPDIR: tmpdir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8',
+  OMA_DESKTOP_DIR: dir, OMA_DESKTOP_DEV_SETTINGS: fake, ...(process.env.OMA_DESKTOP_PAYLOAD && { OMA_DESKTOP_PAYLOAD: process.env.OMA_DESKTOP_PAYLOAD }) };
+// No question from this Mac's Keychain during a test.
+const args = [root, '--use-mock-keychain', '--password-store=basic'];
+
+let app: ElectronApplication | undefined, page: Page;
+const running = async () => ownProcesses(await thisComputer.list(), { dir });
+const logs = () => existsSync(join(at.logs, 'oma-app.log')) ? readFileSync(join(at.logs, 'oma-app.log'), 'utf8') : '';
+const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `shell-${name}.png`) }); };
+const text = () => page.locator('body').innerText();
+async function until(what: string, done: () => boolean | Promise<boolean>, ms = 60_000) {
+  for (const end = Date.now() + ms; !await done();) {
+    if (Date.now() > end) assert.fail(`${what} did not happen.\n${logs()}`);
+    await wait(250);
+  }
+}
+async function open() {
+  app = await _electron.launch({ executablePath: program, args, env, timeout: 60_000 });
+  page = await app.firstWindow();
+}
+async function website() {
+  await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 280_000 });
+  await until('The first question', async () => /website/i.test(await text()));
+}
+/** Quit as a person does it. The app ends by itself, and with it every part. */
+async function quit() {
+  const ended = once(app!.process(), 'exit');
+  await app!.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); });
+  const [code] = await ended;
+  app = undefined;
+  assert.equal(code, 0);
+  assert.deepEqual((await running()).map(({ command }) => command.slice(0, 80)), []);
+}
+
+after(async () => {
+  await app?.close().catch(() => {});
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('without keys it says in plain words that it could not start, and tries again when asked', { timeout: 60_000 }, async () => {
+  await open();
+  await until('The error page', async () => /OMA couldn’t start/.test(await text()), 20_000);
+  await shot('1-error');
+  assert.doesNotMatch(await text(), /hermes|docker|terminal|key/i);
+  assert.equal((await running()).length, 0);
+  writeFileSync(fake, JSON.stringify({ provider: 'anthropic', modelId: 'claude-opus-5-6', baseUrl: 'https://api.anthropic.com', modelKey,
+    composioUrl: 'https://connect.composio.dev/mcp', composioKey, hostKeys: true }), { mode: 0o600 });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await until('The starting page', async () => /OMA is starting/.test(await text()), 10_000);
+  assert.match(await text(), /first start takes/);
+  await shot('2-starting');
+});
+
+test('the window is signed in and asks for the website', { timeout: 300_000 }, async () => {
+  await website();
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await shot('3-website');
+  assert.doesNotMatch(page.url(), /login|register|agent-setup/);
+  assert.doesNotMatch(await text(), /hermes|docker|terminal/i);
+  assert.deepEqual(Object.keys(readJson(at.file('power'), {})), ['onBattery', 'asleep', 'resumedAt', 'online']);
+  assert.equal(await app!.evaluate(({ app }) => app.getLoginItemSettings().openAtLogin), false);
+  for (const file of ['oma-app.log', 'oma-console.log', 'oma-gateway.log', 'oma-workspace.log', 'oma-broker.log', 'oma-kanban.log']) {
+    const written = readFileSync(join(at.logs, file), 'utf8');
+    assert.ok(!written.includes(modelKey) && !written.includes(composioKey), `a key is in ${file}`);
+  }
+});
+
+test('the page has no way into the app, and other sites open in the browser', { timeout: 60_000 }, async () => {
+  assert.deepEqual(await page.evaluate(() => [typeof (globalThis as { oma?: unknown }).oma, typeof (globalThis as { require?: unknown }).require]), ['undefined', 'undefined']);
+  await app!.evaluate(({ shell }) => { shell.openExternal = async url => { (globalThis as { opened?: string[] }).opened = [...(globalThis as { opened?: string[] }).opened ?? [], url]; }; });
+  const here = page.url(), opened = () => app!.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
+  await page.evaluate(() => { window.open('https://example.com/new'); });
+  await page.evaluate(() => { location.href = 'https://example.com/here'; });
+  // As the Console opens a sign-in page: an empty tab in the click, and its address a moment later.
+  await page.evaluate(() => { const tab = window.open('about:blank', '_blank')!; setTimeout(() => { tab.location.href = 'https://example.com/later'; }, 100); });
+  await until('Three links in the browser', async () => (await opened()).length === 3, 10_000);
+  assert.deepEqual((await opened()).sort(), ['https://example.com/here', 'https://example.com/later', 'https://example.com/new']);
+  assert.equal(page.url(), here);
+  await until('The empty window went away', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 1, 5_000);
+});
+
+test('a closed window leaves OMA running, and opens again signed in', { timeout: 60_000 }, async () => {
+  const before = (await running()).length;
+  await app!.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
+  await until('The window closed', async () => await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length) === 0, 5_000);
+  assert.equal((await running()).length, before);
+  const next = app!.waitForEvent('window');
+  await app!.evaluate(({ app }) => { app.emit('activate'); });
+  page = await next;
+  await website();
+  await shot('4-again');
+});
+
+test('a second copy ends at once', { timeout: 60_000 }, async () => {
+  const second = spawn(program, args, { env, stdio: 'ignore' }), [code] = await once(second, 'exit');
+  assert.equal(code, 0);
+  assert.match(await text(), /website/i);
+});
+
+/** Ends one process of the app under test as a crash does, after a second look that it is still the same one. */
+async function crash({ pid, started, command }: Running) {
+  const [now] = await thisComputer.list(pid);
+  assert.deepEqual([now.pid, now.started, now.command], [pid, started, command]);
+  process.kill(pid, 'SIGKILL');
+}
+
+test('a part that crashes comes back by itself', { timeout: 120_000 }, async () => {
+  const [workspace, ...more] = (await running()).filter(({ command }) => /oma_workspace/.test(command.split(' OMA_')[0]));
+  assert.ok(workspace && !more.length, 'the workspace is one process');
+  await crash(workspace);
+  await until('The restart', () => /workspace runs again/.test(logs()), 60_000);
+  await page.reload();
+  await website();
+  assert.ok((await running()).every(({ pid }) => pid !== workspace.pid));
+});
+
+test('after a crash of the helper the app stops what is left and starts all parts again', { timeout: 120_000 }, async () => {
+  const [helper, ...more] = (await thisComputer.list()).filter(({ parent, command }) => parent === app!.process().pid && /\/oma-helper( |$)/.test(command));
+  assert.ok(helper && !more.length, 'the helper is one process');
+  let old: number[] = [];
+  await until('All parts run', async () => (old = (await running()).map(({ pid }) => pid)).length >= 5, 20_000);
+  await crash(helper);
+  await until('The new start', () => logs().split('OMA is ready.').length === 3, 90_000);
+  assert.ok((await running()).every(({ pid }) => !old.includes(pid)));
+  await website();
+});
+
+test('quit leaves no process, and the next start is signed in too', { timeout: 200_000 }, async () => {
+  await quit();
+  await open();
+  await website();
+});
+
+test('when the app itself is ended, every part stops', { timeout: 90_000 }, async () => {
+  const ended = once(app!.process(), 'exit');
+  app!.process().kill('SIGKILL');
+  await ended;
+  app = undefined;
+  await until('The end of every part', async () => !(await running()).length, 60_000);
+});

@@ -1,0 +1,110 @@
+/** Keeps the helper running, and with it every part of OMA: starts it, starts it again after a crash, and stops it cleanly. */
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { lineReader, type Command, type HelperEvent, type StartRequest } from '../shared/protocol';
+
+export type EngineEvents = {
+  /** `again`: OMA ran before and is being started again. */
+  starting(again: boolean): void;
+  /** Runs before OMA counts as started, for example to sign the window in. An error here counts as a failed start. */
+  ready(request: StartRequest): Promise<void>;
+  /** It failed too often. Nothing runs until `start` is called again. `error` is what the app itself ran into, if it did. */
+  gaveUp(reason: string, error?: unknown): void;
+};
+export type EngineParts = {
+  prepare(signal: AbortSignal): Promise<StartRequest>;
+  spawn(): ChildProcessWithoutNullStreams;
+  /** Stops what may be left after the helper is gone. */
+  sweep(): Promise<unknown>;
+  log(text: string): void;
+  wait?(ms: number, signal: AbortSignal): Promise<void>;
+  now?(): number;
+  /** How long a clean stop may take before the helper is ended. */
+  stopMs?: number;
+};
+
+/** Another try alone doesn't help, so the person hears about it at once. */
+export class NeedsPerson extends Error {}
+
+/** Waits between tries. After the last one OMA gives up, unless it ran well for ten minutes. */
+export const waits = [1_000, 5_000, 15_000];
+const wellMs = 600_000;
+
+const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+export class Engine {
+  private stopping = new AbortController();
+  private running: Promise<void> | undefined;
+
+  constructor(private readonly parts: EngineParts, private readonly events: EngineEvents) {}
+
+  start() {
+    if (this.running) return;
+    this.stopping = new AbortController();
+    this.running = this.keepRunning(this.stopping.signal).finally(() => { this.running = undefined; });
+  }
+
+  /** Resolves when nothing of OMA runs any more. */
+  async stop() {
+    this.stopping.abort();
+    await this.running;
+  }
+
+  private async keepRunning(stopped: AbortSignal) {
+    const { wait = pause, now = () => performance.now(), log } = this.parts;
+    let tries = 0, ran = false;
+    while (!stopped.aborted) {
+      this.events.starting(ran);
+      let readyAt: number | undefined, reason = '', failed: unknown;
+      try { reason = await this.once(stopped, () => { readyAt = now(); ran = true; }); }
+      catch (error) { reason = error instanceof Error ? error.message : String(error); failed = error; }
+      if (stopped.aborted) return;
+      log(`OMA stopped by itself: ${reason}`);
+      if (readyAt !== undefined && now() - readyAt > wellMs) tries = 0;
+      if (failed instanceof NeedsPerson || tries === waits.length) { this.events.gaveUp(reason, failed); return; }
+      await wait(waits[tries++], stopped);
+    }
+  }
+
+  /** One life of the helper. Returns why it ended. */
+  private async once(stopped: AbortSignal, onReady: () => void): Promise<string> {
+    const request = await this.parts.prepare(stopped);
+    if (stopped.aborted) return '';
+    const helper = this.parts.spawn(), send = (message: StartRequest | Command) => { helper.stdin.write(`${JSON.stringify(message)}\n`); };
+    let reason = 'the helper ended', timer: ReturnType<typeof setTimeout> | undefined;
+    const ended = new Promise<void>(resolve => {
+      helper.once('exit', () => resolve());
+      helper.once('error', error => { reason = error.message; resolve(); });
+    });
+    const stop = () => {
+      send({ do: 'stop' });
+      timer ??= setTimeout(() => helper.kill('SIGKILL'), this.parts.stopMs ?? 40_000);
+    };
+    helper.stdin.on('error', () => { /* it is gone; its exit is what counts */ });
+    helper.stderr.on('data', (text: Buffer) => this.parts.log(text.toString().trimEnd()));
+    helper.stdout.on('data', lineReader<HelperEvent>(message => {
+      if (message.event === 'failed') reason = message.reason;
+      else if (message.event === 'part') this.parts.log(`${message.part} ${message.running ? 'runs again' : 'stopped and is started again'}`);
+      else if (message.event === 'ready') {
+        this.events.ready(request).then(onReady, error => {
+          if (stopped.aborted) return;
+          reason = error instanceof Error ? error.message : String(error);
+          stop();
+        });
+      }
+    }));
+    stopped.addEventListener('abort', stop, { once: true });
+    send(request);
+    try {
+      if (stopped.aborted) stop();
+      await ended;
+    } finally {
+      clearTimeout(timer);
+      stopped.removeEventListener('abort', stop);
+      await this.parts.sweep();
+    }
+    return reason;
+  }
+}

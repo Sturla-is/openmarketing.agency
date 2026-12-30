@@ -1,0 +1,105 @@
+# OMA for the desktop
+
+OMA as an app on a person's own computer: the same agents and Console as the server version, without Docker, a server or a
+terminal. Mac first (Apple silicon). Windows comes later: [WINDOWS.md](WINDOWS.md).
+
+```
+OMA.app (Electron)            window, menu bar, power, keys, one copy at a time
+   │  stdin/stdout, one JSON object for each line
+oma-helper (Bun, compiled)    oma-cli's own modules: prepares, starts, watches and stops the parts below
+   ├─ broker                  decides what an agent's command may touch
+   ├─ gateway                 the agents
+   ├─ dashboard, workspace    their boards and files
+   ├─ Console                 what the window shows, http://127.0.0.1:<port>
+   └─ host service            answers "no apps, no domains" where a server would manage them
+```
+
+The app and the helper change nothing in `oma-agent`, `oma-console` or `oma-cli`; they give them the settings a server gives them.
+
+| Folder | What |
+| --- | --- |
+| `src/main` | The app: `engine.ts` keeps the helper running, `owner.ts` makes the account and signs in, `window.ts`, `power.ts`, `tasks.ts` |
+| `src/platform` | Everything that differs between a Mac and Windows |
+| `src/shared` | Used by the app and the helper: folders, files, ports, the Console's settings |
+| `src/pages` | The app's own two pages: starting, and "OMA couldn't start" |
+| `helper` | The helper. It imports `oma-cli/src/{native-agent,foreground-supervisor,sandbox-runtime,host-app-manager}.ts` unchanged |
+
+## Start it from the source
+
+You need Node 22, Bun, an unpacked agent bundle (`oma/build-native-agent.sh`) and a built Console. The Console is built with
+`OMA_DESKTOP=1`, so its loading screens fit too:
+
+```sh
+(cd oma-cli && bun install --frozen-lockfile)
+(cd oma-console && npm ci && OMA_DESKTOP=1 npm run build && npx tsc --project tsconfig.owner-bootstrap.json --outDir .owner-bootstrap)
+cd oma-desktop && npm ci && node node_modules/electron/install.js
+npm run build && npm run helper
+npm run stage -- --agent <unpacked bundle> --console ../oma-console
+OMA_DESKTOP_DIR=/private/tmp/oma-dev OMA_DESKTOP_DEV_SETTINGS=<private JSON file> npm start
+```
+
+`npm test` runs the unit tests. `npm run test:app` starts the real app with made-up keys in its own folder, ends a part, the helper and
+the app as a crash does, and checks that no process is left.
+
+These variables work only from the source, except the first:
+
+| Variable | |
+| --- | --- |
+| `OMA_DESKTOP_DIR` | Where OMA keeps its files. On a Mac by default `~/Library/Application Support/OMA` |
+| `OMA_DESKTOP_PAYLOAD` | A payload in place of `resources/` |
+| `OMA_DESKTOP_KEY_SERVER` | A key server in place of `keyServer` in `package.json` |
+| `OMA_DESKTOP_DEV_SETTINGS` | A file with keys, which nobody else on the computer may read (`chmod 600`) |
+
+## What the app looks for beside it
+
+`Contents/Resources/payload` in the installed app, `resources/` from the source. `payload.json` says where things are, relative to itself:
+`agent`, `console` and `node`, and when the build added them `path` (a folder of tools), `sandboxRuntime` and `ca`. The helper is
+`helper/oma-helper`. With `start/first-start.mjs`, the app runs its `prepare()` before each start, shows its progress, and gives
+the settings it returns to every part.
+
+The agent and the Console are copied into OMA's own folder first, because they write beside their programs, and a signed app must
+not change. On a Mac's disk such a copy takes no space of its own. After an update the old copies go once the new version runs.
+
+Without `sandboxRuntime` agents can think and write, but none of their commands runs. They never run outside the sandbox.
+
+## Keys
+
+People never see a question about AI or tool keys. At the first start the app asks for them once:
+
+```
+POST <keyServer>/v1/desktop/installations
+Authorization: Bearer <a random secret of this installation, 64 hexadecimal characters>
+{"installationId": "<UUID>", "appVersion": "1.0.0", "platform": "darwin", "arch": "arm64"}
+```
+
+`200` has the JSON object that OMA Cloud sends to a new machine with `oma configure-agents` (`docs/hosting-controller.md`), up to 4 KB:
+
+```json
+{"provider": "…", "modelId": "…", "baseUrl": "https://…", "modelKey": "…", "composioUrl": "https://…", "composioKey": "…", "hostKeys": true}
+```
+
+**This server doesn't exist yet.** It has to keep the first secret it sees for an installation and refuse another one, give each installation
+keys of its own with a spending limit, and answer the same request again with the same keys, because the first answer can get
+lost. The request proves only that it is the same installation as before, not who the person is. Who may get keys, for example
+after a sign-in or a payment, is still to be decided.
+
+The app hands the keys to the agents and keeps no copy. Without an answer it shows "OMA couldn't start" with "Try again", never an empty OMA.
+
+## The account
+
+The computer's login says who the person is. So the app makes the Console's only account by itself, keeps its random password in
+the system's key store (Electron `safeStorage`), and signs the window in at each start. If the key store refuses, it makes a new password.
+
+## Stopping
+
+Quit stops every part and then looks for what is left, such as a render of an agent. `src/platform/processes.ts` has the rule for
+that: a signal goes only to a process that is proven to be OMA's own at that moment, by the mark of exactly this folder in its environment, its
+program in this folder, or the sandbox's note of a command with the same start time. Whatever is unclear keeps running. Change it only together with its tests.
+
+When the app itself is gone, the helper sees its input end and stops everything.
+
+## Signature
+
+The app also runs with an ad-hoc signature, without a company's certificate. The identity of such an app is its own hash, so macOS
+takes each new version for another app. Expect two effects after an update: macOS may ask whether OMA may use its saved password
+(OMA goes on after either answer), and "Start OMA when I log in" may have to be turned on again. Neither has been tried with an installed app yet.
