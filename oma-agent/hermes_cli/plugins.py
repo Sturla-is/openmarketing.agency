@@ -1440,7 +1440,12 @@ def _dispatch_pre_tool_call_hooks(
     details = _get_pre_tool_call_directive_details(tool_name, args if routed is None else routed, **hook_kwargs)
     block_msg = _resolve_block_from_details(
         details, tool_name, **{k: hook_kwargs.get(k, "") for k in ("turn_id", "tool_call_id", "session_id")})
-    return (block_msg, routed if details.modified_args is None else details.modified_args)
+    changed = routed if details.modified_args is None else details.modified_args
+    if block_msg is None and os.environ.get("OMA_DESKTOP") == "1":
+        # Last, once nothing else stops the call: it notes that the claimed publication goes out now.
+        from hermes_cli.oma_campaigns import send_guard
+        block_msg = send_guard.refusal(tool_name, args if changed is None else changed)
+    return (block_msg, changed)
 
 
 def get_pre_verify_continue_message(

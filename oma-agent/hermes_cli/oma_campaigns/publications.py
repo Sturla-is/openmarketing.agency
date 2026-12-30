@@ -22,7 +22,7 @@ from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.oma_campaigns import (
-    account_choice, directory_ledger, launch_campaign, launch_film, mail_guard, platform_rules, product_analytics,
+    account_choice, desktop_delivery, directory_ledger, launch_campaign, launch_film, mail_guard, platform_rules, product_analytics,
     reply_targets, website_changes,
 )
 from hermes_cli.oma_campaigns.directory_catalog import directory_names, get_directory, has_captcha
@@ -1099,6 +1099,7 @@ def approve_publication(home: Path, campaign_id: str, publication_id: str, revis
 def _store_schedule(conn: sqlite3.Connection, publication_id: str, scheduled_at: str | None) -> dict:
     conn.execute("UPDATE publications SET scheduled_at = ?, schedule_version = schedule_version + 1, "
                  "updated_at = ? WHERE id = ?", (scheduled_at, _now(), publication_id))
+    desktop_delivery.forget_move(conn, publication_id)
     return _view(_row(conn, publication_id))
 
 
@@ -1513,8 +1514,11 @@ def _validate_publish_authority(config: dict, row: sqlite3.Row) -> None:
         raise PublicationError(409, "This revision is not available to publish.")
 
 
-def _claim(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
+def _claim(conn: sqlite3.Connection, row: sqlite3.Row, run_id: int | None = None) -> str:
+    """``run_id`` is the publisher's run on the owner's computer, where each claim keeps a record of what its run did."""
     token = uuid4().hex
+    if run_id is not None:
+        desktop_delivery.note_claim(conn, row["id"], token, run_id)
     # A new try: the error an earlier one stopped on is no longer the outcome.
     conn.execute("UPDATE publications SET status = 'publishing', claim_token = ?, result = NULL, updated_at = ? "
                  "WHERE id = ?", (token, _now(), row["id"]))
@@ -1552,11 +1556,26 @@ def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_i
             # first step searches the directory for the product, so a form that did go out is not sent twice.
             _active_publisher_task(home, board, publisher, row)
             return {**_with_delivery(config, _view(row)), "claim_token": row["claim_token"]}
-        if row["status"] != "approved":
+        desktop = desktop_delivery.desktop() and _view(row).get("kind") not in SUBMISSION_KINDS
+        if desktop and row["status"] == "publishing":
+            run_id = _active_publisher_task(home, board, publisher, row)
+            step = desktop_delivery.take_over(conn, home, board, row)
+            if step is None:
+                return {**_view(_row(conn, publication_id)), "do": "It is out: the owner said so. Complete this card."}
+            if step == "look":
+                token = uuid4().hex
+                conn.execute("UPDATE publications SET claim_token = ? WHERE id = ?", (token, publication_id))
+                desktop_delivery.note_claim(conn, publication_id, token, run_id, desktop_delivery.LOOKING)
+                return {**_with_delivery(config, _view(row)), "claim_token": token, "only_look": True,
+                        "do": desktop_delivery.LOOK}
+        elif row["status"] != "approved":
             raise PublicationError(409, "This revision is not available to publish.")
-        if is_listing or _schedule_version(row):
-            _active_publisher_task(home, board, publisher, row)
-        token = _claim(conn, row)
+        if desktop:
+            token = _claim(conn, row, _active_publisher_task(home, board, publisher, row))
+        else:
+            if is_listing or _schedule_version(row):
+                _active_publisher_task(home, board, publisher, row)
+            token = _claim(conn, row)
         return {**_for_delivery(_with_delivery(config, _view(_row(conn, publication_id)))), "claim_token": token}
 
 
@@ -1597,7 +1616,8 @@ def linked_publication_task(directory: Path, task_id: str, *, require_human: boo
                                (task_id,)).fetchone() if conn else None
             human = require_human and not (config is not None and row and automatic_approval(config, _view(row)))
             return bool(row and (not human or row["approved_by"])
-                        and (not require_unclaimed or row["status"] == "approved") and not _waiting(_schedule(row)))
+                        and (not require_unclaimed or row["status"] == "approved") and not _waiting(_schedule(row))
+                        and (not desktop_delivery.desktop() or desktop_delivery.may_start(directory, row)))
     except (OSError, ValueError, sqlite3.Error):
         return False
 
@@ -1614,6 +1634,14 @@ def _requeue(conn: sqlite3.Connection, row: sqlite3.Row, *, at: str, waits: int,
                  (revision, "pending_approval" if ask else "approved", *approved, at, waits, reason, _now(), row["id"]))
     conn.execute("INSERT INTO publication_revisions VALUES (?, ?, ?)", (row["id"], revision, row["draft"]))
     _clear_person_step(conn, row["id"])
+
+
+def _check_may_be_out(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """On the owner's computer, a delivery that may be out already is never queued again for a later time."""
+    if (desktop_delivery.desktop() and _view(row)["kind"] not in SUBMISSION_KINDS
+            and desktop_delivery.send_state(conn, row) not in (desktop_delivery.CLAIMED, desktop_delivery.SENDING)):
+        raise PublicationError(409, "This one may be out already, so it can't wait and go out again. Look for it on the "
+                                    "account, then run finish with its receipt or with `error`.")
 
 
 def _cooldown_until(now: datetime, named: datetime, waits: int) -> datetime:
@@ -1649,6 +1677,7 @@ def retry_publication(home: Path, campaign_id: str, agent_id: str, publication_i
         _check_revision(row, revision)
         if row["status"] != "publishing" or not compare_digest(row["claim_token"] or "", token):
             raise PublicationError(409, "The publisher does not own this claim.")
+        _check_may_be_out(conn, row)
         # Waiting on a person's step (a CAPTCHA only they can clear) is not a platform limit: it never uses up the
         # holds, so a listing is never given up just because nobody was there to answer yet.
         waits = _column(row, "delivery_attempts", 0) + (0 if _person_step(row) else 1)
@@ -1740,6 +1769,8 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
         else:
             if row["status"] != "publishing" or not compare_digest(row["claim_token"] or "", token):
                 raise PublicationError(409, "The publisher does not own this claim.")
+            if desktop_delivery.desktop() and (asked := _ask_if_unsure(conn, home, board, row, result)):
+                return asked
             _check_first_comment(_chosen(row, json.loads(row["draft"])), result)
             if "account" in result:
                 draft = _chosen(row, json.loads(row["draft"]))
@@ -1794,6 +1825,19 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
         except ExistingListingError:
             pass
     return {**_with_block_card(product_analytics.publication_finished(home, view)), **launch_page}
+
+
+def _ask_if_unsure(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row, result: dict) -> dict | None:
+    """On the owner's computer, an error never settles a delivery that may be out already: it keeps its claim and the
+    publisher blocks its card with one question for the owner. None when the result settles it."""
+    state = desktop_delivery.send_state(conn, row)
+    if ("error" not in result or result.get("dropped") or not row["task_id"] or _view(row)["kind"] in SUBMISSION_KINDS
+            or state == desktop_delivery.CLAIMED
+            or (state == desktop_delivery.SENDING and not desktop_delivery.lost_answer(result["error"]))):
+        return None
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
+        block = desktop_delivery.ask_owner(conn, cards, row)
+    return {**_view(row), "block_card": {"tool": "kanban_block", "task_id": row["task_id"], **block}}
 
 
 def _check_first_comment(draft: dict, result: dict) -> None:

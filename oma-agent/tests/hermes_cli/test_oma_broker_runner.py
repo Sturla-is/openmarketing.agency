@@ -190,6 +190,14 @@ def test_nothing_of_the_brokers_own_environment(root, script, monkeypatch):
     assert (seen["OMA_SESSION_SANDBOX"], seen["EXTRA"]) == ("required", "1")
 
 
+@pytest.mark.parametrize("value", [None, "1"])
+def test_a_command_knows_that_it_runs_on_the_owners_computer(root, monkeypatch, value):
+    monkeypatch.delenv("OMA_DESKTOP", raising=False)
+    if value:
+        monkeypatch.setenv("OMA_DESKTOP", value)
+    assert caller_env.environment(caller(root), None).get("OMA_DESKTOP") == value
+
+
 def guard(monkeypatch, env):
     """What the owner guard answers inside the command."""
     from hermes_cli.oma_campaigns.owner_posts import owner_chat_actor

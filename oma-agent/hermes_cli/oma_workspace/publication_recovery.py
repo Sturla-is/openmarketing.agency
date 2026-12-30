@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 from threading import Event, Thread
 
-from hermes_cli.oma_campaigns import publications
+from hermes_cli.oma_campaigns import desktop_delivery, publications
 from hermes_cli.oma_campaigns.install import _campaigns_dir
 from hermes_cli.oma_campaigns.publication_retry import block_unblocked_errors, recover_orphaned_claims
 from hermes_cli.oma_campaigns.storage import campaign_data_exists, connect_campaign_data
@@ -65,6 +65,9 @@ def recover_publication_handoffs(home: Path, *, stop: Event | None = None, edit_
                         _LOG.debug("Publisher handoff remains pending for %s revision %d.", publication_id, revision)
         except (OSError, sqlite3.Error, ValueError):
             _LOG.warning("Publication recovery could not read campaign state for %s.", directory.name)
+    if desktop_delivery.desktop():
+        with edit_lock if edit_lock is not None else nullcontext():
+            desktop_delivery.space_late_posts(home)
 
 
 class PublicationRecoveryWorker:

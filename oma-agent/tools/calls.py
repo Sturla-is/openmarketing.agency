@@ -9,6 +9,7 @@ connector batches). The three Tool Search bridge tools are caught here by name. 
 import importlib
 import json
 import logging
+import os
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -121,6 +122,9 @@ def _emit_post_tool_call_hook(
     """Emit the ``post_tool_call`` observer hook; gated on has_hook, and ok/error
     fields are derived from the result only past that gate when status is None.
     ``cancellation`` (``{issuer, phase}``) records a stop, deadline, or skip after a failed save."""
+    if os.environ.get("OMA_DESKTOP") == "1" and status != "blocked":  # a blocked call never ran
+        from hermes_cli.oma_campaigns import send_guard
+        send_guard.answered(function_name, function_args, result)
     if _post_tool_call_hook_suppressed.get():
         return
     try:

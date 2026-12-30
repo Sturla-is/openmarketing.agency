@@ -4016,6 +4016,21 @@ def hold_publication_task(
         return True
 
 
+def hold_waiting_publication(conn: sqlite3.Connection, task_id: str, *, reason: str) -> bool:
+    """Put a publication card that waits for its publisher back behind its publication hold, because its publication got
+    a later release time. False when a run has it, or when it isn't waiting anymore."""
+    with write_txn(conn, allow_nested=True):
+        row = conn.execute("SELECT status FROM tasks WHERE id = ? AND created_by = 'oma-publications' AND claim_lock IS NULL "
+                           "AND status IN ('scheduled', 'todo', 'ready')", (task_id,)).fetchone()
+        if row is None:
+            return False
+        if row["status"] != "scheduled":
+            conn.execute("UPDATE tasks SET status = 'scheduled', publication_hold = 1, scheduled_until = NULL WHERE id = ?",
+                         (task_id,))
+            _append_event(conn, task_id, "publication_retry_scheduled", {"reason": reason})
+        return True
+
+
 def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> bool:
     """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the
     caller's board transaction: its approval was undone, so it never runs, and archiving starts no follow-up. False

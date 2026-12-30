@@ -42,9 +42,12 @@ def _blocked(home: Path, campaign: str, *, profile: str | None = None,
         # A pull request's merge card is created blocked and runs only once a person unblocks it with their decision.
         return False
     if task_id is not None and (mode == "control" or publication_task):
+        from hermes_cli.oma_campaigns import desktop_delivery
         from hermes_cli.oma_campaigns.publications import linked_publication_task
+        # On the owner's computer a claimed post's next run can't send it again: it only looks if it went out.
         return not linked_publication_task(path.parent, task_id, require_human=mode != "yolo", config=run,
-                                           require_unclaimed=mode == "control" or publication_release)
+                                           require_unclaimed=publication_release or (
+                                               mode == "control" and not desktop_delivery.desktop()))
     return False
 
 
