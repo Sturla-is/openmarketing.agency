@@ -25,12 +25,15 @@ import type { TaskPreview } from "../lib/server/publications/task-previews";
 const require = createRequire(import.meta.url);
 // The reader's clock: null as on the server, unless a test sets the minute it reads the page at.
 let clock: number | null = null;
+// The publisher's browser as a window in OMA Desktop: nothing, as on a server, unless a test shows one.
+let appWindow: Pick<ReturnType<typeof import("../app/(console)/(workspace)/approvals/use-browser-window").useBrowserWindow>, "shown" | "opened"> = { shown: undefined, opened: false };
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/post-media.ts": { postFilesAction: async () => ({}), addPostFileAction: async () => ({}), linkPostFileAction: async () => ({}) },
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
   "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
   "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
   "../components/shared/use-now.ts": { useNow: () => clock },
+  "../app/(console)/(workspace)/approvals/use-browser-window.ts": { useBrowserWindow: () => ({ ...appWindow, setShown: () => {}, ask: async () => true }) },
 })) {
   const resolved = require.resolve(path);
   const stub = new Module(resolved);
@@ -402,6 +405,24 @@ test("in OMA Desktop the publisher's browser is a window with one short question
   assert.match(step({ opened: true }), /Did you finish in the window\?/, "closing the window may mean done or not: the person says it");
   assert.match(step({ failed: true }), /role="alert"[^>]*>The window didn’t open\. Try again\./);
   assert.doesNotMatch(step({}), /role="alert"/);
+});
+
+test("in OMA Desktop a person who finished has the Done button, also after a reload or on another screen", () => {
+  const { LiveBrowser } = require("../app/(console)/(workspace)/approvals/live-browser.tsx") as
+    typeof import("../app/(console)/(workspace)/approvals/live-browser");
+  const page = (state: "closed" | "opening" | "open" | "done" | "closing", opened = false) => {
+    appWindow = { opened, shown: { mode: "window", state, failed: false, url: "https://saas.test", reason: "Sign in" } };
+    return render(createElement(LiveBrowser, { campaignId: "launch", publicationId: "l1", revision: 1, url: "https://saas.test", reason: "Sign in" }));
+  };
+  try {
+    // A page that was loaded again has not seen the window open itself.
+    for (const state of ["closed", "opening", "open", "done", "closing"] as const)
+      assert.match(page(state), /<button data-tone="white"[^>]*type="submit"[^>]*>Done<\/button>/, state);
+    assert.match(page("closed"), /data-tone="navy"[^>]*>Open the window/, "one button leads: first the window");
+    assert.match(page("open", true), /data-tone="navy"[^>]*type="submit"[^>]*>Done/, "then Done");
+  } finally {
+    appWindow = { shown: undefined, opened: false };
+  }
 });
 
 test("a card whose closed page OMA opens again keeps its window until OMA asks again", () => {

@@ -11,7 +11,8 @@ import type { TaskActionResult } from "@/lib/campaigns/tasks";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
-import { useBrowserWindow, WindowStep } from "./live-browser-window";
+import { WindowStep } from "./live-browser-window";
+import { useBrowserWindow } from "./use-browser-window";
 
 const REFRESH_MS = 1500;
 // How often an open real screen checks that the asked tab is still there.
@@ -246,11 +247,12 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     {(gone || problem) && !finished && task && <form action={reopen}>
       <Cushion size="control" type="submit" disabled={reopening}>{reopening ? "Asking…" : "Open it again"}</Cushion>
     </form>}
-    {(!appWindow.shown || appWindow.opened) && <form action={action}>
+    <form action={action}>
       <input type="hidden" name="operation" value="person-done" />
       <input type="hidden" name="revision" value={revision} />
-      <Cushion tone="navy" size="control" type="submit" disabled={pending || finished}>Done</Cushion>
-    </form>}
+      {/* Always there: after a reload this page can't know that the person has finished in the window. */}
+      <Cushion tone={appWindow.shown && !appWindow.opened ? undefined : "navy"} size="control" type="submit" disabled={pending || finished}>Done</Cushion>
+    </form>
     {result.error && <p role="alert" className="ds-problem">{result.error}</p>}
     {result.message && <p role="status">{result.message}</p>}
     {reopened.error && <p role="alert" className="ds-problem">{reopened.error}</p>}
