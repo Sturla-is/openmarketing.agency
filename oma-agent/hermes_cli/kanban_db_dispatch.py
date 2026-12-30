@@ -658,7 +658,7 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
     host_prefix = _kb._host_prefix()
 
     rows = conn.execute(
-        "SELECT t.id, t.worker_pid, t.worker_started_at, "
+        "SELECT t.id, t.worker_pid, t.worker_started_at, t.current_run_id, "
         "       COALESCE(r.started_at, t.started_at) AS active_started_at, "
         "       t.max_runtime_seconds, t.claim_lock "
         "FROM tasks t "
@@ -776,7 +776,7 @@ def detect_stale_running(
     reclaimed: list[str] = []
 
     rows = conn.execute(
-        "SELECT t.id, t.worker_pid, t.worker_started_at, t.last_heartbeat_at, t.claim_lock, "
+        "SELECT t.id, t.worker_pid, t.worker_started_at, t.current_run_id, t.last_heartbeat_at, t.claim_lock, "
         "       COALESCE(r.started_at, t.started_at) AS active_started_at "
         "FROM tasks t "
         "LEFT JOIN task_runs r ON r.id = t.current_run_id "
@@ -958,11 +958,12 @@ _INTERRUPT_SIGNALS = frozenset({int(signal.SIGINT), int(signal.SIGTERM)})
 _INTERRUPTED_ADMISSION = "owner admission settled interrupted"
 
 
-def _interrupt_streak(conn: sqlite3.Connection, task_id: str) -> int:
+def _interrupt_streak(conn: sqlite3.Connection, task_id: str, *, in_break: bool = False) -> int:
     """Count the task's trailing run of interrupted runs (``interrupted`` run-metadata marker).
 
     Rate-limited runs are neutral, as for ``_protocol_violation_streak``; any other closed
-    run breaks the streak.
+    run breaks the streak. Stops by the owner's own computer (``computer_break``, OMA Desktop)
+    have a limit of their own: ``in_break`` counts only those, and else they are neutral.
     """
     streak = 0
     rows = conn.execute(
@@ -974,8 +975,9 @@ def _interrupt_streak(conn: sqlite3.Connection, task_id: str) -> int:
     for row in rows:
         if (row["outcome"] or "") == "rate_limited":
             continue
-        if _kb._json_dict(row["metadata"]).get("interrupted"):
-            streak += 1
+        run = _kb._json_dict(row["metadata"])
+        if run.get("interrupted"):
+            streak += bool(run.get("computer_break")) == in_break
             continue
         break
     return streak
@@ -1278,7 +1280,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
     sweep = _CrashSweep()
     with _kb.write_txn(conn):
         rows = conn.execute(
-            "SELECT id, worker_pid, worker_started_at, claim_lock, started_at, assignee "
+            "SELECT id, worker_pid, worker_started_at, current_run_id, claim_lock, started_at, assignee "
             "FROM tasks "
             "WHERE status = 'running' AND worker_pid IS NOT NULL"
         ).fetchall()
@@ -1424,8 +1426,9 @@ def _account_crashes(conn: sqlite3.Connection, crash_details: list) -> list[str]
                 },
             )
         elif dead.interrupted:
-            streak = _interrupt_streak(conn, tid)
-            limit = _BREAK_LIMIT if dead.event_payload.get("computer_break") else _INTERRUPT_LIMIT
+            in_break = bool(dead.event_payload.get("computer_break"))
+            streak = _interrupt_streak(conn, tid, in_break=in_break)
+            limit = _BREAK_LIMIT if in_break else _INTERRUPT_LIMIT
             if streak < limit:
                 # Already back at its phase with the error stamped; no failure counted.
                 continue

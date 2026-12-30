@@ -1023,8 +1023,13 @@ def _new_task_id() -> str:
 def _claimer_id() -> str:
     """Return a ``host:pid`` string that identifies this claimer."""
     if os.environ.get("OMA_DESKTOP") == "1":
-        # A Mac takes another host name in another network, and OMA would no longer know its own workers.
-        return f"this-computer:{os.getpid()}"
+        # A Mac takes another host name in another network, and OMA would no longer know its own workers. The number of
+        # OMA's folder on this disk stays the same, and a copy of the folder on another computer has another one.
+        try:
+            number = f"-{kanban_home().stat().st_ino:x}"
+        except OSError:
+            number = ""
+        return f"this-computer{number}:{os.getpid()}"
     import socket
     try:
         host = socket.gethostname() or "unknown"
@@ -2400,8 +2405,8 @@ def release_stale_claims(
     reclaimed = 0
     host_prefix = _host_prefix()
     stale = conn.execute(
-        "SELECT id, claim_lock, worker_pid, worker_started_at, claim_expires, last_heartbeat_at, "
-        "       assignee "
+        "SELECT id, claim_lock, worker_pid, worker_started_at, current_run_id, claim_expires, "
+        "       last_heartbeat_at, assignee "
         "FROM tasks "
         "WHERE status = 'running' AND claim_expires IS NOT NULL "
         "  AND claim_expires < ?", (now,),

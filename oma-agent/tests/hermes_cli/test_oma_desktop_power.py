@@ -258,6 +258,28 @@ def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkey
     assert not progress_task({"id": task, "status": "blocked", "last_failure_error": held.last_failure_error})["waiting"]
 
 
+@pytest.mark.parametrize("first, then", (("break", "signal"), ("signal", "break")))
+def test_sleeps_and_other_stops_have_their_own_limits(computer, task, monkeypatch, first, then):
+    """A card that went through some sleeps isn't given up at its next ordinary stop, and the other way round."""
+    monkeypatch.setattr(kbd, "_classify_worker_exit", lambda _pid: ("signaled", int(signal.SIGTERM)))
+
+    def stops(why):
+        computer.works(HOUR)  # long after the last break
+        computer.tick()
+        if why == "break":
+            computer.power(resumedAt=computer.now())
+        computer.workers.clear()
+        computer.runs(1)
+
+    limits = {"break": kbd._BREAK_LIMIT, "signal": kbd._INTERRUPT_LIMIT}
+    for why in (first, then):
+        for _ in range(limits[why] - 1):
+            stops(why)
+    assert card(task).status == "running"
+    stops(then)
+    assert card(task).status == "blocked"
+
+
 @pytest.mark.parametrize("code, outcome, runs", (
     (kb.KANBAN_TERMINAL_PROVIDER_EXIT_CODE, "crashed", 1),  # a revoked key: every new run meets the same wall
     (0, "crashed", 3),  # it ended without a word about its card
@@ -344,6 +366,34 @@ def test_broken_ages_end_no_worker(computer, task, monkeypatch, content):
     assert card(task).status == "running" and computer.signals == []
 
 
+def test_a_new_try_without_a_worker_yet_takes_over_no_age(computer, task):
+    """The card was given back and claimed again inside one tick, so OMA never saw it wait."""
+    with connect_closing() as conn:
+        def held():
+            return conn.execute("SELECT id, worker_pid, worker_started_at, current_run_id, last_heartbeat_at FROM tasks "
+                                "WHERE id = ?", (task,)).fetchone()
+
+        conn.execute("UPDATE tasks SET worker_pid = NULL, worker_started_at = NULL WHERE id = ?", (task,))
+        conn.commit()
+        desktop_power.run_seconds(conn, held())
+        desktop_power.quiet_seconds(conn, held())
+        computer.works(3 * HOUR)
+        assert desktop_power.run_seconds(conn, held()) == 3 * HOUR
+        assert kb.reclaim_task(conn, task, reason="again", signal_fn=lambda *_: None) and kb.claim_task(conn, task)
+        assert held()["worker_pid"] is None
+        assert desktop_power.run_seconds(conn, held()) == desktop_power.quiet_seconds(conn, held()) == 0
+
+
+def test_what_another_process_wrote_over_is_back_after_a_tick(computer, task):
+    """No lock guards ``workers.json``: each process writes what it knows again in its next tick."""
+    computer.runs(2)
+    path = computer.state / "workers.json"
+    known = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text("{}", encoding="utf-8")
+    computer.runs(1)
+    assert json.loads(path.read_text(encoding="utf-8")) == known
+
+
 def test_only_running_workers_are_remembered(computer):
     for number in range(5):
         with connect_closing() as conn:
@@ -359,11 +409,16 @@ def test_only_running_workers_are_remembered(computer):
     assert board == {}
 
 
-def test_another_network_and_its_host_name_change_nothing(monkeypatch):
+def test_another_network_changes_nothing_and_another_computer_is_not_this_one(tmp_path, monkeypatch):
     monkeypatch.setenv("OMA_DESKTOP", "1")
+    for name in ("this", "copy"):  # a copy of the folder, such as a synced one on another Mac
+        (tmp_path / name).mkdir()
+    monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path / "this"))
     before = kb._claimer_id()
     monkeypatch.setattr("socket.gethostname", lambda: "another-name.example")
-    assert kb._claimer_id() == before
+    assert kb._claimer_id() == before and before.endswith(f":{os.getpid()}") and before.startswith(kb._host_prefix())
+    monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path / "copy"))
+    assert not before.startswith(kb._host_prefix())
 
 
 @pytest.mark.parametrize("after,counts", ((1, 0), (4, 0), (20, 1)))

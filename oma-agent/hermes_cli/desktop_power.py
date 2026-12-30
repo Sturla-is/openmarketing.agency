@@ -138,22 +138,26 @@ def _awake_since_seen(conn: sqlite3.Connection, task_id: str, what: str, value: 
     return now - seen[1]
 
 
+def _run(row: sqlite3.Row) -> list:
+    """What one try of a card is known by: a new try starts at zero, also one that has no worker yet."""
+    return [row["current_run_id"], row["worker_pid"], row["worker_started_at"]]
+
+
 def run_seconds(conn: sqlite3.Connection, row: sqlite3.Row) -> float:
     """How long the worker of this ``tasks`` row has run, in awake seconds."""
-    return _awake_since_seen(conn, row["id"], "run", [row["worker_pid"], row["worker_started_at"]])
+    return _awake_since_seen(conn, row["id"], "run", _run(row))
 
 
 def quiet_seconds(conn: sqlite3.Connection, row: sqlite3.Row) -> float:
     """How long this ``tasks`` row has had the same last heartbeat, in awake seconds."""
-    return _awake_since_seen(conn, row["id"], "heartbeat",
-                             [row["worker_pid"], row["worker_started_at"], row["last_heartbeat_at"]])
+    return _awake_since_seen(conn, row["id"], "heartbeat", [*_run(row), row["last_heartbeat_at"]])
 
 
 def watch_workers(conn: sqlite3.Connection, me: str, born: str | None) -> None:
     """Look at every running worker once in each dispatcher tick, so that the ages above are right to a tick, and keep
     them for the next process. ``me`` is what this process writes in its claims, ``born`` its own start time."""
     board = _board(conn)
-    rows = conn.execute("SELECT id, worker_pid, worker_started_at, last_heartbeat_at FROM tasks "
+    rows = conn.execute("SELECT id, worker_pid, worker_started_at, current_run_id, last_heartbeat_at FROM tasks "
                         "WHERE status = 'running'").fetchall()
     for row in rows:
         run_seconds(conn, row)
