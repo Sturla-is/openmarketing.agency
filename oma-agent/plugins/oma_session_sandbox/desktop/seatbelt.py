@@ -15,6 +15,7 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from plugins.oma_session_sandbox.desktop.local_ports import LocalPorts
 from plugins.oma_session_sandbox.desktop.session.table import MacTable
 from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
 from plugins.oma_session_sandbox.desktop.system import Rules
@@ -57,6 +58,10 @@ _OWN_RULES = """
 ; started without it, and nothing else has names like this.
 (allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))
 """
+# Its own servers. "localhost" is every address of this Mac to the kernel, so ``local_ports.py`` holds the others.
+_LOCAL_RULES = """(allow network-bind network-inbound (local tcp4 "localhost:{port}"))
+(allow network-outbound (remote tcp4 "localhost:{port}"))
+"""
 _REPAIRED = {
     # Apple's asks about the system's first program, and a session may not ask about programs outside it.
     "nohup": """trap '' HUP; exec "$@\"""",
@@ -98,6 +103,9 @@ class Seatbelt:
 
     def table(self) -> MacTable:
         return _table()
+
+    def local_ports(self) -> LocalPorts:
+        return LocalPorts()
 
     def boot(self) -> str:
         return MacTable.boot()
@@ -151,7 +159,8 @@ def _quoted(path: Path) -> str:
 def _profile(settings: DesktopSettings, rules: Rules) -> str:
     ours = Path(rules.folder) / _OURS
     ask = {"package": str(settings.runtime), "version": RUNTIME_VERSION, "read": [*rules.read, str(ours)],
-           "write": [*rules.write, *_DEVICES], "deny": _SHARED_TEMP, "ports": rules.ports}
+           "write": [*rules.write, *_DEVICES], "deny": _SHARED_TEMP, "ports": rules.ports,
+           "sockets": rules.sockets}
     program = Path(__file__).with_suffix(".mjs")
     try:
         with tempfile.TemporaryDirectory() as empty:  # the package guards files such as .gitconfig below where it runs
@@ -169,7 +178,10 @@ def _profile(settings: DesktopSettings, rules: Rules) -> str:
     profile = words[2] if len(words) == 6 else ""
     network = {line for line in profile.splitlines() if line.startswith("(allow network")}
     wanted = {f'(allow network-outbound (remote ip "localhost:{port}"))' for port in rules.ports}
+    for folder in rules.sockets:
+        at = f"unix-socket (subpath {_quoted(Path(folder))})"
+        wanted |= {f"(allow network-bind (local {at}))", f"(allow network-outbound (remote {at}))"}
     if (words[1] != "-p" or words[3:] != ["/bin/bash", "-c", "oma"] or "(deny default" not in profile
             or network != wanted or profile.count(_quoted(ours)) != 1):
         raise SandboxError("The rules for this session's commands are not the ones OMA asked for, so nothing runs.")
-    return profile + _OWN_RULES
+    return profile + _OWN_RULES + "".join(_LOCAL_RULES.format(port=port) for port in rules.local)

@@ -5,7 +5,8 @@ running, as in a container. And a signal that is sent from in here can't reach a
 
 A request is eight bytes with a length and that much JSON, {do, ...}:
 
-  start  {id, argv, env, cwd, script}, and two files with it: the input and the output of the command. It waits
+  start  {id, argv, env, cwd, script}, and files with it: the command's input, its output and, when it isn't the same, its
+         errors. It waits
   go     {id}: the other side has written down which program that is, so now it runs
   end    {id}: end that command and all it started
   alive  {n}: which commands run or left something running
@@ -29,7 +30,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from programs import NoAnswer, Record, end, follow  # ty: ignore[unresolved-import]  # this folder is all there is
+from programs import LATER_S, NoAnswer, Record, end, follow  # ty: ignore[unresolved-import]  # this folder is all there is
 from table import MacTable  # ty: ignore[unresolved-import]
 
 HEAD = 8
@@ -49,7 +50,7 @@ class Inside:
 
     def serve(self):
         threading.Thread(target=follow, daemon=True, args=(
-            self.record, self.changed, lambda: self.running or self.record.programs(), lambda: True)).start()
+            self.record, self.changed, lambda: self.running or self.record.programs(), lambda: LATER_S)).start()
         self.say(ready=True)
         while (request := read(self.channel)) is not None:
             words, files = request
@@ -75,7 +76,7 @@ class Inside:
         def start():
             children.append(subprocess.Popen(
                 ["/bin/sh", "-c", WAIT, "sh", str(word), *words["argv"]], env=words["env"], cwd=words["cwd"], stdin=files[0],
-                stdout=files[1], stderr=files[1], pass_fds=[word],
+                stdout=files[1], stderr=files[-1], pass_fds=[word],
                 start_new_session=True))  # detached-spawn: ok — our record ends it
             return children[0].pid
 
@@ -125,7 +126,7 @@ class Inside:
 
 def read(channel):
     try:
-        head, files, _, _ = socket.recv_fds(channel, HEAD, 2)
+        head, files, _, _ = socket.recv_fds(channel, HEAD, 3)
         head += rest(channel, HEAD - len(head)) if head else b""
         body = rest(channel, int.from_bytes(head, "big")) if len(head) == HEAD else b""
     except OSError:

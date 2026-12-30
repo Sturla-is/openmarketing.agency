@@ -1,5 +1,5 @@
 // Asks the pinned @anthropic-ai/sandbox-runtime for the Seatbelt profile of one session.
-// Reads {package, version, read, write, deny, ports} on stdin. Prints the command it would run, as JSON.
+// Reads {package, version, read, write, deny, ports, sockets} on stdin. Prints the command it would run, as JSON.
 // It only writes text: seatbelt.py checks it and starts the session.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,7 @@ const command = wrapCommandWithSandboxMacOS({
   needsNetworkRestriction: true,
   allowLocalPorts: ask.ports, // only outgoing. The package's own proxy setting would let a session listen there too
   allowLocalBinding: false,
+  allowUnixSockets: ask.sockets,
   allowAppleEvents: false,
   enableWeakerNetworkIsolation: false,
   allowPty: false, // it would open the owner's Terminal windows too

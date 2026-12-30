@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 from plugins.oma_session_sandbox.settings import SandboxError
 
 if TYPE_CHECKING:
+    from plugins.oma_session_sandbox.desktop.local_ports import LocalPorts
     from plugins.oma_session_sandbox.desktop.session.programs import Table
     from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
 
@@ -21,7 +22,9 @@ class Rules:
 
     read: tuple[str, ...]
     write: tuple[str, ...]
-    ports: tuple[int, ...]  # on 127.0.0.1, and nothing else on any network
+    ports: tuple[int, ...]  # of others on 127.0.0.1 that it may connect to, and nothing else on any network
+    local: tuple[int, ...]  # its own ones, where it may also listen
+    sockets: tuple[str, ...]  # folders in which its programs may talk to each other through a file
     folder: str  # the session's own
 
 
@@ -37,6 +40,10 @@ class System(Protocol):
         ...
 
     def table(self) -> Table: ...
+
+    def local_ports(self) -> LocalPorts:
+        """What gives each session its ``Rules.local``."""
+        ...
 
     def boot(self) -> str:
         """Another text after every start of the computer. Empty when unknown."""

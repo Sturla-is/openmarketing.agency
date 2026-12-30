@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
+from collections.abc import Sequence
 from contextvars import ContextVar
 from functools import partial
+from secrets import token_hex
 from tempfile import TemporaryFile
 from typing import TYPE_CHECKING, Any
 
@@ -12,6 +15,7 @@ from hermes_cli.oma_broker.protocol import CAMOFOX_PREFIX, PASS_ENV
 from plugins.oma_session_sandbox.backend import _KEEP, _PART, Command, SessionBackend
 from plugins.oma_session_sandbox.desktop import limits
 from plugins.oma_session_sandbox.desktop.box import Box
+from plugins.oma_session_sandbox.desktop.channel import Stream
 from plugins.oma_session_sandbox.passes import COMMAND_ENV, Keeper
 
 if TYPE_CHECKING:
@@ -57,8 +61,16 @@ class DesktopBackend(SessionBackend):
         return f"http://127.0.0.1:{self._box.gate.broker_port}{CAMOFOX_PREFIX}"
 
     def exec_prefix(self, *, user: str | None = None, interactive: bool = True) -> list[str]:
-        """None yet: OMA couldn't prove that such a program is its own, as nothing here would have started it."""
+        """None: OMA couldn't prove that such a program is its own, as nothing here would have started it. See ``open_stream``."""
         return []
+
+    def open_stream(self, argv: Sequence[str], *, stderr: int = subprocess.DEVNULL) -> Stream:
+        """A program with open pipes. It gets no pass, and it ends with its caller's ``kill`` or with the session."""
+        with self._lock:
+            self._need_container()
+            box, command = self._box, token_hex(8)
+            return box.channel.open(command, argv, box.environment, box.home, errors=stderr == subprocess.PIPE,
+                                    known=lambda pid: self._launcher.builder.known(box, command, pid) is not None)
 
     # --- commands
     def prepare(self, command: str, cwd: str) -> str:
@@ -121,6 +133,7 @@ class DesktopBackend(SessionBackend):
         def list_ids() -> frozenset[str] | None:
             if (alive := box.channel.commands()) is None:
                 return None
+            alive = frozenset(command for command in alive if not box.watch.let_go(command))
             self._unlist(self._listed - alive)
             return alive
 

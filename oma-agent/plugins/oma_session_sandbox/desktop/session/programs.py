@@ -29,7 +29,7 @@ _ASK = (signal.SIGCONT, signal.SIGTERM)  # a program that is held hears nothing 
 _ASK_S = 1.0  # between asking a program to end and forcing it
 _PAUSE_S = 0.05
 _ROUNDS = 20  # one may start another between the look and the end
-_SOON_S, _LATER_S = 0.02, 1.0  # between two looks: a new command starts more programs than an old one
+SOON_S, LATER_S = 0.02, 1.0  # between two looks: a new command starts more programs than an old one
 _GAP_S = 5.0  # far less than the time in which the system could give out all numbers and begin anew
 
 
@@ -51,6 +51,14 @@ class Table(Protocol):
 
     def ask(self, pid: int) -> Program | None:
         """None when there is no such program or the system doesn't tell."""
+        ...
+
+    def environment(self, pid: int) -> set[bytes] | None:
+        """What *pid* began with, as in ``{b"HOME=/a"}``. None when the system doesn't say."""
+        ...
+
+    def memory(self, pid: int) -> int:
+        """How many bytes *pid* takes from the computer. 0 when the system doesn't say."""
         ...
 
 
@@ -231,16 +239,17 @@ def end(record: Record, command: str | None = None, *, look: bool = True, confir
     return left()
 
 
-def follow(record: Record, changed: threading.Event, busy: Callable[[], bool], looked: Callable[[], bool]) -> None:
-    """Keep *record* up to date until *looked*, which is called after each look, says no. What a program starts is only
-    ours while nothing is missing in between, so this looks often, but not at all while nothing runs."""
-    pause = _SOON_S
+def follow(record: Record, changed: threading.Event, busy: Callable[[], bool], looked: Callable[[], float]) -> None:
+    """Keep *record* up to date. *looked* is called after each look and says how long the next one may wait at most, or 0 to
+    stop. What a program starts is only ours while nothing is missing in between, so this looks often, but not at all while
+    nothing runs."""
+    pause = SOON_S
     while True:
         if changed.wait(pause if busy() else None):
             changed.clear()
-            pause = _SOON_S
+            pause = SOON_S
         with suppress(NoAnswer):
             record.look()
-        if not looked():
+        if not (longest := looked()):
             return
-        pause = min(pause * 1.2, _LATER_S)
+        pause = min(pause * 1.2, longest)

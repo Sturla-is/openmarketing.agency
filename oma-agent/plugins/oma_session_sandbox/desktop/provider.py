@@ -19,7 +19,8 @@ class DesktopProvider(SessionProvider):
     default_cwd = "/"  # no session can work there, so each starts in its own work folder
     env_description = ("a private sandbox of this session on the user's Mac (macOS: bash 3.2 and BSD tools such as sed, date "
                        "and grep), with your work folders at their usual paths. Put temporary files in $TMPDIR: /tmp is closed, "  # no-tmp: ok — it is closed
-                       "and so are the user's own files, programs and network")
+                       "and so are the user's own files, programs and network. A server can only listen on 127.0.0.1, on the "
+                       "ports $OMA_LOCAL_PORTS (as in 20000-20015); port 0 gets a free one of these")
 
     @property
     def description(self) -> str:
@@ -35,4 +36,6 @@ class DesktopProvider(SessionProvider):
         backend = DesktopBackend(self._launcher(), origin, kind, fixed_origin=fixed_origin)
         shell = start_shell(backend, origin, kind, cwd=cwd, timeout=timeout, scratch=backend.scratch)
         shell._hermes_sandbox_home = backend.home  # ty: ignore[unresolved-attribute]  # each session has its own
+        shell.open_stream = backend.open_stream  # ty: ignore[unresolved-attribute]
+        shell.chromium_has_proxy = True  # ty: ignore[unresolved-attribute]  # ``chromium`` there brings its own way to the web
         return shell

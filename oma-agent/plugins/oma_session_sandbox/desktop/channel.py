@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import os
 import queue
+import select
 import socket
 import subprocess
 import tempfile
 import threading
-from collections.abc import Callable, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from pathlib import Path
 from typing import IO
@@ -20,30 +22,23 @@ from plugins.oma_session_sandbox.settings import SandboxError
 
 _START_S = 30.0
 _ANSWER_S = 5.0
+_WORD = 512  # this much fits into a pipe that has room at all
 _END_S = 8.0  # it asks its programs to end, waits a second and forces them
 
 
-class Running:
-    """A command in the sandbox, with what Hermes needs of a ``Popen``."""
+class _Started:
+    """A program in the sandbox, with what Hermes needs of a ``Popen``."""
 
-    def __init__(self, output: int, listener: Listener | None) -> None:
-        self._relay = Relay(output, listener) if listener is not None else None
-        self.stdout: IO[str] = os.fdopen(self._relay.output if self._relay else output, "r", encoding="utf-8", errors="replace")
+    def __init__(self) -> None:
         self.pid = 0
         self.returncode: int | None = None
         self.error: str | None = None
         self.begun, self.done = threading.Event(), threading.Event()
 
     def end(self, code: int) -> None:
-        def then() -> None:
-            self.returncode = code
-            self.done.set()
-
         self.begun.set()
-        if self._relay is None:
-            then()
-        else:
-            self._relay.ended(then)
+        self.returncode = code
+        self.done.set()
 
     def poll(self) -> int | None:
         return self.returncode if self.done.is_set() else None
@@ -54,15 +49,96 @@ class Running:
         assert self.returncode is not None
         return self.returncode
 
+    def close(self) -> None:
+        raise NotImplementedError
+
+
+class Running(_Started):
+    """A command. All that it prints comes out of ``stdout``."""
+
+    def __init__(self, output: int, write: int, listener: Listener | None) -> None:
+        """*write* is the end of *output* that the command prints to. This keeps it until the command ends, for a last word."""
+        super().__init__()
+        self._relay = Relay(output, listener) if listener is not None else None
+        self.stdout: IO[str] = os.fdopen(self._relay.output if self._relay else output, "r", encoding="utf-8", errors="replace")
+        self._write: int | None = write
+        self._last_word = b""
+
+    def explain(self, why: str) -> None:
+        """OMA is about to end the command. *why* becomes the last thing it prints."""
+        self._last_word = f"\n{why}\n".encode()[:_WORD]
+
+    def end(self, code: int) -> None:
+        self.begun.set()
+        write, self._write = self._write, None
+        if write is not None:
+            with suppress(OSError):  # nobody reads it any more
+                if self._last_word and select.select([], [write], [], 0)[1]:  # else its reader is stuck, and this must not be
+                    os.write(write, self._last_word)
+            os.close(write)
+        if self._relay is None:
+            super().end(code)
+        else:
+            self._relay.ended(lambda: super(Running, self).end(code))
+
     def kill(self) -> None:
         """The backend asked the sandbox to end the command with all it started. There is no client besides it."""
+
+    def close(self) -> None:
+        self.stdout.close()
+
+
+class Stream(_Started):
+    """A program with open pipes."""
+
+    def __init__(self, stdin: int, stdout: int, stderr: int | None, end: Callable[[], None]) -> None:
+        super().__init__()
+        self.stdin, self.stdout = os.fdopen(stdin, "wb"), os.fdopen(stdout, "rb")
+        self.stderr = os.fdopen(stderr, "rb") if stderr is not None else None
+        self._end = end
+
+    def kill(self) -> None:
+        self._end()
+
+    terminate = kill
+
+    def communicate(self, data: bytes | None = None, timeout: float | None = None) -> tuple[bytes, bytes | None]:
+        """Raises ``TimeoutExpired`` as a ``Popen`` does, and then the program still runs."""
+        read: dict[IO[bytes], bytes] = {}
+
+        def write() -> None:
+            with suppress(OSError):  # it doesn't want all of it
+                self.stdin.write(data or b"")
+            with suppress(OSError):
+                self.stdin.close()
+
+        pipes = [pipe for pipe in (self.stdout, self.stderr) if pipe is not None]
+        work = [spawn_context_thread(write, name="oma-session-stream")]
+        work += [spawn_context_thread(lambda pipe=pipe: read.update({pipe: pipe.read()}), name="oma-session-stream") for pipe in pipes]
+        for thread in work:
+            thread.start()
+        end = None if timeout is None else time.monotonic() + timeout
+        for thread in work:
+            thread.join(None if end is None else max(0.0, end - time.monotonic()))
+            if thread.is_alive():
+                raise subprocess.TimeoutExpired("a program in the session", timeout or 0)
+        self.wait(None if end is None else max(0.0, end - time.monotonic()))
+        for pipe in pipes:
+            pipe.close()
+        return read[self.stdout], read[self.stderr] if self.stderr is not None else None
+
+    def close(self) -> None:
+        for pipe in (self.stdin, self.stdout, self.stderr):
+            if pipe is not None:
+                with suppress(OSError):
+                    pipe.close()
 
 
 class Channel:
     def __init__(self, argv: Sequence[str], environment: Mapping[str, str], folder: Path) -> None:
         self._socket, other = socket.socketpair()
         self._sending, self._asking = threading.Lock(), threading.Lock()
-        self._commands: dict[str, Running] = {}
+        self._commands: dict[str, Running | Stream] = {}
         self._answers: queue.SimpleQueue[dict[str, object] | None] = queue.SimpleQueue()
         self._asked = 0
         self._ready, self._closed, self._works = threading.Event(), False, False
@@ -94,31 +170,53 @@ class Channel:
         """The command waits until *known* says that its pid is the one of a program of this session. *listener* hears what it
         prints."""
         output, write = os.pipe()
-        running = Running(output, listener)
+        running = Running(output, write, listener)
+        self._begin(running, command, argv, environment, folder, [stdin, write], script, known)
+        return running
+
+    def open(self, command: str, argv: Sequence[str], environment: Mapping[str, str], folder: Path,
+             known: Callable[[int], bool], *, errors: bool) -> Stream:
+        """The same for a program with open pipes. Without *errors*, what it prints as errors is dropped."""
+        (its_input, write), (read, its_output) = os.pipe(), os.pipe()
+        read_errors, its_errors = os.pipe() if errors else (None, os.open(os.devnull, os.O_WRONLY))
+        stream = Stream(write, read, read_errors, lambda: self.end(command))
+        its = [its_input, its_output, its_errors]
+        try:
+            self._begin(stream, command, argv, environment, folder, its, None, known)
+        finally:
+            for file in its:
+                os.close(file)
+        return stream
+
+    def _begin(self, running: Running | Stream, command: str, argv: Sequence[str], environment: Mapping[str, str], folder: Path,
+               files: Sequence[int], script: str | None, known: Callable[[int], bool]) -> None:
         self._commands[command] = running
         try:
             self._send({"do": "start", "id": command, "argv": argv, "env": dict(environment), "cwd": str(folder),
-                        "script": script}, [stdin, write])
+                        "script": script}, files)
         except OSError as error:
-            running.stdout.close()
+            running.close()
             running.end(-9)
             raise SandboxError("This session's sandbox ended while a command was starting.") from error
-        finally:
-            os.close(write)
         if not running.begun.wait(_START_S) or not running.pid:
-            running.stdout.close()
+            running.close()
             if not running.begun.is_set():  # no answer yet: it may still come, and nobody waits for it
                 self.end(command)
                 self._commands.pop(command, None)
                 running.end(-9)
             raise SandboxError(f"A command could not be started in this session's sandbox: {running.error or 'no answer'}.")
         if not known(running.pid):
-            running.stdout.close()
+            running.close()
             self.end(command)
             raise SandboxError("The system doesn't confirm that this command is closed in, so it did not run.")
         with suppress(OSError):  # then it ends without having run, and the caller hears that
             self._send({"do": "go", "id": command})
-        return running
+
+    def explain(self, commands: Iterable[str], why: str) -> None:
+        """*commands* are about to be ended. Those that still run say *why* at the end."""
+        for command in commands:
+            if isinstance(running := self._commands.get(command), Running):
+                running.explain(why)
 
     def end(self, command: str) -> None:
         """End it and all it started. Returns at once."""

@@ -14,7 +14,8 @@ import pytest
 
 from plugins.oma_session_sandbox.desktop import box as box_module
 from plugins.oma_session_sandbox.desktop import saved
-from plugins.oma_session_sandbox.desktop.session.programs import NoAnswer, Program, Record, end, send
+from plugins.oma_session_sandbox.desktop.bounds import Bounds
+from plugins.oma_session_sandbox.desktop.session.programs import LATER_S, SOON_S, NoAnswer, Program, Record, end, send
 
 BEGAN = 1_000_000_000
 LAUNCHD, APP, OMA, FIRST = 1, 40, 50, 1000  # unique numbers
@@ -28,6 +29,8 @@ class Computer:
         self.sent: list[tuple[int, int]] = []
         self.deaf: set[int] = set()  # programs that go on after being asked to end
         self.held: set[int] = set()
+        self.uses: dict[int, int] = {}  # bytes of memory
+        self.began: dict[int, set[bytes]] = {}  # their environment
         self.next = FIRST
         self.add(1, LAUNCHD, 0, above=0, started=BEGAN - 900)
         self.add(os.getppid(), APP, LAUNCHD, above=1, started=BEGAN - 800)
@@ -63,6 +66,12 @@ class Computer:
 
     def ask(self, pid: int) -> Program | None:
         return self.list.get(pid)
+
+    def memory(self, pid: int) -> int:
+        return self.uses.get(pid, 0)
+
+    def environment(self, pid: int) -> set[bytes] | None:
+        return self.began.get(pid)
 
     def deliver(self, pid: int, number: int) -> None:
         self.sent.append((pid, number))
@@ -378,6 +387,9 @@ class FakeSystem:
     def boot(self) -> str:
         return "this start"
 
+    def local_ports(self) -> SimpleNamespace:
+        return SimpleNamespace(hold=lambda ports: None, free=lambda ports: None)
+
     def holds(self, folder: Path, pid: int) -> bool:
         return self.yes
 
@@ -391,11 +403,14 @@ def builder(computer, monkeypatch, tmp_path):
     return made
 
 
+PORTS = saved.Ports((40001, 40002), (20000, 20001))
+
+
 def _box(computer: Computer, folder: Path, *, ends: bool) -> SimpleNamespace:
     folder.mkdir()
-    watch = saved.Watch(computer, computer.first.pid, folder, (40001, 40002), "this start")
+    watch = saved.Watch(computer, computer.first.pid, folder, PORTS, "this start", Bounds(1000, 100), lambda *_: None)
     channel = SimpleNamespace(close=lambda: ends, reap=lambda: None)
-    return SimpleNamespace(folder=folder, watch=watch, channel=channel, gate=SimpleNamespace(stop=list, ports=(40001, 40002)))
+    return SimpleNamespace(folder=folder, watch=watch, channel=channel, ports=PORTS, gate=SimpleNamespace(stop=list))
 
 
 def test_the_end_of_a_session_when_every_program_looks_closed_in(computer, builder, tmp_path):
@@ -420,15 +435,17 @@ def test_a_session_of_a_dead_run_is_ended_by_its_record(computer, builder, tmp_p
     one = box.watch.start("one", computer.run(computer.first.unique).pid)
     box.watch._looked()
     later = computer.run(one.unique)  # after the last time it was saved
-    builder._gates.hold = lambda ports: None
+    held = []
+    builder._gates.hold = builder._local.hold = held.append
     assert builder.remove_left(box.folder) is False
     assert computer.hit() == {computer.first.pid, one.pid} and later.pid in computer.list
+    assert held == list(PORTS)  # what still runs may listen there
 
 
 @pytest.mark.parametrize("damage", [
-    None, "", "[]", "{}", '{"boot": "this start"}', '{"boot": "this start", "ports": [], "first": [1], "programs": []}',
-    '{"boot": "this start", "ports": [], "first": [1, 1, 1, 1, 1, 1], "programs": [[0, 0, 0, 0, 0, 0]]}',
-    '{"boot": "this start", "ports": [], "first": [1, 1, 1, 1, 1, 1], "programs": "all"}'])
+    None, "", "[]", "{}", '{"boot": "this start"}', '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1], "programs": []}',
+    '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": [[0, 0, 0, 0, 0, 0]]}',
+    '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": "all"}'])
 def test_a_missing_or_broken_record_ends_nobody(computer, builder, tmp_path, damage):
     folder = tmp_path / "s"
     folder.mkdir()
@@ -453,7 +470,7 @@ def test_a_record_that_names_every_program_of_the_owner_ends_nobody(computer, bu
     folder = tmp_path / "s"
     folder.mkdir()
     everyone = Record(computer, computer.first, computer.programs(), whole=True)
-    saved.save(folder, everyone, (), "this start")
+    saved.save(folder, everyone, saved.Ports(), "this start")
     builder.remove_left(folder)
     assert computer.sent == []
 
@@ -486,3 +503,86 @@ def test_no_program_that_runs_now_is_closed_in_in_a_session_of_ours(tmp_path):
         for name in made:
             (folder / name).touch()
         assert [program.pid for program in everyone if system.holds(folder, program.pid)] == []
+
+
+# --- a session that uses too much
+
+
+def _bounded(computer: Computer, builder, folder: Path) -> SimpleNamespace:
+    """As ``Builder.build`` makes it, with room for 1000 bytes and 100 programs."""
+    box, said = _box(computer, folder, ends=True), {}
+    box.channel.explain = lambda commands, why: said.update(dict.fromkeys(commands, why))
+    box.watch._end = lambda commands, why: builder._stop(box, commands, why)
+    box.said = said
+    return box
+
+
+def test_a_session_with_too_much_memory_ends_its_own_commands_and_nothing_else(computer, builder, tmp_path):
+    box = _bounded(computer, builder, tmp_path / "s")
+    one, two = (box.watch.start(name, computer.run(computer.first.unique, session=0).pid) for name in ("one", "two"))
+    child = computer.run(one.unique)
+    computer.uses = dict.fromkeys(computer.strangers, 10**9) | {one.pid: 200, two.pid: 200, child.pid: 100}  # the owner's count for nothing
+    computer.uses[computer.first.pid] = 0
+    box.watch.record.look()
+    assert box.watch._looked() == saved._NEAR_S  # it uses much more than at the last look
+    assert box.watch._looked() == LATER_S and not computer.sent
+    computer.uses[child.pid] = 101
+    assert box.watch._looked() == saved._NEAR_S and not computer.sent  # more than half: OMA looks more often
+    computer.uses[child.pid] = 601
+    computer.deaf.add(child.pid)
+    assert box.watch._looked() == SOON_S
+    assert computer.hit() == {one.pid, two.pid, child.pid} and (child.pid, signal.SIGKILL) in computer.sent
+    assert computer.first.pid in computer.list  # the session goes on
+    assert set(box.said) == {"one", "two"} and "GB of memory together" in box.said["one"] and "\n" not in box.said["one"]
+
+
+def test_a_session_with_too_many_programs_ends_them(computer, builder, tmp_path):
+    box = _bounded(computer, builder, tmp_path / "s")
+    one = box.watch.start("one", computer.run(computer.first.unique, session=0).pid)
+    many = {computer.run(one.unique).pid for _ in range(98)}
+    box.watch.record.look()
+    assert box.watch._looked() == saved._NEAR_S and not computer.sent  # 100 with the first one
+    many.add(computer.run(one.unique).pid)
+    box.watch.record.look()
+    box.watch._looked()
+    assert computer.hit() == many | {one.pid} and "more than 100 programs" in box.said["one"]
+
+
+def test_a_session_that_uses_too_much_without_a_command_is_left(computer, builder, tmp_path):
+    box = _bounded(computer, builder, tmp_path / "s")
+    computer.uses[computer.first.pid] = 10**9
+    box.watch._looked()
+    assert not computer.sent and not box.said
+
+
+def test_when_nobody_answers_a_session_that_uses_too_much_is_left(computer, builder, tmp_path):
+    box = _bounded(computer, builder, tmp_path / "s")
+    one = box.watch.start("one", computer.run(computer.first.unique).pid)
+    computer.uses[one.pid], computer.programs = 1001, list
+    box.watch._looked()
+    assert not computer.sent
+
+
+def test_the_bounds_of_this_mac():
+    if sys.platform != "darwin":
+        pytest.skip("only a Mac has these")
+    bounds = Bounds.of_this_mac()
+    assert 1 << 30 <= bounds.memory <= 4 << 30 and 100 < bounds.programs <= 2048
+    assert bounds.broken(bounds.memory, bounds.programs) is None
+    assert "more than 4 GB" in Bounds(4 << 30, 9).broken((4 << 30) + 1, 1) and "1.5 GB" in Bounds(3 << 29, 9).broken(4 << 30, 1)
+
+
+def test_what_a_command_left_without_its_pass_no_longer_counts_as_that_command(computer, tmp_path):
+    watch = _box(computer, tmp_path / "s", ends=True).watch
+    one = watch.start("one", computer.run(computer.first.unique).pid)
+    child = computer.run(one.unique)
+    watch.record.look()
+    computer.began = {one.pid: {b"OMA_COMMAND=one"}, child.pid: {b"HOME=/a"}}
+    assert not watch.let_go("one")
+    computer.ended(one)
+    watch.record.look()
+    assert watch.let_go("one")  # a browser that stays open
+    computer.began[child.pid] = {b"OMA_COMMAND=one"}
+    assert not watch.let_go("one")
+    computer.began = {}  # the system doesn't say
+    assert not watch.let_go("one") and not watch.let_go("nothing left")

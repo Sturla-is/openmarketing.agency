@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 
 if __package__:
     from .programs import Program
@@ -30,10 +31,16 @@ class _UniqueInfo(ctypes.Structure):
                 ("other", ctypes.c_uint64 * 3)]
 
 
+class _Usage(ctypes.Structure):  # rusage_info_v0
+    _fields_ = [("uuid", ctypes.c_uint8 * 16), ("others", ctypes.c_uint64 * 7), ("footprint", ctypes.c_uint64),
+                ("times", ctypes.c_uint64 * 2)]
+
+
 class MacTable:
     def __init__(self) -> None:
         self._library = ctypes.CDLL("/usr/lib/libproc.dylib")
         self._library.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+        self._library.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
         self._library.proc_listpids.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int]
 
     def programs(self) -> list[Program]:
@@ -61,6 +68,22 @@ class MacTable:
         except OSError:
             session = 0
         return Program(pid, numbers.unique, numbers.parent, info.seconds * 1_000_000 + info.millionths, info.above, session)
+
+    def memory(self, pid: int) -> int:
+        """What Activity Monitor shows as its memory."""
+        usage = _Usage()
+        return usage.footprint if self._library.proc_pid_rusage(pid, 0, ctypes.byref(usage)) == 0 else 0
+
+    @staticmethod
+    def environment(pid: int) -> set[bytes] | None:
+        """None for the system's own programs, always."""
+        library, size = ctypes.CDLL(None), ctypes.c_size_t(1 << 20)
+        name, data = (ctypes.c_int * 3)(1, 49, pid), ctypes.create_string_buffer(size.value)  # CTL_KERN, KERN_PROCARGS2
+        if library.sysctl(name, 3, data, ctypes.byref(size), None, ctypes.c_size_t(0)) != 0 or size.value < 4:
+            return None
+        count, (_, _, rest) = int.from_bytes(data.raw[:4], sys.byteorder), data.raw[4:size.value].partition(b"\0")
+        words = rest.lstrip(b"\0").split(b"\0")[count:]
+        return set(words[:words.index(b"")] if b"" in words else words) or None
 
     @staticmethod
     def boot() -> str:

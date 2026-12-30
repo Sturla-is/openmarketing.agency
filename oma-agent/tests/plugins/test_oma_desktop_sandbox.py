@@ -11,17 +11,21 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from contextlib import suppress
+from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from terminal_backends import streams
 from terminal_backends.session_origin import Origin
 from tests.waiting import wait_until
 
@@ -41,6 +45,7 @@ if sys.platform == "darwin":
     from hermes_cli.oma_broker.protocol import Exit, Output
     from hermes_cli.oma_broker.server import Broker
     from plugins.oma_session_sandbox.desktop import backend as backend_module
+    from plugins.oma_session_sandbox.desktop import box as box_module
     from plugins.oma_session_sandbox.desktop import launcher as launcher_module
     from plugins.oma_session_sandbox.desktop import provider as provider_module
     from plugins.oma_session_sandbox.desktop.launcher import DesktopLauncher
@@ -56,8 +61,9 @@ _TOOLS = tuple(Path(folder) for folder in os.environ.get("OMA_DESKTOP_TOOLS", ""
 class Site(threading.Thread):
     """A small web server on this Mac. It keeps the first line of each request."""
 
-    def __init__(self, host: str = "127.0.0.1", family: int = socket.AF_INET, path: Path | None = None) -> None:
+    def __init__(self, host: str = "127.0.0.1", family: int = socket.AF_INET, path: Path | None = None, tls: ssl.SSLContext | None = None) -> None:
         super().__init__(daemon=True)
+        self.tls = tls
         self.asked: list[bytes] = []
         if path is not None:
             self.listener = socket.socket(socket.AF_UNIX)
@@ -77,10 +83,41 @@ class Site(threading.Thread):
             with peer:
                 peer.settimeout(5)
                 try:
+                    if self.tls is not None:
+                        peer = self.tls.wrap_socket(peer, server_side=True)
                     self.asked.append(peer.recv(65536).partition(b"\r\n")[0])
                     peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nserved")
                 except OSError:
                     pass
+
+
+def _certificates(folder: Path) -> tuple[Path, ssl.SSLContext]:
+    """An authority that only sessions of this test know, and what "site.example" has from it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    def make(name: str, by: tuple | None):
+        key, subject = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        now, (issuer, signer) = datetime.now(UTC), by or (subject, key)
+        cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer).public_key(key.public_key())
+                .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=2))
+                .add_extension(x509.BasicConstraints(ca=by is None, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(True, False, False, False, False, by is None, by is None, False, False), critical=True)
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()), critical=False)
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False).sign(signer, hashes.SHA256()))
+        return subject, key, cert.public_bytes(serialization.Encoding.PEM)
+
+    folder.mkdir()
+    subject, key, authority = make("authority.example", None)
+    _, own, cert = make("site.example", (subject, key))
+    (folder / "ca.pem").write_bytes(authority)
+    (folder / "site.pem").write_bytes(cert + own.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(folder / "site.pem")
+    return folder / "ca.pem", context
 
 
 def outside(*argv: str, **options) -> subprocess.CompletedProcess[str]:
@@ -95,14 +132,15 @@ def _free_port() -> int:
 class Mac:
     """One OMA: its folder with secrets, two campaigns, a broker, and an agent process with its sessions."""
 
-    def __init__(self, patch: pytest.MonkeyPatch) -> None:
+    def __init__(self, patch: pytest.MonkeyPatch, temp: Path | None = None) -> None:
+        """The sessions get their folders in *temp*, or in a folder of its own."""
         # The name of a socket may have 104 characters, and some temporary folders are long.
         short = None if len(tempfile.gettempdir()) < 60 else "/tmp"  # no-tmp: ok — see above
         self.folder = Path(tempfile.mkdtemp(prefix="oma-d-", dir=short)).resolve()
         self.patch, self.root = patch, self.folder / "OMA data" / ".oma" / "agent"  # as on a Mac, with a space
-        self.temp, self.state = self.folder / "t", self.folder / "state"
+        self.temp, self.state = temp or self.folder / "t", self.folder / "state"
         for folder in (self.root, self.temp, self.root / "profiles" / "other", self.folder / "Documents"):
-            folder.mkdir(parents=True)
+            folder.mkdir(parents=True, exist_ok=True)
         self.secrets = {
             "keys": self.root / ".env", "sign-ins": self.root / "auth.json", "sessions database": self.root / "state.db",
             "cards database": self.root / "kanban.db", "the app's key": self.root.parent / "keys" / "api.key",
@@ -127,12 +165,15 @@ class Mac:
         patch.setitem(sys.modules, "hermes_cli.oma_broker.table", table)
         patch.setattr(broker_package, "table", table, raising=False)
         self.site = Site()  # what "a public address" leads to
+        self.ca_file, tls = _certificates(self.folder / "certificates")
+        self.safe_site = Site(tls=tls)
         patch.setattr(addresses, "public_address", lambda: None)  # it would ask a service on the web
         patch.setattr(webproxy, "_lookup", lambda host, port: [ip_address(PUBLIC)] if host == "site.example" else [])
         dial = webproxy._dial
 
         async def to_site(address, port):
-            return await dial(ip_address("127.0.0.1"), self.site.port) if str(address) == PUBLIC else await dial(address, port)
+            site = self.safe_site if port == 443 else self.site
+            return await dial(ip_address("127.0.0.1"), site.port) if str(address) == PUBLIC else await dial(address, port)
 
         patch.setattr(webproxy, "_dial", to_site)
         self.gate_port, self.proxy_port = _free_port(), _free_port()
@@ -143,14 +184,12 @@ class Mac:
         self.shells: list = []
 
     def settings(self, **changes) -> DesktopSettings:
-        import certifi
-
         from pm import installed_package
 
         node = installed_package("node", allow_outdated=True)
         assert node is not None and RUNTIME is not None
-        values = {"run_dir": self.folder / "run", "install": "here", "gate_port": self.gate_port, "proxy_port": self.proxy_port,
-                  "node": node.binary, "runtime": RUNTIME, "ca_file": Path(certifi.where()).resolve(), "state_dir": self.state,
+        values = {"run_dir": self.folder / "run", "install": self.folder.name, "gate_port": self.gate_port, "proxy_port": self.proxy_port,
+                  "node": node.binary, "runtime": RUNTIME, "ca_file": self.ca_file, "state_dir": self.state,
                   "session_files": REPO / "oma" / "images" / "session", "tools": _TOOLS}
         return DesktopSettings(**values | changes)
 
@@ -165,6 +204,8 @@ class Mac:
             shell.cleanup()
         self.broker.stop()
         audit.configure(None)
+        with suppress(OSError):  # not empty: something of a session is left, and it says where
+            self.launcher._sessions.rmdir()
         shutil.rmtree(self.folder, ignore_errors=True)
 
 
@@ -252,6 +293,26 @@ def test_hermes_and_oma_reach_the_broker_with_the_commands_pass(mac, shell):
 def test_the_public_web_works_through_omas_proxy(mac, shell, program):
     code, said = run(shell, program)
     assert code == 0 and "served" in said and mac.site.asked[-1].startswith(b"GET /page")
+
+
+@pytest.mark.parametrize("program", [
+    "curl -sS https://site.example/page",
+    "python3 -c 'import urllib.request as r; print(r.urlopen(\"https://site.example/page\").read().decode())'",
+    "node -e 'fetch(\"https://site.example/page\").then(a => a.text()).then(console.log)'",
+    "python3 -m pip download --no-deps --retries 0 --index-url https://site.example/page nothing",
+    "uv pip install --no-config --target x --index-url https://site.example/page nothing"])
+def test_every_program_can_check_a_sites_certificate(mac, shell, program):
+    """None of them can ask macOS for that: its service for it is closed in a session."""
+    before = len(mac.safe_site.asked)
+    _, said = run(shell, f'cd "$TMPDIR"; {program} 2>&1')
+    assert any(line.startswith(b"GET /page") for line in mac.safe_site.asked[before:]), said
+
+
+def test_the_seo_tools_keep_their_things_in_the_agents_lasting_folder(mac, shell):
+    code, said = run(shell, 'mkdir -p "$SEO_DATA_DIR" && echo "$SEO_HOME|$SEO_DATA_DIR|$SEO_PROFILE_DIR|$SEO_CONFIG_DIR"')
+    home = mac.root / "oma" / "agents" / "default" / "saves" / "seo"
+    assert code == 0 and said.strip() == "|".join(map(str, (home, home / "runtime", home / "credentials", home / "dataforseo")))
+    assert (home / "runtime").is_dir()
 
 
 def test_chromium_works_and_stays_closed_in(mac, shell):
@@ -370,7 +431,7 @@ def test_other_services_of_this_mac_can_not_be_reached(mac, shell):
     for host, port in (("127.0.0.1", mac.site.port), ("localhost", mac.site.port), ("::1", six.port),
                        ("127.0.0.1", mac.gate_port), ("127.0.0.1", mac.proxy_port)):
         socket.create_connection((host, port), 3).close()
-        assert _connects(shell, host, port) == ("refused 8" if host == "localhost" else "refused 1"), (host, port)
+        assert _connects(shell, host, port) == "refused 1", (host, port)
     six.listener.close()
 
 
@@ -424,10 +485,78 @@ def test_one_session_can_not_use_the_way_out_of_another(shell, other):
         assert _connects(shell, "127.0.0.1", port) == "refused 1"
 
 
-def test_a_session_can_not_offer_a_service(shell):
-    code = "import socket\ns = socket.create_server(('127.0.0.1', 0))\nprint('listens')\n"
-    assert "listens" in outside(sys.executable, "-c", code).stdout
-    assert "listens" not in python(shell, code)[1]
+_LISTENS = """
+import errno, socket, sys
+kinds = {"tcp": socket.SOCK_STREAM, "udp": socket.SOCK_DGRAM}
+for word in sys.argv[1:]:
+    kind, address, port = word.split(",")
+    with socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET, kinds[kind]) as one:
+        for option in (socket.SO_REUSEADDR, socket.SO_REUSEPORT):
+            one.setsockopt(socket.SOL_SOCKET, option, 1)
+        try:
+            one.bind((address, int(port)))
+            kind == "udp" or one.listen()
+            print("listens")
+        except OSError as error:
+            print(errno.errorcode[error.errno])
+"""
+
+
+def _listens(shell, *words: str) -> list[str]:
+    script = backend(shell)._box.temp / "listens.py"
+    script.write_text(_LISTENS)
+    return run(shell, f'python3 -I "{script}" {" ".join(words)}')[1].split()  # -I: without what OMA loads first
+
+
+def test_a_session_can_only_listen_on_its_own_ports_and_only_for_this_mac(shell, other):
+    ours, theirs = backend(shell)._box.ports.local, backend(other)._box.ports.local
+    port, free = ours[2], _free_port()
+    addresses = ["0.0.0.0", *backend(shell)._launcher.builder._local._addresses()]
+    closed = [*(f"tcp,{address},{port}" for address in addresses), f"tcp,::,{port}", f"tcp,::1,{port}",
+              f"tcp,::ffff:127.0.0.1,{port}", f"udp,127.0.0.1,{port}", f"tcp,127.0.0.1,{theirs[0]}", f"tcp,127.0.0.1,{free}",
+              "tcp,127.0.0.1,0"]
+    assert _listens(shell, f"tcp,127.0.0.1,{port}") == ["listens"]
+    assert _listens(shell, *closed) == ["EADDRINUSE"] * len(addresses) + ["EPERM"] * (len(closed) - len(addresses))
+    outside_all = [word.replace(str(port), str(free)).replace(str(theirs[0]), str(free)) for word in closed]
+    script = backend(shell)._box.temp / "listens.py"
+    assert outside(sys.executable, "-I", str(script), *outside_all).stdout.split() == ["listens"] * len(closed)
+
+
+def test_a_session_reaches_its_own_server_and_nobody_elses(mac, shell, other):
+    start = ("cd \"$TMPDIR\" && echo mine > page.txt && (python3 -c \"import http.server as h; s = h.HTTPServer(('localhost', 0), "
+             "h.SimpleHTTPRequestHandler); print(s.server_port, flush=True); s.serve_forever()\" > port 2>/dev/null &) ; "
+             "until [ -s port ]; do sleep 0.05; done; cat port")
+    port = int(run(shell, start)[1].split()[0])
+    try:
+        assert port in backend(shell)._box.ports.local
+        for name in ("127.0.0.1", "localhost"):
+            assert run(shell, f"curl -sS http://{name}:{port}/page.txt")[1].strip() == "mine"
+            ask = f"fetch('http://{name}:{port}/page.txt').then((answer) => answer.text()).then(console.log)"
+            assert run(shell, f'node -e "{ask}"')[1].strip() == "mine"
+        assert "mine" in outside("curl", "-sS", "--noproxy", "*", f"http://127.0.0.1:{port}/page.txt").stdout  # so it is there
+        assert _connects(other, "127.0.0.1", port) == "refused 1"
+        answer = run(other, f"curl -sS --noproxy '' -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/page.txt")[1]
+        assert answer.strip().endswith("403"), answer  # nor through the way out
+    finally:
+        run(shell, "pkill -f serve_forever; kill %1; rm -f port")
+    for theirs in (mac.gate_port, mac.proxy_port, mac.site.port):
+        socket.create_connection(("127.0.0.1", theirs), 3).close()
+        assert _connects(shell, "127.0.0.1", theirs) == "refused 1"
+
+
+def test_programs_of_a_session_can_talk_through_a_file_of_its_own(mac, shell):
+    code = ("import os, socket, sys, threading\nfor folder in (os.environ['HOME'], os.environ['TMPDIR']):\n    path = os.path.join(folder, 's')\n"
+            "    one = socket.socket(socket.AF_UNIX)\n    one.bind(path)\n    one.listen()\n    two = socket.socket(socket.AF_UNIX)\n"
+            "    two.connect(path)\n    os.remove(path)\n    print('talked')\nprint(len(os.environ['TMPDIR'].encode()))")
+    said = run(shell, f'python3 -c "{code}"')[1].split()
+    assert said[:2] == ["talked", "talked"]
+    path = mac.folder / "u"  # a link in the session's own folder leads nowhere else
+    site = Site(path=path)
+    link = f"cd \"$TMPDIR\" && ln -sf '{path}' link && python3 -c \"import socket; socket.socket(socket.AF_UNIX).connect('link'); print('connected')\""
+    code, said = run(shell, link)
+    assert code != 0 and "connected" not in said.split()
+    assert "connected" in outside(sys.executable, "-c", f"import socket; socket.socket(socket.AF_UNIX).connect({str(path)!r}); print('connected')").stdout
+    site.listener.close()
 
 
 # --- the rest of the Mac
@@ -678,7 +807,8 @@ def test_a_session_that_says_the_number_of_a_stranger_runs_nothing(mac, shell):
 
 # --- for the app
 
-def test_each_running_command_is_on_the_apps_list(mac, shell):
+def test_each_running_command_is_on_the_apps_list(mac, shell, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP_RUN", "a-mark")
     folder = mac.state / "commands"
     found: list[dict] = []
     thread = threading.Thread(target=lambda: run(shell, "sleep 3 # " + "x" * 300))
@@ -690,8 +820,8 @@ def test_each_running_command_is_on_the_apps_list(mac, shell):
 
     wait_until(listed, timeout=10)
     row = next(row for row in found if row["command"].startswith("sleep 3"))
-    assert set(row) == {"id", "pid", "pgid", "profile", "campaign", "card", "command", "startedAt", "progress"}
-    assert row["profile"] == "default" and row["progress"] is None and len(row["command"]) == 200
+    assert set(row) == {"id", "pid", "pgid", "profile", "campaign", "card", "command", "startedAt", "progress", "run"}
+    assert row["run"] == "a-mark" and row["profile"] == "default" and row["progress"] is None and len(row["command"]) == 200
     assert os.getpgid(row["pid"]) == row["pgid"] == row["pid"]
     file = folder / f"{row['id']}.json"
     assert file.stat().st_mode & 0o777 == 0o600
@@ -792,3 +922,69 @@ def test_one_line_sends_signals():
     found = [(path.name, line.strip()) for path in Path(backend_module.__file__).parent.rglob("*.py")
              for line in path.read_text().splitlines() if sends.search(line) and "def kill" not in line]
     assert found == [("programs.py", "(deliver or os.kill)(pid, number)")]
+
+
+# --- programs with open pipes
+
+def test_a_program_with_open_pipes_runs_in_the_session(shell):
+    with pytest.raises(subprocess.TimeoutExpired):
+        streams.run_in(shell, ["sleep", "60"], timeout=0.5)
+    done = streams.run_in(shell, ["bash", "-c", 'cat; echo "$HOME [$OMA_PASS]" >&2; exit 3'], stdin=b"x" * 5_000_000, timeout=30)
+    assert (done.returncode, len(done.stdout), done.stderr) == (3, 5_000_000, f"{backend(shell).home} []\n".encode())
+    stream = streams.open_stream(shell, ["python3", "-u", "-c", "for line in open(0): print(line.upper(), end='')"])
+    for word in (b"one\n", b"two\n"):
+        stream.stdin.write(word)
+        stream.stdin.flush()
+        assert stream.stdout.readline() == word.upper()
+    assert stream.poll() is None and stream.stderr is None
+    record = backend(shell)._box.watch.record
+    assert stream.pid in {program.pid for program in record.programs()}  # OMA knows it as its own
+    wait_until(lambda: not shell.is_busy(), timeout=20)  # it doesn't count as a command
+    assert stream.poll() is None
+    stream.kill()
+    assert stream.wait(10) != 0
+    stream.close()
+
+
+def test_a_program_with_open_pipes_is_closed_in_too(mac, shell):
+    done = streams.run_in(shell, ["cat", str(mac.secrets["keys"])])
+    assert done.returncode != 0 and b"not permitted" in done.stderr and SECRET.encode() not in done.stdout
+
+
+def test_a_program_with_open_pipes_ends_with_its_session(mac):
+    shell = mac.open("chat-with-a-stream")
+    stream = streams.open_stream(shell, ["cat"])
+    shell.cleanup()
+    assert stream.wait(10) != 0 and stream.stdout.read() == b""
+    stream.close()
+
+
+# --- how much a session may use
+
+@pytest.fixture
+def small(mac, monkeypatch):
+    monkeypatch.setattr(box_module.Bounds, "of_this_mac", classmethod(lambda cls: cls(400 << 20, 40)))
+    made = mac.open("chat-with-little-room")
+    yield made
+    made.cleanup()
+
+
+@pytest.mark.live_system_guard_bypass  # what a command starts loses its parent when the command ends
+def test_a_session_that_takes_too_much_memory_loses_its_commands(small):
+    run(small, "echo kept > kept.txt; (sleep 300 &) ; (python3 -c \"import time; x = b'x' * (150 << 20); time.sleep(300)\" &) ; true")
+    begun = time.monotonic()
+    code, said = python(small, "import time\nprint('begun', flush=True)\nkept = []\nfor _ in range(60):\n  kept.append(b'x' * (20 << 20))\n"
+                               "  time.sleep(0.05)\nprint('done')\ntime.sleep(60)\n")
+    assert code != 0 and said.startswith("begun") and "done" not in said, said
+    assert "used more than 0.391 GB of memory together" in said
+    assert time.monotonic() - begun < 15
+    wait_until(lambda: len(backend(small)._box.watch.record.programs()) == 1, timeout=10)
+    assert run(small, "cat kept.txt")[1].strip() == "kept"  # the session is still the same
+
+
+@pytest.mark.live_system_guard_bypass
+def test_a_session_that_starts_too_many_programs_loses_them(small):
+    code, said = run(small, "for n in $(seq 80); do sleep 300 & done; echo started; sleep 300")
+    assert code != 0 and "more than 40 programs running at once" in said, said
+    wait_until(lambda: len(backend(small)._box.watch.record.programs()) == 1, timeout=10)
+    assert run(small, "echo again")[1].strip() == "again"

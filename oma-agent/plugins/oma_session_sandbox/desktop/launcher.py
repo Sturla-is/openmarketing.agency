@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import itertools
 import logging
 import os
+import secrets
 import stat
 import tempfile
 import threading
 from pathlib import Path
-from secrets import token_hex
 from typing import TYPE_CHECKING
 
 from plugins.oma_session_sandbox.broker import Broker, Opened
@@ -37,11 +39,14 @@ class DesktopLauncher(Launcher):
         # Not the start of the other one, which looks for Docker.
         self.settings, self._system = settings, system()
         self.broker = Broker(settings.control_socket)
-        self.runs = Runs(settings.run_dir / "launcher")
+        self.runs = Runs(settings.run_dir / "launcher", id_bytes=4)
         self.builder = Builder(settings, self._system)
         self.records = Records(settings.state_dir, self.runs.id)
         # Not in OMA's own folder: its path has a space on a Mac, and many programs can't have that in their home.
-        self._sessions = Path(tempfile.gettempdir()).resolve() / f"oma-{settings.install}"
+        # Short, as programs that talk to each other through a file have room for 103 letters, and the temporary folder of a
+        # Mac's user takes 56.
+        name = hashlib.sha256(settings.install.encode()).hexdigest()[:6]
+        self._sessions = Path(tempfile.gettempdir()).resolve() / f"oma-{name}"
         self._slot_wait = slot_wait
         self._lock = threading.Lock()
         self._names: set[str] = set()
@@ -60,8 +65,9 @@ class DesktopLauncher(Launcher):
 
     def build(self, opened: Opened, origin: Origin) -> Box:  # ty: ignore[invalid-method-override]
         self.clean_up()
-        folder = self._sessions / f"{self.runs.id}-{token_hex(6)}"
         with self._lock:
+            names = (f"{self.runs.id}-{number:02x}" for number in itertools.count(secrets.randbelow(256)))
+            folder = self._sessions / next(name for name in names if name not in self._names and not (self._sessions / name).exists())
             self._names.add(folder.name)
         try:
             return self._build(folder, opened, origin)
