@@ -1089,6 +1089,10 @@ export const area: ToolArea = {
       "The session sandbox's switch is for the signed-in owner in Console only, so its state is shown there.",
     "route:app/api/settings/sandbox/route.ts#POST":
       "Switching the session sandbox is the owner's own click in Console; an agent holding an MCP key could otherwise take its own protection away.",
+    "route:app/api/desktop/activity/route.ts#GET":
+      "Feeds the bar at the top of the desktop app with the heavy work on this computer; it exists only there.",
+    "route:app/api/desktop/activity/route.ts#POST":
+      "Pausing the owner's computer, or using its battery, is the owner's own click in the desktop app.",
     "route:app/api/approvals/waiting/route.ts#GET":
       "Tells the rail whether to draw its red dot on Approvals; list_approvals returns the same rows with everything in them.",
     "route:app/api/campaigns/[id]/publications/[publicationId]/browser/screen/route.ts#GET":

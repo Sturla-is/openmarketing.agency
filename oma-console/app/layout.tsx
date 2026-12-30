@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/design-system/confirm-dialog";
+import { HeavyWork } from "@/components/shell/heavy-work";
 import { ProductAnalytics } from "@/components/shell/product-analytics";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { browserAnalytics } from "@/lib/server/shared/product-analytics";
 import "./globals.css";
 
@@ -14,10 +16,14 @@ export const metadata: Metadata = {
 /** OpenUI mounts its Inspect widget in development unless this flag is already set when its package loads. */
 const disableOpenUIDevtools = 'globalThis[Symbol.for("openui.devtools.autoMount")]=true;';
 
-/** Product analytics follows the installation's live setting, so it is read per request, never baked into a page. */
-async function AnalyticsBoot() {
+/**
+ * Product analytics follows the installation's live setting, so it is read per request, never baked into a page. The same
+ * goes for the desktop app's bar about heavy work.
+ */
+async function LiveParts() {
   await connection();
-  return <ProductAnalytics analytics={await browserAnalytics()} />;
+  const analytics = <ProductAnalytics analytics={await browserAnalytics()} />;
+  return isDesktop() ? <><HeavyWork />{analytics}</> : analytics;
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -34,7 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <ConfirmDialog />
         <Suspense fallback={null}>
-          <AnalyticsBoot />
+          <LiveParts />
         </Suspense>
       </body>
     </html>
