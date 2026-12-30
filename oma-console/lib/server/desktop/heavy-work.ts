@@ -96,16 +96,16 @@ export async function readHeavyWork(): Promise<HeavyWorkStatus> {
   return { paused, cpuPercent: cpuPercent.parse(rest.cpuPercent), items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
 }
 
-/** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting, and while it can't be read. */
+/** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting, and while it can't be read or saved. */
 export async function readComputerShare() {
-  return isDesktop() ? readHeavyWork().then((status) => status.cpuPercent, () => undefined) : undefined;
+  return isDesktop() && stateDir() ? readHeavyWork().then((status) => status.cpuPercent, () => undefined) : undefined;
 }
 
 /** Who is signed in, or null. When that couldn't be checked it says so: then the bar stays, which it doesn't after signing out. */
 export async function owner(token: string | undefined, check: (token: string) => Promise<Result<ApiUser>>) {
   if (!token) return null;
   const answer = await check(token);
-  if (!answer.ok && answer.error.status >= 500) throw new ApiError(503, "OMA couldn’t check who is signed in. Try again.");
+  if (!answer.ok && (answer.error.status >= 500 || [408, 429].includes(answer.error.status))) throw new ApiError(503, "OMA couldn’t check who is signed in. Try again.");
   return answer.ok ? answer.data : null;
 }
 

@@ -258,7 +258,7 @@ test("only a rejected sign-in is signed out: when nobody could check it, the bar
   assert.equal((await answer("token", 200)).status, 200);
   assert.equal((await answer(undefined, 200)).status, 401);
   for (const status of [401, 403, 404]) assert.equal((await answer("token", status)).status, 401);
-  for (const status of [500, 503]) assert.equal((await answer("token", status)).status, 503);
+  for (const status of [408, 429, 500, 503]) assert.equal((await answer("token", status)).status, 503);
 });
 
 test("Start now on a task that has just ended shows what is true now, not a failure", async () => {
