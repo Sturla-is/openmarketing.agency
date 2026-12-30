@@ -24,7 +24,7 @@ Before the first normal week, one script is made in both versions, so that the o
    - which connected tool makes it, the price of each, and the total;
    - what a month can cost at most: 4 ideas at the limit for each video, and never more than the budget they set;
    - photos the tool needs that are not public yet, and whether it may have them;
-   - the question: "Shall we make both, and how much may we spend in a month?"
+   - the question: "Shall we make both, and how much may we spend in a month?" When the plan has the owner's monthly limit from the setup, name it and ask only "Shall we make both?" The limit alone is not a yes to a payment.
 
    When the tool can't make a presenter, offer hands only, and name what would have to be connected for the other. When it gives no price before the job, say so, and name the price from the credits a second in [Money](../../references/generated-video.md#money). When no rate is known either, ask for a credit limit for one short test.
 
@@ -175,14 +175,15 @@ Cards for one idea, always in this order. Use the ids from the `oma-campaign-pla
 - The later openings of the same idea need only cards 5 and 6. Everything that is paid for is made once, on card 3.
 - With clips of real people and real photos only, cards 3 and 4 are left out.
 - A second try after card 4 is paid for and judged too: queue cards 3 and 4 once more for it.
-- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every shot, every spoken and written word, the voice, the music, the last shot? Then it adds the price to what the video and the month have cost, and writes the most this film may cost. A gap, or a price over the limit, goes back to card 1.
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every shot, every spoken and written word, the voice, the music, the last shot? Does it name its build, and is it spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk)? Count the words. Then it adds the price to what the video and the month have cost, and writes the most this film may cost. A gap, or a price over the limit, goes back to card 1.
 - **Never queue card 3 without card 2, or card 5 without the verdicts.** A card without them goes back.
 - On card 1 the orchestrator writes: the product, the point, who watches to the end and why, the type, the version, the kinds of the openings, the facts and material to use, the go-live times, and what is left of the budget. For an opening from the scout: what is seen and said in our own words, never a link.
 - When card 6 is done, the orchestrator adds a line to `post-log.md`: planned id, account, idea, type, version, the kind and words of the opening, where the opening came from (winner, scout, ideas file, comment), track id, go-live time.
 
 ### 1. The script
 The shape is in `ugc-video`. It is finished when it has:
-- **the story in one line, then the spoken lines,** written before the shots ([how](../../references/video-types.md#about-something-told-by-a-voice)). Without the product the line still says something. At most 2 words a second;
+- **the story in one line, then the spoken lines,** written before the shots ([how](../../references/video-types.md#about-something-told-by-a-voice)). Without the product the line still says something. Spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk), in whole sentences with a reason, never a name and a feature;
+- **its build,** as `Built like: <build>, after <links>` ([Builds of videos that people watched](../../references/video-builds.md#choosing-one)). The first opening is the first beat of the build. A build with a presenter's lines fits only the version `presenter`;
 - the point in one sentence, and each fact with its line in the facts file;
 - **one body and 2 or 3 openings,** each opening with its kind, what is seen, and what is said;
 - 12 to 60 seconds in all, best 15 to 20, over 30 only when the point needs it and the price still fits the limits, and 3 seconds for each opening;
@@ -192,7 +193,7 @@ The shape is in `ugc-video`. It is finished when it has:
 - the last line and the next step from the plan;
 - the price of all takes together.
 
-**Nothing is left open:** the video tool gets this script whole, and makes the picture, the voice, the words and the music from it ([The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script)).
+**Nothing is left open:** the video tool makes the picture, the voice, the words and the music from this script ([The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script)). A small story with few words goes in as [plain sentences](../../references/generated-video.md#two-ways-to-ask-for-it): the script says which of the two, and then holds those sentences word for word.
 
 Read each sentence once more as the presenter. Could only a customer say it? Then change it.
 
@@ -209,8 +210,8 @@ Read each sentence once more as the presenter. Could only a customer say it? The
 
 ### 3. The cuts
 1. Take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
-2. **A whole film is finished with one command,** once for each opening: `finish_film.py` ([how](../../references/generated-video.md#checking-and-finishing-it)). For another opening it goes in front: `opening-b.mp4@0-3 film.mp4@3-`. It keeps the tool's voice, words and music, and adds the logo, the address, the label and the cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down. Only a film from single takes and clips is cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)), with a voice from the kit ([Making the voice](../../references/video-types.md#making-the-voice)). **For one account, only the opening changes:** the same body, sound, words and ending. The function's check says whether the body moved. Otherwise the comparison says nothing.
-3. **For each other account, make its own file:** another ending picture and cover, and another track when the film has a licensed one. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
+2. **A whole film is finished with one command,** once for each opening: `finish_film.py` ([how](../../references/generated-video.md#checking-and-finishing-it)). For another opening it goes in front: `opening-b.mp4@0-3 film.mp4@3-`. It keeps the tool's voice, words and music, and adds the brand (`--brand`: the small logo all through, and the last card with the logo and the address), the label and the cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down. Only a film from single takes and clips is cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)), with a voice from the kit ([Making the voice](../../references/video-types.md#making-the-voice)). **For one account, only the opening changes:** the same body, sound, words and ending. The function's check says whether the body moved. Otherwise the comparison says nothing.
+3. **For each other account, make its own file:** another last card (`--card 2`, `--card 3`) and cover, and another track when the film has a licensed one. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
 4. Put the "AI presenter" label over the whole length of a `presenter` video, large enough to read on a phone, and off the face and the product.
 5. Run the final check of `physical-product-video`: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg`. TikTok uses `short`. A FAIL line: change it and cut again, 3 rounds at most, then block the card with the lines.
 6. Make the frame sheets, `--looks` for the joins and the closing, and look at each one beside the real photos.
@@ -218,7 +219,7 @@ Read each sentence once more as the presenter. Could only a customer say it? The
 
 ### 4. The post
 The writer did not cut the video, so the writer looks at it as a stranger would. Save it only when all of this is true; else send card 5 back with the seconds and the change, twice at most:
-1. The product has the shape, colour, parts and logo of the photos, in every frame sheet.
+1. The product has the shape, colour, parts and logo of the photos, in every frame sheet. The brand's small logo is on the film, and the last card has the real logo and the right address.
 2. The label is there in the first and the last frame, and in all between.
 3. Nothing in it breaks "Honesty". Each word is in the script and in the brand's voice, each claim in the facts file.
 4. Hands, faces and mouths look right, and everything that proves something is a real clip or photo.

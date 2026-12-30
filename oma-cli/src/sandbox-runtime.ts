@@ -5,7 +5,7 @@
 //   camofox/   the browser's way to the broker's web proxy (camofox-gate.ts)
 // None of it is part of a backup.
 import { randomBytes } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,8 @@ export type SandboxRuntime = {
   socket: string;
   /** What `host.key` holds, for the host service. */
   hostKey: string;
+  /** The owner's memory limit for each session container, when there is one. */
+  memoryMb?: number;
 };
 
 export const sandboxFolder = (oma: string) => join(oma, 'sandbox');
@@ -40,6 +42,12 @@ export function assertBrokerShipped(repoDir: string, version: string) {
   if (!existsSync(join(repoDir, 'hermes_cli', 'oma_broker', '__main__.py'))) {
     throw new Error(`OMA ${version} has no session sandbox. ${version === 'dev' ? 'Run make dev-install' : 'Run oma upgrade'}, or turn it off with oma sandbox disable.`);
   }
+}
+
+/** Whether a release gives its containers the owner's memory limit. One from before it would ignore the setting. */
+export function takesMemoryLimit(repoDir: string) {
+  const protocol = join(repoDir, 'hermes_cli', 'oma_broker', 'protocol.py');
+  return existsSync(protocol) && readFileSync(protocol, 'utf8').includes('"OMA_SESSION_MEMORY_MB"');
 }
 
 export function ownedFolder(path: string, owner: NativeAgentIdentity, mode: number) {
@@ -105,9 +113,9 @@ async function gatePorts(taken: readonly number[]) {
 }
 
 /** Writes everything the broker and the agent services need. Called before they start; a restart writes it all again. */
-export async function prepareSandbox({ oma, install, image, identity, callerOwned, dockerHost, dockerFolder, takenPorts, link = socketLink(install) }: {
+export async function prepareSandbox({ oma, install, image, identity, callerOwned, dockerHost, dockerFolder, takenPorts, memoryMb, link = socketLink(install) }: {
   oma: string; install: string; image: string; identity: NativeAgentIdentity; callerOwned: boolean;
-  dockerHost: string; dockerFolder: string; takenPorts: readonly number[]; link?: string;
+  dockerHost: string; dockerFolder: string; takenPorts: readonly number[]; memoryMb?: number; link?: string;
 }): Promise<SandboxRuntime> {
   assertNoOtherManagedSettings();
   const admin = { uid: process.geteuid!(), gid: identity.gid }, home = sandboxFolder(oma);
@@ -122,8 +130,9 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
   const [gate, proxy] = process.platform === 'darwin' ? await gatePorts(takenPorts) : [];
   // The names are in oma-agent/hermes_cli/oma_broker/protocol.py.
   const shared = { OMA_SESSION_SANDBOX: 'required', OMA_BROKER_DIR: run, OMA_SESSION_IMAGE: image, OMA_INSTALL_ID: install, HERMES_MANAGED_DIR: managed,
+    ...(memoryMb ? { OMA_SESSION_MEMORY_MB: String(memoryMb) } : {}),
     ...(gate ? { OMA_BROKER_GATE_PORT: String(gate), OMA_BROKER_PROXY_PORT: String(proxy) } : {}) };
-  return { hostKey, socket: join(run, 'control.sock'), broker: { ...shared, OMA_BROKER_HOST_KEY_FILE: key },
+  return { hostKey, memoryMb, socket: join(run, 'control.sock'), broker: { ...shared, OMA_BROKER_HOST_KEY_FILE: key },
     services: { ...shared, DOCKER_HOST: dockerHost }, dockerFolder };
 }
 

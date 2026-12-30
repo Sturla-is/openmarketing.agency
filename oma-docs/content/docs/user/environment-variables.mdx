@@ -70,7 +70,7 @@ OMA starts the Gateway, Workspace API and Kanban with a fixed environment. It in
 
 ### Session sandbox
 
-While the [session sandbox](/docs/user/session-sandbox) is on, OMA also sets `OMA_SESSION_SANDBOX`, `OMA_BROKER_DIR`, `OMA_SESSION_IMAGE`, `OMA_INSTALL_ID` and `HERMES_MANAGED_DIR` for the Agent workers and the broker, and on macOS `OMA_BROKER_GATE_PORT` and `OMA_BROKER_PROXY_PORT`. The broker also gets `OMA_BROKER_HOST_KEY_FILE`. They are read at launch only. A profile's `.env` can't turn the sandbox on or off; use `oma sandbox`.
+While the [session sandbox](/docs/user/session-sandbox) is on, OMA also sets `OMA_SESSION_SANDBOX`, `OMA_BROKER_DIR`, `OMA_SESSION_IMAGE`, `OMA_INSTALL_ID` and `HERMES_MANAGED_DIR` for the Agent workers and the broker, and on macOS `OMA_BROKER_GATE_PORT` and `OMA_BROKER_PROXY_PORT`. `OMA_SESSION_MEMORY_MB` is set only if you chose a memory limit. The broker also gets `OMA_BROKER_HOST_KEY_FILE`. They are read at launch only. A profile's `.env` can't turn the sandbox on or off or change its memory limit; use `oma sandbox`.
 
 ### Camofox
 

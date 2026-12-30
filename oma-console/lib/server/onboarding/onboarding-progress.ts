@@ -7,6 +7,7 @@ import {
   type CampaignPreview, type Finding, type FindingStep, type PostPreview, type SearchFoundation,
 } from "@/lib/onboarding/onboarding-findings";
 import { agentRole, onboardingView, phaseHome, siteLabel, type OnboardingView, type ResearchActivity } from "@/lib/onboarding/onboarding-progress";
+import type { SetupAnswers } from "@/lib/onboarding/setup-questions";
 import { AgentChatError, getAgentRunProgress } from "@/lib/server/agent/agent-chat";
 import {
   loadAgentWorkspace, loadBrandDocument, workspaceId, workspaceRequest, WorkspaceRequestError, type AgentWorkspace,
@@ -318,6 +319,14 @@ export async function setUpCampaign(campaignId: string) {
   const saved = board.safeParse(reply);
   if (!saved.success || !saved.data.setup?.some((entry) => entry.campaignId === campaignId)) {
     throw new WorkspaceRequestError(502, "oma-agent didn’t confirm the campaign. Reload and try again.");
+  }
+}
+
+/** Saves what the owner answered for a picked campaign, which its tools and its plan follow. */
+export async function answerSetupQuestions(campaignId: string, answers: SetupAnswers) {
+  const reply = await workspaceRequest("/workspace/onboarding/answers", { campaignId, answers }, "POST");
+  if (!z.object({ saved: z.literal(true) }).safeParse(reply).success) {
+    throw new WorkspaceRequestError(502, "oma-agent did not confirm your answers. Try again.");
   }
 }
 

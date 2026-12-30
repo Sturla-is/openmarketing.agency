@@ -14,6 +14,8 @@ export type AgentSupervisorStatus = {
   services: Record<NativeAgentService, AgentWorkerState>;
   /** Only while the session sandbox is on. */
   broker?: AgentWorkerState;
+  /** The owner's memory limit the running sandbox uses; absent with the default one. */
+  sessionMemoryMb?: number;
   credentialsChanged: boolean;
 };
 export const agentSocket = './.oma/agent.sock';
@@ -58,6 +60,7 @@ export async function queryAgentSupervisor(path: string, command: 'status' | 'st
         }
         if (!/^(?:\d+\.\d+\.\d+|dev)$/.test(reply.version) || !['starting', 'ready', 'stopping'].includes(reply.phase) ||
           typeof reply.credentialsChanged !== 'boolean' || (reply.broker !== undefined && !workerStates.includes(reply.broker)) ||
+          (reply.sessionMemoryMb !== undefined && !Number.isInteger(reply.sessionMemoryMb)) ||
           !nativeAgentServices.every(service => workerStates.includes(reply.services[service]))) throw new Error();
         resolve(reply);
       } catch { reject(new Error('Invalid OMA agent supervisor reply.')); }
