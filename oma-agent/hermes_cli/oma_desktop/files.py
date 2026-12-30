@@ -17,6 +17,7 @@ from typing import Literal
 from utils.files import atomic_json_write, read_json_or_empty
 
 State = Literal["running", "paused", "waiting"]
+RENDER_BATTERY_PERCENT = 10  # below this, a render waits until the computer is plugged in
 Reason = Literal["battery", "queue", "user", "memory"]
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _LATE = 10.0  # how long a governor that stopped writing still counts as holding a command
@@ -71,8 +72,11 @@ class StateFolder:
         ids = self._read("control").get("startNow")
         return frozenset(entry for entry in ids if isinstance(entry, str)) if isinstance(ids, list) else frozenset()
 
-    def on_battery(self) -> bool:
-        return self._read("power").get("onBattery") is True
+    def battery_low(self) -> bool:
+        """On battery with too little left for a render. A level that can't be read counts as low."""
+        power = self._read("power")
+        level = power.get("batteryPercent")
+        return power.get("onBattery") is True and (type(level) not in (int, float) or level < RENDER_BATTERY_PERCENT)
 
     def write_activity(self, items: Iterable[Item]) -> None:
         atomic_json_write(self.path / "activity.json", {"updatedAt": _text(datetime.now(UTC)), "items": [{

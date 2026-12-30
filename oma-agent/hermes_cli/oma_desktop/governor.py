@@ -188,7 +188,7 @@ class Governor:
     # --- what there is
     def _scan(self, now: float) -> None:
         passed, self._scanned = now - self._scanned, now
-        self._paused, self._battery = self._folder.paused(), self._folder.on_battery()
+        self._paused, self._battery = self._folder.paused(), self._folder.battery_low()
         self._start_now, self._full = self._folder.start_now(), self._machine.memory().pressure == "critical"
         seen = self._machine.processes()
         children: dict[int, list[int]] = {}

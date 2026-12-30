@@ -173,8 +173,34 @@ def test_pause_stops_heavy_work_until_the_owner_goes_on(desk):
     assert desk.pass_time(2) == {"film": "running None"}
 
 
-def test_on_battery_renders_wait_but_the_owner_can_start_one(desk):
-    desk.say("power", onBattery=True)
+@pytest.mark.parametrize(("power", "waits"), [
+    ({"onBattery": True, "batteryPercent": 100}, False),
+    ({"onBattery": True, "batteryPercent": 10}, False),
+    ({"onBattery": True, "batteryPercent": 9}, True),
+    ({"onBattery": True, "batteryPercent": 0}, True),
+    ({"onBattery": True, "batteryPercent": None}, True),
+    ({"onBattery": True}, True),
+    ({"onBattery": False, "batteryPercent": 3}, False),
+    ({}, False),
+])
+def test_a_render_waits_only_when_the_battery_is_low(desk, power, waits):
+    desk.say("power", **power)
+    desk.run("film", 10, FFMPEG, 8)
+    assert desk.pass_time(4) == {"film": "waiting battery" if waits else "running None"}
+
+
+def test_a_render_stops_when_the_battery_gets_low_and_goes_on_with_power(desk):
+    desk.say("power", onBattery=True, batteryPercent=12)
+    desk.run("film", 10, FFMPEG, 8)
+    assert desk.pass_time(4) == {"film": "running None"}
+    desk.say("power", onBattery=True, batteryPercent=9)
+    assert desk.pass_time(2) == {"film": "waiting battery"}
+    desk.say("power", onBattery=False, batteryPercent=9)
+    assert desk.pass_time(2) == {"film": "running None"}
+
+
+def test_with_a_low_battery_renders_wait_but_the_owner_can_start_one(desk):
+    desk.say("power", onBattery=True, batteryPercent=5)
     desk.run("a", 10, FFMPEG, 8)
     desk.run("b", 20, FFMPEG, 8)
     assert desk.pass_time(4) == {"a": "waiting battery", "b": "waiting battery"}
