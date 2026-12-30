@@ -247,6 +247,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       if (row.account_missing) return { note: "The " + name + " account this campaign uses isn't signed in any more. Sign in again.", composio: true };
       return { note: "Composio opens the " + name + " sign-in. Sign in to the account OMA should use, then come back here.", composio: true };
     }
+    if (data.desktop) return { note: "Add your own " + name + " server to OMA again to use it.", href: "/external-mcps" };
     var local = localPreview(row);
     if (local.state === "ready") return { note: name + " is running on your server. Use it for this campaign.", save: true };
     if (local.state === "missing") return { note: "We set up " + name + " on your own server.", href: appsLink(row, "install") };

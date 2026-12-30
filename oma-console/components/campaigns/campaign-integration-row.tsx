@@ -78,7 +78,8 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
   const [removing, setRemoving] = useState(false);
   const canEdit = Boolean(revision) && !disabled && !pending;
   const externalChoices = externalMcpChoices(row);
-  const sources = toolSourceOptions(row).filter(({ source: option }) => option !== "external-mcp" || !externalChoices.length);
+  const sources = toolSourceOptions(row).filter(({ source: option }) => option !== "external-mcp" || !externalChoices.length)
+    .filter(({ source: option }) => option !== "oma-managed" || !status.desktop);
   const state = toolState(row, status);
   // One of several tools for the same job may stay unconnected, so it isn't marked as a problem.
   const shown = state === "missing" && isAlternative(row, status) ? "optional" : state;

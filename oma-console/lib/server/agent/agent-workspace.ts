@@ -13,6 +13,7 @@ import { endpointAt, signedInToMcp } from "../../settings/external-mcp";
 import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
 import { hostKeysMessage, hostSuppliesKeys } from "../settings/host-keys";
+import { isDesktop } from "../shared/desktop";
 
 export const workspaceId = z.string().max(64).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+|__[a-z0-9]+)*$/);
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -818,8 +819,13 @@ const toolConnections = z.object({
     z.array(toolIntegration).optional(),
   ),
 });
-/** `hostKeys`: the hosting service runs Composio with its own key, so its project, wallet and credentials aren't the owner's to set up. */
-export type CampaignToolConnections = Omit<z.infer<typeof toolConnections>, "integrations"> & { integrations?: ToolIntegration[]; hostKeys?: boolean };
+/**
+ * `hostKeys`: the hosting service runs Composio with its own key, so its project, wallet and credentials aren't the owner's to set up.
+ * `desktop`: this is the desktop app, which hosts no apps (`withoutHostedApps`).
+ */
+export type CampaignToolConnections = Omit<z.infer<typeof toolConnections>, "integrations"> & {
+  integrations?: ToolIntegration[]; hostKeys?: boolean; desktop?: boolean;
+};
 
 /** Read saved source and per-source readiness; older agents return only the Composio check. */
 export async function readCampaignToolConnections(id: string): Promise<CampaignToolConnections> {
@@ -865,7 +871,27 @@ export async function refreshCampaignToolConnections(id: string, fresh = false):
 function parseCampaignToolConnections(value: unknown): CampaignToolConnections {
   const result = toolConnections.safeParse(value);
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned invalid tool connections.");
-  return hostSuppliesKeys() ? { ...result.data, hostKeys: true } : result.data;
+  const tools = isDesktop() ? withoutHostedApps(result.data) : result.data;
+  return hostSuppliesKeys() ? { ...tools, hostKeys: true } : tools;
+}
+
+/**
+ * In the desktop app OMA hosts nothing, so a campaign offers only what the owner already has. A tool that also connects
+ * another way keeps that way (WordPress through Composio); one that only OMA could host is left out, unless the campaign
+ * uses it through the owner's own MCP server.
+ */
+export function withoutHostedApps(tools: CampaignToolConnections): CampaignToolConnections {
+  const kept = tools.integrations?.filter((row) => !row.local || row.composio || row.external_mcp || row.binding?.source === "external-mcp");
+  return {
+    ...tools, desktop: true,
+    integrations: kept?.map((row) => row.local ? {
+      ...row, local: false, local_status: "unsupported", deployments: [], binding: row.binding?.source === "oma-managed" ? null : row.binding,
+    } : row),
+    elsewhere: tools.elsewhere?.flatMap((tool) => {
+      const connections = tool.connections.filter(({ binding }) => binding.source !== "oma-managed");
+      return connections.length ? [{ ...tool, connections }] : [];
+    }),
+  };
 }
 
 /**
@@ -952,7 +978,10 @@ export async function searchCampaignIntegrations(query: string, instantOnly = fa
   const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: "40", ...(instantOnly ? { instant: "1" } : {}) });
   const result = catalogSearch.safeParse(await workspaceRequest(`/workspace/campaign-integrations?${params}`));
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned an invalid tool catalog.");
-  return result.data;
+  if (!isDesktop()) return result.data;
+  // As in `withoutHostedApps`: what only OMA could host is not offered.
+  const results = result.data.results.flatMap((tool) => !tool.local ? [tool] : tool.slug || tool.external_mcp ? [{ ...tool, local: false }] : []);
+  return { results, total: result.data.total - (result.data.results.length - results.length) };
 }
 
 const campaignIntegrationsUpdate = z.strictObject({

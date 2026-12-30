@@ -339,6 +339,8 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
     }
     return { note: `Composio opens the ${name} sign-in. Sign in to the account OMA should use, then come back here.`, label: `Sign in with ${name}`, binding, composio: true };
   }
+  // The desktop app hosts nothing: such a tool is only here because the campaign used the owner's own MCP server for it.
+  if (status.desktop) return { note: `Add your own ${name} server to OMA again to use it.`, label: "Open External MCP", href: "/external-mcps" };
   const local = localAppPreview(row);
   const apps = (intent: string) => `/apps?${new URLSearchParams({ app: row.id, intent, campaign: campaignId })}`;
   switch (local.state) {
