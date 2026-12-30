@@ -26,8 +26,8 @@ const require = createRequire(import.meta.url);
 // The reader's clock: null as on the server, unless a test sets the minute it reads the page at.
 let clock: number | null = null;
 // The publisher's browser as a window in OMA Desktop: nothing, as on a server, unless a test shows one.
-function noWindow() { return { shown: undefined, opened: false, inApp: false, silent: false }; }
-let appWindow: Pick<ReturnType<typeof import("../app/(console)/(workspace)/approvals/use-browser-window").useBrowserWindow>, "shown" | "opened" | "inApp" | "silent"> = noWindow();
+function noWindow() { return { shown: undefined, opened: false, inApp: false, silent: false, problem: "" }; }
+let appWindow: Pick<ReturnType<typeof import("../app/(console)/(workspace)/approvals/use-browser-window").useBrowserWindow>, "shown" | "opened" | "inApp" | "silent" | "problem"> = noWindow();
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "../app/actions/post-media.ts": { postFilesAction: async () => ({}), addPostFileAction: async () => ({}), linkPostFileAction: async () => ({}) },
   "../app/actions/workspace.ts": { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) },
@@ -397,8 +397,8 @@ test("draws a blocked task's Markdown as links, bold and numbered steps, not as 
 test("in OMA Desktop the publisher's browser is a window with one short question", () => {
   const { WindowStep } = require("../app/(console)/(workspace)/approvals/live-browser-window.tsx") as
     typeof import("../app/(console)/(workspace)/approvals/live-browser-window");
-  const step = ({ opened = false, silent = false, ...shown }: { state?: "opening" | "open"; failed?: boolean; opened?: boolean; silent?: boolean }) =>
-    render(createElement(WindowStep, { paused: false, window: { opened, silent, inApp: true, setShown: () => {}, heard: () => {}, ask: async () => true,
+  const step = ({ opened = false, silent = false, problem = "", ...shown }: { state?: "opening" | "open"; failed?: boolean; opened?: boolean; silent?: boolean; problem?: string }) =>
+    render(createElement(WindowStep, { paused: false, window: { opened, silent, problem, inApp: true, setShown: () => {}, heard: () => {}, ask: async () => true,
       shown: { mode: "window", state: "closed", failed: false, url: "https://saas.test", reason: "Sign in", ...shown } } }));
   assert.match(step({}), /This opens in its own window\. Come back here when you are done\.<\/p><button[^>]*>.*Open the window/);
   assert.match(step({ state: "opening" }), /Opening the window…<\/p><button[^>]*disabled=""/);
@@ -407,6 +407,9 @@ test("in OMA Desktop the publisher's browser is a window with one short question
   assert.match(step({ failed: true }), /role="alert"[^>]*>The window didn’t open\. Try again\./);
   assert.doesNotMatch(step({}), /role="alert"|doesn’t answer/);
   assert.match(step({ state: "opening", silent: true }), /Opening the window….*The browser doesn’t answer yet\. OMA keeps trying\./);
+  const over = step({ failed: true, silent: true, problem: "Sign in to use the browser." });
+  assert.match(over, /role="alert"[^>]*>Sign in to use the browser\.</);
+  assert.doesNotMatch(over, /keeps trying|didn’t open/, "one reason, the real one");
 });
 
 test("in OMA Desktop a browser that doesn't answer at first is waited for, without a picture's buttons", () => {
@@ -418,6 +421,9 @@ test("in OMA Desktop a browser that doesn't answer at first is waited for, witho
   try {
     assert.match(page(), /The browser doesn’t answer yet\. OMA keeps trying\.<\/p>.*Loading the browser….*Done<\/button>/);
     assert.doesNotMatch(page(), /Type into the page/);
+    appWindow = { ...noWindow(), inApp: true, silent: true, problem: "Sign in to see the browser." };
+    assert.match(page(), /role="alert"[^>]*>Sign in to see the browser\.</);
+    assert.doesNotMatch(page(), /keeps trying|Loading the browser/);
   } finally {
     appWindow = noWindow();
   }
@@ -427,7 +433,7 @@ test("in OMA Desktop a person who finished has the Done button, also after a rel
   const { LiveBrowser } = require("../app/(console)/(workspace)/approvals/live-browser.tsx") as
     typeof import("../app/(console)/(workspace)/approvals/live-browser");
   const page = (state: "closed" | "opening" | "open" | "done" | "closing", opened = false) => {
-    appWindow = { opened, inApp: true, silent: false, shown: { mode: "window", state, failed: false, url: "https://saas.test", reason: "Sign in" } };
+    appWindow = { ...noWindow(), opened, inApp: true, shown: { mode: "window", state, failed: false, url: "https://saas.test", reason: "Sign in" } };
     return render(createElement(LiveBrowser, { campaignId: "launch", publicationId: "l1", revision: 1, url: "https://saas.test", reason: "Sign in" }));
   };
   try {

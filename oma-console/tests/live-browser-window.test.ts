@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { browserView, endWindow, IN_APP } from "../app/(console)/(workspace)/approvals/browser-view";
+import { answersInTurn, browserView, endWindow, lastingProblem } from "../app/(console)/(workspace)/approvals/browser-view";
+import { IN_APP } from "../lib/publications/live-browser";
 import { actInLiveBrowser, liveBrowserHeaders, readLiveScreen } from "../lib/server/agent/agent-live-browser";
 
 const id = "a".repeat(32), path = `/workspace/campaigns/demo/publications/${id}/browser`;
@@ -67,6 +68,32 @@ test("in OMA Desktop a first look that fails is made again, and a server falls b
   assert.deepEqual(view(410), ["picture", "gone"], "a page that is gone is no reason to show the picture's buttons in the app");
   assert.deepEqual(view(409), ["picture", "picture"], "the person's own Chrome has no window of its own");
   assert.equal(browserView(undefined, {}), "picture", "no answer at all doesn't say where it is");
+});
+
+test("in OMA Desktop a problem that will not pass is said in its own words", () => {
+  const said = (status: number, body: object) => lastingProblem(new Response(null, { status, headers: { [IN_APP]: "1" } }), body);
+  for (const [status, error] of [[401, "Sign in to see the browser."], [409, "This listing is not waiting for you in the browser."],
+    [422, "Open the window, or say you are done with it."], [500, "It broke."], [502, "The agent workspace returned an invalid browser window."]] as const) {
+    assert.equal(said(status, { error }), error);
+  }
+  assert.match(said(500, {}), /Couldn’t reach the publisher’s browser/);
+  for (const passing of [503, 504]) assert.equal(said(passing, { error: "The publisher's browser did not answer. Try again." }), "", String(passing));
+  assert.equal(lastingProblem(undefined, {}), "", "no answer may be the network for a moment");
+  assert.equal(said(200, shown), "");
+  assert.equal(said(410, { error: "The publisher's tab is no longer open." }), "", "the card says itself that the page closed");
+});
+
+test("a look at the window that began before or during a press says nothing any more", () => {
+  const turns = answersInTurn();
+  const before = turns.look();
+  assert.equal(before(), true);
+  const pressed = turns.press(), during = turns.look();
+  assert.deepEqual([before(), during()], [false, false]);
+  const again = turns.press();
+  pressed();
+  assert.equal(turns.look()(), false, "Done is still on its way");
+  again();
+  assert.deepEqual([before(), during(), turns.look()()], [false, false, true]);
 });
 
 test("Done tells the window first, and says when that failed, but never holds a person up twice", async () => {

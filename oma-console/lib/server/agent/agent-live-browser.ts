@@ -1,7 +1,7 @@
 /** Shows the publisher's open browser tab to a person and passes their clicks and typing to it. */
 
 import { z } from "zod";
-import { IN_APP } from "@/app/(console)/(workspace)/approvals/browser-view";
+import { IN_APP } from "@/lib/publications/live-browser";
 import { publicationId, workspaceId, workspaceRequest, WorkspaceRequestError } from "./agent-workspace";
 
 const picture = z.object({

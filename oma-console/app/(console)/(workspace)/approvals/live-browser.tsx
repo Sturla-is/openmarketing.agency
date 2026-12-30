@@ -8,11 +8,12 @@ import { answerBlockedTask } from "@/app/actions/tasks";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import type { LiveBrowserAction, LiveBrowserPicture } from "@/lib/server/agent/agent-live-browser";
 import type { TaskActionResult } from "@/lib/campaigns/tasks";
+import { IN_APP } from "@/lib/publications/live-browser";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
-import { browserView, endWindow, IN_APP, type StepResult } from "./browser-view";
-import { StillAsking, WindowStep } from "./live-browser-window";
+import { browserView, endWindow, lastingProblem, type StepResult } from "./browser-view";
+import { NoAnswer, WindowStep } from "./live-browser-window";
 import { useBrowserWindow } from "./use-browser-window";
 
 const REFRESH_MS = 1500;
@@ -125,7 +126,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       if (view === "gone") return;
       if (view === "window") return heardOfWindow(body);
       if (view === "again") {
-        heardOfWindow();
+        heardOfWindow(undefined, lastingProblem(response, body));
         timer = window.setTimeout(look, ASK_AGAIN_MS);
         return;
       }
@@ -238,8 +239,8 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     </>}
     {appWindow.shown && !finished && !gone && <WindowStep window={appWindow} paused={pending} />}
     {screen === undefined && !appWindow.shown && !finished && !gone && <>
-      {appWindow.silent && <StillAsking />}
-      <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy></>}
+      <NoAnswer problem={appWindow.problem} silent={appWindow.silent} />
+      {!appWindow.problem && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}</>}
     {screen === null && <>
     <p className="live-browser-hint">This is the publisher&rsquo;s tab on {url}. Click in the picture as you would on
       the page, or press, move and let go to drag. When the check is done, press Done and the publisher carries on
