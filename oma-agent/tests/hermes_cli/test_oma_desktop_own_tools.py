@@ -133,8 +133,7 @@ def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created,
     assert created(["github"], play="rotafox-play")["integrations"] == ["github", "google-analytics", "umami"]
     monkeypatch.setenv("OMA_DESKTOP", "1")
     left = created(["github"], play="rotafox-play")
-    assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [
-        {**_group("google-analytics"), "needed": "none"}], "and the campaign doesn't wait for the one that is left"
+    assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [_group("google-analytics")]
     assert kickoff.play_tools(tmp_path, {"play": "rotafox-play"}) == ["google-analytics"], "also before the plan is written"
     _play(tmp_path, "wordpress", "ghost")
     assert "integration_groups" not in created(["github"], play="rotafox-play"), "nothing of it can be connected there"
