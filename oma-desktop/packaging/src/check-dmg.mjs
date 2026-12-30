@@ -2,7 +2,7 @@
  * Opens the DMG as a person does: mounts it, copies the app out of it, checks the signature and every program in it, starts
  * the app, renders a short video in a session of its agents, and checks that all this changed nothing in the app.
  *
- *   node src/check-dmg.mjs [file.dmg] [--data <folder with the browsers>]
+ *   node src/check-dmg.mjs [file.dmg] [--data <folder with the browsers>]     without --data the app downloads them, as for a person
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -56,7 +56,8 @@ try {
     if (child.exitCode !== null || child.signalCode !== null || Date.now() - start > 300_000) throw new Error(`The app didn't get ready:\n${read().slice(-2000)}`);
     await wait(500);
   }
-  pass(`the app starts with all its parts in ${((Date.now() - start) / 1000).toFixed(0)} s`);
+  const size = async folder => (Number((await run('/usr/bin/du', ['-sk', folder])).split('\t')[0]) * 1024 / 1e9).toFixed(1);
+  pass(`the app starts with all its parts in ${((Date.now() - start) / 1000).toFixed(0)} s, ${values.data ? 'with the browsers there already' : 'with its downloads'}. On the disk: the app ${await size(app)} GB, its data ${await size(dir)} GB`);
   const missing = faults(servicesOf(child.pid), join(dir, '.oma', 'desktop'));
   if (missing.length) throw new Error(missing.join('\n'));
   pass('the gateway and the broker have OMA_DESKTOP and OMA_DESKTOP_STATE_DIR');

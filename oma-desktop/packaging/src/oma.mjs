@@ -37,7 +37,7 @@ export async function startOma({ payload, tools, dir, home, start = spawn }) {
   }
   try {
     await new Promise((done, fail) => {
-      helper.stdout.on('data', text => { lines += text; if (lines.includes('"event":"ready"')) done(); });
+      helper.stdout.on('data', text => { lines += text; if (lines.includes('"event":"ready"')) done(); if (lines.includes('"event":"failed"')) fail(new Error(`OMA didn't start.\n${lines}\n${log.slice(-1500)}`)); });
       ended.then(() => fail(new Error(`The helper ended.\n${lines}\n${log.slice(-1500)}`)));
       setTimeout(() => fail(new Error(`Not ready after 5 minutes.\n${lines}\n${log.slice(-1500)}`)), 300_000).unref();
       helper.stdin.write(`${JSON.stringify({ dir, agentDir, consoleDir, ...(info.browser && { browserDir: at(info.browser) }), node: at(info.node), ports, maxAgents: 2,
