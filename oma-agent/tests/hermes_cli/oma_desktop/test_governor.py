@@ -1,0 +1,302 @@
+"""The rules, on a computer that is made up: its clock moves only when a test says so."""
+
+from datetime import UTC, datetime, timedelta
+import json
+import os
+
+import pytest
+
+from hermes_cli.oma_desktop import held_seconds
+from hermes_cli.oma_desktop.files import StateFolder
+from hermes_cli.oma_desktop.governor import Governor
+from hermes_cli.oma_desktop.machine import Memory, Process, Seen
+from utils.files import atomic_json_write
+
+BORN = datetime(2026, 1, 1, tzinfo=UTC)
+FFMPEG, NODE = ["ffmpeg", "-i", "a.mp4", "b.mp4"], ["node", "server.mjs"]
+
+
+class Computer:
+    cores = 10
+    off_limits = frozenset({0, 1, 5, os.getpid()})  # 5 started the governor
+
+    def __init__(self):
+        self.now, self.pressure = 100.0, "ok"
+        self.work, self.words, self.used, self.stopped, self.parents, self.groups = {}, {}, {}, set(), {}, {}
+        self.touched = set()
+
+    def start(self, pid, words, cpus, parent=1, group=None):
+        self.work[pid], self.words[pid], self.used[pid], self.parents[pid] = cpus, words, 0.0, parent
+        self.groups[pid] = pid if group is None else group
+
+    def end(self, pid):
+        del self.work[pid]
+        self.stopped.discard(pid)
+
+    def wait(self, seconds):
+        for pid, cpus in self.work.items():
+            if pid not in self.stopped:
+                self.used[pid] += cpus * seconds
+        self.now += seconds
+
+    def memory(self):
+        return Memory(16, 8, 0, self.pressure)
+
+    def processes(self):
+        return {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped) for pid in self.work}
+
+    def cpu_seconds(self, pid, *, children=True):
+        return self.used.get(pid, 0.0)
+
+    def arguments(self, pid):
+        return self.words[pid]
+
+    def stop(self, process):
+        self.touched.add(process.pid)
+        self.stopped.add(process.pid)
+        return True
+
+    def resume(self, process):
+        self.touched.add(process.pid)
+        self.stopped.discard(process.pid)
+        return True
+
+    def lower_priority(self, process):
+        self.touched.add(process.pid)
+
+
+class Watcher:
+    pid = None
+
+    def __init__(self, works=True):
+        self.works, self.closed, self.known = works, False, set()
+
+    def watch(self, processes):
+        self.known |= set(processes)
+        return self.works
+
+    def beat(self):
+        return self.works
+
+    def forget(self, alive):
+        self.known &= alive
+
+    def close(self):
+        self.closed = True
+
+
+def born(pid):
+    return (BORN + timedelta(seconds=pid)).timestamp()
+
+
+class Desk:
+    def __init__(self, path):
+        self.path, self.computer, self.guard, self.governor = path, Computer(), Watcher(), None
+
+    def run(self, name, pid, words, cpus):
+        self.computer.start(pid, words, cpus)
+        self.record(name, pid)
+
+    def record(self, name, pid, /, late=0.0, **other):
+        when = datetime.fromtimestamp(born(pid) + late, UTC).isoformat()
+        atomic_json_write(self.path / "commands" / f"{name}.json", {"id": name, "pid": pid, "pgid": pid, "startedAt": when} | other)
+
+    def finish(self, name, pid):
+        self.computer.end(pid)
+        (self.path / "commands" / f"{name}.json").unlink()
+
+    def say(self, name, **words):
+        atomic_json_write(self.path / f"{name}.json", words)
+
+    def pass_time(self, seconds):
+        if self.governor is None:
+            self.governor = Governor(StateFolder(self.path), self.computer, self.guard, app=1, clock=lambda: self.computer.now)
+        end = self.computer.now + seconds
+        while self.computer.now < end:
+            self.computer.wait(self.governor.step())
+        return self.shown()
+
+    def shown(self):
+        _, items = StateFolder(self.path).activity()
+        return {name: f"{item['state']} {item['reason']}" for name, item in items.items()}
+
+
+@pytest.fixture
+def desk(tmp_path, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP_STATE_DIR", str(tmp_path))
+    (tmp_path / "commands").mkdir()
+    return Desk(tmp_path)
+
+
+def test_one_render_at_a_time_and_the_first_one_first(desk):
+    desk.run("second", 20, FFMPEG, 8)
+    desk.run("first", 10, FFMPEG, 8)
+    assert desk.pass_time(5) == {"first": "running None", "second": "waiting queue"}
+    used = desk.computer.used[20]
+    desk.pass_time(5)
+    assert desk.computer.used[20] == used
+    desk.finish("first", 10)
+    assert desk.pass_time(2) == {"second": "running None"}
+
+
+@pytest.mark.parametrize("cpus", [10, 4, 2])
+def test_all_work_together_stays_near_a_quarter_of_the_computer(desk, cpus):
+    desk.run("film", 10, FFMPEG, cpus)
+    desk.run("small", 20, NODE, 0.5)
+    desk.pass_time(4)
+    before = sum(desk.computer.used.values())
+    desk.pass_time(60)
+    share = (sum(desk.computer.used.values()) - before) / 60 / desk.computer.cores
+    assert share == pytest.approx(min(cpus + 0.5, 2.5) / 10, abs=0.02)
+
+
+def test_the_agents_own_work_is_part_of_the_quarter(desk):
+    desk.computer.start(1, ["agent"], 1.5, parent=0)
+    desk.run("film", 10, FFMPEG, 10)
+    desk.pass_time(4)
+    before = desk.computer.used[10]
+    desk.pass_time(60)
+    assert (desk.computer.used[10] - before) / 60 == pytest.approx(1.0, abs=0.2)
+
+
+def test_pause_stops_heavy_work_until_the_owner_goes_on(desk):
+    desk.run("film", 10, FFMPEG, 8)
+    desk.run("small", 20, NODE, 0.1)
+    desk.pass_time(4)
+    desk.say("control", paused=True)
+    assert desk.pass_time(2) == {"film": "paused user"}
+    assert desk.computer.stopped == {10}
+    held = held_seconds("film")
+    desk.pass_time(30)
+    assert held_seconds("film") - held == pytest.approx(30, abs=2)
+    desk.say("control", paused=False)
+    assert desk.pass_time(2) == {"film": "running None"}
+
+
+def test_on_battery_renders_wait_but_the_owner_can_start_one(desk):
+    desk.say("power", onBattery=True)
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    assert desk.pass_time(4) == {"a": "waiting battery", "b": "waiting battery"}
+    desk.say("control", paused=False, startNow=["b"])
+    assert desk.pass_time(2) == {"a": "waiting battery", "b": "running None"}
+    desk.say("power", onBattery=False)
+    assert desk.pass_time(2) == {"a": "waiting queue", "b": "running None"}
+
+
+def test_a_render_that_has_not_begun_waits_for_memory(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.pass_time(3)
+    desk.computer.pressure = "critical"
+    desk.run("b", 20, FFMPEG, 8)
+    assert desk.pass_time(3) == {"a": "running None", "b": "waiting memory"}
+
+
+def test_a_short_look_at_a_video_never_waits(desk):
+    desk.run("film", 10, FFMPEG, 8)
+    desk.pass_time(3)
+    desk.run("length", 20, FFMPEG, 0.1)
+    assert desk.pass_time(3) == {"film": "running None"}
+
+
+def test_steady_work_is_heavy_until_it_is_idle(desk):
+    desk.run("build", 10, NODE, 2)
+    assert desk.pass_time(15) == {}
+    assert desk.pass_time(10) == {"build": "running None"}
+    desk.computer.work[10] = 0.0
+    assert desk.pass_time(45) == {}
+
+
+def test_a_live_recording_never_waits_for_a_turn(desk):
+    desk.run("take", 10, ["node", "node_modules/playwright/cli.js", "test"], 1.5)
+    desk.pass_time(30)
+    desk.run("film", 20, FFMPEG, 8)
+    assert desk.pass_time(5) == {"film": "running None"}
+    before = desk.computer.used[10]
+    desk.pass_time(20)
+    assert (desk.computer.used[10] - before) / 20 == pytest.approx(1.5, abs=0.05)
+
+
+def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
+    """Every program of the owner is a busy ffmpeg here, and a command file names it, but one fact is always wrong."""
+    wrong = [{"late": 3600}, {"late": -3600}, {"late": 11}, {"late": -2}, {"startedAt": None}, {"startedAt": "today"},
+             {"pgid": 0}, {"pgid": 1}, {"pgid": 5}, {"pgid": None}, {"pgid": -1}, {"pid": None}, {"pid": "50"}]
+    for pid, fact in enumerate(wrong, 50):
+        desk.computer.start(pid, FFMPEG, 8)
+        desk.record(f"stranger-{pid}", pid, **fact)
+    desk.computer.start(80, FFMPEG, 8, group=50)  # it doesn't lead its group
+    desk.record("in-a-group-of-others", 80)
+    desk.record("says-the-others-group", 80, pgid=50)
+    for pid in (0, 1, -1, -50, 5, os.getpid(), 999):
+        desk.record(f"special{pid}", pid)
+    for pid in (5, os.getpid()):
+        desk.computer.start(pid, FFMPEG, 8, parent=4)
+    desk.computer.start(4, FFMPEG, 8)  # it started what started the governor, so all of OMA is below it
+    desk.record("above-oma", 4)
+    desk.run("ours", 90, FFMPEG, 8)
+    desk.computer.start(91, FFMPEG, 8, parent=90)
+    desk.say("control", paused=True)
+    assert desk.pass_time(10) == {"ours": "paused user"}
+    desk.governor.run(lambda: True)
+    assert desk.computer.touched == {90, 91}
+
+
+@pytest.mark.parametrize("late", [-0.9, 9])
+def test_the_files_time_may_be_rounded_or_written_a_little_late(desk, late):
+    desk.computer.start(90, FFMPEG, 8)
+    desk.record("film", 90, late=late)
+    assert desk.pass_time(5) == {"film": "running None"}
+
+
+def test_a_number_that_now_belongs_to_another_program_is_left_alone(desk):
+    desk.run("film", 90, FFMPEG, 8)
+    desk.computer.start(91, FFMPEG, 8, parent=90)
+    desk.computer.start(40, FFMPEG, 8, parent=90)  # older than 90, so 90 didn't start it: its real parent had this number
+    desk.pass_time(5)
+    assert desk.computer.touched == {90, 91}
+
+
+def test_nothing_is_frozen_without_the_helper(desk):
+    desk.guard = Watcher(works=False)
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    assert desk.computer.stopped == set()
+
+
+def test_the_helper_knows_a_process_before_its_first_freeze(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    assert Process(20, born(20)) in desk.guard.known
+
+
+def test_all_runs_again_when_the_governor_ends(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    desk.governor.run(lambda: True)
+    assert desk.computer.stopped == set() and desk.guard.closed and desk.shown() == {}
+
+
+def test_the_next_governor_goes_on_where_the_last_one_was_killed(desk):
+    desk.say("power", onBattery=True)
+    desk.say("control", startNow=["b"])
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(10)
+    held = held_seconds("a")
+    desk.say("power", onBattery=False)
+    desk.say("control", startNow=[])
+    desk.governor = None
+    assert desk.pass_time(3) == {"a": "waiting queue", "b": "running None"}
+    assert held_seconds("a") > held > 5
+
+
+def test_shows_the_renders_progress(desk):
+    desk.run("film", 10, FFMPEG, 8)
+    file = desk.path / "commands" / "film.json"
+    atomic_json_write(file, json.loads(file.read_text(encoding="utf-8-sig")) | {"progress": 42, "campaign": "coffee"})
+    desk.pass_time(4)
+    shown = StateFolder(desk.path).activity()[1]["film"]
+    assert (shown["progress"], shown["campaign"], shown["title"]) == (42, "coffee", "Making a video")

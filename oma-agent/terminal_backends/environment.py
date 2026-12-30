@@ -140,6 +140,12 @@ def touch_activity_if_due(state: dict, label: str) -> None:
         logger.debug("activity callback failed during a long-running command", exc_info=True)
 
 
+def _held_seconds(proc: object) -> float:
+    """OMA Desktop holds a render on battery, on Pause and while another one runs. That time is not the command's own."""
+    held = getattr(proc, "held_seconds", None) if os.environ.get("OMA_DESKTOP") == "1" else None
+    return held() if held else 0.0
+
+
 def get_sandbox_dir() -> Path:
     """Host-side root for all sandbox storage (Docker workspaces, plugin backends'
     host-side state). ``TERMINAL_SANDBOX_DIR`` overrides ``{HERMES_HOME}/sandboxes``."""
@@ -575,7 +581,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                         return handed
                     drain_stop.clear()
                     drain_thread = _start_drain_thread(proc, output, drain_stop)
-                if time.monotonic() > deadline:
+                if time.monotonic() > deadline and time.monotonic() > deadline + _held_seconds(proc):
                     trace.timed_out()
                     _kill_and_join()
                     rendered = output.render(suffix=f"\n[Command timed out after {timeout}s]")
@@ -813,7 +819,8 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
 
         try:
             bounded = run_bounded_sync(
-                _spawn_and_wait, bound_s, label=f"terminal.wait:{type(self).__name__}", on_timeout=_on_timeout)
+                _spawn_and_wait, bound_s, label=f"terminal.wait:{type(self).__name__}", on_timeout=_on_timeout,
+                held=lambda: _held_seconds(proc_holder[0]) if proc_holder else 0.0)
         except (KeyboardInterrupt, SystemExit):
             _on_timeout()
             raise

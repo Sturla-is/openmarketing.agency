@@ -1,0 +1,127 @@
+"""Real processes on a real Mac: what the governor froze runs again, however the governor ends."""
+
+from datetime import UTC, datetime
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+
+import psutil
+import pytest
+
+from hermes_cli.oma_desktop import governor
+from hermes_cli.oma_desktop.guard import Guard
+from hermes_cli.oma_desktop.machine import Process, this_machine
+from utils.files import atomic_json_write
+
+pytestmark = pytest.mark.platforms("macos")
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def until(true, seconds=8.0):
+    end = time.monotonic() + seconds
+    while not true() and time.monotonic() < end:
+        time.sleep(0.02)
+    return true()
+
+
+@pytest.fixture
+def sleeper():
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    yield Process(process.pid, this_machine().processes()[process.pid].started)
+    process.kill()
+    process.wait()
+
+
+def test_counts_time_exactly_and_with_ended_children():
+    mac, burn = this_machine(), "import time\nwhile time.process_time() < 0.5: pass"
+    before = mac.cpu_seconds(os.getpid())
+    subprocess.run([sys.executable, "-c", burn], check=True)
+    assert mac.cpu_seconds(os.getpid()) - before == pytest.approx(0.5, abs=0.2)
+
+
+def test_never_signals_a_program_that_only_has_the_same_number(sleeper):
+    mac = this_machine()
+    assert not mac.stop(Process(sleeper.pid, sleeper.started - 5))
+    assert not mac.processes()[sleeper.pid].stopped
+
+
+@pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])  # windows-footgun: ok — this file runs on macOS only
+def test_a_killed_governor_leaves_nothing_frozen(sleeper, number):
+    """Started as the ``hermes`` launcher does: a Python without packages, which finds them only through ``sys.path``."""
+    mac = this_machine()
+    code = (f"import sys, time; sys.path[:0] = {[str(ROOT), *sys.path]!r}; from hermes_cli.oma_desktop.guard import Guard; from hermes_cli.oma_desktop.machine import *;"
+            f"p = Process({sleeper.pid}, {sleeper.started!r}); g = Guard(); g.watch([p]) and this_machine().stop(p); time.sleep(60)")
+    bare = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    killed = subprocess.Popen([sys._base_executable, "-I", "-c", code], env=bare)
+    try:
+        assert until(lambda: mac.processes()[sleeper.pid].stopped)
+    finally:
+        killed.send_signal(number)
+        killed.wait()
+    assert until(lambda: not mac.processes()[sleeper.pid].stopped)
+
+
+@pytest.fixture
+def sent():
+    """No signal leaves these tests. This is what would have been sent, and to whom."""
+    sent = []
+    with pytest.MonkeyPatch.context() as patch:  # undone before ``sleeper`` ends its process
+        patch.setattr(os, "kill", lambda pid, number: sent.append(pid))
+        patch.setattr(os, "setpriority", lambda which, pid, priority: sent.append(pid))
+        yield sent
+
+
+def test_refuses_the_system_itself_and_whoever_started_it(sent):
+    mac = this_machine()
+    seen = mac.processes()
+    parents = [parent.pid for parent in psutil.Process().parents()]
+    assert os.getppid() in parents
+    for pid in (0, 1, -1, -os.getpgrp(), -os.getppid(), os.getpid(), *parents):
+        process = Process(pid, seen[pid].started if pid in seen else 0.0)
+        assert not mac.stop(process) and not mac.resume(process)
+        mac.lower_priority(process)
+    assert sent == []
+
+
+def test_this_macs_own_programs_get_no_signal_though_each_one_looks_like_a_render(sleeper, sent, tmp_path, monkeypatch):
+    """Every real program of this account has a command file. Only ours has the time at which it really started."""
+    monkeypatch.setattr(governor, "is_render", lambda arguments: True)
+    monkeypatch.setattr(governor, "_RENDER_STARTS", 0.0)
+    mac = this_machine()
+    above = mac.off_limits
+    for pid, seen in mac.processes().items():
+        exact = pid in above or pid == sleeper.pid
+        when = datetime.fromtimestamp(seen.started - (0 if exact else 3600), UTC).isoformat()
+        atomic_json_write(tmp_path / "commands" / f"{pid}.json", {"pid": pid, "pgid": seen.group, "startedAt": when})
+    atomic_json_write(tmp_path / "control.json", {"paused": True})
+    watcher = SimpleNamespace(pid=None, watch=lambda all: True, beat=lambda: True, forget=lambda all: None, close=lambda: None)
+    one = governor.Governor(governor.StateFolder(tmp_path), mac, watcher)
+    for _ in range(3):
+        time.sleep(one.step())
+    one.close()
+    assert len(list((tmp_path / "commands").iterdir())) > 5
+    assert set(sent) == {sleeper.pid}
+
+
+def test_a_new_helper_knows_what_the_last_one_knew(sleeper):
+    mac, guard = this_machine(), Guard()
+    assert guard.watch([sleeper]) and mac.stop(sleeper)
+    guard._helper.kill()
+    guard._helper.wait()
+    assert guard.watch([])
+    guard.close()
+    assert until(lambda: not mac.processes()[sleeper.pid].stopped)
+
+
+def test_nothing_may_be_frozen_when_the_helper_cannot_start(sleeper, monkeypatch):
+    monkeypatch.setattr(sys, "executable", "/usr/bin/false")
+    assert not Guard().watch([sleeper])
+
+
+def test_reads_the_memory_of_this_computer():
+    memory = this_machine().memory()
+    assert 0 < memory.available_kib <= memory.total_kib and memory.pressure in ("ok", "elevated", "critical")

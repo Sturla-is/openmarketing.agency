@@ -29,6 +29,7 @@ from hermes_cli.quiet_single_query import KANBAN_WORKER_EXIT_TRAILER
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_host_storage import is_host_storage_output
 from hermes_cli.kanban_worker_log import open_task_worker_log as _open_worker_log
+from hermes_cli.oma_desktop.limits import agent_cap, on_desktop
 
 if TYPE_CHECKING:
     from hermes_cli.kanban_db import Task
@@ -2018,13 +2019,15 @@ def derive_default_max_in_progress(sample: Optional[Mapping[str, Any]] = None) -
     """Memory-derived default for ``kanban.max_in_progress`` when unset:
     ``clamp(MemTotal / MEMORY_GUARD_MB_PER_WORKER, FLOOR, CEILING)``. Returns
     ``None`` (no cap) when total memory is unknown, so macOS/Windows dev
-    machines are unaffected.
+    machines are unaffected. OMA Desktop has a rule of its own.
     """
     if sample is None:
         sample = _system_memory_sample()
     total_kib = sample.get("mem_total_kib")
     if isinstance(total_kib, bool) or not isinstance(total_kib, int) or total_kib <= 0:
         return None
+    if on_desktop():
+        return agent_cap(total_kib)
     workers = (total_kib // 1024) // MEMORY_GUARD_MB_PER_WORKER
     return max(DERIVED_MAX_IN_PROGRESS_FLOOR, min(workers, DERIVED_MAX_IN_PROGRESS_CEILING))
 
@@ -2125,6 +2128,8 @@ def _memory_pressure_level(sample: Optional[Mapping[str, Any]] = None) -> str:
         sample = _system_memory_sample()
     if not sample:
         return "unknown"
+    if level := sample.get("system_pressure"):  # OMA Desktop: a Mac with little free memory can still be fine
+        return level
     try:
         from gateway.memory_status import classify_pressure
         return classify_pressure(sample.get("mem_available_kib"), sample.get("mem_total_kib"))
@@ -2420,6 +2425,9 @@ def _tick_spawn_budget(
         return False, None
     if pressure == "elevated":
         result.memory_pressure = pressure
+        # A busy Mac stays at this level for hours, so one agent goes on, but no second one joins it.
+        if on_desktop() and count_running_tasks(conn) + count_running_tasks_other_boards(board):
+            return False, None
         if spawn_budget is None or spawn_budget > 1:
             _kb._log.warning(
                 "kanban dispatch: system memory pressure is elevated; "

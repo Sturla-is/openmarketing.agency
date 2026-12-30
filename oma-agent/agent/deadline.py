@@ -331,11 +331,13 @@ def run_bounded_sync(
     label: str = "operation",
     on_timeout: Optional[Callable[[], None]] = None,
     backend: object | None = None,
+    held: Optional[Callable[[], float]] = None,
 ) -> BoundedResult:
     """Run ``fn`` in a daemon worker thread under a wall-clock deadline; exceptions re-raise in
     the caller. On expiry the worker is **abandoned** (every timeout leaks one daemon thread, so
     do NOT use per-item in hot loops) and ``on_timeout`` runs best-effort in the caller's thread.
     The worker runs under ``contextvars.copy_context()`` so secret scope / session id survive.
+    ``held()``: seconds the work was kept from running so far, by which the deadline moves back.
 
     See #94285.
     """
@@ -360,6 +362,8 @@ def run_bounded_sync(
     deadline = start + timeout_s
     while not done.is_set():
         remaining = deadline - time.monotonic()
+        if remaining <= 0 and held is not None:
+            remaining += held()
         if remaining <= 0:
             break
         done.wait(min(_BOUNDED_SYNC_WAIT_SLICE_S, remaining))

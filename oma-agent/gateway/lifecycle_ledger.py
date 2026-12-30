@@ -22,6 +22,8 @@ from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from hermes_cli.oma_desktop.limits import on_desktop, system_memory
+
 logger = logging.getLogger(__name__)
 
 
@@ -65,7 +67,9 @@ def _proc_fields(path: str, wanted: dict[str, str]) -> dict[str, int]:
 
 def sample_memory() -> dict[str, Any]:
     """Cheap /proc snapshot (KiB): own RSS + MemTotal/MemAvailable + swap used.  Linux-only
-    (``{}`` elsewhere), never raises; the 30s heartbeat embeds it so OOM cycles are classifiable."""
+    (``{}`` elsewhere, but for OMA Desktop), never raises; the 30s heartbeat embeds it so OOM cycles are classifiable."""
+    if on_desktop():
+        return _sample_desktop_memory()
     sample = _proc_fields("/proc/self/status", {"VmRSS": "rss_kib"})
     mem = _proc_fields("/proc/meminfo", {"MemTotal": "mem_total_kib", "MemAvailable": "mem_available_kib",
                                          "SwapTotal": "SwapTotal", "SwapFree": "SwapFree"})
@@ -74,6 +78,18 @@ def sample_memory() -> dict[str, Any]:
     if swap_total is not None and swap_free is not None:
         sample["swap_used_kib"] = swap_total - swap_free
     return sample
+
+
+def _sample_desktop_memory() -> dict[str, Any]:
+    """The same keys on the owner's own computer, and ``system_pressure``: what the system itself says."""
+    try:
+        memory = system_memory()
+    except OSError:
+        return {}
+    return {} if memory is None else {
+        "mem_total_kib": memory.total_kib, "mem_available_kib": memory.available_kib,
+        "swap_used_kib": memory.swap_used_kib, "system_pressure": memory.pressure,
+    }
 
 
 _PSI_ROOT = Path("/proc/pressure")

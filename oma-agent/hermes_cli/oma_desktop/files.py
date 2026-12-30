@@ -1,0 +1,131 @@
+"""The JSON files in ``OMA_DESKTOP_STATE_DIR``. A missing or broken file means its default.
+
+The sandbox writes ``commands/<id>.json``, the Console and the menu bar write ``control.json``, the app writes
+``power.json``, and the governor writes ``activity.json``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from utils.files import atomic_json_write, read_json_or_empty
+
+State = Literal["running", "paused", "waiting"]
+Reason = Literal["battery", "queue", "user", "memory"]
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+_LATE = 10.0  # how long a governor that stopped writing still counts as holding a command
+
+
+@dataclass(frozen=True, slots=True)
+class Command:
+    """A command an agent runs now."""
+
+    id: str
+    pid: int
+    group: int
+    campaign: str | None
+    started: float
+    progress: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    """One line of the bar at the top of the app."""
+
+    id: str
+    title: str
+    campaign: str | None
+    state: State
+    reason: Reason | None
+    progress: int | None
+    started: float
+    held_seconds: float
+
+
+class StateFolder:
+    def __init__(self, folder: Path) -> None:
+        self.path = folder
+
+    @classmethod
+    def from_environment(cls) -> StateFolder | None:
+        folder = os.environ.get("OMA_DESKTOP_STATE_DIR", "").strip()
+        return cls(Path(folder)) if folder else None
+
+    def commands(self) -> list[Command]:
+        try:
+            files = sorted((self.path / "commands").glob("*.json"))
+        except OSError:
+            return []
+        return [command for file in files if (command := _command(file.stem, read_json_or_empty(file)))]
+
+    def paused(self) -> bool:
+        return self._read("control").get("paused") is True
+
+    def start_now(self) -> frozenset[str]:
+        ids = self._read("control").get("startNow")
+        return frozenset(entry for entry in ids if isinstance(entry, str)) if isinstance(ids, list) else frozenset()
+
+    def on_battery(self) -> bool:
+        return self._read("power").get("onBattery") is True
+
+    def write_activity(self, items: Iterable[Item]) -> None:
+        atomic_json_write(self.path / "activity.json", {"updatedAt": _text(datetime.now(UTC)), "items": [{
+            "id": item.id, "title": item.title, "campaign": item.campaign, "state": item.state, "reason": item.reason,
+            "progress": item.progress, "startedAt": _text(datetime.fromtimestamp(item.started, UTC)),
+            "heldSeconds": round(item.held_seconds, 1),
+        } for item in items]}, mode=0o600)
+
+    def activity(self) -> tuple[float | None, dict[str, dict]]:
+        """When it was written, and its items by command."""
+        read = self._read("activity")
+        items = read.get("items")
+        found = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+        return _time(read.get("updatedAt")), {str(item.get("id")): item for item in found}
+
+    def _read(self, name: str) -> dict:
+        return read_json_or_empty(self.path / f"{name}.json")
+
+
+def held_seconds(command: str) -> float:
+    """How long OMA has kept this command from running. That time is not the command's, so its limit is that much longer."""
+    folder = StateFolder.from_environment()
+    if folder is None:
+        return 0.0
+    written, items = folder.activity()
+    item = items.get(command)
+    if item is None:
+        return 0.0
+    held = item.get("heldSeconds")
+    held = float(held) if isinstance(held, (int, float)) else 0.0
+    if item.get("state") != "running" and written is not None:  # still held since the file was written
+        held += min(max(0.0, datetime.now(UTC).timestamp() - written), _LATE)
+    return held
+
+
+def _command(name: str, read: dict) -> Command | None:
+    pid, group, started = read.get("pid"), read.get("pgid"), _time(read.get("startedAt"))
+    if not _ID.fullmatch(name) or type(pid) is not int or type(group) is not int or pid <= 1 or started is None:
+        return None
+    campaign, progress = read.get("campaign"), read.get("progress")
+    return Command(name, pid, group, campaign if isinstance(campaign, str) else None, started,
+                   max(0, min(int(progress), 100)) if type(progress) in (int, float) else None)
+
+
+def _time(text: object) -> float | None:
+    if not isinstance(text, str):
+        return None
+    try:
+        read = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return (read if read.tzinfo else read.replace(tzinfo=UTC)).timestamp()
+
+
+def _text(when: datetime) -> str:
+    return when.isoformat(timespec="milliseconds").replace("+00:00", "Z")
