@@ -19,6 +19,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 from secrets import token_hex
 import shlex
 import subprocess
@@ -35,6 +36,7 @@ from browser.session_cloud import get_cloud_provider
 from hermes_cli.oma_broker.protocol import PROXY_HOST
 from hermes_constants import get_default_hermes_root
 from terminal_backends import sandbox_required, streams
+from terminal_backends.config import plugin_sandbox_home
 from terminal_backends.lifecycle import _call_in_flight
 from terminal_backends.session_origin import current_origin
 from tools import browser_use_cli
@@ -105,8 +107,13 @@ def _bundle() -> tuple[str, bytes]:
     return f"code-{digest.hexdigest()[:16]}", out.getvalue()
 
 
-def _script() -> str:
-    return f"{_STATE}/{_bundle()[0]}/oma_container_browser.py"
+def _state(env: Any) -> str:
+    """On OMA Desktop each session has a home of its own."""
+    return f"{home}/.oma-browser" if (home := plugin_sandbox_home(env)) else _STATE
+
+
+def _script(env: Any) -> str:
+    return f"{_state(env)}/{_bundle()[0]}/oma_container_browser.py"
 
 
 def _run_in(env: Any, script: str, *words: str, stdin: bytes | None = None, timeout: float = 60.0):
@@ -122,7 +129,7 @@ def _install(env: Any) -> None:
     name, data = _bundle()
     script = ('set -e; umask 077; mkdir -p "$1"; part=$(mktemp -d "$1/part.XXXXXX"); tar -xz -C "$part"; '
               '[ -d "$1/$2" ] || mv "$part" "$1/$2" 2>/dev/null || true; rm -rf "$part"; [ -f "$1/$2/oma_container_browser.py" ]')
-    done = _run_in(env, script, _STATE, name, stdin=data)
+    done = _run_in(env, script, _state(env), name, stdin=data)
     if done.returncode:
         raise _Failed("The browser code could not be copied into the session container, so nothing ran. "
                       f"{done.stderr.decode('utf-8', 'replace')[-300:]}".strip())
@@ -132,7 +139,7 @@ def _inside(env: Any, command: str, timeout: float = 60.0, **options: Any) -> by
     """One command of ``oma_container_browser.py``. It gets no pass."""
     script = f'[ -f "$1" ] || exit {_NOT_THERE}; exec python3 "$@"'
     for last in (False, True):
-        done = _run_in(env, script, _script(), command, json.dumps(options), timeout=timeout)
+        done = _run_in(env, script, _script(env), command, json.dumps(options), timeout=timeout)
         if done.returncode != _NOT_THERE or last:
             break
         _install(env)
@@ -176,10 +183,12 @@ def _approve(env: Any, code: str, workspace: str) -> tuple[str | None, dict[str,
     return None, (shown.digests() if reviewed else None)
 
 
-def _chromium() -> list[str]:
+def _chromium(env: Any) -> list[str]:
     # Only the container's own loopback goes past the proxy. Chromium would also keep ``<app>.localhost`` to itself,
     # which is how Maintenance reaches an app.
-    web = (f"--proxy-server=http://{PROXY_HOST}", "--proxy-bypass-list=<-loopback>;localhost;127.0.0.1;[::1]")
+    web = ["--proxy-bypass-list=<-loopback>;localhost;127.0.0.1;[::1]"]
+    if getattr(env, "chromium_has_proxy", None) is not True:
+        web.insert(0, f"--proxy-server=http://{PROXY_HOST}")
     return build_chromium_argv("chromium", "{profile}", packaged=True, headed=False, sandbox_bypass=False, extra_args=web)
 
 
@@ -200,10 +209,10 @@ def _exec(env: Any, code: str, session: str, timeout: int, task_id: str | None) 
     if refusal:
         return refusal
     name, call = session or "default", token_hex(8)
-    ready = json.loads(_inside(env, "start", timeout=_START_S, name=name, workspace=_workspace(task_id), chromium=_chromium()))
+    ready = json.loads(_inside(env, "start", timeout=_START_S, name=name, workspace=_workspace(task_id), chromium=_chromium(env)))
     options = {"name": name, "workspace": ready["workspace"], "owner": task_id or "default", "call": call, "pins": pins}
     # The same way in as a terminal command: it gets a pass, and a timeout or a stop ends it in the container too.
-    done = env.execute(shlex.join(["python3", "-u", _script(), "run", json.dumps(options)]), cwd="/", timeout=timeout,
+    done = env.execute(shlex.join(["python3", "-u", _script(env), "run", json.dumps(options)]), cwd="/", timeout=timeout,
                        stdin_data=code)
     output = str(done.get("output") or "")
     result: dict[str, Any] = {"success": done["returncode"] == 0, "exit_code": done["returncode"],
@@ -221,7 +230,9 @@ def _exec(env: Any, code: str, session: str, timeout: int, task_id: str | None) 
 
 
 def _with_picture(env: Any, result: dict[str, Any], output: str, call: str) -> Any:
-    paths = list(dict.fromkeys(reversed(browser_use_cli._IMAGE_PATH_RE.findall(output))))[:5]
+    # The workspace's own path may have a space, as in a Mac's "Application Support". The pattern for any path stops there.
+    picture = re.compile(rf"{re.escape(result['workspace'])}/[^\s\"']+?\.(?:png|jpe?g|webp)|{browser_use_cli._IMAGE_PATH_RE.pattern}", re.IGNORECASE)
+    paths = list(dict.fromkeys(reversed([found[0] for found in picture.finditer(output)])))[:5]
     if not paths:
         return tool_result(result)
     try:

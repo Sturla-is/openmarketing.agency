@@ -109,11 +109,19 @@ def remote_command(env: BaseEnvironment, argv: Sequence[str], *, child_env: Opti
     return remote_argv(prefix, argv, env=child_env, shell_joined=shell_joined(env))
 
 
+def _own_stream(env: BaseEnvironment, argv: Sequence[str], child_env: Optional[dict], stderr: int) -> Optional[subprocess.Popen]:
+    """What a plugin environment without a prefix opens itself with its ``open_stream(argv, *, stderr)``, or None."""
+    hook = getattr(env, "open_stream", None)
+    return hook(remote_argv([], argv, env=child_env), stderr=stderr) if callable(hook) else None
+
+
 def open_stream(env: BaseEnvironment, argv: Sequence[str], *, child_env: Optional[dict] = None,
                 user: Optional[str] = None, stderr=subprocess.DEVNULL) -> subprocess.Popen:
     """Spawn ``argv`` inside ``env`` with stdin and stdout as pipes (bytes). Raises ``RuntimeError`` for a
     backend that cannot host a stream."""
     command = remote_command(env, argv, child_env=child_env, user=user, interactive=True)
+    if command is None and (own := _own_stream(env, argv, child_env, stderr)) is not None:
+        return own
     if command is None:
         raise RuntimeError(f"{type(env).__name__} cannot host a long-lived stdio stream")
     return subprocess.Popen(  # windows-footgun: ok — the prefix is a Linux sandbox's client (docker/ssh/apptainer)
@@ -124,6 +132,13 @@ def run_in(env: BaseEnvironment, argv: Sequence[str], *, child_env: Optional[dic
            timeout: float = 30.0, stdin: Optional[bytes] = None) -> subprocess.CompletedProcess:
     """One short command inside ``env`` with captured bytes output (probes: ``command -v``, ``cat env``)."""
     command = remote_command(env, argv, child_env=child_env, user=user, interactive=stdin is not None)
+    if command is None and (own := _own_stream(env, argv, child_env, subprocess.PIPE)) is not None:
+        try:
+            out, err = own.communicate(stdin, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            own.kill()
+            raise
+        return subprocess.CompletedProcess(list(argv), own.returncode, out, err)
     if command is None:
         raise RuntimeError(f"{type(env).__name__} cannot exec argv")
     return subprocess.run(  # windows-footgun: ok — Linux sandbox client
