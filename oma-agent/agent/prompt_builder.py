@@ -1043,8 +1043,8 @@ OMA_DESKTOP_HINT = (
     "Use what the brand has already, or a service the owner can sign in to in Campaign → Tools. When nothing fits, go on "
     "without it and name the gap once. Example (made up): Rotafox has no analytics, and its play says to list `umami`. "
     "The plan leaves `umami` out, says once that visits to the site can't be counted yet, and offers Google Analytics. "
-    "The posts go on. The brand's own WordPress blog works as usual once it is connected in Campaign → Tools, "
-    "and so does the `openscreen-capture` skill's headless recipe."
+    "The posts go on. The brand's own WordPress blog can't be connected here either: finish its articles as steps the "
+    "owner publishes, unless Campaign → Tools shows it connected. The `openscreen-capture` skill's headless recipe works."
 )
 
 

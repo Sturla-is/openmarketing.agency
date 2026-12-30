@@ -30,7 +30,7 @@ from hermes_cli.oma_campaigns.bundle import (
 )
 from hermes_cli.oma_campaigns.connection_state import plan_review_fields, role_routing, saved_bindings, selected_ids
 from hermes_cli.oma_campaigns.defaults import agent_defaults, snapshot
-from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, hosts_apps, integration_catalog
+from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, integration_catalog
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.role_skills import write_skill_inventory
 from hermes_cli.oma_campaigns.settings import (
@@ -853,12 +853,13 @@ def create(home: Path, definition: Path) -> dict:
     if "kickoff" not in config and (items := play_kickoff(home, str(config.get("play") or config.get("id", "")))):
         # A definition staged before kickoff existed (an older onboarding draft) still gets its play's first tasks.
         config = {**config, "kickoff": items}
-    if tool_groups.FIELD not in config and (offered := play_groups(home, config)):
+    authored = tool_groups.FIELD in config
+    if not authored and (offered := play_groups(home, config)):
         # Left out of the definition, the play's alternatives would not be offered, and a named Instant one would link itself.
         config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
             [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
-    # Without the apps only OMA could host, a play's group may have one tool left (OMA Desktop).
-    tool_groups.check(config, minimum=2 if hosts_apps() else 1)
+    # The play's own groups may have one tool left without the apps that only OMA could host (OMA Desktop).
+    tool_groups.check(config, minimum=2 if authored else 1)
     validate_record("campaign", config, definition)
     managed = {"installation_state", "lifecycle_state", "kanban_board", "kanban_board_name", "all-keys", "available-keys"}
     if fields := managed & config.keys():
@@ -873,8 +874,8 @@ def create(home: Path, definition: Path) -> dict:
             also = f"The owner can't connect {others} either. " if others else ""
             raise ValueError(
                 f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
-                "`integrations` and from their `integration_groups` group, also when the play names them, and plan those "
-                "steps with a tool the owner can connect.")
+                "`integrations` and from their `integration_groups` group, also when the play names them, and drop a "
+                "group with one tool left. Plan those steps with a tool the owner can connect.")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "

@@ -6,7 +6,7 @@ import pytest
 
 from agent import prompt_builder
 from hermes_cli.oma_campaigns import install, kickoff
-from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog, offers_sign_in, one_click
+from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, hosted_only, integration_catalog
 from hermes_cli.oma_workspace import app_installs, default_tools, server
 from hermes_cli.oma_workspace.errors import WorkspaceError
 
@@ -34,26 +34,19 @@ def _connectable():
     return {key for key, row in integration_catalog().items() if connectable(row)}
 
 
-def test_only_the_apps_that_oma_would_host_are_left_out(monkeypatch):
+def test_only_the_apps_that_oma_would_host_lose_their_connection(monkeypatch):
     server = _connectable()
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert server - _connectable() == HOSTED
-    assert _connectable() < server and "wordpress" in _connectable()
+    assert server - _connectable() == HOSTED | {"wordpress"} and _connectable() < server
+    assert {key for key, row in integration_catalog().items() if hosted_only(row)} == HOSTED
 
 
-def test_wordpress_can_be_planned_but_no_one_click_sign_in_is_offered(monkeypatch):
-    row = integration_catalog()["wordpress"]
-    assert one_click(row) and connectable(row)
+def test_nothing_waits_for_a_wordpress_that_the_owner_cant_connect(monkeypatch):
+    alone, choice = {"id": "rotafox-posts", "integrations": ["github", "wordpress"]}, _group("github", "wordpress")
+    assert install._unconnectable_tools(alone) == []
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert connectable(row) and not one_click(row)
-
-
-def test_the_console_offers_no_sign_in_that_can_only_be_refused(monkeypatch):
-    rows = integration_catalog().values()
-    assert all(offers_sign_in(row) == connectable(row) for row in rows), "nothing changes on a server"
-    monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert not offers_sign_in(integration_catalog()["wordpress"])
-    assert all(one_click(row) or row.get("external_mcp") for row in rows if offers_sign_in(row))
+    assert install._unconnectable_tools(alone) == ["wordpress"]
+    assert install._unconnectable_tools({**alone, "integration_groups": [choice]}) == [], "one of several choices"
 
 
 def test_a_hosted_app_in_a_group_beside_a_connectable_tool_is_refused_too(monkeypatch):
@@ -80,14 +73,14 @@ def test_no_app_is_suggested_for_a_missing_blog_newsletter_or_analytics(tmp_path
     assert brand_candidates(tmp_path / "nobody")["local_apps"] == []
 
 
-def test_the_brands_own_wordpress_stays_a_candidate_and_its_umami_has_no_connection(tmp_path, desktop):
+def test_the_brands_own_wordpress_needs_its_own_credentials_and_its_umami_has_no_connection(tmp_path, desktop):
     seen = {"status": "observed", "evidence": "research/website-integrations.md"}
     result = brand_candidates(_brand(tmp_path, integrations={"wordpress": seen, "umami": seen}))
-    assert result["candidates"] == ["wordpress"] and result["unmapped"] == ["umami"] and result["own_credentials"] == []
+    assert result["candidates"] == [] and result["unmapped"] == ["umami"] and result["own_credentials"] == ["wordpress"]
 
 
 def test_a_plan_with_a_hosted_app_is_refused_with_the_reason(tmp_path, monkeypatch):
-    config = {"id": "rotafox-posts", "integrations": ["github", "umami", "wordpress"]}
+    config = {"id": "rotafox-posts", "integrations": ["github", "umami", "gemini"]}
     assert install._unconnectable_tools(config) == []
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert install._unconnectable_tools(config) == ["umami"]
@@ -130,7 +123,9 @@ def _play(home):
 def test_the_reason_leads_to_a_plan_that_can_be_created(created, desktop):
     with pytest.raises(ValueError, match="Remove them from `integrations` and from their `integration_groups` group"):
         created(["google-analytics", "umami"], ["google-analytics", "umami"])
-    assert created(["google-analytics"], ["google-analytics"])["integrations"] == ["google-analytics"]
+    with pytest.raises(ValueError, match="at least 2 tools"):
+        created(["google-analytics"], ["google-analytics"])
+    assert created(["google-analytics"])["integrations"] == ["google-analytics"]
 
 
 def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created, monkeypatch):
@@ -151,6 +146,23 @@ def test_the_owner_can_neither_find_nor_add_a_hosted_app(tmp_path, monkeypatch):
     assert not HOSTED & found()
     with pytest.raises(WorkspaceError, match="can’t host Umami on this computer"):
         server.update_campaign_integrations(tmp_path, "rotafox-posts", {"revision": "0" * 64, "integration_id": "umami", "action": "add"}, None)
+
+
+def test_the_campaigns_settings_add_no_hosted_app_and_keep_an_old_one(tmp_path, desktop):
+    home = tmp_path / "campaigns" / "rotafox-posts"
+    home.mkdir(parents=True)
+    (home / "config.yaml").write_text("id: rotafox-posts\nname: Rotafox posts\nintegrations: [github, ghost]\n")
+
+    def save(*tools):
+        revision = server.campaign_configuration((home / "config.yaml").read_bytes())["revision"]
+        return server.update_campaign_configuration(tmp_path, "rotafox-posts", {
+            "revision": revision, "provider": "", "modelId": "", "baseUrl": "", "setModelKey": False,
+            "integrations": list(tools)})
+
+    with pytest.raises(WorkspaceError, match="can’t host Umami"):
+        save("github", "ghost", "umami")
+    save("github", "ghost", "linkedin")
+    assert "umami" not in (text := (home / "config.yaml").read_text()) and "linkedin" in text
 
 
 def test_an_oma_managed_app_is_refused_with_the_reason(tmp_path, desktop):

@@ -36,7 +36,7 @@ from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
 from hermes_cli.oma_campaigns import connection_state, error_reports, tool_groups, workspace_tools
-from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, hosted_only, hosts_apps, integration_catalog, offers_sign_in, one_click
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, hosted_only, hosts_apps, integration_catalog, one_click
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
 from tools.mcp_approved_http import DIRECT_MCP_ENV_PREFIX, POLICY_KEY, load_endpoints
 
@@ -417,11 +417,11 @@ def campaign_integration_catalog(query=None):
         # Exact, then prefix, then substring matches; within each group, tools the operator can connect without
         # their own credentials come first, Instant tools first among them.
         rank = 0 if needle in fields else 1 if any(value.startswith(needle) for value in fields) else 2
-        ranked.append(((rank if needle else 0), not offers_sign_in(item), item.get("instant") is not True,
+        ranked.append(((rank if needle else 0), not connectable(item), item.get("instant") is not True,
                        name.casefold(), key))
     ranked.sort()
     results = [{**_catalog_tool(key, catalog[key]), "instant": catalog[key].get("instant") is True,
-                "connectable": offers_sign_in(catalog[key]),
+                "connectable": connectable(catalog[key]),
                 "logo": COMPOSIO_LOGO + slug.lstrip("_") if (slug := catalog[key].get("composio")) else None}
                for *_, key in ranked[:limit]]
     return {"results": results, "total": len(ranked)}
@@ -1160,6 +1160,9 @@ def update_campaign_configuration(root, campaign_id, update):
         yaml = roundtrip_yaml()
         document = yaml.load(source)
         if integrations is not None:
+            before = connection_state.selected_ids(document)
+            if hosted := [key for key in integrations if key not in before and hosted_only(integration_catalog()[key])]:
+                raise WorkspaceError(422, _cant_host(hosted[0]))
             tool_groups.reselect(document, integrations, play_groups(root.parent, document))
             if connection_state.CONNECTIONS in document:
                 try:
@@ -2099,7 +2102,7 @@ def _campaign_tool_connections(root, campaign_id, *, probe=None, fresh=False):
                      "accounts": [{"id": account["id"], "name": account["name"],
                                    **{key: account[key] for key in ("title", "picture") if account.get(key)}} for account in accounts],
                      **({"account_missing": True} if missing else {}),
-                     "connectable": offers_sign_in(item),
+                     "connectable": connectable(item),
                      **({"group": group_of[key]} if key in group_of else {}),
                      **({"external_mcp": dict(item["external_mcp"])} if item.get("external_mcp") else {}),
                      "deployments": deployments, "local_status": local_status,

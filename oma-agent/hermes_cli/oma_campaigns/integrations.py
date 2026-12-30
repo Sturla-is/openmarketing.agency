@@ -40,21 +40,13 @@ def one_click(row: dict) -> bool:
 
 def hosted_only(row: dict) -> bool:
     """Whether OMA Desktop has no way to a catalog tool, because only OMA could host it. Always False on a server.
-    WordPress stays: the brand's own site can be connected, only not with one click."""
+    WordPress has another way, its Composio toolkit, which needs the operator's own developer credentials."""
     return bool(not hosts_apps() and row.get("local") and not row.get("composio") and not row.get("external_mcp"))
 
 
 def connectable(row: dict) -> bool:
     """Whether the operator can connect a catalog tool in Campaign → Tools without their own developer credentials:
     ``one_click``, or the provider's official remote MCP server (``external_mcp``: its address and sign-in)."""
-    if row.get("local") and not hosts_apps():
-        return not hosted_only(row)
-    return offers_sign_in(row)
-
-
-def offers_sign_in(row: dict) -> bool:
-    """Whether the Console can offer a button that connects a catalog tool. It says the same as ``connectable`` on a server.
-    On OMA Desktop a plan may name the brand's own WordPress, but there is no button that could connect it."""
     return one_click(row) or bool(row.get("external_mcp"))
 
 
