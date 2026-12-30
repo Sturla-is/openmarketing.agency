@@ -17,7 +17,8 @@ npm run build -- --source <branch, tag or commit>
 `oma/versions.yaml` of that revision.
 
 The build works in its own copy of the source (`build/source`), so nothing in your folder changes, and only what is committed gets
-into the app. A second build skips what didn't change. `--until <step>` stops after one: `source`, `agent`, `console`, `app`,
+into the app. This folder itself decides what is in the app, so the build stops when it isn't the same as in `--source`, or has changes that
+aren't committed. A second build skips what didn't change. `--until <step>` stops after one: `source`, `agent`, `console`, `app`,
 `payload` or `dmg`.
 
 **A test build.** The installed app gets its keys from OMA's server only. Until that server exists, a build for your own Mac can read them

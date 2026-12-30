@@ -46,6 +46,14 @@ export function servicesOf(root) {
 /** A check that fails, however it ends, says where its files are: they can be gigabytes. */
 export const sayWhatIsLeft = folder => process.once('exit', code => { if (code && existsSync(folder)) process.stdout.write(`Left for a look: ${folder}\n`); });
 
+/** Does it, and throws when it wanted to download something, also when it went on without. */
+export async function withoutDownloads(action) {
+  const real = globalThis.fetch, asked = [];
+  globalThis.fetch = async address => { asked.push(address); throw new Error('There are no downloads now.'); };
+  try { await action(); } finally { globalThis.fetch = real; }
+  if (asked.length) throw new Error(`It wanted to download ${asked.join(', ')}`);
+}
+
 /**
  * Waits until no program names `folder` any more, in its command or its settings: OMA has stopped, so nothing of it may run on.
  * It only looks. Returns what ran on for a while, and throws when something stays.

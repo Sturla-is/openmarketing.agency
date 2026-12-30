@@ -15,8 +15,8 @@ import { parseArgs } from 'node:util';
 import { cleanMac } from './clean-mac.mjs';
 import { run } from './files.mjs';
 import { files } from './macho.mjs';
-import { clone, freePort, startOma } from './oma.mjs';
-import { endChild, faults, openPage, sayWhatIsLeft, servicesOf, untilGone } from './services.mjs';
+import { clone, freePorts, startOma } from './oma.mjs';
+import { endChild, faults, openPage, sayWhatIsLeft, servicesOf, untilGone, withoutDownloads } from './services.mjs';
 import { checkShipped, findTools } from './shipped.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
@@ -52,9 +52,9 @@ let ready;
 await check('first start: the downloads', async () => { ready = await prepare({ payload, data }); return Object.keys(info.firstStart).join(', '); });
 if (!ready) end(); // nothing below works without it
 await check('second start: nothing to download', async () => {
-  const real = globalThis.fetch;
-  globalThis.fetch = () => { throw new Error('It wanted to download something.'); };
-  try { const start = Date.now(); await prepare({ payload, data }); return `${Date.now() - start} ms`; } finally { globalThis.fetch = real; }
+  const start = Date.now();
+  await withoutDownloads(() => prepare({ payload, data }));
+  return `${Date.now() - start} ms`;
 });
 
 const env = { ...ready.env, HOME: home, TMPDIR: home, LANG: 'en_US.UTF-8' }, options = { env, cwd: home };
@@ -87,7 +87,7 @@ await check('the command sandbox runs a command and hides a file', async () => {
 
 // It makes a sandbox of its own, so it runs without clean-mac.mjs, but with nothing of this computer's environment.
 if (info.camofox) await check('the agents\' browser opens a page through OMA\'s web proxy', async () => {
-  const port = await freePort(), own = join(work, 'Browser Data'), broker = join(own, '.oma', 'sandbox'), token = randomBytes(32).toString('hex'), children = [];
+  const [port] = await freePorts(1), own = join(work, 'Browser Data'), broker = join(own, '.oma', 'sandbox'), token = randomBytes(32).toString('hex'), children = [];
   const start = async (program, args, more) => {
     const child = spawn(program, args, { cwd: home, stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, ...more } });
     let said = '';

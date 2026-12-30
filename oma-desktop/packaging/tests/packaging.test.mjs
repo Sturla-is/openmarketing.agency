@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -13,13 +13,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { audit } from '../src/audit.mjs';
 import { builtDmg, forgetBuilt, madeDmg, noteBuilt } from '../src/built.mjs';
 import { refusals } from '../src/clean-mac.mjs';
-import { renderInSession, startEach, videoIn } from '../src/oma.mjs';
+import { freePorts, renderInSession, startEach, videoIn } from '../src/oma.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
 import { checkBrowsers, forgetBuildFolders, nameRevision } from '../src/payload.mjs';
-import { endChild, faults, servicesOf, untilGone } from '../src/services.mjs';
-import { differences, findTools } from '../src/shipped.mjs';
+import { endChild, faults, servicesOf, untilGone, withoutDownloads } from '../src/services.mjs';
+import { differences, findTools, otherFiles } from '../src/shipped.mjs';
 import { versionIn, whenChanged } from '../src/steps.mjs';
 import { testKeysFile } from '../src/test-keys.mjs';
 
@@ -419,7 +419,7 @@ test('a child that a signal ended counts as finished', { timeout: 20_000 }, asyn
 });
 
 test('a file of the revision that is missing or different in the app is found', () => {
-  const folder = join(work, 'part'), listing = "100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpart/a.mjs\n100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpart/preload/b.cjs\n100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpartner/c.py\n";
+  const folder = join(work, 'part'), listing = ['part/a.mjs', 'part/preload/b.cjs', 'partner/c.py'].map(path => `100644 blob ce013625030ba8dba906f756967f9e9ca394464a\t${path}\0`).join('');
   mkdirSync(join(folder, 'preload'), { recursive: true });
   writeFileSync(join(folder, 'a.mjs'), 'hello\n'); // git's own number for these bytes is above
   assert.deepEqual(differences(listing, 'part', folder), ['part/preload/b.cjs is missing']);
@@ -427,6 +427,74 @@ test('a file of the revision that is missing or different in the app is found', 
   assert.deepEqual(differences(listing, 'part', folder), ['part/preload/b.cjs is another one']);
   writeFileSync(join(folder, 'preload', 'b.cjs'), 'hello\n');
   assert.deepEqual(differences(listing, 'part', folder), []);
+});
+
+/** A small repository with one commit. `git` runs in it. */
+function repository(name, write) {
+  const folder = join(work, name), git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: folder, encoding: 'utf8' });
+  mkdirSync(folder);
+  git('init', '-q');
+  write(folder);
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  return { folder, git };
+}
+
+test('links and names with other letters are compared too, as git has them', () => {
+  const { folder, git } = repository('links', folder => {
+    mkdirSync(join(folder, 'part'));
+    writeFileSync(join(folder, 'part', 'caf\u00e9.txt'), 'coffee');
+    symlinkSync('caf\u00e9.txt', join(folder, 'part', 'link'));
+    symlinkSync('nowhere', join(folder, 'part', 'open'));
+  });
+  const listing = git('ls-tree', '-r', '-z', '--full-tree', 'HEAD', 'part'), part = join(folder, 'part');
+  assert.deepEqual(differences(listing, 'part', part), []);
+  writeFileSync(join(part, 'caf\u00e9.txt'), 'tea');
+  rmSync(join(part, 'link'));
+  symlinkSync('elsewhere', join(part, 'link'));
+  rmSync(join(part, 'open'));
+  writeFileSync(join(part, 'open'), 'nowhere'); // the same bytes, but no link
+  assert.deepEqual(differences(listing, 'part', part), ['part/caf\u00e9.txt is another one', 'part/link is another one', 'part/open is another one']);
+  rmSync(join(part, 'link'));
+  assert.ok(differences(listing, 'part', part).includes('part/link is missing'));
+});
+
+test('the build sees each file of its own folder that is not the one of the revision', async () => {
+  const { folder, git } = repository('scripts', folder => {
+    mkdirSync(join(folder, 'packaging', 'src'), { recursive: true });
+    for (const name of ['pins.json', 'src/first-start.mjs', '../app.ts']) writeFileSync(join(folder, 'packaging', name), 'one');
+    writeFileSync(join(folder, 'packaging', '.gitignore'), 'build/\n');
+  }), here = join(folder, 'packaging'), first = git('rev-parse', 'HEAD').trim();
+  mkdirSync(join(here, 'build'));
+  writeFileSync(join(here, 'build', 'OMA.dmg'), '');
+  writeFileSync(join(folder, 'app.ts'), 'two'); // not in this folder: the build has its own copy of it
+  assert.deepEqual(await otherFiles(here, first), []);
+  writeFileSync(join(here, 'src', 'first-start.mjs'), 'two');
+  writeFileSync(join(here, 'src', 'new.mjs'), '');
+  assert.deepEqual(await otherFiles(here, first), ['src/first-start.mjs', 'src/new.mjs']);
+  git('add', '-A');
+  assert.deepEqual(await otherFiles(here, first), ['src/first-start.mjs', 'src/new.mjs']);
+  git('commit', '-qm', 'two');
+  assert.deepEqual(await otherFiles(here, 'HEAD'), []);
+  assert.deepEqual(await otherFiles(here, first), ['src/first-start.mjs', 'src/new.mjs']); // an older --source
+  git('commit', '-q', '--allow-empty', '-m', 'a join with the same folder');
+  assert.deepEqual(await otherFiles(here, 'HEAD'), []);
+});
+
+test('a download that a start wanted is seen, also when it goes on without', async () => {
+  const real = globalThis.fetch;
+  await withoutDownloads(async () => {});
+  await assert.rejects(withoutDownloads(() => fetch('https://example.com/blocker').catch(() => {})), /It wanted to download https:\/\/example\.com\/blocker/);
+  await assert.rejects(withoutDownloads(async () => { throw new Error('another'); }), /another/);
+  assert.equal(globalThis.fetch, real);
+});
+
+test('the ports for a check are free and all different', async () => {
+  const ports = await freePorts(50);
+  assert.equal(new Set(ports).size, 50);
+  const server = createServer().listen(ports[0], '127.0.0.1');
+  await once(server, 'listening');
+  server.close();
 });
 
 test('a program that agents\' commands need and don\'t get is an error', () => {

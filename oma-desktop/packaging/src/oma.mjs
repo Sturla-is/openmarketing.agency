@@ -12,7 +12,13 @@ import { findTools } from './shipped.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const clone = (from, to) => cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
-export const freePort = () => new Promise(done => { const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)); }); });
+/** Free ports, all different: each one is held until all are known. */
+export async function freePorts(count) {
+  const servers = await Promise.all(Array.from({ length: count }, () => new Promise((done, fail) => { const server = createServer().once('error', fail).listen(0, '127.0.0.1', () => done(server)); })));
+  const ports = servers.map(server => server.address().port);
+  await Promise.all(servers.map(server => new Promise(done => server.close(done))));
+  return ports;
+}
 
 /**
  * As the app does it: the helper, with the agent and the Console copied to the data folder `dir`. `tools` is the `env` of
@@ -21,10 +27,11 @@ export const freePort = () => new Promise(done => { const server = createServer(
  */
 export async function startOma({ payload, tools, dir, home, start = spawn, copies }) {
   const info = JSON.parse(readFileSync(join(payload, 'payload.json'), 'utf8')), at = path => join(payload, path), began = Date.now();
-  const ports = Object.fromEntries(await Promise.all(['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'].map(async name => [name, await freePort()])));
   const { agentDir, consoleDir } = copies ? await copies() : { agentDir: join(dir, '.oma', 'agent-runtime', 'releases', 'check'), consoleDir: join(dir, '.oma', 'console-runtime', 'check') };
   if (!copies) for (const [from, to] of [[at(info.agent), agentDir], [at(info.console), consoleDir]]) { mkdirSync(dirname(to), { recursive: true, mode: 0o700 }); clone(from, to); }
   const copied = Date.now() - began;
+  // Only now, so that nothing else takes one while the copies are made.
+  const names = ['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'], free = await freePorts(names.length), ports = Object.fromEntries(names.map((name, i) => [name, free[i]]));
   const helper = start(at('helper/oma-helper'), [], { env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' }, cwd: dir, stdio: 'pipe' });
   const ended = new Promise(done => helper.once('close', done).once('error', done));
   let log = '', lines = '';

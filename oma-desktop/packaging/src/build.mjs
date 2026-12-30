@@ -17,6 +17,7 @@ import { audit, summary, table } from './audit.mjs';
 import { forgetBuilt, madeDmg, noteBuilt } from './built.mjs';
 import { run } from './files.mjs';
 import { buildPayload } from './payload.mjs';
+import { otherFiles } from './shipped.mjs';
 import { versionIn, whenChanged } from './steps.mjs';
 import { testKeysFile } from './test-keys.mjs';
 
@@ -36,6 +37,9 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('
 const revision = await git('rev-parse', '--verify', `${values.source}^{commit}`);
 /** One text for the state of these files in the source: a step with the same text has nothing to do. */
 const stateOf = async (...paths) => (await Promise.all(paths.map(path => git('rev-parse', `${revision}:${path}`)))).join(' ');
+// This folder's scripts, lists of downloads and settings are in the app too, or decide what is in it.
+const other = await otherFiles(here, revision);
+if (other.length) throw new Error(`The app is made from one revision, but these files of oma-desktop/packaging are not the ones of ${values.source}. Commit them, or check out that revision:\n${other.join('\n')}`);
 const version = versionIn(await git('show', `${revision}:oma/versions.yaml`), revision);
 
 /** `makes`: what the step fills in the source without emptying it. */
