@@ -9904,6 +9904,33 @@
         "url": "https://productrally.com/submit",
         "source": "Owner's list"
       }
+    },
+    {
+      "id": "rankinpublic-xyz",
+      "name": "RankInPublic",
+      "website": "https://rankinpublic.xyz/",
+      "submission_url": "https://rankinpublic.xyz/api/agent/submit",
+      "niche": "General startups/SaaS",
+      "accepts": "SaaS, AI tools & indie products",
+      "access_tier": "public",
+      "cost": "free",
+      "domain_rating": 55,
+      "sign_in": [
+        "No"
+      ],
+      "captcha": "No",
+      "account_requirements": [],
+      "form": "Site form",
+      "fields": "name, open source flag, GitHub URL, license, categories, industries, built with, payment stack, use case, product type, deployment, monetiza",
+      "agent_api": null,
+      "paid_upgrades": false,
+      "review": "Manual",
+      "notes": "Keyless Agent API (POST /api/agent/submit), Remote MCP (/api/mcp), /llms.txt. Instant free listing + free dofollow via badge or social post.",
+      "evidence": {
+        "checked_on": "2026-12-03",
+        "url": "https://index.dodopayments.com/submit",
+        "source": "awesome-directories"
+      }
     }
   ],
   "excluded": [
