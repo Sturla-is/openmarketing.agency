@@ -30,7 +30,7 @@ from hermes_cli.oma_campaigns.bundle import (
 )
 from hermes_cli.oma_campaigns.connection_state import plan_review_fields, role_routing, saved_bindings, selected_ids
 from hermes_cli.oma_campaigns.defaults import agent_defaults, snapshot
-from hermes_cli.oma_campaigns.integrations import connectable, integration_catalog
+from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, integration_catalog
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.role_skills import write_skill_inventory
 from hermes_cli.oma_campaigns.settings import (
@@ -867,6 +867,10 @@ def create(home: Path, definition: Path) -> dict:
             "OMA doesn't know anyone's pronouns, so a campaign never guesses them from a name. Write the person's "
             f"name or \"they\" in place of: {'; '.join(guessed[:8])}.")
     if blocked := _unconnectable_tools(config):
+        if hosted := [key for key in blocked if hosted_only(integration_catalog().get(key, {}))]:
+            raise ValueError(
+                f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. Remove them from "
+                "`integrations`, also when the play names them, and plan those steps with a tool the owner can connect.")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "

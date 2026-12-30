@@ -30,7 +30,7 @@ from threading import Event, Thread
 from urllib.parse import urlsplit
 
 from hermes_cli.oma_campaigns import connection_state
-from hermes_cli.oma_campaigns.integrations import integration_catalog
+from hermes_cli.oma_campaigns.integrations import hosted_only, integration_catalog
 
 from . import integration_bindings as bindings
 from .errors import WorkspaceError
@@ -54,7 +54,8 @@ _FOLLOWS_ADDRESS = ("shlink", "umami")
 
 
 def self_install_apps() -> set[str]:
-    return {key for key, row in integration_catalog().items() if isinstance(row, dict) and row.get("self_install") is True}
+    return {key for key, row in integration_catalog().items()
+            if isinstance(row, dict) and row.get("self_install") is True and not hosted_only(row)}
 
 
 def _installed(root: Path) -> list[tuple[str, set[str], dict]]:
