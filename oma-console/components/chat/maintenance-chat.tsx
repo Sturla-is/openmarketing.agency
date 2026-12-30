@@ -6,7 +6,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Cushion } from "@/components/design-system";
 import { maxChatMessageLength, type ChatMessage } from "@/lib/chat/agent-chat";
 import type { MaintenanceConnection, MaintenanceHistory, MaintenanceRun } from "@/lib/chat/maintenance-chat";
-import { usePlainWords } from "@/components/shell/desktop-mode";
 import { ChatMessageText } from "./chat-message-text";
 import "./hermes-chat.css";
 
@@ -35,7 +34,6 @@ async function chatRequest<T>(url: string, body?: object, signal?: AbortSignal):
 
 export function MaintenanceChat({ incidentId, generalHref }: { incidentId?: string; generalHref: string }) {
   const id = useId();
-  const say = usePlainWords();
   const [connection, setConnection] = useState<MaintenanceConnection>();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
@@ -207,7 +205,7 @@ export function MaintenanceChat({ incidentId, generalHref }: { incidentId?: stri
     </div>
     {error && <p role="alert" className="ds-problem chat-error">{error}</p>}
     {connection && connection !== "idle" && <div className="runtime-progress">
-      <p>{say(guidance[connection])}</p>
+      <p>{guidance[connection]}</p>
       {!handle && <Cushion type="button" size="sm" disabled={checking} onClick={() => {
         setChecking(true);
         void readHistory().then(applySnapshot, () => setConnection("disconnected")).finally(() => setChecking(false));

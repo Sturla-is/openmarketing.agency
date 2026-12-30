@@ -234,18 +234,18 @@ export function GuideView({ desktop, screen, version, status, history, tools, ap
       : <LeaveSetup />,
   };
   return (
-    <>
+    <DesktopMode.Provider value={desktop}>
       <main id="main-content" tabIndex={-1} className="fc-chat" inert={sailing || undefined}>
         <h1 className="sr-only">{campaign ? `Set up ${campaign.name}` : "Pick your first campaign"}</h1>
         {/* Setup is one chat, so it lists no others and the way out stands alone in the header. */}
         <CampaignChatContext.Provider value={{
           crew: [], expanded: false, toggleExpanded: () => {}, side: { mode: "page", chatsHref: "" }, guide: steps,
         }}>
-          <DesktopMode.Provider value={desktop}><HermesChat status={status} history={history} /></DesktopMode.Provider>
+          <HermesChat status={status} history={history} />
         </CampaignChatContext.Provider>
       </main>
       {sailing && <ChartingRoute count={open.length} onDone={() => setSailing(false)} />}
-    </>
+    </DesktopMode.Provider>
   );
 }
 

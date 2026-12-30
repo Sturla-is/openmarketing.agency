@@ -34,7 +34,9 @@ function domainOf(link: string) {
   return /^github\.com\//i.test(clean) ? clean : clean.split("/")[0];
 }
 
-export function ProjectForm({ initialLink, initialFiles = [], needsRetry }: {
+export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetry }: {
+  /** This Console runs inside the desktop app. */
+  desktop: boolean;
   initialLink: string; initialFiles?: OnboardingFile[]; needsRetry: boolean;
 }) {
   const [state, action, pending] = useActionState(submitProjectSetup, emptyState);
@@ -87,7 +89,7 @@ export function ProjectForm({ initialLink, initialFiles = [], needsRetry }: {
       uploadAttachment(file, "/api/onboarding/files").then(
         (saved) => setUploads((current) => current.map((item) => item.key !== key ? item : saved.id
           ? { ...item, status: "ready", saved: { id: saved.id, name: saved.name, size: saved.size, type: saved.type } }
-          : { ...item, status: "failed", error: "Update oma-agent to attach files" })),
+          : { ...item, status: "failed", error: `Update ${desktop ? "OMA" : "oma-agent"} to attach files` })),
         (failure: unknown) => setUploads((current) => current.map((item) => item.key === key
           ? { ...item, status: "failed", error: failure instanceof Error ? failure.message : "Couldn’t attach this file." } : item)),
       );

@@ -172,7 +172,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
         </Cushion>}
       </header>
       {!state && <SectionSkeleton label="Loading campaign progress…" count={5} />}
-      {starting ? <StillStarting retry={look} />
+      {starting ? <><StillStarting retry={look} />{snapshot && <p className="campaign-progress-empty">Showing the last available progress.</p>}</>
         : state?.error && <p className="ds-problem" role="status">{state.error}{snapshot ? " Showing the last available progress." : ""}</p>}
       {kanban.state === "ready" && ((state?.error && !snapshot) || snapshot?.board.state === "unavailable") &&
         <CampaignKanban status={kanban} />}

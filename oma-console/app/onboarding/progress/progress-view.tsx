@@ -103,12 +103,10 @@ export function ProgressView({ initial, site, desktop = false }: {
   const sailing = useSailIn();
 
   return (
-    <div className="flow-research-page" data-sail-in={sailing || undefined}>
+    <DesktopMode.Provider value={desktop}><div className="flow-research-page" data-sail-in={sailing || undefined}>
       <TopBar progress={progress} steps={steps} ready={ready} now={now} left={left} />
       <div className="flow-research">
-        <DesktopMode.Provider value={desktop}>
-          <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} left={left} site={site} />
-        </DesktopMode.Provider>
+        <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} left={left} site={site} />
         <main id="main-content" tabIndex={-1} className="flow-board" aria-labelledby="flow-board-title">
           <h1 id="flow-board-title">{ready ? "Your marketing plan" : `Researching ${name}`}</h1>
           <ol className="flow-cards">
@@ -120,7 +118,7 @@ export function ProgressView({ initial, site, desktop = false }: {
         </main>
       </div>
       {report && <FullReport step={report} onClose={() => setReport(null)} />}
-    </div>
+    </div></DesktopMode.Provider>
   );
 }
 

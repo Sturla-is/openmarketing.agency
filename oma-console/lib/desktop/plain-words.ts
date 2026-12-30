@@ -28,6 +28,7 @@ const whole: [RegExp, string][] = [
   [/^the gateway is offline\. saved changes/i, "Channels aren’t running yet. Saved changes apply when they start."],
   [/^gateway offline$/i, "Not running yet"],
   ...notAnswering.map((pattern): [RegExp, string] => [pattern, stillStarting]),
+  [/^publication reviews require oma-agent/i, "Update OMA to review publications here."],
   [/account requires a passkey/i, "This account needs a passkey, so OMA can’t link it."],
   [/oma-agent (?:returned|didn’t return|did not report)|agent workspace (?:returned|request)/i, wrong],
 ];

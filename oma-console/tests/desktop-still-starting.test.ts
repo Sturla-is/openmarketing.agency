@@ -93,6 +93,7 @@ test("messages for someone who runs a server become plain ones", () => {
     ["Couldn’t read campaign activity from oma-agent. Try refreshing.", stillStarting],
     ["This account requires a passkey. Use the local Hermes WhatsApp setup to link it.", "This account needs a passkey, so OMA can’t link it."],
     ["Couldn’t check whether Maintenance asked to change the host. Reload the page to try again.", stillStarting],
+    ["Publication reviews require oma-agent 20.", "Update OMA to review publications here."],
     ["The gateway could not start this channel. Check the credentials and agent logs.", "OMA could not start this channel. Check the credentials."],
   ]) assert.equal(plainWords(text), plain);
   // Words the code compares, and an app's own names, stay as they are.
