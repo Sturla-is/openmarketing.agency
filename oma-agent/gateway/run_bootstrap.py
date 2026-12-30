@@ -14,6 +14,7 @@ from typing import Any, Optional
 from gateway.action_handoff import bind_restart_record
 from gateway.config import GatewayConfig
 from gateway.run_runtime_listener import exit_on_invalid_api_port
+from hermes_cli import desktop_power
 
 
 def _start_deferred_state_db_integrity_check(evidence: dict) -> None:
@@ -599,9 +600,8 @@ def _start_cron_ticker(runner, cron_provider, cron_stop: threading.Event, cron_p
 
     # Only the in-process ticker polls local due jobs, so only it gets the external-drain dispatch gate.
     if isinstance(cron_provider, InProcessCronScheduler):
-        from hermes_cli.desktop_power import on_break
         cron_start_kwargs["can_dispatch"] = lambda: not (
-            runner._draining or runner._external_drain_active or on_break())
+            runner._draining or runner._external_drain_active or desktop_power.on_break())
     # Supervised: a ticker that dies without a stop request is respawned by housekeeping (#111010).
     from cron.scheduler_thread import SupervisedTickerThread
     cron_thread = SupervisedTickerThread(

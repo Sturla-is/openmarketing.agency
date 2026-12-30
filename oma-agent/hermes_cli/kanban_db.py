@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from hermes_cli import desktop_power
 from hermes_cli.kanban_db_notify import inherit_notify_subs
 from hermes_cli.kanban_constants import (
     DEFAULT_CLAIM_TTL_SECONDS,
@@ -1017,12 +1018,9 @@ def _new_task_id() -> str:
 
 def _claimer_id() -> str:
     """Return a ``host:pid`` string that identifies this claimer."""
-    if os.environ.get("OMA_DESKTOP") == "1":
-        from hermes_cli.desktop_power import computer_name
-        return f"{computer_name(kanban_home())}:{os.getpid()}"
     import socket
     try:
-        host = socket.gethostname() or "unknown"
+        host = desktop_power.computer_name(kanban_home) or socket.gethostname() or "unknown"
     except Exception:
         host = "unknown"
     return f"{host}:{os.getpid()}"
@@ -2396,30 +2394,24 @@ def release_stale_claims(
     host_prefix = _host_prefix()
     stale = conn.execute(
         "SELECT id, claim_lock, worker_pid, worker_started_at, current_run_id, claim_expires, "
-        "       last_heartbeat_at, assignee "
-        "FROM tasks "
-        "WHERE status = 'running' AND claim_expires IS NOT NULL "
-        "  AND claim_expires < ?", (now,),
+        "       last_heartbeat_at, assignee FROM tasks "
+        "WHERE status = 'running' AND claim_expires IS NOT NULL AND claim_expires < ?", (now,),
     ).fetchall()
-    from hermes_cli import desktop_power
     from hermes_cli.kanban_owner_recovery import owner_reclaim_blocked, owner_reclaim_blocked_after_kill, reclaim_error
     for row in stale:
-        if owner_reclaim_blocked(conn, row["id"]):
+        if owner_reclaim_blocked(conn, row["id"]) or desktop_power.is_gone(row, host_prefix, _worker_alive):
             continue
         host_local = (row["claim_lock"] or "").startswith(host_prefix)
         hb = _to_epoch(row["last_heartbeat_at"])
         # Backstop: a heartbeat older than the max-stale threshold means no
         # observable progress — reclaim even if the PID is alive (logic loop).
-        # On the owner's computer only awake time counts: a heartbeat isn't old because the lid was closed.
-        quiet = None if hb is None else desktop_power.quiet_seconds(conn, row) if desktop_power.desktop() else now - hb
-        heartbeat_stale = quiet is not None and quiet > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS
+        heartbeat_stale = (hb is not None
+                           and desktop_power.quiet_seconds(conn, row, now - hb) > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS)
         started_at = _row_get(row, "worker_started_at")
         if (host_local and row["worker_pid"] and _worker_alive(row["worker_pid"], started_at)
                 and not heartbeat_stale):
             _extend_live_stale_claim(conn, row, now)
             continue
-        if desktop_power.is_gone(row, host_prefix, _worker_alive):
-            continue  # its claim ran out in the sleep
 
         termination = _terminate_reclaimed_worker(
             row["worker_pid"], row["claim_lock"], signal_fn=signal_fn, started_at=started_at,

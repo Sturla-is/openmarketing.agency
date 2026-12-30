@@ -18,7 +18,7 @@ import pytest
 from agent import sleep_clock
 from cron.scheduler_provider import InProcessCronScheduler
 from gateway import run_bootstrap
-from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd
+from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd, kanban_owner_recovery
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_workspace.kanban_projection import progress_task
 
@@ -238,6 +238,18 @@ def test_no_worker_starts_until_the_internet_is_back(computer, state):
     assert computer.started == 1 and card(task_id).consecutive_failures == 0
 
 
+def test_a_break_is_noticed_also_when_there_is_no_room_for_a_worker(computer, task):
+    computer.power(online=False)
+    for _ in range(3):
+        computer.works(60)
+        computer.tick(max_in_progress=1)
+    computer.power()
+    computer.works(60)
+    computer.workers.clear()  # its request broke in the break
+    computer.tick(max_in_progress=1)
+    assert outcomes(task)[0] == "crashed" and card(task).consecutive_failures == 0
+
+
 def test_lost_internet_uses_up_no_try(computer, task):
     for _ in range(6):  # more often than a card may fail
         computer.power(online=False)
@@ -252,6 +264,18 @@ def test_lost_internet_uses_up_no_try(computer, task):
     assert card(task).consecutive_failures == 0 and computer.started == 7
 
 
+def test_the_owners_note_on_how_a_try_ended_stays_behind_the_wait_text(computer, task, monkeypatch):
+    note = "a publication may already have gone out"
+    monkeypatch.setattr(kanban_owner_recovery, "owner_attempt_note", lambda *_: note)
+    computer.power(online=False)
+    computer.workers.clear()
+    computer.works(60)
+    computer.tick()
+    failure = card(task).last_failure_error
+    assert failure == f"{desktop_power.COMPUTER_BREAK_REQUEUE_ERROR} [{note}]"
+    assert progress_task({"id": task, "last_failure_error": failure})["waiting"]
+
+
 def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkeypatch):
     monkeypatch.setattr(kbd, "_worker_final_output", lambda *_args, **_kwargs: "Connection refused by the proxy.")
     computer.power(online=False)
@@ -262,7 +286,7 @@ def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkey
         computer.runs(1)
         computer.power(online=False)
     held = card(task)
-    assert held.status == "blocked" and computer.started == kbd._BREAK_LIMIT
+    assert held.status == "blocked" and computer.started == desktop_power.BREAK_LIMIT
     assert "Connection refused by the proxy." in held.last_failure_error
     assert not progress_task({"id": task, "status": "blocked", "last_failure_error": held.last_failure_error})["waiting"]
 
@@ -280,7 +304,7 @@ def test_sleeps_and_other_stops_have_their_own_limits(computer, task, monkeypatc
         computer.workers.clear()
         computer.runs(1)
 
-    limits = {"break": kbd._BREAK_LIMIT, "signal": kbd._INTERRUPT_LIMIT}
+    limits = {"break": desktop_power.BREAK_LIMIT, "signal": kbd._INTERRUPT_LIMIT}
     for why in (first, then):
         for _ in range(limits[why] - 1):
             stops(why)
@@ -348,6 +372,18 @@ def test_ages_of_another_boot_never_count(computer, monkeypatch):
     computer.restarts_oma(monkeypatch)  # in the same boot they do count
     computer.runs(4 * 60)
     assert outcomes(task_id)[0] == "stale"
+
+
+def test_no_saved_age_counts_when_the_boot_has_no_name(computer, monkeypatch):
+    """The system may not say which boot this is. Then nobody knows whether an age is from this one."""
+    computer.boot = ""
+    row = {"id": "t_1", "current_run_id": 1, "worker_pid": PID, "worker_started_at": "boot|1", "last_heartbeat_at": None}
+    with connect_closing() as conn:
+        board = desktop_power._board(conn)
+        computer.state.mkdir(exist_ok=True)
+        (computer.state / "workers.json").write_text(json.dumps(
+            {"boot": "", "boards": {board: {"t_1": {"run": [[1, PID, "boot|1"], 1.0]}}}}), encoding="utf-8")
+        assert desktop_power.run_seconds(conn, row) == 0
 
 
 def test_a_boot_has_one_name_whatever_the_clocks_say(monkeypatch):
@@ -458,6 +494,31 @@ def test_only_running_workers_are_remembered(computer):
     assert board == {}
 
 
+def test_two_boards_are_looked_at_at_the_same_time(computer, task, monkeypatch):
+    """Each board has a dispatcher lock of its own, so a second one may tick while the first goes through the ages."""
+    others = []
+
+    class Ages(dict):
+        def items(self):
+            for at, item in enumerate(super().items()):
+                if not at and not others:
+                    others.append(threading.Thread(target=other_board))
+                    others[0].start()
+                    others[0].join(0.3)
+                yield item
+
+    def other_board():
+        with connect_closing(board="other") as conn:
+            desktop_power.run_seconds(conn, {"id": "t_2", "current_run_id": 1, "worker_pid": 1, "worker_started_at": None})
+
+    kb.create_board("other")
+    monkeypatch.setattr(desktop_power._memory, "seen", Ages())
+    computer.runs(1)
+    assert others
+    others[0].join()
+    assert {key[1] for key in desktop_power._memory.seen} == {task, "t_2"}
+
+
 def test_another_network_changes_nothing_and_another_computer_is_not_this_one(tmp_path, monkeypatch):
     monkeypatch.setenv("OMA_DESKTOP", "1")
     for name in ("this", "copy"):  # a copy of the folder, such as a synced one on another Mac
@@ -514,7 +575,7 @@ def test_a_missing_or_broken_power_file_stops_nothing(computer, content):
     if content is not None:
         computer.state.mkdir()
         (computer.state / "power.json").write_text(content, encoding="utf-8")
-    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None, kbd._worker_alive)
+    assert not desktop_power.on_break() and not desktop_power.stopped_by_break({}, kbd._worker_alive)
     with connect_closing() as conn:
         kb.create_task(conn, title="Write the post", assignee="writer")
     assert computer.tick().spawned
@@ -522,7 +583,7 @@ def test_a_missing_or_broken_power_file_stops_nothing(computer, content):
 
 def test_no_state_folder_stops_nothing(computer, monkeypatch):
     monkeypatch.delenv("OMA_DESKTOP_STATE_DIR")
-    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None, kbd._worker_alive)
+    assert not desktop_power.on_break() and not desktop_power.stopped_by_break({}, kbd._worker_alive)
 
 
 def test_the_cron_ticker_waits_on_a_break(computer, monkeypatch):
@@ -568,7 +629,7 @@ def test_a_server_still_counts_by_the_wall_clock(computer, server, task):
 
 def test_a_server_never_reads_the_power_file(computer, server, task, monkeypatch):
     monkeypatch.setattr(desktop_power, "_power", lambda: pytest.fail("read"))
-    monkeypatch.setattr(desktop_power, "watch_workers", lambda *_: pytest.fail("watched"))
+    monkeypatch.setattr(desktop_power, "_keep", lambda *_: pytest.fail("kept"))
     monkeypatch.setattr(desktop_power, "_awake_since_seen", lambda *_: pytest.fail("counted"))
     computer.workers.clear()
     computer.runs(2)
