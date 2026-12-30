@@ -10,6 +10,8 @@ oma-helper (Bun, compiled)    oma-cli's own modules: prepares, starts, watches a
    ├─ broker                  decides what an agent's command may touch
    ├─ gateway                 the agents
    ├─ dashboard, workspace    their boards and files
+   ├─ browser                 the agents' own browser, without Docker (`browser/`)
+   ├─ limits                  heavy work, such as renders, one at a time (`hermes_cli.oma_desktop`)
    ├─ Console                 what the window shows, http://127.0.0.1:<port>
    └─ host service            answers "no apps, no domains" where a server would manage them
 ```
@@ -53,9 +55,20 @@ These variables work only from the source, except the first:
 ## What the app looks for beside it
 
 `Contents/Resources/payload` in the installed app, `resources/` from the source. `payload.json` says where things are, relative to itself:
-`agent`, `console` and `node`, and when the build added them `path` (a folder of tools), `sandboxRuntime` and `ca`. The helper is
-`helper/oma-helper`. With `start/first-start.mjs`, the app runs its `prepare()` before each start, shows its progress, and gives
-the settings it returns to every part.
+`agent`, `console` and `node`, and when the build added them:
+
+| In `payload.json` | |
+| --- | --- |
+| `path` | A folder of tools, first in every part's `PATH` |
+| `sandboxRuntime`, `ca` | The sandbox of agents' commands, and its certificates |
+| `sessionFiles`, `tools` | What a session of an agent finds, and folders with more programs for it |
+| `browser`, `camofox` | The starter of the agents' browser, and its server |
+
+The helper is `helper/oma-helper`. With `start/first-start.mjs`, the app runs its `prepare()` before each start, shows its progress, and gives
+the settings it returns to every part; they win over those from `payload.json`.
+
+The browser and the limits are optional: without their files OMA starts without them, and `oma-app.log` has one line about each. The
+agents get the browser's address and key before they start, and again only when one of them or the version has changed.
 
 The agent and the Console are copied into OMA's own folder first, because they write beside their programs, and a signed app must
 not change. On a Mac's disk such a copy takes no space of its own. After an update the old copies go once the new version runs.
@@ -80,7 +93,9 @@ Authorization: Bearer <a random secret of this installation, 64 hexadecimal char
 
 **This server doesn't exist yet.** It has to keep the first secret it sees for an installation and refuse another one, give each installation
 keys of its own with a spending limit, and answer the same request again with the same keys, because the first answer can get
-lost. The request proves only that it is the same installation as before, not who the person is. Who may get keys, for example
+lost. When an installation loses its secret, for example because the person didn't let a new version use the Keychain, it makes a new
+secret and a new `installationId` together. The server then sees one more installation that it doesn't know, never the old one with
+another secret, and can't tell it from a new computer. The app asks again only when its agents have no keys yet. The request proves only that it is the same installation as before, not who the person is. Who may get keys, for example
 after a sign-in or a payment, is still to be decided.
 
 The app hands the keys to the agents and keeps no copy. Without an answer it shows "OMA couldn't start" with "Try again", never an empty OMA.
@@ -88,13 +103,18 @@ The app hands the keys to the agents and keeps no copy. Without an answer it sho
 ## The account
 
 The computer's login says who the person is. So the app makes the Console's only account by itself, keeps its random password in
-the system's key store (Electron `safeStorage`), and signs the window in at each start. If the key store refuses, it makes a new password.
+the system's key store (Electron `safeStorage`), and signs the window in at each start.
+
+If the key store refuses once, the password and the installation's secret are kept from then on in `.oma/desktop/owner.json`, which only
+this user can read, like the agents' own keys. A new password ends every connection that the owner made to OMA, so the app sets one only after the
+Console has refused the saved one.
 
 ## Stopping
 
 Quit stops every part and then looks for what is left, such as a render of an agent. `src/platform/processes.ts` has the rule for
 that: a signal goes only to a process that is proven to be OMA's own at that moment, by the mark of exactly this folder in its environment, its
-program in this folder, or the sandbox's note of a command with the same start time. Whatever is unclear keeps running. Change it only together with its tests.
+program in this folder, or the sandbox's note of a command with the same start time. The helper's own last look takes only its own run:
+a note counts there only when its `run` is the mark of that run. Whatever is unclear keeps running. Change it only together with its tests.
 
 When the app itself is gone, the helper sees its input end and stops everything.
 
@@ -102,4 +122,4 @@ When the app itself is gone, the helper sees its input end and stops everything.
 
 The app also runs with an ad-hoc signature, without a company's certificate. The identity of such an app is its own hash, so macOS
 takes each new version for another app. Expect two effects after an update: macOS may ask whether OMA may use its saved password
-(OMA goes on after either answer), and "Start OMA when I log in" may have to be turned on again. Neither has been tried with an installed app yet.
+(OMA goes on after either answer; after a "no" the owner has to make connections such as the one from Claude again, once), and "Start OMA when I log in" may have to be turned on again. Neither has been tried with an installed app yet.
