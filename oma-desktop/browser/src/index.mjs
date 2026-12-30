@@ -37,10 +37,25 @@ const IDLE_CHECK_MS = 15_000;
  */
 export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ?? process.execPath, idle = {}, log = () => {}, ...options }) {
   const system = platform();
-  let running;
+  /** What `open` has made, once it is there: `opened` is the promise of it, one for everybody, and `closing` that of the last stop. */
+  let running, opened, closing = Promise.resolve();
 
-  async function start() {
-    if (running) return { port: running.port };
+  function start() {
+    if (!opened) {
+      const mine = opened = closing.then(open);
+      mine.then((made) => { if (opened === mine) running = made; }, () => { if (opened === mine) opened = undefined; });
+    }
+    return opened.then(({ port: address }) => ({ port: address }));
+  }
+
+  /** Also ends a start under way, or waits for the stop before. */
+  function stop() {
+    if (opened) closing = opened.then(close, () => {});
+    opened = running = undefined;
+    return closing;
+  }
+
+  async function open() {
     // The profile's rules need the real paths: /tmp is a link on a Mac.
     const real = (path) => realpathSync(path), program = real(node), beside = dirname(program), browserFolder = real(options.browserFolder);
     mkdirSync(options.folder, { recursive: true, mode: 0o700 });
@@ -57,20 +72,17 @@ export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ??
     const timer = setInterval(() => front.rest(serverMs).catch((error) => log(error.message)), Math.min(IDLE_CHECK_MS, serverMs));
     timer.unref();
     try {
-      running = { gate, front, background, window, timer, port: await listen(front.server, port) };
+      return { gate, front, background, window, timer, port: await listen(front.server, port) };
     } catch (error) { // the port is taken
       clearInterval(timer); gate.close();
       throw error;
     }
-    return { port: running.port };
   }
 
-  async function stop() {
-    if (!running) return;
-    const { gate, front, background, window, timer } = running;
-    running = undefined;
+  async function close({ gate, front, background, window, timer }) {
     clearInterval(timer);
-    await front.stop();
+    for (const server of [background, window]) server.retire(); // first, so that no request starts one behind our back
+    await front.stop().catch((error) => log(`The windows didn't close in order: ${error.message}`));
     await Promise.all([background.stop(), window.stop()]);
     gate.close();
   }

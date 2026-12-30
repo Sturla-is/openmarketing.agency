@@ -28,17 +28,19 @@ class Fake {
       const mine = this.tabs.get(id) ?? [], reply = (status, value) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
       if (url.pathname === '/health') return reply(200, { ok: true, browserRunning: true, name: this.name, activeSessions: this.tabs.size });
       const refused = this.refuse(`${request.method} ${url.pathname}`, body);
+      if (request.method === 'DELETE') await pause(this.closeMs ?? 0);
       if (request.method === 'DELETE' && url.pathname.startsWith('/tabs/')) {
         this.tabs.set(id, mine.filter(({ tabId, listItemId }) => url.pathname !== `/tabs/${tabId}` && url.pathname !== `/tabs/group/${listItemId}`));
         return reply(200, { ok: true });
       }
       if (refused && refused !== 'after' && request.method === 'DELETE') return reply(500, { error: 'It hangs' });
       if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
-      if (request.method === 'GET' && url.pathname === '/tabs') { await pause(this.listMs ?? 0); return refused ? reply(500, { error: 'No answer' }) : reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
+      if (request.method === 'GET' && url.pathname === '/tabs') { const old = this.staleMs && [...this.tabs.get(id) ?? []]; await pause(this.staleMs ?? this.listMs ?? 0); if (old) return reply(200, { running: true, tabs: old }); return refused ? reply(500, { error: 'No answer' }) : reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
       if (request.method === 'POST' && url.pathname === '/tabs') {
         assert.ok(!owners.has(id) || owners.get(id) === this.name, `${id} is still open in the ${owners.get(id)} server`);
         owners.set(id, this.name);
         await pause(this.tabMs);
+        if (refused === 'crash') return void this.stop();
         if (refused) return reply(500, { error: 'No page' });
         const tab = { tabId: randomUUID(), url: body.url ?? 'about:blank', listItemId: body.sessionKey, fields: [], late: this.late ?? 0 };
         this.tabs.set(id, [...mine, tab]);
@@ -49,6 +51,7 @@ class Fake {
       if (url.pathname.endsWith('/slow')) await pause(300);
       if (url.pathname.endsWith('/long')) await pause(5600);
       if (url.pathname.endsWith('/screenshot')) return response.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.from([1, 2, 3]));
+      if (body.expression && tab.odd !== undefined) return reply(200, { result: tab.odd });
       if (body.expression && !body.expression.includes('dispatchEvent')) return reply(200, { result: JSON.stringify([{ at: 0, name: 'title', type: 'text', value: tab.typed ?? 'typed' }]) });
       if (body.expression) {
         tab.fields.push(body.expression);
@@ -461,4 +464,128 @@ test("a window that can't be shown again stays the agent's, and says why", { tim
   for (let time = 0; time < 100 && front.state(user).state !== 'closed'; time++) await pause(50);
   assert.deepEqual(front.state(user), { state: 'closed' });
   assert.equal((await ask('POST', `/tabs/${mine}/click`, { userId: user })).body.on, 'background');
+});
+
+test('a page that the agent opens in the window is its own too, when the person closes that window', async () => {
+  const mine = await open(user, 'https://first.example/');
+  await front.open(user);
+  const [late, last] = [await open(user, 'https://late.example/'), await open(user, 'https://last.example/')];
+  window.tabs.get(user)[1].typed = 'their words';
+  await pause(2500);
+  shut(user, 1, 2);
+  assert.deepEqual((await list(user)).sort(), [mine, late, last].sort());
+  assert.equal(await on(user, late), 'window');
+  assert.equal(window.tabs.get(user).at(-1).typed, 'their words');
+  assert.equal(front.state(user).state, 'open');
+  await front.close(user);
+  assert.deepEqual([await on(user, mine), await on(user, late), await on(user, last)], ['background', 'background', 'background']);
+});
+
+test('a page that says something odd about its form holds up no other', async () => {
+  const [mine, odd] = [await open(user, 'https://one.example/'), await open(user, 'https://odd.example/')];
+  for (const said of ['{not json', '{"length":3}', '7', '']) {
+    background.tabs.get(user)[1].odd = said;
+    background.tabs.get(user)[0].typed = 'my words';
+    await front.open(user);
+    assert.deepEqual([window.tabs.get(user).length, window.tabs.get(user)[0].typed], [2, 'my words'], said);
+    for (const tab of window.tabs.get(user)) tab.odd = tab.url.includes('odd') ? said : undefined;
+    window.tabs.get(user)[0].typed = 'their words';
+    await front.close(user);
+    assert.deepEqual([background.tabs.get(user).length, background.tabs.get(user)[0].typed], [2, 'their words'], said);
+    assert.deepEqual([await on(user, mine), await on(user, odd)], ['background', 'background']);
+  }
+});
+
+test('a list that is older than what the agent did since says nothing', { timeout: 20_000 }, async () => {
+  const mine = await open(user);
+  await front.open(user);
+  // The list shows only the first page. Meanwhile the agent opens another one.
+  window.staleMs = 200;
+  const looks = list(user);
+  await pause(50);
+  const late = await open(user, 'https://late.example/');
+  assert.deepEqual((await looks).sort(), [mine, late].sort());
+  // The list still shows both. Meanwhile the agent closes them.
+  const again = list(user);
+  await pause(50);
+  for (const tab of [mine, late]) await ask('DELETE', `/tabs/${tab}?userId=${user}`);
+  assert.deepEqual(await again, []);
+  window.staleMs = undefined;
+  await closed(user);
+  assert.deepEqual([await list(user), background.tabs.get(user)], [[], undefined], 'what the agent has closed stays closed');
+});
+
+test('a page that the agent closes stays closed, also when the agent does not wait for the answer', async () => {
+  const [mine, gone] = [await open(user, 'https://one.example/'), await open(user, 'https://gone.example/')];
+  await front.open(user);
+  window.closeMs = 200;
+  const cut = new AbortController();
+  const asked = fetch(`http://127.0.0.1:${front.server.address().port}/tabs/${gone}?userId=${user}`, { method: 'DELETE', signal: cut.signal, headers: { Authorization: `Bearer ${KEY}` } });
+  await pause(50); cut.abort();
+  await assert.rejects(asked);
+  await pause(400);
+  assert.deepEqual(await list(user), [mine]);
+  await front.close(user);
+  assert.deepEqual(await list(user), [mine]);
+});
+
+test('a request whose agent has gone is not sent on', async () => {
+  const mine = await open(user);
+  window.startMs = 400;
+  const moving = front.open(user), cut = new AbortController();
+  const asked = fetch(`http://127.0.0.1:${front.server.address().port}/tabs/${mine}/press`, { method: 'POST', signal: cut.signal, headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ userId: user }) });
+  await pause(100); cut.abort();
+  await assert.rejects(asked);
+  await moving; await pause(100);
+  assert.deepEqual([...background.seen, ...window.seen].filter((what) => what.endsWith('/press')), []);
+});
+
+test('a browser that ends while it opens the pages costs none of them', async () => {
+  const mine = await open(user);
+  for (let time = 0; time < 4; time++) {
+    window.refuse = (what) => what === 'POST /tabs' && 'crash';
+    await assert.rejects(front.open(user));
+    assert.equal(await on(user, mine), 'background');
+  }
+  window.refuse = () => false;
+  await front.open(user);
+  assert.equal(await on(user, mine), 'window');
+});
+
+test("an agent hears that a page doesn't open right now, not that it is gone", async () => {
+  const [mine, down] = [await open(user, 'https://one.example/'), await open(user, 'https://down.example/')];
+  await front.open(user);
+  shut(user, 1);
+  window.refuse = (what, { url } = {}) => what === 'POST /tabs' && url.includes('down');
+  const { status, body } = await ask('POST', `/tabs/${down}/click`, { userId: user });
+  assert.deepEqual([status, body.retryable], [503, true]);
+  assert.deepEqual((await list(user)).sort(), [mine, down].sort());
+  window.refuse = () => false;
+  assert.equal(await on(user, down), 'window');
+});
+
+test('no more pages are kept for a role than Camofox gives it', async () => {
+  await open(user, 'https://first.example/');
+  await front.open(user);
+  for (let at = 0; at < 14; at++) { await open(user, `https://site-${at}.example/`); shut(user, 1); await list(user); }
+  assert.equal((await list(user)).length, 10);
+  await front.close(user);
+  assert.equal(background.tabs.get(user).length, 10);
+});
+
+test('the end of the app waits for nothing that hangs, and starts nothing', { timeout: 20_000 }, async () => {
+  const mine = await open(user);
+  await front.open(user);
+  window.refuse = () => false;
+  window.closeMs = 60_000; window.tabMs = 60_000; // the window's browser hangs
+  shut(user);
+  const waits = ask('POST', `/tabs/${mine}/click`, { userId: user }).catch(() => 'cut');
+  background.tabMs = 60_000;
+  await pause(300);
+  const [starts, began] = [background.starts, Date.now()];
+  await front.stop();
+  assert.ok(Date.now() - began < 8000, `${Date.now() - began} ms`);
+  await waits; await pause(200);
+  assert.deepEqual([background.starts, front.windows()], [starts, []]);
+  await assert.rejects(front.open(user), /stopped/);
 });

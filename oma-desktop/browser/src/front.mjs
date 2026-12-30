@@ -10,7 +10,8 @@
  * an agent, the Approvals page and the CAPTCHA solver carry on without knowing.
  *
  * A person may close a window at any moment, and each page has its own. So a page of the agent is never "gone" by that:
- * it stays in the role's list of tabs, and opens again when somebody asks for it.
+ * it stays in the role's one list (`role-pages.mjs`), and opens again when somebody asks for it. Only `#look` compares that
+ * list with a server, only `#arrive` opens its pages, and only `#move` moves a role, which always ends, whatever fails in it.
  *
  *   GET  /oma/window?userId=…              {"state": "closed|opening|open|done|closing", "error"?}
  *   GET  /oma/window                       {"windows": [{"identity", "state"}]}
@@ -21,29 +22,30 @@
  * A POST answers at once with the state; opening and closing take some seconds.
  */
 
-import { timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { readFields, writeFields } from './pages.mjs';
+import { RolePages } from './role-pages.mjs';
 
-const MAX_BODY = 64 * 1024 ** 2, WATCH_MS = 2000, DRAIN_MS = 5000, RETRY_MS = 1000, FORM_TRIES = 10, FORM_WAIT_MS = 300, PAGE_TRIES = 3;
-const BUSY = "The agent is still busy in its page.";
+const MAX_BODY = 64 * 1024 ** 2, WATCH_MS = 2000, ASK_MS = 60_000, DRAIN_MS = 5000, RETRY_MS = 1000, FORM_TRIES = 10, FORM_WAIT_MS = 300, PAGE_TRIES = 3;
+const BUSY = "The agent is still busy in its page.", STOPPED = "OMA's browser was stopped.";
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 const tabsOf = (identity) => `/tabs?userId=${encodeURIComponent(identity)}`, sessionOf = (identity) => `/sessions/${encodeURIComponent(identity)}`;
 const json = (response, status, body) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+/** The list in the words of a page, which may say anything. */
+const fieldsIn = (text) => { try { const found = JSON.parse(text); return Array.isArray(found) ? found : undefined; } catch { return undefined; } };
 const idle = { ok: true, engine: 'camoufox', browserConnected: false, browserRunning: false, activeTabs: 0, activeSessions: 0 };
 
 export class Front {
-  /** identity -> { state, moving?, tabs: [{ id, url, group, fields }], came: Set(id), closed: Set(id), turn, last } while it isn't
-   *  in the background server. `came`: the agent's pages, not a popup of a site. `closed`: by the agent itself. */
+  /** identity -> { state, moving?, showing?, checking?, last } while it isn't in the background server */
   #windows = new Map();
-  /** identity -> Map(id -> page): pages of the agent that aren't open anywhere, because the person closed their window or they
-   *  didn't open again. */
-  #missing = new Map();
-  /** identity -> Map(the id agents know -> the id the server uses now) */
-  #ids = new Map();
+  /** identity -> its RolePages */
+  #pages = new Map();
   /** identity -> requests under way */
   #busy = new Map();
   #errors = new Map();
+  /** Our own requests to a server, which the end of the app cuts off. */
+  #asks = new Set();
   #timer; #ending = false;
   lastUse = 0;
 
@@ -87,32 +89,51 @@ export class Front {
 
     this.lastUse = Date.now();
     const path = url.pathname + url.search, asked = ({ id }) => path.includes(id) || Boolean(fields) && body.includes(id);
+    const opens = request.method === 'POST' && ['/tabs', '/tabs/open'].includes(url.pathname);
     for (let again = false; ; again = true) {
       while (this.#windows.get(identity)?.moving) await this.#settled(identity);
-      const held = this.#windows.get(identity), server = held ? this.window : this.background;
+      if (this.#ending) throw new Error(STOPPED);
+      const held = this.#windows.get(identity), server = held ? this.window : this.background, pages = this.#of(identity);
       if (held) held.last = Date.now();
-      if (request.method === 'DELETE') this.#closing(identity, held, url.pathname);
       let open;
       const answered = await this.#during(identity, async () => {
-        if (request.method === 'GET' && url.pathname === '/tabs' && (held || this.#missing.has(identity) || !server.running)) {
+        if (request.method === 'GET' && url.pathname === '/tabs' && (held || pages.away.length || !server.running)) {
           return json(response, 200, { running: true, tabs: await this.#list(identity, held) });
         }
         if (held && !server.running) return void (open = []); // the person quit the browser, or it crashed
         await server.ensure();
-        await this.#reopen(identity, held, asked);
-        const ids = this.#ids.get(identity) ?? new Map();
-        const swap = (text, back) => {
-          for (const [known, now] of ids) text = back ? text.replaceAll(now, known) : text.replaceAll(known, now);
-          return text;
-        };
-        // The person may have closed the window of this page a moment ago.
-        const lost = async () => (open = await this.#look(identity, held)).every(({ tabId }) => !asked({ id: tabId }));
-        return this.#pass(server, request, response, swap(path), ids.size && fields ? Buffer.from(swap(body.toString())) : body,
-          (text) => swap(text, true), !again && held?.tabs.some((page) => asked(page) && !held.closed.has(page.id)) ? lost : undefined);
+        const closes = request.method === 'DELETE' ? pages.all.filter(this.#meant(url.pathname)) : undefined;
+        if (closes) await Promise.allSettled(closes.map(({ opening }) => opening));
+        else await this.#arrive(identity, server, asked).catch((error) => { if (pages.all.some(asked)) throw error; });
+        const known = held && pages.all.some(asked), sent = fields ? Buffer.from(pages.rename(body.toString())) : body, to = pages.rename(path);
+        if (closes) pages.closing(closes);
+        const said = await this.#pass(server, request, response, to, sent);
+        if (!said) return true;
+        // The person may have closed the window of this page a moment ago. Then it opens again, once.
+        if (known && !closes && !again && [404, 410].includes(said.status) && /"Tab not found"|"browser_restarted"/.test(said.text)) {
+          open = await this.#look(identity, server).catch(() => undefined);
+          if (open && !open.some(({ tabId }) => asked({ id: tabId }))) return false;
+        }
+        if (said.status < 400 && closes) pages.drop(closes);
+        // In the background its server knows best: the list hears of the page when the role moves.
+        if (said.status < 400 && opens && held) this.#new(pages, said.text, fields ?? {});
+        response.writeHead(said.status, said.headers).end(pages.rename(said.text, true));
+        return true;
       });
       if (answered) return;
       if (!open.length) await this.close(identity);
     }
+  }
+
+  #new(pages, text, { url, sessionKey, listItemId }) {
+    let id;
+    try { id = JSON.parse(text).tabId; } catch { /* no tab, then */ }
+    if (typeof id === 'string') pages.add({ id, now: id, url, group: sessionKey || listItemId || 'default' });
+  }
+
+  #of(identity) {
+    if (!this.#pages.has(identity)) this.#pages.set(identity, new RolePages());
+    return this.#pages.get(identity);
   }
 
   /** Counts as a request under way: no role moves meanwhile. */
@@ -126,9 +147,11 @@ export class Front {
     }
   }
 
-  /** Passes a request on. False, and no answer yet, when Camofox doesn't have the tab and `lost` says that this is news. */
-  #pass(server, request, response, path, body, rename, lost) {
+  /** Passes a request on. Answers with Camofox's words when they are JSON. Anything else has gone to the agent then. */
+  #pass(server, request, response, path, body) {
     return new Promise((resolve, reject) => {
+      if (response.destroyed) return resolve(); // the agent didn't wait until its role had moved
+      if (!server.port) throw new Error(STOPPED);
       const { host: _host, connection: _connection, 'content-length': _length, 'transfer-encoding': _encoding, ...headers } = request.headers;
       const there = httpRequest({ host: '127.0.0.1', port: server.port, method: request.method, path,
         headers: { ...headers, ...(body.length ? { 'Content-Length': body.length } : {}) } }, (answer) => {
@@ -137,16 +160,11 @@ export class Front {
         if (!/json/.test(answer.headers['content-type'] ?? '')) {
           response.writeHead(answer.statusCode, { ...kept, ...(length ? { 'content-length': length } : {}) });
           answer.pipe(response);
-          return response.on('close', () => resolve(true));
+          return response.on('close', () => resolve());
         }
         const parts = [];
         answer.on('data', (part) => parts.push(part));
-        answer.on('end', async () => {
-          const text = Buffer.concat(parts).toString();
-          if (lost && [404, 410].includes(answer.statusCode) && /"Tab not found"|"browser_restarted"/.test(text) && await lost().catch(() => false)) return resolve(false);
-          response.writeHead(answer.statusCode, kept).end(rename(text));
-          resolve(true);
-        });
+        answer.on('end', () => resolve({ status: answer.statusCode, headers: kept, text: Buffer.concat(parts).toString() }));
       });
       response.on('close', () => { if (!response.writableFinished) there.destroy(); });
       there.on('error', reject);
@@ -156,7 +174,7 @@ export class Front {
 
   /** Somebody asked for something lately, or a role is on its way between the servers. */
   inUse(ms) {
-    return Date.now() - this.lastUse < ms || [...this.#windows.values()].some(({ moving }) => moving);
+    return Date.now() - this.lastUse < ms || this.#busy.size > 0 || [...this.#windows.values()].some(({ moving }) => moving);
   }
 
   /** Stops the background server when nobody uses it. */
@@ -164,8 +182,8 @@ export class Front {
     if (!this.background.running || this.inUse(ms)) return;
     const health = await this.background.health();
     if (!health || health.activeSessions || this.inUse(ms)) return;
-    // Camofox has closed every page that nobody used for so long. The missing ones are no different.
-    for (const identity of this.#missing.keys()) if (!this.#windows.has(identity)) this.#missing.delete(identity);
+    // Camofox has closed every page that nobody used for so long. Those that are open nowhere are no different.
+    for (const identity of this.#pages.keys()) if (!this.#windows.has(identity)) this.#pages.delete(identity);
     await this.background.stop();
   }
 
@@ -175,11 +193,19 @@ export class Front {
 
   /** Camofox itself, for our own steps. */
   async #ask(server, method, path, body) {
-    const response = await fetch(`http://127.0.0.1:${server.port}${path}`, { method, signal: AbortSignal.timeout(60_000),
-      headers: { Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-    const answer = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(answer.error ?? `The browser answered ${response.status}.`);
-    return answer;
+    if (this.#ending || !server.port) throw new Error(STOPPED);
+    const cut = new AbortController(), late = setTimeout(() => cut.abort(new Error('The browser did not answer.')), ASK_MS);
+    this.#asks.add(cut);
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.port}${path}`, { method, signal: cut.signal,
+        headers: { Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(answer.error ?? `The browser answered ${response.status}.`);
+      return answer;
+    } finally {
+      clearTimeout(late);
+      this.#asks.delete(cut);
+    }
   }
 
   // Windows
@@ -212,18 +238,33 @@ export class Front {
       if (held.moving) { await this.#settled(identity); continue; }
       if (await (held.showing ??= this.#again(identity, held).finally(() => { held.showing = undefined; }))) return;
     }
-    const mine = { state: 'opening', tabs: [], came: new Set(), closed: new Set(), turn: 0, last: Date.now() };
+    if (this.#ending) throw new Error(STOPPED);
+    const mine = { state: 'opening', last: Date.now() };
     this.#windows.set(identity, mine);
     this.#errors.delete(identity);
-    mine.moving = this.#show(identity, mine, url);
     try {
-      await mine.moving;
+      await this.#move(identity, mine, () => this.#show(identity, mine, url));
     } catch (error) {
       this.#errors.set(identity, error.message);
+      await this.#lastWindow();
       throw error;
     }
     this.#watch();
     await this.#front();
+  }
+
+  /** Moves a role. Others wait for `moving`, so it always ends. The role has its window afterwards, unless `work` leaves it `closing`. */
+  #move(identity, held, work) {
+    held.moving = work().finally(() => {
+      held.moving = undefined;
+      if (held.state === 'closing') this.#windows.delete(identity);
+    });
+    return held.moving;
+  }
+
+  /** The role still has this window, and isn't on its way. */
+  #still(identity, held) {
+    return this.#windows.get(identity) === held && !held.moving;
   }
 
   /** Shows a window that is there already. False when it isn't any more. When it fails, the role is whose it was before. */
@@ -232,10 +273,10 @@ export class Front {
     held.state = 'open'; // said at once, because the person looks at the button
     this.#errors.delete(identity);
     try {
-      const open = await this.#look(identity, held);
-      if (held.moving) return false;
+      const open = await this.#look(identity, this.window);
+      if (!this.#still(identity, held)) return false;
       if (!open.length) { await this.close(identity); return false; } // the person closed it a moment ago
-      await this.#during(identity, () => this.#reopen(identity, held, () => true));
+      await this.#during(identity, () => this.#arrive(identity, this.window)).catch(() => {}); // the others are there
       if (held.state === 'open') await this.#front(); // not when the person has said Done meanwhile
       return true;
     } catch (error) {
@@ -245,31 +286,47 @@ export class Front {
     }
   }
 
-  async #front() {
-    const pid = await this.system.browserPid(this.window.pid);
-    if (pid) await this.system.bringToFront(pid);
+  /** Somebody has a window on the screen, or waits for one. */
+  #anyOpen() {
+    return [...this.#windows.values()].some(({ state }) => state === 'open' || state === 'opening');
   }
 
-  async #show(identity, mine, url) {
-    let pages = [];
+  async #front() {
+    const pid = await this.system.browserPid(this.window.pid);
+    if (pid && this.#anyOpen()) await this.system.bringToFront(pid);
+  }
+
+  async #show(identity, held, url) {
+    const pages = this.#of(identity);
+    let made;
     try {
       if (!await this.#drained(identity, this.busyMs)) throw new Error(BUSY); // better no window than a page cut off
+      await this.#look(identity, this.background, { mover: true });
       if (this.background.running) {
-        pages = await this.#pages(this.background, identity);
+        await this.#read(identity, this.background);
         await this.#ask(this.background, 'DELETE', sessionOf(identity));
       }
-      pages = [...this.#missing.get(identity)?.values() ?? [], ...pages];
-      const tabs = await this.#arrive(this.window, identity, pages.length ? pages : [{ url: url ?? 'about:blank', group: 'oma' }]);
-      Object.assign(mine, { tabs, came: new Set(tabs.map(({ id }) => id)), state: 'open', moving: undefined });
+      pages.left();
+      if (!pages.all.length) made = pages.add({ id: randomUUID(), url, group: 'oma' });
+      await this.#arrive(identity, this.window);
+      held.state = 'open';
     } catch (error) {
       // Back to where it was: the window's session must be gone before the background server may have the role again.
-      mine.state = 'closing';
+      held.state = 'closing';
       await this.#release(identity);
-      const kept = this.background.running ? await this.#ask(this.background, 'GET', tabsOf(identity)).catch(() => ({})) : {};
-      if (pages.length && !kept.tabs?.length) await this.#arrive(this.background, identity, pages).catch(() => {});
-      this.#windows.delete(identity);
-      await this.#lastWindow();
+      if (made) pages.drop([made]);
+      await this.#back(identity);
       throw error;
+    }
+  }
+
+  /** The role's pages in the background, after a window that didn't open. It may still have them, when it didn't let go of them. */
+  async #back(identity) {
+    try {
+      const open = await this.#look(identity, this.background, { mover: true, keeps: () => true });
+      if (!open.length) await this.#arrive(identity, this.background);
+    } catch (error) {
+      this.log(`The pages of ${identity} wait: ${error.message}`);
     }
   }
 
@@ -279,106 +336,83 @@ export class Front {
     return !this.#busy.has(identity);
   }
 
-  /** What `server` has open of the role, with the ids that agents know. */
-  async #tabs(server, identity) {
-    if (!server.running) return [];
-    const { tabs } = await this.#ask(server, 'GET', tabsOf(identity));
-    return tabs.map((tab) => { const id = this.#known(identity, tab.tabId); return { ...tab, tabId: id, targetId: id }; });
-  }
-
-  /** The same for a role with a window. A page of the agent that isn't there had its window closed by the person. */
-  async #look(identity, held) {
-    const { turn } = held, open = await this.#tabs(this.window, identity);
-    if (open.length && !held.moving && held.turn === turn) this.#away(identity, held, open.map(({ tabId }) => tabId));
-    return open;
-  }
-
-  /** The pages last seen in the window that the agent has not closed: its own, or `all`, with what a site has opened. */
-  #kept(held, all) {
-    return held.tabs.filter(({ id }) => !held.closed.has(id) && (all || held.came.has(id)));
-  }
-
-  #away(identity, held, open) {
-    for (const page of this.#kept(held)) if (!open.includes(page.id)) this.#miss(identity, page);
-  }
-
-  #miss(identity, page) {
-    if (!this.#missing.has(identity)) this.#missing.set(identity, new Map());
-    this.#missing.get(identity).set(page.id, page);
+  /**
+   * Compares the role's list with what `server` has open, and answers with that. What is gone there: in the background Camofox
+   * has closed it, as on a server. In the window the person has, and then the agent's pages stay in the list. So do all of
+   * them when none is left. A page that a site had opened is gone when others are still there: it closed itself.
+   */
+  async #look(identity, server, { mover = false, keeps } = {}) {
+    const held = this.#windows.get(identity), pages = this.#of(identity), ours = server === this.background;
+    for (;;) {
+      const { turn } = pages, { tabs } = server.running ? await this.#ask(server, 'GET', tabsOf(identity)) : { tabs: [] };
+      // While a role is on its way, only the one who moves it says where its pages are.
+      if (this.#windows.get(identity) !== held || held?.moving && !mover) return pages.named(tabs);
+      if (pages.turn === turn) return pages.seen(tabs, { ours, keeps: keeps ?? ((page) => !ours && (page.ours || !tabs.length)) });
+    }
   }
 
   /** The role's list of tabs. The pages that aren't open right now are in it, and looking opens none of them. */
   async #list(identity, held) {
-    const open = held ? await this.#look(identity, held) : await this.#tabs(this.background, identity);
-    const away = new Map([...this.#missing.get(identity)?.values() ?? [], ...held ? this.#kept(held, !open.length) : []].map((page) => [page.id, page]));
-    for (const { tabId } of open) away.delete(tabId);
+    const open = await this.#look(identity, held ? this.window : this.background);
     // The person has just closed the window: all pages go back.
-    if (held && !open.length && !held.moving) this.close(identity).catch((error) => this.log(`The window of ${identity}: ${error.message}`));
-    return [...[...away.values()].map(({ id, url, group }) => ({ targetId: id, tabId: id, url, title: '', listItemId: group })), ...open];
+    if (held && !open.length && this.#still(identity, held)) this.close(identity).catch((error) => this.log(`The window of ${identity}: ${error.message}`));
+    return [...this.#of(identity).all.filter(({ id }) => !open.some(({ tabId }) => tabId === id))
+      .map(({ id, url, group }) => ({ targetId: id, tabId: id, url, title: '', listItemId: group })), ...open];
   }
 
-  /** Opens the missing pages that are `asked` for, once for everybody who asks meanwhile. */
-  async #reopen(identity, held, asked) {
-    for (const page of [...this.#missing.get(identity)?.values() ?? []].filter(asked)) {
-      await (page.opening ??= this.#arrive(held ? this.window : this.background, identity, [page], true).then(([there]) => {
-        if (!held) return;
-        held.came.add(there.id); held.turn++;
-        held.tabs = [...held.tabs.filter(({ id }) => id !== there.id), there];
-      }, () => {}).finally(() => { page.opening = undefined; })); // it says itself why it didn't open
+  /** Remembers what is typed in the role's pages. One that doesn't answer, or says something odd, keeps what it said before. */
+  async #read(identity, server) {
+    for (const page of this.#of(identity).all) {
+      const { now } = page;
+      if (!now) continue;
+      const { result } = await this.#ask(server, 'POST', `/tabs/${now}/evaluate`, { userId: identity, expression: readFields, timeoutMs: 3000 }).catch(() => ({}));
+      if (page.now === now) page.fields = fieldsIn(result) ?? page.fields;
     }
-  }
-
-  /** The role's pages with what is typed in them. When a page doesn't say, it is what `before` knew about it. */
-  async #pages(server, identity, before = []) {
-    const { tabs } = await this.#ask(server, 'GET', tabsOf(identity)), pages = [];
-    for (const { tabId, url, listItemId } of tabs) {
-      const id = this.#known(identity, tabId);
-      const { result } = await this.#ask(server, 'POST', `/tabs/${tabId}/evaluate`, { userId: identity, expression: readFields, timeoutMs: 3000 }).catch(() => ({}));
-      const fields = result ? JSON.parse(result) : before.find((page) => page.id === id && page.url === url)?.fields ?? [];
-      pages.push({ id, url, group: listItemId, fields });
-    }
-    return pages;
   }
 
   /**
-   * Opens the pages in `server`, beside what the role has there when it `stays`. One that doesn't open, because its site
-   * is down for example, holds up no other. It is missing then, and gone after some tries.
+   * Opens the role's pages that are open nowhere in `server`: all, or those `asked` for. Each opens once, for everybody who
+   * asks meanwhile. One that doesn't open, because its site is down for example, holds up no other. It fails when none opens.
    */
-  async #arrive(server, identity, pages, stays = false) {
-    if (!stays || !this.#ids.has(identity)) this.#ids.set(identity, new Map());
-    try {
-      await server.ensure();
-    } catch (error) {
-      for (const page of pages) if (page.id) this.#miss(identity, page);
-      throw error;
-    }
-    const tabs = [];
-    let problem;
-    for (const page of pages) {
-      const { id, url, group, fields } = page;
+  async #arrive(identity, server, asked = () => true) {
+    const pages = this.#of(identity), wanted = pages.all.filter((page) => (!page.now || page.opening) && asked(page));
+    if (!wanted.length) return;
+    if (this.#ending) throw new Error(STOPPED);
+    await server.ensure();
+    let some = false, problem;
+    for (const page of wanted) {
       try {
-        const { tabId } = await this.#ask(server, 'POST', '/tabs', { userId: identity, sessionKey: group, ...(/^https?:/.test(url) ? { url } : {}) });
-        if (id && id !== tabId) this.#ids.get(identity).set(id, tabId);
-        await this.#type(server, identity, tabId, fields);
-        this.#missing.get(identity)?.delete(id);
-        tabs.push({ id: id ?? tabId, url, group, fields });
+        if (page.opening || !page.now) await (page.opening ??= this.#open(identity, server, page).finally(() => { page.opening = undefined; }));
+        some = true;
       } catch (error) {
         problem = error;
-        this.log(`A page of ${identity} didn't open again: ${error.message}`);
-        page.tries = (page.tries ?? 0) + 1;
-        if (id && page.tries < PAGE_TRIES) this.#miss(identity, page); else this.#missing.get(identity)?.delete(id);
       }
     }
-    if (!tabs.length) throw problem;
-    return tabs;
+    if (!some) throw problem;
+  }
+
+  async #open(identity, server, page) {
+    const pages = this.#of(identity), { url, group, fields } = page;
+    let tabId;
+    try {
+      ({ tabId } = await this.#ask(server, 'POST', '/tabs', { userId: identity, sessionKey: group, ...(/^https?:/.test(url) ? { url } : {}) }));
+      if (!tabId) throw new Error('The browser opened no page.');
+    } catch (error) {
+      this.log(`A page of ${identity} didn't open again: ${error.message}`);
+      // The page isn't to blame when the browser itself has ended.
+      if (server.running && !this.#ending && ++page.tries >= PAGE_TRIES) pages.drop([page]);
+      throw error;
+    }
+    pages.opened(page, tabId);
+    await this.#type(server, identity, tabId, fields);
   }
 
   /** Types into the page what was in its form. Many pages draw their form a moment after they have opened. */
-  async #type(server, identity, tabId, fields = []) {
-    for (let time = 0; fields.length && time < FORM_TRIES; time++) {
+  async #type(server, identity, tabId, fields) {
+    for (let time = 0; fields.length && time < FORM_TRIES && !this.#ending; time++) {
       if (time) await pause(FORM_WAIT_MS);
       const { result } = await this.#ask(server, 'POST', `/tabs/${tabId}/evaluate`, { userId: identity, expression: writeFields(fields, time > 0) }).catch(() => ({}));
-      if (result) fields = JSON.parse(result);
+      fields = fieldsIn(result) ?? fields;
     }
   }
 
@@ -388,28 +422,22 @@ export class Front {
    */
   async #release(identity) {
     for (; !this.window.gone; await pause(RETRY_MS)) {
+      if (this.#ending) return void await this.window.stop(); // the app ends: that saves every role's sign-ins
       if (!this.window.running) continue; // it starts for somebody else, or still saves
       try {
         return void await this.#ask(this.window, 'DELETE', sessionOf(identity));
       } catch (error) {
         this.log(`The window of ${identity} didn't close yet: ${error.message}`);
         const others = [...this.#windows].some(([other, { state }]) => other !== identity && state !== 'closing');
-        if (this.#ending || !others) await this.window.stop();
+        if (!others) await this.window.stop();
       }
     }
   }
 
-  /** The agent closes a page, a group of them or its session: when none is left then, no person has closed the window. */
-  #closing(identity, held, path) {
+  /** Which pages the agent closes with this path: one, a group of them, or its whole session. */
+  #meant(path) {
     const [, kind, id, group] = path.split('/').map(decodeURIComponent);
-    const meant = (page) => kind === 'sessions' || (id === 'group' ? page.group === group : page.id === id);
-    const missing = this.#missing.get(identity);
-    for (const page of [...held?.tabs ?? [], ...missing?.values() ?? []]) if (meant(page)) { held?.closed.add(page.id); missing?.delete(page.id); }
-  }
-
-  #known(identity, now) {
-    for (const [known, current] of this.#ids.get(identity) ?? []) if (current === now) return known;
-    return now;
+    return (page) => kind === 'sessions' ? group === undefined : kind === 'tabs' && (id === 'group' ? page.group === group : page.id === id);
   }
 
   /**
@@ -422,9 +450,8 @@ export class Front {
     if (held?.state !== 'open') return;
     Object.assign(held, { state: 'done', last: Date.now() });
     this.#errors.delete(identity);
-    if ([...this.#windows.values()].some(({ state }) => state === 'open' || state === 'opening')) return;
     const pid = await this.system.browserPid(this.window.pid);
-    if (pid) await this.system.hide(pid);
+    if (pid && !this.#anyOpen()) await this.system.hide(pid);
   }
 
   /** Closes the role's window and hands the role back to the background browser, with its pages unless `pages` is false. */
@@ -435,24 +462,17 @@ export class Front {
     const { state } = held;
     held.state = 'closing';
     this.#errors.delete(identity);
-    held.moving = (async () => {
-      let stays = false;
-      try {
-        // A tab that opens there after the end of the session would belong to two browsers.
-        if (!await this.#drained(identity, pages ? this.busyMs : DRAIN_MS) && pages) { stays = true; throw new Error(BUSY); }
-        const now = pages && this.window.running ? await this.#pages(this.window, identity, held.tabs).catch(() => []) : [];
-        await this.#release(identity);
-        // None there means that the person closed the window. Its pages are the agent's work too.
-        const back = new Map([...this.#missing.get(identity)?.values() ?? [], ...this.#kept(held, !now.length), ...now].map((page) => [page.id, page]));
-        for (const id of held.closed) back.delete(id);
-        this.#missing.delete(identity);
-        if (pages && back.size) await this.#arrive(this.background, identity, [...back.values()]).catch((error) => this.log(`The pages of ${identity} wait: ${error.message}`));
-        else this.#ids.delete(identity);
-      } finally {
-        if (stays) Object.assign(held, { state, moving: undefined }); else this.#windows.delete(identity);
+    await this.#move(identity, held, async () => {
+      if (!await this.#drained(identity, pages ? this.busyMs : DRAIN_MS) && pages) {
+        held.state = state; // a tab that opens there after the end of the session would belong to two browsers
+        throw new Error(BUSY);
       }
-    })();
-    await held.moving;
+      // When it doesn't answer, the pages are what they were at the last look.
+      if (pages) await this.#look(identity, this.window, { mover: true }).then(() => this.#read(identity, this.window)).catch(() => {});
+      await this.#release(identity);
+      this.#of(identity).left();
+      if (pages) await this.#arrive(identity, this.background).catch((error) => this.log(`The pages of ${identity} wait: ${error.message}`));
+    });
     await this.#lastWindow();
   }
 
@@ -475,18 +495,19 @@ export class Front {
     held.checking = true;
     try {
       if (held.state === 'done' && !this.#busy.has(identity) && Date.now() - held.last > this.doneMs) return await this.close(identity);
-      const { turn } = held, tabs = this.window.running ? await this.#pages(this.window, identity, held.tabs).catch(() => held.tabs) : [];
-      if (held.moving || held.turn !== turn) return;
-      if (!tabs.length) return await this.close(identity);
-      this.#away(identity, held, tabs.map(({ id }) => id));
-      held.tabs = tabs;
+      const open = await this.#look(identity, this.window).catch(() => undefined); // no answer says nothing about the pages
+      if (!open || !this.#still(identity, held)) return;
+      if (!open.length) return await this.close(identity);
+      await this.#read(identity, this.window);
     } finally {
       held.checking = false;
     }
   }
 
+  /** The app ends. Nobody waits for a page any more, and each role's sign-ins are saved. */
   async stop() {
     this.#ending = true;
+    for (const cut of this.#asks) cut.abort(new Error(STOPPED));
     this.server.close();
     await Promise.all([...this.#windows.keys()].map((identity) => this.close(identity, { pages: false }).catch(() => {})));
     clearInterval(this.#timer);

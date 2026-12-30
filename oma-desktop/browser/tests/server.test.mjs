@@ -1,6 +1,7 @@
 /** The server process itself, with a small program in place of Camofox. */
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,15 +12,16 @@ const FAKE = `const http = require('node:http');
 const server = http.createServer((request, response) => {
   if (request.url === '/crash') process.exit(7);
   response.end(JSON.stringify(request.url === '/env' ? process.env : { ok: true, browserRunning: true }));
-}).listen(process.env.CAMOFOX_PORT, process.env.CAMOFOX_BIND_HOST);
-process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); process.stdin.resume();`;
+});
+if (!process.env.SLOW) server.listen(process.env.CAMOFOX_PORT, process.env.CAMOFOX_BIND_HOST);
+process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); process.stdin.resume().on('close', () => process.exit(0));`;
 
-function make(more = {}) {
+function make(more = {}, options = {}) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'oma-server-'))), serverFolder = join(folder, 'modules', 'camofox');
   mkdirSync(serverFolder, { recursive: true });
   writeFileSync(join(serverFolder, 'server.js'), FAKE);
   const system = { closed: ({ command, args }) => ({ command, args, environment: {} }), executable: (path) => path, processes: async () => [], ...more };
-  return new CamofoxServer({ window: false, folder, serverFolder, browserFolder: folder, node: process.execPath, key: 'k', gate: 1, system });
+  return new CamofoxServer({ window: false, folder, serverFolder, browserFolder: folder, node: process.execPath, key: 'k', gate: 1, system, ...options });
 }
 const ask = async (server, path) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).json();
 
@@ -78,4 +80,62 @@ test('of the browser\'s processes only those that outlive the server get a signa
 test('small computers give the browser less memory', () => {
   assert.equal(memoryMb(8 * 1024 ** 3), 2048);
   assert.equal(memoryMb(16 * 1024 ** 3), 3072);
+});
+
+/** Counts what is started, and holds a start up at its first step (`prepare`) until somebody lets it go on. */
+function held(more = {}) {
+  const children = [];
+  let go;
+  const waits = new Promise((resolve) => { go = resolve; });
+  return { children, go, server: make({}, { prepare: () => waits, spawn: (...how) => { const child = spawn(...how); children.push(child); return child; }, ...more }) };
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a stop ends a start that is still under way, and nothing starts afterwards', { timeout: 20_000 }, async () => {
+  for (const when of ['at once', 'while it prepares', 'just as it is ready']) {
+    const { server, children, go } = held(), starting = assert.rejects(server.ensure(), /was stopped/, when);
+    if (when !== 'at once') await pause(100);
+    if (when === 'just as it is ready') go();
+    await server.stop();
+    await starting;
+    assert.equal(server.gone, true, when);
+    go();
+    await pause(300);
+    assert.deepEqual([children.length, server.running, server.error], [0, false, undefined], when);
+  }
+  // Its program runs already, but doesn't answer yet.
+  const { server, children, go } = held({ environment: { SLOW: '1' } }), starting = assert.rejects(server.ensure(), /was stopped/);
+  go();
+  while (!children.length) await pause(10);
+  await server.stop();
+  await starting;
+  assert.ok(children[0].exitCode !== null || children[0].signalCode !== null, 'it has ended');
+  assert.deepEqual([children.length, server.gone], [1, true]);
+});
+
+test('whoever says it last decides: a start after a stop starts, a stop after a start stops', { timeout: 20_000 }, async () => {
+  const { server, children, go } = held(), first = assert.rejects(server.ensure(), /was stopped/);
+  const stopped = server.stop(), second = server.ensure();
+  go();
+  await Promise.all([first, stopped, second]);
+  assert.deepEqual([children.length, server.running], [1, true]);
+  // A start waits for the stop before it. The second stop is for that start.
+  const ending = server.stop(), third = assert.rejects(server.ensure(), /was stopped/);
+  await Promise.all([ending, server.stop(), third]);
+  await pause(300);
+  assert.deepEqual([children.length, server.gone], [1, true]);
+  server.retire();
+  await assert.rejects(server.ensure(), /was stopped/);
+  assert.equal(children.length, 1);
+});
+
+test("a log that can't be written, or a program that can't start, ends nothing else", { timeout: 20_000 }, async () => {
+  const server = make(), { logs = server.options.folder } = server.options;
+  mkdirSync(join(logs, 'camofox-background.log'));
+  await server.ensure();
+  assert.equal((await ask(server, '/health')).ok, true);
+  await server.stop();
+  const none = make({}, { node: '/no/such/program' });
+  for (let time = 0; time < 2; time++) await assert.rejects(none.ensure());
+  assert.deepEqual([none.running, none.gone], [false, true]);
 });

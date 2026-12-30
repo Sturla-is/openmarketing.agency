@@ -1,6 +1,7 @@
 /** One Camofox server as a background process: started when needed, watched, started again after a crash. */
 
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -15,6 +16,7 @@ const START_MS = 45_000, STOP_MS = 25_000, WATCH_MS = 15_000;
 // More than this many crashes in a minute: wait for the next request, and at least this long.
 const CRASHES = 3, CRASH_WINDOW_MS = 60_000, REST_MS = 30_000;
 const GIB = 1024 ** 3;
+const STOPPED = "OMA's browser was stopped.";
 
 /** The browser's memory limit, at which Camofox starts it again and every tab closes. Small Macs give it less. */
 export const memoryMb = (bytes = totalmem()) => bytes >= 15 * GIB ? 3072 : 2048;
@@ -26,7 +28,9 @@ async function freePort() {
 }
 
 export class CamofoxServer {
-  #child; #starting; #ending; #stopping = false; #crashes = []; #watch; #misses = 0;
+  #child; #ending; #stopping = false; #retired = false; #crashes = []; #watch; #misses = 0;
+  /** The start under way: `ready` resolves when it answers, and `cut` ends it. */
+  #starting;
   /** What the server has started: the browser and its parts, which could outlive it. */
   #family = []; #clearing = Promise.resolve();
   port; error; onCrash = () => {};
@@ -42,22 +46,35 @@ export class CamofoxServer {
   get gone() { return !this.#child && !this.#starting && !this.#ending; }
   get pid() { return this.#child?.pid; }
 
-  /** Starts the server unless it runs, after a stop that is under way. Resolves when it answers. */
+  /** Starts the server unless it runs, after a stop that is under way. Resolves when it answers. A `stop` after this ends it. */
   ensure() {
     if (this.running) return Promise.resolve();
-    return this.#starting ??= Promise.resolve(this.#ending).then(() => this.#start()).then(() => { this.error = undefined; }, (error) => { this.error = error.message; throw error; })
-      .finally(() => { this.#starting = undefined; });
+    if (this.#retired) return Promise.reject(new Error(STOPPED));
+    const before = this.#starting;
+    if (before && !before.cut.signal.aborted) return before.ready;
+    const mine = this.#starting = { cut: new AbortController() };
+    mine.ready = Promise.all([before?.ready.catch(() => {}), this.#ending]).then(() => this.#start(mine.cut.signal))
+      .then(() => { this.error = undefined; }, (error) => { if (error.message !== STOPPED) this.error = error.message; throw error; })
+      .finally(() => { if (this.#starting === mine) this.#starting = undefined; });
+    return mine.ready;
   }
 
-  async #start() {
+  async #start(signal) {
+    const stopped = new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error(STOPPED)), { once: true }); });
+    stopped.catch(() => {});
+    const goesOn = () => { if (signal.aborted) throw new Error(STOPPED); };
+    /** Waits for one step, but not when somebody stops the server meanwhile. */
+    const step = async (work) => { await Promise.race([stopped, work]); goesOn(); };
+    goesOn();
     const recent = this.#crashes.filter((at) => Date.now() - at < CRASH_WINDOW_MS);
     if (recent.length > CRASHES && Date.now() - recent.at(-1) < REST_MS) throw new Error("OMA's browser stopped several times. It tries again in a moment.");
     const { folder, serverFolder, browserFolder, node, key, gate, system, window, reads = [], idle = {}, environment = {}, logs = folder, prepare, spawn: start = spawn } = this.options;
     const home = join(folder, 'home'), temporary = join(folder, `tmp-${this.name}`), profiles = join(folder, 'profiles');
-    for (const path of [home, temporary, profiles, logs]) await mkdir(path, { recursive: true, mode: 0o700 });
-    await prepare?.();
-    this.#stopping = false;
+    for (const path of [home, temporary, profiles, logs]) await step(mkdir(path, { recursive: true, mode: 0o700 }));
+    await step(prepare?.());
     const port = await freePort(), web = `http://127.0.0.1:${gate}`;
+    goesOn(); // from here to `#child` nobody can come between, and then a stop ends that
+    this.#stopping = false;
     const launch = system.closed({ command: node, args: ['--max-old-space-size=1024', join(serverFolder, 'server.js')], window,
       listen: port, gate, writes: [home, temporary, profiles], reads: [serverFolder, ...modulesAround(serverFolder), browserFolder, ...reads] });
     // Its own process group, so that whoever stops ours with one signal for the group leaves the order to us.
@@ -75,19 +92,23 @@ export class CamofoxServer {
       TAB_INACTIVITY_MS: String(idle.tabMs ?? 1_800_000), SESSION_TIMEOUT_MS: String(idle.sessionMs ?? 3_600_000),
       BROWSER_IDLE_TIMEOUT_MS: String(idle.browserMs ?? 300_000), BROWSER_RSS_RESTART_THRESHOLD_MB: String(memoryMb()),
       ...launch.environment, ...environment } });
+    if (!child.pid) throw (await once(child, 'error'))[0];
     this.#child = child; this.port = port; this.#family = [];
-    const file = createWriteStream(join(logs, `camofox-${this.name}.log`), { flags: 'w', mode: 0o600 });
-    child.stdout.pipe(file, { end: false }); child.stderr.pipe(file, { end: false });
+    const file = createWriteStream(join(logs, `camofox-${this.name}.log`), { flags: 'w', mode: 0o600 }), says = [child.stdout, child.stderr];
+    for (const from of says) from.on('error', () => {}).pipe(file, { end: false });
+    // A full disk, for example. Somebody must go on reading, or the server waits for that.
+    file.on('error', (error) => { this.options.log?.(`No log of the ${this.name} browser: ${error.message}`); for (const from of says) from.resume(); });
     child.stdin.on('error', () => {});
     child.once('error', (error) => { this.error = error.message; });
     child.once('close', () => file.end());
     // A failed start has no `exit`, and `close` waits for whoever still holds the output.
     for (const event of ['exit', 'close']) child.once(event, (code, signal) => this.#ended(child, code ?? signal));
-    for (const end = Date.now() + START_MS; Date.now() < end; await pause(150)) {
+    for (const end = Date.now() + START_MS; Date.now() < end; await step(pause(150))) {
       if (this.#child !== child) throw new Error("OMA's browser could not start.");
       // Until its first browser is up, Camofox answers some requests with "retry shortly".
       const health = await this.health();
-      if (health?.ok && health.browserRunning) return this.#look();
+      goesOn();
+      if (health?.ok && health.browserRunning) return step(this.#look(child));
     }
     await this.stop();
     throw new Error("OMA's browser did not start in time.");
@@ -103,13 +124,14 @@ export class CamofoxServer {
   }
 
   // A server that hangs is worse than one that stopped: nobody starts it again.
-  async #look() {
+  async #look(child) {
     clearInterval(this.#watch); this.#misses = 0;
     await this.#note();
+    if (this.#child !== child) return; // it has ended meanwhile
     this.#watch = setInterval(async () => {
       await this.#note();
       this.#misses = await this.health() ? 0 : this.#misses + 1;
-      if (this.#misses >= 3) this.#child?.kill('SIGKILL');
+      if (this.#misses >= 3 && this.#child === child) child.kill('SIGKILL');
     }, WATCH_MS);
     this.#watch.unref();
   }
@@ -134,8 +156,15 @@ export class CamofoxServer {
     this.onCrash();
   }
 
-  /** Lets Camofox save every sign-in and end. Closing its input asks for that on every system. */
+  /** For the end of the app: nothing starts any more, also what somebody still waits for. What runs goes on until `stop`. */
+  retire() {
+    this.#retired = true;
+    if (this.#starting) this.stop();
+  }
+
+  /** Lets Camofox save every sign-in and end. Closing its input asks for that on every system. A start under way ends too. */
   stop() {
+    this.#starting?.cut.abort();
     return this.#ending ??= this.#stop().finally(() => { this.#ending = undefined; });
   }
 
