@@ -91,7 +91,7 @@ const steps = {
     if (testKeys) say(`A TEST BUILD, for this Mac only: it has no keys in it and reads ~/${testKeys}. Don't give it to anybody.`);
   },
 };
-if (!(values.until in steps)) throw new Error(`There is no step ${values.until}: ${Object.keys(steps).join(', ')}.`);
+if (!Object.hasOwn(steps, values.until)) throw new Error(`There is no step ${values.until}: ${Object.keys(steps).join(', ')}.`);
 environment.PATH = [dirname(process.execPath), process.env.PATH].join(delimiter); // npm's scripts get this Node too
 forgetBuilt(build);
 for (const [name, action] of Object.entries(steps)) {

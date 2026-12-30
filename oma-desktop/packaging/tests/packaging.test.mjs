@@ -333,6 +333,16 @@ test('a patch release of macOS and the part for Apple silicon count', mac, () =>
   assert.equal(minimumOf([intel]), '10.15');
 });
 
+test('the lowest macOS is not the one of Mac Catalyst', () => {
+  const file = join(work, 'for two platforms.dylib'), LC_BUILD_VERSION = 0x32, MACOS = [1, 14 << 16], CATALYST = [6, 13 << 16 | 1 << 8];
+  const minimum = (...platforms) => {
+    const words = [0xfeedfacf, 0x0100000c, 0, 6, platforms.length, platforms.length * 24, 0, 0, ...platforms.flatMap(([platform, lowest]) => [LC_BUILD_VERSION, 24, platform, lowest, lowest, 0])];
+    writeFileSync(file, Buffer.from(Uint32Array.from(words).buffer));
+    return machO(file)[0].minimum;
+  };
+  assert.deepEqual([minimum(MACOS, CATALYST), minimum(CATALYST, MACOS), minimum(CATALYST)], ['14.0', '14.0', null]);
+});
+
 test('a program that a signal ended is named with it', async () => {
   await assert.rejects(run(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")']), error => error.code === 'SIGTERM' && /ended with SIGTERM/.test(error.message));
 });
@@ -484,6 +494,19 @@ function repository(name, write) {
   git('commit', '-qm', 'one');
   return { folder, git };
 }
+
+test('a script that lost its executable bit is found', () => {
+  const { folder, git } = repository('scripts that run', folder => {
+    mkdirSync(join(folder, 'bin'));
+    writeFileSync(join(folder, 'bin', 'tool'), '#!/bin/sh\n');
+    chmodSync(join(folder, 'bin', 'tool'), 0o755);
+    writeFileSync(join(folder, 'bin', 'text'), 'text');
+  });
+  const listing = git('ls-tree', '-r', '-z', '--full-tree', 'HEAD', 'bin'), bin = join(folder, 'bin');
+  assert.deepEqual(differences(listing, 'bin', bin), []);
+  chmodSync(join(bin, 'tool'), 0o644);
+  assert.deepEqual(differences(listing, 'bin', bin), ["bin/tool can't run: it isn't executable"]);
+});
 
 test('links and names with other letters are compared too, as git has them', () => {
   const { folder, git } = repository('links', folder => {

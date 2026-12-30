@@ -14,7 +14,7 @@ function slice(fd, at) {
   const found = { arch: PROCESSOR[head.readUInt32LE(4)] ?? 'other', minimum: null, signed: false };
   for (let i = 0, p = 0; i < head.readUInt32LE(16) && p + 8 <= commands.length; i++) {
     const kind = commands.readUInt32LE(p), size = commands.readUInt32LE(p + 4);
-    if (kind === 0x32) found.minimum = version(commands.readUInt32LE(p + 12)); // LC_BUILD_VERSION
+    if (kind === 0x32 && commands.readUInt32LE(p + 8) === 1) found.minimum = version(commands.readUInt32LE(p + 12)); // LC_BUILD_VERSION for macOS: a library can have one for Mac Catalyst too
     if (kind === 0x24) found.minimum = version(commands.readUInt32LE(p + 8)); // LC_VERSION_MIN_MACOSX
     if (kind === 0x1d) found.signed = true; // LC_CODE_SIGNATURE
     if (size < 8) break;

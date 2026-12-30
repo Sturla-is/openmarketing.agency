@@ -26,13 +26,14 @@ export async function otherFiles(folder, revision) {
   return [...await git('diff', '-z', '--name-only', '--relative', revision, '--', '.'), ...await git('ls-files', '-z', '--others', '--exclude-standard')];
 }
 
-/** The files of `listing` (git ls-tree -r -z) under `from` that `folder` doesn't have, or not with the same bytes. */
+/** The files of `listing` (git ls-tree -r -z) under `from` that `folder` doesn't have, or not with the same bytes, or that can't run any more. */
 export function differences(listing, from, folder) {
   return listing.split('\0').flatMap(line => {
     const [, mode, hash, path] = /^(\d+) blob (\w+)\t(.+)$/s.exec(line) ?? [];
     if (!path?.startsWith(`${from}/`)) return [];
-    const file = join(folder, path.slice(from.length + 1)), link = lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink();
-    if (link === undefined) return [`${path} is missing`];
+    const file = join(folder, path.slice(from.length + 1)), state = lstatSync(file, { throwIfNoEntry: false }), link = state?.isSymbolicLink();
+    if (!state) return [`${path} is missing`];
+    if (mode === '100755' && !(state.mode & 0o111)) return [`${path} can't run: it isn't executable`];
     const bytes = link ? Buffer.from(readlinkSync(file)) : readFileSync(file); // git keeps where a link goes
     return link === (mode === '120000') && createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex') === hash ? [] : [`${path} is another one`];
   });
