@@ -144,6 +144,9 @@ def test_an_app_is_installed_only_after_the_owners_own_yes(campaign):
         setup_questions.save(home, "demo", answers)
         assert setup_questions.installs(home, record) == apps
         assert "wordpress" in tools_after(home, {**record, "integrations": []}, answers), "their own blog can still be connected"
+    # The planner hears that OMA does it, so it plans no step for it; of a no it hears nothing more.
+    said, refused = (setup_questions.as_lines(setup_questions.described(home, record, {**yes, "oma-blog": [answer]})) for answer in ("yes", "no"))
+    assert "OMA installs WordPress" in said and "OMA installs" not in refused
     (source / "brand").mkdir(exist_ok=True)
     atomic_config_write(source / "brand/config.yaml", {
         "integrations": {key: {"status": "observed"} for key in ("wordpress", "umami", "google-analytics")}})
