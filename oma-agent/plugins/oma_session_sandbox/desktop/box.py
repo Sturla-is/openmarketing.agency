@@ -238,6 +238,8 @@ class Builder:
             "PIP_USE_DEPRECATED": "legacy-certs", "HF_HUB_DISABLE_XET": "1",
             "SEO_CHROMIUM_NO_SANDBOX": "1",  # they start a Chromium of their own, and its sandbox can't be made in ours
             "CINETIC_GL": "swangle",  # a session has no graphics chip, as a container has none. On a Mac the kit would count on one
+            # HyperFrames starts a browser for each 3 GB of memory. A container tells it its limit, a Mac names all it has.
+            "PRODUCER_MAX_WORKERS": "2",
             BROKER_ADDRESS: f"127.0.0.1:{broker}",
             # What a program needs to know to listen on a port of the session. Node takes a path with spaces only in quotes.
             LOCAL_PORTS: f"{ports.local[0]}-{ports.local[-1]}", "PYTHONPATH": str(first),
