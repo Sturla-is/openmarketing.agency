@@ -33,8 +33,8 @@ export function HeavyWorkBar({ status, sending = false, failed = false, send }: 
       {more.length > 0 && <span className="heavy-work-more" title={more.map(({ title }) => title).join("\n")}>+{more.length} more</span>}
       <span className="heavy-work-end">
         {failed && <span className="heavy-work-problem" role="alert">That didn’t work. Try again.</span>}
-        {button && <Cushion type="button" size="xs" tone={button === "pause" ? "white" : "navy"} disabled={sending}
-          onClick={() => send(button === "start" ? { action: "start", id: task.id } : { action: button })}>{labels[button]}</Cushion>}
+        <Cushion type="button" size="xs" tone={button === "pause" ? "white" : "navy"} disabled={sending}
+          onClick={() => send(button === "start" ? { action: "start", id: task.id } : { action: button })}>{labels[button]}</Cushion>
       </span>
     </section>
   );

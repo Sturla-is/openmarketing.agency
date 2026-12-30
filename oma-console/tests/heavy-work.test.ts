@@ -1,8 +1,8 @@
 /** The desktop app's bar about heavy work: what it says in each state, and how the owner's choice is saved for the app. */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import Module, { createRequire } from "node:module";
+import fs, { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import Module, { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
@@ -21,6 +21,7 @@ serverOnly.exports = {};
 serverOnly.loaded = true;
 require.cache[require.resolve("server-only")] = serverOnly;
 const { HeavyWorkBar } = require("../components/shell/heavy-work") as typeof import("../components/shell/heavy-work");
+const { askHeavyWork, nextStatus } = require("../components/shell/use-heavy-work") as typeof import("../components/shell/use-heavy-work");
 
 const origin = "http://localhost:3000";
 let dir = "";
@@ -80,7 +81,7 @@ test("a running task shows its name, campaign, progress and Pause", () => {
 
 test("a task that waits says why, and only battery offers Start now", () => {
   for (const [reason, words, button, request] of [
-    ["battery", "Waits until you plug in", "Start now", { action: "start", id: "render-1" }],
+    ["battery", "Battery is low. Waits until you plug in", "Start now", { action: "start", id: "render-1" }],
     ["queue", "Waits for another video", "Pause", { action: "pause" }],
     ["memory", "Waits for free memory. Close other apps to help", "Pause", { action: "pause" }],
     [null, "Starts soon", "Pause", { action: "pause" }],
@@ -90,21 +91,36 @@ test("a task that waits says why, and only battery offers Start now", () => {
     assert.deepEqual(shown.asked, [request]);
   }
   // Unplugged in the middle of a render: it keeps its progress and can go on.
-  assert.equal(bar({ items: [{ state: "paused", reason: "battery" }] }).text, "Launch film Bluebird launch 42% Waits until you plug in Start now");
+  assert.equal(bar({ items: [{ state: "paused", reason: "battery" }] }).text, "Launch film Bluebird launch 42% Battery is low. Waits until you plug in Start now");
   const starting = bar({ items: [{ state: "waiting", reason: "battery", progress: null, starting: true }] });
-  assert.equal(starting.text, "Launch film Bluebird launch Starting");
-  assert.equal(starting.button, undefined);
+  assert.equal(starting.text, "Launch film Bluebird launch Starting Pause", "the owner can still hold it");
+  assert.deepEqual(starting.asked, [{ action: "pause" }]);
 });
 
 test("paused work offers Resume, whatever it waited for", () => {
   for (const status of [
-    { items: [{ state: "paused", reason: "user" }] },
+    { paused: true, items: [{ state: "paused", reason: "user" }] },
     { paused: true, items: [film] },
     { paused: true, items: [{ state: "waiting", reason: "battery" }] },
   ] as const) {
     const shown = bar({ ...status, items: [...status.items] });
     assert.equal(shown.text, "Launch film Bluebird launch 42% Paused Resume");
     assert.deepEqual(shown.asked, [{ action: "resume" }]);
+  }
+});
+
+test("Resume shows only while a press of it changes something, and always beside the word Paused", () => {
+  // Resume was pressed, here or in the menu bar, and the app hasn't let the task go on yet.
+  const going = bar({ items: [{ state: "paused", reason: "user" }] });
+  assert.equal(going.text, "Launch film Bluebird launch 42% Starting Pause");
+  assert.deepEqual(going.asked, [{ action: "pause" }]);
+  for (const paused of [true, false]) for (const starting of [true, false]) for (const state of ["running", "paused", "waiting"] as const) {
+    for (const reason of ["battery", "queue", "user", "memory", null] as const) {
+      const { text, asked } = bar({ paused, items: [{ state, reason, starting }] }), at = JSON.stringify({ paused, state, reason, starting });
+      assert.equal(asked[0].action === "resume", paused, at);
+      assert.equal(/Paused/.test(text), paused, at);
+      assert.equal(asked.length, 1, at);
+    }
   }
 });
 
@@ -139,6 +155,61 @@ test("Pause, Resume and Start now are saved whole, private, and without losing t
   assert.deepEqual(control(), { paused: false, startNow: ["render-2", "render-1"], later: "kept" }, "tasks that ended leave the list");
   assert.equal((await ask({ action: "start", id: "ended-long-ago" })).status, 409);
   assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"], "no half-written file stays behind");
+});
+
+/** Runs `meanwhile` once, just before the Console's next file is written, as when the menu bar saves at the same moment. */
+function justBeforeWriting(meanwhile: () => void) {
+  const { promises } = fs, real = { now: fs.writeFileSync, later: promises.writeFile };
+  const restore = () => { fs.writeFileSync = real.now; promises.writeFile = real.later; syncBuiltinESMExports(); };
+  const first = () => { restore(); meanwhile(); };
+  fs.writeFileSync = ((...args: Parameters<typeof real.now>) => { first(); return real.now(...args); }) as typeof real.now;
+  promises.writeFile = ((...args: Parameters<typeof real.later>) => { first(); return real.later(...args); }) as typeof real.later;
+  syncBuiltinESMExports();
+  return restore;
+}
+
+test("a choice made in the menu bar at the same moment is kept", async () => {
+  running({ ...film, state: "waiting", reason: "battery" });
+  save("control.json", { paused: false, startNow: [] });
+  const restore = justBeforeWriting(() => save("control.json", { paused: true, startNow: [], menu: "new" }));
+  try {
+    assert.equal((await ask({ action: "start", id: "render-1" })).status, 200);
+  } finally { restore(); }
+  assert.deepEqual(control(), { paused: true, startNow: ["render-1"], menu: "new" });
+  assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"]);
+  // Two windows of the Console at once: both choices count.
+  running({ ...film, state: "waiting", reason: "battery" }, { ...film, id: "render-2", state: "waiting", reason: "battery" });
+  save("control.json", { paused: false, startNow: [] });
+  await Promise.all([ask({ action: "start", id: "render-1" }), ask({ action: "start", id: "render-2" }), ask({ action: "pause" })]);
+  const { paused, startNow } = control() as { paused: boolean; startNow: string[] };
+  assert.deepEqual([paused, startNow.sort()], [true, ["render-1", "render-2"]]);
+});
+
+test("a control file that is there but can't be read is never replaced", async () => {
+  running(film);
+  save("control.json", { paused: false, startNow: ["render-1"], menu: "kept" });
+  chmodSync(join(dir, "control.json"), 0o000);
+  const { status } = await ask({ action: "pause" });
+  chmodSync(join(dir, "control.json"), 0o600);
+  assert.deepEqual([status, control()], [503, { paused: false, startNow: ["render-1"], menu: "kept" }]);
+  // A broken one means the default, as the contract says: Pause must not stay dead because of it.
+  save("control.json", "{not json");
+  assert.equal((await ask({ action: "pause" })).status, 200);
+  assert.deepEqual(control(), { paused: true, startNow: [] });
+});
+
+test("the bar goes away when the session ends, and stays while the app only doesn't answer", async () => {
+  const last = { paused: false, items: [film] };
+  const real = globalThis.fetch;
+  const answer = async (reply: () => Response) => {
+    globalThis.fetch = async () => reply();
+    try { return await askHeavyWork(); } finally { globalThis.fetch = real; }
+  };
+  assert.deepEqual(nextStatus(last, await answer(() => Response.json({ paused: true, items: [] }))), { paused: true, items: [] });
+  for (const status of [401, 404]) assert.equal(nextStatus(last, await answer(() => Response.json({ error: "x" }, { status }))), undefined, String(status));
+  for (const status of [500, 502, 503]) assert.equal(nextStatus(last, await answer(() => new Response("", { status }))), last, String(status));
+  assert.equal(nextStatus(last, await answer(() => { throw new TypeError("fetch failed"); })), last);
+  assert.equal(nextStatus(last, await answer(() => new Response("<html>"))), last);
 });
 
 test("only the signed-in owner, from the app itself, and only in the desktop app", async () => {

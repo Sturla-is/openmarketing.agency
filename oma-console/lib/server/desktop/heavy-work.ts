@@ -5,7 +5,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -30,40 +31,61 @@ const request = z.discriminatedUnion("action", [
 
 const stateDir = () => process.env.OMA_DESKTOP_STATE_DIR?.trim();
 
-async function read<T>(name: string, schema: z.ZodType<T>, empty: T): Promise<T> {
-  const dir = stateDir();
-  if (!dir) return empty;
+/** A missing or broken file means the default. */
+function parsed<T>(content: string | undefined, schema: z.ZodType<T>, empty: T): T {
   try {
-    return schema.parse(JSON.parse(await readFile(join(dir, name), "utf8")));
+    return content === undefined ? empty : schema.parse(JSON.parse(content));
   } catch {
     return empty;
   }
 }
 
-const readTasks = async () => (await read("activity.json", activity, { items: [] })).items
-  .flatMap((item) => { const parsed = task.safeParse(item); return parsed.success ? [parsed.data] : []; });
-const readControl = () => read("control.json", control, { paused: false, startNow: [] });
+async function read<T>(name: string, schema: z.ZodType<T>, empty: T): Promise<T> {
+  const dir = stateDir();
+  return parsed(dir ? await readFile(join(dir, name), "utf8").catch(() => undefined) : undefined, schema, empty);
+}
 
-/** Readers never see half a file: it is written beside the old one, then takes its place. */
-async function writeControl(value: z.infer<typeof control>) {
+const nothingAsked: z.infer<typeof control> = { paused: false, startNow: [] };
+const readTasks = async () => (await read("activity.json", activity, { items: [] })).items
+  .flatMap((item) => { const checked = task.safeParse(item); return checked.success ? [checked.data] : []; });
+
+/**
+ * Changes what the owner wants, from what is saved at this moment. The menu bar writes the same file, so when that changed
+ * before the new one could take its place, this starts again. Nothing here waits, so the Console makes one change at a
+ * time. Readers never see half a file: it is written beside the old one, then takes its place.
+ */
+function changeControl(change: (saved: z.infer<typeof control>) => z.infer<typeof control>) {
   const dir = stateDir();
   if (!dir) throw new ApiError(503, "OMA couldn’t save this. Close the app and open it again.");
-  const next = join(dir, `.control-${randomUUID()}.tmp`);
+  const path = join(dir, "control.json"), next = join(dir, `.control-${randomUUID()}.tmp`);
+  const saved = () => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error; // It is there but can't be read, so it isn't replaced either.
+    }
+  };
   try {
-    await writeFile(next, JSON.stringify(value), { mode: 0o600, flag: "wx" });
-    await rename(next, join(dir, "control.json"));
+    for (let tries = 0; tries < 10; tries += 1) {
+      const before = saved();
+      writeFileSync(next, JSON.stringify(change(parsed(before, control, nothingAsked))), { mode: 0o600, flag: "wx" });
+      if (saved() === before) return renameSync(next, path);
+      rmSync(next);
+    }
+    throw new Error("The file kept changing.");
   } catch {
-    await rm(next, { force: true }).catch(() => {});
+    rmSync(next, { force: true });
     throw new ApiError(503, "OMA couldn’t save this. Try again.");
   }
 }
 
 export async function readHeavyWork(): Promise<HeavyWorkStatus> {
-  const [tasks, { paused, startNow }] = await Promise.all([readTasks(), readControl()]);
+  const [tasks, { paused, startNow }] = await Promise.all([readTasks(), read("control.json", control, nothingAsked)]);
   return { paused, items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
 }
 
-/** GET tells what heavy work there is; POST pauses or resumes it, or starts one task on battery. */
+/** GET tells what heavy work there is; POST pauses or resumes it, or starts one task on a low battery. */
 export function heavyWorkResponse(call: Request, signedIn: () => Promise<unknown>): Promise<Response> {
   return apiResponse(async () => {
     if (!isDesktop()) return json({ error: "Not found." }, 404);
@@ -72,13 +94,13 @@ export function heavyWorkResponse(call: Request, signedIn: () => Promise<unknown
       if (!sameOriginPost(call)) return json({ error: "Use this from the OMA app." }, 403);
       const asked = request.safeParse(await readJson(call));
       if (!asked.success) return json({ error: "Choose pause, resume or start." }, 422);
-      const saved = await readControl();
-      if (asked.data.action === "start") {
-        const { id: wanted } = asked.data, tasks = await readTasks();
+      const { data } = asked;
+      if (data.action === "start") {
+        const wanted = data.id, tasks = await readTasks();
         if (!tasks.some((item) => item.id === wanted)) return json({ error: "This task has already ended." }, 409);
         // Tasks that ended leave the list, so it never grows.
-        await writeControl({ ...saved, startNow: [...new Set([...saved.startNow.filter((old) => tasks.some((item) => item.id === old)), wanted])] });
-      } else await writeControl({ ...saved, paused: asked.data.action === "pause" });
+        changeControl((saved) => ({ ...saved, startNow: [...new Set([...saved.startNow.filter((old) => tasks.some((item) => item.id === old)), wanted])] }));
+      } else changeControl((saved) => ({ ...saved, paused: data.action === "pause" }));
     }
     return json(await readHeavyWork());
   });
