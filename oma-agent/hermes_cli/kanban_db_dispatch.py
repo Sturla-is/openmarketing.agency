@@ -2516,7 +2516,7 @@ def _dispatch_once_locked(
     may_spawn, spawn_budget = _tick_spawn_budget(
         conn, result, max_spawn=max_spawn, max_in_progress=max_in_progress, board=board,
     )
-    if desktop_power.on_break() or not may_spawn:  # asleep or offline, a new worker could only fail
+    if (desktop_power.on_break() and not dry_run) or not may_spawn:  # without internet no model answers a new worker
         return result
 
     ready_rows = _lane_rows(conn, "ready")

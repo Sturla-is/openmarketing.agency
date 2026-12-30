@@ -17,7 +17,7 @@ import pytest
 
 from agent import sleep_clock
 from cron.scheduler_provider import InProcessCronScheduler
-from gateway import run_bootstrap
+from gateway import kanban_watchers_dispatcher, run_bootstrap
 from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd, kanban_owner_recovery
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_workspace.kanban_projection import progress_task
@@ -118,7 +118,7 @@ def computer(tmp_path, monkeypatch, all_assignees_spawnable):
     monkeypatch.setattr(time, "time", lambda: computer.wall)
     monkeypatch.setattr(sleep_clock, "awake_seconds", lambda: computer.awake)
     monkeypatch.setattr(desktop_power, "_memory", desktop_power._Memory())
-    monkeypatch.setattr(desktop_power, "_boot", lambda: computer.boot, raising=False)
+    monkeypatch.setattr(desktop_power, "boot_id", lambda: computer.boot)
     monkeypatch.setattr(kb, "_claimer_id", lambda: f"this-computer:{computer.dispatcher}")
     monkeypatch.setattr(kb, "_pid_alive", lambda pid: pid in computer.workers or pid in computer.others)
     monkeypatch.setattr(kbd, "_process_fingerprint", computer.program)
@@ -236,6 +236,25 @@ def test_no_worker_starts_until_the_internet_is_back(computer, state):
     computer.power()
     computer.runs(1)
     assert computer.started == 1 and card(task_id).consecutive_failures == 0
+
+
+def test_a_dry_run_offline_still_says_what_would_start(computer):
+    with connect_closing() as conn:
+        task_id = kb.create_task(conn, title="Write the post", assignee="writer")
+    computer.power(online=False)
+    assert [row[0] for row in computer.tick(dry_run=True).spawned] == [task_id]
+    assert computer.tick().spawned == [] and computer.started == 0
+
+
+def test_a_short_loss_of_the_internet_between_two_looks_uses_up_no_try(computer, task):
+    """OMA never sees `online: false`. The app writes `resumedAt` too when the internet is back."""
+    computer.power()
+    computer.runs(1)
+    computer.works(60)
+    computer.power(resumedAt=computer.now())
+    computer.workers.clear()
+    computer.tick()
+    assert outcomes(task) == ["crashed", None] and card(task).consecutive_failures == 0
 
 
 def test_a_break_is_noticed_also_when_there_is_no_room_for_a_worker(computer, task):
@@ -386,16 +405,6 @@ def test_no_saved_age_counts_when_the_boot_has_no_name(computer, monkeypatch):
         assert desktop_power.run_seconds(conn, row) == 0
 
 
-def test_a_boot_has_one_name_whatever_the_clocks_say(monkeypatch):
-    desktop_power._boot.cache_clear()
-    name = desktop_power._boot()
-    assert name
-    monkeypatch.setattr(time, "time", lambda: 1_000.0)
-    monkeypatch.setattr(time, "monotonic", lambda: 9_000_000.0)
-    desktop_power._boot.cache_clear()
-    assert desktop_power._boot() == name
-
-
 def test_a_claim_of_an_oma_that_still_runs_is_no_break(computer, task, monkeypatch):
     computer.workers.clear()
     computer.restarts_oma(monkeypatch, once=True)
@@ -409,6 +418,20 @@ def test_a_number_that_another_program_took_is_an_oma_that_is_gone(computer, tas
     computer.others[700] = "boot|another program"
     computer.runs(1)
     assert card(task).consecutive_failures == 0
+
+
+def test_an_oma_that_closes_in_its_first_minute_uses_up_no_try(computer, monkeypatch):
+    """The gateway's dispatcher starts workers in its first look at a board, so it is OMA from then on."""
+    monkeypatch.setattr(kbd, "_default_spawn", computer.spawn)
+    with connect_closing() as conn:
+        task_id = kb.create_task(conn, title="Write the post", assignee="writer")
+    for start in range(1, 6):
+        computer.works(60)
+        settings = kanban_watchers_dispatcher._resolve_dispatcher_settings({}, kb)
+        kanban_watchers_dispatcher._KanbanDispatcher(kb, settings).tick_once_for_board("default")
+        assert card(task_id).status == "running" and card(task_id).consecutive_failures == 0 and computer.started == start
+        computer.workers.clear()
+        computer.restarts_oma(monkeypatch)
 
 
 def test_single_dispatch_commands_still_count_a_crash(computer, monkeypatch):

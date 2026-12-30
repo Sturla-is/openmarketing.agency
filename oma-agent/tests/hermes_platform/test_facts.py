@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
+import time
 
 import pytest
 
@@ -94,6 +95,15 @@ def cleared_fact_caches():
     facts.clear_caches()
     yield
     facts.clear_caches()
+
+def test_a_boot_has_one_name_whatever_the_clocks_say(cleared_fact_caches, monkeypatch) -> None:
+    name = facts.boot_id()
+    assert name
+    if not name.startswith("e"):  # made from the clocks, when the system has no name for it
+        monkeypatch.setattr(time, "time", lambda: 1_000.0)
+        monkeypatch.setattr(time, "monotonic", lambda: 9_000_000.0)
+        facts.clear_caches()
+        assert facts.boot_id() == name
 
 @pytest.mark.platforms("windows")
 def test_windows_native_arch_matches_registry_identifier(cleared_fact_caches) -> None:

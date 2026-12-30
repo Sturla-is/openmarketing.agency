@@ -24,7 +24,7 @@ relaunch-decision``, :func:`decide`), which is rendered and repaired with the ga
   too) the gateway is left to the update, which relaunches it after the swap.
 * **Rolling cap.** At most :data:`RESTARTS_PER_HOUR` relaunches in any hour, shared by every logon
   and every entry, in ``<task>.relaunches`` under that lock (atomic replace). A row recorded this
-  boot (same boot id, :func:`_boot_id`) ages by the monotonic clock, so moving the wall clock cannot
+  boot (same :func:`~hermes_platform.host.boot_id`) ages by the monotonic clock, so moving the wall clock cannot
   reset it. A ledger that exists but cannot be parsed (empty, non-finite) counts as the cap reached
   until it is a window old; an absent one is empty.
 """
@@ -39,6 +39,8 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+
+from hermes_platform.host import boot_id
 
 logger = logging.getLogger(__name__)
 
@@ -166,20 +168,6 @@ def _update_running(marker: Path) -> bool:
     return update_lock.judge_marker(raw)[0] in ("live", "ours")
 
 
-def _boot_id() -> str:
-    """This boot's identity, independent of the wall clock: Windows' BootId counter, Linux's boot_id;
-    else the boot epoch rounded to ten minutes."""
-    if os.name == "nt":
-        import winreg
-
-        with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, (
-                r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters")) as key:
-            return f"b{winreg.QueryValueEx(key, 'BootId')[0]}"
-    with contextlib.suppress(OSError):
-        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-    return f"e{round((time.time() - time.monotonic()) / 600)}"
-
-
 def _ledger_rows(ledger: Path, wall: float) -> list[tuple[float, float, str]] | None:
     """The rows ``wall monotonic boot``; None when history exists but cannot be used (the cap is then
     reached until the file is a window old)."""
@@ -201,7 +189,7 @@ def _ledger_rows(ledger: Path, wall: float) -> list[tuple[float, float, str]] | 
 def _grant_relaunch(ledger: Path) -> bool:
     """Record a relaunch in the rolling hour, or refuse at the cap. A row from this boot ages by the
     monotonic clock, any other by the wall clock."""
-    wall, mono, boot = time.time(), time.monotonic(), _boot_id()
+    wall, mono, boot = time.time(), time.monotonic(), boot_id()
     rows = _ledger_rows(ledger, wall)
     if rows is None:
         return False

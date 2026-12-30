@@ -14,20 +14,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-import functools
 import json
 import logging
 import math
 import os
 from pathlib import Path
 import sqlite3
-import sys
 import threading
 import time
 
 from agent import sleep_clock
-from hermes_cli.gateway_windows_startup import _boot_id
-from hermes_platform.host.facts import _sysctl_str
+from hermes_platform.host import boot_id
 from utils.files import atomic_json_write
 
 _LOG = logging.getLogger(__name__)
@@ -53,9 +50,12 @@ class _Memory:
     seen: dict[tuple[str, str, str], tuple[object, float]] = field(default_factory=dict)
     looked: set[str] = field(default_factory=set)
     """The boards this process dispatched once."""
+    stays: bool = False
+    """Whether this process dispatches for as long as OMA runs."""
     last_break: float = -math.inf
     woke: tuple[str | None, float] | None = None
-    """The last ``resumedAt``, and when it was new; None before the first look at ``power.json``."""
+    """The last ``resumedAt``, the moment a break ended because the computer woke or the internet came back, and when it
+    was new; None before the first look at ``power.json``. So a break between two ticks counts too."""
 
 
 _memory = _Memory()
@@ -67,23 +67,16 @@ def desktop() -> bool:
     return os.environ.get("OMA_DESKTOP") == "1"
 
 
-@functools.cache
-def _boot() -> str:
-    """The name of this start of the computer, empty when the system doesn't say. It stays the same in sleep and when the
-    clock is set."""
-    return _sysctl_str(b"kern.bootsessionuuid") if sys.platform == "darwin" else _boot_id()
-
-
 # The number of each kanban home's folder on its disk, once this process knows it.
 _numbers: dict[Path, int] = {}
 
 
 def computer_name(kanban_home: Callable[[], Path]) -> str:
-    """What stands for this computer in a claim, empty on a server: there it is the host name. A Mac takes another host name in another network, and OMA would no longer
-    know its own workers. The number of OMA's folder on this disk stays the same, and a copy of the folder on another
-    computer has another one. Nobody replaces the folder while OMA runs, and no worker outlives OMA, so a new number after
-    that loses nothing. It is read only once: a disk that fails for a moment must not make OMA's own claims look like those
-    of another computer."""
+    """What stands for this computer in a claim, empty on a server: there it is the host name. A Mac takes another host name
+    in another network, and OMA would no longer know its own workers. The number of OMA's folder on this disk stays the same,
+    and a copy of the folder on another computer has another one. Nobody replaces the folder while OMA runs, and no worker
+    outlives OMA, so a new number after that loses nothing. It is read only once: a disk that fails for a moment must not
+    make OMA's own claims look like those of another computer."""
     if not desktop():
         return ""
     if (home := kanban_home()) not in _numbers:
@@ -135,8 +128,10 @@ def _power() -> dict:
 
 
 def on_break() -> bool:
-    """Whether new work waits now, because the computer sleeps or has no internet. Always False on a server. ``power.json``
-    can't stay old: the app writes it at each start and at each change, and OMA ends with the app, also after a crash."""
+    """Whether new work waits now, because the computer sleeps or has no internet. Always False on a server. All of it waits:
+    OMA Desktop reaches every model over the internet and has no local ones, so offline a card or a job could only fail.
+    ``power.json`` can't stay old: the app writes it at each start and at each change, and OMA ends with the app, also
+    after a crash."""
     if not desktop():
         return False
     state = _power()
@@ -168,7 +163,7 @@ def wait_text(crash: dict) -> str:
 
 
 def _oma_was_closed(claim_lock: str | None, alive: Callable[[int, str], bool]) -> bool:
-    """Whether the OMA that claimed this card is gone. Only one that stayed is in the list: a single command such as
+    """Whether the OMA that claimed this card is gone. Only one that stays is in the list: a single command such as
     ``hermes kanban dispatch`` is always gone by now, and its workers' crashes are real ones."""
     pid = (claim_lock or "").rpartition(":")[2]
     born = _part(_read("workers.json"), "dispatchers").get(claim_lock)
@@ -191,7 +186,7 @@ def _board(conn: sqlite3.Connection) -> str:
 def _boards(state: dict) -> dict:
     """The saved ages. The awake clock starts again with the computer, so those of an earlier start, or of nobody knows
     which, say nothing."""
-    return _part(state, "boards") if _boot() and state.get("boot") == _boot() else {}
+    return _part(state, "boards") if boot_id() and state.get("boot") == boot_id() else {}
 
 
 def _awake_since_seen(conn: sqlite3.Connection, task_id: str, what: str, value: list) -> float:
@@ -229,6 +224,12 @@ def start_seconds(conn: sqlite3.Connection, row: sqlite3.Row, started_at: int) -
     return run_seconds(conn, row, wall) if wall < 0 else wall
 
 
+def stays() -> None:
+    """The gateway's own dispatcher says this: it runs as long as OMA does, so its first workers count as OMA's too. Any
+    other dispatcher is known to stay only at its second look at a board."""
+    _memory.stays = True
+
+
 def watch_workers(conn: sqlite3.Connection, claimer: Callable[[], str], start_of: Callable[[int], str | None]) -> None:
     """Look at every running worker once in each dispatcher tick, so that the ages above are right to a tick, and keep
     them for the next process. ``claimer`` gives what this process writes in its claims, ``start_of`` the start time of a
@@ -254,10 +255,10 @@ def _keep(board: str, running: set[str], me: str, born: str | None) -> None:
             ages.setdefault(task_id, {})[what] = seen
     state = _read("workers.json")
     dispatchers = _part(state, "dispatchers")
-    if board in _memory.looked and born:  # its second look here: it stays
+    if (_memory.stays or board in _memory.looked) and born:
         dispatchers = dict([*((lock, at) for lock, at in dispatchers.items() if lock != me), (me, born)][-20:])
     _memory.looked.add(board)
-    new = {"boot": _boot(), "dispatchers": dispatchers, "boards": {**_boards(state), board: ages}}
+    new = {"boot": boot_id(), "dispatchers": dispatchers, "boards": {**_boards(state), board: ages}}
     try:
         if json.loads(json.dumps(new)) != state:
             atomic_json_write(Path(os.environ["OMA_DESKTOP_STATE_DIR"]) / "workers.json", new)
