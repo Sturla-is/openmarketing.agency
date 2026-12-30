@@ -124,7 +124,7 @@ await check('OMA starts without any network', async () => {
     return `ready after ${seconds} s, ${(copied / 1000).toFixed(0)} s of it for the copies; the gateway and the broker have their settings`;
   } finally {
     helper.stdin.write('{"do":"stop"}\n'); // it stops every part itself, and then ends
-    const late = setTimeout(() => helper.kill('SIGKILL'), 60_000);
+    const late = setTimeout(() => helper.kill('SIGKILL'), 90_000);
     await ended;
     clearTimeout(late);
   }

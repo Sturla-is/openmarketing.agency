@@ -63,7 +63,7 @@ try {
   }
 } finally {
   child.kill('SIGTERM'); // our own child: a normal quit, in which the app stops its parts itself
-  const late = setTimeout(() => child.kill('SIGKILL'), 60_000);
+  const late = setTimeout(() => child.kill('SIGKILL'), 90_000);
   await ended;
   clearTimeout(late);
 }
