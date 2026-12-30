@@ -224,13 +224,22 @@ def is_open(home: Path, config: dict) -> bool:
 
 
 def described(home: Path, config: dict, answers: Answers) -> list[dict]:
-    """The answers in words: each question with what the owner picked."""
-    return [{"question": question["ask"], "answer": ", ".join(option["label"] for option in _picked(question, answers))}
-            for question in play_questions(home, config) if question["id"] in answers]
+    """The answers in words: each question with what the owner picked, and what OMA does about it itself."""
+    found = []
+    for question in play_questions(home, config):
+        if question["id"] not in answers:
+            continue
+        picked = _picked(question, answers)
+        apps = " and ".join(integration_catalog()[option["install"]]["name"] for option in picked if "install" in option)
+        found.append({"question": question["ask"], "answer": ", ".join(option["label"] for option in picked),
+                      **({"note": f"OMA installs {apps} on the owner's server and connects it to this campaign itself. Plan with "
+                                  "it, without a step or a request to install or connect it."} if apps else {})})
+    return found
 
 
 def as_lines(described_answers: Iterable[dict]) -> str:
-    return "\n".join(f"- {item['question']} {item['answer']}" for item in described_answers)
+    return "\n".join(f"- {item['question']} {item['answer']}" + (f" ({item['note']})" if "note" in item else "")
+                     for item in described_answers)
 
 
 # --- What the answers do to the campaign's tools --------------------------------------------------------------------
