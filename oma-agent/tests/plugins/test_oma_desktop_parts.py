@@ -108,6 +108,18 @@ def test_a_new_value_is_shown_at_most_once_a_second():
         assert progress.due() == wait and shown == so_far
 
 
+@pytest.mark.parametrize("mark", [None, "", "a-mark"])
+def test_the_app_can_tell_which_of_its_runs_a_command_belongs_to(monkeypatch, tmp_path, mark):
+    monkeypatch.delenv("OMA_DESKTOP_RUN", raising=False)
+    if mark is not None:
+        monkeypatch.setenv("OMA_DESKTOP_RUN", mark)
+    records = Records(tmp_path, "run")
+    records.write("one", Program(200, 9, 8, 1_700_000_000_250_000, 100, 200), "render", ORIGIN, None)
+    records.progress("one", 40)  # it is written again
+    row = json.loads((tmp_path / "commands" / "run-one.json").read_text())
+    assert row.get("run") == (mark or None) and ("run" in row) == bool(mark)
+
+
 def test_a_value_that_comes_late_brings_no_ended_command_back(tmp_path):
     records = Records(tmp_path, "run")
     records.write("one", Program(200, 9, 8, 1_700_000_000_250_000, 100, 200), "render", ORIGIN, None)
@@ -146,6 +158,30 @@ def test_a_way_out_that_was_only_half_made_leaves_no_open_port(monkeypatch):
     with pytest.raises(SandboxError, match="already in use"):
         gates.open("a-token")
     assert made[0].fileno() == -1
+
+
+@pytest.mark.parametrize("ear", [None, "listens"])
+def test_a_command_that_oma_ends_says_why_after_all_it_printed(ear):
+    output, write = os.pipe()
+    running = channel_module.Running(output, write, Ear() if ear else None)
+    os.write(write, b"first\n")
+    running.explain("OMA ended this.")
+    running.end(-15)
+    assert running.stdout.read() == "first\n\nOMA ended this.\n" and running.wait(5) == -15
+
+
+def test_a_reader_that_is_stuck_holds_nothing_up():
+    output, write = os.pipe()
+    os.set_blocking(write, False)
+    with pytest.raises(BlockingIOError):
+        while True:
+            os.write(write, b"x" * 4096)
+    os.set_blocking(write, True)
+    running = channel_module.Running(output, write, None)
+    running.explain("OMA ended this.")
+    running.end(-9)  # returns, without the word
+    assert running.wait(1) == -9
+    running.close()
 
 
 class Deaf:

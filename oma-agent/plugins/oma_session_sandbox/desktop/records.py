@@ -34,11 +34,14 @@ class Records:
     def write(self, command: str, program: Program, text: str, origin: Origin, campaign: str | None) -> None:
         """A command has started. It also runs when this can't be written.
 
-        ``startedAt`` is the start of *program*, as the system has it: who reads this can tell whether the pid is still its."""
+        ``startedAt`` is the start of *program*, as the system has it: who reads this can tell whether the pid is still its.
+        ``run`` is the app's mark for this start of OMA. After a crash, the app ends only commands with the mark of that start."""
         started = datetime.fromtimestamp(program.started / 1_000_000, UTC)
         record: dict[str, object] = {"id": self.name(command), "pid": program.pid, "pgid": program.pid, "profile": origin.profile, "campaign": campaign,
                   "card": origin.task_id, "command": text.strip()[:_SHOWN],
                   "startedAt": started.isoformat(timespec="microseconds").replace("+00:00", "Z"), "progress": None}
+        if mark := os.environ.get("OMA_DESKTOP_RUN"):
+            record["run"] = mark
         with self._lock:
             self._listed[command] = record
             self._save(record)
