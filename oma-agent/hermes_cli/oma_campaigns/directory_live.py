@@ -346,8 +346,10 @@ class _CamofoxTab(_Camofox):
         self._post("mouse-wheel", {"deltaY": dy})
 
     def touch(self) -> None:
-        # Camofox closes a tab nobody uses (30 minutes in OMA); a screenshot does not count, a script call does.
-        self._post("evaluate", {"expression": "document.readyState"})
+        # Camofox closes a tab nobody uses (30 minutes in OMA); a screenshot does not count, a script call does. The app
+        # does that itself for a window, and a page whose window the person has closed must not come up again by this.
+        if not self._with_person():
+            self._post("evaluate", {"expression": "document.readyState"})
 
     def screen(self) -> dict:
         """Bring the asked tab to the front of Camofox's screen and say where the Console can show that screen."""

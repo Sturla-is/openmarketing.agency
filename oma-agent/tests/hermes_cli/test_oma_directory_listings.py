@@ -1736,7 +1736,10 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
     assert campaign_live_screen(root, "demo", publication_id) == shown("open")
     step = directory_live._step(home, "demo", publication_id)
     directory_live._touched.clear()
+    sent.clear()
     assert directory_live.keep_open(home, "demo", step) is True
+    # The app keeps the pages of a window awake itself. Asking for one whose window the person closed would open it again.
+    assert not [path for method, path, _ in sent if method == "POST"]
     sent.clear()
     assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
     assert not [method for method, _, _ in sent if method == "DELETE"]
