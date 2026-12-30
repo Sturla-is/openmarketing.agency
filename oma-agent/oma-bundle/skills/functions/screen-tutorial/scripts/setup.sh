@@ -114,7 +114,7 @@ node_modules/.bin/playwright install chromium
 ld_extra=""
 # As lib/env.mjs does: /tmp, or where no folder can be made there (OMA's desktop app), the session's own temporary folder.
 if probe="$(mktemp -d /tmp/oma-tut-XXXXXX 2>/dev/null)"; then short=/tmp; rmdir "$probe"
-elif [ -w "${TMPDIR:-}" ]; then short="$TMPDIR"
+elif [ -d "${TMPDIR:-}" ] && [ -w "$TMPDIR" ]; then short="$TMPDIR"
 else echo "MISSING: a folder for temporary files (neither /tmp nor the one in TMPDIR can be written to)"; exit 3; fi
 try_browser() { local ld="${LD_LIBRARY_PATH:-}"; [ -z "$1" ] || ld="$1${ld:+:$ld}"
   LD_LIBRARY_PATH="$ld" TMPDIR="$short" node -e "require('playwright').chromium.launch().then(b => b.close()).catch(e => { console.error(String(e.message).split('\n').slice(0, 6).join('\n')); process.exit(1) })"; }

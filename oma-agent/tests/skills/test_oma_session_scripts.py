@@ -385,11 +385,12 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
     assert subprocess.run([python, "-I", "-c", ""], check=False).returncode == 0
 
 
-@pytest.mark.parametrize("other", [None, "gone", "there"])
+@pytest.mark.parametrize("other", [None, "gone", "a-file", "there"])
 def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkeypatch, other):
     (tmp_path / "tools" / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # /tmp is closed
     (tmp_path / "tools" / "mktemp").chmod(0o755)
     (tmp_path / "there").mkdir()
+    (tmp_path / "a-file").touch()
     monkeypatch.delenv("TMPDIR", raising=False)
     if other:
         monkeypatch.setenv("TMPDIR", str(tmp_path / other))
