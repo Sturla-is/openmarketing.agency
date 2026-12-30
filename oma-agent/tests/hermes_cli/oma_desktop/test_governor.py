@@ -146,23 +146,23 @@ def test_one_render_at_a_time_and_the_first_one_first(desk):
 
 
 @pytest.mark.parametrize("cpus", [10, 4, 2])
-def test_all_work_together_stays_near_a_quarter_of_the_computer(desk, cpus):
+def test_all_work_together_stays_near_half_of_the_computer(desk, cpus):
     desk.run("film", 10, FFMPEG, cpus)
     desk.run("small", 20, NODE, 0.5)
     desk.pass_time(4)
     before = sum(desk.computer.used.values())
     desk.pass_time(60)
     share = (sum(desk.computer.used.values()) - before) / 60 / desk.computer.cores
-    assert share == pytest.approx(min(cpus + 0.5, 2.5) / 10, abs=0.02)
+    assert share == pytest.approx(min(cpus + 0.5, 5) / 10, abs=0.02)
 
 
-def test_the_agents_own_work_is_part_of_the_quarter(desk):
+def test_the_agents_own_work_is_part_of_the_half(desk):
     desk.computer.start(1, ["agent"], 1.5, parent=0)
     desk.run("film", 10, FFMPEG, 10)
     desk.pass_time(4)
     before = desk.computer.used[10]
     desk.pass_time(60)
-    assert (desk.computer.used[10] - before) / 60 == pytest.approx(1.0, abs=0.2)
+    assert (desk.computer.used[10] - before) / 60 == pytest.approx(3.5, abs=0.2)
 
 
 def test_pause_stops_heavy_work_until_the_owner_goes_on(desk):

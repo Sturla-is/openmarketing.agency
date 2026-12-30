@@ -1,7 +1,7 @@
 """Runs the agents' commands so that the owner hardly notices them.
 
-One render, or other heavy command, runs at a time, at the lowest priority. All of OMA's work together gets a quarter of
-the computer. A process has no setting for that on macOS, so the governor counts the CPU time the commands use and
+One render, or other heavy command, runs at a time, at the lowest priority. All of OMA's work together gets half of the
+computer. A process has no setting for that on macOS, so the governor counts the CPU time the commands use and
 freezes them for some hundredths of a second when they are ahead. A frozen command loses nothing: it goes on where it was.
 
 ``guard`` knows every process before the first freeze, so nothing stays frozen when the governor ends in any way.
@@ -25,7 +25,7 @@ from hermes_cli.oma_desktop.renders import is_recording, is_render
 
 logger = logging.getLogger(__name__)
 
-SHARE = 0.25  # of the whole computer
+SHARE = 0.5  # of the whole computer
 _SMALLEST_SHARE = 0.2  # of SHARE: what commands get when the agents themselves use it all
 _FAST, _SLOW = 0.04, 0.5  # seconds between two looks, with and without work to slow down
 _SCAN = 0.5  # seconds between two looks at which processes there are
