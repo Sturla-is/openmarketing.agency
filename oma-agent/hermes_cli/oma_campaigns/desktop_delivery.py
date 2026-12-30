@@ -66,8 +66,8 @@ LOOK = ("OMA stopped while it sent this, so it may be out already. Only look now
         "post, reply or change something. With the connector's reading tools, open what this account sent last (its newest "
         "posts, the comments under a reply's target, the mailbox's sent mail, the repository's pull requests) and look for "
         "this exact text. The owner may have written its link on this card. When it is there, finish with its receipt. "
-        "When it isn't, or you can't tell, finish with `error` and one short sentence that says where you looked: OMA then "
-        "asks the owner.")
+        "When it isn't, or you can't tell, finish with `error` and one short sentence that says where you looked. Finish then "
+        "answers `block_card`: block this card with exactly that, so OMA asks the owner.")
 # An error counts as "not sent" only when it is the platform's clear no: a status that says so, or a whole phrase about what
 # is sent, the account or its limits. Every other error may hide a post that is out, so the owner is asked about it.
 # These leave it open whatever else the error says: no answer in time, a lost line, a server that broke, a doubt, and a
@@ -691,7 +691,7 @@ def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sql
             return "unknown"
     if (publisher := _who_looks(home, config)) is None:
         return "unknown"
-    return _new_card(conn, cards, row, publisher, config["kanban_board"], ask=state in (LOOKING, ASKED))
+    return _new_card(conn, cards, row, publisher, config, ask=state in (LOOKING, ASKED))
 
 
 def _put_away_by_a_person(cards: sqlite3.Connection, task_id: str) -> bool:
@@ -727,29 +727,27 @@ def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlit
     if task.status in ("todo", "scheduled"):
         # Such a card is never blocked, and a held one is only released for a publication that nobody claimed. Without a
         # publisher it stays, and the next pass tries again.
-        if (publisher := _who_looks(home, config)) is None or not kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="a new card checks if it went out"):
+        if (publisher := _who_looks(home, config)) is None or not kanban_db.archive_idle_publication_task(
+                cards, row["task_id"], reason="a new card checks if it went out"):
             return None
-        return _new_card(conn, cards, row, publisher, config["kanban_board"], ask=state == LOOKING or unanswered)
+        return _new_card(conn, cards, row, publisher, config, ask=state == LOOKING or unanswered)
     if paused or unanswered:
         block = ask_owner(conn, cards, row)
         return "asked" if kanban_db.block_task(cards, row["task_id"], **block) else None
     return None  # the card's next run looks for it
 
 
-def _new_card(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str,
+def _new_card(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, config: dict,
               *, ask: bool) -> str:
     """The card closed while nobody knew whether it went out. A new card looks for it, or asks the owner when one
-    looked already."""
-    command, name = "hermes --run-module hermes_cli.oma_campaigns.publications", f"{row['id']} {row['revision']}"
+    looked already. It has the words of the first one too, because after the owner's "No" it sends."""
     if row["task_id"]:
         kanban_db.free_publication_key(cards, row["task_id"])
     task_id = kanban_db.create_task(
-        cards, board=board, assignee=publisher, created_by="oma-publications",
+        cards, board=config["kanban_board"], assignee=publisher, created_by="oma-publications",
         title=f"Check publication {row['id']}",
-        body=(f"Publication ID: {row['id']}; revision: {row['revision']}. Claim it with `{command} claim {name}` and do "
-              f"what the claim's `do` says. Then run `{command} finish {name}` with `claim_token` and `result` as JSON on "
-              "stdin: `{provider_id, url}` when you found it, else `error`. When finish answers `block_card`, block this "
-              "card with exactly that."),
+        body=("OMA stopped while it sent this one, so it may be out already. Claim it first. When the claim has a `do`, do only "
+              f"that, and then finish. When it has none, send it as told here. {pubs.card_body(config, pubs._view(row))}"),
         user_summary="Look if this one went out. OMA stopped while it sent it.",
         idempotency_key=f"oma-publication:{row['id']}:{row['revision']}",
         initial_status="blocked" if ask else "running")

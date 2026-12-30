@@ -9,8 +9,8 @@ The computer can sleep, lose the internet or be switched off at any moment, also
   when the platform clearly refused that call, or when a later check stopped it before it ran. A run that stops without an
   open note sent nothing, and OMA goes on by itself; with one, OMA first looks on the account (``desktop_delivery``).
 - When the platform took one, an error at the end no longer means that nothing went out: OMA asks the owner then.
-- When such a call fails in any other way, the post may be out. Then this run may only look for it, and so may a run that
-  takes over the claim of one that stopped.
+- When such a call fails in any other way, or only in part, the post may be out. Then this run may only look for it, and so
+  may a run that takes over the claim of one that stopped.
 - A call that carries several calls is judged by each of them.
 
 A call counts as one that could send unless its name says that it only reads, so an unknown tool costs a look, never a
@@ -194,20 +194,54 @@ def refusal(tool_name: str, args, call_id: str = "") -> str | None:
         return NOT_NOTED
 
 
-def _error(result, *, inner: bool = False) -> str:
-    """What a tool's answer says went wrong, also inside a wrapper's answer; empty when it worked."""
+# A part of the answer worked and another failed, so the post may be out. ``desktop_delivery.refused`` never takes this for
+# the platform's clear no.
+MIXED = "unclear: one part of the answer worked and another failed"
+# What the agent, a connector or a wrapper puts around the platform's own answer.
+_AROUND = ("result", "data", "structuredContent", "response")
+
+
+def _parts(value) -> Iterator[dict]:
+    """Every object in an answer, the outer one first."""
+    value = parsed(value)
+    if isinstance(value, dict):
+        yield value
+        value = list(value.values())
+    for item in value if isinstance(value, (list, tuple)) else ():
+        yield from _parts(item)
+
+
+def _failed(part: dict) -> bool:
+    return bool(part.get("error")) or part.get("successful") is False or part.get("success") is False
+
+
+def _says(part: dict) -> set[bool]:
+    """What this part of an answer says by itself: that it worked, that it failed, both or nothing. An id is of something
+    that exists now. A connector may put the platform's failed answer, with its status, into one that worked."""
+    said = {False} if _failed(part) or part.get("http_error") or any(
+        re.fullmatch(r"[45]\d\d", str(part.get(key))) for key in ("status_code", "statusCode", "status")) else set()
+    worked = part.get("successful") is True or part.get("success") is True or part.get("id")
+    return {True, False} if part.get("outcome_uncertain") else said | {True} if worked else said
+
+
+def _error(result) -> str:
+    """What a tool's answer says went wrong; empty when it worked. Only an answer that failed as a whole gives the words of
+    its error. One that worked in part is ``MIXED``."""
     value = parsed(result)
     if isinstance(value, str):
-        return value if not inner and value.lstrip()[:5].lower() == "error" else ""
-    if isinstance(value, (list, tuple)):
-        return " ".join(filter(None, (_error(item, inner=True) for item in value)))
-    if not isinstance(value, dict):
+        return value if value.lstrip()[:5].lower() == "error" else ""
+    if isinstance(value, dict) and not _says(value) and (around := [value[key] for key in _AROUND if value.get(key)]):
+        beside = [item for key, item in value.items() if key not in _AROUND]
+        errors = [_error(item) for item in around]
+        if not any(False in _says(part) for part in _parts(beside)):
+            return " ".join(errors) if all(errors) else MIXED if any(errors) else ""
+    said = set().union(*map(_says, _parts(value)))
+    if False not in said:
         return ""
-    if value.get("outcome_uncertain"):
-        return "outcome uncertain"
-    failed = value.get("error") or value.get("successful") is False or value.get("success") is False
-    own = json.dumps([value.get("error"), value.get("message")], ensure_ascii=False) if failed else ""
-    return " ".join(filter(None, [own, *(_error(item, inner=True) for item in value.values())]))
+    if True in said or not (isinstance(value, dict) and _says(value)):
+        return MIXED
+    return " ".join(json.dumps([part.get("error"), part.get("message")], ensure_ascii=False)
+                    for part in _parts(value) if _failed(part)) or "failed"
 
 
 def _rows(result) -> list[dict]:

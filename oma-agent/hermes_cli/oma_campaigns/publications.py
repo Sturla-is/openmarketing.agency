@@ -1457,6 +1457,17 @@ def _try_enqueue(home: Path, directory: Path, config: dict, record: dict) -> dic
     return record
 
 
+def card_body(config: dict, view: dict) -> str:
+    """What a delivery card tells its publisher about sending this publication."""
+    listing, media = view["kind"] in SUBMISSION_KINDS, view["content"].get("media") or []
+    return _task_body(view["id"], view["revision"], directory_listing=listing, web_listing=listing and not _routed_listing(view),
+                      launch_platform=view["platform"] if view["kind"] == LAUNCH_KIND else None, listing_platform=view["platform"],
+                      captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
+                      pull_request=view["kind"] == PULL_REQUEST_KIND, message=mail_guard.route(view),
+                      film_upload=launch_film.film_item(view) is not None, film_cover=any(item.get("role") == "cover" for item in media),
+                      campaign_files=any(item.get("preview") for item in media))
+
+
 def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, revision: int) -> dict:
     # Serialize attempts for this revision across processes. If Kanban committed before we
     # did, its idempotency key lets us link the original card instead of creating another.
@@ -1469,13 +1480,10 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
             return _view(row)
         publisher, board = _publisher(home, config)
         view = _view(row)
-        directory_listing = view["kind"] in SUBMISSION_KINDS
-        launch = view["platform"] if view["kind"] == LAUNCH_KIND else None
-        web_listing = directory_listing and not _routed_listing(view)
-        if launch:
+        if view["kind"] == LAUNCH_KIND:
             title, summary = (f"Launch product {publication_id}",
                               "Launch the approved product on its board and keep the launch page.")
-        elif directory_listing:
+        elif view["kind"] in SUBMISSION_KINDS:
             title, summary = (f"Submit directory listing {publication_id}",
                               "Submit the approved directory listing and record the result.")
         elif mail_guard.is_message(view):
@@ -1491,14 +1499,7 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
             task_id = kanban_db.create_task(
                 board_conn, board=board, assignee=publisher, created_by="oma-publications",
                 title=title,
-                body=_task_body(publication_id, revision, directory_listing=directory_listing, web_listing=web_listing,
-                                launch_platform=launch, listing_platform=view["platform"],
-                                captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
-                                pull_request=view["kind"] == PULL_REQUEST_KIND,
-                                message=mail_guard.route(view),
-                                film_upload=launch_film.film_item(view) is not None,
-                                film_cover=any(item.get("role") == "cover" for item in view["content"].get("media") or []),
-                                campaign_files=any(item.get("preview") for item in view["content"].get("media") or [])),
+                body=card_body(config, view),
                 user_summary=summary,
                 idempotency_key=f"oma-publication:{publication_id}:{revision}",
                 publication_hold=_waiting(_schedule(row)),

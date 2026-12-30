@@ -23,7 +23,7 @@ from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task
 from hermes_cli.oma_workspace.publication_recovery import recover_publication_handoffs
 from tests import oma_campaign_fixtures
 from tests.agent import test_tool_call_guardrail_runtime as agents
-from tests.hermes_cli import test_oma_directory_listings as listings, test_oma_product_launches as launches
+from tests.hermes_cli import test_oma_directory_listings as listings, test_oma_edit_media as media, test_oma_product_launches as launches
 from tools import calls as tool_calls
 from tools.calls import _emit_post_tool_call_hook
 
@@ -31,6 +31,7 @@ bundle = oma_campaign_fixtures.bundle
 directory_campaign, launch_campaign, film_campaign = listings.directory_campaign, launches.launch_campaign, launches.film_campaign
 START = datetime(2035, 1, 1, 8, tzinfo=UTC)
 MULTI = "mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL"
+TWEET, CLICK = "mcp__composio__TWITTER_CREATE_TWEET", "browser_click"
 YES, NO = desktop_delivery.YES, desktop_delivery.NO
 
 
@@ -687,6 +688,43 @@ def test_a_closed_card_gets_one_more_look_and_then_one_question(home, clock, run
     assert run() == [] and run.accounts.sends() == Counter(Hello=1)
 
 
+MAIL = {"platform": "email", "account": "hello@demo.example", "target": {"id": "support@toolhub.example"},
+        "content": {"title": "Correction", "text": "Hello"}}
+
+
+@pytest.mark.parametrize("settles_first", [True, False])
+@pytest.mark.parametrize("kind, told", [
+    ("post", ["publish `content.text` alone, add `first_comment` under the live post", ".media upload "]),
+    (MAIL, ["send it once with the connected mailbox's own send tool"]),
+    ({**CHANGE, "content": {"title": "Render the prices", "text": "Hello"}}, ["create a new branch from the base branch"])],
+    ids=["post", "mail", "pull request"])
+def test_send_it_now_on_a_check_card_still_says_how_to_send_it(home, clock, run, kind, told, settles_first):
+    """The card that knew how is closed. The new one first looks, and after the owner's "No" it sends."""
+    if kind == "post":
+        kind = {"platform": "linkedin", "content": {"text": "Hello\n---\nThe full story: https://demo.example/story", "media": [
+            {"asset_id": "one", "kind": "image", "preview": media._asset(home, "one", "one.png", media.PNG)}]}}
+    post = approved(home, "Hello", START + timedelta(minutes=1), **kind)
+    clock[0] = START + timedelta(minutes=1)
+    [publisher] = run()
+    first = publisher.claim()
+    run.accounts.fault = "lost, not live"
+    publisher.call("LINKEDIN_CREATE_LINKED_IN_POST", "Hello")
+    run.accounts.fault = None
+    publisher.complete()
+    recover_publication_handoffs(home)
+    [publisher] = run()
+    assert publisher.claim()["only_look"] and publisher.task != post["task_id"]
+    publisher.finish({"error": "Not in the newest posts."})
+    answer(home, item(home, post), NO)
+    if settles_first:
+        recover_publication_handoffs(home)
+    [publisher] = run()
+    claim, words = publisher.claim(), card(item(home, post)).body
+    assert "only_look" not in claim and {**claim, "claim_token": ""}.keys() == first.keys()
+    assert claim.get("first_comment") == first.get("first_comment") and claim["content"] == first["content"]
+    assert card(post).body in words and all(words.count(one) == 1 for one in told)
+
+
 @pytest.mark.parametrize("gone", ["publisher", "installation"])
 def test_a_claim_without_a_publisher_holds_up_no_other_claim(home, clock, run, gone):
     """Nobody can look any more whether the first one went out. The others still settle, and nothing is sent again."""
@@ -903,6 +941,52 @@ def test_a_tool_that_broke_after_the_platform_took_it_never_settles_it(home, clo
 
 
 OK, NO_WAY, LOST = {"successful": True, "data": {"id": "1"}}, {"successful": False, "error": "403 Forbidden"}, {"error": "Timed out"}
+TOO_LARGE = {"error": "The thumbnail is too large"}
+
+
+def rows(*answers):
+    return {"successful": True, "data": {"results": [{"tool_slug": "TWITTER_CREATE_TWEET", "index": at, "response": one}
+                                                     for at, one in enumerate(answers)]}}
+
+
+@pytest.mark.parametrize("tool, result, state", [
+    # It worked.
+    (TWEET, OK, "sent"), (TWEET, {"id": "1"}, "sent"), (TWEET, "Posted.", "sent"), (MULTI, rows(OK), "sent"),
+    # It worked, and something in it failed: it may be out.
+    (TWEET, {"successful": True, "data": {"id": "1", "media": TOO_LARGE}}, "unsure"),
+    (TWEET, {"successful": True, "data": {"id": "1", "media": {"success": False, "message": "Forbidden"}}}, "unsure"),
+    (TWEET, {"successful": True, "error": "403 Forbidden"}, "unsure"),
+    (TWEET, {"successful": True, "data": NO_WAY}, "unsure"),
+    (TWEET, {"successful": True, "data": {"status_code": 403, "message": "Forbidden"}}, "unsure"),
+    (TWEET, {"successful": True, "data": {"http_error": "403 Client Error: Forbidden", "message": "Forbidden"}}, "unsure"),
+    (TWEET, {"id": "1", "media": TOO_LARGE}, "unsure"), (TWEET, {"post": {"urn": "a:1"}, "media": TOO_LARGE}, "unsure"),
+    (TWEET, {"data": {"id": "1"}, "media": TOO_LARGE}, "unsure"),
+    (MULTI, rows({"successful": True, "data": {"id": "1", "media": TOO_LARGE}}), "unsure"),
+    # It failed, and something in it worked.
+    (TWEET, {"successful": False, "error": "403 Forbidden", "data": {"id": "1"}}, "unsure"),
+    (TWEET, {"successful": False, "error": "403 Forbidden", "data": {"post": {"success": True}}}, "unsure"),
+    # The whole call failed: the platform's clear no, or an error that may hide a post.
+    (TWEET, NO_WAY, "claimed"), (TWEET, {"error": "403 Forbidden"}, "claimed"), (TWEET, "Error: 403 Forbidden", "claimed"),
+    (TWEET, {"data": {"error": {"message": "Forbidden", "status": 403}}}, "claimed"), (MULTI, rows(NO_WAY), "claimed"),
+    # How OMA's own route to an app such as WordPress says it.
+    (TWEET, {"error": json.dumps({"status": 400, "body": {"code": "rest_invalid_param", "message": "Invalid parameter: tags"}})}, "claimed"),
+    (TWEET, LOST, "unsure"), (TWEET, "Error: timed out", "unsure"), (MULTI, rows(LOST), "unsure"),
+    (TWEET, {"status_code": 403, "message": "Forbidden"}, "unsure"),  # a status alone is no error that anybody wrote
+])
+def test_only_a_call_that_failed_as_a_whole_counts_as_not_sent(home, clock, run, tool, result, state):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    args = batch("TWITTER_CREATE_TWEET") if tool == MULTI else {"text": "Hello"}
+    assert plugins._dispatch_pre_tool_call_hooks(tool, args)[0] is None
+    _emit_post_tool_call_hook(function_name=tool, function_args=args, result=json.dumps(
+        {"result": result if isinstance(result, str) else json.dumps(result)}))  # as the agent wraps every connected tool's answer
+    assert desktop_delivery.open_send(home, "demo", post["task_id"]).state == state
+    # A doubt lets no call send again, and when the computer stops now, only a clear no goes out by itself.
+    assert (plugins._dispatch_pre_tool_call_hooks(tool, args)[0] == send_guard.ONLY_LOOK) == (state == "unsure")
+    if state != "claimed":
+        stop_run(post["task_id"])
+        recover_publication_handoffs(home)
+        assert item(home, post)["status"] == "publishing" and run()[0].claim()["only_look"]
 
 
 @pytest.mark.parametrize("rows, settles", [
@@ -970,7 +1054,6 @@ def test_a_refusal_never_covers_a_call_that_still_runs(home, clock, run):
     assert again.claim()["only_look"]
 
 
-TWEET, CLICK = "mcp__composio__TWITTER_CREATE_TWEET", "browser_click"
 
 
 @pytest.fixture
