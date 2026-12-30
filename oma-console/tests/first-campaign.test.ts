@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { splitAbout } from "../lib/chat/chat-about";
-import { afterStep, beforeStep, currentStep, guidedCampaign, guidePrefix, placeSteps, planIdeas, readGuide, type Guide } from "../lib/onboarding/first-campaign";
+import { afterStep, beforeStep, currentStep, guidedCampaign, guidePrefix, openingSteps, placeSteps, planIdeas, readGuide, type Guide } from "../lib/onboarding/first-campaign";
 
 const chat = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const flow = (goal: string) => ({
@@ -48,6 +48,21 @@ test("a guide that can't be read starts over instead of failing the page", () =>
   for (const value of [undefined, "", "no", "{}", JSON.stringify({ chat: "x", shown: [] }), JSON.stringify({ chat, shown: [0] }),
     JSON.stringify({ chat, campaign: "listings", shown: [] })]) assert.equal(readGuide(value), undefined, String(value));
   assert.deepEqual(readGuide(JSON.stringify({ chat, shown: [] })), { chat, shown: [] });
+});
+
+test("a campaign that asks something starts with its questions, and its plan leads back to them", () => {
+  const question = { id: "video", ask: "Which video tool?", multiple: false, suggested: [], options: [{ id: "a", label: "A", alone: false, tool: true }] };
+  assert.deepEqual(openingSteps({}, 3), { shown: [3] });
+  const asking: Guide = { chat, campaign: "listings", ...openingSteps({ questions: [question] }, 3) };
+  assert.deepEqual([currentStep(asking), readGuide(JSON.stringify(asking))], ["questions", asking]);
+  const planned = afterStep(asking, "questions", 2);
+  assert.deepEqual([currentStep(planned), planned.asked, planned.shown], ["plan", 3, [3]], "never above the questions");
+  const back = beforeStep(planned, "plan", 5);
+  assert.deepEqual([currentStep(back), back.asked, back.shown], ["questions", 5, []]);
+  assert.equal(beforeStep(back, "questions", 6), back, "nothing comes before them");
+  assert.deepEqual(guidedCampaign({ ...saved, questions: [question], answers: { video: ["a"] } }, "planning").answers, { video: ["a"] });
+  assert.equal(guidedCampaign({ ...saved, questions: [] }, "planning").questions, undefined);
+  assert.match(guidePrefix("questions", { id: "listings", setup: "planning" }), /I see a few questions about what I use now/);
 });
 
 test("ideas are the plan's campaigns in the plan's order, with the ones already picked", () => {

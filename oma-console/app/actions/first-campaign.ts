@@ -1,4 +1,4 @@
-/** The first-campaign steps' actions: pick a campaign, go on or back a step, save instructions, and start the campaign. */
+/** The first-campaign steps' actions: pick a campaign, answer its questions, go on or back a step, save instructions, and start the campaign. */
 
 "use server";
 
@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/dal";
 import { guideSteps, type GuideStep } from "@/lib/onboarding/first-campaign";
+import { setupAnswers, type SetupAnswers } from "@/lib/onboarding/setup-questions";
 import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { readCampaignInstructions, saveCampaignInstructions, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
-import { finishGuideStep, leaveGuideStep, pickFirstCampaign, startFirstCampaign } from "@/lib/server/onboarding/first-campaign";
+import { answerFirstCampaign, finishGuideStep, leaveGuideStep, pickFirstCampaign, startFirstCampaign } from "@/lib/server/onboarding/first-campaign";
 
 export type StepResult = { error?: string };
 
@@ -34,14 +35,23 @@ export async function pickCampaignAction(campaignId: string, sent: number): Prom
   return step((userId) => pickFirstCampaign(userId, campaignId, sent), "Couldn’t start setting up this campaign. Try again.");
 }
 
+/** Saves what the owner answered, also when they left every question open, and goes on to the plan. */
+export async function finishQuestionsAction(campaignId: string, answers: SetupAnswers, sent: number): Promise<StepResult> {
+  const given = setupAnswers.safeParse(answers);
+  if (!workspaceId.safeParse(campaignId).success || !given.success || !sentCount.safeParse(sent).success) {
+    return { error: "Reload the page and try again." };
+  }
+  return step((userId) => answerFirstCampaign(userId, campaignId, given.data, sent), "Couldn’t save your answers. Try again.");
+}
+
 /** Goes on from a step that has nothing to save: the plan, the team, or instructions left as they are. */
-export async function finishStepAction(done: Exclude<GuideStep, "connect">, sent: number): Promise<StepResult> {
+export async function finishStepAction(done: Exclude<GuideStep, "questions" | "connect">, sent: number): Promise<StepResult> {
   if (!guideSteps.includes(done) || !sentCount.safeParse(sent).success) return { error: "Reload the page and try again." };
   return step((userId) => finishGuideStep(userId, done, sent), "Couldn’t go on. Try again.");
 }
 
 /** Goes back from a step to the one before it. */
-export async function goBackAction(from: GuideStep, sent: number): Promise<StepResult> {
+export async function goBackAction(from: Exclude<GuideStep, "questions">, sent: number): Promise<StepResult> {
   if (!guideSteps.includes(from) || !sentCount.safeParse(sent).success) return { error: "Reload the page and try again." };
   return step((userId) => leaveGuideStep(userId, from, sent), "Couldn’t go back. Try again.");
 }

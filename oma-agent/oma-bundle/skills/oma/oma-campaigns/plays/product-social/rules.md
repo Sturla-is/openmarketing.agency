@@ -104,7 +104,7 @@ Use them for what the brand has no picture of, and wherever one makes the post b
 - `fal-ai` without the owner's key can't make an upright clip from words alone. Use it only for a clip that starts from a picture, and Gemini for the others.
 - It makes no presenter. A presenter belongs to the `ugc` play.
 - Which connection, how to make a take, and how to check it: [Generated video](../../references/generated-video.md).
-- **Money:** at most $10 a month for these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). Only the owner raises the limit. At the limit, the function's scenes make the videos, with Gemini's clips.
+- **Money:** at most $10 a month for these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). Only the owner raises the limit; the one they picked at the setup is in the plan and replaces these two. At the limit, the function's scenes make the videos, with Gemini's clips.
 
 For every generated picture and single clip, whatever made it:
 

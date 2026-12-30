@@ -24,7 +24,7 @@ Before the first normal week, one script is made in both versions, so that the o
    - which connected tool makes it, the price of each, and the total;
    - what a month can cost at most: 4 ideas at the limit for each video, and never more than the budget they set;
    - photos the tool needs that are not public yet, and whether it may have them;
-   - the question: "Shall we make both, and how much may we spend in a month?"
+   - the question: "Shall we make both, and how much may we spend in a month?" When the plan has the owner's monthly limit from the setup, name it and ask only "Shall we make both?" The limit alone is not a yes to a payment.
 
    When the tool can't make a presenter, offer hands only, and name what would have to be connected for the other. When it gives no price before the job, say so, and name the price from the credits a second in [Money](../../references/generated-video.md#money). When no rate is known either, ask for a credit limit for one short test.
 

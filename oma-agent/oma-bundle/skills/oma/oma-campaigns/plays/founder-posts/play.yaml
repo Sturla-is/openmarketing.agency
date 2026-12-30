@@ -1,5 +1,5 @@
 id: founder-posts
-version: 33
+version: 34
 name: Founder Posts on LinkedIn and X
 summary: Turn the founder's weekly material (what shipped, a number, a story, an opinion) into posts in the founder's own voice on LinkedIn and X, approved under the campaign's OMA approval mode and published through OMA. Answer the comments in the first hours, bring leads to the founder, and count signups each week.
 ideas: [43, 51, 52]
@@ -26,6 +26,23 @@ requires:
   - {channel: x, mode: read, fallback: research_only, optional: true}
   - {channel: analytics, mode: read, fallback: research_only, optional: true, note: "Sessions and signups by the name of the link they came from, by day (references/tracked-links.md). When the brand's site was checked and has no analytics, list OMA's own app `umami` in the integrations, connected or not (references/umami.md)."}
   - {channel: short_links, mode: read, fallback: research_only, optional: true, note: "Optional: only when the owner adds Shlink, which OMA offers on the Setup tab. Leave it out of the integrations until then. Each post's link is then a short one, such as go.brand.com/pricing-x, and its clicks are counted even without web analytics."}
+
+questions:
+  - id: visits
+    ask: How do you count visits to your site?
+    options:
+      - {id: google-analytics, label: Google Analytics, tools: [google-analytics], optional: true}
+      - {id: posthog, label: PostHog, tools: [posthog], optional: true}
+      - {id: plausible, label: Plausible, tools: [plausible-analytics], optional: true}
+      - {id: other, label: Something else}
+      - {id: not-yet, label: Not yet}
+  - id: oma-visits
+    ask: Should OMA install Umami to count them?
+    after: visits
+    only: [not-yet]
+    options:
+      - {id: "yes", label: "Yes, install it", tools: [umami], optional: true, install: umami}
+      - {id: "no", label: "No"}
 
 tools: [document_render]
 

@@ -1,5 +1,5 @@
 id: technical-seo-sweep
-version: 12
+version: 13
 name: Technical SEO
 summary: Read every host of the site the way search engines and AI crawlers do, every day; keep one list of the faults that take pages out of search or confuse it; fix each cause in the source (a pull request, a setting in a connected tool, or exact steps for the owner); and count a fix only when the live page is right and Google agrees.
 ideas: [21]
@@ -21,6 +21,22 @@ time_to_signal: The first issue list on day one. A fix shows on the live site th
 requires:
   - {channel: site, mode: write, fallback: assisted, note: "A change of the site's code as a pull request (github), or a setting through the connected CMS, docs or hosting tool (wordpress, mintlify, vercel, cloudflare, hostinger). With neither, the owner gets exact steps and OMA tests the result. List the tools the site really runs on in the campaign's integrations from the start, connected or not."}
   - {channel: search_console, mode: read, fallback: research_only, note: "Clicks by page to rank the issues, and URL Inspection to confirm the fixes. Without it, issues are ranked by page kind, and a fix ends at live."}
+
+questions:
+  - id: site-code
+    ask: Is your site’s code on GitHub? A private repository is fine.
+    options:
+      - {id: "yes", label: "Yes", tools: [github]}
+      - {id: "no", label: "No"}
+      - {id: unsure, label: Not sure, tools: [github], optional: true}
+  - id: site-system
+    ask: What does your site run on?
+    multiple: true
+    options:
+      - {id: wordpress, label: WordPress, tools: [wordpress]}
+      - {id: own-code, label: Our own code}
+      - {id: site-builder, label: A site builder}
+      - {id: other, label: Something else}
 
 roster:
   - role: orchestrator

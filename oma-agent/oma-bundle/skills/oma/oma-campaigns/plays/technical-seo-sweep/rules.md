@@ -19,7 +19,7 @@ All of it is in `oma/campaigns/<campaign id>/site-health/` under the default Her
 The first two weeks or so are a clean-up, with a fix on most days. After that the campaign is a guard: the watch runs, and the owner hears nothing while the site is healthy. Do not look for work to fill the board.
 
 ## Setup
-- Read first, ask once. The systems, the hosting companies, the SEO plugin and most hosts are in the headers, the HTML and the connected tools.
+- Read first, ask once. The systems, the hosting companies, the SEO plugin and most hosts are in the headers, the HTML and the connected tools. What the owner answered at the setup, such as that the code is on GitHub, is in the plan: don't ask it again. A private repository never shows on the public site, so never conclude from the site that there is none.
 - A hosting company gives each site a second address. For each company that `discover` names, find this site's address: in the connected CMS or hosting tool (the address it connects to is often the temporary one), in the repository's deployments, or with a search for an exact sentence from a page. A copy that nobody knows is the most common serious fault.
 - The setup note goes to the owner once, with the first results in it: the P0 issues, the number of other issues, and the connections that let OMA make the fixes itself, each with what it unlocks ("GitHub: OMA opens the fix for your app as a pull request"). Never ask for a password or a key. The note offers no change and has no "Do it": it says what was found, and that each fix comes on its own card.
 - Work goes on while a connection is missing. The fix for that system becomes the owner's steps.

@@ -154,6 +154,11 @@ def _play(home: Path, config: dict) -> dict:
         return {}
 
 
+def play_field(home: Path, config: dict, field: str) -> object:
+    """One authored field of the campaign's play, or None without a play or the field."""
+    return _play(home, config).get(field)
+
+
 def play_notice(home: Path, config: dict) -> str:
     """What the owner must know before they start this campaign: its play's ``notice``, or an empty string."""
     notice = _play(home, config).get("notice")

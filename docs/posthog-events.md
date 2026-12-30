@@ -78,6 +78,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | Reads the research and the plan | `onboarding_research_finished`, `onboarding_report_opened`, `$pageview` of `/onboarding/plan` |
 | Changes the plan | `onboarding_plan_change_requested`, `onboarding_plan_steered` |
 | Picks the first campaign, and it is set up | `onboarding_plan_confirmed`, `campaign_created`, `onboarding_finished` |
+| Answers what the campaign should use | `campaign_setup_answered` |
 | Connects tools and channels | `tool_sign_in_started`, `tool_connected`, `channel_connected`, `app_changed` |
 | Starts a campaign | `campaign_started`, or `campaign_start_refused` |
 | Plans posts on the calendar | `planned_post_added`, `planned_post_changed` |
@@ -116,6 +117,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`campaign_instructions_changed`, `campaign_plan_edited`, `campaign_plan_question_asked`, `monitoring_plan_requested`, `agent_schedule_changed`, `app_login_changed`](#campaigns-and-tasks) | agent | The owner steered a campaign | see the section |
 | [`task_answered`, `task_changed`](#campaigns-and-tasks) | agent | The owner answered, commented on or stopped a task | `action`, `board` |
 | [`onboarding_plan_steered`](#campaigns-and-tasks) | agent | Guidance while the plan was being revised | none |
+| [`campaign_setup_answered`](#campaigns-and-tasks) | agent | The owner went through a picked campaign's setup questions | none |
 | [`record_edited`, `file_uploaded`, `asset_deleted`, `wordpress_brand_applied`](#campaigns-and-tasks) | agent | Brand material and files | see the section |
 | [`agent_task_finished`](#agent_task_finished) | agent | An agent's run of a task ended | role, outcome, duration, model, tokens and cost |
 | [`onboarding_research_finished`, `onboarding_finished`](#onboarding_research_finished-and-onboarding_finished) | agent | The plan is ready; the campaigns picked first are set up | `campaigns`, `outcome`, `revisions` |
@@ -398,6 +400,7 @@ A place on the calendar for a post nobody has written yet. Each has `kind` (`pos
 | `task_answered` | `action`, `board` | `choose` (picked an option) or `answer` (wrote one). `board` is `onboarding`, `campaign` or `other` |
 | `task_changed` | `action`, `board` | `comment`, `stop`, `complete` or `archive` |
 | `onboarding_plan_steered` | none | |
+| `campaign_setup_answered` | none | Not which answers |
 | `record_edited` | `record`, `knowledge` | `brand`, `playbook`, `campaign` or `agent`, and whether it was the brand's knowledge |
 | `file_uploaded` | `area` | `onboarding` or `chat`. Not the name, type or size |
 | `asset_deleted`, `wordpress_brand_applied` | none | |
