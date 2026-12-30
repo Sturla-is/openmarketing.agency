@@ -19,7 +19,8 @@ class DesktopProvider(SessionProvider):
     default_cwd = "/"  # no session can work there, so each starts in its own work folder
     env_description = ("a private sandbox of this session on the user's Mac (macOS: bash 3.2 and BSD tools such as sed, date "
                        "and grep), with your work folders at their usual paths. Put temporary files in $TMPDIR: /tmp is closed, "  # no-tmp: ok — it is closed
-                       "and so are the user's own files, programs and network. A server can only listen on 127.0.0.1, on the "
+                       "so a here-document (<<) only works while you are in a folder that you can write to. Also closed "
+                       "are the user's own files, programs and network. A server can only listen on 127.0.0.1, on the "
                        "ports $OMA_LOCAL_PORTS (as in 20000-20015); port 0 gets a free one of these")
 
     @property
