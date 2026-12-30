@@ -3,15 +3,16 @@
 # only, or fewer than five clips).
 #
 # Not used, on purpose: social-caption, social-visual and short-video are written for launch moments;
-# screen-tutorial teaches whole tasks with a voice (the tutorials play); comment-reply answers in a founder's voice and
+# comment-reply answers in a founder's voice and
 # gives prices in public; weekly-review reads founder-posts metrics.
 play: product-social
-play_version: 12
+play_version: 13
 functions:
-  physical-product-video: 6   # also has the check, the licensed music and the pictures of all photos and clips for the other two
+  physical-product-video: 7   # also has the check, the licensed music and the pictures of all photos and clips for the other two
   digital-product-video: 4
   service-video: 3
-  story-video: 1              # drawn stories for all three kinds, as often as the story mix says
+  story-video: 2              # stories for all three kinds, by the video tool or drawn in code, as often as the story mix says
   product-capture: 5          # real screens for digital-product-video
+  screen-tutorial: 3          # only its kit: the voice and the transcript that checks it
   brand-look: 1               # look.json from the brand folder: palette, type set and logo for every video
   media-shelf: 1              # the book of days for videos on a shared account

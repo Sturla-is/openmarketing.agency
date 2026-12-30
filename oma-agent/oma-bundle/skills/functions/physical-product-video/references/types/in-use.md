@@ -4,7 +4,7 @@
 
 ## Material
 - 3 or more clips of the product in use, 5 seconds or longer, in the same light. Look at them first (`clips` command) and write the story from what they show.
-- **The brand's own clips are at least half of the film.** Generated and stock clips show only the life around it, never the product and never somebody who seems to own it.
+- **The brand's own clips are at least half of the film.** Generated and stock clips show only the life around it, never the product and never somebody who seems to own it. A [whole film](../../../../oma/oma-campaigns/plays/product-social/rules.md#whole-films) from the video tool needs no clips: it shows the product itself, from its photos.
 - Everybody who can be recognised has said yes.
 - Two clips only: use both, and a `photo` for the third moment.
 

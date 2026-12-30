@@ -85,7 +85,7 @@ Openings: beat 1, 3 s each. From beat 2 everything is the same.
 Price: 2 takes for the trial, $1.84. Opening b is a third take, $0.92, made after the choice.
 ```
 
-The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated.
+The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated. Una's own clips carry half of this film. A brand without clips gets [one whole film](../../references/generated-video.md#the-whole-film-in-one-job) from the tool instead, with every beat as a shot of the same job.
 
 ## First two weeks (made-up output)
 | Day | Post | Opening |

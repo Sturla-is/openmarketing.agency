@@ -1,6 +1,6 @@
 ---
 name: physical-product-video
-version: 6
+version: 7
 description: >-
   Makes a finished Reel, Short or YouTube video of a physical product from the brand's own photos, with
   generated pictures and clips around it: you pick full-screen scenes and write a few words in a storyboard,
@@ -9,7 +9,7 @@ description: >-
 humanize: false
 ---
 
-# Physical product video (v6)
+# Physical product video (v7)
 
 You choose the scenes and the words. The program does the rest: sets, light, motion, cut-outs, music, effects, cuts on
 the beat, loudness, cover, credits and checks. You write no code and no coordinates.
@@ -19,6 +19,7 @@ the beat, loudness, cover, credits and checks. You write no code and no coordina
 - An ad, Reel or Short (10 to 60 seconds, best 10 to 20, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
   that has photos in the brand record.
 - For an app, files or a course use `digital-product-video`; for work done for people, `service-video`; for a launch, `short-video` or `launch-film`.
+- **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). Take the type, the music and the check from here. The scenes below are for when there is no such tool or the budget doesn't hold it.
 - When the idea needs a shot no scene here can show, build that video with `cinetic`.
 
 ## Video types
@@ -137,7 +138,7 @@ scene begins. `focus` is the part of a wide clip that stays in a tall frame: 0 l
 Where people come from, best first:
 
 - **The brand's own clips and photos of somebody using the product.** Give this moment the longest scene.
-- **Generated pictures and clips** of life around the product: a place, hands, somebody at work or on the way. The tool has never seen the product, so the product
+- **Generated pictures and single clips** of life around the product: a place, hands, somebody at work or on the way. A tool that got no photo of the product has never seen it, so the product
   is in the scene before or after, not in these. How they are made: [Generated pictures and clips](../../oma/oma-campaigns/plays/product-social/rules.md#generated-pictures-and-clips).
 - **Free stock footage** for life around the product. Fetch it with Cinetic: `node kit/scripts/assets.mjs search "<words>" --kind video --people
   --out stock.json`, then `get "#1" --from stock.json --to OUT/clips`. This keeps the licence record; without one the clip is refused.

@@ -109,8 +109,8 @@ Music: "Rainbows" by Kevin MacLeod (incompetech.com), CC BY 4.0, https://creativ
 Never use trending or platform music, a song people know, a cover of one, or audio taken from another post. Meta's and
 YouTube's own libraries need a signed-in person. Fetch only the tracks you need: Mixkit forbids bulk downloads by script.
 
-## 6. Voiceover is optional
+## 6. The voice
 
-Add a voice when the video explains something: steps, a demo, a founder's reason. Leave it out for a product look, a mood
-or an offer that fits in a few words. Use the voice in the brand's `look.json` (`brand-look` picks it). Bring the voice to
+A voice tells the story of the video. When nobody speaks, the reason stands on the card
+([About something, told by a voice](../../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)). Use the voice in the brand's `look.json` (`brand-look` picks it). Bring the voice to
 -14 LUFS and the bed to about -24, drop effects that land on a word, and caption every spoken word.

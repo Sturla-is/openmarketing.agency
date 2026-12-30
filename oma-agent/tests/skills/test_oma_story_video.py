@@ -68,8 +68,8 @@ def test_the_example_is_a_script_the_play_takes():
     play = yaml.safe_load((SKILLS / "oma/oma-campaigns/plays/product-social/play.yaml").read_text(encoding="utf-8"))
     limits = play["limits"]
     assert limits["min_short_video_seconds"] <= int(title[2]) <= limits["max_short_video_seconds"]
-    fields = dict(re.findall(r"(?m)^(Point|Facts|Material|Mood|Use|Closing): (.+)$", script))
-    assert set(fields) == {"Point", "Facts", "Material", "Mood", "Use", "Closing"}
+    fields = dict(re.findall(r"(?m)^(Story|Point|Facts|Material|Mood|Spoken|Use|Closing): (.+)$", script))
+    assert set(fields) == {"Story", "Spoken", "Point", "Facts", "Material", "Mood", "Use", "Closing"}
     material = [item.strip() for item in fields["Material"].split(",")]
     beats = re.findall(r"(?m)^\| (\d+) \| (.*?) \| (.*?) \| (.*?) \|$", script)
     assert 5 <= len(beats) <= 8 and [int(number) for number, *_ in beats] == list(range(1, len(beats) + 1))

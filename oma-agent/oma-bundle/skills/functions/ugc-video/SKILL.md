@@ -1,16 +1,16 @@
 ---
 name: ugc-video
-version: 1
+version: 2
 description: >-
   Makes a creator-style vertical video of a product, 12 to 60 seconds: hands or a presenter show it and explain one
-  true thing, from generated takes, the brand's own clips and its real photos, with 2 or 3 different openings on the
+  true thing, as one whole generated film or from the brand's own clips, with 2 or 3 different openings on the
   same film. Has the video types, who does what, how to make and check the takes, and the honesty rules. It does not post.
 humanize: false
 ---
 
-# UGC video (v1)
+# UGC video (v2)
 
-Somebody holds the product up to a phone camera, does one thing with it and says one true thing about it. It looks like a creator's video, and it never pretends to be a customer's. The same film goes out with 2 or 3 openings, so the brand learns which first 3 seconds make people stay.
+Somebody films a small story or answers a question with a phone, and the product has its part in it. A voice tells it, with one true thing about the product. It looks like a creator's video, and it never pretends to be a customer's. The same film goes out with 2 or 3 openings, so the brand learns which first 3 seconds make people stay.
 
 - **Use it** for a product people can hold, with clean photos in the brand record and a connection that makes video ([Which connection](../../oma/oma-campaigns/references/generated-video.md#which-connection)), or with real clips of somebody showing it.
 - **Take another function** for product scenes with music and few words (`physical-product-video`), an app or files (`digital-product-video`), work done for people (`service-video`), or a whole task on a screen (`screen-tutorial`).
@@ -19,7 +19,7 @@ Somebody holds the product up to a phone camera, does one thing with it and says
 ## Two versions of one script
 | Version | On screen | Who speaks | Say that it is AI |
 |---|---|---|---|
-| `hands`, the default | Only hands and the product | A voice-over, or nobody: the words on screen carry it | The platform's AI setting, or "Made with AI." in the caption |
+| `hands`, the default | Only hands and the product | A voice-over that tells the story ([how](../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)) | The platform's AI setting, or "Made with AI." in the caption |
 | `presenter` | A person shows it and talks, for at most half of the film; the product fills the rest | The presenter, in one voice | The same, **and** the label "AI presenter", readable from the first frame to the last |
 
 - **`hands` first.** Ads that open on a demonstration last longer than most, and nobody has found an AI presenter that lasted ([the numbers](references/takes.md#what-the-numbers-say)). Make `presenter` the default only when the brand's own review says so.
@@ -40,7 +40,7 @@ Never the same type twice in a row on a channel. "Scenes" are those of `physical
 | `moments` | clips, assets, `cinetic` or scenes | The same product at three times of a day, in three places | Three uses the record names | A made-up person's "my day" |
 | `reply` | clips, `cinetic` | A real question from the brand's comments, in the team's own words, answered with a picture as proof | A question somebody asked, a real clip or photo that proves the answer | A made-up comment, a name or a screenshot of one |
 
-**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its product, words and order: a recipe is a start, not a template.
+**Each type has a recipe:** `references/types/<type>.md`, with a finished script to start from, other openings, and the usual mistakes. Open the one for the type the script names, and only that one. Change its product, words and order: a recipe is a start, not a template. In a [whole film](#the-film) its `take-` and `photo-` pictures are shots of the one job, and only what proves something stays a real clip or photo.
 
 Left out on purpose: unboxing as a buyer, "my honest review", reactions, confessions and before-and-after. A made-up person can do none of them honestly.
 
@@ -48,9 +48,10 @@ Left out on purpose: unboxing as a buyer, "my honest review", reactions, confess
 1. **The presenter is made up,** a grown-up who looks like no known person. They show and explain. They are never a customer, a member of the team, a doctor or another expert.
 2. **They say "this", "it" and "you", never "I", "my", "we" or "our".** So no "I bought", "I use it every day" or "it changed my life", also not in other words, and not in the voice-over or the caption.
 3. **Every claim has its line in the brand record.** No result, number, review or rating that the record doesn't hold.
-4. **A take shows how. It never proves.** That something is strong, dry, fast, quiet or clean is shown with a real clip or photo, or it is not said. The sound a product makes is real too, or left out.
-5. **The product's look comes from its real photos,** given to the tool as references. Each shot is compared with them. A wrong shape, colour, label or logo: cut to the real photo or clip.
-6. **A screen is never generated.** Turn it away from the camera, or show a real capture full frame.
+4. **No status notes on the picture:** no "Not launched yet", "AI preview" or "Ordering isn't open", also not in the closing or on the cover. The caption says it. A product that is not on sale yet is still held, worn and used in the film, and the film never says buy or order.
+5. **A take shows how. It never proves.** That something is strong, dry, fast, quiet or clean is shown with a real clip or photo, or it is not said. The sound a product makes is real too, or left out.
+6. **The product's look comes from its real photos,** given to the tool as references. Each shot is compared with them. A wrong shape, colour, label or logo: cut the shot out, make it once more, or use the real clip or photo.
+7. **A screen is never generated.** Turn it away from the camera, or show a real capture full frame.
 
 ## Openings
 One body, 2 or 3 openings. **Only the first 3 seconds differ,** or nobody knows what made the difference.
@@ -65,8 +66,8 @@ The role with a terminal never reads what strangers wrote, and has no connected 
 
 **`writer`** (connected apps and vision, no terminal)
 1. **Read the card** (type, version, question or point, facts, budget) and the recipe. A question from a comment is written down in the team's own words.
-2. **Write the script** in the play's format, with a `Version:` line, the spoken line and the seconds of each beat under the table, and the openings ([how it looks](references/example.md#the-script)). At most 5 spoken words in 2 seconds. Real photos and clips first; a take only for what is missing.
-3. **Make the takes** with the connected video tool: [how to write them](references/takes.md), and the shared guide for the tool, the model and the price. Quote first, write the quote in the ledger, and stop at the budget.
+2. **Write the script** in the play's format: first the story in one line, then the spoken lines, then the shots. It has a `Version:` line, the spoken line and the seconds of each beat under the table, and the openings ([how it looks](references/example.md#the-script)). At most 5 spoken words in 2 seconds. Write it as a [whole film](#the-film): every beat is a shot in which something happens. Real clips of people with the product come first; a photo is a reference for the tool, not a scene.
+3. **Make the film** with the connected video tool, in one job when the budget holds it, else in single takes: [how to write them](references/takes.md), and the shared guide for the tool, the model and the price. Quote first, write the quote in the ledger, and stop at the budget.
 4. **Check each take** ([the list](references/takes.md#checking-a-take)) beside the real photos, before the next one is paid for. `vision_analyze` opens no video: without `video_analyze`, the `video-maker` makes a picture sheet of the take first. Write the verdict in the ledger.
 5. **Hand over the script** with the name and link of every approved take, and which seconds to use.
 
@@ -82,7 +83,9 @@ The role with a terminal never reads what strangers wrote, and has no connected 
 
 ## The film
 - **Size and length:** 1080 × 1920, 12 to 60 seconds, best 15 to 20, 4 to 8 beats. Over 30 seconds only when the point needs it, such as an answer with its proof and its limit, or three things: then up to 16 beats, and each one shows something new.
-- **Takes:** 4 to 8 seconds each, or the shortest the model makes; 2 to 4 of them are used, up to 6 in a film over 30 seconds. Fill the rest with real clips and photos: a longer film has the same budget. One action and one spoken line in each. The same character still, voice sample, room and light for all takes of a film.
+- **One whole film is the default.** The tool makes the first opening and the body in one job, shot by shot from the script ([how](../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job)). Each other opening is one short job with the same references. One action and at most one spoken line in each shot, with the same character still, voice sample, room and light.
+- **The edit finishes it:** words, captions, label, music, the last line, the cover. No photo cards between the shots, no rings or lines drawn on a still, no take slowed down.
+- **Single takes** only when the budget doesn't hold a whole film, even a shorter one: 4 to 8 seconds each, 2 to 4 of them, up to 6 in a film over 30 seconds, with real clips between them. Write on the card what the whole film would have cost.
 - **Change:** something new every 2 to 4 seconds. At least 4 different pictures, none for more than half of the film.
 
 | The film has | Make it with |
@@ -124,6 +127,9 @@ For each opening: `video.mp4`, `cover.jpg`, `frames-*.jpg`, `joins-*.jpg`, `clos
 No connection, no budget left, or a second failed take: use the brand's clips and photos, and change the beat, not the truth. With fewer than 2 good clips left, give the slot to `physical-product-video`. [When it does not work](../../oma/oma-campaigns/references/generated-video.md#when-it-does-not-work) has the rest.
 
 ## Failure modes
+- A film about nothing: the product is lifted, turned and used to music.
+- Three seconds of footage, then photo cards with words, while the budget held a whole film.
+- A hand that points at the product and does nothing with it.
 - A perfect presenter, and a product with the wrong lid.
 - The face for fifteen seconds, and the product for two.
 - "I love this", because it sounded natural.

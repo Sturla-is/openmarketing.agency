@@ -7,7 +7,7 @@ The `product-social` play makes each video with one of these functions: `physica
 | Source | What it is | Made with | The rule that never bends |
 |---|---|---|---|
 | `assets` | The brand's own photos, logos, icons, templates, screenshots, and generated pictures | The scenes of `physical-product-video` for photos of physical products; `cinetic` for files and screens | The brand's own are shown as they are. Never redrawn, recoloured or bent. |
-| `clips` | The brand's own footage, and generated clips. Licensed stock only for life around it. | The `clip` scene of `physical-product-video`, or `cinetic` | Stock and generated clips never pass for the brand's work, product, place or customers. |
+| `clips` | The brand's own footage, whole films from the connected video tool, and generated clips. Licensed stock only for life around it. | The video tool, then `cinetic` for words and music; the `clip` scene of `physical-product-video` | Stock and generated clips never pass for the brand's work, place or customers. Generated footage shows the product only from its real photos. |
 | `2d` | Drawn animation, made in code from vector shapes | `cinetic` | A stranger knows the product at once. Real logos and icons stay the real files. |
 | `3d` | Models made in code with three.js | `cinetic` (`GLView`, `softStudio`) | The model is checked against the real photos or files. It shows nothing the facts do not say. |
 
@@ -41,10 +41,46 @@ A difference between two versions is worth a video only when it **decides someth
 
 **Compare three ideas for each video,** with three different things people get, and take the one that passes best. Write on the card why the others lost. When none passes, make no video: ask for material, or give the slot to a carousel or an image.
 
+## About something, told by a voice
+A beautiful film of a product that somebody picks up, turns and puts on is still about nothing. **Every video tells something: a small story, or a question and its answer. A voice tells it, and the product has its part in it.**
+
+**1. The story, before the pictures.** One line on the script card, with the gaps filled: *"___ wants (or believes, or asks) ___, but ___. Then ___, and in the end ___."*
+
+| | |
+|---|---|
+| About nothing | Hands show the clog, the strap moves, a foot slips in, somebody walks |
+| About something | You go out for five minutes, just to look at the plants. The strap goes back, because you might go further. An hour later you still sit there |
+
+Take the product out of the line. When nothing is left, it is a product show: write another one. The product does one true thing in the story, from the facts file. The person, the thing or the moment is made up, and never a customer.
+
+**2. The spoken lines, before the shots.** Write them as one short text and read it aloud: it has to work with closed eyes.
+- The first line opens something in 3 seconds: a plan, a problem, a belief, a question. The last one closes it, best with a small surprise.
+- **It tells what the picture doesn't show.** "Now the strap goes back" is a caption. "You went with back" is a story.
+- About 2 words a second, and quiet for a third of the film. Short sentences, as people talk, in the brand's voice. "You", or the thing itself as the character. A list of features is no text.
+
+**3. Then the shots,** one for each line, and only then the prompt for the video tool or the scenes.
+
+**4. The words on screen are the spoken words,** the whole line or its core. So the film also works without sound.
+
+**When nobody speaks:** the sound or the look of real work is the whole point (`silent-work`), it is a riddle to look at, or no voice passes the check. Write the reason on the card. The story stays, and the words on screen tell it. Music alone never tells anything.
+
+### Making the voice
+The role with `terminal` makes it, free, on this machine. "Nobody can hear" is no reason to leave it out: a transcript checks it.
+1. **Once for the campaign:** `bash <screen-tutorial>/scripts/setup.sh saves/tutorial-kit`, in the video maker's own folder, where it stays. It brings a voice engine and a transcriber. Of `screen-tutorial` use only this kit: the rest is about web apps. Then choose the brand's voice ([how](../../../functions/brand-look/references/voice.md)) and save it as `voice` in `look.json`. A connected voice service that the owner already uses comes first.
+2. **The lines:** `voice/<id>/script.json` in the kit, with `at`, the second of the film where each line starts ([its shape](../../../functions/story-video/SKILL.md#the-voice)). From the kit folder: `node voice.mjs voice/<id>/script.json voice/<id>`.
+3. **Fit it to the film.** Each line ends before the next starts, and before its shot is over. Too long: `speed` up to 1.1. Still too long: back to the writer for fewer words. Never cut a word, and never slow the film down.
+4. **The check:** `.venv/bin/python -I words.py voice/<id>/narration.wav words.json`. The words match the script, the brand's name included. A name that is read wrong gets its sound in `say`.
+5. **The mix:** the voice leads at about -14 LUFS, and the music is about 10 dB under it while somebody speaks.
+6. **A presenter who is seen speaking** has the voice of the video tool, made in the same job ([A presenter](generated-video.md#a-presenter)). Never lay another voice over a mouth that moves.
+
+A line that starts with `MISSING` in step 1: tell the owner once, and make the film with the words on screen until it is there.
+
 ## Choosing a type
-First see whether it is a story: the play says when and how often ([Stories](../plays/product-social/rules.md#stories)). For all other videos, on the planning card, in this order:
+**Who makes the film comes first.** When a video tool is connected and the limit holds the price, it makes the whole film ([Whole films](../plays/product-social/rules.md#whole-films)). The type then gives the idea and the order of the shots, and its "made with" doesn't count. The scenes, `cinetic`, `2d` and `3d` are for films the tool can't make or the limit doesn't hold.
+
+Then see whether it is a story: the play says when and how often ([Stories](../plays/product-social/rules.md#stories)). For all other videos, on the planning card, in this order:
 1. Take the point of the post and its [idea](video-ideas.md), then the types the idea names for the function. Without an idea: the types in the function's table that suit the point.
-2. Leave out each type whose "Needs" can't be met. A [generated picture or clip](../plays/product-social/rules.md#generated-pictures-and-clips) can be a setting, a person, hands or an object, never the product's own look, a screen, a result or a customer.
+2. Leave out each type whose "Needs" can't be met. A [generated picture or clip](../plays/product-social/rules.md#generated-pictures-and-clips) can be a setting, a person, hands or an object, never a screen, a result or a customer. The product is only in [a film made from its real photos](../plays/product-social/rules.md#whole-films).
 3. Leave out the type of the last video on the channel, and take one that was not used for a while.
 4. Prefer pictures to drawings: `clips` and `assets` before `2d` and `3d`, unless the point is something a camera cannot show. The brand's own come first where they show the point as well as a generated one.
 5. When two are left, take the one with the better verdict in the weekly review.
@@ -61,6 +97,7 @@ A type made with `cinetic` takes one to three hours, a `3d` one the longest. Res
 - **Change:** the subject stays in one place for at most 3 changes in a row; then the view changes. Only a type whose table says that the frame or the drawing stays may go on longer. No arrangement twice in a row, and never the same move for every item in a list. Nothing stands still for more than 2 seconds, and a slow swell of a few pixels is standing still.
 - **Never an empty frame between scenes:** the next picture is already coming in while the old one leaves. A wipe or a flood of colour carries something with it.
 - **Moving edges keep off words.** An edge between two colours, a wipe or a wave never crosses a line while people read it, also when the letters change colour with it. Move the picture instead.
+- **No status notes in the picture.** "Not launched yet", "AI preview", "Coming soon", "Sample", "Ordering isn't open yet": never as a label, a badge, a line or the closing, and never on the cover. They turn an advert into a warning. The caption says what a buyer has to know, in plain words, and the note for approval tells the owner. The film itself then never says buy, order or available. The only label is "AI presenter", when there is one.
 - **Safe area:** no words in the top 12 % or the bottom 20 % of a vertical frame. The picture itself goes to the edges.
 - **Ending:** the subject once more, large, one line, and the site or the next step big enough to read. Not a small card on an empty ground.
 
@@ -75,7 +112,7 @@ The video maker runs `brand-look` once for the campaign, on the brand folder, an
 - The scenes of `physical-product-video`: set `"look"` in the storyboard to that folder.
 - Videos with a creator's look: the takes stay plain, as a phone films them. The words on screen, the label, the closing and the cover have the brand's look.
 - The logo is small in the closing, never in the first second. The subject keeps its own colours.
-- `voice` in `look.json` is only needed when a video speaks. Without a connected voice engine take one from the local engine, once, and use it in every video.
+- `voice` in `look.json` is the brand's speaking voice, the same in every video: [Making the voice](#making-the-voice).
 
 ### The voice
 `brand-voice.md` in the campaign folder says how the brand talks. The team lead writes it from the brand's own words: its site, its own posts, the voice in the playbook and what the owner wrote. One page:
@@ -125,7 +162,7 @@ A film that only shows how a thing looks gives nobody a reason to want it. So ev
 - Cut on the beat: 1.5 to 3 seconds a clip. Big numbers for steps may open as windows onto the footage.
 - A stock clip needs its licence record, and no watermark. Look at a full-size frame: a mark such as "coverr+" means that the clip is not free, whatever the tool says. Do not use it.
 - Every real person who can be recognised has said yes to being shown in ads.
-- A clip from Seedance or Kling, when such a tool is connected: [Generated video](generated-video.md). It shows life around the product, never the product.
+- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). `cinetic` then adds only the words, the music, the last line and the cover.
 
 ## 2D
 - Say in one line why this is drawn: it explains something a camera cannot show, or it tells a small story with the brand's own shapes.
@@ -164,7 +201,7 @@ Two frames a second miss what happens between two scenes: a blank frame, a word 
 
 The maker and the writer look at every row. Send it back when a frame is empty, when something covers or cuts a word that can be read, when a thing leaves before the next is there, or when the closing stands still or cannot be read in one go.
 
-### The six points
+### The seven points
 The writer opens every sheet, the joins, the closing, the cover and the original files, and writes one line for each point:
 
 | Point | Passes when |
@@ -174,6 +211,7 @@ The writer opens every sheet, the joins, the closing, the cover and the original
 | Clear | Somebody who never heard of the brand gets the point without sound, in the first seconds. |
 | Well made | Nothing is cut off, blurred, overlapping, tiny, empty or unreadable, also in the half second between two scenes. |
 | Alive | Things really change, and no two scenes feel the same. |
+| About something | Read only the spoken lines: they tell the story of the card, from its opening to its end. The transcript matches them, and every line can be heard over the music. |
 | Worth it | The film gives what the card's sentence promises ([Worth watching](#worth-watching)), and the three tests still get a yes from the frames alone. Name the second at which a stranger would leave. If there is one before the ending, it fails. |
 
-Send it back when one of the six fails. "Correct, but dull" is a fail. Name the seconds and the change, most important first. After two rounds, give up the idea: take another type for the slot and note why in the post log.
+Send it back when one of the seven fails. "Correct, but dull" is a fail. Name the seconds and the change, most important first. After two rounds, give up the idea: take another type for the slot and note why in the post log.

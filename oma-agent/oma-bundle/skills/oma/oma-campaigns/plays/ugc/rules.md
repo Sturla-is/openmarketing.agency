@@ -3,7 +3,7 @@
 Channel rules: `channels/instagram.md`, `channels/youtube.md`, `channels/tiktok.md`. How videos are saved and published: `references/social-publishing.md`, "Reels and short video". How to write and cut a video: the pinned function `ugc-video`. Tools, models, prices and takes: [Generated video](../../references/generated-video.md). When a skill or a guide says something else, these rules win.
 
 ## What good looks like
-A phone video, as a person would film it: the product in a hand, doing its job, within the first second. One thing is shown and one thing is said. The words come from the facts file, the product looks exactly like the real one, and a presenter is openly made with AI. Each idea teaches us something, because the same video went out with different openings and we know which one held people. No video pretends that somebody bought, tested or loved the product.
+A phone video, as a person would film it: the product in a hand, doing its job, within the first second. It is about something: a voice tells a small story or answers a question, and the product has its part in it ([About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice)). The words come from the facts file, the product looks exactly like the real one, and a presenter is openly made with AI. Each idea teaches us something, because the same video went out with different openings and we know which one held people. No video pretends that somebody bought, tested or loved the product.
 
 ## The two versions
 | Version | What is seen | Take it |
@@ -18,7 +18,7 @@ A phone video, as a person would film it: the product in a hand, doing its job, 
 ## The trial
 Before the first normal week, one script is made in both versions, so that the owner chooses from what they see. We suggest `hands`: a study of Meta ads that ran for 90 days or more found no AI presenter among them ([SheConverts](https://sheconverts.com/best-ugc-ads)).
 
-1. **Script and price (writer).** One script, 12 to 20 seconds, one body, one opening that shows the proof first. See which versions the connected tool can make: [some can't make a presenter](../../references/generated-video.md#which-connection). Get a price for each. Asking for a price is free. **Nothing that costs money is made yet.**
+1. **Script and price (writer).** One script, 12 to 20 seconds, one body, one opening that shows the proof first. See which versions the connected tool can make: [some can't make a presenter](../../references/generated-video.md#which-connection). Get a price for each as [a whole film](../../references/generated-video.md#the-whole-film-in-one-job). Asking for a price is free. **Nothing that costs money is made yet.**
 2. **The question (orchestrator).** On one card, in plain words:
    - what will be made: one video with hands, one with a made-up presenter;
    - which connected tool makes it, the price of each, and the total;
@@ -26,7 +26,7 @@ Before the first normal week, one script is made in both versions, so that the o
    - photos the tool needs that are not public yet, and whether it may have them;
    - the question: "Shall we make both, and how much may we spend in a month?"
 
-   When the tool can't make a presenter, offer hands only, and name what would have to be connected for the other. When it gives no price before the job, say so, and ask for a credit limit for one short test.
+   When the tool can't make a presenter, offer hands only, and name what would have to be connected for the other. When it gives no price before the job, say so, and name the price from the credits a second in [Money](../../references/generated-video.md#money). When no rate is known either, ask for a credit limit for one short test.
 
    Then block the card with `kanban_block`, kind `needs_input`. This is a payment, so it is asked in every mode, also when posts go out without review.
 3. **The answer.**
@@ -55,7 +55,7 @@ The rules for prices, connections and credits are in [Money](../../references/ge
 - **Use only what is connected.** With more than one connection, take the one the owner prefers, else one with the owner's own credits, and the Composio wallet last. Credits of one service don't work in another.
 - **Before every paid call:** get the price, and add it to what the video and the month have cost so far. When the sum is over 90 % of a limit (`stop_at_percent_of_budget`), don't make the call.
 - **One line for each paid call** in [the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger), `take-ledger.md` in the campaign folder. The writer writes it before the call and finishes it after. The cost goes on the card too, and the video maker records it with `spend-record`, as the guide says. `spend` gives the month's total in dollars; the total in credits is in the ledger.
-- **The planned takes don't fit the limit:** take a smaller size or another model from the guide, then a real photo or clip for a shot. The openings go last.
+- **The whole film comes first in the budget.** When it doesn't fit the limit: another model or a smaller size, then a shorter film, then fewer openings. Single takes with real photos and clips between them come last. Never make three seconds of footage and fill the rest with photos while the limit holds the film.
 - **Failed calls count** when the service charged for them. A slow take is waited for, never started a second time.
 - **Takes:** at most 8 for one video, second tries counted (`max_takes_per_video`). At most 2 of them are second tries (`max_retakes_per_video`), and never a third try of one shot. Only for a hard fault: a wrong product, a broken hand or face, wrong words, the wrong voice. "Could be nicer" is not a reason.
 - **At the stop:** finish the video from the takes that are good, the brand's own photos and clips. The next idea waits for the new month, or is made from real clips. Tell the owner in the weekly review, not on a card.
@@ -65,6 +65,7 @@ The rules for prices, connections and credits are in [Money](../../references/ge
 - **The presenter is a made-up person.** The label "AI presenter" is on the screen from the first frame to the last, in every cut and in every file for ads (`ai_presenter_label_percent_of_the_video: 100`).
 - **They show and explain,** with "this", "it" and "you", never "I", "my", "we" or "our". "This is how it works" and "It comes in two sizes" are fine.
 - **They are never a customer** (`made_up_customer_claims: 0`). Never "I bought", "I use it", "I tried", "my skin", "changed my life", "I was sceptical". No review, no rating, no before and after, no unboxing as somebody who ordered it. The same holds for a voice over hands.
+- **A product that is not on sale yet is filmed like any other:** held, put on, worn, used. The caption says plainly that it is not out yet and what people can do now. The picture never says it: no "Not launched yet", "AI preview" or "Ordering isn't open" on a frame, in the closing or on the cover ([no status notes](../../references/video-types.md#what-every-type-keeps)). The film never says buy, order or available.
 - **No name and no job.** The presenter is not "Anna from our team", a doctor, a chef or an expert, and looks like no real person.
 - **Results only from the brand record**, with their condition, word for word where it is a number. **A generated take shows how something is done. It never proves anything.** That it is strong, dry, clean, fast or quiet is shown in a real clip or photo, or it is not said. A `test` is made from real clips only.
 - **Nothing about health, money or the law.** No promise, no hint, no "helps with". When a product needs such a promise to sell, this play is the wrong one: say so to the owner.
@@ -85,8 +86,8 @@ It looks as if a creator filmed it, and it still sounds like this brand: [The br
 - Say buy or order only when the record says that ordering is open.
 - When two sources disagree, leave the fact out and ask the owner once.
 - The video maker keeps the material list: each photo and clip, which side of the product it shows, and who in it has said yes.
-- **The tool copies the product from real photos.** It needs the front, the side, the back, a close detail, and the product in a hand for its size ([The product in the picture](../../references/generated-video.md#the-product-in-the-picture)). Ask once, on one card, for what is missing. An angle that no photo shows is not filmed.
-- **When the tool can't hold the product** (its shape, colour, logo or parts change), cut to the brand's real photo or clip in that place. Never post a product that is almost right.
+- **The tool copies the product from real photos.** It needs the front, the side, the back, a close detail, and the product in a hand for its size ([The product in the picture](../../references/generated-video.md#the-product-in-the-picture)). Ask once, on one card, for what is missing, and don't wait for it: [one clear photo is enough to start](../../references/generated-video.md#the-product-in-the-picture). No close view of a side that no photo shows.
+- **When the tool can't hold the product** in a shot (its shape, colour, logo or parts change), cut the shot out or make it once more. Still wrong: the brand's real clip or photo in that place. Never post a product that is almost right.
 
 ## The week
 One new idea a week, each with 2 or 3 openings. Each opening is its own post.
@@ -181,11 +182,12 @@ Cards for one idea, always in this order. Use the ids from the `oma-campaign-pla
 
 ### 1. The script
 The shape is in `ugc-video`. It is finished when it has:
+- **the story in one line, then the spoken lines,** written before the shots ([how](../../references/video-types.md#about-something-told-by-a-voice)). Without the product the line still says something. At most 2 words a second;
 - the point in one sentence, and each fact with its line in the facts file;
 - **one body and 2 or 3 openings,** each opening with its kind, what is seen, and what is said;
 - 12 to 60 seconds in all, best 15 to 20, over 30 only when the point needs it and the price still fits the limits, and 3 seconds for each opening;
-- for each shot: what is filmed, which photos it is copied from, and whether it is generated, a real photo or a real clip;
-- words on screen that carry the point without sound;
+- for each shot of the [whole film](../../references/generated-video.md#the-whole-film-in-one-job): its seconds, its view, the one thing that happens in it, and which photos it is copied from. A real clip or photo only where something has to be proved, or where the limit doesn't hold the film, with the reason;
+- words on screen: the spoken words or their core, so that it works without sound;
 - the last line and the next step from the plan;
 - the price of all takes together.
 
@@ -194,16 +196,17 @@ Read each sentence once more as the presenter. Could only a customer say it? The
 ### 2. The takes
 Follow [Which model for which shot](../../references/generated-video.md#which-model-for-which-shot), [Making a take](../../references/generated-video.md#making-a-take) and, for a person, [A presenter](../../references/generated-video.md#a-presenter).
 - **Links first.** The tool fetches the photos from public links. Take the ones on the brand's own site; for others the video maker publishes them, and some of those links work for an hour only ([References need a public link](../../references/generated-video.md#references-need-a-public-link)).
-- Start with the shot where the product is largest. With a new product or a new tool, make only this take, and the others after its verdict. When the tool can't hold the product there, stop: the others would fail too.
-- Make the body once and each opening once. Don't generate what a real photo or clip shows.
+- **One job makes the first opening and the whole body.** Each other opening is one short job with the same references. For two accounts and all openings the body is paid for once.
+- With a new product or a new tool, first make 4 seconds of the shot where the product is largest, when the limit holds the test and the film. When the tool can't hold the product there, stop: the film would fail too.
+- Two jobs for the body only when the film is longer than the model allows. Single takes only when the limit doesn't hold a whole film.
 - One presenter for the brand, or one pair of hands, with the same face, voice and clothes in every video.
-- Nobody on the team can hear. A spoken line counts only when a transcript of the take matches it word for word. Without a transcript, use words on screen and no voice.
+- **The voice over a `hands` film is the video maker's** ([Making the voice](../../references/video-types.md#making-the-voice)), so the tool's own sound stays off. A presenter who is seen speaking gets the voice in the job. Nobody on the team can hear: a spoken line counts only when its transcript matches it word for word.
 - **Judge every take from its picture sheet, beside the real photos** ([Checking a take](../../references/generated-video.md#checking-a-take)). The writer can't open a video; the sheets come from card 3. Who has `video_analyze` looks at the take itself, before paying for the next one.
-- Give each take a short name, such as `take-dry` and `take-soak`, and use it on the cards, in the ledger and in the script.
+- Give each take a short name, such as `film-dry-pan` for a whole film and `take-soak` for one shot, and use it on the cards, in the ledger and in the script.
 
 ### 3. The cuts
-1. Take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
-2. Cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)). **For one account, only the opening changes:** the same body, track, words and ending. Its check says whether the body moved. Otherwise the comparison says nothing.
+1. **Make the voice** from the script's spoken lines and check it with the transcript: the same voice for the body and all openings. Then take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
+2. Cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)). **For one account, only the opening changes:** the same body, track, words and ending. Its check says whether the body moved. Otherwise the comparison says nothing. A whole film gets the voice, its words on screen, the label, music, the last line and a cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down.
 3. **For each other account, make its own file:** another track and another last picture. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
 4. Put the "AI presenter" label over the whole length of a `presenter` video, large enough to read on a phone, and off the face and the product.
 5. Run the final check of `physical-product-video`: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg`. TikTok uses `short`. A FAIL line: change it and cut again, 3 rounds at most, then block the card with the lines.
@@ -237,9 +240,9 @@ Once a month the video maker updates the preview `ad-files` with the finished vi
 
 ## Definition of done
 - **The trial:** the quote and the owner's yes are on the card, the script is made in each version they agreed to, both previews were shown, and the choice is written down, with `hands` when nobody chose in 3 days.
-- **A script:** one body, 2 or 3 openings of different kinds, every fact with its line in the facts file, a real photo behind every shot of the product, no sentence that only a customer could say, and a price inside the limits.
+- **A script:** a story line that still says something without the product, the spoken lines, one body, 2 or 3 openings of different kinds, every fact with its line in the facts file, a real photo behind every shot of the product, no sentence that only a customer could say, and a price inside the limits.
 - **A take:** judged from its sheet beside the real photos, kept or not with the reason, and in the ledger with what it cost.
-- **A video:** 12 to 60 seconds, PASS on every line of the check, sound from start to end, a cover, a `CREDITS.md`, the label from the first to the last frame when it has a presenter, frame sheets looked at by the video maker and by the writer.
+- **A video:** 12 to 60 seconds, PASS on every line of the check, a voice that the transcript matches (or the reason why nobody speaks), sound from start to end, a cover, a `CREDITS.md`, the label from the first to the last frame when it has a presenter, frame sheets looked at by the video maker and by the writer.
 - **A post:** its day booked, saved with its exact go-live time, account and AI disclosure, then live with its URL recorded, or finished with its refusal kind and next step.
 - **An idea:** all its openings went out or have a reason in the post log, and the review gave it one verdict at 7 days.
 - **A scan:** `trends.md` with links that were opened, the type and version for each idea, and the number of reads; an empty "Use" with what was searched is done too.
@@ -322,6 +325,10 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 
 ## Failure modes
 - Takes are paid for before the script is finished, so half of them fit nothing.
+- A beautiful film about nothing: hands turn the product to music, and nobody says why.
+- Three seconds of footage and fifteen of photo cards, while the budget held a whole film.
+- A hand that only points at the product, because the script was afraid to use it.
+- "Not launched yet" on every frame.
 - The product is almost right: a new button, a softer logo, another shade.
 - A sentence that only a customer could say, because creator videos usually have one.
 - The label is on the first second only.

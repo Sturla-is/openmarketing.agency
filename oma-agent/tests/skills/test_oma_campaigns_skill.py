@@ -2177,7 +2177,7 @@ def test_a_video_needs_a_reason_to_watch_before_its_script_and_again_before_its_
     assert "video-types.md#worth-watching" in rules and "`ideas_compared_per_video`" in rules
     assert limits["ideas_compared_per_video"] == 3 and "**Compare three ideas for each video,**" in guide
     assert guide.index("## Worth watching") < guide.index("## Choosing a type")
-    assert "Send it back when one of the six fails." in guide
+    assert "Send it back when one of the seven fails." in guide
 
 
 @pytest.mark.parametrize("play_id", ["product-social", "ugc"])
@@ -2323,7 +2323,7 @@ def test_product_social_has_one_recipe_a_tool_and_limits_for_generated_pictures(
 
 
 def test_product_social_never_waits_for_a_video_tool_and_caps_what_one_may_spend():
-    """One that is connected makes the clips and Gemini is the fallback; only life around the product comes from such a tool."""
+    """One that is connected makes the videos and Gemini is the fallback. The product is copied from its real photos."""
     import hermes_yaml as yaml
 
     campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
@@ -2333,9 +2333,68 @@ def test_product_social_never_waits_for_a_video_tool_and_caps_what_one_may_spend
     assert group["needed"] == "none" and "gemini" not in group["integrations"]
     assert set(group["integrations"]) <= integration_catalog().keys()
     recipe = (folder / "rules.md").read_text(encoding="utf-8").split("### Generated pictures and clips\n")[1].split("\n## ")[0]
-    assert "**A connected video tool makes the clips.**" in recipe and "when no video tool is connected" in recipe and "generated-video.md" in recipe and "never the product" in recipe
+    assert "**A connected video tool makes the videos.**" in recipe and "when no video tool is connected" in recipe
+    films = recipe.split("### Whole films\n")[1]
+    assert "generated-video.md#the-whole-film-in-one-job" in films and "The product is copied, never invented." in films
+    jobs = play["limits"]["max_paid_jobs_per_whole_film"]
+    assert f"At most {jobs} paid jobs for one video (`max_paid_jobs_per_whole_film`)" in films
     for cap in ("max_video_tool_usd_per_month", "max_video_tool_credits_per_month"):
         assert play["limits"][cap] > 0 and f"`{cap}`" in recipe
+
+
+@pytest.mark.parametrize("play_id", ["product-social", "ugc"])
+def test_a_whole_film_comes_before_single_takes_and_fits_the_plays_limit(play_id):
+    """A campaign with 600 credits once made 4 seconds of footage for each video and filled the rest with photo cards.
+    At the rate the guide plans with, a film of 18 seconds fits the limit with room under the stop."""
+    import hermes_yaml as yaml
+
+    campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    limits = yaml.safe_load((campaigns / f"plays/{play_id}/play.yaml").read_text(encoding="utf-8"))["limits"]
+    guide = (campaigns / "references/generated-video.md").read_text(encoding="utf-8")
+    order = re.findall(r"(?m)^\d\. (.+)$", guide.split("## The whole film in one job\n")[1].split("\n## ")[0])
+    assert "in one job" in order[0] and "single takes" in order[-1] and "Only then" in order[-1]
+    rate = int(re.search(r"Count (\d+) credits a second", guide)[1])
+    cap = limits.get("max_credits_per_video", limits.get("max_video_tool_credits_per_month"))
+    assert 18 * rate <= cap * 0.9
+
+
+def test_no_video_carries_a_status_note_in_its_picture():
+    """"Not launched yet" once stood on every frame of a brand's videos. It belongs in the caption."""
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
+    campaigns = skills / "oma/oma-campaigns"
+    kept = (campaigns / "references/video-types.md").read_text(encoding="utf-8").split("## What every type keeps\n")[1].split("\n## ")[0]
+    assert "**No status notes in the picture.**" in kept and "The caption says" in kept
+    for play_id in ("product-social", "ugc"):
+        assert "video-types.md#what-every-type-keeps" in (campaigns / f"plays/{play_id}/rules.md").read_text(encoding="utf-8")
+    note = re.compile(r"(?i)launched|preview|coming soon|isn.t open|not open")
+    for page in [*(skills / "functions").glob("*-video/**/*.md"), *(campaigns / "plays").glob("*/example.md")]:
+        for script in re.findall(r"```md\n(# Script:.*?)```", page.read_text(encoding="utf-8"), re.DOTALL):
+            shown = [row[0] for row in re.findall(r"(?m)^\| \d+ \| (.*?) \| (.*?) \|", script)] + re.findall(r"(?m)^Closing: (.+)$", script)
+            assert shown and not [words for words in shown if note.search(words)], page
+
+
+@pytest.mark.parametrize("play_id", ["product-social", "ugc"])
+def test_every_video_tells_something_and_the_team_can_make_and_check_its_voice(play_id):
+    """Two campaigns once made only silent product shows: the rules called a voice optional, and nobody installed the
+    voice kit or knew that it brings a transcriber."""
+    import hermes_yaml as yaml
+
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
+    campaigns = skills / "oma/oma-campaigns"
+    folder = campaigns / "plays" / play_id
+    play = yaml.safe_load((folder / "play.yaml").read_text(encoding="utf-8"))
+    rules = (folder / "rules.md").read_text(encoding="utf-8")
+    guide = (campaigns / "references/video-types.md").read_text(encoding="utf-8")
+    voice = guide.split("## About something, told by a voice\n")[1].split("\n## ")[0]
+    order = [voice.index(step) for step in ("**1. The story", "**2. The spoken lines", "**3. Then the shots", "### Making the voice")]
+    assert order == sorted(order)
+    assert "video-types.md#about-something-told-by-a-voice" in rules and "video-types.md#making-the-voice" in rules
+    maker = next(role for role in play["roster"] if role["role"] == "video-maker")
+    assert "screen-tutorial" in maker["skills"] and "terminal" in maker["toolsets"]
+    assert "screen-tutorial" in yaml.safe_load((folder / "functions.lock.yaml").read_text(encoding="utf-8"))["functions"]
+    assert any(card["owner"] == "video-maker" and "Install the voice kit" in card["task"] for card in play["kickoff"])
+    for script in ("setup.sh", "kit/voice.mjs", "kit/words.py"):
+        assert (skills / "functions/screen-tutorial/scripts" / script).is_file() and Path(script).name in voice
 
 
 def test_product_social_runs_without_tiktok_and_its_tiktok_posts_are_ones_oma_saves():

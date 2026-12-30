@@ -1,9 +1,10 @@
 # Generated video
 
-How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. No paid job was run. "Not confirmed" means: don't build on it, test it first with the cheapest job.
+How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. Whole films with Kling 4.0 were made on 30 December 2026, from one and from two photos of a shoe: 15 seconds, five shots, 150 credits, 2 to 4 minutes each. No other tool was paid for. "Not confirmed" means: don't build on it, test it first with the cheapest job.
 
-- **One take is one paid job.** Open the tool's schema before the first call, and use only the names it shows.
-- **In `product-social`, a connected tool makes the clips, only of life around the product,** and `gemini` makes them when none is connected ([its rules](../plays/product-social/rules.md#generated-pictures-and-clips)).
+- **When the budget holds it, the tool makes the whole film,** from the first second to the last: [The whole film in one job](#the-whole-film-in-one-job). Short takes with photos between them are the fallback.
+- **One take is one paid job,** whether it is a whole film or one shot. Open the tool's schema before the first call, and use only the names it shows.
+- What the tool may show in `product-social`, and what `gemini` does there: [its rules](../plays/product-social/rules.md#whole-films).
 
 ## Which connection
 Use only what is connected in this campaign. With more than one, take the first line that fits:
@@ -26,6 +27,39 @@ Use only what is connected in this campaign. With more than one, take the first 
 - **BytePlus:** the connection must be in the Johor region. Seedance has to be activated, which takes a balance, savings plan or model pack of about $30.
 - **Kling:** an account on `kling.ai` and one on `klingai.com` (China) are separate. This connection is for `kling.ai`.
 
+## The whole film in one job
+A film that one model makes from start to end has one light, one place, one product and real movement. Three seconds of footage and then photo cards look cheap, even when every word is true. **An unused budget is no success:** spend what the film needs, inside the limits.
+
+**The story and the spoken lines come first,** then the shots, then this job: [About something, told by a voice](video-types.md#about-something-told-by-a-voice). A film without a story is not worth a paid job.
+
+**Price the whole film first:** its seconds times the price of one second ([Money](#money)). Then take the first line that fits the limits of the video and the month:
+
+1. **The whole length in one job,** with the first model for the shot in the next table, at 720p or higher.
+2. The same length in one job with a cheaper model that also takes the product photos.
+3. A shorter film in one job, 12 seconds or longer.
+4. The film is longer than the model allows: two jobs, each as long as it can be, with the same references and the same sentences for place and light.
+5. **Only then** single takes beside the brand's own clips and photos. Write on the card what the whole film would have cost.
+
+| Model | Seconds in one job | Product photos |
+|---|---|---|
+| Seedance 2.5 and 2.6 | 4 to 30 | Yes |
+| Seedance 2.0 | 4 to 15 | Yes |
+| Kling 4.0 | 3 to 30 | Yes |
+| Kling 4.0 Flash (720p only) | 3 to 20 | Yes |
+| Kling 4.5 Preview | 3 to 45 | On fal: yes. On `kling`: a first and last picture only |
+| `fal-ai` without a key (Instant) | Too short for a whole film | No |
+
+The tool's own schema wins over this table.
+
+- **Write the prompt shot by shot,** in the order of the script: `Shot 1 (0 to 3 s): ...`, `Shot 2 (3 to 7 s): ...`. Each shot has one action and its own view: close, wide, from above, in use. The place, light, hands and product are described once, at the start, and hold for all shots. Where the tool has a field for each shot (`multi_prompt` for Kling 4.0 on fal), use it. On `kling`, leave `prefer_multi_shots` on.
+- **Something happens in every shot.** The product is picked up, turned, put on, opened, carried, used. A finger that points at a thing on a table is not a film.
+- **Say how many, and say what is not there:** "exactly two clogs in the whole picture, one pair, nothing else on the floor". The model likes to add one more of whatever the photo shows.
+- **A change needs a photo of each end:** the plain product and the finished one, with "image 1 is the end, image 2 is the start", and what comes in which order.
+- **Leave quiet space for the words** in the upper part of the picture, and ask for no text. In the edit, words wait until the thing they name has landed, and never cover it.
+- **The edit only finishes it:** the voice, its words on screen, the label, music, the last line, the cover, and a trim at the start and end. No photo cards between the shots, no still that zooms, no rings, arrows or dashed lines drawn on a photo, and no take slowed down to fill time.
+- **What stays the brand's own,** full frame, between two shots: a real clip that proves something, a real screen, small print.
+- **One shot is wrong:** cut it out when the film still makes sense. Else make only that shot again, as one short job with the same references. Never pay for the whole film again because of one shot.
+
 ## Which model for which shot
 | Shot | First choice | Else |
 |---|---|---|
@@ -37,7 +71,7 @@ Use only what is connected in this campaign. With more than one, take the first 
 
 - This order is our starting point, not a test result. Follow the campaign's own take ledger once it has one.
 - **Ask for `9:16` in the setting,** not only in the prompt. Crop a first picture to 9:16 before you use it: Seedance 2.5 copies its shape, and Kling 3 Pro on fal has no setting for the shape.
-- **Set the length yourself:** the beat plus 1 second. Seedance makes at least 4 seconds, Kling at least 3. Never leave it on `auto` or `-1`: length is price.
+- **Set the length yourself:** the length of the film, or the beat plus 1 second for a single shot. Never leave it on `auto` or `-1`: length is price.
 - **Sound:** switch it off for a shot without speech. On Seedance it costs the same either way; on Kling 3 Pro sound costs more.
 - On BytePlus and fal, a Seedance job takes a first picture or reference photos, never both.
 
@@ -66,7 +100,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 ### `kling`
 1. `who_am_i` lists the models, settings and inputs of this account. Use only what it returns.
 2. Pick the tool: `omni_ref_video` with `kling-video-v4_0` for product photos and a voice; `image_to_video` for a first picture (`first_image`); `text_to_video` for neither.
-3. Give photos and the voice in `inputs`, as public links with the slot names `who_am_i` shows. `file_upload` also exists, but its second step needs a role with `terminal`.
+3. Give photos and the voice in `inputs`, as public links with the slot names `who_am_i` shows. Give PNG or JPEG: it refused a WebP photo. `file_upload` also exists, but its second step needs a role with `terminal`.
 4. `query_membership_and_credits` directly before the job. Stop when the balance is zero or unknown.
 5. Submit with `model`, and with `prompt`, `duration`, `aspect_ratio` and `resolution` as `{name, value}` pairs in `arguments`. Save `generationId` and `creditsConsumed`.
 6. `query_tasks` with that `generationId`, until `works` has the video. When a link has expired, call it again for a new one.
@@ -96,12 +130,13 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 3. `OPENROUTER_GET_VIDEO_GENERATION` with `job_id`, until `completed`. Then `OPENROUTER_GET_VIDEO_CONTENT` fetches the file. Do it at once: the stored copy ends at `expires_at`.
 
 ## The product in the picture
-1. **Give 2 to 4 real photos:** the whole product, the side people will see, the label, the size in a hand. Only the brand's own.
-2. **Say it in the prompt:** "the <product> from the reference photos, unchanged", then its shape, colour and number of parts.
-3. **Start with the shot where the product is largest.** When the model can't hold it there, make no other product shots with it.
-4. **Compare every shot with the originals,** side by side: outline, parts, colour, label, logo, size. One difference is a fail.
-5. **After a fail, cut to the real photo or clip.** Never blur, crop or cover a wrong product to save the take.
-6. Never show a result, a test, a screen or a before-and-after with a generated take.
+1. **Give the real photos you have, up to 4:** the whole product, the side people will see, the label, the size in a hand. Only the brand's own. One clear photo of the whole product is enough for a film that keeps to about that view.
+2. **Say it in the prompt:** "the <product> from the reference photos, unchanged", then its shape, colour, number of parts and where each part sits.
+3. **It moves as things move in use.** Tilted in a hand, worn, carried, seen a little from the front: fine, when every part you can see is as in the photo. **No close view of a side that no photo shows:** the sole, the inside, the back, a label. Never turn that into "keep it still and point at it".
+4. **Start with the shot where the product is largest.** When the model can't hold it there, make no other product shots with it.
+5. **Compare every shot with the originals,** side by side: outline, parts, colour, label, logo, size. One difference is a fail.
+6. **After a fail, cut the shot out or make that shot again.** When the second try fails too, use the real clip or photo there. Never blur, crop or cover a wrong product to save the take.
+7. Never show a result, a test, a screen or a before-and-after with a generated take.
 
 ## A presenter
 1. **Make one still of a made-up grown-up.** Plain clothes, no logo, no uniform, no likeness to a known person. Never start from a photo of a real person.
@@ -118,7 +153,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 1. **Get a price before each paid call,** and write it in the ledger.
 2. **The limits come from the play** and the owner's budget; the lower one wins. Add the price to what the video and the month have cost. Over 90 % of a limit: don't make the call, and say so on the card.
 3. **Cheap draft first:** the lowest resolution, the real length. Check it, then finish that draft by its ID. A new job at a higher resolution makes a different video.
-4. **A retake only for a hard fault:** wrong product, broken hand or face, wrong words, wrong voice. "Could be nicer" is not one.
+4. **A retake only for a hard fault,** and only of the shot that has it: wrong product, broken hand or face, wrong words, wrong voice. "Could be nicer" is not one.
 5. **Record each paid call right after it,** also a failed one that was charged: `hermes --run-module hermes_cli.oma_campaigns spend-record <tool> <cost in dollars> --key <take name and try> --note "<video, shot>"`. For credits without a dollar price, record 0 and write the credits in the note. A role without `terminal` writes the cost on the card, and the role with `terminal` records it.
 6. **Own credits before the Composio wallet,** unless the owner prefers otherwise.
 7. **Credits of one service never pay for another.** Kling credits do nothing on fal.ai or Higgsfield.
@@ -126,7 +161,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 | Connection | How to get the price |
 |---|---|
 | `higgsfield-mcp` | `get_cost: true`, in credits |
-| `kling` | Its guides describe no price before the job. Tell the owner so, and ask for a credit limit for one short test. Its `creditsConsumed` per second is your next quote. |
+| `kling` | It gives no price before the job. Count 10 credits a second for Kling 4.0 at 720p without sound (charged on 29 and 30 December 2026: 40 for 4 seconds, 150 for 15), so 180 for a film of 18 seconds. For another model or size, ask the owner for a credit limit. The last `creditsConsumed` per second is your next quote. |
 | `fal-ai` with a key | `FAL_AI_GET_PRICING`, times the seconds |
 | `fal-ai` Instant | From $0.04 a second or $0.19 a clip, **$2 at most for one job**. The price of each model is not listed: count $2 until a charge is known. |
 | `byte-plus-ark`, `openrouter` | The table below, or the model's token price |
@@ -151,11 +186,13 @@ Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield
 | Face | It changes, the eyes or teeth are wrong, or it looks like a known person |
 | Letters and logos | Any that nobody asked for, or the brand's own is wrong |
 | Product | Shape, parts, colour, label or size differ from the photos in any used frame |
+| How many | There is one more or one less than there should be: a third shoe, a second bag. Count in every frame, also at the edges and behind |
 | Words | A transcript does not match the line word for word, brand name included |
 | Honesty | Somebody seems to be a customer, or a result is shown |
 
-- **Nobody on the team can hear.** Without a transcript, don't use the voice: put the words on screen. How to get one: [clip-make, step 2](../../../functions/clip-make/SKILL.md).
-- Use the good seconds of a bad take before you pay for another. Write the verdict and those seconds in the ledger.
+- **Nobody on the team can hear, so a transcript does.** The voice kit has a free one: [Making the voice](video-types.md#making-the-voice). A spoken line in a take that the transcript doesn't match is not used.
+- **In a whole film, judge each shot** and write its seconds with its verdict.
+- Use the good seconds of a bad take before you pay for another, at their normal speed. Write the verdict and those seconds in the ledger.
 
 ## When it does not work
 | What happens | Do this |
@@ -166,7 +203,7 @@ Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield
 | **Refused reference** | Check that the link still opens without a sign-in. For a face, see [A presenter](#a-presenter). |
 | **Slow job** | Wait, and ask for the status of the same ID. After 30 minutes leave the ID on the card and look again later. |
 | **No answer, or no job ID** | It may be running and paid for. Write it in the ledger and look at the balance or the service's job list. Still unclear: count it as paid and use the real photo. |
-| **Two failed tries of one shot** | Stop. Use the real photo or clip, or change the beat. |
+| **Two failed tries of one shot** | Stop. Leave the shot out, use the real clip or photo, or change the beat. |
 
 **Never start a second paid job for the same take** while the first may still be running, in this tool or another.
 
