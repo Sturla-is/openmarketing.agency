@@ -77,7 +77,7 @@ oma sandbox memory 6g     # or a size in MB: 6144m
 oma restart agent
 ```
 
-The size is at least 1 GB and at most what Docker has. It is a limit for each container, not a reservation, and it doesn't change [how many run at once](#what-you-need). With a high limit, several busy containers together can use up Docker's memory. `oma sandbox memory default` goes back to the default.
+The size is at least 1.5 GB and at most what Docker has. It is a limit for each container, not a reservation, and it doesn't change [how many run at once](#what-you-need). With a high limit, several busy containers together can use up Docker's memory. `oma sandbox memory default` goes back to the default. Run it before you go back to an older `oma` CLI, which can't read a setting with a memory limit.
 
 ### Install or upgrade without it
 

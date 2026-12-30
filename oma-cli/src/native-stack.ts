@@ -28,7 +28,7 @@ import { readCatalogHealth, recoverCatalogContainers } from './catalog-health';
 import { incidentJournal, incidentSummary, type IncidentInput } from './incidents';
 import { catalogSubject, coreSubject, dockerFailure, incidentMonitor } from './incident-monitor';
 import { hasSandboxSetting, readSandboxSetting, setSandboxEnabled } from './sandbox-setting';
-import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, type SandboxRuntime } from './sandbox-runtime';
+import { assertBrokerShipped, assertNoOtherManagedSettings, brokerReady, controlSocket, hasSandboxFiles, prepareSandbox, removeSandboxFiles, removeSocketLink, takesMemoryLimit, type SandboxRuntime } from './sandbox-runtime';
 import { camofoxGate, closedNetwork, isCamofoxClosed, outerNetwork, prepareCamofoxFolder } from './camofox-gate';
 import { checkSandboxHost, countSessions, openNetwork, removeSessionContainers, sandboxProblem } from './sandbox-docker';
 import { webhookNote } from './sandbox-webhooks';
@@ -226,17 +226,13 @@ function sandboxOn(oma: string, version: string, checkout: boolean, pin?: Pick<N
 function sandboxRelease(oma: string, version: string, checkout: boolean, pin?: Pick<NativePin, 'sessionImage'>) {
   assertNoOtherManagedSettings();
   const folder = checkout ? checkoutAgentDirectory(oma, checkoutArtifacts(oma).release) : join(oma, 'agent-runtime', 'releases', version);
-  assertBrokerShipped(resolveRelease(oma, folder, process.geteuid!()).repoDir, version);
+  const { repoDir } = resolveRelease(oma, folder, process.geteuid!());
+  assertBrokerShipped(repoDir, version);
   const image = checkout ? checkoutSessionImage() : installedSessionImage(oma, version, pin);
   if (!image) throw new Error(`OMA ${version} has no session image. Run oma upgrade, or leave the sandbox off (oma sandbox disable).`);
-  return { image, folder };
+  return { image, folder, memoryLimit: takesMemoryLimit(repoDir) };
 }
-/** The Docker this installation is pinned to. */
-export function sandboxDocker(dir: string) {
-  const oma = join(dir, '.oma');
-  return installedDocker(lstatSync(configPath(oma), { throwIfNoEntry: false }) ? readPin(oma).docker : undefined);
-}
-/** For `oma sandbox enable`: everything it checks belongs to this installation and its pinned Docker. */
+/** For `oma sandbox enable` and `memory`: everything they check belongs to this installation and its pinned Docker. */
 export function sandboxTarget(dir: string) {
   const oma = join(dir, '.oma'), checkout = Boolean(isCheckout(dir));
   const pin = lstatSync(configPath(oma), { throwIfNoEntry: false }) ? readPin(oma) : undefined;
@@ -770,7 +766,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
   /** Before the agents start: what the sandbox needs when it is on, and nothing of it when it is off. */
   async function startSandbox(version: string, pin: NativePin) {
     if (sandboxOn(oma, version, Boolean(checkout), pin)) {
-      const { image } = sandboxRelease(oma, version, checkout, pin), docker = hostDocker();
+      const { image, memoryLimit } = sandboxRelease(oma, version, checkout, pin), docker = hostDocker();
+      const memoryMb = readSandboxSetting(oma).memory_mb;
+      if (memoryMb && !memoryLimit) warning(`OMA ${version} can't change the memory of session containers, so they get the default limit.`);
       await removeSessionContainers(docker, project);
       let open: string | undefined;
       try { open = await openNetwork(docker, image); }
@@ -778,7 +776,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       if (open) throw new Error(open);
       return prepareSandbox({ oma, install: project, image, identity: pin.identity, callerOwned, dockerHost: docker.pin.host,
         dockerFolder: dirname(docker.pin.binary), takenPorts: Object.values(pin.settings.ports),
-        memoryMb: readSandboxSetting(oma).memory_mb });
+        memoryMb: memoryLimit ? memoryMb : undefined });
     }
     if (!hasSandboxFiles(oma)) return;
     await removeSessionContainers(hostDocker(), project);
@@ -1295,7 +1293,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     try {
       enabled = sandboxOn(oma, version, Boolean(checkout), pin);
       memory = readSandboxSetting(oma).memory_mb;
-      waiting = active && memory !== running?.sessionMemoryMb;
+      waiting = enabled && active && memory !== running?.sessionMemoryMb;
     } catch (error) { problem = error instanceof Error ? error.message : String(error); }
     if (enabled && !problem) {
       try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image, doctor); }

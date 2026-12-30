@@ -7,8 +7,8 @@ import { z } from 'zod';
 import { writeJson } from './app-manager/core/fs';
 
 const name = 'session-sandbox.json';
-/** The least a session can work with: its shared memory alone may take 1 GB. */
-export const leastMemoryMb = 1024;
+/** The least a session can work with: its shared memory counts too, and may take 1 GB. */
+export const leastMemoryMb = 1536;
 const schema = z.strictObject({ enabled: z.boolean().optional(), memory_mb: z.number().int().min(leastMemoryMb).optional() });
 export type SandboxSetting = z.infer<typeof schema>;
 

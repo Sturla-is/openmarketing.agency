@@ -2,7 +2,7 @@
 import { stackStatus } from './stack';
 import { requireHostingInstallation } from './hosting-command';
 import { inInstallationDirectory } from './installation-directory';
-import { sandboxDocker, sandboxTarget, type SandboxStatus } from './native-stack';
+import { sandboxTarget, type SandboxStatus } from './native-stack';
 import { progress, warning } from './progress';
 import { runLong } from './docker';
 import { pullSessionImage } from './release';
@@ -44,7 +44,7 @@ export function sandboxText({ enabled, active, memory_mb, memory_waiting, sessio
       : 'Session sandbox: off. Agent commands run directly on this computer.'
     : enabled ? 'Session sandbox: turned on, but not used yet. Agent commands still run directly on this computer. Run oma restart agent.'
       : 'Session sandbox: turned off, but still used. Run oma restart agent.'];
-  if (memory_mb || memory_waiting) lines.push(`Session memory: ${memory_mb ? `up to ${memoryText(memory_mb)}` : 'the default limit'} for each container.${memory_waiting ? ' Not used yet. Run oma restart agent.' : ''}`);
+  if (memory_mb || memory_waiting) lines.push(`Session memory: ${memory_mb ? `up to ${memoryText(memory_mb)}` : 'the default limit'} for each container${enabled ? '' : ', once the sandbox is on'}.${memory_waiting ? ' Not used yet. Run oma restart agent.' : ''}`);
   if (problem) lines.push(`Session sandbox problem: ${problem}`);
   return lines.join('\n');
 }
@@ -68,7 +68,9 @@ export async function enableSandbox(directory: string, oma: string) {
 
 async function setMemory(directory: string, oma: string, size: string) {
   if (size === 'default') return setSandboxMemory(oma, undefined);
-  const mb = parseMemory(size), most = await dockerMemoryMb(sandboxDocker(directory));
+  const mb = parseMemory(size), { docker, memoryLimit } = sandboxTarget(directory);
+  if (!memoryLimit) throw new Error("This OMA release can't change the memory of session containers. Run oma upgrade first, or make dev-install in a checkout.");
+  const most = await dockerMemoryMb(docker);
   if (most && mb > most) throw new Error(`Docker has ${most} MB of memory, less than ${memoryText(mb)}. Choose a smaller size, or give Docker more memory first.`);
   await setSandboxMemory(oma, mb);
 }

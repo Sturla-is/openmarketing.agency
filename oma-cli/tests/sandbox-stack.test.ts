@@ -12,7 +12,7 @@ import { nativeStack } from '../src/native-stack';
 import * as control from '../src/native-supervisor';
 import * as release from '../src/release';
 import { runSandbox, sandboxText } from '../src/sandbox-command';
-import { readSandboxSetting, setSandboxEnabled } from '../src/sandbox-setting';
+import { readSandboxSetting, setSandboxEnabled, setSandboxMemory } from '../src/sandbox-setting';
 
 const test = anyTest.skipIf(process.geteuid?.() === 0);
 const version = '1.2.3', digest = 'ab'.repeat(32), image = `${release.sessionImageRepository}@sha256:${digest}`;
@@ -406,7 +406,22 @@ test('a change on a running stack asks for a restart', async () => {
     'Session sandbox: on. Agent commands run in containers. Running now: 2.\nSession sandbox problem: Docker is gone.');
 }, 20_000);
 
+test('a release that would ignore a memory limit refuses one, and never reports it as used', async () => {
+  await expect(runSandbox('memory', dir, '6g')).rejects.toThrow('Run oma upgrade first');
+  expect(readSandboxSetting(oma)).toEqual({});
+  await setSandboxMemory(oma, 6144); // As after going back to an older release.
+  await start();
+  expect(serviceEnv('gateway')).not.toHaveProperty('OMA_SESSION_MEMORY_MB');
+  expect((await runSandbox('status', dir)).text).toContain('up to 6 GB for each container. Not used yet.');
+  // Turned off: a restart would not use the limit, so nothing says it would.
+  const { result, text } = await runSandbox('disable', dir);
+  expect(result).toMatchObject({ enabled: false, memory_mb: 6144, restart_needed: true });
+  expect(text).toContain('Session memory: up to 6 GB for each container, once the sandbox is on.');
+  expect(text).not.toContain('Not used yet');
+}, 20_000);
+
 test('a memory limit fits in Docker, waits for a restart, and then reaches the launcher', async () => {
+  put(`${repo}/hermes_cli/oma_broker/protocol.py`, 'ENV_MEMORY = "OMA_SESSION_MEMORY_MB"\n');
   await expect(runSandbox('memory', dir, '9g')).rejects.toThrow('Docker has 8192 MB of memory, less than 9 GB');
   put('down', '');
   await expect(runSandbox('memory', dir, '6g')).rejects.toThrow("Docker can't be reached");

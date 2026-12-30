@@ -5,7 +5,7 @@
 //   camofox/   the browser's way to the broker's web proxy (camofox-gate.ts)
 // None of it is part of a backup.
 import { randomBytes } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +42,12 @@ export function assertBrokerShipped(repoDir: string, version: string) {
   if (!existsSync(join(repoDir, 'hermes_cli', 'oma_broker', '__main__.py'))) {
     throw new Error(`OMA ${version} has no session sandbox. ${version === 'dev' ? 'Run make dev-install' : 'Run oma upgrade'}, or turn it off with oma sandbox disable.`);
   }
+}
+
+/** Whether a release gives its containers the owner's memory limit. One from before it would ignore the setting. */
+export function takesMemoryLimit(repoDir: string) {
+  const protocol = join(repoDir, 'hermes_cli', 'oma_broker', 'protocol.py');
+  return existsSync(protocol) && readFileSync(protocol, 'utf8').includes('"OMA_SESSION_MEMORY_MB"');
 }
 
 export function ownedFolder(path: string, owner: NativeAgentIdentity, mode: number) {

@@ -3,7 +3,7 @@ import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, mkdtempSync, re
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { brokerArgv } from '../src/native-agent';
-import { assertNoOtherManagedSettings, brokerReady, hasSandboxFiles, prepareSandbox, removeSandboxFiles, shortFolder, socketLink } from '../src/sandbox-runtime';
+import { assertNoOtherManagedSettings, brokerReady, hasSandboxFiles, prepareSandbox, removeSandboxFiles, shortFolder, socketLink, takesMemoryLimit } from '../src/sandbox-runtime';
 
 const install = 'oma-0123456789abcdef';
 let root: string, oma: string;
@@ -51,6 +51,7 @@ test('every name matches the ones the agent side reads', async () => {
   const macOnly = ['OMA_BROKER_GATE_PORT', 'OMA_BROKER_PROXY_PORT'];
   expect(Object.keys(broker).sort()).toEqual([...names.filter(name => process.platform === 'darwin' || !macOnly.includes(name)), 'HERMES_MANAGED_DIR'].sort());
   expect(protocol).toContain('BACKEND = "oma_session"');
+  expect(takesMemoryLimit(join(import.meta.dir, '../../oma-agent'))).toBe(true);
 });
 
 test('an installation with sudo keeps the settings readable but not writable for the agent group', async () => {

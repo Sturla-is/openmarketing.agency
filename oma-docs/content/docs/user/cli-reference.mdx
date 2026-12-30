@@ -176,7 +176,7 @@ Runs agents' commands in containers of their own, or directly on this computer a
 
 `enable` checks Docker, disk space and the session image, and downloads the image if needed. If a check fails, the setting stays as it was.
 
-`memory` sets how much memory each container may use, such as `6g` or `3072m`: at least 1 GB, and at most what Docker has. `default` goes back to 4 GB, but at most three quarters of what Docker has.
+`memory` sets how much memory each container may use, such as `6g` or `3072m`: at least 1.5 GB, and at most what Docker has. `default` goes back to 4 GB, but at most three quarters of what Docker has.
 
 The JSON has `enabled` (whether it is set to on), `active` (what runs now), `restart_needed`, and, when known, `memory_mb` (the limit you set), `sessions` and `problem`. The settings are stored in `.oma/session-sandbox.json`. See [Session sandbox](/docs/user/session-sandbox).
 

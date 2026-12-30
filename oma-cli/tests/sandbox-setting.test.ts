@@ -36,10 +36,10 @@ test('the memory limit and the switch are kept apart', () => withOma(async (oma,
   expect(readFileSync(file, 'utf8')).toBe('damaged');
 }));
 
-test('a memory size needs a unit and is at least 1 GB', () => {
+test('a memory size needs a unit, and leaves room beside the shared memory', () => {
   expect(['6g', '6GB', '1.5g', '3072m', '3072MB'].map(parseMemory)).toEqual([6144, 6144, 1536, 3072, 3072]);
   for (const bad of ['', '6', '-6g', '6t', '6 g', '0x6g', 'lots']) expect(() => parseMemory(bad)).toThrow('such as 6g');
-  for (const small of ['0g', '512m']) expect(() => parseMemory(small)).toThrow('at least 1 GB');
+  for (const small of ['0g', '1g', '1535m']) expect(() => parseMemory(small)).toThrow('at least 1536 MB');
 });
 
 test('a damaged or unsafe setting is an error, never "off", and the switch repairs it', () => withOma(async (oma, file) => {
