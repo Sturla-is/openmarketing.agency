@@ -32,6 +32,28 @@ questions:
       - {id: github, label: In our GitHub code, tools: [github]}
       - {id: other, label: Somewhere else}
       - {id: none-yet, label: No blog yet, tools: [wordpress]}
+  - id: oma-blog
+    ask: Should OMA install a WordPress blog for you?
+    after: blog-home
+    only: [none-yet]
+    options:
+      - {id: "yes", label: "Yes, install it", tools: [wordpress], install: wordpress}
+      - {id: "no", label: "No, I’ll set one up"}
+  - id: visits
+    ask: How do you count visits to your site?
+    options:
+      - {id: google-analytics, label: Google Analytics, tools: [google-analytics], optional: true}
+      - {id: posthog, label: PostHog, tools: [posthog], optional: true}
+      - {id: plausible, label: Plausible, tools: [plausible-analytics], optional: true}
+      - {id: other, label: Something else}
+      - {id: not-yet, label: Not yet}
+  - id: oma-visits
+    ask: Should OMA install Umami to count them?
+    after: visits
+    only: [not-yet]
+    options:
+      - {id: "yes", label: "Yes, install it", tools: [umami], optional: true, install: umami}
+      - {id: "no", label: "No"}
 
 roster:
   - role: orchestrator

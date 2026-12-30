@@ -2,7 +2,8 @@
 
 A play lists its ``questions``, each with options to pick from. An option names the tools it stands for, so an answer
 decides about every tool its question names: the picked ones are part of the campaign and the others are not. A question
-left open changes nothing. The answers are saved beside the campaign in ``setup-answers.json``, which only the Workspace
+left open changes nothing. An option can also ``install`` one of OMA's own apps, which the Console does once the owner
+picked it. The answers are saved beside the campaign in ``setup-answers.json``, which only the Workspace
 API writes.
 
 The campaign's plan can be written before, while or after the owner answers, so two markers beside the answers say which
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.connection_state import (
-    CONNECTIONS, IDENTIFIER, matches, pack_bindings, saved_bindings, selected_ids,
+    CONNECTIONS, CONNECTORS, IDENTIFIER, matches, pack_bindings, saved_bindings, selected_ids,
 )
 from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
 from hermes_cli.oma_campaigns.kickoff import play_field, play_groups
@@ -28,8 +29,8 @@ FIELD = "questions"
 FILE = "setup-answers.json"
 MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned"}
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
-_QUESTION_KEYS = {"id", "ask", "multiple", "after", "options"}
-_OPTION_KEYS = {"id", "label", "tools", "optional", "alone"}
+_QUESTION_KEYS = {"id", "ask", "multiple", "after", "only", "options"}
+_OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install"}
 
 Answers = dict[str, list[str]]
 
@@ -39,7 +40,7 @@ Answers = dict[str, list[str]]
 
 def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
     if not isinstance(option, Mapping):
-        return [f"{where}: must be a mapping {{id, label, tools, optional, alone}}"]
+        return [f"{where}: must be a mapping {{id, label, tools, optional, alone, install}}"]
     found = [f"{where}: unknown field {key!r}" for key in option if key not in _OPTION_KEYS]
     ident, label, tools = option.get("id"), option.get("label"), option.get("tools", [])
     if not isinstance(ident, str) or not matches(IDENTIFIER, ident) or ident in seen:
@@ -53,6 +54,8 @@ def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
         found.append(f"{where}: tools must list IDs of the integration catalog")
     found += [f"{where}: {key} must be true or false" for key in ("optional", "alone")
               if key in option and not isinstance(option[key], bool)]
+    if "install" in option and (option["install"] not in sorted(CONNECTORS) or option["install"] not in (tools or ())):
+        found.append(f"{where}: install must be one of the option's tools that is an app of OMA ({', '.join(sorted(CONNECTORS))})")
     if option.get("optional") and not tools:
         found.append(f"{where}: optional is about the option's tools, and it has none")
     return found
@@ -63,15 +66,20 @@ def problems(value: object) -> list[str]:
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_QUESTIONS:
         return [f"{FIELD} must be a list of 1 to {MAX_QUESTIONS} questions"]
     found, ids = [], set()
+    offered: dict[str, set] = {}  # the option ids of each question so far
     for index, question in enumerate(value):
         where = f"{FIELD}[{index}]"
         if not isinstance(question, Mapping):
-            found.append(f"{where}: must be a mapping {{id, ask, multiple, after, options}}")
+            found.append(f"{where}: must be a mapping {{id, ask, multiple, after, only, options}}")
             continue
         found += [f"{where}: unknown field {key!r}" for key in question if key not in _QUESTION_KEYS]
         ident, ask, options = question.get("id"), question.get("ask"), question.get("options")
         if "after" in question and question["after"] not in ids:
             found.append(f"{where}: after must be the id of an earlier question")
+        only = question.get("only")
+        if "only" in question and (not isinstance(only, list) or not only or any(
+                not isinstance(item, str) or item not in offered.get(str(question.get("after")), ()) for item in only)):
+            found.append(f"{where}: only must list options of the question it comes after")
         if not matches(IDENTIFIER, ident) or ident in ids:
             found.append(f"{where}: id must be a lowercase, hyphen-separated slug that no other question has")
         else:
@@ -86,6 +94,7 @@ def problems(value: object) -> list[str]:
         seen: set[str] = set()
         for number, option in enumerate(options):
             found += _option_problems(f"{where} options[{number}]", option, seen)
+        offered[str(ident)] = seen
     return found
 
 
@@ -95,10 +104,11 @@ def play_questions(home: Path, config: dict) -> list[dict]:
     if not isinstance(authored, list) or problems(authored):
         return []
     return [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
-             **({"after": question["after"]} if "after" in question else {}),
+             **{key: question[key] for key in ("after", "only") if key in question},
              "options": [{"id": option["id"], "label": option["label"].strip(),
                           "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
-                          "optional": option.get("optional", False), "alone": option.get("alone", False)}
+                          "optional": option.get("optional", False), "alone": option.get("alone", False),
+                          **({"install": option["install"]} if "install" in option else {})}
                          for option in question["options"]]} for question in authored]
 
 
@@ -111,9 +121,17 @@ def _picked(question: dict, answers: Mapping) -> list[dict]:
 
 
 def _asked(question: dict, questions: list[dict], answers: Mapping) -> bool:
-    """A question that comes ``after`` another is asked once that one's answer brings a tool."""
+    """A question that comes ``after`` another is asked once that one's answer brings a tool, or is one of ``only``."""
     first = next((item for item in questions if item["id"] == question.get("after")), None)
-    return first is None or any(option["tools"] for option in _picked(first, answers))
+    return first is None or any(option["id"] in question["only"] if "only" in question else option["tools"]
+                                for option in _picked(first, answers))
+
+
+def installs(home: Path, config: dict) -> set[str]:
+    """The apps of OMA that the owner asked to install for this campaign."""
+    answers = saved(home, config) or {}
+    return {option["install"] for question in play_questions(home, config) for option in _picked(question, answers)
+            if "install" in option}
 
 
 def checked(questions: list[dict], answers: object) -> Answers:
@@ -277,9 +295,10 @@ def _observed(home: Path) -> set[str]:
 
 
 def _suggested(question: dict, observed: set[str]) -> list[str]:
-    """The options the brand research already answers; the first one where only one can be picked."""
+    """The options the brand research already answers; the first one where only one can be picked. Never one that installs
+    an app: that takes the owner's own yes."""
     found = [option["id"] for option in question["options"]
-             if option["tools"] and not option["optional"] and set(option["tools"]) <= observed]
+             if option["tools"] and "install" not in option and set(option["tools"]) <= observed]
     return found if question["multiple"] else found[:1]
 
 
@@ -290,8 +309,9 @@ def projection(home: Path, config: dict) -> dict:
         return {}
     answers, observed = saved(home, config), _observed(home)
     return {"questions": [
-        {**{key: question[key] for key in ("id", "ask", "multiple", "after") if key in question},
+        {**{key: question[key] for key in ("id", "ask", "multiple", "after", "only") if key in question},
          "suggested": _suggested(question, observed),
-         "options": [{"id": option["id"], "label": option["label"], "alone": option["alone"], "tool": bool(option["tools"])}
+         "options": [{"id": option["id"], "label": option["label"], "alone": option["alone"], "tool": bool(option["tools"]),
+                      **({"install": option["install"]} if "install" in option else {})}
                      for option in question["options"]]} for question in questions],
         **({"answers": answers} if answers is not None else {})}

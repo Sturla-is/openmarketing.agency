@@ -2001,11 +2001,14 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
     With ``edit_lock``, an integration that has no saved source and whose Composio toolkit has an
     active connection defaults to Composio: the binding is saved like a Change source choice. A tool of a group never
     does: the owner chooses among its alternatives, and an Instant one would spend their Composio balance.
+    An app that the owner asked OMA to install for this campaign is connected once it runs.
     While the campaign's own plan is being written the answer is ``early``, and nothing is saved.
     """
     if edit_lock is not None:
         settle_setup_answers(root, campaign_id, edit_lock)
     result = _campaign_tool_connections(root, campaign_id, fresh=fresh)
+    if edit_lock is not None and not result.get("early") and connect_installed_apps(root, campaign_id, result, edit_lock):
+        result = _campaign_tool_connections(root, campaign_id)
     if edit_lock is None or not result["configured"] or result.get("early"):
         return result
     defaults = [row["id"] for row in result["integrations"]
@@ -2040,6 +2043,25 @@ def settle_setup_answers(root, campaign_id, edit_lock):
     except WorkspaceError:
         return  # Another operation changes the campaign now, such as its installation; the next look applies them.
     setup_questions.mark(home, campaign_id, "applied", answers)
+
+
+def connect_installed_apps(root, campaign_id, result, edit_lock):
+    """Connect the apps that the owner said yes to installing when they set the campaign up. A connection they chose, or
+    took away, stays as it is. One that can't be connected yet keeps its Connect button."""
+    wanted = setup_questions.installs(root.parent, read_saved_campaign(root, campaign_id))
+    revision, connected = result["revision"], False
+    for row in result["integrations"]:
+        ready = [item for item in row["deployments"] if item["state"] == "running" and item["url"]]
+        if row["id"] not in wanted or row["explicit"] or len(ready) != 1:
+            continue
+        binding = {"source": "oma-managed", **{key: ready[0][key] for key in ("instance_id", "app_id", "deployment_id")}}
+        try:
+            revision = update_campaign_integration_connection(
+                root, campaign_id, {"revision": revision, "integration_id": row["id"], "binding": binding}, edit_lock)["revision"]
+            connected = True
+        except WorkspaceError:
+            continue
+    return connected
 
 
 def default_composio_bindings(root, campaign_id, keys, edit_lock):

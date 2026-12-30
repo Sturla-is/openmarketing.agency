@@ -90,7 +90,8 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
     yes, no = {"id": "yes", "label": "Yes", "tools": ["github"]}, {"id": "no", "label": "No"}
     for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second],
                    [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
-                   [{**first, "hint": "x"}]):
+                   [{**first, "hint": "x"}], [first, {**second, "after": CODE, "only": ["maybe"]}], [first, {**second, "only": ["yes"]}],
+                   [{**first, "options": [{**yes, "install": "github"}, no]}], [{**first, "options": [yes, {**no, "install": "umami"}]}]):
         assert setup_questions.problems(broken), broken
     atomic_config_replace(home / "oma/plays/demo/play.yaml", {"questions": [{**first, "options": [yes]}]})
     assert setup_questions.projection(home, read_mapping(path)) == {}
@@ -129,6 +130,52 @@ def test_a_private_repository_brings_github_and_an_unsure_owner_is_not_held_back
     assert record["integration_groups"] == [group], "asked twice, offered once"
     assert "github" in tools_after(home, record, {CODE: ["yes"]}) and "integration_groups" not in record
     assert tools_after(home, record, {CODE: ["no"], SYSTEM: ["own-code"]}) == ["google-search-console"]
+
+
+def test_an_app_is_installed_only_after_the_owners_own_yes(campaign):
+    home, source, path, *_ = campaign("seo-blog-engine")
+    record = read_mapping(path)
+    questions = setup_questions.play_questions(home, record)
+    yes = {"blog-home": ["none-yet"], "oma-blog": ["yes"]}
+    assert setup_questions.checked(questions, yes) == yes
+    # Where there is a blog, installing one is not asked, although that answer brings a tool too.
+    assert setup_questions.checked(questions, {**yes, "blog-home": ["wordpress"]}) == {"blog-home": ["wordpress"]}
+    for answers, apps in ((yes, {"wordpress"}), ({**yes, "oma-blog": ["no"]}, set()), ({"blog-home": ["none-yet"]}, set())):
+        setup_questions.save(home, "demo", answers)
+        assert setup_questions.installs(home, record) == apps
+        assert "wordpress" in tools_after(home, {**record, "integrations": []}, answers), "their own blog can still be connected"
+    (source / "brand").mkdir(exist_ok=True)
+    atomic_config_write(source / "brand/config.yaml", {
+        "integrations": {key: {"status": "observed"} for key in ("wordpress", "umami", "google-analytics")}})
+    suggested = {question["id"]: question["suggested"] for question in setup_questions.projection(home, record)["questions"]}
+    assert suggested == {"blog-home": ["wordpress"], "oma-blog": [], "visits": ["google-analytics"], "oma-visits": []}
+
+
+def test_an_installed_app_is_connected_once_it_runs_and_a_disconnect_stays(campaign, monkeypatch):
+    home, source, path, main, state = campaign("seo-blog-engine", integrations=["wordpress"])
+    app = {"instance_id": "inst_0123456789ab", "app_id": "wordpress", "deployment_id": "5b0b3a5e-3a0c-4a51-9a53-0f4f2b1c9d11"}
+    host = {"state": "starting", "url": "https://blog.example.com"}
+    monkeypatch.setattr(server.bindings, "local_status", lambda _home, key, *_: (
+        (host["state"], [{**app, **host}]) if key == "wordpress" else ("missing", [])))
+    monkeypatch.setattr(server, "preflight_integration_binding", lambda *_: (None, None))
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+
+    def row():
+        rows = server.campaign_tool_connections(source, "demo", Lock())["integrations"]
+        return next(row for row in rows if row["id"] == "wordpress")
+
+    host["state"] = "running"
+    setup_questions.save(home, "demo", {"blog-home": ["none-yet"], "oma-blog": ["no"]})
+    assert row()["binding"] is None, "nobody asked for it"
+    setup_questions.save(home, "demo", {"blog-home": ["none-yet"], "oma-blog": ["yes"]})
+    host["state"] = "starting"
+    assert row()["binding"] is None
+    host["state"] = "running"
+    assert row()["binding"] == {"source": "oma-managed", **app}
+    server.update_campaign_integration_connection(source, "demo", {
+        "revision": sha256(path.read_bytes()).hexdigest(), "integration_id": "wordpress", "binding": None}, Lock())
+    assert row()["binding"] is None
 
 
 def test_answers_are_checked_against_what_was_asked(campaign):
