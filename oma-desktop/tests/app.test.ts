@@ -88,6 +88,9 @@ test('the menu shows the heavy work and holds it', () => {
   writeJson(at.file('control'), { paused: false, startNow: ['from-the-console'] });
   startNow(at, 'b'); startNow(at, 'b'); setPaused(at, true);
   assert.deepEqual(readJson(at.file('control'), {}), { paused: true, startNow: ['from-the-console', 'b'] });
+  writeJson(at.file('control'), { paused: true, startNow: [], share: 0.25, by: { console: 1 } });
+  setPaused(at, false); startNow(at, 'c');
+  assert.deepEqual(readJson(at.file('control'), {}), { paused: false, startNow: ['c'], share: 0.25, by: { console: 1 } });
 });
 
 test('only the local Console opens inside', () => {

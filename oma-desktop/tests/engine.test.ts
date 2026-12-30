@@ -25,13 +25,13 @@ class Helper extends EventEmitter {
   kill() { this.killed = true; this.end(); return true; }
 }
 
-function engine({ polite = true, prepare = async () => request, ready = async () => {}, time = { now: 0 } } = {}) {
+function engine({ polite = true, prepare = async () => request, ready = async (_: AbortSignal) => {}, time = { now: 0 } } = {}) {
   const helpers: Helper[] = [], seen: string[] = [], waited: number[] = [];
   const parts = new Engine({
     prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); }, stopMs: 30, now: () => time.now,
     spawn: () => { helpers.push(new Helper(polite)); return helpers.at(-1) as unknown as ChildProcessWithoutNullStreams; },
     wait: async ms => { waited.push(ms); await turn(); },
-  }, { starting: again => seen.push(again ? 'again' : 'first'), ready: async () => { await ready(); seen.push('ready'); }, gaveUp: reason => seen.push(`gave up: ${reason}`) });
+  }, { starting: again => seen.push(again ? 'again' : 'first'), ready: (_, life) => ready(life), running: () => seen.push('ready'), gaveUp: reason => seen.push(`gave up: ${reason}`) });
   const settle = async () => { for (let i = 0; i < 12; i++) await turn(); };
   return { parts, helpers, seen, waited, settle, time };
 }
@@ -102,6 +102,44 @@ test('OMA counts as started only when the window is signed in', async () => {
   await settle();
   assert.equal(seen.at(-1), 'gave up: no keys');
   assert.ok(!seen.includes('ready') && !seen.includes('again'));
+});
+
+test('the sign-in of a helper that ended does nothing to the next one', async () => {
+  for (const outcome of ['works', 'fails'] as const) {
+    const finish: (() => void)[] = [], lives: AbortSignal[] = [];
+    const { parts, helpers, seen, settle } = engine({ ready: life => new Promise((resolve, reject) => {
+      lives.push(life);
+      finish.push(outcome === 'works' ? resolve : () => reject(new Error('too late')));
+    }) });
+    parts.start();
+    await settle();
+    helpers[0].say({ event: 'ready' });
+    await settle();
+    helpers[0].end(1);
+    await settle();
+    assert.deepEqual([helpers.length, lives[0].aborted], [2, true]);
+    finish[0]();
+    await settle();
+    assert.ok(!seen.includes('ready'), outcome);
+    assert.deepEqual([helpers[0].heard, helpers[1].heard], [[request], [request]]);
+    helpers[1].end(1);
+    await settle();
+    assert.equal(seen.filter(line => line === 'again').length, 0, 'it never ran, so this is still the first start');
+    await parts.stop();
+  }
+});
+
+test('a stop while the window is being signed in shows nothing any more', async () => {
+  let finish = () => {};
+  const { parts, helpers, seen, settle } = engine({ ready: () => new Promise(resolve => { finish = resolve; }) });
+  parts.start();
+  await settle();
+  helpers[0].say({ event: 'ready' });
+  await settle();
+  const stopped = parts.stop();
+  finish();
+  await stopped;
+  assert.ok(!seen.includes('ready'));
 });
 
 test('a stop while the files are being prepared starts no helper', async () => {

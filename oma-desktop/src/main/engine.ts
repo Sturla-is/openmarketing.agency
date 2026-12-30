@@ -5,8 +5,13 @@ import { lineReader, type Command, type HelperEvent, type StartRequest } from '.
 export type EngineEvents = {
   /** `again`: OMA ran before and is being started again. */
   starting(again: boolean): void;
-  /** Runs before OMA counts as started, for example to sign the window in. An error here counts as a failed start. */
-  ready(request: StartRequest): Promise<void>;
+  /**
+   * Runs before OMA counts as started, for example to sign the window in. An error here counts as a failed start. `life` ends with
+   * this helper, or when OMA is stopped: whatever still runs then must change nothing any more.
+   */
+  ready(request: StartRequest, life: AbortSignal): Promise<void>;
+  /** OMA runs. Never called for a helper that ended while `ready` was at work. */
+  running(request: StartRequest): void;
   /** It failed too often. Nothing runs until `start` is called again. `error` is what the app itself ran into, if it did. */
   gaveUp(reason: string, error?: unknown): void;
 };
@@ -18,7 +23,7 @@ export type EngineParts = {
   log(text: string): void;
   wait?(ms: number, signal: AbortSignal): Promise<void>;
   now?(): number;
-  /** How long a clean stop may take before the helper is ended. */
+  /** How long a clean stop may take before the helper is ended. The browser alone may need 25 seconds to save its sign-ins. */
   stopMs?: number;
 };
 
@@ -73,14 +78,15 @@ export class Engine {
     const request = await this.parts.prepare(stopped);
     if (stopped.aborted) return '';
     const helper = this.parts.spawn(), send = (message: StartRequest | Command) => { helper.stdin.write(`${JSON.stringify(message)}\n`); };
+    const over = new AbortController(), life = AbortSignal.any([stopped, over.signal]);
     let reason = 'the helper ended', timer: ReturnType<typeof setTimeout> | undefined;
     const ended = new Promise<void>(resolve => {
       helper.once('exit', () => resolve());
       helper.once('error', error => { reason = error.message; resolve(); });
-    });
+    }).then(() => over.abort());
     const stop = () => {
       send({ do: 'stop' });
-      timer ??= setTimeout(() => helper.kill('SIGKILL'), this.parts.stopMs ?? 40_000);
+      timer ??= setTimeout(() => helper.kill('SIGKILL'), this.parts.stopMs ?? 60_000);
     };
     helper.stdin.on('error', () => { /* it is gone; its exit is what counts */ });
     helper.stderr.on('data', (text: Buffer) => this.parts.log(text.toString().trimEnd()));
@@ -88,8 +94,12 @@ export class Engine {
       if (message.event === 'failed') reason = message.reason;
       else if (message.event === 'part') this.parts.log(`${message.part} ${message.running ? 'runs again' : 'stopped and is started again'}`);
       else if (message.event === 'ready') {
-        this.events.ready(request).then(onReady, error => {
-          if (stopped.aborted) return;
+        this.events.ready(request, life).then(() => {
+          if (life.aborted) return;
+          onReady();
+          this.events.running(request);
+        }, error => {
+          if (life.aborted) return;
           reason = error instanceof Error ? error.message : String(error);
           stop();
         });

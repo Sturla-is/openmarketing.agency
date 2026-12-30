@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -15,7 +15,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 test('settings with anything wrong are refused whole, without a key in the message', () => {
   assert.deepEqual(checkSettings(JSON.stringify({ ...good, baseUrl: null })), good);
   for (const wrong of ['', 'null', '[]', key, JSON.stringify({ ...good, shell: key }), JSON.stringify({ ...good, hostKeys: key }), JSON.stringify({ ...good, modelKey: '' }), JSON.stringify({ ...good, composioKey: undefined }),
-    JSON.stringify({ ...good, modelId: 1 }), JSON.stringify({ ...good, baseUrl: 'x'.repeat(5000) })]) {
+    JSON.stringify({ ...good, modelId: 1 }), JSON.stringify({ ...good, baseUrl: 'x'.repeat(5000) }),
+    JSON.stringify({ ...good, modelId: 'é'.repeat(2100) })]) { // 4096 bytes is the Console's limit, and this has fewer characters
     assert.throws(() => checkSettings(wrong), error => error instanceof Error && !error.message.includes(key), wrong.slice(0, 60));
   }
 });
@@ -47,7 +48,7 @@ test('the developer file must be private, and the installed app never reads it',
 
 /** A Console with one account, as owner-bootstrap.js and its sign-in answer. */
 function office({ answer = 'agents-configured' } = {}) {
-  const calls: string[] = [], state: { password?: string; given?: object; unreadable?: boolean } = {};
+  const calls: string[] = [], state: { password?: string; given?: object; unreadable?: boolean; answer?: Response } = {};
   const run: RunAction = async (action, input) => {
     calls.push(action);
     const { password } = (input ?? {}) as { password?: string };
@@ -56,12 +57,12 @@ function office({ answer = 'agents-configured' } = {}) {
     state.password = password;
     return action === 'register' ? 'registered' : 'password-reset';
   };
-  const request = (async (_: string, { body }: { body: URLSearchParams }) =>
-    body.get('password') === state.password ? Response.json({ access_token: 'a-session' }) : new Response('', { status: 400 })) as unknown as typeof fetch;
+  const request = (async (_: string, { body }: { body: URLSearchParams }) => state.answer
+    ?? (body.get('password') === state.password ? Response.json({ access_token: 'a-session' }) : Response.json({ detail: 'LOGIN_BAD_CREDENTIALS' }, { status: 400 }))) as unknown as typeof fetch;
   const turn = (data: Buffer) => Buffer.from(data.map(byte => byte ^ 0x5a));
   const locked = () => { if (state.unreadable) throw new Error('locked'); };
   const secrets = { encryptString: (text: string) => { locked(); return turn(Buffer.from(text)); }, decryptString: (data: Buffer) => { locked(); return turn(data).toString(); } };
-  const console = { run, url: 'http://127.0.0.1:1' };
+  const console = { run, url: 'http://127.0.0.1:1', signal: new AbortController().signal };
   /** The app after a new start: it knows only what is in its files. */
   const start = () => new Owner({ file: join(dir, 'owner.json'), keysFile: join(dir, 'keys.json'), secrets, appVersion: '1.0.0', request });
   return { calls, state, console, start };
@@ -79,18 +80,57 @@ test('the first start makes the account; later ones only sign in', async () => {
   assert.deepEqual(calls, ['status', 'register', 'status']);
 });
 
-test('a password that is lost or was changed is replaced, and the installation stays the same', async () => {
-  const { state, console, start } = office(), first = start(), { id } = first.installation();
+/** How often a start ended the connections that the owner made: a reset does that, and nothing else here. */
+const resets = (calls: string[]) => calls.filter(action => action === 'reset-password').length;
+
+test('a password that was changed in the Console is set back once', async () => {
+  const { calls, state, console, start } = office(), first = start(), installation = first.installation();
   await first.signIn(console);
   state.password = 'changed in the Console';
+  for (let i = 0; i < 3; i++) assert.equal(await start().signIn(console), 'a-session');
+  assert.equal(resets(calls), 1);
+  assert.deepEqual(start().installation(), installation);
+});
+
+test('a key store that refuses from the first start on never costs the owner a connection', async () => {
+  const { calls, state, console, start } = office();
+  state.unreadable = true;
+  const installation = start().installation();
+  for (let i = 0; i < 3; i++) assert.equal(await start().signIn(console), 'a-session');
+  assert.equal(resets(calls), 0);
+  assert.deepEqual(start().installation(), installation);
+  assert.equal(statSync(join(dir, 'owner.json')).mode & 0o777, 0o600);
+});
+
+test('a key store that stops answering after an update costs one reset, not one at each start', async () => {
+  const { calls, state, console, start } = office();
+  await start().signIn(console);
+  state.unreadable = true;
+  for (let i = 0; i < 3; i++) assert.equal(await start().signIn(console), 'a-session');
+  state.unreadable = false; // the person allows it at a later start, and refuses again after the next update
   assert.equal(await start().signIn(console), 'a-session');
   state.unreadable = true;
-  for (let i = 0; i < 2; i++) {
-    const again = start();
-    assert.equal(await again.signIn(console), 'a-session');
-    assert.equal(await again.signIn(console), 'a-session');
-    assert.equal(again.installation().id, id);
+  assert.equal(await start().signIn(console), 'a-session');
+  assert.equal(resets(calls), 1);
+});
+
+test('a lost secret comes with a new installation, so the key server never sees an old one with another secret', () => {
+  const { state, start } = office(), first = start().installation();
+  state.unreadable = true;
+  const second = start().installation();
+  assert.notEqual(second.secret, first.secret);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual(start().installation(), second);
+});
+
+test('an answer that says nothing about the password never leads to a reset', async () => {
+  const { calls, state, console, start } = office();
+  await start().signIn(console);
+  for (const [status, body] of [[400, '{"detail":"BAD_FORM"}'], [403, ''], [404, ''], [422, ''], [429, ''], [503, '']] as const) {
+    state.answer = new Response(body, { status });
+    await assert.rejects(start().signIn(console), new RegExp(String(status)));
   }
+  assert.equal(resets(calls), 0);
 });
 
 test('the agents get their keys once, and the app keeps none of them', async () => {

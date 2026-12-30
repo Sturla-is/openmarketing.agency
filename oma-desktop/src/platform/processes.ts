@@ -10,11 +10,11 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, normalize, sep } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { readJson } from '../shared/files';
-import { layout, processMark } from '../shared/layout';
+import { layout, markName, processMark } from '../shared/layout';
 
 /** `started` is the system's own text, the same at every look, so a number that another program got since is noticed. */
 export type Running = { pid: number; parent: number; group: number; user: number; started: string; command: string };
-/** Which processes count: `run` keeps it to one start of the helper; without it, every one of this folder. */
+/** Which processes count: `run` keeps it to one start of the helper, its agents' commands too; without it, every one of this folder. */
 export type Scope = { dir: string; run?: string };
 
 /** OMA leaves a handful behind, even after a crash. More than this means that the proof is wrong, so nothing gets a signal. */
@@ -47,14 +47,17 @@ function lineage(all: Running[], self: number): Set<number> | undefined {
 /**
  * Process groups of agents' commands, from the sandbox's own notes: their environment is cleaned, so it has no mark. A note can be
  * older than the last restart of the computer, and its number may belong to another program now. So it counts only when the
- * first process of the group is there and began when the note says.
+ * first process of the group is there and began when the note says. With `run`, the note must also have the mark of that run
+ * (`"run"`, what OMA_DESKTOP_RUN has). One without it waits for the app's next start, which looks at every run.
  */
-function commandGroups(all: Running[], folder: string): Set<number> {
+function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
+  const folder = layout(dir).commands;
   let names: string[];
   try { names = readdirSync(folder); } catch { return new Set(); }
   const byId = new Map(all.map(process => [process.pid, process]));
   return new Set(names.filter(name => name.endsWith('.json')).flatMap(name => {
-    const { pid, pgid, startedAt } = readJson<{ pid?: unknown; pgid?: unknown; startedAt?: unknown }>(join(folder, name), {});
+    const { pid, pgid, startedAt, run: mark } = readJson<{ pid?: unknown; pgid?: unknown; startedAt?: unknown; run?: unknown }>(join(folder, name), {});
+    if (run && `${markName}=${mark}` !== processMark(dir, run)) return [];
     if (!Number.isInteger(pid) || pid !== pgid || typeof startedAt !== 'string') return [];
     const first = byId.get(pid as number), late = first ? Date.parse(startedAt) - Date.parse(first.started) : NaN;
     // The system's time has whole seconds.
@@ -69,7 +72,7 @@ function commandGroups(all: Running[], folder: string): Set<number> {
 export function ownProcesses(all: Running[], { dir, run }: Scope, self = process.pid): Running[] {
   const line = isOwnFolder(dir) ? lineage(all, self) : undefined;
   if (!line) return [];
-  const at = layout(dir), user = all.find(({ pid }) => pid === self)!.user, groups = commandGroups(all, at.commands);
+  const at = layout(dir), user = all.find(({ pid }) => pid === self)!.user, groups = commandGroups(all, { dir, run });
   const marked = (command: string) => command.split(' ').some(word => run ? word === processMark(dir, run) : word.startsWith(processMark(dir, '')));
   // A program's path comes first in its command. Anywhere else it is only a file that some other program has open.
   const programs = run ? [] : [join(at.oma, 'agent-runtime') + sep, at.consoleReleases + sep];

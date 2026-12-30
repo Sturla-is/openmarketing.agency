@@ -10,12 +10,12 @@ export type Installation = { id: string; secret: string; appVersion: string };
 export interface KeySource { read(installation: Installation): Promise<AgentSettings> }
 
 const names = new Set(['provider', 'modelId', 'baseUrl', 'modelKey', 'reasoningEffort', 'composioUrl', 'composioKey', 'composioHeader', 'hostKeys']);
-const limit = 4096; // as in oma-console/scripts/owner-bootstrap.ts
+const limit = 4096; // bytes, as in oma-console/scripts/owner-bootstrap.ts
 
 /** An answer with anything unexpected is refused whole. The message never has a value in it. */
 export function checkSettings(text: string): AgentSettings {
   let value: unknown;
-  try { value = text.length > limit ? undefined : JSON.parse(text); } catch { /* refused below */ }
+  try { value = Buffer.byteLength(text) > limit ? undefined : JSON.parse(text); } catch { /* refused below */ }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('The agent settings are not one short JSON object.');
   const settings = Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null));
   for (const [name, entry] of Object.entries(settings)) {

@@ -26,4 +26,5 @@ if (values.console) {
   for (const name of ['bcryptjs', 'zod']) await copy(join(from, 'node_modules', name), join(to, 'node_modules', name));
 }
 const tools = join(out, 'agent', 'tools'), node = readdirSync(tools).find(name => /^node-\d/.test(name));
+if (!node) throw new Error(`There is no Node in ${tools}. Use a complete agent bundle.`);
 writeFileSync(join(out, 'payload.json'), `${JSON.stringify({ schema: 1, agent: 'agent', console: 'console', node: `agent/tools/${node}/bin/node` }, null, 2)}\n`);

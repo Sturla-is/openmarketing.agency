@@ -40,7 +40,7 @@ function main() {
   const keySource = chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? readJson<{ keyServer?: string }>(join(root, 'package.json'), {}).keyServer,
     file: env.OMA_DESKTOP_DEV_SETTINGS });
   const windowSession = session.defaultSession;
-  const owner = new Owner({ file: at.file('owner'), keysFile: at.file('keys'), secrets: safeStorage, appVersion: app.getVersion() });
+  const owner = new Owner({ file: at.file('owner'), keysFile: at.file('keys'), secrets: safeStorage, appVersion: app.getVersion(), log });
   let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…', quitting = false;
   const firstStart = () => !existsSync(at.file('installed'));
 
@@ -83,18 +83,21 @@ function main() {
       window.show({ page: 'starting', first: firstStart() });
       refresh();
     },
-    async ready(request) {
-      const url = consoleUrl(request.ports.console);
-      office = { url, run: ownerBootstrap(request.node, request.consoleDir, consoleEnv(request)) };
-      const token = await owner.signIn(office);
-      if (keys) await owner.giveKeys(office, keys);
+    async ready(request, life) {
+      const next = { url: consoleUrl(request.ports.console), run: ownerBootstrap(request.node, request.consoleDir, consoleEnv(request), life), signal: life };
+      const token = await owner.signIn(next);
+      if (keys) await owner.giveKeys(next, keys);
+      life.throwIfAborted();
       keys = undefined;
+      office = next;
       await keep(token);
+    },
+    running(request) {
       status = 'OMA is running';
       log('OMA is ready.');
-      window.show({ page: 'console', url });
+      window.show({ page: 'console', url: consoleUrl(request.ports.console) });
       refresh();
-      await forgetOldCopies(request).catch(error => log(`Old copies stay: ${error}`));
+      void forgetOldCopies(request).catch(error => log(`Old copies stay: ${error}`));
     },
     gaveUp(_, error) {
       status = 'OMA couldn’t start';

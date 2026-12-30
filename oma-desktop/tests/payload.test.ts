@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -41,4 +42,16 @@ test('the settings come from the payload and from its first-start step', async (
   assert.deepEqual(await read(), { PATH: root, DATA: dir, OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem') });
   assert.deepEqual(seen, [0.5]);
   assert.throws(() => openPayload(dir), /no payload/);
+});
+
+test('a payload for development without Node is refused at once', () => {
+  const out = join(dir, 'staged'), stage = () => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'stage.mjs'), '--out', out, '--agent', join(dir, 'bundle')], { encoding: 'utf8' });
+  mkdirSync(join(dir, 'bundle', 'tools', 'python-3'), { recursive: true });
+  const { status, stderr } = stage();
+  assert.notEqual(status, 0);
+  assert.match(stderr, /no Node/);
+  assert.equal(existsSync(join(out, 'payload.json')), false);
+  mkdirSync(join(dir, 'bundle', 'tools', 'node-26.1.0', 'bin'), { recursive: true });
+  assert.equal(stage().status, 0);
+  assert.equal(JSON.parse(readFileSync(join(out, 'payload.json'), 'utf8')).node, 'agent/tools/node-26.1.0/bin/node');
 });

@@ -114,9 +114,15 @@ test('a folder that can not be an OMA folder matches nothing', () => {
   assert.equal(isOwnFolder('/Users/me/Library/Application Support/OMA'), true);
 });
 
-test('one run of the helper never touches the next one', () => {
-  const all = [...family(), process(20, `python3 ${processMark(dir, 'one')}`), process(21, `python3 ${processMark(dir, 'two')}`), process(22, `${layout(dir).consoleReleases}/v1/node`)];
-  assert.deepEqual(ownProcesses(all, { dir, run: 'one' }, self).map(({ pid }) => pid), [20]);
+test('one run of the helper never touches the next one, also not the commands of its agents', () => {
+  const began = new Date(Date.parse(time)).toISOString(), markOf = (run: string) => processMark(dir, run).split('=')[1];
+  note('of-one', { pid: 30, pgid: 30, startedAt: began, run: markOf('one') });
+  note('of-two', { pid: 31, pgid: 31, startedAt: began, run: markOf('two') });
+  note('of-nobody', { pid: 32, pgid: 32, startedAt: began });
+  const all = [...family(), process(20, `python3 ${processMark(dir, 'one')}`), process(21, `python3 ${processMark(dir, 'two')}`), process(22, `${layout(dir).consoleReleases}/v1/node`),
+    process(30, 'ffmpeg one'), process(31, 'ffmpeg two'), process(32, 'ffmpeg')];
+  assert.deepEqual(ownProcesses(all, { dir, run: 'one' }, self).map(({ pid }) => pid), [20, 30]);
+  assert.deepEqual(ownProcesses(all, { dir }, self).map(({ pid }) => pid), [20, 21, 22, 30, 31, 32]);
 });
 
 test('a part that was just being started is found at the second look', async () => {

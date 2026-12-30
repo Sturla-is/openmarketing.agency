@@ -16,11 +16,11 @@ export function readTasks(at: Layout): { tasks: HeavyTask[]; paused: boolean } {
   return { tasks, paused: readJson<Control>(at.file('control'), {}).paused === true };
 }
 
-/** The Console writes this file too, so each change starts from what is there now. */
+/** The Console writes this file too, so each change starts from what is there now, and keeps what the app doesn't know. */
 function change(at: Layout, use: (now: { paused: boolean; startNow: string[] }) => Control) {
-  const { paused, startNow } = readJson<Control>(at.file('control'), {});
+  const current = readJson<Control>(at.file('control'), {}), { paused, startNow } = current;
   const now = { paused: paused === true, startNow: Array.isArray(startNow) ? startNow.filter(id => typeof id === 'string') : [] };
-  writeJson(at.file('control'), { ...now, ...use(now) });
+  writeJson(at.file('control'), { ...current, ...now, ...use(now) });
 }
 export const setPaused = (at: Layout, paused: boolean) => change(at, () => ({ paused }));
 export const startNow = (at: Layout, id: string) => change(at, now => ({ startNow: [...new Set([...now.startNow, id])] }));
