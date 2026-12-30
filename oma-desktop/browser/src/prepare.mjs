@@ -53,6 +53,7 @@ export async function completeBrowser(folder) {
   if (existsSync(early) && !readFileSync(early, 'utf8').includes(DRAWS_ITSELF)) appendFileSync(early, `\n${DRAWS_ITSELF}\n`);
   change(join(app, 'Info.plist'), 'utf8', /(<key>CFBundleName<\/key>\s*<string>)[^<]*/, `$1${NAME}`);
   change(join(app, 'Resources', 'en.lproj', 'InfoPlist.strings'), 'utf16le', /(CFBundleName\s*=\s*")[^"]*/, `$1${NAME}`);
-  const blocker = join(folder, 'addons', 'UBO');
+  // Where Camoufox looks (`getPath` in camoufox-js): on a Mac inside the app.
+  const blocker = join(existsSync(app) ? join(app, 'Resources') : folder, 'addons', 'UBO');
   if (!existsSync(join(blocker, 'manifest.json'))) await unpack(...BLOCKER, blocker, 0.5);
 }
