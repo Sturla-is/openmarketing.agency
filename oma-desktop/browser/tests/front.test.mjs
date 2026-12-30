@@ -13,7 +13,9 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Which server has a role's session open right now. Two at once would write the same profile. */
 const owners = new Map();
 class Fake {
-  constructor(name) { Object.assign(this, { name, running: false, pid: 1, tabs: new Map(), starts: 0, seen: [] }); }
+  /** `refuse` says which requests fail, as `METHOD /path`. A tab then leaves its session open; a session stays open, or with 'after' closes and doesn't say so. */
+  constructor(name) { Object.assign(this, { name, running: false, pid: 1, tabs: new Map(), starts: 0, seen: [], refuse: () => false, tabMs: 0 }); }
+  get gone() { return !this.running && !this.starting; }
   ensure() { return this.starting ??= this.start().finally(() => { this.starting = undefined; }); }
   async start() {
     if (this.running) return;
@@ -23,13 +25,17 @@ class Fake {
       const id = body.userId ?? url.searchParams.get('userId') ?? decodeURIComponent(url.pathname.split('/')[2]);
       this.seen.push(`${request.method} ${url.pathname}`);
       const mine = this.tabs.get(id) ?? [], reply = (status, value) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
-      if (url.pathname === '/health') return reply(200, { ok: true, browserRunning: true, name: this.name });
-      if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return reply(200, { ok: true }); }
+      if (url.pathname === '/health') return reply(200, { ok: true, browserRunning: true, name: this.name, activeSessions: this.tabs.size });
+      const refused = this.refuse(`${request.method} ${url.pathname}`, body);
+      if (refused && refused !== 'after' && request.method === 'DELETE') return reply(500, { error: 'It hangs' });
+      if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
       if (request.method === 'GET' && url.pathname === '/tabs') return reply(200, { running: true, tabs: mine });
       if (request.method === 'POST' && url.pathname === '/tabs') {
         assert.ok(!owners.has(id) || owners.get(id) === this.name, `${id} is still open in the ${owners.get(id)} server`);
         owners.set(id, this.name);
-        const tab = { tabId: randomUUID(), url: body.url ?? 'about:blank', listItemId: body.sessionKey, fields: [] };
+        await pause(this.tabMs);
+        if (refused) return reply(500, { error: 'No page' });
+        const tab = { tabId: randomUUID(), url: body.url ?? 'about:blank', listItemId: body.sessionKey, fields: [], late: this.late ?? 0 };
         this.tabs.set(id, [...mine, tab]);
         return reply(200, { tabId: tab.tabId, url: tab.url });
       }
@@ -37,8 +43,13 @@ class Fake {
       if (!tab) return reply(404, { error: 'Tab not found' });
       if (url.pathname.endsWith('/slow')) await pause(300);
       if (url.pathname.endsWith('/screenshot')) return response.writeHead(200, { 'Content-Type': 'image/png' }).end(Buffer.from([1, 2, 3]));
-      if (body.expression?.includes('JSON.stringify([')) return reply(200, { result: JSON.stringify([{ at: 0, name: 'title', type: 'text', value: 'typed' }]) });
-      if (body.expression) tab.fields.push(body.expression);
+      if (body.expression && !body.expression.includes('dispatchEvent')) return reply(200, { result: JSON.stringify([{ at: 0, name: 'title', type: 'text', value: tab.typed ?? 'typed' }]) });
+      if (body.expression) {
+        tab.fields.push(body.expression);
+        if (tab.late-- > 0) return reply(200, { result: /(\[\{.*?\}\])\.filter/.exec(body.expression)[1] }); // the page has no form yet
+        tab.typed = /"value":"([^"]*)"/.exec(body.expression)?.[1];
+        return reply(200, { result: '[]' });
+      }
       return reply(200, { on: this.name, tabId: tab.tabId, result: null });
     }).listen(0, '127.0.0.1');
     await once(this.server, 'listening');
@@ -148,4 +159,103 @@ test('a window the person closed, and one that waits too long after Done, give t
   await front.open(user); await front.done(user);
   for (const end = Date.now() + 6000; front.state(user).state !== 'closed' && Date.now() < end;) await pause(50);
   assert.equal(owners.get(user), 'background');
+});
+
+const closed = async (identity) => { for (const end = Date.now() + 9000; front.state(identity).state !== 'closed' && Date.now() < end;) await pause(20); assert.equal(front.state(identity).state, 'closed'); };
+const on = async (userId, tab) => (await ask('POST', `/tabs/${tab}/click`, { userId })).body.on;
+
+test("a window that doesn't open leaves the windows of others alone, and its role waits until it is really out", async () => {
+  const mine = await open(user), theirs = await open(other);
+  await front.open(other);
+  let hangs = true;
+  window.refuse = (what, { userId } = {}) => what === 'POST /tabs' && userId === user || hangs && what === `DELETE /sessions/${user}`;
+  const opening = front.open(user).then(() => 'opened', (error) => error.message);
+  await pause(500);
+  assert.equal(window.running, true);
+  assert.equal(await on(other, theirs), 'window', 'the other person still has the window');
+  assert.equal(owners.get(user), 'window', 'two servers never have one profile, so the role is not back yet');
+  hangs = false;
+  assert.equal(await opening, 'No page');
+  assert.equal(await on(user, mine), 'background');
+  assert.equal(background.tabs.get(user)[0].typed, 'typed');
+  assert.deepEqual([window.starts, front.windows()], [1, [{ identity: other, state: 'open' }]]);
+});
+
+test("a window that doesn't close leaves the windows of others alone too", async () => {
+  const mine = await open(user), theirs = await open(other);
+  await front.open(user); await front.open(other);
+  let hangs = true;
+  window.refuse = (what) => hangs && what === `DELETE /sessions/${user}`;
+  const closing = front.close(user);
+  await pause(300);
+  assert.equal(await on(other, theirs), 'window');
+  hangs = false; await closing;
+  assert.deepEqual([await on(user, mine), await on(other, theirs), window.starts], ['background', 'window', 1]);
+  window.refuse = (what) => what === `DELETE /sessions/${other}`;
+  await front.close(other); // nobody else is there, so the whole browser may end
+  assert.deepEqual([window.running, await on(other, theirs)], [false, 'background']);
+});
+
+test('all tabs of a role move, each with what was typed in it', async () => {
+  const tabs = [];
+  for (let at = 0; at < 9; at++) { tabs.push(await open(user, `https://site-${at}.example/`)); background.tabs.get(user)[at].typed = `text ${at}`; }
+  const known = (server) => server.tabs.get(user).map(({ url, typed }) => [url, typed]), all = tabs.map((_, at) => [`https://site-${at}.example/`, `text ${at}`]);
+  await front.open(user);
+  assert.deepEqual(known(window), all);
+  await front.close(user);
+  assert.deepEqual(known(background), all);
+  for (const tab of tabs) assert.equal((await ask('POST', `/tabs/${tab}/click`, { userId: user })).body.tabId, tab);
+});
+
+test('what was typed stays when the person closes the window instead of pressing Done', async () => {
+  await open(user);
+  await front.open(user);
+  window.tabs.get(user)[0].typed = 'their words';
+  await pause(2500);
+  window.tabs.set(user, []);
+  await closed(user);
+  assert.equal(background.tabs.get(user)[0].typed, 'their words');
+});
+
+test('a form that the page draws late still gets its text', async () => {
+  await open(user);
+  window.late = 2;
+  await front.open(user);
+  assert.equal(window.tabs.get(user)[0].typed, 'typed');
+});
+
+test("a page that doesn't open holds up no other, and is tried again on the way back", async () => {
+  const [first, down, last] = [await open(user, 'https://one.example/'), await open(user, 'https://down.example/'), await open(user, 'https://three.example/')];
+  window.refuse = (what, { url } = {}) => what === 'POST /tabs' && url.includes('down');
+  await front.open(user);
+  assert.deepEqual([await on(user, first), await on(user, last)], ['window', 'window']);
+  await front.close(user);
+  for (const tab of [first, down, last]) assert.equal(await on(user, tab), 'background');
+});
+
+test("pages stay in the background when it can't let go of them, or doesn't say that it did", async () => {
+  const mine = await open(user);
+  for (const how of ['before', 'after']) {
+    background.refuse = (what) => what.startsWith('DELETE') && how;
+    await assert.rejects(front.open(user), /It hangs/);
+    assert.equal(await on(user, mine), 'background');
+    assert.equal(background.tabs.get(user).length, 1);
+  }
+});
+
+test('the idle check never stops the server that a role is moving to', async () => {
+  const mine = await open(user);
+  await front.open(user);
+  await background.stop();
+  front.lastUse = 0; // nobody has asked for anything in a long time
+  background.tabMs = 400;
+  const closing = front.close(user);
+  for (let time = 0; time < 12; time++) { await pause(50); await front.rest(1000); }
+  await closing;
+  assert.equal(background.running, true);
+  assert.equal(background.tabs.get(user)?.length, 1);
+  assert.equal(await on(user, mine), 'background');
+  background.tabs.clear(); front.lastUse = 0;
+  await front.rest(1000);
+  assert.equal(background.running, false, 'and it does stop when nobody uses it');
 });

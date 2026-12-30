@@ -51,14 +51,10 @@ export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ??
       prepare: () => complete ??= completeBrowser(browserFolder).catch((error) => { complete = undefined; log(`No ad blocker this time: ${error.message}`); }) };
     const background = new CamofoxServer({ ...made, window: false }), window = new CamofoxServer({ ...made, window: true });
     const front = new Front({ key: options.key, background, window, system, doneMs: idle.doneMs, log });
-    const serverMs = idle.serverMs ?? 600_000, inUse = () => Date.now() - front.lastUse < serverMs;
+    const serverMs = idle.serverMs ?? 600_000;
     // Somebody was using it, so it comes back at once. Otherwise the next request starts it.
-    background.onCrash = () => { if (running && inUse()) background.ensure().catch((error) => log(error.message)); };
-    const timer = setInterval(async () => {
-      if (!background.running || inUse()) return;
-      const health = await background.health();
-      if (health && !health.activeSessions && !inUse()) await background.stop();
-    }, Math.min(IDLE_CHECK_MS, serverMs));
+    background.onCrash = () => { if (running && front.inUse(serverMs)) background.ensure().catch((error) => log(error.message)); };
+    const timer = setInterval(() => front.rest(serverMs), Math.min(IDLE_CHECK_MS, serverMs));
     timer.unref();
     try {
       running = { gate, front, background, window, timer, port: await listen(front.server, port) };
