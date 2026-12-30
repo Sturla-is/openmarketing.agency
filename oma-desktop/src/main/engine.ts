@@ -1,5 +1,6 @@
 /** Keeps the helper running, and with it every part of OMA: starts it, starts it again after a crash, and stops it cleanly. */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../shared/protocol';
 
 export type EngineEvents = {
@@ -109,7 +110,7 @@ export class Engine {
       timer ??= setTimeout(() => helper.kill('SIGKILL'), this.parts.stopMs ?? 60_000);
     };
     helper.stdin.on('error', () => { /* it is gone; its exit is what counts */ });
-    helper.stderr.setEncoding('utf8').on('data', (text: string) => this.parts.log(text.trimEnd()));
+    createInterface({ input: helper.stderr }).on('line', line => this.parts.log(line)); // whole lines, also when they come in pieces
     helper.stdout.on('data', lineReader<HelperEvent>(message => {
       if (message.event === 'failed') failure = Object.assign(new Error(message.reason), { code: message.code });
       else if (message.event === 'part') this.parts.log(`${message.part} ${message.running ? 'runs again' : 'stopped and is started again'}`);

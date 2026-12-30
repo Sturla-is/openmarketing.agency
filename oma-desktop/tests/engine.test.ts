@@ -52,6 +52,18 @@ test('it gives the helper its settings, and a stop leaves nothing', async () => 
   assert.deepEqual(seen, ['first', 'sweep', 'ready', 'sweep']);
 });
 
+test('the log gets whole lines of the helper, also when they come in pieces', async () => {
+  const { parts, helpers, seen, settle } = engine();
+  parts.start();
+  await settle();
+  const { stderr } = helpers[0], pieces = ['OMA stopped: the bro', 'wser is gone\nthe agents', ' stopped\nlast wor'];
+  for (const piece of pieces) { stderr.write(piece); await turn(); }
+  stderr.end('ds');
+  await settle();
+  await parts.stop();
+  assert.deepEqual(seen.filter(line => line.startsWith('log ')), ['log OMA stopped: the browser is gone', 'log the agents stopped', 'log last words']);
+});
+
 test('what a crash of the app left is stopped before the next start looks for free ports', async () => {
   let left = true, kept: boolean | undefined;
   const { parts, settle } = engine({ sweep: async () => { await turn(); left = false; }, prepare: async () => { kept = !left; return request; } });
