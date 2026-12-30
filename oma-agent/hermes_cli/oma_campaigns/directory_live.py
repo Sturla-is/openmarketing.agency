@@ -272,13 +272,20 @@ class _Camofox:
 
     def window(self, opened: bool | None = None) -> dict:
         """The state of this publisher's window in OMA Desktop, after opening it or ending the person's part in it."""
-        if opened is None:
-            return self._call("GET", "/oma/window", params={"userId": self._user}).json()
-        return self._call("POST", "/oma/window", json={"userId": self._user, "open": opened}).json()
+        try:
+            if opened is None:
+                return self._call("GET", "/oma/window", params={"userId": self._user}).json()
+            return self._call("POST", "/oma/window", json={"userId": self._user, "open": opened}).json()
+        except _TabGone as exc:  # not the app's own browser: no page is gone, so OMA must not open it again
+            raise LiveBrowserError(503, "OMA's browser can't open a window. Restart OMA.") from exc
+
+    def _with_person(self) -> bool:
+        """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
+        return _desktop() and self.window()["state"] in ("opening", "open")
 
     def close_tabs_except(self, sites: set[str]) -> int:
         """Close the session's tabs on any other site; the number closed."""
-        if _desktop() and self.window()["state"] != "closed":
+        if self._with_person():
             return 0  # the person may be signing in on another site right now
         closed = 0
         for tab in self._tabs():
@@ -303,7 +310,7 @@ class _CamofoxTab(_Camofox):
             if _same_site(urlsplit(str(tab.get("url", ""))).hostname or "", self._asked) and tab.get("tabId"):
                 return str(tab["tabId"])
         # A sign-in leads over other sites, such as Google's. While the person has the window, that is no lost tab.
-        if _desktop() and tabs and tabs[-1].get("tabId") and self.window()["state"] != "closed":
+        if tabs and tabs[-1].get("tabId") and self._with_person():
             return str(tabs[-1]["tabId"])
         raise _TabGone(410, f"The publisher's tab on {self._asked} is no longer open.")
 

@@ -1698,6 +1698,8 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
         if path == "/vnc/status":
             return Reply({}, 404)
         if path == "/oma/window":
+            if window["state"] == "unknown":
+                return Reply({"error": "Not found"}, 404)
             if method == "POST":
                 window["state"] = "opening" if kwargs["json"]["open"] else "done"
             return Reply(dict(window))
@@ -1739,11 +1741,24 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
     assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
     assert not [method for method, _, _ in sent if method == "DELETE"]
     assert campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": False}) == shown("done")
-    # The person closed the window on that other site: the asked page is gone, as before.
+    # Once the person is done, or has closed the window, a page on another site is some other card's: the asked one is
+    # gone, as before, and finished cards' pages are closed again, although the agent may use the window for long.
+    for state in ("done", "closed"):
+        window["state"] = state
+        with pytest.raises(WorkspaceError, match="no longer open") as gone:
+            campaign_live_screen(root, "demo", publication_id)
+        assert gone.value.status == 410
+        directory_live._touched.clear()
+        assert directory_live.keep_open(home, "demo", step) is False
+        assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 1
+    # A browser that knows no windows is a broken setup, not a lost page: OMA must not open the page again and again.
+    window["state"], tabs[:] = "unknown", [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
+    for call in (lambda: campaign_live_screen(root, "demo", publication_id),
+                 lambda: campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": True})):
+        with pytest.raises(WorkspaceError, match="Restart OMA") as broken:
+            call()
+        assert broken.value.status == 503
     window["state"] = "closed"
-    with pytest.raises(WorkspaceError, match="no longer open") as gone:
-        campaign_live_screen(root, "demo", publication_id)
-    assert gone.value.status == 410
     tabs[:] = [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
     window["error"] = "spawn failed"
     assert campaign_live_screen(root, "demo", publication_id) == shown("closed", failed=True)
