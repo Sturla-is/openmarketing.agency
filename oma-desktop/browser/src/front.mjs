@@ -29,7 +29,8 @@ const json = (response, status, body) => response.writeHead(status, { 'Content-T
 const idle = { ok: true, engine: 'camoufox', browserConnected: false, browserRunning: false, activeTabs: 0, activeSessions: 0 };
 
 export class Front {
-  /** identity -> { state, moving?, tabs: [{ id, url, group, fields }], missing: [the same], last } while it isn't in the background server */
+  /** identity -> { state, moving?, tabs: [{ id, url, group, fields }], missing: [the same], closed: Set(id), last }
+   *  while it isn't in the background server */
   #windows = new Map();
   /** identity -> Map(the id agents know -> the id the server uses now) */
   #ids = new Map();
@@ -80,6 +81,7 @@ export class Front {
     await this.#settled(identity);
     const held = this.#windows.get(identity), server = held ? this.window : this.background;
     if (held) held.last = Date.now();
+    if (held && request.method === 'DELETE') this.#closing(held, url.pathname);
     // Looking for tabs doesn't need a browser that isn't there.
     if (!server.running && request.method === 'GET' && url.pathname === '/tabs') return json(response, 200, { running: true, tabs: [] });
     this.#busy.set(identity, (this.#busy.get(identity) ?? 0) + 1);
@@ -176,7 +178,7 @@ export class Front {
     if (held?.state === 'opening') return held.moving;
     if (held?.state === 'closing') await this.#settled(identity);
     if (!this.#windows.has(identity)) {
-      const mine = { state: 'opening', tabs: [], missing: [], last: Date.now() };
+      const mine = { state: 'opening', tabs: [], missing: [], closed: new Set(), last: Date.now() };
       this.#windows.set(identity, mine); this.#errors.delete(identity);
       mine.moving = this.#show(identity, mine, url);
       try {
@@ -282,6 +284,13 @@ export class Front {
     }
   }
 
+  /** The agent closes a page, a group of them or its session: when none is left then, no person has closed the window. */
+  #closing(held, path) {
+    const [, kind, id, group] = path.split('/').map(decodeURIComponent);
+    const meant = (page) => kind === 'sessions' || (id === 'group' ? page.group === group : page.id === id);
+    for (const page of [...held.tabs, ...held.missing]) if (meant(page)) held.closed.add(page.id);
+  }
+
   #known(identity, now) {
     for (const [known, current] of this.#ids.get(identity) ?? []) if (current === now) return known;
     return now;
@@ -312,7 +321,7 @@ export class Front {
       // None there means that the person closed the window. Its pages are the agent's work too.
       const now = pages && this.window.running ? await this.#pages(this.window, identity, held.tabs).catch(() => []) : [];
       await this.#release(identity);
-      const back = [...held.missing, ...(now.length ? now : held.tabs)];
+      const left = ({ id }) => !held.closed.has(id), back = [...held.missing.filter(left), ...(now.length ? now : held.tabs.filter(left))];
       if (pages && back.length) await this.#arrive(this.background, identity, back).catch(() => {}); // it says why itself
       else this.#ids.delete(identity);
     })().finally(() => this.#windows.delete(identity));

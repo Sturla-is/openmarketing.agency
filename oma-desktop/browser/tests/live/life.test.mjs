@@ -20,6 +20,11 @@ const until = async (what, check, ms = 20_000) => {
   assert.fail(`${what} didn't happen in ${ms} ms`);
 };
 const tab = async (ask, userId, url = site) => (await ask('POST', '/tabs', { userId, sessionKey: 'work', url })).body.tabId;
+/** Ends the browser that this server has started, without its server. */
+const quit = async (server) => {
+  const { processes } = platform();
+  assert.ok(await signal(familyOf(server, await processes()), 'SIGKILL', { processes }) > 0);
+};
 /** The browser with windows: its parts, not its server. */
 const windowed = (list) => list.filter(({ command }) => command.includes('Camoufox.app/Contents/MacOS') && command.includes('/tmp-window/'));
 
@@ -75,6 +80,10 @@ test('a role moves to a window and back with its sign-in and its tab', { skip, t
     assert.deepEqual(browser.status().windows, [{ identity: user, state: 'open' }]);
     const shown = windowed(await running());
     assert.ok(shown.length > 0 && shown.every(({ command }) => !command.includes('-headless')), 'a browser with windows runs');
+    if (process.platform === 'darwin') {
+      const [pid] = shown.filter(({ command }) => /MacOS\/camoufox /.test(command)).map((part) => part.pid);
+      assert.match(execFileSync('/usr/bin/lsappinfo', ['info', '-only', 'name', '-app', `#${pid}`], { encoding: 'utf8' }), /"OMA Browser"/, 'what the Dock says');
+    }
     assert.equal(await evaluate(ask, user, mine, signedIn), 'session=two|two', 'the same tab id, now in the window');
     assert.equal(await evaluate(ask, other, theirs, 'document.title'), 'Example Domain', 'other roles go on in the background');
     // The person signs in to something else in the window, and says it is done.
@@ -89,8 +98,8 @@ test('a role moves to a window and back with its sign-in and its tab', { skip, t
   } finally { await end(); }
 });
 
-test('what was typed in a form is there in the window, and back again', { skip, timeout: 90_000 }, async () => {
-  const { browser, ask, end } = await start();
+test('what was typed in a form is there in the window, and back again', { skip, timeout: 110_000 }, async () => {
+  const { browser, folder, servers, ask, end } = await start();
   const typed = `document.querySelector('#searchText input, input[name=search]').value`;
   try {
     const mine = await tab(ask, user, form);
@@ -100,6 +109,17 @@ test('what was typed in a form is there in the window, and back again', { skip, 
     await evaluate(ask, user, mine, `${typed} = 'a better title'`);
     await browser.closeWindow(user);
     assert.equal(await evaluate(ask, user, mine, typed), 'a better title');
+    // Now with six newer pages, and a person who quits the browser with Cmd+Q or a crash in place of pressing Done.
+    for (let more = 0; more < 6; more++) await tab(ask, user);
+    await browser.openWindow(user);
+    assert.equal(await evaluate(ask, user, mine, typed), 'a better title');
+    await evaluate(ask, user, mine, `${typed} = 'the last title'`);
+    await pause(4000);
+    await quit(servers.at(-1));
+    await until('noticing it', () => browser.status().windows.length === 0);
+    assert.equal(await evaluate(ask, user, mine, typed), 'the last title');
+    assert.equal((await ask('GET', `/tabs?userId=${user}`)).body.tabs.length, 7);
+    assert.ok(!readdirSync(join(folder, 'camofox')).filter((name) => name.endsWith('.log')).some((name) => /a made-up title|a better title/.test(readFileSync(join(folder, 'camofox', name), 'utf8'))), 'what is typed is in no log');
   } finally { await end(); }
 });
 
@@ -112,8 +132,7 @@ test('a person who quits the browser instead of closing the window keeps the sig
     const saved = () => readdirSync(join(folder, 'camofox/profiles'), { recursive: true }).filter((name) => name.endsWith('.json'))
       .some((name) => readFileSync(join(folder, 'camofox/profiles', name), 'utf8').includes('four'));
     await until('saving while the window is open', saved, 8000);
-    const { processes } = platform(), family = familyOf(servers.at(-1), await processes());
-    assert.ok(await signal(family, 'SIGKILL', { processes }) > 0, 'the browser that this window\'s server started');
+    await quit(servers.at(-1));
     await until('noticing it', () => browser.status().windows.length === 0);
     const [open] = (await ask('GET', `/tabs?userId=${user}`)).body.tabs;
     assert.equal(await evaluate(ask, user, open.tabId, signedIn), 'session=four|four');

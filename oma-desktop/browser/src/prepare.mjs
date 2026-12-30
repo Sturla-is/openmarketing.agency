@@ -1,11 +1,11 @@
 /**
  * What must be in an unpacked Camoufox folder before it starts, because the browser itself may not write there: a link
- * that Camofox looks for, a setting, and the ad blocker. Safe to run again.
+ * that Camofox looks for, a setting, OMA's name, and the ad blocker. Safe to run again.
  */
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -37,11 +37,22 @@ export async function unpack(url, sum, folder, minutes = 30) {
 // (platform/darwin.mjs). Each window waited 30 seconds for it. The browser reads no other settings this early.
 const DRAWS_ITSELF = 'pref("layers.gpu-process.enabled", false);';
 
+// What a person reads in the Dock and the menu bar. The browser's signature covers its programs only, not these files.
+const NAME = 'OMA Browser';
+
+function change(file, encoding, from, to) {
+  if (!existsSync(file)) return;
+  const old = readFileSync(file, encoding), now = old.replace(from, to);
+  if (now !== old) writeFileSync(file, now, encoding);
+}
+
 export async function completeBrowser(folder) {
   const app = join(folder, 'Camoufox.app', 'Contents'), beside = join(app, 'MacOS', 'properties.json');
   if (existsSync(app) && !existsSync(beside)) symlinkSync(join('..', 'Resources', 'properties.json'), beside);
   const early = join(app, 'Resources', 'camoufox.cfg');
   if (existsSync(early) && !readFileSync(early, 'utf8').includes(DRAWS_ITSELF)) appendFileSync(early, `\n${DRAWS_ITSELF}\n`);
+  change(join(app, 'Info.plist'), 'utf8', /(<key>CFBundleName<\/key>\s*<string>)[^<]*/, `$1${NAME}`);
+  change(join(app, 'Resources', 'en.lproj', 'InfoPlist.strings'), 'utf16le', /(CFBundleName\s*=\s*")[^"]*/, `$1${NAME}`);
   const blocker = join(folder, 'addons', 'UBO');
   if (!existsSync(join(blocker, 'manifest.json'))) await unpack(...BLOCKER, blocker, 0.5);
 }

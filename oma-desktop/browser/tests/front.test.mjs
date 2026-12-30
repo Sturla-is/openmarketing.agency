@@ -27,6 +27,10 @@ class Fake {
       const mine = this.tabs.get(id) ?? [], reply = (status, value) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
       if (url.pathname === '/health') return reply(200, { ok: true, browserRunning: true, name: this.name, activeSessions: this.tabs.size });
       const refused = this.refuse(`${request.method} ${url.pathname}`, body);
+      if (request.method === 'DELETE' && url.pathname.startsWith('/tabs/')) {
+        this.tabs.set(id, mine.filter(({ tabId, listItemId }) => url.pathname !== `/tabs/${tabId}` && url.pathname !== `/tabs/group/${listItemId}`));
+        return reply(200, { ok: true });
+      }
       if (refused && refused !== 'after' && request.method === 'DELETE') return reply(500, { error: 'It hangs' });
       if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
       if (request.method === 'GET' && url.pathname === '/tabs') return reply(200, { running: true, tabs: mine });
@@ -215,6 +219,22 @@ test('what was typed stays when the person closes the window instead of pressing
   window.tabs.set(user, []);
   await closed(user);
   assert.equal(background.tabs.get(user)[0].typed, 'their words');
+});
+
+test('a page that the agent closes in the window stays closed', async () => {
+  const [one, two] = [await open(user, 'https://one.example/'), await open(user, 'https://two.example/')];
+  await front.open(user); await front.done(user);
+  for (const [path, left] of [[`/tabs/${two}?userId=${user}`, [one]], [`/tabs/group/work?userId=${user}`, []]]) {
+    assert.equal((await ask('DELETE', path)).status, 200);
+    await front.close(user);
+    assert.deepEqual((await ask('GET', `/tabs?userId=${user}`)).body.tabs.map(({ tabId }) => tabId), left);
+    if (left.length) { await front.open(user); await front.done(user); }
+  }
+  // The role's whole session, too.
+  await open(user); await front.open(user);
+  await ask('DELETE', `/sessions/${user}`);
+  await closed(user);
+  assert.deepEqual((await ask('GET', `/tabs?userId=${user}`)).body.tabs, []);
 });
 
 test('a form that the page draws late still gets its text', async () => {
