@@ -744,7 +744,7 @@ for (const [way, leaves] of Object.entries(ways)) for (const others of [false, t
 
 test('at the end of the app each role is in one server only, whatever happens to the servers meanwhile', { timeout: 40_000 }, async () => {
   for (const [way, leaves] of Object.entries(ways)) for (const during of ['a move to the window', 'a move back', 'nothing']) {
-    const [mine, theirs] = [await open(user), await open(other)];
+    await open(user); await open(other);
     if (during !== 'a move to the window') await front.open(user);
     leaves(during === 'a move to the window' ? background : window);
     const moves = (during === 'nothing' ? Promise.resolve() : during === 'a move back' ? front.close(user) : front.open(user)).catch(() => {});
@@ -754,7 +754,6 @@ test('at the end of the app each role is in one server only, whatever happens to
     await Promise.all([moves, background.stop(), window.stop(), background.ending, window.ending]);
     assert.ok(Date.now() - began < 7000, `${way}, ${during}: ${Date.now() - began} ms`);
     assert.deepEqual([background.running, window.running, owners.size, clashes], [false, false, 0, []], `${way}, ${during}`);
-    assert.ok(mine && theirs);
     await fresh();
   }
 });

@@ -84,6 +84,9 @@ A move waits for the role's requests under way, up to a minute. When one takes l
 window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other windows stay. After
 20 seconds the window browser ends for all of them: it saves every sign-in, and all pages go back to the background.
 
+When a browser server has ended, also by a crash, something of its browser may still run for some seconds. Until that is gone, none of
+its roles opens on the other server, and the ended one doesn't start again.
+
 `completeBrowser` gives the browser the name that a person sees in the Dock, "OMA Browser". Its signature covers only its programs, so
 nothing has to be signed again. The browser's own menus still say Camoufox in a few places ("About", "Quit").
 
