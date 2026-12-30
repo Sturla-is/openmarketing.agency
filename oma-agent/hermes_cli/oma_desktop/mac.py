@@ -4,12 +4,14 @@ helpers make the larger part, and reads one process at a time."""
 from __future__ import annotations
 
 import ctypes
+import errno
 import os
 import signal
 from functools import cached_property
 from typing import TypeVar
 
 from hermes_cli.oma_desktop.machine import Memory, Pressure, Process, Seen
+from hermes_platform.host.facts import ram_total_bytes
 
 _T = TypeVar("_T")
 _ALL_PROCESSES, _BASIC_INFO, _USAGE_V1 = 1, 3, 1
@@ -70,7 +72,9 @@ class Mac:
         return value
 
     def memory(self) -> Memory:
-        total = self._value("hw.memsize", ctypes.c_uint64()).value // 1024
+        total = (ram_total_bytes() or 0) // 1024
+        if not total:
+            raise OSError("macOS did not say how much memory there is")
         free_percent = self._value("kern.memorystatus_level", ctypes.c_uint32()).value
         level = self._value("kern.memorystatus_vm_pressure_level", ctypes.c_uint32()).value
         return Memory(total, total * min(free_percent, 100) // 100, self._value("vm.swapusage", _Swap()).used // 1024,
@@ -87,11 +91,22 @@ class Mac:
                 found[pid] = Seen(info.parent, info.group, _started(info), info.status == _STOPPED)
         return found
 
-    def _basic(self, pid: int) -> _BasicInfo | None:
+    def gone(self, process: Process) -> bool:
+        info = self._answer(process.pid)
+        if info is None:
+            return ctypes.get_errno() in (errno.ESRCH, errno.EPERM)  # no such process, or its number is another account's
+        return info.status == _ENDED or _started(info) != process.started
+
+    def _answer(self, pid: int) -> _BasicInfo | None:
         info = _BasicInfo()
         size = ctypes.sizeof(info)
-        if self._system.proc_pidinfo(pid, _BASIC_INFO, ctypes.c_uint64(0), ctypes.byref(info), size) != size:
-            return None  # gone, or another account's
+        ctypes.set_errno(0)
+        return info if self._system.proc_pidinfo(pid, _BASIC_INFO, ctypes.c_uint64(0), ctypes.byref(info), size) == size else None
+
+    def _basic(self, pid: int) -> _BasicInfo | None:
+        info = self._answer(pid)
+        if info is None:
+            return None
         mine = info.ids[0] == os.getuid()  # windows-footgun: ok — only macOS loads this module
         return info if mine and info.status != _ENDED else None
 

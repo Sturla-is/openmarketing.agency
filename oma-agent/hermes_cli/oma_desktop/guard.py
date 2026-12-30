@@ -24,6 +24,7 @@ _SILENT = 10.0
 _STARTS = 5.0
 _RETRY = 5.0
 _ENDS = 5.0
+_LAST_TRIES = 50
 
 
 class Guard:
@@ -138,16 +139,21 @@ def main() -> None:
             line = ""
             _wake(machine, watched)
         if line is None:
-            _wake(machine, watched)
+            for _ in range(_LAST_TRIES):
+                if not (watched := _wake(machine, watched)):
+                    break
+                time.sleep(0.1)
             return
         if words := line.split():
             watched.add(Process(int(words[0]), float(words[1])))
 
 
-def _wake(machine, watched: set[Process]) -> None:
-    for process in list(watched):
-        if not machine.resume(process):
-            watched.discard(process)
+def _wake(machine, watched: set[Process]) -> set[Process]:
+    """Forgets those that are gone, and returns those about which the system says nothing."""
+    left = {process for process in watched if not machine.resume(process)}
+    gone = {process for process in left if machine.gone(process)}
+    watched -= gone
+    return left - gone
 
 
 if __name__ == "__main__":

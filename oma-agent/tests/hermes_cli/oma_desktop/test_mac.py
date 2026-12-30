@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
-from hermes_cli.oma_desktop import governor, guard as guard_module
+from hermes_cli.oma_desktop import governor, guard as guard_module, machine as machine_module
 from hermes_cli.oma_desktop.guard import Guard
 from hermes_cli.oma_desktop.machine import Process, this_machine
 from utils.files import atomic_json_write
@@ -107,6 +107,25 @@ def test_this_macs_own_programs_get_no_signal_though_each_one_looks_like_a_rende
     assert set(sent) == {sleeper.pid}
 
 
+def test_a_program_is_gone_only_when_the_system_says_so(sleeper, monkeypatch):
+    mac, ended = this_machine(), subprocess.Popen(["/usr/bin/true"])
+    process = Process(ended.pid, 1.0)
+    os.waitid(os.P_PID, ended.pid, os.WEXITED | os.WNOWAIT)
+    assert mac.gone(process)  # it only waits for its parent now
+    ended.wait()
+    assert mac.gone(process) and mac.gone(Process(1, 1.0)) and mac.gone(Process(sleeper.pid, sleeper.started - 5))
+    assert not mac.gone(sleeper)
+    monkeypatch.setattr(mac, "_system", SimpleNamespace(proc_pidinfo=lambda *_: 0))
+    assert not mac.gone(sleeper) and not mac.resume(sleeper)
+
+
+def test_the_helper_forgets_only_what_is_gone():
+    machine = SimpleNamespace(resume=lambda process: process.pid == 10, gone=lambda process: process.pid == 20)
+    watched = {Process(10, 1.0), Process(20, 1.0), Process(30, 1.0)}
+    guard_module._wake(machine, watched)
+    assert watched == {Process(10, 1.0), Process(30, 1.0)}
+
+
 def test_a_new_helper_knows_what_the_last_one_knew(sleeper):
     mac, guard = this_machine(), Guard()
     assert guard.watch([sleeper]) and mac.stop(sleeper)
@@ -150,6 +169,11 @@ def test_a_helper_that_never_answers_is_ended(sleeper, monkeypatch, tmp_path):
     assert not guard.watch([sleeper])
     assert time.monotonic() - began < 5
     assert [helper.poll() for helper in started] == [-signal.SIGKILL]  # windows-footgun: ok — this file runs on macOS only
+
+
+def test_there_is_no_module_yet_for_another_system(monkeypatch):
+    monkeypatch.setattr(machine_module, "os_family", lambda: "win32")
+    assert this_machine() is None
 
 
 def test_reads_the_memory_of_this_computer():

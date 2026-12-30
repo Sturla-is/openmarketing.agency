@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from typing import Literal, NamedTuple, Protocol
+
+from hermes_platform.host.facts import os_family
 
 Pressure = Literal["ok", "elevated", "critical"]
 
@@ -55,14 +56,18 @@ class Machine(Protocol):
     def stop(self, process: Process) -> bool:
         """Freeze it where it is. False when it is gone."""
 
-    def resume(self, process: Process) -> bool: ...
+    def resume(self, process: Process) -> bool:
+        """False when it is gone, and when the system gives no answer."""
+
+    def gone(self, process: Process) -> bool:
+        """True only when the system says that it has ended."""
 
     def lower_priority(self, process: Process) -> None: ...
 
 
 def this_machine() -> Machine | None:
     """``None`` on a system that has no module yet: nothing is then held or slowed down."""
-    if sys.platform == "darwin":
+    if os_family() == "darwin":
         from hermes_cli.oma_desktop.mac import Mac
 
         return Mac()

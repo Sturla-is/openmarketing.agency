@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder
@@ -33,6 +33,8 @@ _SLICE = 5.0  # seconds of running over which steady work is judged
 _BUSY, _IDLE = 0.7, 0.05  # CPUs
 _BUSY_SLICES, _IDLE_SLICES = 4, 6
 _SAME_START = 0.002  # seconds: the command file has the system's own time, perhaps rounded
+_CLEANS_UP = 5.0  # seconds for a command that is being ended. The sandbox forces it after one
+_HUNG = 5.0  # seconds without a look, after which the helper may have woken all
 _KEPT = 60.0  # seconds a command's held time stays after its end: its caller still reads its output against the limit
 
 
@@ -47,6 +49,7 @@ class _Job:
     heavy: bool = False
     frozen: bool = False
     on_hold: bool = False  # frozen until something changes, not for a moment
+    ended_until: float = 0.0  # somebody ends it, so OMA doesn't freeze it
     began: bool = False  # it has had its turn
     held: float = 0.0
     renders: set[Process] = field(default_factory=set)  # those of its members that make the video
@@ -105,7 +108,7 @@ class Governor:
         self._app = os.getppid() if app is None else app  # its other processes count too
         self._jobs: dict[str, _Job] = {}
         self._refused: set[str] = set()
-        self._any_frozen = False  # perhaps
+        self._stopped: dict[Process, bool] = {}  # all that stand still because of OMA, and whether a look has seen that
         self._turn: str | None = None
         self._budget = Budget(machine.cores * folder.cpu_share())
         self._others, self._others_used = 0.0, dict[Process, float]()
@@ -127,8 +130,7 @@ class Governor:
             self.close()
 
     def close(self) -> None:
-        for job in self._jobs.values():
-            self._let_run(job)
+        self._wake(self._stopped)
         self._save([])
         self._guard.close()
 
@@ -149,13 +151,18 @@ class Governor:
             else:
                 used += now_used
         self._budget.pass_time(passed, used, taken)
-        holds = self._holds()
+        holds, still = self._holds(), set[Process]()
         for name, job in self._jobs.items():
             if job.heavy:
                 self._lower(job)
             held = holds.get(name) is not None
-            self._set(job, not job.recording and (held or self._must_slow(name, job)))
-            job.on_hold = job.on_hold or held and job.frozen
+            job.frozen = not job.recording and now >= job.ended_until and (held or self._must_slow(name, job))
+            if job.frozen:
+                still |= job.members
+            elif job.on_hold:
+                self._wake(job.members & self._stopped.keys(), gap=min(0.1, 1 / max(1, len(job.members))))
+            job.on_hold = job.frozen and (job.on_hold or held)
+        self._keep_still(still)
         self._write(now, holds)
         return _FAST if self._budget.short or (self._turn and not holds.get(self._turn)) else _SLOW
 
@@ -199,7 +206,7 @@ class Governor:
     def _scan(self, now: float) -> None:
         passed, self._scanned = now - self._scanned, now
         if not self._guard.beat():
-            self._let_all_run()
+            self._wake(self._stopped)
         self._paused, self._battery = self._folder.paused(), self._folder.battery_low()
         self._start_now = self._folder.start_now()
         self._budget.cpus = self._machine.cores * self._folder.cpu_share()
@@ -227,7 +234,8 @@ class Governor:
             self._refresh(job, seen, children)
             if not job.members:  # also when its file is gone: what it left in the background still counts
                 del self._jobs[name]
-        self._guard.forget({process for job in self._jobs.values() for process in job.members})
+        self._check_stopped(now, passed, seen)
+        self._guard.forget({process for job in self._jobs.values() for process in job.members} | self._stopped.keys())
         self._count_others(passed, seen, children)
 
     def _found(self, command: Command, seen: Mapping[int, Seen], children: Mapping[int, list[int]]) -> _Job | None:
@@ -244,7 +252,7 @@ class Governor:
         job = _Job(command, members, held=self._held.get(command.id, 0.0))
         if self._written is None:  # it ran before this governor did, so what it has used isn't from now
             job.used = job.spent = sum(self._machine.cpu_seconds(process.pid) for process in members)
-        self._let_run(job)  # whatever an earlier governor left frozen
+        self._stopped |= {process: True for process in members if seen[process.pid].stopped}  # by an earlier governor
         return job
 
     def _members(self, roots: set[int], group: int | None, seen: Mapping[int, Seen],
@@ -262,16 +270,15 @@ class Governor:
         members = self._members(alive, group, seen, children)
         if members is None:
             logger.warning("Command %s now reaches OMA itself, so OMA leaves it alone.", job.command.id)
-            self._let_run(job)
             self._refused.add(job.command.id)
-        job.members = members or set()
+            job.members = set()
+        else:  # the system can leave one out of a list
+            job.members = members | {process for process in job.members if process.pid not in seen and not self._machine.gone(process)}
         started = {process.pid: self._machine.arguments(process.pid) for process in job.members}
         job.recording = any(map(is_recording, started.values()))
         renders = _tree({pid for pid, words in started.items() if is_render(words)}, None, seen, children)
         job.renders = {Process(pid, seen[pid].started) for pid in renders}
         job.render = job.render or bool(renders)
-        if job.frozen and not all(seen[process.pid].stopped for process in job.members):
-            job.frozen = False  # it had a child just before the freeze, or somebody woke it: `step` freezes all again
 
     def _count_others(self, passed: float, seen: Mapping[int, Seen], children: Mapping[int, list[int]]) -> None:
         """The agents and the rest of the app, without the commands: the budget is for all of it."""
@@ -284,34 +291,43 @@ class Governor:
         self._others_used = used
 
     # --- how it is done
-    def _set(self, job: _Job, frozen: bool) -> None:
-        if frozen == job.frozen:
+    def _keep_still(self, still: set[Process]) -> None:
+        """These and no others, and none while there is no helper, also not while a new one starts."""
+        self._wake(self._stopped.keys() - still if self._guard.alive else self._stopped)
+        if still and self._guard.watch(still):
+            for process in still - self._stopped.keys():
+                self._stopped[process] = False
+                if not self._machine.stop(process):
+                    del self._stopped[process]
             return
-        if not frozen:
-            self._let_run(job, gap=min(0.1, 1 / max(1, len(job.members))) if job.on_hold else 0.0)
-            return
-        if not self._guard.alive:  # nothing stays frozen while a new one starts
-            self._let_all_run()
-        if self._guard.watch(job.members):
-            self._any_frozen = job.frozen = True
-            for process in job.members:
-                self._machine.stop(process)
-        else:
-            self._let_all_run()
+        self._wake(self._stopped)
+        for job in self._jobs.values():
+            job.frozen = False
 
-    def _let_all_run(self) -> None:
-        """Also a command that is frozen only in part, as one with a new child is."""
-        if self._any_frozen:
-            for job in self._jobs.values():
-                self._let_run(job)
-            self._any_frozen = False
+    def _wake(self, processes: Iterable[Process], *, gap: float = 0.0) -> None:
+        """Newest first: a parent that waits for its child's answer must find it there before its own time limit rings.
 
-    def _let_run(self, job: _Job, *, gap: float = 0.0) -> None:
-        """Newest first: a parent that waits for its child's answer must find it there before its own time limit rings."""
-        for process in sorted(job.members, key=lambda process: process.started, reverse=True):
-            self._machine.resume(process)
+        One for which the system gives no answer stays in the list, so the next step tries again."""
+        for process in sorted(processes, key=lambda process: process.started, reverse=True):
+            if self._machine.resume(process) or self._machine.gone(process):
+                del self._stopped[process]
             time.sleep(gap)
-        job.frozen = job.on_hold = False
+
+    def _check_stopped(self, now: float, passed: float, seen: Mapping[int, Seen]) -> None:
+        """Whoever ends a command wakes it first, or it wouldn't hear that. So OMA lets one go on that somebody else woke."""
+        woken = set()
+        for process, sure in self._stopped.items():
+            there = seen.get(process.pid)
+            if there and there.started == process.started:
+                if there.stopped:
+                    self._stopped[process] = True
+                elif sure and passed < _HUNG:
+                    woken.add(process)
+                else:  # the system is slow, or the helper woke it
+                    self._machine.stop(process)
+        for job in self._jobs.values():
+            if job.members & woken:
+                job.ended_until = now + _CLEANS_UP
 
     def _lower(self, job: _Job) -> None:
         """Not the shell around the render: what it starts next would inherit this for good, also a live recording."""

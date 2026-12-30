@@ -27,7 +27,7 @@ class Computer:
         self.now, self.pressure = 100.0, "ok"
         self.work, self.words, self.used, self.stopped, self.parents, self.groups = {}, {}, {}, set(), {}, {}
         self.touched, self.frozen, self.lowered = set(), set(), set()  # since the test last cleared them
-        self.silent = False
+        self.silent, self.hidden = False, set()  # it says nothing, or nothing about these
         self.start(3, ["login"], 0.0)  # a computer always runs something
 
     def start(self, pid, words, cpus, parent=1, group=None):
@@ -50,7 +50,8 @@ class Computer:
         return Memory(16, 8, 0, self.pressure)
 
     def processes(self):
-        return {} if self.silent else {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped) for pid in self.work}
+        return {} if self.silent else {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped)
+                                       for pid in self.work if pid not in self.hidden}
 
     def cpu_seconds(self, pid, *, children=True):
         return self.used[pid] if pid in self.work else 0.0
@@ -65,9 +66,14 @@ class Computer:
         return True
 
     def resume(self, process):
+        if process.pid not in self.work or process.pid in self.hidden:
+            return False
         self.touched.add(process.pid)
         self.stopped.discard(process.pid)
         return True
+
+    def gone(self, process):
+        return process.pid not in self.work
 
     def lower_priority(self, process):
         self.touched.add(process.pid)
@@ -391,6 +397,82 @@ def test_all_runs_again_when_no_new_helper_starts(desk):
     desk.computer.touched.clear()
     desk.pass_time(10)
     assert desk.computer.touched <= desk.computer.lowered  # and nobody is woken again and again
+
+
+def test_a_film_that_starts_programs_while_it_is_slowed_goes_on(desk):
+    """Each one starts just before a freeze, so the freeze misses it."""
+    desk.run("film", 10, FFMPEG, 8)
+    desk.pass_time(4)
+    for pid in range(100, 140):
+        while 10 not in desk.computer.stopped:
+            desk.pass_time(0.01)
+        desk.computer.start(pid, NODE, 0.01, parent=10)
+        used = desk.computer.used[10]
+        desk.pass_time(3)
+        assert desk.computer.used[10] - used > 10
+
+
+@pytest.mark.parametrize("missed", [{20}, {21}, {20, 21}])
+@pytest.mark.parametrize("until_its_turn", [False, True])
+def test_a_held_program_that_a_look_misses_goes_on_later(desk, missed, until_its_turn):
+    desk.run("first", 10, FFMPEG, 8)
+    desk.run("second", 20, ["node", "render.mjs"], 1)
+    desk.computer.start(21, FFMPEG, 8, parent=20)
+    desk.pass_time(5)
+    assert {20, 21} <= desk.computer.stopped
+    desk.computer.hidden = missed
+    if until_its_turn:
+        desk.finish("first", 10)
+    desk.pass_time(2)
+    desk.computer.hidden = set()
+    if not until_its_turn:
+        desk.pass_time(2)
+        assert {20, 21} <= desk.computer.stopped
+        desk.finish("first", 10)
+    desk.pass_time(3)
+    before = desk.computer.used[20], desk.computer.used[21]
+    desk.pass_time(3)
+    assert desk.computer.used[20] > before[0] + 1 and desk.computer.used[21] > before[1] + 8
+
+
+def test_a_held_command_that_is_being_ended_may_clean_up(desk):
+    """Who ends it wakes it first, or it wouldn't hear that it shall end."""
+    desk.run("first", 10, FFMPEG, 8)
+    desk.run("second", 20, ["node", "render.mjs"], 0.5)
+    desk.computer.start(21, FFMPEG, 8, parent=20)
+    desk.pass_time(5)
+    assert {20, 21} <= desk.computer.stopped
+    desk.computer.stopped -= {20, 21}
+    desk.computer.frozen.clear()
+    desk.pass_time(3)
+    assert not {20, 21} & desk.computer.frozen
+    desk.pass_time(4)  # it didn't end
+    assert {20, 21} <= desk.computer.stopped
+
+
+def test_what_the_helper_woke_after_a_hang_is_held_again_at_once(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    desk.computer.stopped.clear()
+    desk.computer.wait(12)
+    desk.pass_time(0.1)
+    assert 20 in desk.computer.stopped
+
+
+def test_a_program_that_did_not_stop_is_stopped_again(desk, monkeypatch):
+    stop, late = desk.computer.stop, []
+
+    def first_time_too_late(process):
+        if process.pid in late:
+            return stop(process)
+        late.append(process.pid)
+        return True
+    monkeypatch.setattr(desk.computer, "stop", first_time_too_late)
+    desk.run("a", 10, FFMPEG, 4)
+    desk.run("b", 20, FFMPEG, 4)
+    desk.pass_time(5)
+    assert 20 in late and 20 in desk.computer.stopped
 
 
 def test_all_runs_again_when_a_look_fails(desk, monkeypatch):
