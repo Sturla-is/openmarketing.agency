@@ -12,8 +12,8 @@ export type EngineEvents = {
   ready(request: StartRequest, life: AbortSignal): Promise<void>;
   /** OMA runs. Never called for a helper that ended while `ready` was at work. */
   running(request: StartRequest): void;
-  /** It failed too often. Nothing runs until `start` is called again. `error` is what the app itself ran into, if it did. */
-  gaveUp(reason: string, error?: unknown): void;
+  /** It failed too often. Nothing runs until `start` is called again. */
+  gaveUp(reason: string, error: unknown): void;
 };
 export type EngineParts = {
   prepare(signal: AbortSignal): Promise<StartRequest>;
@@ -31,6 +31,15 @@ export type EngineParts = {
 
 /** Another try alone doesn't help, so the person hears about it at once. */
 export class NeedsPerson extends Error {}
+/** Something outside this computer that may work a moment later, such as the network right after a login. */
+export class TryAgain extends Error {}
+
+const words = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+/** For a step that fails in the same way at each try, unless it says `TryAgain`. */
+export async function onlyWithPerson<T>(action: () => T | Promise<T>): Promise<T> {
+  try { return await action(); } catch (error) { throw error instanceof TryAgain ? error : new NeedsPerson(words(error), { cause: error }); }
+}
 
 /** Waits between tries. After the last one OMA gives up, unless it ran well for ten minutes. */
 export const waits = [1_000, 5_000, 15_000];
@@ -64,24 +73,23 @@ export class Engine {
     let tries = 0, ran = false;
     while (!stopped.aborted) {
       this.events.starting(ran);
-      let readyAt: number | undefined, reason = '', failed: unknown;
-      try { reason = await this.once(stopped, () => { readyAt = now(); ran = true; }); }
-      catch (error) { reason = error instanceof Error ? error.message : String(error); failed = error; }
+      let readyAt: number | undefined, failure: unknown;
+      try { failure = await this.once(stopped, () => { readyAt = now(); ran = true; }); } catch (error) { failure = error; }
       if (stopped.aborted) return;
-      log(`OMA stopped by itself: ${reason}`);
+      log(`OMA stopped by itself: ${words(failure)}`);
       if (readyAt !== undefined && now() - readyAt > wellMs) tries = 0;
-      if (failed instanceof NeedsPerson || tries === waits.length) { this.events.gaveUp(reason, failed); return; }
+      if (failure instanceof NeedsPerson || tries === waits.length) { this.events.gaveUp(words(failure), failure); return; }
       await wait(waits[tries++], stopped);
     }
   }
 
-  /** One life of the helper. Returns why it ended. */
-  private async once(stopped: AbortSignal, onReady: () => void): Promise<string> {
+  /** One life of the helper. Returns why it ended, as an error. */
+  private async once(stopped: AbortSignal, onReady: () => void): Promise<unknown> {
     const request = await this.parts.prepare(stopped);
-    if (stopped.aborted) return '';
+    if (stopped.aborted) return undefined;
     const helper = this.parts.spawn(), send = (message: StartRequest | Command) => { helper.stdin.write(`${JSON.stringify(message)}\n`); };
     const over = new AbortController(), life = AbortSignal.any([stopped, over.signal]);
-    let reason = 'the helper ended', timer: ReturnType<typeof setTimeout> | undefined;
+    let failure: unknown = new Error('the helper ended'), timer: ReturnType<typeof setTimeout> | undefined;
     const ended = new Promise<void>(resolve => {
       // Its last line, with the reason, can come after its end: `close` is after both. A program that holds its output open must not
       // hold up the next start.
@@ -91,7 +99,7 @@ export class Engine {
         const late = setTimeout(resolve, this.parts.lastWordsMs ?? 2_000);
         helper.once('close', () => clearTimeout(late));
       });
-      helper.once('error', error => { reason = error.message; over.abort(); resolve(); });
+      helper.once('error', error => { failure = error; over.abort(); resolve(); });
     });
     const stop = () => {
       send({ do: 'stop' });
@@ -100,7 +108,7 @@ export class Engine {
     helper.stdin.on('error', () => { /* it is gone; its exit is what counts */ });
     helper.stderr.setEncoding('utf8').on('data', (text: string) => this.parts.log(text.trimEnd()));
     helper.stdout.on('data', lineReader<HelperEvent>(message => {
-      if (message.event === 'failed') reason = message.reason;
+      if (message.event === 'failed') failure = Object.assign(new Error(message.reason), { code: message.code });
       else if (message.event === 'part') this.parts.log(`${message.part} ${message.running ? 'runs again' : 'stopped and is started again'}`);
       else if (message.event === 'ready' && !life.aborted) {
         this.events.ready(request, life).then(() => {
@@ -109,7 +117,7 @@ export class Engine {
           this.events.running(request);
         }, error => {
           if (life.aborted) return;
-          reason = error instanceof Error ? error.message : String(error);
+          failure = error;
           stop();
         });
       }
@@ -124,6 +132,6 @@ export class Engine {
       stopped.removeEventListener('abort', stop);
       await this.parts.sweep();
     }
-    return reason;
+    return failure;
   }
 }

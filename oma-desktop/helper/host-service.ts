@@ -1,9 +1,10 @@
 /**
  * The host service of the server version (`oma-cli/src/host-app-manager.ts`) without its apps, domains, tunnels, updates and
  * backups, which OMA Desktop doesn't have. The agent and the Console still ask it: for the installed apps (none), whether
- * agents' commands are isolated (always), and for changes to this computer (refused). It also holds the port, so no other
- * program can stand there and collect OMA's keys.
+ * agents' commands are isolated (always), whether usage data may be sent, and for changes to this computer (refused). It also
+ * holds the port, so no other program can stand there and collect OMA's keys.
  */
+import { analyticsChoice } from './analytics';
 import { sandboxState } from './extra-parts';
 import { AppBridgeError, reply, serveHostAppManager, type AppManagerBackend } from '../../oma-cli/src/host-app-manager';
 import type { BrokerHostService } from '../../oma-cli/src/broker-host-service';
@@ -29,11 +30,11 @@ const noHost: BrokerHostService = {
   async close() { /* nothing is open */ },
 } as unknown as BrokerHostService;
 
-export function serveHost({ port, credentials, brokerKey, desktop }: {
-  port: number; brokerKey: string; desktop: Record<string, string>;
+export function serveHost({ port, credentials, brokerKey, desktop, oma }: {
+  port: number; brokerKey: string; oma: string; desktop: Record<string, string>;
   credentials: { operatorKey: string; inventoryKey: string; provisionKey: string };
 }) {
   const { operatorKey, inventoryKey, provisionKey } = credentials;
   return serveHostAppManager({ port, operatorKey, inventoryKey, provisionKey, adapter: noApps,
-    broker: { key: brokerKey, service: noHost }, sandbox: () => sandboxState(desktop) });
+    broker: { key: brokerKey, service: noHost }, sandbox: () => sandboxState(desktop), analytics: analyticsChoice(oma) });
 }

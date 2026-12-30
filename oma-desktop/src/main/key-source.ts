@@ -6,6 +6,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { TryAgain } from './engine';
 
 export type AgentSettings = Record<string, string | boolean>;
 export type Installation = { id: string; secret: string; appVersion: string };
@@ -28,19 +29,40 @@ export function checkSettings(text: string): AgentSettings {
   return settings as AgentSettings;
 }
 
+/** The start of an answer: enough to see that it is too long. Something on the way to the server could send without an end. */
+async function shortText({ body }: Response): Promise<string> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of (body ?? []) as AsyncIterable<Uint8Array>) {
+    parts.push(part);
+    if ((size += part.length) > limit) break; // This also ends the download.
+  }
+  return Buffer.concat(parts).toString();
+}
+
+/** What a server says when it can't answer now: too slow, too many questions, or a fault of its own. */
+const notNow = (status: number) => status >= 500 || [408, 425, 429].includes(status);
+
 /** One HTTPS request to OMA's server. README.md describes what the server has to answer; it doesn't exist yet. */
 export function serverKeys(address: string, request: typeof fetch = fetch): KeySource {
   const url = new URL('v1/desktop/installations', address.endsWith('/') ? address : `${address}/`);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('The key server needs a plain https:// address.');
   return {
     async read({ id, secret, appVersion }) {
-      const answer = await request(url, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
-        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ installationId: id, appVersion, platform: process.platform, arch: process.arch }),
-      });
-      if (!answer.ok) { await answer.body?.cancel(); throw new Error(`The key server answered ${answer.status}.`); }
-      return checkSettings(await answer.text());
+      let answer: Response, text: string;
+      try {
+        answer = await request(url, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
+          headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ installationId: id, appVersion, platform: process.platform, arch: process.arch }),
+        });
+        text = await shortText(answer);
+      } catch (error) { // No network yet, no address for the name, or no answer in time.
+        const { name, cause } = error as Error, { code } = (cause ?? {}) as NodeJS.ErrnoException;
+        throw new TryAgain(`The key server can't be reached (${code ?? name}).`, { cause: error });
+      }
+      if (!answer.ok) throw new (notNow(answer.status) ? TryAgain : Error)(`The key server answered ${answer.status}.`);
+      return checkSettings(text);
     },
   };
 }

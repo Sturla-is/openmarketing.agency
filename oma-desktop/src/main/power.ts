@@ -8,7 +8,7 @@ export function watchPower({ file, source, online, everyMs = 10_000, now = () =>
   file: string; source: PowerSource; online(): boolean; everyMs?: number; now?: () => Date;
 }) {
   let asked = 0, written = '';
-  let state: PowerState = { onBattery: source.onBattery(), batteryPercent: null, asleep: false, resumedAt: null, online: online() };
+  let state: PowerState = { onBattery: false, batteryPercent: null, asleep: false, resumedAt: null, online: online() };
   /** With a full disk, for example, nothing can be written. The next look tries again. */
   const set = (change: Partial<PowerState> = {}) => {
     state = { ...state, ...change };
@@ -16,7 +16,7 @@ export function watchPower({ file, source, online, everyMs = 10_000, now = () =>
     if (text === written) return;
     try { writeJson(file, state); written = text; } catch { /* the file is as before */ }
   };
-  set();
+  set(); // Not what an earlier start left there. The battery follows as soon as its level is known.
   /** Both together, so nobody reads "on battery" without its level. A newer answer wins. */
   const look = async (onBattery = source.onBattery()) => {
     const mine = ++asked, percent = onBattery ? await source.batteryPercent().catch(() => null) : null;

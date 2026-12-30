@@ -3,7 +3,8 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { Engine, NeedsPerson, waits } from '../src/main/engine';
+import { Engine, NeedsPerson, onlyWithPerson, waits } from '../src/main/engine';
+import { fullDiskCode } from '../src/shared/disk';
 import type { StartRequest } from '../src/shared/protocol';
 
 const request = { dir: '/a/b/oma' } as StartRequest;
@@ -26,14 +27,14 @@ class Helper extends EventEmitter {
 }
 
 function engine({ polite = true, prepare = async () => request, ready = async (_: AbortSignal) => {}, time = { now: 0 } } = {}) {
-  const helpers: Helper[] = [], seen: string[] = [], waited: number[] = [];
+  const helpers: Helper[] = [], seen: string[] = [], waited: number[] = [], errors: unknown[] = [];
   const parts = new Engine({
     prepare, log: text => seen.push(`log ${text}`), sweep: async () => { seen.push('sweep'); }, stopMs: 30, lastWordsMs: 30, now: () => time.now,
     spawn: () => { helpers.push(new Helper(polite)); return helpers.at(-1) as unknown as ChildProcessWithoutNullStreams; },
     wait: async ms => { waited.push(ms); await turn(); },
-  }, { starting: again => seen.push(again ? 'again' : 'first'), ready: (_, life) => ready(life), running: () => seen.push('ready'), gaveUp: reason => seen.push(`gave up: ${reason}`) });
+  }, { starting: again => seen.push(again ? 'again' : 'first'), ready: (_, life) => ready(life), running: () => seen.push('ready'), gaveUp: (reason, error) => { seen.push(`gave up: ${reason}`); errors.push(error); } });
   const settle = async () => { for (let i = 0; i < 12; i++) await turn(); };
-  return { parts, helpers, seen, waited, settle, time };
+  return { parts, helpers, seen, waited, errors, settle, time };
 }
 
 test('it gives the helper its settings, and a stop leaves nothing', async () => {
@@ -70,6 +71,26 @@ test('after a crash it starts again, each time a little later, and then gives up
   await settle();
   assert.equal(helpers.length, waits.length + 2);
   await parts.stop();
+});
+
+test('a full disk is known at the end, wherever it stopped OMA', async () => {
+  const full = () => Object.assign(new Error('write'), { code: 'ENOSPC' });
+  const inApp = engine({ prepare: () => onlyWithPerson(async () => { throw full(); }) });
+  inApp.parts.start();
+  await inApp.settle();
+  assert.ok(inApp.errors[0] instanceof NeedsPerson);
+  const inHelper = engine(), atSignIn = engine({ ready: async () => { throw full(); } });
+  for (const [{ parts, helpers, settle }, event] of [[inHelper, { event: 'failed', reason: 'write', code: 'ENOSPC' }], [atSignIn, { event: 'ready' }]] as const) {
+    parts.start();
+    for (let i = 0; i <= waits.length; i++) {
+      await settle();
+      helpers[i].say(event);
+      await settle();
+      helpers[i].end(1);
+    }
+    await settle();
+  }
+  assert.deepEqual([inApp, inHelper, atSignIn].map(({ errors }) => errors.map(fullDiskCode)), [['ENOSPC'], ['ENOSPC'], ['ENOSPC']]);
 });
 
 test('why the helper ended counts, also when its last line comes after its end', async () => {

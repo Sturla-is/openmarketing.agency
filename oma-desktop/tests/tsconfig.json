@@ -1,5 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "module": "Preserve", "moduleResolution": "Bundler", "rootDir": "..", "noEmit": true },
-  "include": ["*.ts"]
+  "include": ["*.ts"],
+  "//exclude": "It uses oma-cli's code, so the helper's settings check it.",
+  "exclude": ["analytics.test.ts"]
 }

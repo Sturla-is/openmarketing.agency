@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { Engine, NeedsPerson, onlyWithPerson, TryAgain } from '../src/main/engine';
 import { checkSettings, chooseKeySource, fileKeys, serverKeys } from '../src/main/key-source';
 import { Owner, type RunAction } from '../src/main/owner';
 
@@ -31,6 +32,41 @@ test('the server gets one private request for this installation', async () => {
   assert.deepEqual(JSON.parse(String(body)), { installationId: 'an-id', appVersion: '1.0.0', platform: process.platform, arch: process.arch });
   await assert.rejects(serverKeys('https://keys.example', answer(403, key)).read(installation), /answered 403/);
   for (const address of ['http://keys.example', 'https://me:secret@keys.example']) assert.throws(() => serverKeys(address));
+});
+
+test('a network that is not there yet is asked again, and a real no needs the person', async () => {
+  const saying = (status: number, body = '') => async () => new Response(body, { status });
+  const broken = (code: string) => async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }); };
+  const cutOff = async () => new Response(new ReadableStream({ start(stream) { stream.enqueue(Buffer.from('{')); stream.error(new TypeError('terminated')); } }));
+  const read = (answer: () => Promise<Response>) => onlyWithPerson(() => serverKeys('https://keys.example', answer as unknown as typeof fetch).read(installation)).then(() => 'keys', error => error as Error);
+  for (const answer of [broken('ENOTFOUND'), broken('ECONNREFUSED'), cutOff, async () => { throw new DOMException('too late', 'TimeoutError'); }, ...[408, 429, 500, 502, 503].map(status => saying(status, key))]) {
+    const error = await read(answer);
+    assert.ok(error instanceof TryAgain, String(error));
+    assert.doesNotMatch(error.message, new RegExp(`${key}|${installation.secret}`));
+  }
+  for (const answer of [...[400, 401, 403, 404].map(status => saying(status)), saying(200, 'not JSON'), saying(200, JSON.stringify({ ...good, modelKey: '' }))]) {
+    const error = await read(answer);
+    assert.ok(error instanceof NeedsPerson && !(error instanceof TryAgain), String(error));
+  }
+  assert.ok(await onlyWithPerson(() => { throw new Error('There is no key source.'); }).catch(error => error) instanceof NeedsPerson);
+
+  // At a login: twice there is no Wi-Fi yet, then the server answers.
+  const answers = [broken('ENOTFOUND'), broken('ENOTFOUND'), saying(200, JSON.stringify(good))], waited: number[] = [];
+  const got = await new Promise((resolve, reject) => {
+    const engine = new Engine({
+      prepare: async () => { resolve(await onlyWithPerson(() => serverKeys('https://keys.example', answers.shift() as unknown as typeof fetch).read(installation))); void engine.stop(); throw new Error('enough for this test'); },
+      spawn: () => { throw new Error('nothing starts here'); }, sweep: async () => {}, log: () => {}, wait: async ms => { waited.push(ms); },
+    }, { starting() {}, ready: async () => {}, running() {}, gaveUp: reject });
+    engine.start();
+  });
+  assert.deepEqual([got, waited], [good, [1_000, 5_000]]);
+});
+
+test('an answer without an end is not read to its end', async () => {
+  let sent = 0, ended = false;
+  const endless = new ReadableStream({ pull(stream) { sent += 1000; stream.enqueue(Buffer.alloc(1000, 'x')); }, cancel() { ended = true; } });
+  await assert.rejects(serverKeys('https://keys.example', (async () => new Response(endless)) as unknown as typeof fetch).read(installation), /not one short JSON object/);
+  assert.ok(ended && sent < 10_000, `${sent} bytes`);
 });
 
 test('the developer file must be private, and the installed app never reads it', async () => {

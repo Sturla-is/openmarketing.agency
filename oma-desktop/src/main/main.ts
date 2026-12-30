@@ -5,11 +5,12 @@ import { homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { platform } from '../platform';
 import { consoleEnv, consoleUrl } from '../shared/console-env';
+import { diskIsFull } from '../shared/disk';
 import { readJson, writeJson } from '../shared/files';
 import { layout } from '../shared/layout';
 import { choosePorts } from '../shared/ports';
 import type { StartRequest } from '../shared/protocol';
-import { Engine, NeedsPerson } from './engine';
+import { Engine, onlyWithPerson } from './engine';
 import { dataDirOf } from './data-dir';
 import { chooseKeySource, type AgentSettings } from './key-source';
 import { Owner, ownerBootstrap, type OpenConsole } from './owner';
@@ -27,9 +28,10 @@ const at = layout(realpathSync(wanted));
 for (const folder of [at.oma, at.logs, at.state, at.window]) mkdirSync(folder, { recursive: true, mode: 0o700 });
 app.setPath('userData', at.window);
 app.setName('OMA');
+const onSecondStart = onlyCopy(app); // It counts for the window's folder, so not earlier. And not later: the log below is the first copy's.
 
 const logFile = join(at.logs, 'oma-app.log');
-if (existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`);
+if (onSecondStart && existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFile, `${logFile}.1`);
 const log = (text: string) => {
   try { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); } catch { /* a full disk must not stop the app */ }
 };
@@ -40,7 +42,7 @@ const attempt = (action: () => void) => { try { action(); } catch (error) { log(
 /** One agent for each 2 GB of memory, from 1 to 10. */
 const maxAgents = () => Math.max(1, Math.min(10, Math.floor(totalmem() / 2 ** 31)));
 
-function main() {
+function main(onSecondStart: (openWindow: () => void) => void) {
   // The environment decides nothing about the installed app's programs or keys.
   const packaged = app.isPackaged, env = packaged ? {} : process.env;
   // Both throw when the app is broken or built wrong. So they are asked at each start, where that leads to the error page.
@@ -54,10 +56,6 @@ function main() {
   const firstStart = () => !existsSync(at.file('installed'));
 
   async function signIn() { if (office) await keep(await owner.signIn(office)); }
-  /** What another try alone doesn't change. */
-  async function onlyWithPerson<T>(action: () => T | Promise<T>) {
-    try { return await action(); } catch (error) { throw new NeedsPerson(error instanceof Error ? error.message : String(error)); }
-  }
   const readKeys = () => onlyWithPerson(() => {
     const source = keySource();
     if (!source) throw new Error('There is no key source.');
@@ -74,7 +72,7 @@ function main() {
     log, sweep: () => system.processes.stopLeftovers(at.dir, log),
     async prepare(signal): Promise<StartRequest> {
       const first = firstStart(), payload = await onlyWithPerson(ownPayload);
-      // Before anything heavy starts: without an answer the person knows in seconds.
+      // Before anything heavy starts: when the server says no, the person knows in seconds.
       if (owner.needsKeys()) keys = await readKeys();
       const sandbox = system.sandbox.find(payload);
       // Agents still think, write and use their tools, but no command of theirs runs without it.
@@ -112,8 +110,7 @@ function main() {
     },
     gaveUp(_, error) {
       status = 'OMA couldn’t start';
-      const full = ['ENOSPC', 'OMA_DISK_FULL'].includes((error as NodeJS.ErrnoException | undefined)?.code ?? '');
-      window.show({ page: 'error', why: full ? 'space' : firstStart() && !net.isOnline() ? 'offline' : undefined });
+      window.show({ page: 'error', why: diskIsFull(error, at.dir) ? 'space' : firstStart() && !net.isOnline() ? 'offline' : undefined });
       window.open();
       refresh();
     },
@@ -159,6 +156,7 @@ function main() {
 
   refresh();
   if (!system.login.startedAtLogin()) window.open();
+  onSecondStart(() => window.open());
   engine.start();
 }
 
@@ -173,8 +171,8 @@ function appMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-if (!onlyCopy(app, () => app.emit('activate'))) app.exit(0);
+if (!onSecondStart) app.exit(0);
 else {
   chmodSync(at.oma, 0o700);
-  void app.whenReady().then(() => { appMenu(); main(); }).catch(error => { log(`OMA could not open: ${error?.stack ?? error}`); app.exit(1); });
+  void app.whenReady().then(() => { appMenu(); main(onSecondStart); }).catch(error => { log(`OMA could not open: ${error?.stack ?? error}`); app.exit(1); });
 }

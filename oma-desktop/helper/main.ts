@@ -14,6 +14,7 @@ import { prepareSandbox, type SandboxRuntime } from '../../oma-cli/src/sandbox-r
 import { stopLeftovers } from '../src/platform/processes';
 import { again } from '../src/shared/again';
 import { consoleCommand, consoleEnv, consoleUrl } from '../src/shared/console-env';
+import { fullDiskCode } from '../src/shared/disk';
 import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
 import { forgetOldCopies } from '../src/shared/old-copies';
@@ -123,7 +124,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
-    host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey, desktop });
+    host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey, desktop, oma: at.oma });
 
     say({ event: 'stage', stage: 'agents' });
     await agent.start();
@@ -169,7 +170,7 @@ const read = lineReader<StartRequest | Command>(message => {
   work ??= run(message, stop.signal).then(() => 0, error => {
     if (stop.signal.aborted) return 0;
     log(`OMA stopped: ${words(error)}${error instanceof Error && error.cause ? ` (${words(error.cause)})` : ''}`);
-    say({ event: 'failed', reason: words(error) });
+    say({ event: 'failed', reason: words(error), code: fullDiskCode(error) });
     return 1;
   }).then(code => say({ event: 'stopped' }, () => process.exit(code))); // not before the last lines are out
 });

@@ -103,6 +103,15 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
   assert.doesNotMatch(await text(), /hermes|docker|terminal/i);
   assert.deepEqual(Object.keys(readJson(at.file('power'), {})), ['onBattery', 'batteryPercent', 'asleep', 'resumedAt', 'online']);
   assert.equal(await app!.evaluate(({ app }) => app.getLoginItemSettings().openAtLogin), false);
+  // Settings -> Privacy has an answer, and it is no. Only "no" is saved here: with "yes" this test would send usage data.
+  const privacy = (more: { method?: string; body?: string } = {}) => page.evaluate(async init => {
+    const answer = await fetch('/api/settings/analytics', { ...init, headers: { 'Content-Type': 'application/json' } });
+    return [answer.status, await answer.json()] as [number, { enabled?: boolean; installId?: string }];
+  }, more);
+  const [asked, choice] = await privacy();
+  assert.deepEqual([asked, choice.enabled], [200, false]);
+  assert.deepEqual(await privacy({ method: 'POST', body: '{"enabled":false}' }), [200, choice]);
+  assert.deepEqual(readJson(join(at.oma, 'analytics.json'), {}), choice);
   for (const file of ['oma-app.log', 'oma-console.log', 'oma-gateway.log', 'oma-workspace.log', 'oma-broker.log', 'oma-kanban.log']) {
     const written = readFileSync(join(at.logs, file), 'utf8');
     assert.ok(!written.includes(modelKey) && !written.includes(composioKey), `a key is in ${file}`);
@@ -174,7 +183,7 @@ test('a second copy ends at once', { timeout: 60_000 }, async () => {
 
 /** Ends one process of the app under test as a crash does, after a second look that it is still the same one. */
 async function crash({ pid, started, command }: Running) {
-  const [now] = await thisComputer.list(pid);
+  const [now] = await thisComputer.list([pid]);
   assert.deepEqual([now.pid, now.started, now.command], [pid, started, command]);
   process.kill(pid, 'SIGKILL');
 }

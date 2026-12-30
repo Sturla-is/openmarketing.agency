@@ -1,4 +1,4 @@
-/** One copy, power, menu bar, links, ports and the file helpers. */
+/** One copy, power, menu bar, links, ports, a full disk and the file helpers. */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,7 @@ import { readTasks, setPaused, startNow } from '../src/main/tasks';
 import { menuLines } from '../src/platform/menu';
 import type { MenuActions, PowerChange } from '../src/platform/types';
 import { windows } from '../src/platform/windows';
+import { diskIsFull, fullDiskCode } from '../src/shared/disk';
 import { changeJson, readJson, writeJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
 import { choosePorts } from '../src/shared/ports';
@@ -24,15 +25,18 @@ let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'oma-app-test-')); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-test('a second copy ends, and the first one shows its window', () => {
-  let shown = 0;
-  const first = Object.assign(new EventEmitter(), { requestSingleInstanceLock: () => true });
-  const second = Object.assign(new EventEmitter(), { requestSingleInstanceLock: () => false });
-  assert.equal(onlyCopy(first, () => shown++), true);
-  assert.equal(onlyCopy(second, () => assert.fail('the second copy opened a window')), false);
-  second.emit('second-instance');
-  first.emit('second-instance');
-  assert.equal(shown, 1);
+test('a second copy ends, and the first one shows its window, also when it was still starting', () => {
+  const copy = (first: boolean) => Object.assign(new EventEmitter(), { requestSingleInstanceLock: () => first });
+  assert.equal(onlyCopy(copy(false)), undefined);
+  for (const early of [0, 1, 2]) {
+    let shown = 0;
+    const first = copy(true), onSecondStart = onlyCopy(first)!;
+    for (let i = 0; i < early; i++) first.emit('second-instance');
+    onSecondStart(() => shown++);
+    assert.equal(shown, Math.min(early, 1), `${early} starts before the window could open`);
+    first.emit('second-instance');
+    assert.equal(shown, Math.min(early, 1) + 1);
+  }
 });
 
 test('the battery level comes from what macOS prints', () => {
@@ -70,6 +74,37 @@ test('power.json follows the battery, sleep, wake and the internet', async () =>
   assert.equal(read().online, false);
   power.stop();
   assert.equal(removed, true);
+});
+
+test('on battery from the start, nobody reads that without its level', async () => {
+  const file = join(dir, 'power.json'), seen: unknown[] = [];
+  let level: (percent: number) => void = () => {};
+  const read = () => { const { onBattery, batteryPercent } = JSON.parse(readFileSync(file, 'utf8')); seen.push([onBattery, batteryPercent]); };
+  const power = watchPower({ file, online: () => true, source: { onBattery: () => true, batteryPercent: () => new Promise(resolve => { level = resolve; }), onChange: () => () => {} } });
+  read();
+  level(64);
+  await new Promise(resolve => setImmediate(resolve));
+  read();
+  power.stop();
+  assert.deepEqual(seen, [[false, null], [true, 64]]);
+});
+
+test('a full disk is known by its code, however deep, or by the space that is left', () => {
+  const because = (code: string, depth: number): Error => depth ? new Error('it failed', { cause: because(code, depth - 1) }) : Object.assign(new Error('write'), { code });
+  const space = (megabytes: number) => () => ({ bavail: megabytes * 256, bsize: 4096 });
+  for (const code of ['ENOSPC', 'EDQUOT', 'OMA_DISK_FULL']) for (const depth of [0, 1, 3]) {
+    assert.equal(fullDiskCode(because(code, depth)), code);
+    assert.equal(diskIsFull(because(code, depth), dir, space(50_000)), true);
+  }
+  for (const other of [undefined, null, 'ENOSPC', new Error('ENOSPC'), because('EACCES', 1)]) {
+    assert.equal(fullDiskCode(other), undefined);
+    assert.equal(diskIsFull(other, dir, space(50_000)), false);
+    assert.equal(diskIsFull(other, dir, space(20)), true);
+    assert.equal(diskIsFull(other, dir, () => { throw new Error('no answer'); }), false);
+  }
+  const loop = new Error('it causes itself');
+  loop.cause = loop;
+  assert.equal(fullDiskCode(loop), undefined);
 });
 
 test('no environment value moves the data of the installed app', () => {

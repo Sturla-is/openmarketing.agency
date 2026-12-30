@@ -101,14 +101,14 @@ function prove(all: Running[], { dir, run }: Scope, self = process.pid): Map<Run
 }
 
 export type System = {
-  /** Every process, or only this one. Empty when the system gives no answer. */
-  list(pid?: number): Promise<Running[]>;
+  /** Every process, or only these. Empty when the system gives no answer. */
+  list(pids?: number[]): Promise<Running[]>;
   send(pid: number, name: NodeJS.Signals): void;
 };
 
 export const thisComputer: System = {
-  list: pid => new Promise(resolve => {
-    const which = pid === undefined ? ['-ax'] : ['-p', String(pid)];
+  list: pids => new Promise(resolve => {
+    const which = pids ? ['-p', pids.join(',')] : ['-ax'];
     try {
       execFile('/bin/ps', [...which, '-ww', '-E', '-o', fields], { maxBuffer: 64 * 1024 * 1024, env: { LANG: 'C', LC_ALL: 'C' } },
         (error, text) => resolve(error ? [] : parseProcesses(text)));
@@ -127,25 +127,32 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
     const all = await system.list(), user = all.find(({ pid }) => pid === self)?.user;
     return { found: prove(all, scope, self), account: all.filter(process => process.user === user) };
   }
-  /** Looks at the process once more right before the signal: the same one as before, and not a number with a special meaning. */
-  async function signal({ pid, started, command }: Running, name: NodeJS.Signals) {
-    if (!Number.isInteger(pid) || pid <= 1 || pid === self) return;
-    const [now, ...more] = await system.list(pid);
-    if (!now || more.length || now.pid !== pid || now.started !== started || now.command !== command) return;
-    system.send(pid, name);
+  /**
+   * Looks at each process once more right before each signal: the same one as before, and not a number with a special meaning. One look is
+   * for a few of them, so that no signal is more than some milliseconds behind it, however many there are.
+   */
+  async function signal(processes: Running[], ...names: NodeJS.Signals[]) {
+    const real = processes.filter(({ pid }) => Number.isInteger(pid) && pid > 1 && pid !== self);
+    for (let from = 0; from < real.length; from += 20) {
+      const some = real.slice(from, from + 20);
+      for (const name of names) {
+        const now = await system.list(some.map(({ pid }) => pid));
+        for (const { pid, started, command } of some) {
+          const [one, ...more] = now.filter(process => process.pid === pid);
+          if (one && !more.length && one.started === started && one.command === command) system.send(pid, name);
+        }
+      }
+    }
   }
   async function stop(found: Running[]) {
-    for (const process of found) {
-      await signal(process, 'SIGCONT'); // A paused render can't hear the next signal.
-      await signal(process, 'SIGTERM');
-    }
+    await signal(found, 'SIGCONT', 'SIGTERM'); // A paused render can't hear the second one without the first.
     const same = (a: Running) => found.some(b => a.pid === b.pid && a.started === b.started);
     for (let left = found, begin = Date.now(), ended = false; left.length && Date.now() - begin < patience + 5_000;) {
       await wait(Math.min(150, patience));
       left = [...(await look()).found.keys()].filter(same);
       if (ended || Date.now() - begin <= patience) continue;
       ended = true;
-      for (const process of left) await signal(process, 'SIGKILL');
+      await signal(left, 'SIGKILL');
     }
   }
   // A part that is just being started is the system's own shell for a moment, and nothing proves then that it is ours. So after

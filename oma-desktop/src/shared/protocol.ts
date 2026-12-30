@@ -27,8 +27,8 @@ export type HelperEvent =
   | { event: 'ready' }
   /** A part stopped by itself and is being started again, or runs again. */
   | { event: 'part'; part: string; running: boolean }
-  /** OMA can't go on. `reason` is for the log, never for the person. */
-  | { event: 'failed'; reason: string }
+  /** OMA can't go on. `reason` is for the log, never for the person. `code`: the disk is full (`fullDiskCode`). */
+  | { event: 'failed'; reason: string; code?: string }
   | { event: 'stopped' };
 
 /** Splits a stream into its JSON lines. A line that isn't JSON is skipped: a library may print one. A chunk can end inside a letter. */

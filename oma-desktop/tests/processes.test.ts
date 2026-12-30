@@ -25,15 +25,18 @@ const at = (ms: number) => new Date(Date.parse(time) + ms).toISOString();
 
 /** A computer where a process ends at the first signal it doesn't ignore. */
 function computer(all: Running[], { ignores = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
-  const sent: [number, string][] = [];
+  const sent: [number, string][] = [], looks: number[] = [];
   const system: System = {
-    list: async pid => pid === undefined ? [...all] : look(pid, all.filter(process => process.pid === pid)),
+    list: async pids => {
+      looks.push(pids?.length ?? 0);
+      return pids ? pids.flatMap(pid => look(pid, all.filter(process => process.pid === pid))) : [...all];
+    },
     send(pid, name) {
       sent.push([pid, name]);
       if (name === 'SIGKILL' || (name === 'SIGTERM' && !ignores.has(pid))) all = [...all.filter(process => process.pid !== pid), ...late.splice(0)];
     },
   };
-  return { sent, stop: () => stopLeftovers({ dir }, text => notes.push(text), { system, patience: 50, again: 5, self }), signalled: () => [...new Set(sent.map(([pid]) => pid))] };
+  return { sent, looks, stop: () => stopLeftovers({ dir }, text => notes.push(text), { system, patience: 50, again: 5, self }), signalled: () => [...new Set(sent.map(([pid]) => pid))] };
 }
 
 test('only the processes of this folder get a signal when every process of the user looks like one', async () => {
@@ -133,8 +136,10 @@ test('a full OMA is stopped after a crash, also one that ran from another place'
   for (const app of ['/Applications/OMA.app', '/Applications/OMA 2.app', '/Volumes/OMA/OMA.app']) {
     const full = [...many(8, `${app}/Contents/Resources/payload/bin/node`), ...many(10, `${dir}/.oma/camofox/browser/1/Camoufox.app/Contents/MacOS/camoufox`, undefined, 2000),
       ...many(11 * 17, `${app}/Contents/Resources/payload/bin/ffmpeg`, undefined, 3000)]; // see `whyWrong`
-    const { stop, signalled } = computer([...family(), ...macOS(), ...full]);
+    const { stop, signalled, looks } = computer([...family(), ...macOS(), ...full]);
     assert.equal(await stop(), 205);
+    // Two for a few processes at a time, right before their two signals, and not two for each of them.
+    assert.deepEqual(looks.filter(Boolean), Array.from({ length: 22 }, (_, i) => i < 20 ? 20 : 5));
     assert.deepEqual(signalled(), full.map(({ pid }) => pid));
     assert.deepEqual(notes, []);
   }
@@ -148,7 +153,7 @@ test('among all real programs of this computer it finds the one that has the mar
   assert.equal(String((await once(child.stdout, 'data'))[0]), 'node\n');
   if (!(await thisComputer.list()).length) return t.skip('no process list in the test cage');
   const sent: number[] = [];
-  const list = async (pid?: number) => (await thisComputer.list(pid)).filter(one => pid !== undefined || !sent.includes(one.pid));
+  const list = async (pids?: number[]) => (await thisComputer.list(pids)).filter(one => pids || !sent.includes(one.pid));
   assert.equal(await stopLeftovers({ dir }, text => notes.push(text), { patience: 50, again: 5, system: { list, send: pid => sent.push(pid) } }), 1);
   assert.deepEqual([...new Set(sent)], [child.pid]);
   assert.equal(await stopLeftovers({ dir: `${dir}2` }, text => notes.push(text), { patience: 50, again: 5, system: { ...thisComputer, send: pid => sent.push(-pid) } }), 0);
@@ -156,11 +161,13 @@ test('among all real programs of this computer it finds the one that has the mar
 });
 
 test('a number that another program got since the list, or that is gone, gets no signal', async () => {
-  const mine = [20, 21, 22, 23].map(pid => process(pid, `python3 ${processMark(dir, 'a')}`));
-  const { sent, stop } = computer([...family(), ...mine], { look: (pid, found) => pid === 20 ? found.map(one => ({ ...one, started: 'Wed Dec 30 15:37:51 2026' }))
-    : pid === 21 ? [] : pid === 22 ? found.map(one => ({ ...one, command: 'Code' })) : [...found, ...found] });
+  const mine = [20, 21, 22, 23, 24, 25].map(pid => process(pid, `python3 ${processMark(dir, 'a')}`)), later = { started: 'Wed Dec 30 15:37:51 2026' };
+  let looks = 0;
+  const { sent, stop } = computer([...family(), ...mine], { look: (pid, found) => pid === 20 ? found.map(one => ({ ...one, ...later }))
+    : pid === 21 ? [] : pid === 22 ? found.map(one => ({ ...one, command: 'Code' })) : pid === 23 ? [...found, ...found]
+      : pid === 24 && ++looks > 1 ? found.map(one => ({ ...one, ...later })) : found }); // 24 ends between its two signals
   await stop();
-  assert.deepEqual(sent, []);
+  assert.deepEqual(sent, [[24, 'SIGCONT'], [25, 'SIGCONT'], [25, 'SIGTERM']], 'the others get none because 25 does');
 });
 
 test('no answer, half an answer or a strange answer of the system means that nothing is ours', async () => {
