@@ -144,11 +144,19 @@ test('a person closes the window of one page, and then of all', { skip, timeout:
     assert.equal(browser.status().windows[0].state, 'open', 'the other window stays');
     await browser.openWindow(user); // Show the window
     assert.equal(await evaluate(ask, user, mine, typed), 'my words');
+    // The agent opens one more while the window is there, and the person closes only that.
+    const late = await tab(ask, user), all = [...both, late].sort();
     await pause(2500);
-    await shut(mine); await shut(second);
+    await shut(late);
+    await pause(500);
+    assert.deepEqual(await list(), all);
+    assert.equal(await evaluate(ask, user, late, 'document.domain'), 'example.com', 'it opens again for the agent');
+    await pause(2500);
+    await shut(mine); await shut(second); await shut(late);
     await pause(300);
-    assert.deepEqual(await list(), both, 'Approvals looks before anybody has noticed');
+    assert.deepEqual(await list(), all, 'Approvals looks before anybody has noticed');
     assert.equal(await evaluate(ask, user, mine, typed), 'my words');
+    assert.equal(await evaluate(ask, user, late, 'document.domain'), 'example.com');
     assert.deepEqual(browser.status().windows, []);
   } finally { await end(); }
 });
@@ -167,6 +175,15 @@ test('a person who quits the browser instead of closing the window keeps the sig
     const [open] = (await ask('GET', `/tabs?userId=${user}`)).body.tabs;
     assert.equal(await evaluate(ask, user, open.tabId, signedIn), 'session=four|four');
   } finally { await end(); }
+});
+
+test('a stop while the browser still starts leaves nothing behind', { skip, timeout: 60_000 }, async () => {
+  const { servers, running, ask, end } = await start(), asked = tab(ask, user).catch(() => undefined);
+  await until('the start', async () => servers.length > 0 && (await running()).length > 1);
+  await end();
+  assert.equal(await asked, undefined);
+  await pause(1500);
+  assert.deepEqual([servers.length, await running()], [1, []]);
 });
 
 test('closes the browser when nobody uses it, then the server, and starts again', { skip, timeout: 90_000 }, async () => {

@@ -45,7 +45,7 @@ Nothing else of the environment reaches the browser.
    Do it again when the port or the key has changed. So keep the port from one start to the next.
 5. **Stop** with `SIGTERM`: it saves every sign-in and ends, usually in about a second, at most in 25. Its browsers are in process groups of
    their own, so a signal to the service's group reaches only the starter, which stops them in order. On Windows, close its input
-   instead; elsewhere that works with `--stdin`.
+   instead; elsewhere that works with `--stdin`. A stop also ends a start that is still under way, and nothing starts after it.
 
 For the packaging part: call `installPlugins('<payload>/camofox')` from `scripts/prepare.mjs` when the payload is built, and copy `bin`,
 `src` and `package.json` of this folder to `<payload>/browser`. It needs no packages of its own.
@@ -77,7 +77,8 @@ last text of the old one, until somebody presses a key or clicks in the page. A 
 
 Each page has a window of its own, and the person may close any of them. Such a page stays in `GET /tabs`, and opens again when an agent
 asks for it or the person presses "Show the window". So does a page that didn't open after a move, because its site or the network was
-down: after three tries it is gone.
+down: after three tries it is gone. All of a role's pages are in one list, `src/role-pages.mjs`, also those that the agent opens while the
+window is there. The list has ten places, as many as Camofox gives a role: when there are more pages, the oldest one that isn't open goes.
 
 A move waits for the role's requests under way, up to a minute. When one takes longer, the window doesn't open and nothing is cut off. A
 window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other people's windows stay.
