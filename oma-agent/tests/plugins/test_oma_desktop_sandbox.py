@@ -524,9 +524,9 @@ def test_a_session_can_only_listen_on_its_own_ports_and_only_for_this_mac(shell,
 
 def test_a_session_reaches_its_own_server_and_nobody_elses(mac, shell, other):
     start = ("cd \"$TMPDIR\" && echo mine > page.txt && (python3 -c \"import http.server as h; s = h.HTTPServer(('localhost', 0), "
-             "h.SimpleHTTPRequestHandler); print(s.server_port, flush=True); s.serve_forever()\" > port 2>/dev/null &) ; "
+             "h.SimpleHTTPRequestHandler); print(s.server_port, flush=True); s.serve_forever()\" > port 2>/dev/null & echo $!) ; "
              "until [ -s port ]; do sleep 0.05; done; cat port")
-    port = int(run(shell, start)[1].split()[0])
+    server, port = map(int, run(shell, start)[1].split()[:2])
     try:
         assert port in backend(shell)._box.ports.local
         for name in ("127.0.0.1", "localhost"):
@@ -538,7 +538,7 @@ def test_a_session_reaches_its_own_server_and_nobody_elses(mac, shell, other):
         answer = run(other, f"curl -sS --noproxy '' -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{port}/page.txt")[1]
         assert answer.strip().endswith("403"), answer  # nor through the way out
     finally:
-        run(shell, "pkill -f serve_forever; kill %1; rm -f port")
+        assert run(shell, f'kill {server} && rm -f "$TMPDIR/port"')[0] == 0  # by number: a session can't look programs up by name
     for theirs in (mac.gate_port, mac.proxy_port, mac.site.port):
         socket.create_connection(("127.0.0.1", theirs), 3).close()
         assert _connects(shell, "127.0.0.1", theirs) == "refused 1"

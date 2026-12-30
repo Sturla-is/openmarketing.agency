@@ -237,6 +237,7 @@ class Builder:
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PIP_USE_DEPRECATED": "legacy-certs",  # else pip asks macOS itself about certificates, and that service is closed here
             "SEO_CHROMIUM_NO_SANDBOX": "1",  # they start a Chromium of their own, and its sandbox can't be made in ours
+            "CINETIC_GL": "swangle",  # a session has no graphics chip, as a container has none. On a Mac the kit would count on one
             BROKER_ADDRESS: f"127.0.0.1:{broker}",
             # What a program needs to know to listen on a port of the session. Node takes a path with spaces only in quotes.
             LOCAL_PORTS: f"{ports.local[0]}-{ports.local[-1]}", "PYTHONPATH": str(first),
