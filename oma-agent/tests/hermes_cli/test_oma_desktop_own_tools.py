@@ -5,9 +5,10 @@ import json
 import pytest
 
 from agent import prompt_builder
-from hermes_cli.oma_campaigns import install
+from hermes_cli.oma_campaigns import install, kickoff
 from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog, offers_sign_in, one_click
 from hermes_cli.oma_workspace import app_installs, default_tools, server
+from hermes_cli.oma_workspace.errors import WorkspaceError
 
 HOSTED = {"ghost", "listmonk", "openscreen", "shlink", "umami"}
 
@@ -100,30 +101,56 @@ def test_a_plan_with_a_hosted_app_is_refused_with_the_reason(tmp_path, monkeypat
             install.create(tmp_path, staged)
 
 
-def test_the_reason_leads_to_a_plan_that_can_be_created(tmp_path, monkeypatch):
+@pytest.fixture
+def created(tmp_path, monkeypatch):
+    """Create a campaign from a definition with these tools and groups, and return what would be saved."""
     monkeypatch.setattr(install, "validate_record", lambda *_: None)
     monkeypatch.setattr(install, "_install", lambda _home, _id, definition: definition)
     monkeypatch.setattr(install.product_analytics, "campaign_created", lambda *_: None)
-    staged = tmp_path / "staged.yaml"
 
-    def create(tools, *groups):
-        staged.write_text(json.dumps({"id": "rotafox-posts", "name": "Rotafox posts", "kickoff": [], "integrations": tools, **(
-            {"integration_groups": [{"id": "analytics", "name": "Analytics", "needed": "one", "integrations": list(group)} for group in groups]} if groups else {})}))
+    def create(tools, *groups, **fields):
+        staged = tmp_path / "staged.yaml"
+        staged.write_text(json.dumps({"id": "rotafox-posts", "name": "Rotafox posts", "kickoff": [], "integrations": tools, **fields,
+                                      **({"integration_groups": [_group(*group) for group in groups]} if groups else {})}))
         return install.create(tmp_path, staged)
 
-    monkeypatch.setenv("OMA_DESKTOP", "1")
-    with pytest.raises(ValueError, match="from their `integration_groups` group.*drop a group with one tool left"):
-        create(["google-analytics", "umami"], ["google-analytics", "umami"])
-    assert create(["google-analytics"])["integrations"] == ["google-analytics"]
+    return create
 
 
-def test_a_hosted_app_of_the_plays_own_groups_is_not_put_back(tmp_path, monkeypatch):
-    group = {"id": "analytics", "name": "Analytics", "needed": "one"}
-    two, three = {**group, "integrations": ["google-analytics", "umami"]}, {**group, "integrations": ["google-analytics", "posthog", "umami"]}
-    assert install._hostable([two, three]) == [two, three], "nothing changes on a server"
+def _group(*tools):
+    return {"id": "analytics", "name": "Analytics", "needed": "one", "integrations": list(tools)}
+
+
+def _play(home):
+    path = home / "oma" / "plays" / "rotafox-play" / "play.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"id": "rotafox-play", "integration_groups": [_group("google-analytics", "umami")]}))
+
+
+def test_the_reason_leads_to_a_plan_that_can_be_created(created, desktop):
+    with pytest.raises(ValueError, match="Remove them from `integrations` and from their `integration_groups` group"):
+        created(["google-analytics", "umami"], ["google-analytics", "umami"])
+    assert created(["google-analytics"], ["google-analytics"])["integrations"] == ["google-analytics"]
+
+
+def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created, monkeypatch):
+    _play(tmp_path)
+    assert created(["github"], play="rotafox-play")["integrations"] == ["github", "google-analytics", "umami"]
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert install._hostable([two]) == []
-    assert install._hostable([three]) == [{**group, "integrations": ["google-analytics", "posthog"]}]
+    left = created(["github"], play="rotafox-play")
+    assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [_group("google-analytics")]
+    assert kickoff.play_tools(tmp_path, {"play": "rotafox-play"}) == ["google-analytics"], "also before the plan is written"
+
+
+def test_the_owner_can_neither_find_nor_add_a_hosted_app(tmp_path, monkeypatch):
+    def found():
+        return {row["id"] for name in HOSTED for row in server.campaign_integration_catalog(f"q={name}")["results"]}
+
+    assert HOSTED <= found()
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert not HOSTED & found()
+    with pytest.raises(WorkspaceError, match="can’t host Umami on this computer"):
+        server.update_campaign_integrations(tmp_path, "rotafox-posts", {"revision": "0" * 64, "integration_id": "umami", "action": "add"}, None)
 
 
 def test_an_oma_managed_app_is_refused_with_the_reason(tmp_path, desktop):

@@ -36,7 +36,7 @@ from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
 from hermes_cli.oma_campaigns import connection_state, error_reports, tool_groups, workspace_tools
-from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, hosts_apps, integration_catalog, offers_sign_in, one_click
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, hosted_only, hosts_apps, integration_catalog, offers_sign_in, one_click
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
 from tools.mcp_approved_http import DIRECT_MCP_ENV_PREFIX, POLICY_KEY, load_endpoints
 
@@ -408,7 +408,7 @@ def campaign_integration_catalog(query=None):
     ranked = []
     for key, item in catalog.items():
         slug = item.get("composio")
-        if key == "composio" or (instant_only and item.get("instant") is not True):
+        if key == "composio" or hosted_only(item) or (instant_only and item.get("instant") is not True):
             continue
         name = item["name"].strip()
         fields = (name.casefold(), key, *((slug.lower(),) if slug else ()), *item.get("aliases", ()))
@@ -2158,6 +2158,10 @@ def composio_instant(slugs):
     return {slug: True for slug in slugs if slug.lower() in instant}
 
 
+def _cant_host(key):
+    return f"OMA can’t host {integration_catalog().get(key, {}).get('name', key)} on this computer."
+
+
 def update_campaign_integrations(root, campaign_id, request, edit_lock):
     """Add a Composio toolkit to the campaign's integrations, or remove an integration, its source and its place in a group."""
     if (not isinstance(request, dict) or request.keys() != {"revision", "integration_id", "action"}
@@ -2168,6 +2172,8 @@ def update_campaign_integrations(root, campaign_id, request, edit_lock):
     add = request["action"] == "add"
     if add and (key == "composio" or key not in integration_catalog()):
         raise WorkspaceError(422, "Choose a tool from the catalog.")
+    if add and hosted_only(integration_catalog()[key]):
+        raise WorkspaceError(422, _cant_host(key))
 
     def revised(source):
         if sha256(source).hexdigest() != request["revision"]:
@@ -2271,7 +2277,7 @@ def preflight_integration_binding(root, campaign, key, binding, check_current):
     try:
         if source == "oma-managed":
             if not hosts_apps():
-                raise ValueError(f"OMA can’t host {catalog.get('name', key)} on this computer.")
+                raise ValueError(_cant_host(key))
             if key not in connection_state.CONNECTORS or not catalog.get("local") or binding["app_id"] != key:
                 raise ValueError("This integration does not have an OMA-managed connector for that app.")
             preflight = {"wordpress": bindings.preflight_wordpress, "ghost": bindings.preflight_ghost, "listmonk": bindings.preflight_listmonk,
