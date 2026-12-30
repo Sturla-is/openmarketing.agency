@@ -156,6 +156,20 @@ def test_all_work_together_stays_near_half_of_the_computer(desk, cpus):
     assert share == pytest.approx(min(cpus + 0.5, 5) / 10, abs=0.02)
 
 
+@pytest.mark.parametrize(("percent", "share"), [
+    (25, 0.25), (75, 0.75), (100, 1.0), (10, 0.1), (62.5, 0.625),
+    (0, 0.5), (9, 0.5), (101, 0.5), ("75", 0.5), (True, 0.5), (None, 0.5), (float("nan"), 0.5), (float("inf"), 0.5),
+])
+def test_the_owner_chooses_the_share_while_a_film_runs(desk, percent, share):
+    desk.run("film", 10, FFMPEG, 10)
+    desk.pass_time(4)
+    desk.say("control", cpuPercent=percent)
+    desk.pass_time(2)
+    before = desk.computer.used[10]
+    desk.pass_time(30)
+    assert (desk.computer.used[10] - before) / 30 / desk.computer.cores == pytest.approx(share, abs=0.02)
+
+
 def test_the_agents_own_work_is_part_of_the_half(desk):
     desk.computer.start(1, ["agent"], 1.5, parent=0)
     desk.run("film", 10, FFMPEG, 10)

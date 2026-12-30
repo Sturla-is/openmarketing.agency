@@ -1,7 +1,7 @@
 """Runs the agents' commands so that the owner hardly notices them.
 
 One render, or other heavy command, runs at a time, at the lowest priority. All of OMA's work together gets half of the
-computer. A process has no setting for that on macOS, so the governor counts the CPU time the commands use and
+computer, or what the owner chose in the settings. A process has no setting for that on macOS, so the governor counts the CPU time the commands use and
 freezes them for some hundredths of a second when they are ahead. A frozen command loses nothing: it goes on where it was.
 
 ``guard`` knows every process before the first freeze, so nothing stays frozen when the governor ends in any way.
@@ -25,8 +25,7 @@ from hermes_cli.oma_desktop.renders import is_recording, is_render
 
 logger = logging.getLogger(__name__)
 
-SHARE = 0.5  # of the whole computer
-_SMALLEST_SHARE = 0.2  # of SHARE: what commands get when the agents themselves use it all
+_SMALLEST_SHARE = 0.2  # of OMA's share: what commands get when the agents themselves use it all
 _FAST, _SLOW = 0.04, 0.5  # seconds between two looks, with and without work to slow down
 _SCAN = 0.5  # seconds between two looks at which processes there are
 _WRITTEN_LATE, _ROUNDED = 10.0, 1.0  # seconds a command file's time may be after and before the start of its process
@@ -100,13 +99,13 @@ class Budget:
 
 class Governor:
     def __init__(self, folder: StateFolder, machine: Machine, guard: Guard, *,
-                 share: float = SHARE, app: int | None = None, clock: Callable[[], float] = time.monotonic) -> None:
+                 app: int | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self._folder, self._machine, self._guard, self._clock = folder, machine, guard, clock
         self._app = os.getppid() if app is None else app  # its other processes count too
         self._jobs: dict[str, _Job] = {}
         self._refused: set[str] = set()
         self._turn: str | None = None
-        self._budget = Budget(machine.cores * share)
+        self._budget = Budget(machine.cores * folder.cpu_share())
         self._others, self._others_used = 0.0, dict[Process, float]()
         self._paused, self._battery, self._full = False, False, False
         self._start_now: frozenset[str] = frozenset()
@@ -197,6 +196,7 @@ class Governor:
         passed, self._scanned = now - self._scanned, now
         self._paused, self._battery = self._folder.paused(), self._folder.battery_low()
         self._start_now = self._folder.start_now()
+        self._budget.cpus = self._machine.cores * self._folder.cpu_share()
         try:
             self._full = self._machine.memory().pressure == "critical"
         except OSError:

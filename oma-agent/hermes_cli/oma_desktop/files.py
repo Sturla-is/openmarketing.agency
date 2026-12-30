@@ -18,6 +18,7 @@ from utils.files import atomic_json_write, read_json_or_empty
 
 State = Literal["running", "paused", "waiting"]
 RENDER_BATTERY_PERCENT = 10  # below this, a render waits until the computer is plugged in
+CPU_PERCENT = 50  # of the whole computer, until the owner chooses another number in the settings
 Reason = Literal["battery", "queue", "user", "memory"]
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _LONGEST = 1e9  # seconds. NaN and infinity are numbers in Python's JSON, but no time
@@ -72,6 +73,11 @@ class StateFolder:
     def start_now(self) -> frozenset[str]:
         ids = self._read("control").get("startNow")
         return frozenset(entry for entry in ids if isinstance(entry, str)) if isinstance(ids, list) else frozenset()
+
+    def cpu_share(self) -> float:
+        """How much of the whole computer all of OMA's work together may use, from 0.1 to 1."""
+        percent = self._read("control").get("cpuPercent")
+        return (percent if type(percent) in (int, float) and 10 <= percent <= 100 else CPU_PERCENT) / 100
 
     def battery_low(self) -> bool:
         """On battery with too little left for a render. A level that can't be read counts as low."""
