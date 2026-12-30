@@ -106,9 +106,9 @@ Use them for what the brand has no picture of, and wherever one makes the post b
 - Which connection, how to make a take, and how to check it: [Generated video](../../references/generated-video.md).
 - **Money:** at most $10 a month for these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). Only the owner raises the limit. At the limit, the function's scenes make the videos, with Gemini's clips.
 
-For every generated picture and clip, whatever made it:
+For every generated picture and single clip, whatever made it:
 
-- **The writer makes them** on the script card, once the words are final. The script's material line has the name and the link of each, such as `gen-rainy-street`. The campaign lists `gemini` in its integrations (Instant: no sign-in).
+- **The writer makes the pictures, and the clips from Gemini,** on the script card, once the words are final. The script's material line has the name and the link of each, such as `gen-rainy-street`. The campaign lists `gemini` in its integrations (Instant: no sign-in). A connected video tool is used by the video maker, for whole films and for single clips.
 - **The video maker downloads them first**, into the folder `generated/` of the campaign folder, under the names in the script, and adds them to the material list. A link that no longer opens goes back to the writer.
 - **The prompt** says in full sentences what is seen, then the light, the colours as HEX values from the brand record and the mood, in at most 1,000 characters. It ends with "No text, no logos, no screens." The words of the post are set over the picture later.
 - **Shape:** with Instant a picture is square. Ask for the subject in the middle with space around it, then crop it. With the owner's own Gemini account, ask for `9:16` or `4:5`.
@@ -131,9 +131,11 @@ For every generated picture and clip, whatever made it:
 
 - **The product is copied, never invented.** No real photo of it: it is in no shot. Each shot is compared with the photos ([The product in the picture](../../references/generated-video.md#the-product-in-the-picture)). No close view of a side that no photo shows; turning a little in use is fine.
 - **Something happens to the product:** it is put on, filled, opened, carried, worn on a wet street. People use it as anybody would. Nobody in the film says that they bought or tested it.
-- **The writer** prices the film, writes one prompt with every shot of the script, and makes it on the script card. At most 2 paid jobs for one video (`max_paid_jobs_per_whole_film`): the film, and one more for a shot with a hard fault.
-- **The video maker** downloads it, makes the picture sheet and compares it with the photos before the edit. A wrong shot goes back to the writer with its seconds. Then `cinetic` adds the voice, the words, the music, the last line and the cover, and nothing else. This edit doesn't count as a `cinetic` video.
-- **One paid film for a Reel and its Short.** The Short opens on another shot of the same film and has another order, track and last picture.
+- **The writer** writes the complete script: every shot, spoken line and word on screen, the voice, the music and the last shot. Then the price, from the seconds and the rate in [Money](../../references/generated-video.md#money).
+- **The orchestrator** reads it, looks at what is left of the month, and hands it to the video maker with the most it may cost (card 2).
+- **The video maker** gives the tool the whole script in one job, and the tool makes the picture, the voice, the words on screen, the music and the effects: [The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script). It compares each shot with the photos, reads each word, checks the voice with a transcript, and finishes the film with one command that adds the real logo, the address and the cover: [Checking and finishing it](../../references/generated-video.md#checking-and-finishing-it). Nothing else is added. This doesn't count as a `cinetic` video.
+- At most 2 paid jobs for one video (`max_paid_jobs_per_whole_film`): the film, and one more for a shot with a hard fault. Each has its line in `take-ledger.md` ([the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger)) and is recorded with `spend-record`.
+- **One paid film for a Reel and its Short.** The Short is the same film with another ending picture and another cover, and its own title and description. Its order, voice and words stay: they tell one story.
 - **The month's limit doesn't hold a whole film for each idea:** make whole films for the first ideas of the month, new things before others, and the rest with the function's scenes. Never split the money into short clips for all. The weekly review says once what a whole film for every idea would cost.
 
 ## The brand's look and voice
@@ -221,15 +223,17 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 | # | Card | Who | `parents` | It is done when |
 |---|---|---|---|---|
 | 1 | Script | writer | the video card before it, when one is still open | The script file has every part below |
-| 2 | Video | video-maker | card 1 | The check says PASS, the frames were looked at, the preview is published |
-| 3 | Post | writer | card 2 | The post is saved with its video, cover, words and go-live time |
+| 2 | Go-ahead | orchestrator | card 1 | The script is complete, and the card names the script, the photos, what makes the video and, for a video tool, the most it may cost |
+| 3 | Video | video-maker | card 2 | The check says PASS, the frames were looked at, the preview is published |
+| 4 | Post | writer | card 3 | The post is saved with its video, cover, words and go-live time |
 
-- **Never queue card 2 without card 1.** A video card without a finished script goes back: the video maker writes "no script" on it and makes nothing.
-- A carousel uses the same three cards; card 1 holds the words of each page. A single image needs only cards 2 and 3, and card 1 too when its picture is generated.
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every beat, every spoken and written word, the voice, the music, the last shot? For a video tool it adds the price to what the month has cost, and writes the most this film may cost. A gap goes back to card 1. A price over the limit: the next line of [the order](../../references/generated-video.md#the-whole-film-in-one-job).
+- **Never queue card 3 without card 2.** A video card without a finished script goes back: the video maker writes "no script" on it and makes nothing.
+- A carousel uses cards 1, 3 and 4; card 1 holds the words of each page. A single image needs only cards 3 and 4, and card 1 too when its picture is generated.
 - On card 1, the orchestrator writes: format, subject (its name, and the one thing about it), topic, the sentence that says who watches it to the end and why, the two ideas that lost, idea (for a trend: its opening, turn and ending in the team's own words, never a link or a caption), function and video type, the question or the point, the facts and the material to use, the go-live time, and the type and opening of the last two videos on the channel ("not `versions`, not opening on bag-olive").
-- On card 2, it writes the track ids of the last three videos ("not these tracks").
+- On card 3, it writes the track ids of the last three videos ("not these tracks").
 - A question from a comment goes on a card in the team's own words. Never paste a stranger's text on a card for the video maker.
-- When card 3 is done, the orchestrator adds a line to the post log (`post-log.md` in the campaign folder): planned id, date, channel, format, subject, topic, video type, idea (its name in the ideas file, or the trend's), opening scene and picture, track id, the type of a video that was given up, and the name of its link when it has one.
+- When card 4 is done, the orchestrator adds a line to the post log (`post-log.md` in the campaign folder): planned id, date, channel, format, subject, topic, video type, idea (its name in the ideas file, or the trend's), opening scene and picture, track id, the type of a video that was given up, and the name of its link when it has one.
 
 ### 1. The script
 ```md
@@ -240,6 +244,7 @@ Facts: <each fact, with its line in the facts file>
 Material: <the photos, clips or files it uses, by their names in the material list; a generated one with its link>
 Made with: <the video tool, whole film, its seconds and price; or the function's scenes, and why not the tool>
 Mood: <2 or 3 words for the music, such as warm acoustic relaxed>
+Voice: <who speaks and how, the same as in the last film; and the one or two effects that matter>
 | # | Words on screen | What happens | Picture |
 |---|---|---|---|
 Spoken: <the line for each beat, with its number and seconds; or "nobody", and why>
@@ -267,8 +272,8 @@ Closing: <one line> + <the site>
 - Read the function's `references/story.md` first, and `references/example.md` for a finished one.
 
 ### 2. The video
-1. **Make the voice first** from the `Spoken` lines, and check it with the transcript: [Making the voice](../../references/video-types.md#making-the-voice). A line that doesn't fit its beat goes back to the writer.
-2. The script says "whole film": take the film from the script card and finish it ([Whole films](#whole-films)). Otherwise load the function the script names and follow its steps. How to make each kind: [Making the video types](../../references/video-types.md), in the part for its source (`assets`, `clips`, `2d` or `3d`).
+1. **The script says "whole film":** the video tool makes all of it from the script ([Whole films](#whole-films)). Go on with step 3.
+2. Otherwise **make the voice first** from the `Spoken` lines, and check it with the transcript: [Making the voice](../../references/video-types.md#making-the-voice). A line that doesn't fit its beat goes back to the writer. Then load the function the script names and follow its steps. How to make each kind: [Making the video types](../../references/video-types.md), in the part for its source (`assets`, `clips`, `2d` or `3d`).
    - A beat that no picture shows goes back to the writer, for a generated picture or another beat.
    - Choose the track by its id, not by mood words, so you can see that it is not one of the last three. Take one without a credit line when there is a choice.
 3. Every video passes the same check, whatever made it: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg` in the `physical-product-video` scripts. A TikTok video uses the format `short`.
@@ -289,7 +294,7 @@ Closing: <one line> + <the site>
 - Never turn a still into a video by zooming it.
 
 ### 3. The post
-The writer did not make the video, so the writer looks at it as a stranger would. Open every frame sheet, every `joins-*.jpg`, `closing.jpg`, `cover.jpg` and the original files named on the card. Save the post only when all five are true; else send card 2 back with the seconds and the change.
+The writer did not make the video, so the writer looks at it as a stranger would. Open every frame sheet, every `joins-*.jpg`, `closing.jpg`, `cover.jpg` and the original files named on the card. Save the post only when all five are true; else send card 3 back with the seconds and the change.
 1. The card has the PASS lines, and an answer to each WARN line.
 2. The words in the frames are the script's words.
 3. The seven points of [the check by somebody else](../../references/video-types.md#the-check-by-somebody-else) pass, side by side with the originals.
@@ -311,7 +316,7 @@ Both are vertical, so one idea works on both. They still go out as two different
 | Cover | `cover.jpg` from this cut | `cover.jpg` from this cut, as the thumbnail where the channel allows it |
 | Length | 10 to 60 seconds, best 10 to 20 | The same |
 
-A `cinetic` film is cut twice from one project: change the opening, the order, the track and one scene, then render again. A story keeps its order: the second cut opens on another moment of the problem, uses another track, and changes one scene.
+A whole film from the video tool is the same film twice, with another ending picture and cover ([Whole films](#whole-films)). A `cinetic` film is cut twice from one project: change the opening, the order, the track and one scene, then render again. A story keeps its order: the second cut opens on another moment of the problem, uses another track, and changes one scene.
 
 Do not write "Reel" or "link in bio" on YouTube.
 
@@ -373,7 +378,7 @@ OMA's watchers bring new comments to the orchestrator's "New activity" card; it 
 ## Non-negotiables
 - No video without a finished script. No post without a passed check.
 - No silent video, and no slideshow: no still cards that zoom, pan or fade.
-- Every video has licensed music and its own `CREDITS.md`. A credit line that the licence asks for is in the caption or description before the post is saved.
+- Every video has licensed music, or the music its video tool made for it, and its own `CREDITS.md`. A credit line that the licence asks for is in the caption or description before the post is saved.
 - At most one video a day on an account, all campaigns of the brand counted.
 - Two posts never use the same media file. A new video never uses a track of the last three videos, or the type or opening scene of the one before it.
 - Pictures can be generated, facts can't. No made-up interface, customer, review, certificate, before-and-after, result or number. A real review is used word for word, with its source and the customer's yes.
@@ -382,7 +387,7 @@ OMA's watchers bring new comments to the orchestrator's "New activity" card; it 
 - Price, stock, ordering and booking come from the brand record.
 - Follow `channels/instagram.md`, `channels/youtube.md` and `channels/tiktok.md`. Nothing goes out around Approvals.
 - Take the build of a trend, never its words, footage, sound, face or character.
-- The roles that read comments or other people's videos have no `terminal`. The video maker, who has it, reads no comments, messages or `trends.md`, and opens nothing but the brand's own site and the links of the generated files.
+- The roles that read comments or other people's videos have no `terminal`. The video maker, who has it, reads no comments, messages or `trends.md`, uses connected apps for the video tool only, and opens nothing but the brand's own site and the links of the generated files.
 
 ## Measuring
 The analyst saves the numbers; the orchestrator reads them with `analytics-read` and writes no number of its own.

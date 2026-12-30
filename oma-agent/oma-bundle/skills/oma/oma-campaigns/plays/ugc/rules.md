@@ -54,7 +54,7 @@ The rules for prices, connections and credits are in [Money](../../references/ge
 - **The owner's budget (`monthly_video_budget`) wins when it is lower.** When it is higher, the orchestrator writes the new monthly number into the plan first. Only the owner raises a limit, in their own words.
 - **Use only what is connected.** With more than one connection, take the one the owner prefers, else one with the owner's own credits, and the Composio wallet last. Credits of one service don't work in another.
 - **Before every paid call:** get the price, and add it to what the video and the month have cost so far. When the sum is over 90 % of a limit (`stop_at_percent_of_budget`), don't make the call.
-- **One line for each paid call** in [the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger), `take-ledger.md` in the campaign folder. The writer writes it before the call and finishes it after. The cost goes on the card too, and the video maker records it with `spend-record`, as the guide says. `spend` gives the month's total in dollars; the total in credits is in the ledger.
+- **One line for each paid call** in [the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger), `take-ledger.md` in the campaign folder. The video maker writes it before the call and finishes it after, puts the cost on the card too, and records it with `spend-record`, as the guide says. `spend` gives the month's total in dollars; the total in credits is in the ledger.
 - **The whole film comes first in the budget.** When it doesn't fit the limit: another model or a smaller size, then a shorter film, then fewer openings. Single takes with real photos and clips between them come last. Never make three seconds of footage and fill the rest with photos while the limit holds the film.
 - **Failed calls count** when the service charged for them. A slow take is waited for, never started a second time.
 - **Takes:** at most 8 for one video, second tries counted (`max_takes_per_video`). At most 2 of them are second tries (`max_retakes_per_video`), and never a third try of one shot. Only for a hard fault: a wrong product, a broken hand or face, wrong words, the wrong voice. "Could be nicer" is not a reason.
@@ -166,17 +166,17 @@ Cards for one idea, always in this order. Use the ids from the `oma-campaign-pla
 | # | Card | Who | `parents` | It is done when |
 |---|---|---|---|---|
 | 1 | Script and price (`script:<planned id>`) | writer | - | The script has every part below, and the price fits the limits |
-| 2 | Takes (`takes:<planned id>`) | writer | card 1 | Each take has its link and cost on the card, and its line in the ledger |
-| 3 | Sheets | video-maker | card 2 | The takes are downloaded, each has a picture sheet, each cost is recorded |
-| 4 | Verdicts | writer | card 3 | Each take has a verdict beside the real photos and the seconds to use, and the script names every picture |
+| 2 | Go-ahead | orchestrator | card 1 | The script is complete, and the card names the script, the photos, the tool and the most this film may cost |
+| 3 | Film (`takes:<planned id>`) | video-maker | card 2 | The tool made the film from the whole script; the file, its picture sheet, its transcript and its cost are on the card and in the ledger |
+| 4 | Verdicts | writer | card 3 | Each shot has a verdict beside the real photos, and each word on screen and each spoken line matches the script |
 | 5 | Cuts | video-maker | card 4 | The check says PASS, the frames were looked at, the preview is published |
 | 6 | Post (`content:<planned id>`) | writer | card 5 | The post is saved with its video, cover, words, AI disclosure and go-live time |
 
-- The later openings of the same idea need only cards 5 and 6. Everything that is paid for is made once, on card 2.
-- With clips of real people and real photos only, cards 2 to 4 are left out.
-- A second try on card 4 gets its sheet and its verdict too: queue cards 3 and 4 once more for it.
-- **Never queue card 2 without a finished script and its price, or card 5 without the verdicts.** A card without them goes back.
-- A product photo that the tool needs and that has no public link: the video maker gets a card for it before card 2.
+- The later openings of the same idea need only cards 5 and 6. Everything that is paid for is made once, on card 3.
+- With clips of real people and real photos only, cards 3 and 4 are left out.
+- A second try after card 4 is paid for and judged too: queue cards 3 and 4 once more for it.
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every shot, every spoken and written word, the voice, the music, the last shot? Then it adds the price to what the video and the month have cost, and writes the most this film may cost. A gap, or a price over the limit, goes back to card 1.
+- **Never queue card 3 without card 2, or card 5 without the verdicts.** A card without them goes back.
 - On card 1 the orchestrator writes: the product, the point, who watches to the end and why, the type, the version, the kinds of the openings, the facts and material to use, the go-live times, and what is left of the budget. For an opening from the scout: what is seen and said in our own words, never a link.
 - When card 6 is done, the orchestrator adds a line to `post-log.md`: planned id, account, idea, type, version, the kind and words of the opening, where the opening came from (winner, scout, ideas file, comment), track id, go-live time.
 
@@ -187,27 +187,30 @@ The shape is in `ugc-video`. It is finished when it has:
 - **one body and 2 or 3 openings,** each opening with its kind, what is seen, and what is said;
 - 12 to 60 seconds in all, best 15 to 20, over 30 only when the point needs it and the price still fits the limits, and 3 seconds for each opening;
 - for each shot of the [whole film](../../references/generated-video.md#the-whole-film-in-one-job): its seconds, its view, the one thing that happens in it, and which photos it is copied from. A real clip or photo only where something has to be proved, or where the limit doesn't hold the film, with the reason;
-- words on screen: the spoken words or their core, so that it works without sound;
+- words on screen for each shot: the spoken words or their core, so that it works without sound;
+- **who speaks and how** (the same voice as in the last film), the kind of music, and the one or two effects that matter;
 - the last line and the next step from the plan;
 - the price of all takes together.
+
+**Nothing is left open:** the video tool gets this script whole, and makes the picture, the voice, the words and the music from it ([The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script)).
 
 Read each sentence once more as the presenter. Could only a customer say it? Then change it.
 
 ### 2. The takes
-Follow [Which model for which shot](../../references/generated-video.md#which-model-for-which-shot), [Making a take](../../references/generated-video.md#making-a-take) and, for a person, [A presenter](../../references/generated-video.md#a-presenter).
-- **Links first.** The tool fetches the photos from public links. Take the ones on the brand's own site; for others the video maker publishes them, and some of those links work for an hour only ([References need a public link](../../references/generated-video.md#references-need-a-public-link)).
-- **One job makes the first opening and the whole body.** Each other opening is one short job with the same references. For two accounts and all openings the body is paid for once.
-- With a new product or a new tool, first make 4 seconds of the shot where the product is largest, when the limit holds the test and the film. When the tool can't hold the product there, stop: the film would fail too.
+**The video maker makes the film, from the script as it stands:** [Who does what](../../references/generated-video.md#who-does-what), [The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script), [Making a take](../../references/generated-video.md#making-a-take) and, for a person, [A presenter](../../references/generated-video.md#a-presenter). It writes no story and changes no word: a gap goes back to card 1.
+- **Links first.** The tool fetches the photos from public links. Take the ones on the brand's own site; publish the others, and some of those links work for an hour only ([References need a public link](../../references/generated-video.md#references-need-a-public-link)).
+- **Never over the sum on card 2.** Get the price again directly before the job. Higher than the card says: stop, and say so on it.
+- **One job makes the first opening and the whole body,** with the voice, the words on screen, the music and the effects. Each other opening is one short job with the same references, the same voice and its own line. **The music starts with shot 2, after the opening,** so that every opening fits the same body: say so in the prompt, and ask for "no music" in the job of an opening. For two accounts and all openings the body is paid for once.
+- With a new product or a new tool, first make 4 or 5 seconds of the shot where the product is largest, with one spoken line and one line on screen, when the limit holds the test and the film. When the tool can't hold the product there, stop: the film would fail too.
 - Two jobs for the body only when the film is longer than the model allows. Single takes only when the limit doesn't hold a whole film.
 - One presenter for the brand, or one pair of hands, with the same face, voice and clothes in every video.
-- **The voice over a `hands` film is the video maker's** ([Making the voice](../../references/video-types.md#making-the-voice)), so the tool's own sound stays off. A presenter who is seen speaking gets the voice in the job. Nobody on the team can hear: a spoken line counts only when its transcript matches it word for word.
-- **Judge every take from its picture sheet, beside the real photos** ([Checking a take](../../references/generated-video.md#checking-a-take)). The writer can't open a video; the sheets come from card 3. Who has `video_analyze` looks at the take itself, before paying for the next one.
+- **Hand it to the writer** with what the writer can open: a picture sheet of each take beside the real photos, a full-size frame of each line on screen, and the transcript. Nobody on the team can hear: a spoken line counts only when its transcript matches it word for word. What failed: [the table](../../references/generated-video.md#checking-and-finishing-it).
 - Give each take a short name, such as `film-dry-pan` for a whole film and `take-soak` for one shot, and use it on the cards, in the ledger and in the script.
 
 ### 3. The cuts
-1. **Make the voice** from the script's spoken lines and check it with the transcript: the same voice for the body and all openings. Then take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
-2. Cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)). **For one account, only the opening changes:** the same body, track, words and ending. Its check says whether the body moved. Otherwise the comparison says nothing. A whole film gets the voice, its words on screen, the label, music, the last line and a cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down.
-3. **For each other account, make its own file:** another track and another last picture. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
+1. Take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
+2. **A whole film is finished with one command,** once for each opening: `finish_film.py` ([how](../../references/generated-video.md#checking-and-finishing-it)). For another opening it goes in front: `opening-b.mp4@0-3 film.mp4@3-`. It keeps the tool's voice, words and music, and adds the logo, the address, the label and the cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down. Only a film from single takes and clips is cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)), with a voice from the kit ([Making the voice](../../references/video-types.md#making-the-voice)). **For one account, only the opening changes:** the same body, sound, words and ending. The function's check says whether the body moved. Otherwise the comparison says nothing.
+3. **For each other account, make its own file:** another ending picture and cover, and another track when the film has a licensed one. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
 4. Put the "AI presenter" label over the whole length of a `presenter` video, large enough to read on a phone, and off the face and the product.
 5. Run the final check of `physical-product-video`: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg`. TikTok uses `short`. A FAIL line: change it and cut again, 3 rounds at most, then block the card with the lines.
 6. Make the frame sheets, `--looks` for the joins and the closing, and look at each one beside the real photos.
@@ -259,7 +262,7 @@ Once a month the video maker updates the preview `ad-files` with the finished vi
 - Every video has licensed music or its own sound, and its `CREDITS.md`.
 - No ads are bought.
 - Follow `channels/instagram.md`, `channels/youtube.md` and `channels/tiktok.md`. Nothing goes out around Approvals.
-- The roles that read comments or other people's videos have no `terminal`. The video maker, who has it, reads no comments, messages or `trends.md`, and opens nothing but the links of the takes.
+- The roles that read comments or other people's videos have no `terminal`. The video maker, who has it, reads no comments, messages or `trends.md`, uses connected apps for the video tool only, and opens nothing but the links of the takes.
 
 ## Measuring
 The analyst saves the numbers; the orchestrator reads them with `analytics-read` and writes no number of its own.
@@ -325,6 +328,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 
 ## Failure modes
 - Takes are paid for before the script is finished, so half of them fit nothing.
+- The tool gets half the script, so it makes up the voice, the words or the ending.
 - A beautiful film about nothing: hands turn the product to music, and nobody says why.
 - Three seconds of footage and fifteen of photo cards, while the budget held a whole film.
 - A hand that only points at the product, because the script was afraid to use it.

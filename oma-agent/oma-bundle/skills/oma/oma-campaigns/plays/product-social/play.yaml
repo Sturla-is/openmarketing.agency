@@ -38,7 +38,7 @@ tools: [video_render]
 
 roster:
   - role: orchestrator
-    does: Keeps the facts file, the brand's voice and the post log, and looks for new products, features and services. Reserves the posts of the next 3 days, books the day of each video so that all campaigns together post at most one a day on an account, and on the planning card picks one named subject, the topic, the best of three ideas by what a stranger gets out of watching, the function and the video type of each, with stories as often as the story mix allows, and queues its cards in the fixed order (script, video, post). Sends new comments to the writer. Runs the weekly review and changes the mix only by its verdicts.
+    does: Keeps the facts file, the brand's voice and the post log, and looks for new products, features and services. Reserves the posts of the next 3 days, books the day of each video so that all campaigns together post at most one a day on an account, and on the planning card picks one named subject, the topic, the best of three ideas by what a stranger gets out of watching, the function and the video type of each, with stories as often as the story mix allows, and queues its cards in the fixed order (script, go-ahead, video, post). Reads every script before its video is made, and hands it to the video maker with the most a film from the video tool may cost. Sends new comments to the writer. Runs the weekly review and changes the mix only by its verdicts.
     per_run: "The next 3 days' posts reserved and each due post's cards queued in order, or the weekly review with one verdict for each topic and video type and its plan changes."
     toolsets: [file, web, skills, memory, session_search, kanban, integrations]
     reads: [instagram, youtube, tiktok, analytics, storefront, short_links]
@@ -52,16 +52,16 @@ roster:
     untrusted_input: true
     skills: [trend-jacking, hook-writer, physical-product-video, digital-product-video, service-video]
   - role: writer
-    does: Writes the script of every video, its story and its spoken lines first, and the page words of every carousel before anything is made, and makes the generated pictures they need with Gemini. When a video tool is connected and the limit holds the price, makes the whole film with it from the script and the real photos; otherwise the clips, with that tool or with Gemini. When the media is back, compares its frames with the original pictures, writes the caption or the title and description, and saves the post for approval. Answers comments from the facts file.
+    does: Writes the complete script of every video before anything is made, its story and its spoken lines first, then every shot, word on screen, the voice, the music and the last shot, so that a connected video tool can make the whole film from it. Writes the page words of every carousel, and makes the generated pictures they need with Gemini, and the clips when no video tool is connected. When the media is back, compares its frames with the original pictures, writes the caption or the title and description, and saves the post for approval. Answers comments from the facts file.
     per_run: "One finished script with the generated pictures it names, or one post saved for approval with its checked media, caption and credit line, or a reply, a skip or a hand-over for every comment on the card."
     toolsets: [file, web, vision, skills, memory, kanban, integrations]
     reads: [instagram, youtube, tiktok]
     untrusted_input: true
     skills: [physical-product-video, digital-product-video, service-video, story-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer]
   - role: video-maker
-    does: Makes the brand's look once with brand-look and uses it in everything. Keeps the material list, downloads the generated pictures and clips, and captures real screens. Makes the voice from the script's spoken lines and checks it with a transcript. Finishes a whole film from the video tool with the voice, words, music, the last line and a cover, and makes every other video from its finished script with the function and in the type the script names. Also makes the carousels and single images from the same pictures. Checks each file, looks at its frames next to the originals, and hands it over as a campaign preview. Reads no comments or messages, and opens nothing but the brand's own site and the links of the generated files.
+    does: Makes the brand's look once with brand-look and uses it in everything. Keeps the material list, downloads the generated pictures and clips, and captures real screens. When a video tool is connected and the limit holds the price, makes the whole film with it from the finished script and the real photos, in one job with its voice, words on screen and music, never over the sum on the card; checks its words and its voice with a transcript, and finishes it with the real logo, the address and a cover. Makes every other video from its finished script with the function and in the type the script names, and its voice with the free kit. Also makes the carousels and single images from the same pictures. Checks each file, looks at its frames next to the originals, and hands it over as a campaign preview. Uses connected apps for the video tool only, reads no comments or messages, and opens nothing but the brand's own site and the links of the generated files.
     per_run: "One video that passed the check, with its cover, CREDITS.md, frame sheets, original files, opening scene and track id; or one carousel or image as JPEG files with alt text."
-    toolsets: [file, terminal, vision, skills, memory, kanban]
+    toolsets: [file, terminal, vision, skills, memory, kanban, integrations]
     untrusted_input: false
     skills: [physical-product-video, digital-product-video, service-video, story-video, screen-tutorial, brand-look, cinetic, cinetic-studio, product-capture, thumbnail-design, design-and-templates]
   - role: publisher
@@ -91,7 +91,7 @@ jobs:
     cadence: 2/day
     checks:
       - Planned posts of the next 3 days against the tier's weekly numbers, and each video's day booked on the shelf
-      - Every video card on the board has a finished script card as its parent, and every post card has its media card as its parent
+      - Every video card on the board has the orchestrator's go-ahead as its parent, every go-ahead a finished script card, and every post card its media card
       - Publications refused, waiting or failed since the last review, and posts past their go-live time
       - Facts that changed since the last review (price, stock, counts, features, hours, offers, whether ordering or booking is open)
       - "What is new since the last review in the places named in `news_sources`: products, features, releases, services. Each goes under New in the facts file, with its picture or a card to get one (rules, What is new)"
@@ -214,7 +214,7 @@ flow:
 plan:
   - Collect the facts and the material list, choose the functions and the tier from the material, ask once for what is missing, and look at what every channel already shows.
   - "Reserve the first 2 posts for each channel in the next 3 days, then keep the tier's week. A video is about one named thing: a new product or feature first, then a question about one, then one that had no video yet. At most 1 in 4 video ideas is about the brand itself, each with a new angle. No subject comes twice in a row."
-  - "Make the posts of the planning card before the approval time it names, each in this order: finished script, video, check, post saved for approval. One video at a time."
+  - "Make the posts of the planning card before the approval time it names, each in this order: finished script, go-ahead, video, check, post saved for approval. A connected video tool makes the whole video from the script when the limit holds it. One video at a time."
   - "A Reel, a Short and, when TikTok is on, a TikTok share one idea and go out as different cuts. The next idea takes another video type, drawn stories come as often as the story mix says, and at most one idea a week comes from the scout's trend list. Every video is vertical and at most a minute long."
   - "Answer comments as they arrive. Orders, accounts, bookings, prices for one person, health questions, refunds and complaints go to private support."
   - "Each week, compare every post with the median of its format, by topic and video type, and change the mix only by the verdicts."

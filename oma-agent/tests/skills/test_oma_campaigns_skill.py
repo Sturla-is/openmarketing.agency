@@ -2060,8 +2060,10 @@ def test_product_social_videos_come_from_a_role_that_can_make_them_and_reads_no_
     roles = {role["role"]: role for role in play["roster"]}
     maker, writer = roles["video-maker"], roles["writer"]
     assert maker["skills"][0] == "physical-product-video" and {"cinetic", "cinetic-studio"} <= set(maker["skills"])
-    assert {"terminal", "vision"} <= set(maker["toolsets"]) and maker["untrusted_input"] is False
-    assert not maker.get("reads") and not {"web", "browser", "integrations"} & set(maker["toolsets"])
+    assert {"terminal", "vision", "integrations"} <= set(maker["toolsets"]) and maker["untrusted_input"] is False
+    assert not maker.get("reads") and not {"web", "browser"} & set(maker["toolsets"])
+    rules = (folder / "rules.md").read_text(encoding="utf-8")
+    assert "uses connected apps for the video tool only" in rules and "Uses connected apps for the video tool only" in maker["does"]
     readers = [role for role in roles.values() if role.get("reads")]
     assert writer in readers and all("terminal" not in role["toolsets"] for role in readers)
     assert {"short-form-video-script", "reels-script"} <= set(writer["skills"]) and "vision" in writer["toolsets"]
@@ -2351,11 +2353,48 @@ def test_a_whole_film_comes_before_single_takes_and_fits_the_plays_limit(play_id
     campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
     limits = yaml.safe_load((campaigns / f"plays/{play_id}/play.yaml").read_text(encoding="utf-8"))["limits"]
     guide = (campaigns / "references/generated-video.md").read_text(encoding="utf-8")
-    order = re.findall(r"(?m)^\d\. (.+)$", guide.split("## The whole film in one job\n")[1].split("\n## ")[0])
+    order = re.findall(r"(?m)^\d\. (.+)$", guide.split("## The whole film in one job\n")[1].split("\n### ")[0])
     assert "in one job" in order[0] and "single takes" in order[-1] and "Only then" in order[-1]
     rate = int(re.search(r"Count (\d+) credits a second", guide)[1])
     cap = limits.get("max_credits_per_video", limits.get("max_video_tool_credits_per_month"))
     assert 18 * rate <= cap * 0.9
+
+
+@pytest.mark.parametrize("play_id", ["product-social", "ugc"])
+def test_the_video_tool_gets_the_whole_script_from_the_team_lead_and_makes_all_of_it(play_id):
+    """The writer once made silent takes, and voice, words and music were laid over them by hand. Now the script is
+    complete, the team lead passes it on with a price cap, and the video maker's one job makes the finished film."""
+    import hermes_yaml as yaml
+
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
+    campaigns = skills / "oma/oma-campaigns"
+    folder = campaigns / "plays" / play_id
+    rules = (folder / "rules.md").read_text(encoding="utf-8")
+    cards = re.findall(r"(?m)^\| (\d) \| ([\w -]+?)(?: \(`[^|]*)? \| ([\w-]+) \| ([^|]+) \|", rules)
+    names = {name: (number, owner, parents) for number, name, owner, parents in cards}
+    film = names["Video" if play_id == "product-social" else "Film"]
+    script = next(value for name, value in names.items() if name.startswith("Script"))
+    assert script[1] == "writer" and names["Go-ahead"][1:] == ("orchestrator", f"card {script[0]}")
+    assert film[1:] == ("video-maker", f"card {names['Go-ahead'][0]}")
+
+    guide = (campaigns / "references/generated-video.md").read_text(encoding="utf-8")
+    prompt = guide.split("### The prompt is the whole script\n")[1].split("\n### ")[0]
+    assert all(part in prompt for part in ("**Words on screen,**", "**The voice:**", "**Sound:**", "**The last shot:**", "`enable_audio`"))
+    assert "generated-video.md#the-prompt-is-the-whole-script" in rules and "generated-video.md#checking-and-finishing-it" in rules
+    assert (skills / "functions/physical-product-video/scripts/finish_film.py").is_file() and "finish_film.py" in guide
+    play = yaml.safe_load((folder / "play.yaml").read_text(encoding="utf-8"))
+    paid = [card for card in play["kickoff"] if "video tool make each version" in card["task"]]
+    assert all(card["owner"] == "video-maker" for card in paid) and len(paid) == (play_id == "ugc")
+
+
+def test_the_credit_line_of_a_tools_own_music_passes_the_video_check():
+    import runpy
+
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
+    guide = (skills / "oma/oma-campaigns/references/generated-video.md").read_text(encoding="utf-8")
+    line = re.search(r"`(Music: made for this film[^`]+)`", guide)[1].replace("<tool and model>", "Kling 4.0")
+    check = runpy.run_path(str(skills / "functions/physical-product-video/scripts/check_video.py"))
+    assert check["names_music"](line)
 
 
 def test_no_video_carries_a_status_note_in_its_picture():

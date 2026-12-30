@@ -1,6 +1,6 @@
 # Takes
 
-A take is what one paid job of the connected video tool gives: [a whole film](../../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job) with several shots, which is the default, or a single shot. Each shot has one action, one view and at most one spoken line. The `writer` makes and checks it. Tool names, models and prices are in the shared guide and nowhere else: [which connection](../../../oma/oma-campaigns/references/generated-video.md#which-connection), [which model for which shot](../../../oma/oma-campaigns/references/generated-video.md#which-model-for-which-shot), [making a take](../../../oma/oma-campaigns/references/generated-video.md#making-a-take), [money](../../../oma/oma-campaigns/references/generated-video.md#money).
+A take is what one paid job of the connected video tool gives: [a whole film](../../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job) with several shots, which is the default, or a single shot. Each shot has one action, one view and at most one spoken line. The `video-maker` makes it from the finished script, and the `writer` judges it. Tool names, models and prices are in the shared guide and nowhere else: [which connection](../../../oma/oma-campaigns/references/generated-video.md#which-connection), [which model for which shot](../../../oma/oma-campaigns/references/generated-video.md#which-model-for-which-shot), [making a take](../../../oma/oma-campaigns/references/generated-video.md#making-a-take), [money](../../../oma/oma-campaigns/references/generated-video.md#money).
 
 ## Before the first take
 Collect the references once. Every take of the film gets the same ones.
@@ -15,10 +15,10 @@ Collect the references once. Every take of the film gets the same ones.
 
 [A presenter](../../../oma/oma-campaigns/references/generated-video.md#a-presenter) and [the product in the picture](../../../oma/oma-campaigns/references/generated-video.md#the-product-in-the-picture) say how each connection takes them.
 
-**The voice-over of a `hands` film** is one file for each line, in the voice of the brand's look, made and checked by the `video-maker` ([Making the voice](../../../oma/oma-campaigns/references/video-types.md#making-the-voice)). Only when its setup says `MISSING`: `Version: hands, words only`.
+**The voice-over of a `hands` film** is made by the tool in the same job. Only for single takes, or a tool that can't speak, it is one file for each line, in the voice of the brand's look, made and checked by the `video-maker` ([Making the voice](../../../oma/oma-campaigns/references/video-types.md#making-the-voice)). Only when its setup says `MISSING`: `Version: hands, words only`.
 
 ## The prompt
-Write full sentences, in this order. Leave out what a beat doesn't need.
+Write full sentences, in this order. Leave out what a beat doesn't need. A whole film also gets its words on screen, voice, music and last shot: [The prompt is the whole script](../../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script).
 
 1. **The shot:** upright phone video, how near, and that the camera is held still or by hand.
 2. **Who:** the character or the hands "from the reference image", in the same words every time.
@@ -26,11 +26,11 @@ Write full sentences, in this order. Leave out what a beat doesn't need.
 4. **One action,** with its start and its end: "picks up", "presses", "holds up". Not two.
 5. **Place and light,** the same sentence in every take.
 6. **The line,** when somebody speaks: `Says, in a calm voice: "..."`. Spell a hard name the way it sounds, only here.
-7. **What must not be there:** "No text, no captions, no logos other than the one on the product, no screens, no other people."
+7. **What must not be there:** in a single take "No text, no captions, no logos other than the one on the product, no screens, no other people." In a whole film "No other words" takes the place of "No text, no captions".
 
 - **Length:** the whole film, or for a single shot the beat plus 1 second, so there is room to cut. About 5 words in 2 seconds.
 - **Keep fingers easy:** a flat hand, a full grip, one hand where one will do. Small buttons, threads, knots and pouring near a label go wrong most. Film those, or use the photo.
-- Ask for no words in the picture. Captions, the label and the brand's mark are set later.
+- In a single take ask for no words in the picture. The AI label, the logo and the address are always set later.
 
 ### Worked examples
 The products are made up.
@@ -41,8 +41,11 @@ The products are made up.
 > Shot 2 (3 to 7 s), a little wider: one hand pulls the rack up again and slides a white plate between two bars.
 > Shot 3 (7 to 10 s), very close, level with the counter: a rubber foot is set down on the wet stone.
 > Shot 4 (10 to 13 s), from above: plates and a cup dry in the full rack, a hand takes the cup.
-> Shot 5 (13 to 16 s), at the height of the drawer: the flat rack slides into the drawer and the hand closes it.
-> No text, no captions, no logos, no screens, no other people.
+> Shot 5 (13 to 16 s), at the height of the drawer: the flat rack slides into the drawer and the hand closes it. The counter above stays empty.
+> Words on screen, in the upper quarter, large bold white sans-serif letters with a thin dark edge, spelled exactly like this, nothing else written anywhere: in shot 1 "Where does it go?", in shot 2 "It holds the plates.", in shot 3 "It stands still.", in shot 4 "Dinner is done.", in shot 5 "And then it's gone."
+> Voice: one off-screen storyteller, a calm woman with a light Scottish accent, close to the microphone, says in English exactly: "Small kitchen. Where does it go?" in shot 1, "It holds the plates." in shot 2, "It stands still." in shot 3, "Dinner is done." in shot 4, "And then it's gone." in shot 5. No other speech.
+> Sound: a light acoustic guitar that starts with shot 2 and plays to the last second without a pause, quiet under the voice; the click of the rack in shot 1, the drawer in shot 5.
+> No other words, no logos, no screens, no other people.
 
 The place, the hands and the product are said once and hold for all shots. Each shot has its own view, and something is done in each.
 

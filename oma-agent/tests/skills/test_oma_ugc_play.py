@@ -58,8 +58,9 @@ def test_the_play_validates(tmp_path):
 def test_only_the_role_that_reads_nothing_from_strangers_has_a_terminal():
     maker = ROLES["video-maker"]
     assert maker["untrusted_input"] is False and not maker.get("reads")
-    assert {"terminal", "vision"} <= set(maker["toolsets"])
-    assert not {"web", "browser", "integrations"} & set(maker["toolsets"])
+    assert {"terminal", "vision", "integrations"} <= set(maker["toolsets"])
+    assert not {"web", "browser"} & set(maker["toolsets"])
+    assert "uses connected apps for the video tool only" in _section("Non-negotiables") and "Uses connected apps for the video tool only" in maker["does"]
     others = {name: role for name, role in ROLES.items() if name != "video-maker"}
     assert set(others) == {"orchestrator", "scout", "writer", "publisher"}
     for name, role in others.items():
@@ -96,9 +97,9 @@ def test_the_scout_hands_over_ideas_inside_its_caps_and_nothing_waits_for_it():
 
 def test_nothing_is_paid_for_before_the_owner_says_yes_to_the_quote():
     quote, ask = _card("writer", "price"), _card("orchestrator", "yes to the quote")
-    links, takes, sheets = _card("video-maker", "Put"), _card("writer", "Make the takes"), _card("video-maker", "sheet")
-    verdicts, cuts, choice = _card("writer", "Judge"), _card("video-maker", "Cut"), _card("orchestrator", "which one to keep")
-    order = [quote, ask, links, takes, sheets, verdicts, cuts, choice]
+    films, verdicts, cuts, choice = (_card("video-maker", "Make the trial films"), _card("writer", "Judge"), _card("video-maker", "Finish"),
+                                     _card("orchestrator", "which one to keep"))
+    order = [quote, ask, films, verdicts, cuts, choice]
     assert all(before in _needs(card) for before, card in pairwise(order))
     assert "make nothing yet" in CARDS[quote - 1]["task"]
     assert all("needs_input" in CARDS[card - 1]["task"] for card in (ask, choice))

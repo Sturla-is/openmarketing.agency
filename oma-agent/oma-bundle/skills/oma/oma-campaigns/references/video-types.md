@@ -7,7 +7,7 @@ The `product-social` play makes each video with one of these functions: `physica
 | Source | What it is | Made with | The rule that never bends |
 |---|---|---|---|
 | `assets` | The brand's own photos, logos, icons, templates, screenshots, and generated pictures | The scenes of `physical-product-video` for photos of physical products; `cinetic` for files and screens | The brand's own are shown as they are. Never redrawn, recoloured or bent. |
-| `clips` | The brand's own footage, whole films from the connected video tool, and generated clips. Licensed stock only for life around it. | The video tool, then `cinetic` for words and music; the `clip` scene of `physical-product-video` | Stock and generated clips never pass for the brand's work, place or customers. Generated footage shows the product only from its real photos. |
+| `clips` | The brand's own footage, whole films from the connected video tool, and generated clips. Licensed stock only for life around it. | The video tool, with voice, words and music; `cinetic` or the `clip` scene of `physical-product-video` for single clips | Stock and generated clips never pass for the brand's work, place or customers. Generated footage shows the product only from its real photos. |
 | `2d` | Drawn animation, made in code from vector shapes | `cinetic` | A stranger knows the product at once. Real logos and icons stay the real files. |
 | `3d` | Models made in code with three.js | `cinetic` (`GLView`, `softStudio`) | The model is checked against the real photos or files. It shows nothing the facts do not say. |
 
@@ -48,7 +48,7 @@ A beautiful film of a product that somebody picks up, turns and puts on is still
 
 | | |
 |---|---|
-| About nothing | Hands show the clog, the strap moves, a foot slips in, somebody walks |
+| About nothing | Hands show the sandal, the strap moves, a foot slips in, somebody walks |
 | About something | You go out for five minutes, just to look at the plants. The strap goes back, because you might go further. An hour later you still sit there |
 
 Take the product out of the line. When nothing is left, it is a product show: write another one. The product does one true thing in the story, from the facts file. The person, the thing or the moment is made up, and never a customer.
@@ -62,9 +62,13 @@ Take the product out of the line. When nothing is left, it is a product show: wr
 
 **4. The words on screen are the spoken words,** the whole line or its core. So the film also works without sound.
 
+**5. The script is complete.** It also says who speaks and how, the words on screen of each shot, the music, the effects and the last shot. For a whole film, a video tool gets all of it at once, and makes nothing up.
+
 **When nobody speaks:** the sound or the look of real work is the whole point (`silent-work`), it is a riddle to look at, or no voice passes the check. Write the reason on the card. The story stays, and the words on screen tell it. Music alone never tells anything.
 
 ### Making the voice
+**In a whole film the video tool speaks,** in the same job as the picture ([The prompt is the whole script](generated-video.md#the-prompt-is-the-whole-script)). The kit below then only checks the words (step 4). It makes the voice for every other film: scenes, `cinetic`, a tool that can't speak, or a tool's voice that failed the check.
+
 The role with `terminal` makes it, free, on this machine. "Nobody can hear" is no reason to leave it out: a transcript checks it.
 1. **Once for the campaign:** `bash <screen-tutorial>/scripts/setup.sh saves/tutorial-kit`, in the video maker's own folder, where it stays. It brings a voice engine and a transcriber. Of `screen-tutorial` use only this kit: the rest is about web apps. Then choose the brand's voice ([how](../../../functions/brand-look/references/voice.md)) and save it as `voice` in `look.json`. A connected voice service that the owner already uses comes first.
 2. **The lines:** `voice/<id>/script.json` in the kit, with `at`, the second of the film where each line starts ([its shape](../../../functions/story-video/SKILL.md#the-voice)). From the kit folder: `node voice.mjs voice/<id>/script.json voice/<id>`.
@@ -167,7 +171,7 @@ A film that only shows how a thing looks gives nobody a reason to want it. So ev
 - Cut on the beat: 1.5 to 3 seconds a clip. Big numbers for steps may open as windows onto the footage.
 - A stock clip needs its licence record, and no watermark. Look at a full-size frame: a mark such as "coverr+" means that the clip is not free, whatever the tool says. Do not use it.
 - Every real person who can be recognised has said yes to being shown in ads.
-- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). `cinetic` then adds only the words, the music, the last line and the cover.
+- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). It brings its own voice, words and music, and `finish_film.py` adds the logo and the address.
 
 ## 2D
 - Say in one line why this is drawn: it explains something a camera cannot show, or it tells a small story with the brand's own shapes.
