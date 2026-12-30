@@ -11,6 +11,7 @@ import type { TaskActionResult } from "@/lib/campaigns/tasks";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
+import { useBrowserWindow, WindowStep } from "./live-browser-window";
 
 const REFRESH_MS = 1500;
 // How often an open real screen checks that the asked tab is still there.
@@ -72,7 +73,10 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const router = useRouter();
-  const [result, action, pending] = useActionState(task
+  // OMA Desktop: the browser is a window of its own, and this page only asks about it.
+  const appWindow = useBrowserWindow(path, useCallback(() => setGone(true), []));
+  const { setShown: showWindow } = appWindow;
+  const finish = task
     ? async (): Promise<{ message?: string; error?: string }> => {
       const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event,
         { body: "Done in the browser: the check is solved. Carry on from the page as it is now." })
@@ -80,8 +84,11 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       if (answered.message) router.refresh();
       return answered.message ? { message: "Done. The publisher carries on from here." } : { error: answered.error };
     }
-    : updateCampaignPublicationAction.bind(null, campaignId, publicationId), {},
-  );
+    : updateCampaignPublicationAction.bind(null, campaignId, publicationId);
+  const [result, action, pending] = useActionState(appWindow.shown ? async (last: { message?: string; error?: string }, form: FormData) => {
+    await appWindow.ask(false); // first, because nobody can ask for it once the step is done
+    return finish(last, form);
+  } : finish, {});
   const [reopened, reopen, reopening] = useActionState(async (): Promise<{ message?: string; error?: string }> => {
     if (!task) return {};
     const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: "The tab closed "
@@ -107,6 +114,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       const body = await response.json().catch(() => ({}));
       if (stopped) return;
       if (response.status === GONE) setGone(true);
+      if (response.ok && body.mode === "window") return showWindow(body);
       if (!response.ok || typeof body.password !== "string") return setScreen(null);
       const base = `browser-screen/${campaignId}/${key}`;
       const settings = new URLSearchParams({ autoconnect: "true", reconnect: "true", resize: "scale", show_dot: "true",
@@ -114,7 +122,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       setScreen(`/${base}/vnc.html#${settings}`);
     }, () => { if (!stopped) setScreen(null); });
     return () => { stopped = true; };
-  }, [path, campaignId, key]);
+  }, [path, campaignId, key, showWindow]);
 
   // While the real screen shows, notice when its tab goes away (the screen itself would just show another page).
   useEffect(() => {
@@ -207,7 +215,8 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       <iframe className="live-browser-screen" src={screen} title={`The publisher’s browser at ${url}`}
         allow="clipboard-read; clipboard-write" />
     </>}
-    {screen === undefined && !finished && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}
+    {appWindow.shown && !finished && !gone && <WindowStep window={appWindow} paused={pending} />}
+    {screen === undefined && !appWindow.shown && !finished && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}
     {screen === null && <>
     <p className="live-browser-hint">This is the publisher&rsquo;s tab on {url}. Click in the picture as you would on
       the page, or press, move and let go to drag. When the check is done, press Done and the publisher carries on
@@ -237,11 +246,11 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     {(gone || problem) && !finished && task && <form action={reopen}>
       <Cushion size="control" type="submit" disabled={reopening}>{reopening ? "Asking…" : "Open it again"}</Cushion>
     </form>}
-    <form action={action}>
+    {(!appWindow.shown || appWindow.opened) && <form action={action}>
       <input type="hidden" name="operation" value="person-done" />
       <input type="hidden" name="revision" value={revision} />
       <Cushion tone="navy" size="control" type="submit" disabled={pending || finished}>Done</Cushion>
-    </form>
+    </form>}
     {result.error && <p role="alert" className="ds-problem">{result.error}</p>}
     {result.message && <p role="status">{result.message}</p>}
     {reopened.error && <p role="alert" className="ds-problem">{reopened.error}</p>}

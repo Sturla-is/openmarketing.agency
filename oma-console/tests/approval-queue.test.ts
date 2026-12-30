@@ -390,6 +390,20 @@ test("draws a blocked task's Markdown as links, bold and numbered steps, not as 
   assert.match(step, /<div role="status"><strong>Needs you:<\/strong> Tick <strong>I&#x27;m not a robot<\/strong> on <a href="https:\/\/saas\.test\/submit" target="_blank" rel="noopener noreferrer nofollow">the form<\/a>\.<\/div>/);
 });
 
+test("in OMA Desktop the publisher's browser is a window with one short question", () => {
+  const { WindowStep } = require("../app/(console)/(workspace)/approvals/live-browser-window.tsx") as
+    typeof import("../app/(console)/(workspace)/approvals/live-browser-window");
+  const step = ({ opened = false, ...shown }: { state?: "opening" | "open"; failed?: boolean; opened?: boolean }) =>
+    render(createElement(WindowStep, { paused: false, window: { opened, setShown: () => {}, ask: async () => true,
+      shown: { mode: "window", state: "closed", failed: false, url: "https://saas.test", reason: "Sign in", ...shown } } }));
+  assert.match(step({}), /This opens in its own window\. Come back here when you are done\.<\/p><button[^>]*>.*Open the window/);
+  assert.match(step({ state: "opening" }), /Opening the window…<\/p><button[^>]*disabled=""/);
+  assert.match(step({ state: "open", opened: true }), /Did you finish in the window\?<\/p><button[^>]*>.*Show the window/);
+  assert.match(step({ opened: true }), /Did you finish in the window\?/, "closing the window may mean done or not: the person says it");
+  assert.match(step({ failed: true }), /role="alert"[^>]*>The window didn’t open\. Try again\./);
+  assert.doesNotMatch(step({}), /role="alert"/);
+});
+
 test("a card whose closed page OMA opens again keeps its window until OMA asks again", () => {
   const row = (event: number): Row => queueRows([], [{ ...blockedTask("t4", "2035-01-01T06:00:00+00:00", []), block: { event, options: [] } }]).blockers[0];
   const [first, again] = [row(1), row(2)];
