@@ -654,22 +654,30 @@ def take_over(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row
 
 def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqlite3.Row, card: str) -> str | None:
     """Move on a claim whose run is gone (``card`` is its card's status); the caller holds the campaign lock. Returns
-    ``failed`` for one that surely sent nothing and whose card is closed, ``unknown`` when the owner closed the card,
-    ``released`` for one that goes on by itself, and ``published``, ``asked`` or ``looking`` for one that may be out. None
-    when nothing changed."""
+    ``failed`` for one that surely sent nothing and whose card is closed, ``unknown`` when the owner closed the card or no
+    agent is left to look, ``released`` for one that goes on by itself, and ``published``, ``asked`` or ``looking`` for one
+    that may be out. None when nothing changed."""
     if card == "running":
         return None
     closed = card in ("done", "archived", "missing")
     if closed and send_state(conn, row) == CLAIMED:
         return "failed"
-    publisher, board = pubs._publisher(home, config)
-    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=config["kanban_board"]) as cards:
         if closed:
-            return _settle_closed(conn, cards, row, publisher, board, archived=card == "archived")
-        return _settle_open(conn, cards, row, publisher, board)
+            return _settle_closed(conn, cards, row, home, config, archived=card == "archived")
+        return _settle_open(conn, cards, row, home, config)
 
 
-def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str,
+def _who_looks(home: Path, config: dict) -> str | None:
+    """The publisher that takes a new card. None while the campaign isn't whole, such as without one of its agents: then
+    only this claim can't go on, and the others still settle."""
+    try:
+        return pubs._publisher(home, config)[0]
+    except pubs.PublicationError:
+        return None
+
+
+def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, home: Path, config: dict,
                    *, archived: bool) -> str:
     state, answer = send_state(conn, row), _answer(conn, cards, row)
     if seen := _seen(row, answer):
@@ -681,7 +689,9 @@ def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sql
         event = kanban_db.latest_block_event(cards, row["task_id"])
         if event and question(pubs._view(row)) in (event["payload"] or ""):
             return "unknown"
-    return _new_card(conn, cards, row, publisher, board, ask=state in (LOOKING, ASKED))
+    if (publisher := _who_looks(home, config)) is None:
+        return "unknown"
+    return _new_card(conn, cards, row, publisher, config["kanban_board"], ask=state in (LOOKING, ASKED))
 
 
 def _put_away_by_a_person(cards: sqlite3.Connection, task_id: str) -> bool:
@@ -691,7 +701,8 @@ def _put_away_by_a_person(cards: sqlite3.Connection, task_id: str) -> bool:
     return event is None or '"reason"' not in (event["payload"] or "")
 
 
-def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, publisher: str, board: str) -> str | None:
+def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, home: Path,
+                 config: dict) -> str | None:
     task, state = kanban_db.get_task(cards, row["task_id"]), send_state(conn, row)
     # The failure breaker blocks a card without a kind; an agent that asks the owner something names one.
     paused = task is not None and task.status == "blocked" and task.block_kind is None
@@ -714,10 +725,11 @@ def _settle_open(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlit
         return "published"
     unanswered = state == ASKED and answer is None
     if task.status in ("todo", "scheduled"):
-        # Such a card is never blocked, and a held one is only released for a publication that nobody claimed.
-        if not kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="a new card checks if it went out"):
+        # Such a card is never blocked, and a held one is only released for a publication that nobody claimed. Without a
+        # publisher it stays, and the next pass tries again.
+        if (publisher := _who_looks(home, config)) is None or not kanban_db.archive_idle_publication_task(cards, row["task_id"], reason="a new card checks if it went out"):
             return None
-        return _new_card(conn, cards, row, publisher, board, ask=state == LOOKING or unanswered)
+        return _new_card(conn, cards, row, publisher, config["kanban_board"], ask=state == LOOKING or unanswered)
     if paused or unanswered:
         block = ask_owner(conn, cards, row)
         return "asked" if kanban_db.block_task(cards, row["task_id"], **block) else None

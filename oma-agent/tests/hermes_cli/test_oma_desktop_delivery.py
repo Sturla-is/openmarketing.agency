@@ -687,6 +687,49 @@ def test_a_closed_card_gets_one_more_look_and_then_one_question(home, clock, run
     assert run() == [] and run.accounts.sends() == Counter(Hello=1)
 
 
+@pytest.mark.parametrize("gone", ["publisher", "installation"])
+def test_a_claim_without_a_publisher_holds_up_no_other_claim(home, clock, run, gone):
+    """Nobody can look any more whether the first one went out. The others still settle, and nothing is sent again."""
+    clock[0] = START + timedelta(minutes=1)
+    posts = {}
+    for text in ("lost", "seen", "waits", "idle"):
+        posts[text] = approved(home, text, clock[0], account=f"acct-{text}")
+        [publisher] = run()
+        publisher.claim()
+        if text != "idle":  # that one stops before it sends
+            run.accounts.fault = "lost, live"
+            publisher.call("TWITTER_CREATION_OF_A_POST", text)
+            run.accounts.fault = None
+        if text == "lost":
+            publisher.complete()
+        elif text == "seen":
+            publisher.finish({"error": "The account can't be read."})
+        else:
+            stop_run(publisher.task)
+        if text == "waits":
+            with connect_closing(board="campaign-demo") as conn, write_txn(conn):
+                conn.execute("UPDATE tasks SET status = 'scheduled', publication_hold = 1 WHERE id = ?", (publisher.task,))
+    lost, seen, waits, idle = posts.values()
+    answer(home, seen, YES)
+    config = home / "oma" / "campaigns" / "demo" / "config.yaml"
+    profile, away = home / "profiles" / "demo__publisher", home / "publisher-away"
+    installed = read_mapping(config)
+    if gone == "publisher":
+        profile.rename(away)
+    else:
+        atomic_config_write(config, {**installed, "installation_state": "installing"})
+    for _ in range(2):
+        recover_publication_handoffs(home)
+    first = item(home, lost)
+    assert (first["status"], first["result"]["error"]) == ("failed", desktop_delivery.UNKNOWN)
+    assert [item(home, post)["status"] for post in (seen, idle, waits)] == ["published", "approved", "publishing"]
+    assert card(waits).status == "scheduled"  # it isn't lost: OMA looks for it when the campaign is whole again
+    away.rename(profile) if gone == "publisher" else atomic_config_write(config, installed)
+    recover_publication_handoffs(home)
+    assert item(home, waits)["task_id"] != waits["task_id"] and card(item(home, waits)).status == "ready"
+    assert run.accounts.sends() == Counter(lost=1, seen=1, waits=1)
+
+
 @pytest.mark.parametrize("looked", [False, True])
 @pytest.mark.parametrize("by_the_owner", [True, False])
 def test_a_card_that_the_owner_puts_away_doesnt_come_back(home, clock, run, looked, by_the_owner):
