@@ -40,7 +40,8 @@ def one_click(row: dict) -> bool:
 
 def hosted_only(row: dict) -> bool:
     """Whether the operator has no way to a catalog tool on OMA Desktop, because OMA's own app was the way. Always False on
-    a server. WordPress counts too: its Composio toolkit needs the operator's own developer credentials."""
+    a server. WordPress counts too. Its Composio toolkit needs the operator's own developer app in the Composio project,
+    and on OMA Desktop that project is the host's, so the operator can't open it."""
     return bool(row.get("local") and not connectable(row))
 
 

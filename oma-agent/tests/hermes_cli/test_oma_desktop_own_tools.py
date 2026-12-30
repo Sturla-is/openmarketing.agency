@@ -35,9 +35,9 @@ def _connectable():
 
 
 def test_only_the_apps_that_oma_would_host_lose_their_connection(monkeypatch):
-    server = _connectable()
+    on_server = _connectable()
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert server - _connectable() == HOSTED and _connectable() < server
+    assert on_server - _connectable() == HOSTED and _connectable() < on_server
     assert {key for key, row in integration_catalog().items() if hosted_only(row)} == HOSTED
 
 
@@ -120,6 +120,12 @@ def _play(home, *group):
     path.write_text(json.dumps({"id": "rotafox-play", "integration_groups": [_group(*group)]}))
 
 
+def test_a_play_with_a_misspelled_tool_in_a_group_is_still_refused_on_a_server(created, tmp_path):
+    _play(tmp_path, "google-analytics", "no-such-tool")
+    with pytest.raises(ValueError, match="at least 2 tools"):
+        created([], play="rotafox-play")
+
+
 def test_the_reason_leads_to_a_plan_that_can_be_created(created, desktop):
     with pytest.raises(ValueError, match="Remove them from `integrations` and from their `integration_groups` group"):
         created(["google-analytics", "umami"], ["google-analytics", "umami"])
@@ -179,9 +185,9 @@ def test_oma_never_asks_the_host_to_install_an_app(monkeypatch):
 
 
 def test_every_agent_reads_that_there_are_no_hosted_apps_and_a_server_reads_nothing_new(monkeypatch):
-    server = prompt_builder.build_environment_hints()
-    assert "OMA runs as an app" not in server
+    on_server = prompt_builder.build_environment_hints()
+    assert "OMA runs as an app" not in on_server
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert prompt_builder.build_environment_hints().replace(f"\n\n{prompt_builder.OMA_DESKTOP_HINT}", "") == server
+    assert prompt_builder.build_environment_hints().replace(f"\n\n{prompt_builder.OMA_DESKTOP_HINT}", "") == on_server
     for name in ("WordPress", "Ghost", "Listmonk", "Umami", "Shlink", "OpenScreen"):
         assert name in prompt_builder.OMA_DESKTOP_HINT

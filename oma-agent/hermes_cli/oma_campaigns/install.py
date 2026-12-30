@@ -30,7 +30,7 @@ from hermes_cli.oma_campaigns.bundle import (
 )
 from hermes_cli.oma_campaigns.connection_state import plan_review_fields, role_routing, saved_bindings, selected_ids
 from hermes_cli.oma_campaigns.defaults import agent_defaults, snapshot
-from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, integration_catalog
+from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, hosts_apps, integration_catalog
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.role_skills import write_skill_inventory
 from hermes_cli.oma_campaigns.settings import (
@@ -859,7 +859,7 @@ def create(home: Path, definition: Path) -> dict:
         config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
             [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
     # The play's own groups may have one tool left without the apps that only OMA could host (OMA Desktop).
-    tool_groups.check(config, minimum=2 if authored else 1)
+    tool_groups.check(config, minimum=2 if authored or hosts_apps() else 1)
     validate_record("campaign", config, definition)
     managed = {"installation_state", "lifecycle_state", "kanban_board", "kanban_board_name", "all-keys", "available-keys"}
     if fields := managed & config.keys():
