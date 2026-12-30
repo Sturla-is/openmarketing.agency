@@ -174,6 +174,10 @@ def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path
     assert helper.saves(mounts) == Path("/srv/my oma/oma/agents/shop__lead/saves")
     mounts.write_text("overlay / overlay rw 0 0\n", encoding="utf-8")
     assert helper.saves(mounts) is None
+    monkeypatch.setenv("OMA_SAVES", "/Users/ann/OMA data/oma/agents/shop__lead/saves")  # a Mac has no list, so OMA names it
+    assert helper.saves(tmp_path / "missing") == Path("/Users/ann/OMA data/oma/agents/shop__lead/saves")
+    monkeypatch.setenv("NO_PROXY", "localhost")
+    assert helper.saves(mounts) is None  # only in a session
 
 
 # --- site health
@@ -368,3 +372,16 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
     python.symlink_to("/home/agent/.local/share/uv/python/gone/bin/python3")  # what an ended session leaves
     assert kit(skill, session=session) == first
     assert subprocess.run([python, "-I", "-c", ""], check=False).returncode == 0
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_tutorial_kit_takes_a_short_temporary_folder_and_keeps_its_own_where_tmp_is_closed(tmp_path, closed):
+    long = tmp_path / ("long" * 12)
+    long.mkdir()
+    refuse = "import fs from 'node:fs'; fs.mkdtempSync = () => { throw new Error('EPERM') }; "
+    code = f"{refuse if closed else ''}await import({str(SKILLS / 'functions/screen-tutorial/scripts/kit/lib/env.mjs')!r}); console.log(process.env.TMPDIR)"
+    done = subprocess.run([shutil.which("node"), "--input-type=module", "-e", code], env={**os.environ, "TMPDIR": str(long)},
+                          capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == str(long) if closed else done.stdout.startswith("/tmp/oma-tut-")

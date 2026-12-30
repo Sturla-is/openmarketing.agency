@@ -280,7 +280,7 @@ mogrify -format webp -quality 80 *.png
 jpegoptim --max=80 --strip-all *.jpg
 
 # Check image sizes on a page
-curl -s https://yoursite.com | grep -oP 'src="[^"]+\.(jpg|png|webp)"' | head -20
+curl -s https://yoursite.com | grep -oE 'src="[^"]+\.(jpg|png|webp)"' | head -20
 ```
 
 ---
