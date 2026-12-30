@@ -39,10 +39,14 @@ export function openingAnswers({ questions = [], answers }: { questions?: SetupQ
 
 /** The questions to ask now: one that follows another waits until that one's answer brings a tool, or is one of its `only`. */
 export function askedQuestions(questions: SetupQuestion[], answers: SetupAnswers) {
-  return questions.filter(({ after, only }) => {
-    const first = after === undefined ? undefined : questions.find(({ id }) => id === after);
-    return !first || first.options.some(({ id, tool }) => (only ? only.includes(id) : tool) && answers[first.id]?.includes(id));
-  });
+  const asked: SetupQuestion[] = [];
+  for (const question of questions) {
+    const { after, only } = question;
+    // One whose own first question isn't asked isn't asked either, whatever was picked there before.
+    const first = asked.find(({ id }) => id === after);
+    if (after === undefined || first?.options.some(({ id, tool }) => (only ? only.includes(id) : tool) && answers[first.id]?.includes(id))) asked.push(question);
+  }
+  return asked;
 }
 
 /** The apps of OMA that the owner said yes to installing, by id. */

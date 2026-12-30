@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { QuestionsStep } from "../app/onboarding/plan/questions-step";
-import { installApp } from "../lib/apps/install-app";
+import { installApp, untilRunning } from "../lib/apps/install-app";
 import { appsToInstall, askedQuestions, givenAnswers, openingAnswers, pressOption, type SetupAnswers, type SetupQuestion } from "../lib/onboarding/setup-questions";
 
 const option = (id: string, tool = true, alone = false) => ({ id, label: id.toUpperCase(), tool, alone });
@@ -44,6 +44,21 @@ test("an app is installed only for a yes to a question that is still asked", () 
   const apps = (answers: SetupAnswers) => appsToInstall([blog, own], answers);
   assert.deepEqual(apps({ blog: ["none"], own: ["yes"] }), ["wordpress"]);
   assert.deepEqual([apps({ blog: ["none"], own: ["no"] }), apps({ blog: ["none"] }), apps({ blog: ["wordpress"], own: ["yes"] })], [[], [], []]);
+});
+
+test("a question is not asked once the one before it isn't, whatever was picked there", () => {
+  const after = (id: string, first: string): SetupQuestion => ({ id, ask: id, multiple: false, after: first, suggested: [], options: [{ ...option("yes"), install: "umami" }, option("no", false)] });
+  const chain = [video, after("second", "video"), after("third", "second")], picked = { second: ["yes"], third: ["yes"] };
+  assert.equal(askedQuestions(chain, { video: ["kling"], ...picked }).length, 3);
+  assert.deepEqual(askedQuestions(chain, { video: ["none"], ...picked }).map(({ id }) => id), ["video"]);
+  assert.deepEqual(appsToInstall(chain, { video: ["none"], ...picked }), []);
+});
+
+test("an app that is still coming up is waited for", async () => {
+  const states = ["starting", "starting", "running"];
+  const client = { inventory: async () => ({ instance_id: "host", initialized: true, apps: [{ app_id: "wordpress", name: "WordPress", description: "", version: "1", installable: true, settings: [],
+    deployment: { deployment_id: "one", version: "1", state: states.length > 1 ? states.shift()! : states[0], url: null } }] }) };
+  assert.equal(await untilRunning("wordpress", new AbortController().signal, client, 0), "installed");
 });
 
 test("an install sets the host up first, waits for the end and never installs twice", async () => {

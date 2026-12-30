@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 
 import { Cushion } from "@/components/design-system";
 import { appsClient, appsError } from "@/lib/apps/apps-client";
-import { installApp, installState, type InstallState } from "@/lib/apps/install-app";
+import { installApp, installState, type InstallState, untilRunning } from "@/lib/apps/install-app";
 import { applyBrandAfterInstall } from "@/lib/apps/use-app-operation";
 
 const names: Record<string, string> = { wordpress: "WordPress", umami: "Umami" };
@@ -33,8 +33,9 @@ export function AppInstalls({ apps, start }: {
         if (signal.aborted) return;
         const install = go && before === "missing";
         show(app, { state: install ? "installing" : before });
-        if (!install) continue;
-        const state = await installApp(app, signal);
+        // One that comes up by itself, such as after the page was opened again, is waited for too.
+        if (!install && before !== "installing") continue;
+        const state = await (install ? installApp : untilRunning)(app, signal);
         if (signal.aborted) return;
         show(app, { state });
         if (app === "wordpress" && state === "installed") await applyBrandAfterInstall(() => {});
@@ -50,15 +51,6 @@ export function AppInstalls({ apps, start }: {
     const timer = setTimeout(() => void work(controller.signal), 50);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [wanted, go, asked]);
-
-  // One that comes up by itself, such as after the page was opened again, is looked at until it runs.
-  const coming = !go && Object.values(progress).some(({ state }) => state === "installing");
-  useEffect(() => {
-    if (!coming) return;
-    const controller = new AbortController();
-    const timer = setInterval(() => void work(controller.signal), 4000);
-    return () => { clearInterval(timer); controller.abort(); };
-  }, [coming]);
 
   return (
     <ul className="fc-installs">
