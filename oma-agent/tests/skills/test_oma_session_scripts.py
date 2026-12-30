@@ -385,6 +385,21 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
     assert subprocess.run([python, "-I", "-c", ""], check=False).returncode == 0
 
 
+@pytest.mark.parametrize("other", [None, "gone", "there"])
+def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkeypatch, other):
+    (tmp_path / "tools" / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # /tmp is closed
+    (tmp_path / "tools" / "mktemp").chmod(0o755)
+    (tmp_path / "there").mkdir()
+    monkeypatch.delenv("TMPDIR", raising=False)
+    if other:
+        monkeypatch.setenv("TMPDIR", str(tmp_path / other))
+    if other == "there":
+        assert kit("screen-tutorial", session=True)
+    else:
+        with pytest.raises(AssertionError, match="MISSING: a folder for temporary files"):
+            kit("screen-tutorial", session=True)
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 @pytest.mark.parametrize("closed", [False, True])
 def test_the_tutorial_kit_takes_a_short_temporary_folder_and_keeps_its_own_where_tmp_is_closed(tmp_path, closed):
