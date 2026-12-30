@@ -185,7 +185,7 @@ def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path
     (shut / "saves").mkdir(parents=True)
     shut.chmod(0)
     request.addfinalizer(lambda: shut.chmod(0o700))
-    for wrong in ("", "OMA data/saves", str(tmp_path / "gone"), str(shut / "saves")):
+    for wrong in ("", "OMA data/saves", str(tmp_path / "gone"), *([str(shut / "saves")] if os.geteuid() else [])):  # root enters any folder
         monkeypatch.setenv("OMA_SAVES", wrong)
         assert helper.saves(missing) is None
     monkeypatch.setenv("OMA_SAVES", str(named))
@@ -391,6 +391,8 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
 
 @pytest.mark.parametrize("other", [None, "gone", "a-file", "shut", "there"])
 def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkeypatch, other):
+    if other == "shut" and os.geteuid() == 0:
+        pytest.skip("root enters any folder")
     (tmp_path / "tools" / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # /tmp is closed
     (tmp_path / "tools" / "mktemp").chmod(0o755)
     (tmp_path / "there").mkdir()
