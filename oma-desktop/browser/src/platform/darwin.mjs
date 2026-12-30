@@ -65,7 +65,7 @@ export async function browserPid(pid) {
 /** Read only. An error is an empty list, which proves nothing about any process. */
 export const processes = () => new Promise((resolve) => {
   try {
-    execFile('/bin/ps', ['-axo', 'pid=,ppid=,lstart='], { maxBuffer: 16 * 1024 ** 2, env: { LANG: 'C', LC_ALL: 'C' } },
+    execFile('/bin/ps', ['-axo', 'pid=,ppid=,lstart='], { timeout: 10_000, maxBuffer: 16 * 1024 ** 2, env: { LANG: 'C', LC_ALL: 'C' } },
       (error, stdout) => resolve(error ? [] : parse(stdout)));
   } catch { resolve([]); } // the system may refuse to start it at all
 });

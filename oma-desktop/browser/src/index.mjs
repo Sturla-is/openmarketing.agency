@@ -42,7 +42,7 @@ export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ??
 
   function start() {
     if (!opened) {
-      const mine = opened = closing.then(open);
+      const mine = opened = closing.catch(() => {}).then(open);
       mine.then((made) => { if (opened === mine) running = made; }, () => { if (opened === mine) opened = undefined; });
     }
     return opened.then(({ port: address }) => ({ port: address }));
@@ -83,7 +83,7 @@ export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ??
     clearInterval(timer);
     for (const server of [background, window]) server.retire(); // first, so that no request starts one behind our back
     await front.stop().catch((error) => log(`The windows didn't close in order: ${error.message}`));
-    await Promise.all([background.stop(), window.stop()]);
+    for (const { reason } of await Promise.allSettled([background.stop(), window.stop()])) if (reason) log(`A browser didn't stop cleanly: ${reason.message}`);
     gate.close();
   }
 

@@ -36,8 +36,8 @@ export class RolePages {
     this.#changed();
   }
 
-  /** The agent closes these. Until the server has said so they are neither shown nor kept. */
-  closing(pages) { for (const page of pages) page.closing = true; }
+  /** The agent closes these. Until the server has said so they are neither shown nor kept. Not `yet` when it refused. */
+  closing(pages, yet = true) { for (const page of pages) page.closing = yet; }
 
   drop(pages) {
     for (const { id } of pages) this.#all.delete(id);

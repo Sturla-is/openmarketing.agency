@@ -30,6 +30,7 @@ class Fake {
       const refused = this.refuse(`${request.method} ${url.pathname}`, body);
       if (request.method === 'DELETE') await pause(this.closeMs ?? 0);
       if (request.method === 'DELETE' && url.pathname.startsWith('/tabs/')) {
+        if (refused) return reply(500, { error: 'It hangs' });
         this.tabs.set(id, mine.filter(({ tabId, listItemId }) => url.pathname !== `/tabs/${tabId}` && url.pathname !== `/tabs/group/${listItemId}`));
         return reply(200, { ok: true });
       }
@@ -577,10 +578,10 @@ test('the end of the app waits for nothing that hangs, and starts nothing', { ti
   const mine = await open(user);
   await front.open(user);
   window.refuse = () => false;
-  window.closeMs = 60_000; window.tabMs = 60_000; // the window's browser hangs
+  window.closeMs = 10_000; window.tabMs = 10_000; // the window's browser hangs
   shut(user);
   const waits = ask('POST', `/tabs/${mine}/click`, { userId: user }).catch(() => 'cut');
-  background.tabMs = 60_000;
+  background.tabMs = 10_000;
   await pause(300);
   const [starts, began] = [background.starts, Date.now()];
   await front.stop();
@@ -588,4 +589,28 @@ test('the end of the app waits for nothing that hangs, and starts nothing', { ti
   await waits; await pause(200);
   assert.deepEqual([background.starts, front.windows()], [starts, []]);
   await assert.rejects(front.open(user), /stopped/);
+});
+
+test('a page that the agent closes while others open again is not opened', async () => {
+  const [one, two, stays] = [await open(user, 'https://one.example/'), await open(user, 'https://two.example/'), await open(user, 'https://stays.example/')];
+  await front.open(user);
+  shut(user, 0, 1);
+  window.tabMs = 300;
+  const again = front.open(user); // opens one, and then two
+  await pause(100);
+  await ask('DELETE', `/tabs/${two}?userId=${user}`);
+  await again;
+  assert.deepEqual((await list(user)).sort(), [one, stays].sort());
+  assert.deepEqual(window.tabs.get(user).map(({ url }) => url).sort(), ['https://one.example/', 'https://stays.example/']);
+});
+
+test("a page that the server doesn't close is still there", async () => {
+  const [mine, stays] = [await open(user, 'https://one.example/'), await open(user, 'https://stays.example/')];
+  await front.open(user);
+  window.refuse = (what) => what.startsWith('DELETE /tabs/');
+  assert.equal((await ask('DELETE', `/tabs/${stays}?userId=${user}`)).status, 500);
+  window.refuse = () => false;
+  assert.deepEqual((await list(user)).sort(), [mine, stays].sort());
+  await front.close(user);
+  assert.equal(await on(user, stays), 'background');
 });

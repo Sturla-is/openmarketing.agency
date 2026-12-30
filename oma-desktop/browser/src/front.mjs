@@ -102,10 +102,10 @@ export class Front {
         }
         if (held && !server.running) return void (open = []); // the person quit the browser, or it crashed
         await server.ensure();
-        const closes = request.method === 'DELETE' ? pages.all.filter(this.#meant(url.pathname)) : undefined;
-        if (closes) await Promise.allSettled(closes.map(({ opening }) => opening));
+        const meant = request.method === 'DELETE' && this.#meant(url.pathname);
+        if (meant) await Promise.allSettled(pages.all.filter(meant).map(({ opening }) => opening));
         else await this.#arrive(identity, server, asked).catch((error) => { if (pages.all.some(asked)) throw error; });
-        const known = held && pages.all.some(asked), sent = fields ? Buffer.from(pages.rename(body.toString())) : body, to = pages.rename(path);
+        const closes = meant && pages.all.filter(meant), known = held && pages.all.some(asked), sent = fields ? Buffer.from(pages.rename(body.toString())) : body, to = pages.rename(path);
         if (closes) pages.closing(closes);
         const said = await this.#pass(server, request, response, to, sent);
         if (!said) return true;
@@ -114,7 +114,7 @@ export class Front {
           open = await this.#look(identity, server).catch(() => undefined);
           if (open && !open.some(({ tabId }) => asked({ id: tabId }))) return false;
         }
-        if (said.status < 400 && closes) pages.drop(closes);
+        if (closes) { if (said.status < 400) pages.drop(closes); else pages.closing(closes, false); }
         // In the background its server knows best: the list hears of the page when the role moves.
         if (said.status < 400 && opens && held) this.#new(pages, said.text, fields ?? {});
         response.writeHead(said.status, said.headers).end(pages.rename(said.text, true));
@@ -381,6 +381,7 @@ export class Front {
     await server.ensure();
     let some = false, problem;
     for (const page of wanted) {
+      if (!pages.all.includes(page)) continue; // the agent has closed it meanwhile
       try {
         if (page.opening || !page.now) await (page.opening ??= this.#open(identity, server, page).finally(() => { page.opening = undefined; }));
         some = true;
@@ -388,7 +389,7 @@ export class Front {
         problem = error;
       }
     }
-    if (!some) throw problem;
+    if (problem && !some) throw problem;
   }
 
   async #open(identity, server, page) {

@@ -131,14 +131,14 @@ export class CamofoxServer {
     this.#watch = setInterval(async () => {
       await this.#note();
       this.#misses = await this.health() ? 0 : this.#misses + 1;
-      if (this.#misses >= 3 && this.#child === child) child.kill('SIGKILL');
+      if (this.#misses >= 3 && this.#child === child && !this.#stopping) child.kill('SIGKILL');
     }, WATCH_MS);
     this.#watch.unref();
   }
 
   /** Remembers which processes the server has now, and those of before that still run. */
   async #note() {
-    const child = this.#child, list = await this.options.system.processes(), now = familyOf(child, list);
+    const child = this.#child, list = await this.options.system.processes().catch(() => []), now = familyOf(child, list);
     if (!list.length || child !== this.#child) return;
     this.#family = [...now, ...stillRunning(this.#family, list).filter((old) => !now.some(({ pid }) => pid === old.pid))];
   }

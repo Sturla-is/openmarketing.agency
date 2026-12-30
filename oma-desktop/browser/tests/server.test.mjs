@@ -139,3 +139,15 @@ test("a log that can't be written, or a program that can't start, ends nothing e
   for (let time = 0; time < 2; time++) await assert.rejects(none.ensure());
   assert.deepEqual([none.running, none.gone], [false, true]);
 });
+
+test("a stop ends the server also when the system doesn't tell its processes", { timeout: 20_000 }, async () => {
+  let broken = false;
+  const server = make({ processes: async () => { if (broken) throw new Error('no list'); return []; } });
+  await server.ensure();
+  broken = true;
+  await server.stop();
+  assert.deepEqual([server.gone, server.running], [true, false]);
+  await server.ensure();
+  assert.equal(server.running, true);
+  await server.stop();
+});
