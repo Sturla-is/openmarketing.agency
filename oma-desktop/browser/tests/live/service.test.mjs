@@ -43,7 +43,11 @@ test('the helper starts it, agents use it with the key from its file, and SIGTER
 
   const first = await serve(), file = join(dir, '.oma/camofox.key'), ask = asker(port, readFileSync(file, 'utf8').trim());
   assert.equal(statSync(file).mode & 0o777, 0o600);
-  await evaluate(ask, user, await open(ask), `document.cookie = 'session=six; max-age=86400; secure'`);
+  const page = await open(ask), at = () => evaluate(ask, user, page, '[innerWidth, innerHeight].join()');
+  await evaluate(ask, user, page, `document.cookie = 'session=six; max-age=86400; secure'`);
+  // OMA's collectors ask for this size before they read a site.
+  assert.deepEqual(await ask('POST', `/tabs/${page}/viewport`, { userId: user, width: 1440, height: 900 }), { status: 200, body: { ok: true, width: 1440, height: 900 } });
+  assert.equal(await at(), '1440,900');
   await stop(first);
   const second = await serve(); // the same port and key, so the agents need no new settings
   assert.equal(await evaluate(ask, user, await open(ask), 'document.cookie'), 'session=six');

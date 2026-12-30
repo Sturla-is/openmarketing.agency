@@ -3,6 +3,7 @@
  *
  * - Gives the browser its web settings. Camofox's own PROXY_* settings would do more than set a proxy: it then guesses
  *   a time zone, language and place, and grants every page the location permission.
+ * - Lets a page be resized: see `trueInnerSize`.
  * - Ends the server when the app that started it is gone or closes its input: the same clean stop on every system.
  * - In a window, keeps the sign-ins on disk as they change: a person may quit the browser instead of closing the window,
  *   and Camofox saves only when it closes a session itself.
@@ -26,6 +27,23 @@ export const webSettings = (gate) => ({
   'browser.quitShortcut.disabled': true,
 });
 
+/**
+ * Camofox makes up the size of a page's window and tells every page that size for good. The browser says "resized" only
+ * when the page has the new size, so on a Mac no such request ever got an answer. Without the made-up inner size a page
+ * says its true one, which still fits the made-up outer size. The rest of the made-up computer stays.
+ */
+export function trueInnerSize(env) {
+  const names = Object.keys(env).filter((name) => /^CAMOU_CONFIG_\d+$/.test(name)).sort((a, b) => a.split('_')[2] - b.split('_')[2]);
+  if (!names.length) return env;
+  const { 'window.innerWidth': _width, 'window.innerHeight': _height, ...config } = JSON.parse(names.map((name) => env[name]).join(''));
+  const kept = { ...env }, text = JSON.stringify(config), size = env[names[0]].length; // shorter than before: the parts are enough
+  names.forEach((name, i) => {
+    delete kept[name];
+    if (i * size < text.length) kept[name] = text.slice(i * size, (i + 1) * size);
+  });
+  return kept;
+}
+
 const SAVE_EVERY_MS = 2000;
 
 /** The storage of the pages open now, over what was saved before, without opening a page to read it. */
@@ -44,6 +62,7 @@ export async function register(_app, { events, log }) {
   if (!Number.isInteger(gate) || gate < 1) throw new Error('OMA_GATE_PORT is missing.');
   events.on('browser:launching', ({ options }) => {
     options.firefoxUserPrefs = { ...options.firefoxUserPrefs, ...webSettings(gate) };
+    options.env = trueInnerSize(options.env ?? {});
   });
 
   process.stdin.resume();

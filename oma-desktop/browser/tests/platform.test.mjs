@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { webSettings } from '../plugin/oma-desktop/index.js';
+import { trueInnerSize, webSettings } from '../plugin/oma-desktop/index.js';
 import { platform } from '../src/platform/index.mjs';
 import { profile } from '../src/platform/darwin.mjs';
 
@@ -34,4 +34,17 @@ test('every request of a page goes to the gate, and WebRTC never goes direct', (
   assert.equal(settings['network.proxy.allow_hijacking_localhost'], true);
   assert.equal(settings['network.proxy.failover_direct'], false);
   assert.equal(settings['media.peerconnection.ice.proxy_only'], true);
+});
+
+test('a page says its true inner size, and the rest of the made-up computer stays, however many parts it comes in', () => {
+  const made = { 'window.innerWidth': 1720, 'window.innerHeight': 1410, 'window.outerWidth': 1720, 'screen.width': 3440, fonts: Array(40).fill('Á font') };
+  const { 'window.innerWidth': _width, 'window.innerHeight': _height, ...rest } = made, text = JSON.stringify(made);
+  for (const size of [40, text.length]) { // 40: more than nine parts, so their order counts
+    const env = { PATH: '/bin' };
+    for (let i = 0; i * size < text.length; i += 1) env[`CAMOU_CONFIG_${i + 1}`] = text.slice(i * size, (i + 1) * size);
+    const { PATH, ...parts } = trueInnerSize(env);
+    assert.equal(PATH, '/bin');
+    assert.deepEqual(JSON.parse(Object.keys(parts).sort((a, b) => a.split('_')[2] - b.split('_')[2]).map((name) => parts[name]).join('')), rest);
+  }
+  assert.deepEqual(trueInnerSize({ PATH: '/bin' }), { PATH: '/bin' });
 });
