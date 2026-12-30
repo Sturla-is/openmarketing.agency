@@ -198,7 +198,7 @@ export class Front {
 
   state(identity) {
     const state = this.#windows.get(identity)?.state ?? 'closed', error = this.#errors.get(identity);
-    return { state, ...(state === 'closed' && error ? { error } : {}) };
+    return { state, ...(error ? { error } : {}) };
   }
 
   windows() {
@@ -210,15 +210,11 @@ export class Front {
     for (let held; (held = this.#windows.get(identity));) {
       if (held.state === 'opening') return held.moving;
       if (held.moving) { await this.#settled(identity); continue; }
-      held.state = 'open';
-      const open = await this.#look(identity, held);
-      if (held.moving) continue;
-      if (!open.length) { await this.close(identity); continue; } // the person closed it a moment ago
-      await this.#during(identity, () => this.#reopen(identity, held, () => true));
-      return this.#front();
+      if (await (held.showing ??= this.#again(identity, held).finally(() => { held.showing = undefined; }))) return;
     }
     const mine = { state: 'opening', tabs: [], came: new Set(), closed: new Set(), turn: 0, last: Date.now() };
-    this.#windows.set(identity, mine); this.#errors.delete(identity);
+    this.#windows.set(identity, mine);
+    this.#errors.delete(identity);
     mine.moving = this.#show(identity, mine, url);
     try {
       await mine.moving;
@@ -228,6 +224,25 @@ export class Front {
     }
     this.#watch();
     await this.#front();
+  }
+
+  /** Shows a window that is there already. False when it isn't any more. When it fails, the role is whose it was before. */
+  async #again(identity, held) {
+    const { state } = held;
+    held.state = 'open'; // said at once, because the person looks at the button
+    this.#errors.delete(identity);
+    try {
+      const open = await this.#look(identity, held);
+      if (held.moving) return false;
+      if (!open.length) { await this.close(identity); return false; } // the person closed it a moment ago
+      await this.#during(identity, () => this.#reopen(identity, held, () => true));
+      if (held.state === 'open') await this.#front(); // not when the person has said Done meanwhile
+      return true;
+    } catch (error) {
+      if (held.state === 'open') held.state = state;
+      this.#errors.set(identity, error.message);
+      throw error;
+    }
   }
 
   async #front() {
@@ -406,6 +421,7 @@ export class Front {
     const held = this.#windows.get(identity);
     if (held?.state !== 'open') return;
     Object.assign(held, { state: 'done', last: Date.now() });
+    this.#errors.delete(identity);
     if ([...this.#windows.values()].some(({ state }) => state === 'open' || state === 'opening')) return;
     const pid = await this.system.browserPid(this.window.pid);
     if (pid) await this.system.hide(pid);
@@ -418,6 +434,7 @@ export class Front {
     if (!held) return;
     const { state } = held;
     held.state = 'closing';
+    this.#errors.delete(identity);
     held.moving = (async () => {
       let stays = false;
       try {

@@ -30,7 +30,8 @@ export function createGate(accessFile) {
       client.off('data', read);
       client.pause();
       readFile(accessFile, 'utf8').then(JSON.parse).then(({ token, port }) => {
-        if (typeof token !== 'string' || !Number.isInteger(port)) return client.destroy();
+        // A client that has gone meanwhile would never close what is opened for it.
+        if (client.destroyed || typeof token !== 'string' || !Number.isInteger(port)) return client.destroy();
         const there = connect({ host: '127.0.0.1', port, allowHalfOpen: true });
         const login = Buffer.from(`camofox:${token}`).toString('base64');
         there.write(Buffer.concat([head.subarray(0, end), Buffer.from(`Proxy-Authorization: Basic ${login}\r\n`), head.subarray(end)]));

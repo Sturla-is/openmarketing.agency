@@ -34,7 +34,7 @@ class Fake {
       }
       if (refused && refused !== 'after' && request.method === 'DELETE') return reply(500, { error: 'It hangs' });
       if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
-      if (request.method === 'GET' && url.pathname === '/tabs') { await pause(this.listMs ?? 0); return reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
+      if (request.method === 'GET' && url.pathname === '/tabs') { await pause(this.listMs ?? 0); return refused ? reply(500, { error: 'No answer' }) : reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
       if (request.method === 'POST' && url.pathname === '/tabs') {
         assert.ok(!owners.has(id) || owners.get(id) === this.name, `${id} is still open in the ${owners.get(id)} server`);
         owners.set(id, this.name);
@@ -421,4 +421,44 @@ test('a closed window is noticed also when it could not come to the front', asyn
   shut(user);
   await closed(user);
   assert.equal(await on(user, mine), 'background');
+});
+
+test("a window that can't be shown again stays the agent's, and says why", { timeout: 20_000 }, async () => {
+  const mine = await open(user), { bringToFront } = front.system;
+  await front.open(user);
+  await front.done(user);
+  // The window's browser doesn't answer. Two presses at once must not take each other's state for the one before.
+  window.refuse = (asked) => asked === 'GET /tabs';
+  const presses = [front.open(user), front.open(user)];
+  assert.equal(front.state(user).state, 'open', 'Approvals hears at once that it is on its way');
+  for (const { status } of await Promise.allSettled(presses)) assert.equal(status, 'rejected');
+  assert.deepEqual(front.state(user), { state: 'done', error: 'No answer' });
+  window.refuse = () => false;
+  // It answers, but nothing comes to the front.
+  front.system.bringToFront = async () => { throw new Error('not allowed'); };
+  await assert.rejects(front.open(user), /not allowed/);
+  assert.deepEqual(front.state(user), { state: 'done', error: 'not allowed' });
+  front.system.bringToFront = bringToFront;
+  await front.open(user);
+  assert.deepEqual(front.state(user), { state: 'open' });
+  // One that the person has already is not taken from them by a press that fails.
+  window.refuse = (asked) => asked === 'GET /tabs';
+  await assert.rejects(front.open(user), /No answer/);
+  assert.equal(front.state(user).state, 'open');
+  window.refuse = () => false;
+  // Done, while the window still comes: it stays away.
+  window.listMs = 100; shown.length = 0;
+  const late = front.open(user);
+  await pause(20);
+  await front.done(user);
+  await late;
+  assert.deepEqual([front.state(user), shown], [{ state: 'done' }, ['hide']]);
+  window.listMs = 0;
+  // Nobody has the window, so it goes back by itself as after each Done.
+  window.refuse = (asked) => asked === 'GET /tabs';
+  await assert.rejects(front.open(user), /No answer/);
+  window.refuse = () => false;
+  for (let time = 0; time < 100 && front.state(user).state !== 'closed'; time++) await pause(50);
+  assert.deepEqual(front.state(user), { state: 'closed' });
+  assert.equal((await ask('POST', `/tabs/${mine}/click`, { userId: user })).body.on, 'background');
 });
