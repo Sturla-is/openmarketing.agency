@@ -15,14 +15,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent.terminal_env_provider import ScriptBackend
 from plugins.oma_session_sandbox.desktop import channel as channel_module
 from plugins.oma_session_sandbox.desktop import limits
+from plugins.oma_session_sandbox.desktop import provider as provider_module
+from plugins.oma_session_sandbox.desktop.backend import DesktopCommand
 from plugins.oma_session_sandbox.desktop.channel import Channel
 from plugins.oma_session_sandbox.desktop.gate import Gates
 from plugins.oma_session_sandbox.desktop.records import Records
 from plugins.oma_session_sandbox.desktop.relay import Relay
 from plugins.oma_session_sandbox.desktop.session.programs import Program
 from plugins.oma_session_sandbox.settings import SandboxError
+from terminal_backends import environment
 
 REPO = Path(__file__).resolve().parents[3]
 PART = "hermes_cli.oma_desktop"
@@ -204,6 +208,38 @@ def test_a_command_without_an_answer_is_given_up(monkeypatch, tmp_path):
     channel.close()
 
 
+def test_a_sandbox_that_nobody_can_hear_ends_itself(monkeypatch, tmp_path):
+    started, popen = [], channel_module.subprocess.Popen
+    monkeypatch.setattr(channel_module.subprocess, "Popen", lambda *found, **more: started.append(popen(*found, **more)) or started[0])
+
+    def fail() -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(channel_module, "spawn_context_thread", lambda work, name: SimpleNamespace(start=fail))
+    code = "import socket, sys; socket.socket(fileno=int(sys.argv[1])).recv(1)"  # until the other end closes
+    with pytest.raises(RuntimeError) as error:
+        Channel([sys.executable, "-I", "-c", code], dict(os.environ), tmp_path)
+    assert started[0].wait(10) == 0 and error  # as long as the error is known, so is the channel: nothing else closes it
+
+
+def test_a_reader_that_fails_names_the_fault():
+    class Closed:
+        def read(self) -> bytes:
+            raise ValueError("read of closed file")
+
+        def close(self) -> None: ...
+
+    (its_input, write), (read, its_output) = os.pipe(), os.pipe()
+    for file in (its_input, its_output):
+        os.close(file)
+    stream = channel_module.Stream(write, read, None, lambda: None)
+    stream.end(0)
+    stream.stdout.close()
+    stream.stdout = Closed()
+    with pytest.raises(ValueError, match="closed file"):
+        stream.communicate(timeout=5)
+
+
 def test_a_session_that_does_not_end_keeps_nothing_open_here(monkeypatch, tmp_path):
     channel = Deaf(monkeypatch, tmp_path).channel
     monkeypatch.setattr(channel_module, "_END_S", 0.1)
@@ -245,3 +281,55 @@ def test_the_shell_names_a_folder_that_the_system_will_not_name(monkeypatch, tmp
         monkeypatch.setenv("PWD", wrong)
         with pytest.raises(PermissionError):
             os.getcwd()
+
+
+class OneCommand(ScriptBackend):
+    """A session with one command. The command has ended, and another program of the Mac has its number now."""
+
+    scratch = home = "/"
+    recreated = False
+    STRANGER = 4_000_000  # no Mac gives numbers this high
+
+    def __init__(self) -> None:
+        self.ended: list[str] = []
+
+    def start(self, request) -> DesktopCommand:
+        client = SimpleNamespace(pid=self.STRANGER, stdout=None, returncode=None, poll=lambda: None, kill=lambda: None)
+        return DesktopCommand(client, self, "one")
+
+    def kill(self, command: str) -> None:
+        self.ended.append(command)
+
+    def start_folder(self, cwd: str) -> str:
+        return cwd
+
+    def ready(self) -> None: ...
+    def exec_prefix(self) -> list[str]: ...
+    def busy(self) -> bool: ...
+    def open_stream(self) -> None: ...
+
+
+@pytest.mark.parametrize("way", ["its limit", "an exit"])
+def test_the_hard_limit_never_ends_a_program_by_its_number(monkeypatch, way):
+    backend, sent, stuck = OneCommand(), [], threading.Event()
+    monkeypatch.setattr(environment.BaseEnvironment, "init_session", lambda self: None)
+    monkeypatch.setattr(environment, "_EXECUTE_WAIT_BOUND_GRACE_S", 0.05)
+    monkeypatch.setattr(provider_module, "DesktopBackend", lambda *_, **__: backend)
+    monkeypatch.setattr(provider_module.DesktopProvider, "_launcher", lambda self: None)
+    for name in ("agent.deadline.kill_process_tree", "os.kill", "os.killpg"):  # none of them is real
+        monkeypatch.setattr(name, lambda *found, name=name, **_: sent.append((name, *found)))
+    shell = provider_module.DesktopProvider()._open(ORIGIN, "card", cwd="/", timeout=1, fixed_origin=False)
+
+    def wait(*_, **__):
+        if way == "an exit":
+            raise SystemExit
+        stuck.wait(20)
+
+    shell._wait_for_process = wait
+    if way == "an exit":
+        with pytest.raises(SystemExit):
+            shell.execute("true", timeout=1)
+    else:
+        assert shell.execute("true", timeout=0.2)["returncode"] == 124
+    stuck.set()
+    assert backend.ended == ["one"] and sent == []

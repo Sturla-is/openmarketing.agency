@@ -114,6 +114,9 @@ def load(folder: Path, table: Table, boot: str) -> tuple[Record | None, Ports]:
 
 
 def _program(row: object) -> Program:
-    if not isinstance(row, list) or len(row) != len(Program._fields) or any(type(part) is not int or part <= 0 for part in row):
+    if not isinstance(row, list) or len(row) != len(Program._fields) or any(type(part) is not int or part < 0 for part in row):
         raise ValueError("not a program")
-    return Program(*row)
+    program = Program(*row)
+    if 0 in program._replace(session=1):  # only the session may be unknown: a program can end while the system is asked for it
+        raise ValueError("not a program")
+    return program

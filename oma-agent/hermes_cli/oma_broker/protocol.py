@@ -33,9 +33,10 @@ ENV_CA_FILE = "OMA_DESKTOP_CA_FILE"  # certificates for the web: a session can't
 ENV_STATE_DIR = "OMA_DESKTOP_STATE_DIR"  # gets a small file for each running command
 ENV_SESSION_FILES = "OMA_DESKTOP_SESSION_FILES"  # optional: what oma/images/session has in the source tree
 ENV_TOOLS = "OMA_DESKTOP_TOOLS"  # optional: more folders with programs for sessions, such as git and ffprobe
+ENV_RUN = "OMA_DESKTOP_RUN"  # the app's mark for this start of OMA: after a crash it ends only what has it
 #: What a process of OMA hands on to the ones it starts. One that lost these would run no command.
 DESKTOP_ENV = ("OMA_DESKTOP", "OMA_DESKTOP_DIR", ENV_SANDBOX, ENV_NODE, ENV_RUNTIME, ENV_CA_FILE, ENV_STATE_DIR,
-               ENV_SESSION_FILES, ENV_TOOLS)
+               ENV_SESSION_FILES, ENV_TOOLS, ENV_RUN)
 
 CONTROL_SOCKET = "control.sock"  # launcher only; never mounted into any container
 GATE_SOCKET = "gate/broker.sock"  # ``gate/`` alone is mounted into the gate container on Linux

@@ -53,12 +53,15 @@ class LocalPorts:
                     return ports
         raise SandboxError("This session gets no local ports: too many are in use on this Mac.")
 
-    def hold(self, ports: Iterable[int]) -> None:
-        """The same for the block of a session of an earlier run, whose programs may still listen there."""
+    def hold(self, ports: Iterable[int]) -> tuple[int, ...]:
+        """The same for the block of a session of an earlier run, whose programs may still listen there. Returns which it holds
+        for that one: the others are another session's by now."""
         with self._lock:
-            for port in ports:
-                self._held.setdefault(port, {})
+            new = tuple(port for port in ports if port not in self._held)
+            for port in new:
+                self._held[port] = {}
                 self._add(port)
+            return new
 
     def free(self, ports: Iterable[int]) -> None:
         with self._lock:

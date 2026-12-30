@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import signal
@@ -388,7 +389,7 @@ class FakeSystem:
         return "this start"
 
     def local_ports(self) -> SimpleNamespace:
-        return SimpleNamespace(hold=lambda ports: None, free=lambda ports: None)
+        return SimpleNamespace(hold=lambda ports: tuple(ports), free=lambda ports: None)
 
     def holds(self, folder: Path, pid: int) -> bool:
         return self.yes
@@ -436,15 +437,88 @@ def test_a_session_of_a_dead_run_is_ended_by_its_record(computer, builder, tmp_p
     box.watch._looked()
     later = computer.run(one.unique)  # after the last time it was saved
     held = []
-    builder._gates.hold = builder._local.hold = held.append
+    builder._gates.hold = builder._local.hold = lambda ports: held.append(ports) or ports
     assert builder.remove_left(box.folder) is False
     assert computer.hit() == {computer.first.pid, one.pid} and later.pid in computer.list
     assert held == list(PORTS)  # what still runs may listen there
 
 
+@pytest.mark.parametrize("fails", ["Bounds.of_this_mac", "Watch", "Box"])
+def test_a_sandbox_that_runs_already_ends_when_its_session_fails(computer, builder, monkeypatch, tmp_path, fails):
+    did = []
+    channel = SimpleNamespace(pid=computer.first.pid, close=lambda: did.append("close"), reap=lambda: did.append("reap"))
+    system, gate = builder._system, SimpleNamespace(ports=PORTS.gate, stop=lambda: did.append("no way out") or [])
+    builder._local.take, builder._gates.open = lambda lost: PORTS.local, lambda token: gate
+    system.folders, system.closed_in, system.yes = tuple, lambda *_: [], False
+    monkeypatch.setattr(builder, "_tools", lambda: ({"python": Path(sys.executable)}, []))
+    monkeypatch.setattr(builder, "_commands", lambda *_: None)
+    monkeypatch.setattr(builder, "_environment", lambda *_: {})
+    monkeypatch.setattr(builder._settings, "ca_file", tmp_path, raising=False)
+    monkeypatch.setattr(box_module, "Channel", lambda *_: did.append("start") or channel)
+
+    def fail(*_, **__):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(f"{box_module.__name__}.{fails}", fail)
+    freed = _freed(builder)
+    with pytest.raises(RuntimeError, match="new thread"):
+        builder.build(tmp_path / "s", SimpleNamespace(web_token="t", mounts=()))
+    assert did == ["start", "no way out", "close", "reap"]
+    assert freed == [*PORTS.gate, *PORTS.local] and not (tmp_path / "s").exists() and computer.sent == []
+
+
+def _freed(builder) -> list[int]:
+    freed: list[int] = []
+    builder._gates.free = builder._local.free = freed.extend
+    return freed
+
+
+def test_a_session_that_is_removed_again_frees_no_port_again(computer, builder, tmp_path):
+    """Its renewal failed, so the next command removes it once more. By then its ports can be another session's."""
+    box, freed = _box(computer, tmp_path / "s", ends=True), _freed(builder)
+    builder._system.yes = False
+    assert builder.remove(box) is True and freed == [*PORTS.gate, *PORTS.local]
+    assert builder.remove(box) is True and freed == [*PORTS.gate, *PORTS.local]
+
+
+@pytest.mark.parametrize("again", ["remove", "remove_left"])
+def test_the_ports_of_a_session_come_free_when_its_last_program_has_ended(computer, builder, tmp_path, again):
+    computer.strangers.discard(computer.first.pid)
+    box, freed = _box(computer, tmp_path / "s", ends=False), _freed(builder)
+    builder._gates.hold = builder._local.hold = lambda ports: ()  # this process holds them already
+    assert builder.remove(box) is False and builder.remove(box) is False and freed == []
+    builder._system.yes = False
+    assert (builder.remove(box) if again == "remove" else builder.remove_left(box.folder)) is True
+    assert freed == [*PORTS.gate, *PORTS.local]
+
+
+def test_the_ports_of_a_dead_run_that_a_session_has_now_stay_its(computer, builder, tmp_path):
+    box, freed = _box(computer, tmp_path / "s", ends=False), _freed(builder)
+    builder._system.yes = False
+    builder._gates.hold, builder._local.hold = tuple, lambda ports: ports[1:]
+    assert builder.remove_left(box.folder) is True and freed == [*PORTS.gate, PORTS.local[1]]
+
+
+def test_a_program_that_the_system_could_only_half_describe_does_not_spoil_the_record(computer, builder, tmp_path):
+    """It ended while the system was asked for it, so its session is 0."""
+    computer.strangers.discard(computer.first.pid)
+    box = _box(computer, tmp_path / "s", ends=False)
+    one = box.watch.start("one", computer.run(computer.first.unique).pid)
+    half = computer.run(one.unique)
+    computer.list[half.pid] = half._replace(session=0)
+    box.watch.record.look()
+    box.watch._looked()
+    assert half.unique in {row[1] for row in json.loads((box.folder / "programs.json").read_text())["programs"]}
+    builder._gates.hold = tuple
+    builder.remove_left(box.folder)
+    assert {computer.first.pid, one.pid} <= computer.hit()
+
+
 @pytest.mark.parametrize("damage", [
     None, "", "[]", "{}", '{"boot": "this start"}', '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1], "programs": []}',
     '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": [[0, 0, 0, 0, 0, 0]]}',
+    '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": [[7, 7, 1, 1, 1, -1]]}',
+    '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": [[7, 0, 1, 1, 1, 0]]}',
     '{"boot": "this start", "ports": {"gate": [], "local": []}, "first": [1, 1, 1, 1, 1, 1], "programs": "all"}'])
 def test_a_missing_or_broken_record_ends_nobody(computer, builder, tmp_path, damage):
     folder = tmp_path / "s"
@@ -459,7 +533,7 @@ def test_a_record_from_before_the_computer_started_anew_ends_nobody(computer, bu
     box = _box(computer, tmp_path / "s", ends=False)
     box.watch.start("one", computer.run(computer.first.unique).pid)
     box.watch._looked()
-    builder._gates.hold = lambda ports: None
+    builder._gates.hold = tuple
     for boot in ("another start", ""):
         builder._system.boot = lambda boot=boot: boot
         builder.remove_left(box.folder)

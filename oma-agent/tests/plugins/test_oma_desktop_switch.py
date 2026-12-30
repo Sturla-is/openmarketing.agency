@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from hermes_cli.oma_broker import caller_env
-from hermes_cli.oma_broker.protocol import DESKTOP_ENV
+from hermes_cli.oma_broker.protocol import DESKTOP_ENV, Caller, Session
 from hermes_cli.oma_workspace.process import RUNTIME_ENV
 from hermes_constants import LAUNCH_ONLY_ENV_KEYS
 from plugins.oma_session_sandbox.desktop import system as system_module
@@ -51,6 +51,19 @@ def test_which_sandbox_there_is(env, found, required, loaded):
 def test_the_settings_reach_every_process_and_no_profile_can_change_them():
     assert set(DESKTOP_ENV) <= LAUNCH_ONLY_ENV_KEYS
     assert set(DESKTOP_ENV) <= set(RUNTIME_ENV) and set(DESKTOP_ENV) <= set(caller_env._FROM_BROKER)
+
+
+def test_a_command_of_the_broker_has_the_mark_of_this_start(monkeypatch, tmp_path):
+    """After a crash, the app ends only what has it. This is a real child with the environment that the broker gives it."""
+    monkeypatch.setenv("OMA_DESKTOP_RUN", "a-mark")
+    code = ("import sys; from pathlib import Path; from types import SimpleNamespace as Some\n"
+            "from plugins.oma_session_sandbox.desktop.records import Records\n"
+            "Records(Path(sys.argv[1]), 'run').write('one', Some(pid=200, started=1), 'render', Some(profile='p', task_id=None), None)")
+    session = Session("s1", "p", tmp_path, "default", "", "", "")
+    ran = subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=ROOT, env=caller_env.environment(Caller(session, "task", "p1"), None),
+                         capture_output=True, text=True, timeout=60, check=False)
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads((tmp_path / "commands" / "run-one.json").read_text())["run"] == "a-mark"
 
 
 @pytest.mark.parametrize("env, address", [({}, ["oma-gate", 8080]), ({"OMA_BROKER_ADDRESS": "127.0.0.1:50123"}, ["127.0.0.1", 50123])])

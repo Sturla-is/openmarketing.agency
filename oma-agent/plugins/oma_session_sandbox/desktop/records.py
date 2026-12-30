@@ -12,6 +12,8 @@ from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING
 
+from hermes_cli.oma_broker.protocol import ENV_RUN
+
 if TYPE_CHECKING:
     from plugins.oma_session_sandbox.desktop.session.programs import Program
     from terminal_backends.session_origin import Origin
@@ -40,7 +42,7 @@ class Records:
         record: dict[str, object] = {"id": self.name(command), "pid": program.pid, "pgid": program.pid, "profile": origin.profile, "campaign": campaign,
                   "card": origin.task_id, "command": text.strip()[:_SHOWN],
                   "startedAt": started.isoformat(timespec="microseconds").replace("+00:00", "Z"), "progress": None}
-        if mark := os.environ.get("OMA_DESKTOP_RUN"):
+        if mark := os.environ.get(ENV_RUN):
             record["run"] = mark
         with self._lock:
             self._listed[command] = record

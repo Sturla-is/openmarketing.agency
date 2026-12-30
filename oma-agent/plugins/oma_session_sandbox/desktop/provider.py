@@ -39,5 +39,8 @@ class DesktopProvider(SessionProvider):
         shell = start_shell(backend, origin, kind, cwd=cwd, timeout=timeout, scratch=backend.scratch)
         shell._hermes_sandbox_home = backend.home  # ty: ignore[unresolved-attribute]  # each session has its own
         shell.open_stream = backend.open_stream  # ty: ignore[unresolved-attribute]
+        # At a command's hard limit Hermes also ends whatever has its number. Here that is a number of the Mac and not of a
+        # child of ours, so by then it can be another program's. The usual way ends only what the session's record proves.
+        shell._kill_spawned_tree = shell._kill_process  # ty: ignore[unresolved-attribute]
         shell.chromium_has_proxy = True  # ty: ignore[unresolved-attribute]  # ``chromium`` there brings its own way to the web
         return shell

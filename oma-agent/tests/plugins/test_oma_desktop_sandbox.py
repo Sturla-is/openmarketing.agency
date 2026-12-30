@@ -745,6 +745,20 @@ def test_ending_one_command_leaves_the_other_one_alone(mac, shell):
     assert run(shell, f"kill -0 {kept} && kill {kept} && echo ended")[1].split() == ["ended"]
 
 
+def test_a_command_at_its_hard_limit_ends_with_all_it_started_and_never_by_its_number(shell, monkeypatch):
+    """Hermes' own wait hangs, so its last limit ends the command."""
+    by_number, stuck, started = [], threading.Event(), backend(shell)._box.temp / "started"
+    monkeypatch.setattr("agent.deadline.kill_process_tree", by_number.append)  # not a real one
+    monkeypatch.setattr("terminal_backends.environment._EXECUTE_WAIT_BOUND_GRACE_S", 2)
+    with monkeypatch.context() as patch:
+        patch.setattr(shell, "_wait_for_process", lambda *_, **__: stuck.wait(30))
+        code, _ = run(shell, f"sleep 300 & echo $! > '{started}'; sleep 300", timeout=1)
+        stuck.set()
+    assert code == 124 and by_number == []
+    child = int(started.read_text())
+    wait_until(lambda: run(shell, f"kill -0 {child}")[0] != 0, timeout=10)
+
+
 @pytest.mark.live_system_guard_bypass  # what is left has no parent in this test any more
 def test_a_session_whose_first_program_was_killed_is_made_anew(mac):
     shell = mac.open("chat-4")

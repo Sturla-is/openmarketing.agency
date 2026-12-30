@@ -43,16 +43,19 @@ class Gates:
         with self._lock:
             self._held |= {listener.getsockname()[1]: listener for listener in listeners}
 
-    def hold(self, ports: Iterable[int]) -> None:
-        """The same for the ports of a session of an earlier run."""
+    def hold(self, ports: Iterable[int]) -> tuple[int, ...]:
+        """The same for the ports of a session of an earlier run. Returns which it holds for that one."""
+        new: list[int] = []
         with self._lock:
             for port in ports:
                 if port in self._held:
                     continue
                 try:
                     self._held[port] = socket.create_server((_HOST, port), backlog=1, reuse_port=False)
+                    new.append(port)
                 except OSError as error:
                     logger.warning("Port %d of an ended session is not free any more: %s", port, error.strerror)
+        return tuple(new)
 
     def free(self, ports: Iterable[int]) -> None:
         with self._lock:

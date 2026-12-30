@@ -65,9 +65,10 @@ class Builder:
         self._settings, self._system = settings, system
         self._gates = Gates(settings.session_files / "bin" / "oma-gate", settings.gate_port, settings.proxy_port)
         self._local = system.local_ports()
+        self._left: dict[Path, Ports] = {}  # held for what still runs of a session that has ended, by its folder
 
     def build(self, folder: Path, opened: Opened) -> Box:
-        gate, box, ports = self._gates.open(opened.web_token), None, Ports()
+        gate, channel, box, ports = self._gates.open(opened.web_token), None, None, Ports()
         try:
             ports = Ports(gate.ports, self._local.take(lambda: box.channel.close() if box is not None else None))
             for part in (folder, folder / "bin", folder / "home", folder / "tmp"):
@@ -94,6 +95,9 @@ class Builder:
                 self.remove(box)
             else:
                 self._gates.close(gate)
+                if channel is not None:  # it runs already
+                    channel.close()
+                    channel.reap()
                 self._forget(folder, ports._replace(gate=gate.ports))
             if isinstance(error, OSError):
                 raise SandboxError(f"This session's folders could not be made: {error.strerror}.") from error
@@ -134,13 +138,13 @@ class Builder:
         if box.watch.record is not None:
             self._end(box.folder, box.watch.record, look=True)
         box.channel.reap()
-        return self._forget(box.folder, box.ports)
+        ports, box.ports = box.ports, Ports()  # a renewal that failed comes here again, and then they can be another session's
+        return self._forget(box.folder, ports)
 
     def remove_left(self, folder: Path) -> bool:
         """The same for a session of a run that has died. Its record says which programs were its own."""
         record, ports = load(folder, self._system.table(), self._system.boot())
-        self._gates.hold(ports.gate)
-        self._local.hold(ports.local)
+        ports = Ports(self._gates.hold(ports.gate), self._local.hold(ports.local))
         if record is not None:
             self._end(folder, record, look=False)
         return self._forget(folder, ports)
@@ -152,11 +156,14 @@ class Builder:
             logger.warning("The system doesn't say what runs, so no program of session %s was ended", folder.name)
 
     def _forget(self, folder: Path, ports: Ports) -> bool:
+        kept = self._left.pop(folder, Ports())
+        ports = Ports(ports.gate + kept.gate, ports.local + kept.local)
         # Only a question: whoever is closed in there without being in our record is never ended.
         left = [program.pid for program in self._system.table().programs() if self._system.holds(folder, program.pid)]
         if left:
             logger.warning("Session %s has ended, but %d of its programs can't be proven to be OMA's or can't be ended, so "
                            "they still run, closed in and without a way out: %s", folder.name, len(left), left)
+            self._left[folder] = ports
             return False
         self._gates.free(ports.gate)
         self._local.free(ports.local)

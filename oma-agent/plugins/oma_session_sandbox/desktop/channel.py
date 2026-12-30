@@ -105,6 +105,13 @@ class Stream(_Started):
     def communicate(self, data: bytes | None = None, timeout: float | None = None) -> tuple[bytes, bytes | None]:
         """Raises ``TimeoutExpired`` as a ``Popen`` does, and then the program still runs."""
         read: dict[IO[bytes], bytes] = {}
+        failed: list[Exception] = []
+
+        def drain(pipe: IO[bytes]) -> None:
+            try:
+                read[pipe] = pipe.read()
+            except (OSError, ValueError) as error:  # someone closed it meanwhile
+                failed.append(error)
 
         def write() -> None:
             with suppress(OSError):  # it doesn't want all of it
@@ -114,7 +121,7 @@ class Stream(_Started):
 
         pipes = [pipe for pipe in (self.stdout, self.stderr) if pipe is not None]
         work = [spawn_context_thread(write, name="oma-session-stream")]
-        work += [spawn_context_thread(lambda pipe=pipe: read.update({pipe: pipe.read()}), name="oma-session-stream") for pipe in pipes]
+        work += [spawn_context_thread(lambda pipe=pipe: drain(pipe), name="oma-session-stream") for pipe in pipes]
         for thread in work:
             thread.start()
         end = None if timeout is None else time.monotonic() + timeout
@@ -122,6 +129,8 @@ class Stream(_Started):
             thread.join(None if end is None else max(0.0, end - time.monotonic()))
             if thread.is_alive():
                 raise subprocess.TimeoutExpired("a program in the session", timeout or 0)
+        if failed:
+            raise failed[0]
         self.wait(None if end is None else max(0.0, end - time.monotonic()))
         for pipe in pipes:
             pipe.close()
@@ -154,7 +163,11 @@ class Channel:
             other.close()
         self.pid = self._process.pid  # sandbox-exec becomes the program it starts
         self._reader = spawn_context_thread(self._read, name="oma-session-channel")
-        self._reader.start()
+        try:
+            self._reader.start()
+        except RuntimeError:  # no more threads: nobody will have this channel, and the program ends itself without one
+            self._socket.close()
+            raise
 
     def wait_ready(self) -> None:
         if not self._ready.wait(_START_S) or not self._works:

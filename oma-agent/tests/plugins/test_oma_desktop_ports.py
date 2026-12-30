@@ -98,6 +98,11 @@ def test_the_ports_of_an_earlier_run_are_kept_from_new_sessions(ports, monkeypat
         ports.take(_nobody)
 
 
+def test_a_block_that_a_session_has_is_not_held_for_an_earlier_run(ports):
+    block = ports.take(_nobody)
+    assert ports.hold([*block, 19_999]) == (19_999,) and ports.hold([19_999]) == ()
+
+
 def test_a_new_address_of_this_mac_is_held_too(monkeypatch):
     here: set[str] = set()
     ports, ended = LocalPorts(lambda: here), []
