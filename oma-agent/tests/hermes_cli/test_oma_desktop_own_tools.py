@@ -114,10 +114,10 @@ def _group(*tools):
     return {"id": "analytics", "name": "Analytics", "needed": "one", "integrations": list(tools)}
 
 
-def _play(home):
+def _play(home, *group):
     path = home / "oma" / "plays" / "rotafox-play" / "play.yaml"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"id": "rotafox-play", "integration_groups": [_group("google-analytics", "umami")]}))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"id": "rotafox-play", "integration_groups": [_group(*group)]}))
 
 
 def test_the_reason_leads_to_a_plan_that_can_be_created(created, desktop):
@@ -129,12 +129,14 @@ def test_the_reason_leads_to_a_plan_that_can_be_created(created, desktop):
 
 
 def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created, monkeypatch):
-    _play(tmp_path)
+    _play(tmp_path, "google-analytics", "umami")
     assert created(["github"], play="rotafox-play")["integrations"] == ["github", "google-analytics", "umami"]
     monkeypatch.setenv("OMA_DESKTOP", "1")
     left = created(["github"], play="rotafox-play")
     assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [_group("google-analytics")]
     assert kickoff.play_tools(tmp_path, {"play": "rotafox-play"}) == ["google-analytics"], "also before the plan is written"
+    _play(tmp_path, "wordpress", "ghost")
+    assert "integration_groups" not in created(["github"], play="rotafox-play"), "nothing of it can be connected there"
 
 
 def test_the_owner_can_neither_find_nor_add_a_hosted_app(tmp_path, monkeypatch):
