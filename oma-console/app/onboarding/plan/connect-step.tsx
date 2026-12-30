@@ -294,13 +294,15 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   const signIn = row.composio ? toolStep(row, status, campaign.id, "connect") : undefined;
   const another = signIn && !signIn.unavailable && (choices.length ? anotherAccount(signIn, choices) : signIn);
   const hosted = row.local && localAppPreview(row).state !== "unsupported";
+  const own = hosted || !row.composio ? toolStep(row, status, campaign.id, "self") : undefined;
   const ways: Way[] = done || later ? [] : [
     ...choices.map(({ label, note, binding }) => ({ label, note, press: () => { setChoosing(false); void connect(binding); } })),
     ...(another ? [way(another, choices.length ? "Connect another account" : undefined)] : []),
-    ...(hosted || !row.composio ? [way(toolStep(row, status, campaign.id, "self"))] : []),
+    ...(own && !own.unavailable ? [way(own)] : []),
   ];
-  // A tool the hosting service can't connect yet has nothing to press: its tile says so, and it can be removed.
-  const unavailable = later ? `You can choose ${name} once the plan is ready.` : !done && !ways.length && signIn?.unavailable ? signIn.note : undefined;
+  // A tool that can't be connected here has nothing to press: its tile says so, and it can be removed.
+  const unavailable = later ? `You can choose ${name} once the plan is ready.`
+    : !done && !ways.length ? [signIn, own].find((next) => next?.unavailable)?.note : undefined;
   const paid = !done && spendsOwnWallet(row, status);
   const only = ways.length === 1 && !paid ? ways[0].press : undefined;
   // A connected tool says which account it works on; with several, the picker does. A tile has room for four short lines.

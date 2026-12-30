@@ -9,6 +9,7 @@ import { z } from "zod";
 import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
 import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
+import { toolGroups } from "../../campaigns/tool-groups";
 import { endpointAt, signedInToMcp } from "../../settings/external-mcp";
 import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
@@ -786,8 +787,11 @@ const toolIntegration = z.object({
   group: z.string().min(1).max(64).optional().catch(undefined),
   external_mcp: externalMcp,
 }).transform((row) => row.id === "wordpress" && row.name.toLowerCase() === "wordpress" ? { ...row, name: "WordPress" } : row);
-/** `external_match`: the registered server at the tool's own MCP address, signed in and ready to use. The Console finds it. */
-export type ToolIntegration = z.infer<typeof toolIntegration> & { external_match?: string };
+/**
+ * `external_match`: the registered server at the tool's own MCP address, signed in and ready to use. The Console finds it.
+ * `hosted_only`: only OMA could host it, and this is the desktop app (`withoutHostedApps`).
+ */
+export type ToolIntegration = z.infer<typeof toolIntegration> & { external_match?: string; hosted_only?: boolean };
 /**
  * A connection another campaign or OMA itself has for a tool: what the person can reuse for this campaign. `used_in`
  * names the campaigns ("OMA" for its own Settings); `working` is null when OMA couldn't check it.
@@ -876,17 +880,24 @@ function parseCampaignToolConnections(value: unknown): CampaignToolConnections {
   return hostSuppliesKeys() ? { ...tools, hostKeys: true } : tools;
 }
 
+/** Whether only OMA could host a tool, so the desktop app has no way to it. The owner's own MCP server for it still counts. */
+const hostedOnly = (row: ToolIntegration) => row.local && !row.composio && !row.external_mcp && row.binding?.source !== "external-mcp";
+
 /**
  * In the desktop app OMA hosts nothing, so a campaign offers only what the owner already has. A tool that also connects
- * another way keeps that way (WordPress through Composio); one that only OMA could host is left out, unless the campaign
- * uses it through the owner's own MCP server.
+ * another way keeps that way (WordPress through Composio). One that only OMA could host stays as a row that says so: it
+ * holds the start until the owner removes it, unless another tool of its group does the job or the plan isn't written yet.
  */
 export function withoutHostedApps(tools: CampaignToolConnections): CampaignToolConnections {
-  const kept = tools.integrations?.filter((row) => !row.local || row.composio || row.external_mcp || row.binding?.source === "external-mcp");
+  const replaced = new Set(toolGroups(tools).filter(({ needed, rows }) => needed === "none" || !rows.every(hostedOnly))
+    .flatMap(({ rows }) => rows.map(({ id }) => id)));
+  const kept = tools.integrations?.filter((row) => !hostedOnly(row) || !(tools.early || replaced.has(row.id)));
   return {
     ...tools, desktop: true,
     integrations: kept?.map((row) => row.local ? {
-      ...row, local: false, local_status: "unsupported", deployments: [], binding: row.binding?.source === "oma-managed" ? null : row.binding,
+      ...row, local: false, local_status: "unsupported", deployments: [], ...(hostedOnly(row) && { hosted_only: true }),
+      // Not `explicit` either: that would read as the owner's own "No connection", and leave the old one saved for good.
+      ...(row.binding?.source === "oma-managed" && { binding: null, explicit: false }),
     } : row),
     elsewhere: tools.elsewhere?.flatMap((tool) => {
       const connections = tool.connections.filter(({ binding }) => binding.source !== "oma-managed");
@@ -937,7 +948,8 @@ async function campaignToolReadiness(campaign: SavedCampaign, start: boolean): P
     }
   }
   if (!tools?.integrations) return { error: "Couldn’t verify the campaign’s tool connections. Open the campaign and try again." };
-  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints } of unconnectedTools(tools)) {
+  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints, hosted_only } of unconnectedTools(tools)) {
+    if (hosted_only) return { error: `${name} isn’t available in the desktop app. Remove it from the campaign’s tools, then start the campaign.` };
     if (binding?.source === "oma-managed" && !deployments.some((deployment) =>
       deployment.instance_id === binding.instance_id && deployment.app_id === binding.app_id
       && deployment.deployment_id === binding.deployment_id && deployment.state === "running" && deployment.url
@@ -976,13 +988,14 @@ export type CatalogSearch = z.infer<typeof catalogSearch>;
 
 /** Search the agent's integration catalog: Composio toolkits (with Composio Instant support marked) and OMA's local apps. */
 export async function searchCampaignIntegrations(query: string, instantOnly = false): Promise<CatalogSearch> {
-  const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: "40", ...(instantOnly ? { instant: "1" } : {}) });
+  const shown = 40, desktop = isDesktop();
+  const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: desktop ? "100" : String(shown), ...(instantOnly ? { instant: "1" } : {}) });
   const result = catalogSearch.safeParse(await workspaceRequest(`/workspace/campaign-integrations?${params}`));
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned an invalid tool catalog.");
-  if (!isDesktop()) return result.data;
-  // As in `withoutHostedApps`: what only OMA could host is not offered.
+  if (!desktop) return result.data;
+  // As in `withoutHostedApps`: what only OMA could host is not offered. It asks for more than it shows, to count those too.
   const results = result.data.results.flatMap((tool) => !tool.local ? [tool] : tool.slug || tool.external_mcp ? [{ ...tool, local: false }] : []);
-  return { results, total: result.data.total - (result.data.results.length - results.length) };
+  return { results: results.slice(0, shown), total: result.data.total - (result.data.results.length - results.length) };
 }
 
 const campaignIntegrationsUpdate = z.strictObject({

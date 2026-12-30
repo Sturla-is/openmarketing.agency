@@ -222,6 +222,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     var name = str(row.name) || str(row.id);
     var binding = O.isObject(row.binding) ? row.binding : null;
     var alternative = Boolean(groupOf(row, data));
+    if (row.hosted_only) return { note: "Not available in the desktop app. Remove it on the campaign's Setup tab." };
     // Console's connectsByMcp: the provider's own MCP server, added on Console's External MCP page.
     if (O.isObject(row.external_mcp) && !row.composio && (!binding || binding.source === "external-mcp")) {
       if (data.early) return { note: "You can choose " + name + " once the plan is ready." };
@@ -230,7 +231,8 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
         href: "/external-mcps?campaign=" + encodeURIComponent(campaignId()) + "&tool=" + encodeURIComponent(str(row.id)) };
     }
     if (!(binding && binding.source === "oma-managed") && row.composio) {
-      if (data.hostKeys && !data.configured) return { note: name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
+      if (data.hostKeys && !data.configured) return { note: data.desktop ? name + " can't be connected yet. Try again in a moment."
+        : name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
       if (!data.configured) return { note: "Add your Composio key in Settings to connect " + name + ".", href: "/settings#composio-url" };
       var signedIn = signedInTo(row, data) && !row.account_missing;
       if (signedIn || (row.composio_instant && !row.account_missing)) {

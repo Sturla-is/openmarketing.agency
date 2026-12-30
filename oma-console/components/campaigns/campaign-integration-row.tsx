@@ -227,7 +227,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
             ? <Link className="set-quiet set-other" href={another.href} prefetch={false} title={another.label}>Connect another account</Link>
             : <button type="button" className="set-quiet set-other" disabled={!canEdit} title={another.label}
               onClick={() => void act()}>Connect another account</button>}</>}
-          {step && <> <button type="button" className="set-quiet set-other" disabled={!canEdit} aria-expanded={editing}
+          {step && !row.hosted_only && <> <button type="button" className="set-quiet set-other" disabled={!canEdit} aria-expanded={editing}
             onClick={() => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); }}>
             {editing ? "Close" : "Other ways to connect"}
           </button></>}</span>}
@@ -256,11 +256,12 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
             { label: editing ? "Close" : "Manage", onSelect: () => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); } },
           ]} />}
           {/* Always in view: a tool the person doesn't want is removed, and the campaign can start without it. */}
-          <button type="button" className="set-remove" disabled={!canEdit || removing} onClick={() => void removeTool()}
+          {row.hosted_only ? <Cushion type="button" tone="navy" className="set-go" disabled={!canEdit || removing} onClick={() => void removeTool()}
+            aria-label={`Remove ${row.name} from this campaign`}>Remove</Cushion> : <button type="button" className="set-remove" disabled={!canEdit || removing} onClick={() => void removeTool()}
             aria-label={`Remove ${row.name} from this campaign`} title="Remove from campaign">
             {removing ? <span className="ds-ring" style={{ "--ring-size": "14px" } as CSSProperties} aria-hidden="true" />
               : <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />}
-          </button>
+          </button>}
         </span>
       </div>
       {awaiting && !editing && (

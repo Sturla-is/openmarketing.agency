@@ -1,0 +1,69 @@
+/** Settings → Agents in the desktop app: it says when the agents' safe space isn't on, and shows no switch the app hides. */
+
+import assert from "node:assert/strict";
+import Module, { createRequire } from "node:module";
+import { afterEach, test } from "node:test";
+import { createElement, type ReactElement } from "react";
+import { prerenderToNodeStream } from "react-dom/static";
+
+const require = createRequire(import.meta.url);
+const selection = { provider: "", modelId: "auto", baseUrl: "", reasoningEffort: "" };
+let sandbox: object = { state: "on" };
+let asked: string[] = [];
+for (const [path, exports] of Object.entries<Record<string, unknown>>({
+  "server-only": {},
+  "next/navigation": { redirect() {}, usePathname: () => "/settings", useRouter: () => ({ refresh() {} }) },
+  "../app/actions/workspace.ts": { saveStandaloneModelAction: async () => ({}) },
+  "../lib/auth/dal.ts": { requireUser: async () => ({ id: "owner" }) },
+  "../lib/server/agent/page-workspace.ts": { loadPageWorkspace: async () => ({ records: { standaloneModels: {
+    revision: "a".repeat(64), default: selection, maintenance: selection, composioUrl: "", hasComposioKey: false } } }) },
+  "../lib/server/settings/apps-http.ts": { readMaintenance: async () => { asked.push("maintenance"); return { enabled: false }; } },
+  "../lib/server/settings/host-keys.ts": { hostSuppliesKeys: () => true },
+  "../lib/server/sandbox/sandbox.ts": { readSandbox: async () => { asked.push("sandbox"); return sandbox; } },
+})) {
+  const resolved = require.resolve(path);
+  const stub = new Module(resolved);
+  stub.exports = exports;
+  stub.loaded = true;
+  require.cache[resolved] = stub;
+}
+(Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = {}; };
+const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/page") as { default: () => ReactElement };
+const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
+
+async function settings(desktop: boolean, state: object) {
+  if (desktop) process.env.OMA_DESKTOP = "1"; else delete process.env.OMA_DESKTOP;
+  sandbox = state;
+  asked = [];
+  const { prelude } = await prerenderToNodeStream(createElement(DesktopMode.Provider, { value: desktop }, createElement(AgentSettingsPage)));
+  let html = "";
+  for await (const part of prelude) html += String(part);
+  return html;
+}
+afterEach(() => { delete process.env.OMA_DESKTOP; });
+
+const line = "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment.";
+const times = (html: string, words: string) => html.split(words).length - 1;
+
+test("the app says when the agents' safe space isn't on, with Try again and never a switch", async () => {
+  for (const state of [{ state: "off", editable: true }, { state: "unavailable", reason: "The broker container exited." }]) {
+    const html = await settings(true, state);
+    assert.equal(times(html, line), 1);
+    assert.equal(times(html, "Try again</button>"), 1);
+    assert.doesNotMatch(html, /role="switch"|Command sandbox|broker|container|oma sandbox/);
+  }
+  const unread = await settings(true, { state: "unknown" });
+  assert.equal(times(unread, "OMA is still starting. Try again in a moment."), 1, "nobody could say yet");
+  const on = await settings(true, { state: "on" });
+  assert.doesNotMatch(on, /safe space|still starting|Command sandbox/);
+});
+
+test("the Maintenance tile says nothing about a switch the app doesn't show", async () => {
+  const app = await settings(true, { state: "on" });
+  assert.match(app, /Maintenance/);
+  assert.doesNotMatch(app, /Switched o/);
+  assert.deepEqual(asked, ["sandbox"], "nothing asks for a switch that isn't there");
+  const server = await settings(false, { state: "off", editable: true });
+  assert.match(server, /Switched off[\s\S]*Command sandbox[\s\S]*role="switch"/);
+  assert.doesNotMatch(server, /safe space/);
+});

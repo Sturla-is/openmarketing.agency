@@ -145,7 +145,7 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
         <Tile label="Default" on={Boolean(current.default.modelId)} face={agents.ball}
           value={hostKeys ? "Ready" : current.default.modelId || "No model yet"}
           detail={hostKeys ? "AI included" : current.default.provider ? `${name(current.default.provider)} · ${effortLabel(current.default.reasoningEffort)}` : "Not set up"} />
-        <Tile label="Maintenance" on={maintenance === true && Boolean(current.maintenance.modelId)} face={agents.clover}
+        <Tile label="Maintenance" on={(desktop || maintenance === true) && Boolean(current.maintenance.modelId)} face={agents.clover}
           value={hostKeys ? maintenance === null ? "Ready" : maintenance ? "Switched on" : "Switched off" : current.maintenance.modelId || "No model yet"}
           detail={hostKeys ? "AI included" : [current.maintenance.provider && name(current.maintenance.provider),
             maintenance === null ? "" : maintenance ? "Switched on" : "Switched off"].filter(Boolean).join(" · ") || "Not set up"} />

@@ -24,17 +24,21 @@ export const metadata: Metadata = { title: "Settings" };
 
 async function AgentSettings() {
   await requireUser();
-  const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), readMaintenance(), readSandbox()]);
+  const desktop = isDesktop();
+  // The app has no page that switches Maintenance, so it doesn't say whether that is on.
+  const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), desktop ? null : readMaintenance(), readSandbox()]);
   if (!records?.standaloneModels) {
-    if (isDesktop()) return <StillStarting />;
+    if (desktop) return <StillStarting />;
     return <p className="ds-warn" role={error ? "alert" : "status"}>
       {error ?? "Start the full Open Marketing Agency stack to configure the default and maintenance agents."}
     </p>;
   }
   return <>
+    {/* In the app no command ever runs outside the sandbox, so there is no switch: only a line while it isn't on. */}
+    {desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown" ? undefined
+      : "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment."} />}
     <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostSuppliesKeys()} />
-    {/* The desktop app always keeps agents in the sandbox, so there is no switch for it. */}
-    {!isDesktop() && <SandboxSettings status={sandbox} />}
+    {!desktop && <SandboxSettings status={sandbox} />}
   </>;
 }
 

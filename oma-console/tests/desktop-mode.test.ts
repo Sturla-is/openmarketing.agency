@@ -35,10 +35,10 @@ const { isDesktop } = require("../lib/server/shared/desktop") as typeof import("
 const { hiddenOnDesktop } = require("../lib/server/desktop/hidden") as typeof import("../lib/server/desktop/hidden");
 const { proxy } = require("../proxy") as typeof import("../proxy");
 const { allTools, toolAreas } = require("../lib/server/mcp/tools") as typeof import("../lib/server/mcp/tools");
-const { readCampaignToolConnections, searchCampaignIntegrations } = require("../lib/server/agent/agent-workspace") as typeof import("../lib/server/agent/agent-workspace");
+const { readCampaignToolConnections, saveCampaignConfiguration, saveCampaignIntegrationConnection, searchCampaignIntegrations } = require("../lib/server/agent/agent-workspace") as typeof import("../lib/server/agent/agent-workspace");
 const { needsAgentSetup } = require("../lib/server/agent/agent-setup") as typeof import("../lib/server/agent/agent-setup");
 const { getDb } = require("../lib/db") as typeof import("../lib/db");
-const { missingNeeds, toolStep } = require("../lib/campaigns/campaign-tools-view") as typeof import("../lib/campaigns/campaign-tools-view");
+const { connectionForSource, localAppPreview, missingNeeds, toolState, toolStep } = require("../lib/campaigns/campaign-tools-view") as typeof import("../lib/campaigns/campaign-tools-view");
 const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
 const { SettingsNavigation } = require("../components/settings/settings-navigation") as typeof import("../components/settings/settings-navigation");
 const { StandaloneModelSettings } = require("../components/settings/standalone-model-settings") as typeof import("../components/settings/standalone-model-settings");
@@ -85,8 +85,19 @@ const answers: Record<string, unknown> = {
     { id: "github", slug: "github", name: "GitHub" },
   ] },
 };
-const workspace = createServer((request, response) => {
-  const answer = answers[request.url?.split("?")[0] ?? ""];
+/** What the Console sent to the agent workspace. */
+const sent: { path: string; body: unknown }[] = [];
+const workspace = createServer(async (request, response) => {
+  let body = "";
+  for await (const part of request) body += String(part);
+  if (request.method !== "GET") sent.push({ path: request.url ?? "", body: body ? JSON.parse(body) : undefined });
+  const url = new URL(request.url ?? "", "http://workspace");
+  let answer = answers[url.pathname];
+  // As the agent does: `total` counts every match, and `results` stops at the limit.
+  if (url.pathname === "/workspace/campaign-integrations") {
+    const { total, results } = answer as { total: number; results: unknown[] };
+    answer = { total, results: results.slice(0, Number(url.searchParams.get("limit"))) };
+  }
   response.writeHead(answer ? 200 : 404).end(JSON.stringify(answer ?? { message: "Not found" }));
 });
 before(() => new Promise<void>((done) => { workspace.listen(process.env.OMA_WORKSPACE_SOCKET, done); }));
@@ -154,7 +165,7 @@ test("the MCP list leaves out the tools for what the app hides, and only those",
   ]);
 });
 
-test("a campaign offers only tools the owner has already: no hosted app, and WordPress.com and GitHub stay", async () => {
+test("a campaign offers only tools the owner has already: nothing to host, and WordPress.com and GitHub stay", async () => {
   const server = await readCampaignToolConnections("demo");
   assert.deepEqual(server.integrations?.map(({ id }) => id), ["wordpress", "ghost", "umami", "listmonk", "github", "kit", "shlink"]);
   assert.equal(server.desktop, undefined);
@@ -168,12 +179,12 @@ test("a campaign offers only tools the owner has already: no hosted app, and Wor
 
   process.env.OMA_DESKTOP = "1";
   const app = await readCampaignToolConnections("demo");
-  assert.deepEqual(app.integrations?.map(({ id }) => id), ["wordpress", "listmonk", "github", "kit"], "the owner's own Listmonk server stays");
+  assert.deepEqual(app.integrations?.map(({ id }) => id), ["wordpress", "ghost", "umami", "listmonk", "github", "kit"], "the owner's own Listmonk server stays");
   assert.ok(app.integrations?.every(({ local, deployments, binding }) => !local && !deployments.length && binding?.source !== "oma-managed"));
-  const [wordpress, , github] = app.integrations ?? [];
+  const [wordpress, listmonk, github] = ["wordpress", "listmonk", "github"].map((id) => app.integrations!.find((row) => row.id === id)!);
   assert.equal(toolStep(wordpress, app, "demo", "connect").label, "Sign in with WordPress");
   assert.equal(toolStep(github, app, "demo", "connect").label, "Use GitHub");
-  assert.deepEqual(missingNeeds(app).map(({ name, chooseFrom }) => chooseFrom?.map((tool) => tool.name) ?? name), ["WordPress", "GitHub", ["Kit"]]);
+  assert.deepEqual(missingNeeds(app).map(({ name, chooseFrom }) => chooseFrom?.map((tool) => tool.name) ?? name), ["WordPress", "ghost", "umami", "GitHub", ["Kit"]]);
   assert.deepEqual(app.elsewhere?.map(({ id }) => id), ["github"]);
   const found = await searchCampaignIntegrations("");
   assert.deepEqual([found.total, found.results.map(({ id, local }) => [id, Boolean(local)])], [8, [["wordpress", false], ["github", false]]]);
@@ -182,7 +193,79 @@ test("a campaign offers only tools the owner has already: no hosted app, and Wor
     { row: status.integrations![0], status, campaignId: "demo", revision: "a".repeat(64), disabled: false, refresh() {} }));
   assert.doesNotMatch(row(app), /href="\/apps|Self-host|your (own )?server/);
   // Its own server is gone: the way on is the owner's own servers, never Apps.
-  assert.equal(toolStep({ ...app.integrations![1], external_endpoints: [] }, app, "demo", "self").href, "/external-mcps");
+  assert.equal(toolStep({ ...listmonk, external_endpoints: [] }, app, "demo", "self").href, "/external-mcps");
+});
+
+/** A campaign from before the app: it uses Ghost and WordPress as OMA hosted them on a server. */
+const revision = "a".repeat(64);
+const oldCampaign = (...more: object[]) => ({
+  configured: true, connections: { wordpress_com: false, github: true }, revision,
+  integrations: [
+    hosted("ghost", { name: "Ghost", explicit: true, binding: { source: "oma-managed", app_id: "ghost", ...place } }),
+    hosted("wordpress", { name: "WordPress", composio: "wordpress_com", explicit: true, binding: { source: "oma-managed", app_id: "wordpress", ...place } }),
+    hosted("github", { name: "GitHub", composio: "github", local: false, local_status: "unsupported", explicit: true, binding: { source: "composio" } }),
+    ...more,
+  ],
+});
+answers["/workspace/campaigns/old/tool-connections"] = oldCampaign();
+answers["/workspace/campaigns/old/integration-connection"] = { revision: "b".repeat(64) };
+answers["/workspace"] = { brands: [], playbooks: [], agents: [], skipped: 0, campaigns: [{
+  id: "old", name: "Old blog", description: "", playbookId: "p", version: "1", orchestrator: "lead", agentIds: [], goals: [], plans: [], board: "",
+  configuration: { revision, provider: "", modelId: "", baseUrl: "", hasModelKey: false },
+}] };
+
+test("an old campaign's hosted tool stays in sight, holds the start, and can only be removed", async () => {
+  process.env.OMA_DESKTOP = "1";
+  const app = await readCampaignToolConnections("old");
+  const [ghost] = app.integrations ?? [];
+  assert.equal(ghost.id, "ghost");
+  assert.deepEqual(missingNeeds(app).map(({ name }) => name), ["Ghost", "WordPress"]);
+  assert.deepEqual(toolStep(ghost, app, "old", "self"), { note: "Not available in the desktop app.", unavailable: true });
+  const row = renderToStaticMarkup(createElement(CampaignIntegrationRow, { row: ghost, status: app, campaignId: "old", revision, disabled: false, refresh() {} }));
+  assert.equal(row.split("Not available in the desktop app.").length, 2, "one plain line");
+  assert.deepEqual([...row.matchAll(/<button[^>]*>(?:<[^>]+>)*([^<]*)/g)].map(([, label]) => label), ["Remove"]);
+
+  sent.length = 0;
+  const started = await saveCampaignConfiguration("old", { revision, provider: "", modelId: "", baseUrl: "", modelKey: "" }, true);
+  assert.equal(started.error, "Ghost isn’t available in the desktop app. Remove it from the campaign’s tools, then start the campaign.");
+  assert.deepEqual(sent.map(({ path }) => path), ["/workspace/campaigns/old/tool-connections"], "nothing was started");
+
+  // A tool that another one of its group stands in for never holds the start, so it needs no row.
+  answers["/workspace/campaigns/old/tool-connections"] = { ...oldCampaign(hosted("shlink", { group: "links" }), hosted("umami", { group: "extra" }), hosted("listmonk", { group: "list" })),
+    groups: [{ id: "links", name: "Short links", needed: "one", integrations: ["github", "shlink"] }, { id: "extra", name: "Numbers", needed: "none", integrations: ["umami"] },
+      { id: "list", name: "Newsletter list", needed: "one", integrations: ["listmonk"] }] };
+  const grouped = await readCampaignToolConnections("old");
+  assert.deepEqual(grouped.integrations?.map(({ id }) => id), ["ghost", "wordpress", "github", "shlink", "listmonk"].filter((id) => id !== "shlink"));
+  assert.deepEqual(missingNeeds(grouped).map(({ name }) => name), ["Ghost", "WordPress", "Newsletter list"]);
+  // Before the plan is written nothing can be removed yet, so there is nothing to show either.
+  answers["/workspace/campaigns/old/tool-connections"] = { ...oldCampaign(), early: true };
+  assert.deepEqual((await readCampaignToolConnections("old")).integrations?.map(({ id }) => id), ["wordpress", "github"]);
+  answers["/workspace/campaigns/old/tool-connections"] = oldCampaign();
+});
+
+test("No connection clears a connection that OMA hosted", async () => {
+  process.env.OMA_DESKTOP = "1";
+  const app = await readCampaignToolConnections("old");
+  const wordpress = app.integrations!.find(({ id }) => id === "wordpress")!;
+  assert.equal(toolState(wordpress, app), "missing", "it isn't switched off: it has to be connected again");
+  assert.equal(toolStep(wordpress, app, "old", "connect").label, "Sign in with WordPress");
+  const choice = connectionForSource(wordpress, app, localAppPreview(wordpress), { source: "none" });
+  assert.equal(choice, null, "there is a saved connection to clear");
+  sent.length = 0;
+  assert.deepEqual(await saveCampaignIntegrationConnection("old", { revision, integration_id: "wordpress", binding: choice }), { staged: true });
+  assert.deepEqual(sent, [{ path: "/workspace/campaigns/old/integration-connection", body: { revision, integration_id: "wordpress", binding: null } }]);
+  // Once it is cleared, the choice stands.
+  assert.equal(toolState({ ...wordpress, explicit: true }, app), "off");
+});
+
+test("the tool search counts only what the app can offer, also past the first page", async () => {
+  const before = answers["/workspace/campaign-integrations"];
+  const tools = Array.from({ length: 60 }, (_, index) => index < 50 ? { id: `tool-${index}`, slug: `tool_${index}`, name: `Tool ${index}` } : { id: `host-${index}`, slug: null, name: `Host ${index}`, local: true });
+  answers["/workspace/campaign-integrations"] = { total: 60, results: tools };
+  process.env.OMA_DESKTOP = "1";
+  const found = await searchCampaignIntegrations("o");
+  assert.deepEqual([found.results.length, found.total], [40, 50]);
+  answers["/workspace/campaign-integrations"] = before;
 });
 
 test("setup starts at the website: the app never asks for keys", () => {

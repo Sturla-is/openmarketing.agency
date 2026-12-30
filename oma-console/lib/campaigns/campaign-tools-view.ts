@@ -306,6 +306,7 @@ export function isAlternative(row: ToolIntegration, status: CampaignToolConnecti
 
 export function toolStep(row: ToolIntegration, status: CampaignToolConnections, campaignId: string, way: ToolWay): ToolStep {
   const name = row.name;
+  if (row.hosted_only) return { note: "Not available in the desktop app.", unavailable: true };
   if (connectsByMcp(row)) {
     if (row.external_match) {
       return { note: `${name} is already added to OMA. Use it for this campaign.`, label: `Use ${name}`,
