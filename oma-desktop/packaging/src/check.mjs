@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -15,7 +16,7 @@ import { cleanMac } from './clean-mac.mjs';
 import { run } from './files.mjs';
 import { files } from './macho.mjs';
 import { clone, freePort, startOma } from './oma.mjs';
-import { endChild, faults, openPage, servicesOf } from './services.mjs';
+import { endChild, faults, openPage, servicesOf, untilGone } from './services.mjs';
 import { checkShipped, findTools } from './shipped.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
@@ -114,6 +115,17 @@ await check('OMA starts without any network', async () => {
     expect(!missing.length, `${missing.join('\n')}`);
     return `ready after ${oma.seconds.toFixed(0)} s, ${oma.copied.toFixed(0)} s of it for the copies; the gateway and the broker have their settings`;
   } finally { await oma.stop(); }
+});
+await check('OMA leaves nothing running', () => untilGone(dir));
+// With a network the agent also gets its plugins, in the background. That is why it waits.
+await check('OMA starts with a network, and nothing asks for Apple\'s developer tools', async () => {
+  const online = join(work, 'OMA Online');
+  mkdirSync(online);
+  const oma = await startOma({ payload, tools: ready.env, dir: online, home, start: mac.start });
+  try { await wait(30_000); } finally { await oma.stop(); }
+  const after = await untilGone(online, 90), refused = await mac.refused();
+  expect(!refused.length, `On a clean Mac this opens Apple's dialog:\n${refused.join('\n')}`);
+  return after;
 });
 await check('nothing wrote into the app\'s own folder', () => {
   const after = state(), changed = [...new Set([...before.keys(), ...after.keys()])].filter(file => before.get(file) !== after.get(file));

@@ -4,6 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const NEEDED = ['OMA_DESKTOP', 'OMA_DESKTOP_STATE_DIR'];
 /** The guard against double posts depends on both settings (CONTRACT: posts part), so a service without them is an error. */
@@ -39,6 +40,19 @@ export function servicesOf(root) {
   const list = (...more) => new Map(ps([...more, '-o', 'pid=,command=', '-p', pids.join(',')]).map(line => /^\s*(\d+) (.*)$/.exec(line)).filter(Boolean).map(([, pid, text]) => [pid, text]));
   const commands = list(), all = list('-E');
   return [...commands].map(([pid, command]) => ({ pid: Number(pid), command, environment: (all.get(pid) ?? '').slice(command.length) }));
+}
+
+/**
+ * Waits until no program names `folder` any more, in its command or its settings: OMA has stopped, so nothing of it may run on.
+ * It only looks. Returns what ran on for a while, and throws when something stays.
+ */
+export async function untilGone(folder, seconds = 30) {
+  const start = Date.now(), look = () => ps(['-E', '-axo', 'pid=,command=']).filter(line => line.includes(folder)), first = look();
+  for (let left = first; left.length; left = look()) {
+    if (Date.now() - start > seconds * 1000) throw new Error(`Still running ${seconds} s after OMA stopped:\n${left.map(line => line.trim().slice(0, 300)).join('\n')}`);
+    await wait(250);
+  }
+  return first.length ? `${first.length} of its programs ran on for ${((Date.now() - start) / 1000).toFixed(1)} s` : 'nothing of it ran on';
 }
 
 /** Opens a page in the agents' browser as an agent does, and returns its title. */

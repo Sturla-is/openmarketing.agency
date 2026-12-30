@@ -15,7 +15,7 @@ import { audit } from './audit.mjs';
 import { builtDmg } from './built.mjs';
 import { run } from './files.mjs';
 import { clone, renderInSession } from './oma.mjs';
-import { faults, openPage, servicesOf } from './services.mjs';
+import { faults, openPage, servicesOf, untilGone } from './services.mjs';
 import { checkShipped } from './shipped.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -71,6 +71,7 @@ try {
   await ended;
   clearTimeout(late);
 }
+pass(`the app leaves nothing running: ${await untilGone(dir)}`);
 await verify();
 pass('all this changed nothing in the app');
 rmSync(work, { recursive: true, force: true });

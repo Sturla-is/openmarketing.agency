@@ -11,11 +11,12 @@ import { createHash } from 'node:crypto';
 
 import { audit } from '../src/audit.mjs';
 import { builtDmg, forgetBuilt, noteBuilt } from '../src/built.mjs';
+import { refusals } from '../src/clean-mac.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
 import { checkBrowsers, forgetBuildFolders } from '../src/payload.mjs';
-import { endChild, faults, servicesOf } from '../src/services.mjs';
+import { endChild, faults, servicesOf, untilGone } from '../src/services.mjs';
 import { differences, findTools } from '../src/shipped.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -270,6 +271,20 @@ test('a program that agents\' commands need and don\'t get is an error', () => {
   assert.deepEqual(findTools(list), { 'chrome-headless-shell': chromium, git, ffprobe });
 });
 
+test('what wanted a developer tool of Apple is read from the log of macOS', () => {
+  const log = `Timestamp               Ty Process[PID:TID]
+2026-01-01 10:00:00.000 E  kernel[0:1] (Sandbox) Sandbox: python3.14(101) deny(1) process-exec* /usr/bin/git
+oma-clean-mac-1
+2026-01-01 10:00:01.000 E  kernel[0:1] (Sandbox) Sandbox: python3.14(102) deny(1) process-exec* /usr/bin/git
+oma-clean-mac-1
+2026-01-01 10:00:02.000 E  kernel[0:1] (Sandbox) Sandbox: sh(103) deny(1) process-exec* /usr/bin/make
+oma-clean-mac-2
+2026-01-01 10:00:03.000 Df log[104:1] [com.apple.log:] log run noninteractively, args: 'eventMessage CONTAINS "oma-clean-mac-1"'
+`;
+  assert.deepEqual(refusals(log, 'oma-clean-mac-1'), ['python3.14 wanted /usr/bin/git']);
+  assert.deepEqual(refusals(log, 'oma-clean-mac-3'), []);
+});
+
 test('a program with a changed byte can\'t be in the app', mac, async () => {
   const folder = join(work, 'programs'), program = join(folder, 'program');
   mkdirSync(folder);
@@ -308,4 +323,21 @@ test('the settings of a program that runs are read', { skip: !canLook, timeout: 
     await ended;
   }
   assert.deepEqual(servicesOf(999_999_999), []);
+});
+
+test('a program that runs on after OMA stopped is found, and only looked at', { skip: !canLook, timeout: 20_000 }, async () => {
+  const folder = join(work, 'OMA Data');
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); console.log("up")'], { env: { HOME: join(folder, 'home') }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const ended = once(child, 'close');
+  try {
+    await once(child.stdout, 'data');
+    await assert.rejects(untilGone(folder, 0.5), /Still running/);
+    assert.equal(child.exitCode ?? child.signalCode, null);
+    setTimeout(() => child.stdin.end(), 300);
+    assert.match(await untilGone(folder, 10), /^1 of its programs ran on for/);
+  } finally {
+    child.stdin.end();
+    await ended;
+  }
+  assert.equal(await untilGone(folder), 'nothing of it ran on');
 });

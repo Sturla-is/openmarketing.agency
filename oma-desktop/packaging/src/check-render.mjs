@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { clone, renderInSession, startOma } from './oma.mjs';
+import { untilGone } from './services.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string', default: 'build/data' }, out: { type: 'string', default: 'build/render' }, film: { type: 'string' }, range: { type: 'string' } } });
 const say = text => process.stdout.write(`${text}\n`);
@@ -25,4 +26,5 @@ try {
   say(`OMA runs after ${oma.seconds.toFixed(0)} s`);
   say(`PASS ${await renderInSession({ root: oma.pid, payload, own: [payload, dir, data], out: resolve(values.out), say, film: values.film, range: values.range })}`);
 } finally { await oma.stop(); }
+say(`After OMA stopped, ${await untilGone(dir)}`);
 rmSync(work, { recursive: true, force: true });
