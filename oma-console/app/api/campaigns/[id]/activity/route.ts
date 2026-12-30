@@ -18,9 +18,9 @@ export async function GET(request: Request, context: RouteContext<"/api/campaign
     return Response.json(await readCampaignActivity(user.id, id, query.data), { headers });
   } catch (error) {
     const status = error instanceof WorkspaceRequestError ? error.status : 503;
-    const message = status === 404 ? plain("This campaign activity is unavailable. Confirm the workspace service is up to date.")
+    const message = status === 404 ? plain("This campaign activity is unavailable. Confirm the workspace service is up to date.", error)
       : status === 413 ? "This runtime log exceeds the display size limit."
-        : plain("Couldn’t read campaign activity from oma-agent. Try refreshing.");
+        : plain("Couldn’t read campaign activity from oma-agent. Try refreshing.", error);
     return Response.json({ error: message }, { status: status === 404 || status === 413 ? status : 503, headers });
   }
 }

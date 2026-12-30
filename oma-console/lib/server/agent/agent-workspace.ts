@@ -317,7 +317,7 @@ const savedCampaignJob = z.object({ revision, job: savedAgentJob.extend({ id: sc
 export class WorkspaceRequestError extends Error {
   /** `code`: a stable reason the agent gave beside its message, such as `schedule_expired`. */
   constructor(readonly status: number, message: string, readonly code?: string) {
-    super(plain(message));
+    super(plain(message, { status }));
   }
 }
 
@@ -1426,7 +1426,7 @@ async function applyCampaignConfiguration(
   if (workspace.error) return { error: workspace.error };
   const campaign = workspace.records?.campaigns.find((item) => item.id === id);
   const current = campaign?.configuration;
-  if (!campaign || !current) return { error: plain("Couldn’t load this campaign’s settings. Check that oma-agent is running.") };
+  if (!campaign || !current) return { error: plain("Couldn’t load this campaign’s settings. Check that oma-agent is running.", { status: 200 }) };
   if (current.revision !== settings.revision) return { error: "This campaign changed. Reload its settings and try again." };
   // Blank fields mean the workspace's model, which the host supplies; a campaign's saved override may stay.
   const ownModel = Boolean(settings.provider || settings.modelId || settings.baseUrl) && (settings.provider !== current.provider
@@ -1457,7 +1457,7 @@ async function applyCampaignConfiguration(
     }));
   } catch (error) {
     const message = error instanceof WorkspaceRequestError && [404, 409, 422].includes(error.status)
-      ? error.message : plain("Couldn’t save the campaign settings. Check that oma-agent is running.");
+      ? error.message : plain("Couldn’t save the campaign settings. Check that oma-agent is running.", error);
     return stopped.resume
       ? { configuration: { ...current, revision: stopped.revision }, error: "Campaign stopped. " + message }
       : { error: message };

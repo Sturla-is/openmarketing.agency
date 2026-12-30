@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const known = error instanceof WorkspaceRequestError && [422, 429].includes(error.status);
     return Response.json({
       error: known ? error.message : outdated ? plain("Restart or update oma-agent to search the tool catalog.")
-        : plain("Couldn’t search tools. Check that oma-agent is running."),
+        : plain("Couldn’t search tools. Check that oma-agent is running.", error),
     }, { status: known ? error.status : 503, headers });
   }
 }

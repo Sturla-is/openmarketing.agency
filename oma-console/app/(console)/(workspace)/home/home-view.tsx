@@ -139,7 +139,7 @@ export function HomeView({ session: read, error, chat }: {
   return (
     <div className="hm">
       <div className="hm-main">
-        {error && (desktop ? <StillStarting /> : <Unreachable error={error} retrying={retrying} retry={() => startRetry(() => router.refresh())} />)}
+        {error && (desktop ? <StillStarting line={error} /> : <Unreachable error={error} retrying={retrying} retry={() => startRetry(() => router.refresh())} />)}
         {messages.length > 0 && (
           <section className="hm-thread" aria-label="OMA">
             {messages.map((message) => <Message key={message.id} message={message} />)}

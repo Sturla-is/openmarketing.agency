@@ -63,7 +63,7 @@ async function analytics(request: Request, { params }: Context) {
     if (error instanceof WorkspaceRequestError && !(error.status === 404 && error.message === "Unknown workspace request.")) {
       return errorResponse(error.message, error.status);
     }
-    return errorResponse(plain("Campaign analytics are unavailable. Check that the agent image supports analytics."), 503);
+    return errorResponse(plain("Campaign analytics are unavailable. Check that the agent image supports analytics.", error), 503);
   }
 }
 

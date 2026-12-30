@@ -11,7 +11,6 @@ import { Check, X } from "lucide-react";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { followAnalyticsChoice } from "@/components/shell/product-analytics";
 import type { AnalyticsState } from "@/lib/shared/product-analytics";
-import { StillStarting } from "@/components/shell/still-starting";
 
 const counted = [
   ["Pages you open", "By route only, like /campaigns/:id/plan"],
@@ -64,7 +63,7 @@ export function PrivacySettings({ setting }: { setting: AnalyticsState | null })
         {current && <button type="button" role="switch" className="agt-switch" aria-checked={current.enabled} aria-labelledby="prv-title"
           disabled={pending} onClick={change} />}
       </div>
-      {!current ? desktop ? <StillStarting /> : <p className="prv-note" role="status">
+      {!current ? desktop ? <p className="prv-note" role="status">OMA can’t read this setting.</p> : <p className="prv-note" role="status">
         Couldn’t read this setting from the host. On the host, run <code>oma analytics status</code>.
       </p> : <p className="prv-state" role="status" data-on={current.enabled || undefined}>
         {pending ? "Saving…" : current.enabled ? desktop ? "On for the app and your agents." : "On for this installation: the Console, the CLI and your agents."

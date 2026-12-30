@@ -60,7 +60,7 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
   const router = useRouter();
   // The page checked on the server, so the first check here is when the person comes back or asks.
   const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial,
-    say("Couldn’t check the tools. Check that oma-agent is running, then try again."));
+    say("Couldn’t check the tools. Check that oma-agent is running, then try again.", 200));
 
   const { data, loading } = status;
   const rows = data ? ungroupedTools(data) : [];

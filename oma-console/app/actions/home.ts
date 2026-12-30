@@ -29,8 +29,8 @@ export async function saveGroundRules(_previous: RulesResult, form: FormData): P
   let onboarding: Awaited<ReturnType<typeof readOnboarding>>;
   try {
     onboarding = await readOnboarding(user.id);
-  } catch {
-    return { error: plain("Couldn’t reach your workspace. Try again.") };
+  } catch (error) {
+    return { error: plain("Couldn’t reach your workspace. Try again.", error) };
   }
   // Only the plan's campaigns: Home shows those, and an older campaign keeps the rules it was given.
   const plan = new Set(onboarding.progress.campaignIds);

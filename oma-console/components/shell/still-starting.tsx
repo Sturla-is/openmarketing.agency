@@ -17,7 +17,7 @@ export function StillStarting({ retry, line = stillStarting }: {
   const router = useRouter();
   const [trying, startTry] = useTransition();
   return (
-    <div className="ds-warn still-starting">
+    <div className="ds-warn still-starting" data-oma={line === stillStarting || undefined}>
       <span role="alert">{line}</span>
       <Cushion type="button" size="xs" tone="white" disabled={trying} onClick={retry ?? (() => startTry(() => router.refresh()))}>
         {trying ? "Trying…" : "Try again"}</Cushion>
@@ -26,6 +26,6 @@ export function StillStarting({ retry, line = stillStarting }: {
 }
 
 /** A page's problem as the page writes it, or that line. Only the desktop app's server answers with it. */
-export function Problem({ error, children }: { error?: string; children: ReactNode }) {
-  return error === stillStarting ? <StillStarting /> : children;
+export function Problem({ error, retry, children }: { error?: string; retry?: () => void; children: ReactNode }) {
+  return error === stillStarting ? <StillStarting retry={retry} /> : children;
 }

@@ -12,7 +12,7 @@ export function useDesktopMode() {
   return useContext(DesktopMode);
 }
 
-const asItIs = (text: string) => text;
+const asItIs: typeof plainWords = (text) => text;
 
 /** Turns a message for the owner into the desktop app's plain words. On a server it stays as it is. */
 export function usePlainWords() {

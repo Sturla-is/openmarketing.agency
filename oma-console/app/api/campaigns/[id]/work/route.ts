@@ -20,6 +20,6 @@ export async function GET(_request: Request, { params }: Context) {
     return Response.json(await readCampaignWork(id), { headers });
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return errorResponse(error.message, error.status);
-    return errorResponse(plain("Campaign results are unavailable. Check that oma-agent is running."), 503);
+    return errorResponse(plain("Campaign results are unavailable. Check that oma-agent is running.", error), 503);
   }
 }

@@ -172,7 +172,7 @@ async function readPublications(id: string): Promise<{ items: CampaignPublicatio
     return { items: (await listCampaignPublications(id, undefined, 50)).publications };
   } catch (error) {
     const old = error instanceof WorkspaceRequestError && error.status === 404 && error.message === "Unknown workspace request.";
-    return { items: [], error: plain(old ? "Reviewing drafts here needs a newer oma-agent." : "Couldn’t load the drafts waiting for you. Refresh to try again.") };
+    return { items: [], error: plain(old ? "Reviewing drafts here needs a newer oma-agent." : "Couldn’t load the drafts waiting for you. Refresh to try again.", error) };
   }
 }
 
@@ -181,7 +181,7 @@ async function readInstructions(id: string): Promise<{ saved?: CampaignInstructi
   try {
     return { saved: await readCampaignInstructions(id) };
   } catch (error) {
-    return { error: error instanceof WorkspaceRequestError ? error.message : plain("Couldn’t load the campaign’s instructions.") };
+    return { error: error instanceof WorkspaceRequestError ? error.message : plain("Couldn’t load the campaign’s instructions.", error) };
   }
 }
 

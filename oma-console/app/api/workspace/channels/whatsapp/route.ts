@@ -26,6 +26,6 @@ export async function POST(request: Request) {
     if (error instanceof ApiError || (error instanceof WorkspaceRequestError && error.status !== 404)) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: plain("Linking WhatsApp requires an updated, running OMA Agent.") }, 503);
+    return json({ error: plain("Linking WhatsApp requires an updated, running OMA Agent.", error) }, 503);
   }
 }

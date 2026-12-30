@@ -28,14 +28,16 @@ async function AgentSettings() {
   // The app has no page that switches Maintenance, so it doesn't say whether that is on.
   const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), desktop ? null : readMaintenance(), readSandbox()]);
   if (!records?.standaloneModels) {
-    if (desktop) return <StillStarting />;
+    // Without an error OMA did answer: it can't read the models it saved.
+    if (desktop) return <StillStarting line={error ?? "OMA can’t read your agents’ settings."} />;
     return <p className="ds-warn" role={error ? "alert" : "status"}>
       {error ?? "Start the full Open Marketing Agency stack to configure the default and maintenance agents."}
     </p>;
   }
   return <>
     {/* In the app no command ever runs outside the sandbox, so there is no switch: only a line while it isn't on. */}
-    {desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown" ? undefined
+    {desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown"
+      ? "OMA can’t see whether your agents’ safe space is on. Try again in a moment."
       : "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment."} />}
     <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostSuppliesKeys()} />
     {!desktop && <SandboxSettings status={sandbox} />}

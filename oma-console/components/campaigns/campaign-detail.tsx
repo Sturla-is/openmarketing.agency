@@ -238,7 +238,7 @@ export function CampaignDetail({
             {!(hostKeys && !configuration.provider && !configuration.modelId && !configuration.baseUrl) && <CampaignSettings key={configuration.mode ?? "approve"} campaignId={campaign.id} configuration={configuration}
               firstStart={!installed} canStart={!runBlocked && !runPending} running={running} />}
             <CampaignModeSettings campaignId={campaign.id} configuration={configuration} installed={installed} running={running} />
-          </> : <p className="cmp-problem">{say("Campaign settings are unavailable. Check the agent workspace and reload.")}</p>}
+          </> : <p className="cmp-problem">{say("Campaign settings are unavailable. Check the agent workspace and reload.", 200)}</p>}
         </div>
       )}
     </div>

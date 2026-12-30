@@ -36,6 +36,6 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/cam
         !(error.status === 404 && error.message === "Unknown workspace request.")) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: plain("Couldn’t confirm the schedule change. Refresh the campaign and check that oma-agent is up to date.") }, 503);
+    return json({ error: plain("Couldn’t confirm the schedule change. Refresh the campaign and check that oma-agent is up to date.", error) }, 503);
   }
 }

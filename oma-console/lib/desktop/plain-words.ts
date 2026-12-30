@@ -6,13 +6,19 @@
 export const stillStarting = "OMA is still starting. Try again in a moment.";
 
 /** What a server's owner reads while the agent, the workspace or the task board doesn't answer. */
-const notAnswering = [
-  /OMA_[A-Z]|oma-agent gateway|gateway key|gateway is offline|oma-agent .*HTTP 50[234]/i,
+const serverWords = [
+  // A variable's name. Lowercase it's a chat's or a tool's own name, in a message that stays.
+  /OMA_[A-Z]/,
+  /oma-agent gateway|gateway key|gateway is offline|oma-agent .*HTTP 50[234]/i,
   /reach (?:oma-agent|the agent workspace|your workspace)|check (?:that )?oma-agent|check that the agent (?:image|runtime)|running OMA Agent/i,
-  /(?:agent|campaign) workspace (?:is|and)|workspace service|MCP registry is unavailable|oma-agent’s default profile\.|check whether \w+ asked to change/i,
-  /couldn’t (?:load the (?:tasks that need|drafts waiting for) you|load publications for this campaign|load the campaign’s instructions|read the campaign’s board|read the accounts OMA keeps|read campaign (?:activity|progress) from)/i,
+  /(?:agent|campaign) workspace (?:is|and)|workspace service|MCP registry is unavailable|oma-agent’s default profile\./i,
   /kanban board is unavailable|could not (?:read|list|look up) the .*kanban/i,
 ];
+const notAnswering = [
+  ...serverWords,
+  /couldn’t (?:check whether \w+ asked to change|load the (?:tasks that need|drafts waiting for) you|load publications for this campaign|load the campaign’s instructions|read the campaign’s board|read the accounts OMA keeps|read campaign (?:activity|progress) from)/i,
+];
+const wrong = "Something went wrong. Try again.";
 
 /** The first that matches replaces the whole message. */
 const whole: [RegExp, string][] = [
@@ -21,10 +27,17 @@ const whole: [RegExp, string][] = [
   ...notAnswering.map((pattern): [RegExp, string] => [pattern, stillStarting]),
   [/^gateway offline$/i, "Starting"],
   [/account requires a passkey/i, "This account needs a passkey, so OMA can’t link it."],
-  [/oma-agent (?:returned|didn’t return|did not report)|agent workspace (?:returned|request)/i, "Something went wrong. Try again."],
+  [/oma-agent (?:returned|didn’t return|did not report)|agent workspace (?:returned|request)/i, wrong],
 ];
 
-export function plainWords(text: string): string {
-  return whole.find(([pattern]) => pattern.test(text))?.[1]
-    ?? text.replace(/(\boma-agent\b.*) \(HTTP \d+\)/, "$1").replace(/\boma-agent\b|\bthe gateway\b/gi, "OMA").replace(" and agent logs", "");
+const named = (text: string) => text.replace(/(\boma-agent\b.*) \(HTTP \d+\)/, "$1").replace(/\boma-agent\b|\bthe gateway\b/gi, "OMA").replace(" and agent logs", "");
+
+/** `status`: what OMA answered with, if it did. Then it isn't starting, so the message says what went wrong instead. */
+export function plainWords(text: string, status?: number): string {
+  const words = whole.find(([pattern]) => pattern.test(text))?.[1];
+  if (words === stillStarting && status !== undefined && status !== 503 && status !== 504) {
+    const problem = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+    return serverWords.some((pattern) => pattern.test(problem)) ? wrong : named(problem) + (/try again|refresh/i.test(text) ? " Try again." : "");
+  }
+  return words ?? named(text);
 }

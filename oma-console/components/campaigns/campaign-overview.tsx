@@ -88,7 +88,9 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   /** The campaign's agents, the lead first. */
   team?: { ids: string[]; lead?: string };
 }) {
+  const router = useRouter();
   const [trace, setTrace] = useState<ActivityRow>();
+  const [refresh, setRefresh] = useState(0);
   // What the reviewer's last answer or approval did; it stays after the card leaves the deck.
   const [unblocked, setUnblocked] = useState<{ role: string; heading: string; text: string }>();
   const ask = useAskOma();
@@ -111,10 +113,10 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   const waitingCount = held + waiting.length + (listing ? 1 : 0);
   const nextUp = blockers.items[0]?.title ?? issues[0]?.title ?? (listing ? "Listing details" : waiting[0] && postWords(waiting[0]).heading);
   // One read of the agents' work feeds the timeline and the first run's steps; it rests while a trace fills the page.
-  const activity = useCampaignFeed<CampaignActivityIndex>(`/api/campaigns/${encodeURIComponent(campaignId)}/activity?offset=0&sessions=1`, 0, !trace);
+  const activity = useCampaignFeed<CampaignActivityIndex>(`/api/campaigns/${encodeURIComponent(campaignId)}/activity?offset=0&sessions=1`, refresh, !trace);
   // One read of the board feeds who is working, the agents' routine and the coming runs, and says when the AI model
   // account has no money left.
-  const progress = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaignId)}/progress`, 0, false);
+  const progress = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaignId)}/progress`, refresh, false);
   const modelBudget = progress?.data?.modelBudget;
   const jobs = progress?.data?.schedule.jobs ?? noJobs;
   const toolData = tools?.status.data;
@@ -140,7 +142,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
             {waitingCount > 0 && <span className="cmp-count">{waitingCount}</span>}
             <Link className="cmp-see-all" href={approvalsPath(campaignId)}>See all<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>
           </div>
-          {starting && <StillStarting />}
+          {starting && <StillStarting retry={() => { setRefresh((value) => value + 1); router.refresh(); }} />}
           {publicationsError && publicationsError !== stillStarting && <p className="cmp-problem" role="alert">{publicationsError}</p>}
           {blockers.error && blockers.error !== stillStarting && <p className="cmp-problem" role="alert">{blockers.error}</p>}
           {unblocked && (

@@ -128,7 +128,7 @@ async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: str
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
     return { ok: false, status: error.status,
-      error: [409, 422].includes(error.status) ? error.message : plain("Your link is saved. Check oma-agent and try again.") };
+      error: [409, 422].includes(error.status) ? error.message : plain("Your link is saved. Check oma-agent and try again.", error) };
   }
 
   getDb().prepare(`
@@ -152,7 +152,7 @@ export async function retrySavedProjectSetup(userId: string): Promise<{ error?: 
       }
     } catch (error) {
       if (!(error instanceof AgentChatError)) throw error;
-      if (error.status !== 404) return { error: plain("Couldn’t verify the last setup run. Check the oma-agent connection.") };
+      if (error.status !== 404) return { error: plain("Couldn’t verify the last setup run. Check the oma-agent connection.", error) };
     }
   }
 

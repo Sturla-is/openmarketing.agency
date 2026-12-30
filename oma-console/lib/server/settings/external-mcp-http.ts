@@ -62,7 +62,7 @@ function failure(error: unknown, action?: string) {
       return json({ error: action && oauthActions.has(action) ? error.message : errors[error.status] }, error.status);
     }
   }
-  return json({ error: plain("The protected External MCP registry is unavailable. Check that Console and Workspace are both up to date.") }, 503);
+  return json({ error: plain("The protected External MCP registry is unavailable. Check that Console and Workspace are both up to date.", error) }, 503);
 }
 
 /** The current Console has one server-verified installation owner, not separate user roles. */

@@ -28,6 +28,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     return response ?? text(404, "This preview file is not available.");
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
-    return text(error.status === 503 ? 503 : 502, plain("The agent workspace is unavailable."));
+    return text(error.status === 503 ? 503 : 502, plain("The agent workspace is unavailable.", error));
   }
 }

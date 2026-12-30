@@ -87,7 +87,7 @@ function ComposioKeyNote({ hostKeys, desktop }: { hostKeys?: boolean; desktop?: 
  */
 function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; setup: "planning" | "installing"; initial?: CampaignToolConnections }) {
   const say = usePlainWords();
-  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked));
+  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked, 200));
   const rows = data?.early ? data.integrations ?? [] : [];
   const alone = data ? ungroupedTools(data) : [];
   const groups = data ? toolGroups(data) : [];
@@ -129,7 +129,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
 }) {
   const router = useRouter();
   const say = usePlainWords();
-  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked));
+  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked, 200));
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
   const { data, loading } = status;

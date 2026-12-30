@@ -58,7 +58,7 @@ export async function readSandboxApprovals(): Promise<SandboxApprovals> {
       return { items, errors: skipped ? [`${skipped} ${skipped === 1 ? "request has" : "requests have"} data OMA couldn’t read, so you can’t answer ${skipped === 1 ? "it" : "them"} here.`] : [] };
     } catch (error) {
       if (error instanceof Missing || (error instanceof ApiError && error.status === 404)) return noSandboxApprovals;
-      return { items: [], errors: [plain(unreadable[source])] };
+      return { items: [], errors: [plain(unreadable[source], error)] };
     }
   }));
   const open = (item: SandboxApproval) => item.state === "pending" || item.state === "running";

@@ -1,7 +1,7 @@
 /** The desktop app while OMA doesn't answer: one plain line and one button, no server words. Without OMA_DESKTOP=1 every text stays. */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import Module, { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -21,6 +21,7 @@ const actions = new Proxy({}, { get: () => async () => ({}) });
 /** Stand-ins for what only runs inside Next.js: the server marker, server actions and the router. */
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "server-only": {},
+  "../lib/auth/dal.ts": { getSessionUser: async () => ({ id: "user-1" }) },
   ...Object.fromEntries(readdirSync(new URL("../app/actions/", import.meta.url)).map((file) => ["../app/actions/" + file, actions])),
   "next/navigation": { usePathname: () => "/home", useRouter: () => ({ refresh() {}, push() {}, replace() {} }), useSearchParams: () => new URLSearchParams() },
 })) {
@@ -38,11 +39,15 @@ const { agentStatus } = require("../lib/server/agent/agent-chat") as typeof impo
 const { loadChatHistory } = require("../lib/server/chat/chat-history") as typeof import("../lib/server/chat/chat-history");
 const { getDb } = require("../lib/db") as typeof import("../lib/db");
 const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
-const { Problem } = require("../components/shell/still-starting") as typeof import("../components/shell/still-starting");
+const { Problem, StillStarting } = require("../components/shell/still-starting") as typeof import("../components/shell/still-starting");
 const { CampaignLibrary } = require("../components/campaigns/campaign-library") as typeof import("../components/campaigns/campaign-library");
 const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approval-queue") as typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CampaignOverviewPanel } = require("../components/campaigns/campaign-overview") as typeof import("../components/campaigns/campaign-overview");
 const { HermesChat } = require("../components/chat/hermes-chat") as typeof import("../components/chat/hermes-chat");
+const { HomeView } = require("../app/(console)/(workspace)/home/home-view") as typeof import("../app/(console)/(workspace)/home/home-view");
+const { plain } = require("../lib/server/desktop/plain") as typeof import("../lib/server/desktop/plain");
+const { readCampaignTasks } = require("../lib/server/campaigns/blocked-tasks") as typeof import("../lib/server/campaigns/blocked-tasks");
+const activity = require("../app/api/campaigns/[id]/activity/route") as { GET: (request: Request, context: object) => Promise<Response> };
 
 const technical = /OMA_|oma-agent|gateway|API key|agent workspace|kanban|docker|HTTP/i;
 const names = ["OMA_DESKTOP", "OMA_AGENT_URL", "OMA_AGENT_API_KEY", "OMA_WORKSPACE_URL", "OMA_WORKSPACE_API_KEY"];
@@ -159,4 +164,79 @@ test("A campaign says it once too, and never that nothing waits", () => {
   assert.equal(times(app, "Try again</button>"), 1);
   const old = "Couldn’t load the tasks that need you. Refresh to try again.";
   assert.equal(times(panel(false, old), old), 2);
+});
+
+test("a message with a lowercase oma_ name in it stays, and one with a variable's name doesn't", () => {
+  for (const text of ["Chat oma_8f3k2 has ended. Start a new one.", "The tool oma_browser_click needs a page first."]) assert.equal(plainWords(text), text);
+  assert.equal(plainWords("Set OMA_WORKSPACE_URL first."), stillStarting);
+});
+
+test("what OMA itself answered never reads as still starting", () => {
+  process.env.OMA_DESKTOP = "1";
+  for (const [status, text, words] of [
+    [404, "This campaign activity is unavailable. Confirm the workspace service is up to date.", "This campaign activity is unavailable."],
+    [500, "Couldn’t load the drafts waiting for you. Refresh to try again.", "Couldn’t load the drafts waiting for you. Try again."],
+    [409, "Your link is saved. Check oma-agent and try again.", "Your link is saved. Try again."],
+    [422, "OMA_AGENT_MODEL must name a model.", "Something went wrong. Try again."],
+    [500, "The Kanban board is unavailable. Refresh to try again.", "Something went wrong. Try again."],
+    [409, "This draft changed. Reload it.", "This draft changed. Reload it."],
+    [503, "Couldn’t reach the agent workspace. Check that oma-agent is running.", stillStarting],
+    [504, "Couldn’t load the campaign’s instructions. Refresh to try again.", stillStarting],
+  ] as const) {
+    assert.equal(plain(text, { status }), words);
+    assert.equal(new WorkspaceRequestError(status, text).message, words);
+  }
+  assert.equal(plain("Couldn’t load the campaign’s instructions.", new TypeError("x")), "Couldn’t load the campaign’s instructions.", "an answer OMA can't read");
+  delete process.env.OMA_DESKTOP;
+  const text = "This campaign activity is unavailable. Confirm the workspace service is up to date.";
+  assert.equal(plain(text, { status: 404 }), text);
+});
+
+test("a campaign's activity and tasks: still starting only while OMA doesn't answer", async () => {
+  let status = 404;
+  const server = createServer((_request, response) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({ message: "Unknown workspace request." })));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const read = async () => (await (await activity.GET(new Request("http://localhost/api/campaigns/bluebird/activity?offset=0"),
+    { params: Promise.resolve({ id: "bluebird" }) })).json() as { error: string }).error;
+  const tasks = async () => (await readCampaignTasks({ id: "bluebird", board: "bluebird" } as never)).error;
+  try {
+    configure({ desktop: true, address });
+    assert.equal(await read(), "This campaign activity is unavailable.");
+    assert.equal(await tasks(), "Couldn’t load the tasks that need you. Try again.");
+    status = 500;
+    assert.equal(await read(), "Couldn’t read campaign activity from OMA. Try again.");
+    configure({ desktop: false, address });
+    status = 404;
+    assert.equal(await read(), "This campaign activity is unavailable. Confirm the workspace service is up to date.");
+    assert.equal(await tasks(), "Couldn’t load the tasks that need you. Refresh to try again.");
+  } finally { await new Promise((done) => server.close(done)); }
+  configure({ desktop: true });
+  assert.equal(await read(), stillStarting);
+  assert.equal(await tasks(), stillStarting);
+});
+
+test("Home and Campaigns say what is really wrong, with Try again", () => {
+  const error = "Something went wrong. Try again.";
+  for (const node of [createElement(HomeView, { session: null, error, chat: null } as unknown as Parameters<typeof HomeView>[0]),
+    createElement(CampaignLibrary, { error })]) {
+    const app = render(true, node);
+    assert.ok(app.includes(error) && !app.includes(stillStarting));
+    assert.equal(times(app, "Try again</button>"), 1);
+    assert.doesNotMatch(words(app), /Technical details/);
+  }
+});
+
+test("only OMA's own line stands for the other lines of a page", () => {
+  assert.match(render(true, createElement(StillStarting)), /class="ds-warn still-starting" data-oma/);
+  assert.doesNotMatch(render(true, createElement(StillStarting, { line: "Your agents’ safe space isn’t on." })), /data-oma/);
+  const hiding = readFileSync(new URL("../components/shell/still-starting.css", import.meta.url), "utf8").split("\n").filter((rule) => rule.includes("display: none; }"));
+  assert.equal(hiding.length, 2);
+  for (const rule of hiding) assert.doesNotMatch(rule, /\.still-starting(?!\[data-oma\])/);
+});
+
+test("Try again reads a part again that reads by itself", () => {
+  const retry = () => {};
+  const line = Problem({ error: stillStarting, retry, children: null } as Parameters<typeof Problem>[0]) as ReactElement<{ retry?: unknown }>;
+  assert.equal(line.props.retry, retry);
 });

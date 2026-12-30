@@ -12,6 +12,7 @@ import { loadAgentWorkspace, workspaceId } from "./agent-workspace";
 import { loadSettings } from "@/lib/server/shared/settings";
 import { readText } from "@/lib/server/shared/http";
 import { plain } from "@/lib/server/desktop/plain";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 const runId = z.string().regex(/^run_[A-Za-z0-9_-]{1,128}$/);
 export const scopedAgentSessionId = /^oma_[a-f0-9]{32}_([a-f0-9-]{36})$/;
@@ -78,7 +79,7 @@ const handleSchema = z.string().regex(/^run_[A-Za-z0-9_-]{1,128}\.[A-Za-z0-9_-]{
 
 export class AgentChatError extends Error {
   constructor(readonly status: number, message: string) {
-    super(plain(message));
+    super(plain(message, { status }));
   }
 }
 
@@ -308,8 +309,8 @@ export async function agentStatus(scope?: ProfileScope): Promise<AgentStatus> {
 
 async function messageWithCampaignContext(message: string, campaignId?: string) {
   if (!campaignId) return message;
-  const { records } = await loadAgentWorkspace();
-  if (!records) throw new AgentChatError(503, "The campaign workspace is unavailable. Try again.");
+  const { records, error } = await loadAgentWorkspace();
+  if (!records) throw new AgentChatError(503, isDesktop() && error || "The campaign workspace is unavailable. Try again.");
   const campaign = records.campaigns.find(({ id }) => id === campaignId);
   if (!campaign) throw new AgentChatError(404, "This campaign was not found.");
   return message + "\n\nCampaign ID: " + campaign.id;

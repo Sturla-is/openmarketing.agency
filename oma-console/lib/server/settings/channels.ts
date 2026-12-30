@@ -15,5 +15,5 @@ export function channelSettingsError(error: unknown) {
   if (error instanceof WorkspaceRequestError && error.status !== 404) {
     return { status: error.status, message: error.message };
   }
-  return { status: 503, message: plain("Channels requires a running OMA Agent with channel settings support.") };
+  return { status: 503, message: plain("Channels requires a running OMA Agent with channel settings support.", error) };
 }

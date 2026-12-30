@@ -13,6 +13,8 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
   const router = useRouter();
   const [progress, setProgress] = useState(initial);
   const [offline, setOffline] = useState(!initial);
+  const [problem, setProblem] = useState<string>();
+  const [looks, setLooks] = useState(0);
 
   useEffect(() => {
     let disposed = false;
@@ -27,14 +29,21 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
           if (!disposed && response.ok) {
             setProgress(await response.json() as OnboardingProgress);
             setOffline(false);
-          } else if (!disposed) setOffline(true);
+          } else if (!disposed) {
+            setOffline(true);
+            const answer = await response.json().catch(() => null) as { error?: string } | null;
+            setProblem(answer?.error);
+          }
         } catch {
-          if (!disposed) setOffline(true);
+          if (!disposed) {
+            setOffline(true);
+            setProblem(undefined);
+          }
         }
       }
       if (!disposed) timer = setTimeout(poll, pollMs);
     }
-    timer = setTimeout(poll, pollMs);
+    timer = setTimeout(poll, looks ? 0 : pollMs);
     const resume = () => { if (!document.hidden) void poll(); };
     document.addEventListener("visibilitychange", resume);
     return () => {
@@ -42,9 +51,10 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [router]);
+  }, [router, looks]);
 
-  return { progress, offline };
+  /** `problem`: what the Console says is wrong while `offline`. `look` reads again at once. */
+  return { progress, offline, problem, look: () => setLooks((value) => value + 1) };
 }
 
 /** The browser's clock, ticking each second. Null until hydration, so server and client render the same first frame. */

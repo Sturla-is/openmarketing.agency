@@ -23,6 +23,7 @@ import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } f
 import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 import { DesktopMode, useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
+import { stillStarting } from "@/lib/desktop/plain-words";
 
 import { campaignCount } from "../campaign-look";
 import { useSailIn } from "../sail-in";
@@ -67,13 +68,16 @@ const placeholderSteps: ResearchStep[] = (["brand", "market", "search", "posts",
   state: "waiting", now: "", startedAt: null, completedAt: null, problem: "",
 }));
 
+/** `problem`: what the desktop app says while `offline`. Its button uses `look` to read again at once. */
+type Lost = Pick<ReturnType<typeof useOnboardingProgress>, "offline" | "problem" | "look">;
+
 export function ProgressView({ initial, site, desktop = false }: {
   initial?: OnboardingProgress; site: string;
   /** This Console runs inside the desktop app. */
   desktop?: boolean;
 }) {
   const router = useRouter();
-  const { progress, offline } = useOnboardingProgress(initial);
+  const { progress, offline, problem, look } = useOnboardingProgress(initial);
   const now = useNow();
   const ready = progress?.phase === "review";
   const confirmed = progress?.phase === "launching" || progress?.phase === "saved";
@@ -103,7 +107,7 @@ export function ProgressView({ initial, site, desktop = false }: {
       <TopBar progress={progress} steps={steps} ready={ready} now={now} left={left} />
       <div className="flow-research">
         <DesktopMode.Provider value={desktop}>
-          <Thinking progress={progress} steps={steps} ready={ready} offline={offline} now={now} left={left} site={site} />
+          <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} left={left} site={site} />
         </DesktopMode.Provider>
         <main id="main-content" tabIndex={-1} className="flow-board" aria-labelledby="flow-board-title">
           <h1 id="flow-board-title">{ready ? "Your marketing plan" : `Researching ${name}`}</h1>
@@ -152,8 +156,8 @@ function TopBar({ progress, steps, ready, now, left }: {
 }
 
 /** OMA's thoughts: what the research workers are doing, then what they found, then the way on. */
-function Thinking({ progress, steps, ready, offline, now, left, site }: {
-  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; offline: boolean; now: number | null; left: number | null;
+function Thinking({ progress, steps, ready, offline, problem, look, now, left, site }: Lost & {
+  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null; left: number | null;
   site: string;
 }) {
   const starts = steps.flatMap(({ startedAt }) => startedAt === null ? [] : [startedAt]);
@@ -196,7 +200,7 @@ function Thinking({ progress, steps, ready, offline, now, left, site }: {
             </li>
           );
         })}
-        <Alerts progress={progress} offline={offline} site={site} />
+        <Alerts progress={progress} offline={offline} problem={problem} look={look} site={site} />
       </ol>
       {ready && (
         <Cushion asChild tone="coal" size="control" className="flow-think-next">
@@ -234,14 +238,13 @@ function OpenApprovals() {
 }
 
 /** Everything that needs the user: a lost connection, a question before the research starts, or a stuck step. */
-function Alerts({ progress, offline, site }: { progress?: OnboardingProgress; offline: boolean; site: string }) {
+function Alerts({ progress, offline, problem = stillStarting, look, site }: Lost & { progress?: OnboardingProgress; site: string }) {
   const [retry, retryAction, retrying] = useActionState(retryProjectSetup, {});
   const say = usePlainWords();
   const desktop = useDesktopMode();
-  const router = useRouter();
   const lines: ReactNode[] = [];
-  if (offline) lines.push(<p key="offline">{say("Can’t reach oma-agent right now. Checking again in a few seconds.")}{desktop && <>{" "}
-    <button type="button" className="flow-link-button" onClick={() => router.refresh()}>Try again</button></>}</p>);
+  if (offline) lines.push(<p key="offline">{desktop ? problem : "Can’t reach oma-agent right now. Checking again in a few seconds."}{desktop && <>{" "}
+    <button type="button" className="flow-link-button" onClick={look}>Try again</button></>}</p>);
   if (progress?.phase === "starting" && progress.setupRun === "question") {
     lines.push(<form key="question" action={leaveSetup}>{say("oma-agent")} has a question before it starts reading {site}.{" "}
       <input type="hidden" name="to" value="chat" /><button type="submit" className="flow-link-button">Answer in Chat</button></form>);

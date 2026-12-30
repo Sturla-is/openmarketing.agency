@@ -131,7 +131,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
               {words ? `No campaign matches “${query.trim()}”.` : "No campaigns here yet."}</p>}
           </div>
         </>
-      ) : desktop ? <StillStarting /> : (
+      ) : desktop ? <StillStarting line={error} /> : (
         <div className="empty-state campaign-empty">
           <h3>Campaign workspace unavailable</h3>
           <p role={error ? "alert" : undefined}>{error ?? "Start the full Docker stack to access saved campaigns."}</p>

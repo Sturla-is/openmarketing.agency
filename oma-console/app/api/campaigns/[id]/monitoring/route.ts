@@ -27,7 +27,7 @@ async function monitoring(request: Request, { params }: Context) {
     return Response.json(started, { headers });
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return Response.json({ error: error.message }, { status: error.status, headers });
-    return Response.json({ error: plain("The monitoring plan is unavailable. Check that oma-agent is running.") }, { status: 503, headers });
+    return Response.json({ error: plain("The monitoring plan is unavailable. Check that oma-agent is running.", error) }, { status: 503, headers });
   }
 }
 

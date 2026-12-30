@@ -44,6 +44,6 @@ export async function defaultAgentToolsResponse(request: Request, getOwner: () =
     if (error instanceof WorkspaceRequestError && [403, 404, 409, 422, 429, 503].includes(error.status)) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: plain("The agent workspace is unavailable. Check that Console and oma-agent are both up to date.") }, 503);
+    return json({ error: plain("The agent workspace is unavailable. Check that Console and oma-agent are both up to date.", error) }, 503);
   }
 }

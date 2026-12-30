@@ -73,12 +73,12 @@ const scheduleNotes: Record<string, string> = {
   expired: "This job missed its scheduled time. Choose a future schedule to run it again.",
 };
 
-function TaskDetail({ path, refresh, agents }: { path: string; refresh: number; agents: Record<string, string> }) {
+function TaskDetail({ path, refresh, look, agents }: { path: string; refresh: number; look: () => void; agents: Record<string, string> }) {
   const state = useCampaignFeed<CampaignTaskActivity>(path, refresh);
   if (!state) return <SectionSkeleton label="Loading task activity…" shape="lines" count={5} bare />;
   const task = state.data;
   return <>
-    {state.error && <Problem error={state.error}><p className="ds-problem" role="status">{state.error}</p></Problem>}
+    {state.error && <Problem error={state.error} retry={look}><p className="ds-problem" role="status">{state.error}</p></Problem>}
     {task && <>
       <KanbanBody body={task.body} userSummary={task.userSummary} className="doc-compact campaign-progress-text" originalLabel="Original task description" />
       {task.blockReason && <div className="campaign-progress-warning"><strong>Needs you</strong>
@@ -177,7 +177,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
       {kanban.state === "ready" && ((state?.error && !snapshot) || snapshot?.board.state === "unavailable") &&
         <CampaignKanban status={kanban} />}
       {snapshot && <>
-        {snapshot.board.state !== "ready" ? <p className="campaign-progress-empty">{say(boardMessages[snapshot.board.state])}</p>
+        {snapshot.board.state !== "ready" ? <p className="campaign-progress-empty">{say(boardMessages[snapshot.board.state], 200)}</p>
           : tasks.length === 0 ? <div className="campaign-progress-empty-state">
             <p><strong>No tasks yet.</strong> Tasks appear here as the campaign’s agents add them to Kanban.</p>
           </div>
@@ -221,7 +221,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
                     {failure || markdownText(task.summary)}
                   </p>}
                   {open && <div className="campaign-progress-task-detail" id={detailId}>
-                    <TaskDetail path={path + "?task=" + task.id} refresh={refresh} agents={agents} />
+                    <TaskDetail path={path + "?task=" + task.id} refresh={refresh} look={look} agents={agents} />
                   </div>}
                 </li>;
               })}

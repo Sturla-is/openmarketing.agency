@@ -19,7 +19,7 @@ export async function GET(_request: Request, context: RouteContext<"/api/campaig
   } catch (error) {
     const known = error instanceof WorkspaceRequestError && [404, 405, 429, 501, 502].includes(error.status);
     return Response.json({ error: known ? error.message
-      : plain("Couldn’t check tool connections. Check that oma-agent is running with the updated workspace service.") },
+      : plain("Couldn’t check tool connections. Check that oma-agent is running with the updated workspace service.", error) },
     { status: known ? error.status : 503, headers });
   }
 }
@@ -55,6 +55,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/camp
         !(error.status === 404 && error.message === "Unknown workspace request.")) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: plain("Couldn’t update campaign tools. Check that the agent runtime is up to date and try again.") }, 503);
+    return json({ error: plain("Couldn’t update campaign tools. Check that the agent runtime is up to date and try again.", error) }, 503);
   }
 }

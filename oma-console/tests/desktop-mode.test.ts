@@ -303,6 +303,9 @@ test("the app's words are plain: no Hermes, terminal, Docker or host commands, a
     assert.doesNotMatch(app, technical, name);
     assert.equal(renderToStaticMarkup(createElement(DesktopMode.Provider, { value: false }, element)), plain, name);
   }
+  // The app has no part that keeps this setting, so "still starting" would stand there for good.
+  const unread = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, createElement(PrivacySettings, { setting: null })));
+  assert.ok(unread.includes("OMA can’t read this setting.") && !unread.includes("still starting"));
   const tabs = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, parts[0][1]));
   assert.deepEqual([...tabs.matchAll(/class="stg-tab"[^>]*>([^<]+)</g)].map(([, label]) => label), ["Agents", "Passwords", "External MCP", "AI clients", "Privacy"]);
 });

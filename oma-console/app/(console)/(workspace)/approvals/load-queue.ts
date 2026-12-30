@@ -34,7 +34,7 @@ export async function loadApprovalQueue({ campaign, before, publication }: {
         && cause.message === "Unknown workspace request.";
       return {
         id, name, tone, items: [], skipped: 0,
-        error: plain(unavailable ? "Publication reviews require oma-agent 20." : "Couldn’t load publications for this campaign."),
+        error: plain(unavailable ? "Publication reviews require oma-agent 20." : "Couldn’t load publications for this campaign.", cause),
       };
     }
   }));

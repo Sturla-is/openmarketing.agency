@@ -93,7 +93,7 @@ export async function readCampaignBlockers(campaign: { id: string; board: string
   try {
     const found = campaignBoard(await load(), campaign);
     if (!found) return { items: [], more: 0 };
-    if (found.unavailable) return { items: [], more: 0, error: plain("Couldn’t read the campaign’s board, so some tasks that need you may be missing.") };
+    if (found.unavailable) return { items: [], more: 0, error: plain("Couldn’t read the campaign’s board, so some tasks that need you may be missing.", { status: 200 }) };
     const blocked = found.tasks.filter(({ status }) => status === "blocked");
     const items = await Promise.all(blocked.slice(0, shown).map(async (task) => {
       const [detail, named] = await Promise.all([read(found.slug, task.id).catch(() => undefined),
@@ -104,7 +104,7 @@ export async function readCampaignBlockers(campaign: { id: string; board: string
         ...blockerText(detail, reason, task.failure), ...taskThread(detail), ...(detail?.block && { block: detail.block }) };
     }));
     return { items, more: Math.max(0, blocked.length - shown) };
-  } catch {
-    return { items: [], more: 0, error: plain("Couldn’t load the tasks that need you. Refresh to try again.") };
+  } catch (error) {
+    return { items: [], more: 0, error: plain("Couldn’t load the tasks that need you. Refresh to try again.", error) };
   }
 }
