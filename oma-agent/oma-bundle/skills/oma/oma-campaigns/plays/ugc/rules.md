@@ -193,7 +193,7 @@ The shape is in `ugc-video`. It is finished when it has:
 - the last line and the next step from the plan;
 - the price of all takes together.
 
-**Nothing is left open:** the video tool gets this script whole, and makes the picture, the voice, the words and the music from it ([The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script)).
+**Nothing is left open:** the video tool makes the picture, the voice, the words and the music from this script ([The prompt is the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script)). A small story with few words goes in as [plain sentences](../../references/generated-video.md#two-ways-to-ask-for-it): the script says which of the two, and then holds those sentences word for word.
 
 Read each sentence once more as the presenter. Could only a customer say it? Then change it.
 
@@ -210,8 +210,8 @@ Read each sentence once more as the presenter. Could only a customer say it? The
 
 ### 3. The cuts
 1. Take the files from `generated/` in the campaign folder, where card 3 put them, and only the seconds the verdict names. A take without a verdict is not used.
-2. **A whole film is finished with one command,** once for each opening: `finish_film.py` ([how](../../references/generated-video.md#checking-and-finishing-it)). For another opening it goes in front: `opening-b.mp4@0-3 film.mp4@3-`. It keeps the tool's voice, words and music, and adds the logo, the address, the label and the cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down. Only a film from single takes and clips is cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)), with a voice from the kit ([Making the voice](../../references/video-types.md#making-the-voice)). **For one account, only the opening changes:** the same body, sound, words and ending. The function's check says whether the body moved. Otherwise the comparison says nothing.
-3. **For each other account, make its own file:** another ending picture and cover, and another track when the film has a licensed one. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
+2. **A whole film is finished with one command,** once for each opening: `finish_film.py` ([how](../../references/generated-video.md#checking-and-finishing-it)). For another opening it goes in front: `opening-b.mp4@0-3 film.mp4@3-`. It keeps the tool's voice, words and music, and adds the brand (`--brand`: the small logo all through, and the last card with the logo and the address), the label and the cover, and nothing else: no photo cards between its shots, no lines drawn on a picture, no take slowed down. Only a film from single takes and clips is cut with `ugc-video` ([The film](../../../../functions/ugc-video/SKILL.md#the-film)), with a voice from the kit ([Making the voice](../../references/video-types.md#making-the-voice)). **For one account, only the opening changes:** the same body, sound, words and ending. The function's check says whether the body moved. Otherwise the comparison says nothing.
+3. **For each other account, make its own file:** another last card (`--card 2`, `--card 3`) and cover, and another track when the film has a licensed one. OMA refuses a file that another post already uses (`references/social-publishing.md`, "One asset, one post").
 4. Put the "AI presenter" label over the whole length of a `presenter` video, large enough to read on a phone, and off the face and the product.
 5. Run the final check of `physical-product-video`: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg`. TikTok uses `short`. A FAIL line: change it and cut again, 3 rounds at most, then block the card with the lines.
 6. Make the frame sheets, `--looks` for the joins and the closing, and look at each one beside the real photos.
@@ -219,7 +219,7 @@ Read each sentence once more as the presenter. Could only a customer say it? The
 
 ### 4. The post
 The writer did not cut the video, so the writer looks at it as a stranger would. Save it only when all of this is true; else send card 5 back with the seconds and the change, twice at most:
-1. The product has the shape, colour, parts and logo of the photos, in every frame sheet.
+1. The product has the shape, colour, parts and logo of the photos, in every frame sheet. The brand's small logo is on the film, and the last card has the real logo and the right address.
 2. The label is there in the first and the last frame, and in all between.
 3. Nothing in it breaks "Honesty". Each word is in the script and in the brand's voice, each claim in the facts file.
 4. Hands, faces and mouths look right, and everything that proves something is a real clip or photo.

@@ -53,7 +53,7 @@ export async function readSandbox(): Promise<SandboxStatus> {
 }
 
 const refusals: Record<number, string> = {
-  403: "The host operator turned off sandbox changes from the Console. Run oma sandbox on the host.",
+  403: "The sandbox is switched on the host. Run oma sandbox enable or oma sandbox disable there.",
   404: "This host can’t switch the sandbox from here. Run oma sandbox enable or oma sandbox disable on it.",
   429: "OMA is busy with another change. Try again in a minute.",
 };

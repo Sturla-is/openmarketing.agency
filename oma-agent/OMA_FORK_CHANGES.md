@@ -300,7 +300,7 @@ The breakdowns are fresh previews for the chosen profile/platform, not measureme
 
 ## 11. Session sandbox: agent commands in containers
 
-On by default in every release that has a session image, and with the switch off nothing below applies. The owner turns it on or off for the whole installation in **Settings → Agents**, or with `oma sandbox enable|disable` and `oma restart agent`; no profile, `.env` or config value can turn it on or off. The OMA supervisor starts the services with `OMA_SESSION_SANDBOX=required`, which [`sandbox_required.py`](terminal_backends/sandbox_required.py) reads once from the launch environment, and with a managed scope that sets `terminal.backend: oma_session`. See the [user page](../oma-docs/content/docs/user/session-sandbox.mdx) and the [developer page](../oma-docs/content/docs/developer/session-sandbox.mdx).
+On by default in every release that has a session image, and with the switch off nothing below applies. The owner turns it on or off for the whole installation with `oma sandbox enable|disable` and `oma restart agent`, or in **Settings → Agents** where the host allows that, and sets each container's memory limit with `oma sandbox memory`; no profile, `.env` or config value can turn it on or off. The OMA supervisor starts the services with `OMA_SESSION_SANDBOX=required`, which [`sandbox_required.py`](terminal_backends/sandbox_required.py) reads once from the launch environment, and with a managed scope that sets `terminal.backend: oma_session`. See the [user page](../oma-docs/content/docs/user/session-sandbox.mdx) and the [developer page](../oma-docs/content/docs/developer/session-sandbox.mdx).
 
 **Added by the fork**
 

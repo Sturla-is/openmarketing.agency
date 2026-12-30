@@ -1141,6 +1141,7 @@ LAUNCH_ONLY_ENV_KEYS = frozenset({"HERMES_MANAGED_DIR", "HERMES_HOME", "GATEWAY_
                                   # The session sandbox (hermes_cli/oma_broker/protocol.py), set by the OMA supervisor.
                                   "OMA_SESSION_SANDBOX", "OMA_BROKER_DIR", "OMA_SESSION_IMAGE", "OMA_INSTALL_ID",
                                   "OMA_BROKER_GATE_PORT", "OMA_BROKER_PROXY_PORT", "OMA_BROKER_HOST_KEY_FILE",
+                                  "OMA_SESSION_MEMORY_MB",
                                   # The same from OMA Desktop (DESKTOP_ENV there).
                                   "OMA_DESKTOP", "OMA_DESKTOP_DIR", "OMA_SANDBOX_BACKEND", "OMA_DESKTOP_NODE",
                                   "OMA_DESKTOP_SRT", "OMA_DESKTOP_CA_FILE", "OMA_DESKTOP_STATE_DIR",

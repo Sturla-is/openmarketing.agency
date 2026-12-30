@@ -1,6 +1,6 @@
 ---
 name: ugc-video
-version: 3
+version: 4
 description: >-
   Makes a creator-style vertical video of a product, 12 to 60 seconds: hands or a presenter show it and explain one
   true thing, as one whole generated film or from the brand's own clips, with 2 or 3 different openings on the
@@ -8,7 +8,7 @@ description: >-
 humanize: false
 ---
 
-# UGC video (v2)
+# UGC video (v4)
 
 Somebody films a small story or answers a question with a phone, and the product has its part in it. A voice tells it, with one true thing about the product. It looks like a creator's video, and it never pretends to be a customer's. The same film goes out with 2 or 3 openings, so the brand learns which first 3 seconds make people stay.
 
@@ -83,7 +83,7 @@ The role with a terminal never reads what strangers wrote, and uses connected ap
 ## The film
 - **Size and length:** 1080 × 1920, 12 to 60 seconds, best 15 to 20, 4 to 8 beats. Over 30 seconds only when the point needs it, such as an answer with its proof and its limit, or three things: then up to 16 beats, and each one shows something new.
 - **One whole film is the default.** The tool makes the first opening and the body in one job, with voice, words on screen, music and effects, from the whole script ([how](../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script)). Each other opening is one short job with the same references and voice. The music starts after the opening, so that every opening fits. One action and at most one spoken line in each shot, with the same character still, voice, room and light.
-- **One command finishes it:** `finish_film.py` puts another opening in front, adds the logo, the address, the label and the cover, and keeps the tool's sound ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)). No photo cards between the shots, no rings or lines drawn on a still, no take slowed down.
+- **One command finishes it:** `finish_film.py` puts another opening in front, adds the brand (`--brand`: a small logo all through, and a last card with the logo and the address), the label and the cover, and keeps the tool's sound ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)). No photo cards between the shots, no rings or lines drawn on a still, no take slowed down.
 - **Single takes** only when the budget doesn't hold a whole film, even a shorter one: 4 to 8 seconds each, 2 to 4 of them, up to 6 in a film over 30 seconds, with real clips between them. Write on the card what the whole film would have cost.
 - **Change:** something new every 2 to 4 seconds. At least 4 different pictures, none for more than half of the film.
 
