@@ -96,18 +96,31 @@ def watermark(brand, low=False):
     return out
 
 
-def card(brand, line="", kind=1):
-    """The last picture of the film: the logo, the address and at most one short line. The kinds 2 and 3 are for the same
-    film on another account: another of the brand's grounds, where the logo can stand on it, and always a band of its colour."""
+def grounded(brand, kind=1):
+    """(the logo in its ink, the brand's ground it can be seen on)."""
     pic, _ = logo_of(brand)
     sort = tone(pic)
     if sort == "one":
         ground = brands.painted(brand, (brand.accent, brand.paper, brand.ink)[kind - 1])
-        pic = inked(pic, ground["ink"])
-    else:
-        seen = [sum(p[:3]) / 765 for p in pic.resize((64, 64)).getdata() if p[3] > 160]
-        pale = sort == "colour" and sum(seen) / max(1, len(seen)) > 0.72
-        ground = brands.painted(brand, brand.ink if pale else brand.paper)
+        return inked(pic, ground["ink"]), ground
+    seen = [sum(p[:3]) / 765 for p in pic.resize((64, 64)).getdata() if p[3] > 160]
+    pale = sort == "colour" and sum(seen) / max(1, len(seen)) > 0.72
+    return pic, brands.painted(brand, brand.ink if pale else brand.paper)
+
+
+def plate(brand):
+    """The logo alone on the brand's ground, as a picture that a video tool can copy."""
+    pic, ground = grounded(brand)
+    pic = within(pic, 880, 340)
+    out = Image.new("RGB", (1080, 540), ground["wall"])
+    out.paste(pic.convert("RGB"), ((1080 - pic.width) // 2, (540 - pic.height) // 2), pic.getchannel("A"))
+    return out
+
+
+def card(brand, line="", kind=1):
+    """The last picture of the film: the logo, the address and at most one short line. The kinds 2 and 3 are for the same
+    film on another account: another of the brand's grounds, where the logo can stand on it, and always a band of its colour."""
+    pic, ground = grounded(brand, kind)
     wall, ink = ground["wall"], ground["ink"]
     pic = within(pic, CARD_W, CARD_H)
     out = Image.new("RGB", (W, H), wall)

@@ -1,13 +1,13 @@
 ---
 name: story-video
-version: 3
+version: 4
 description: >-
-  Makes a short story film (vertical, 20 to 60 s) with one to three characters, a problem, a turn and an
+  Makes a short story film (vertical, up to 60 s) with one to three characters, a problem, a turn and an
   ending, by a video tool or drawn in code, in which the brand's product or service helps. It does not post.
 humanize: false
 ---
 
-# Story video (v3)
+# Story video (v4)
 
 A small film with somebody in it. They want something, it goes wrong, the product or service helps, and the ending makes people smile.
 
@@ -17,13 +17,13 @@ A small film with somebody in it. They want something, it goes wrong, the produc
 | | The video tool | Drawn in code |
 |---|---|---|
 | Steps below | 1 and 2, the four here, then 8 and 9 | All |
-| Best length | 20 to 30 seconds, one job | 20 to 30 seconds |
+| Length | As the story needs, up to 60 seconds ([how long](../../oma/oma-campaigns/references/generated-video.md#how-long)) | 20 to 60 seconds |
 | Look | One style, said once in the prompt: soft 3D animation, stop motion, paper, or live action with made-up people | Flat shapes |
 
 1. **One sheet for the characters:** the writer makes one picture of each character, from the front, whole, on a plain ground, and looks at it. These pictures and 1 to 4 real photos of the product are the references.
 2. **One prompt for the whole story,** shot by shot, with the beats of the script: the style, the characters and the place once at the start, then what happens in each shot, and what the face shows. The turn gets the longest shot. The storyteller, the words on screen, the music and the last shot are in it too ([The prompt is the whole script](../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script)). In an animated film the characters don't speak: only the storyteller does. In live action people say a few short lines themselves, and the prompt can be [a story in plain sentences](../../oma/oma-campaigns/references/generated-video.md#two-ways-to-ask-for-it). The video maker sends it.
 3. **The check, shot by shot,** from the picture sheet: the same characters from start to end, hands and faces whole, the product as in the photos, every word as in the script. The transcript matches the lines. A wrong shot is cut out or made once more.
-4. **The finish** is one command, `finish_film.py` ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)): with `--brand` it puts the small logo on the film and the card with the logo and the address after it, makes the cover, and keeps the tool's own sound. The real photo or screen before the ending: ask for the product from its photos in that shot. Must a real screen or clip go in full frame, or did the tool's words or voice fail: make a small Cinetic film with step 3, without `rig.tsx`, with the tool's film as `<Footage>`, the words, `<Music>` and the last line. `lay_voice.py` then lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. Both ways end with the check and `CREDITS.md` of step 8, and step 9.
+4. **The finish** is one command, `finish_film.py` ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)): it makes the cover and keeps the tool's own sound. The small logo and the last card are the tool's, which gets them [as references](../../oma/oma-campaigns/references/generated-video.md#the-brand-goes-in-as-a-reference): `--brand` adds only what it missed. The real photo or screen before the ending: ask for the product from its photos in that shot. Must a real screen or clip go in full frame, or did the tool's words or voice fail: make a small Cinetic film with step 3, without `rig.tsx`, with the tool's film as `<Footage>`, the words, `<Music>` and the last line. `lay_voice.py` then lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. Both ways end with the check and `CREDITS.md` of step 8, and step 9.
 
 ## When to use it
 - The product solves a problem that everybody knows, and you can tell it in two sentences.
@@ -52,7 +52,7 @@ Never the same shape twice in a row on a channel.
 How to write each: [references/story.md](references/story.md). A finished one: [references/example.md](references/example.md). A recipe is a start, not a template: change its characters, places, words and order.
 
 ## Limits
-- **Size and length:** 1080 × 1920, 20 to 60 seconds, best 20 to 30. Go over 30 only when the story has a second try or a second mishap. The check refuses a Reel or Short over 60.
+- **Size and length:** 1080 × 1920, 12 to 60 seconds, as long as the story needs. 12 to 20 hold one small joke, 20 to 30 a mishap and its turn, a minute also a second try or a second mishap. The check refuses a Reel or Short over 60.
 - **Characters:** one to three. Two is best: one who wants something, one who reacts.
 - **Scenes:** 5 to 8, and up to 14 in a film over 30 seconds. A scene is one place or one view. The place changes at least every 2 scenes. A scene has one beat of the script.
 - **No real person**, and nobody who looks like one. A character is never called a customer, and the story is never shown as a real case or a real result.

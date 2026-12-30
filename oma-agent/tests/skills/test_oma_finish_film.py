@@ -94,7 +94,10 @@ def test_the_brand_is_on_the_film_and_on_a_card_after_it(work, logo):
     run = _finish(work, "film.mp4", "--brand", "brand", "--line", "Join the club")
     assert run.returncode == 0, run.stderr
     assert "lamplight.example" in run.stdout and "www." not in run.stdout and ("name in letters" in run.stdout) == (logo is None)
-    for second in (0.1, 3, 5.8):
+    for second in (0, 0.5, 0.9):
+        frame = _frame(work, second)
+        assert np.abs(frame - frame[1500, 540]).max() < 12, "the first second has no logo"
+    for second in (1.5, 3, 5.8):
         frame = _frame(work, second)
         changed = np.argwhere(np.abs(frame - frame[1500, 540]).sum(2) > 90)
         assert len(changed) and changed[:, 1].min() > 800 and changed[:, 0].max() < 400, "the small logo stands at the top right only"
@@ -125,6 +128,13 @@ def test_the_small_logo_goes_under_words_at_the_top_and_the_label_stays_to_the_l
     assert len(logo) and logo[:, 0].min() > 350
 
 
+def test_a_film_too_small_for_a_post_is_named(work):
+    _film(work / "sharp.mp4", "red", 330, 2, "720x1280")
+    small, sharp = _finish(work, "film.mp4@0-1"), _finish(work, "sharp.mp4")
+    assert small.returncode == sharp.returncode == 0
+    assert "film.mp4 is 180 x 320: only for a test" in small.stdout and "WARN" not in sharp.stdout
+
+
 @pytest.mark.parametrize("logo", ["#171717", "#e02020"])  # one that may take any ink, and one that keeps its colour
 def test_each_account_gets_a_card_of_its_own_with_a_logo_that_can_be_seen(work, logo):
     _brand(work, logo)
@@ -148,6 +158,46 @@ def test_the_card_of_a_short_film_that_ends_quietly_is_not_silent(work):
     sound = np.frombuffer(raw, np.float32)[round(5.05 * RATE):round(6.7 * RATE)]
     tenths = [20 * np.log10(np.sqrt(np.mean(part ** 2)) + 1e-9) for part in np.array_split(sound, 16)]
     assert -50 < min(tenths) and max(tenths) < -20, "heard, and far under the film"
+
+
+def test_only_the_small_logo_is_added_when_the_film_ends_on_the_tools_own_card(work):
+    _brand(work)
+    run = _finish(work, "film.mp4", "--brand", "brand", "--card", "0")
+    assert run.returncode == 0, run.stderr
+    assert "6.00 s" in run.stdout
+    frame = _frame(work, 5.8)
+    logo = np.argwhere(np.abs(frame - frame[1500, 540]).sum(2) > 90)
+    assert len(logo) and logo[:, 1].min() > 800 and logo[:, 0].max() < 400
+
+
+def _refs(work, *args):
+    return subprocess.run([sys.executable, "-I", str(SCRIPT.with_name("brand_refs.py")), "refs", *args], cwd=work, check=False, capture_output=True, text=True, timeout=60)
+
+
+@pytest.mark.parametrize("photos", [1, 2, 5])
+def test_the_brand_and_the_photos_become_references_for_the_tool(work, photos):
+    _brand(work)
+    colours = ["#ff0000", "#00ff00", "#ffff00", "#ff00ff", "#00ffff"][:photos]
+    names = [f"photo-{n}.png" for n in range(photos)]
+    for name, colour in zip(names, colours, strict=True):
+        Image.new("RGB", (900, 700), colour).save(work / name)
+    run = _refs(work, "--brand", "brand", "--line", "Join the club", *(word for name in names for word in ("--photo", name)))
+    assert run.returncode == 0, run.stderr
+    assert all(name in run.stdout for name in names) and "lamplight.example" in run.stdout
+    card, sheet = Image.open(work / "refs/card.png"), Image.open(work / "refs/sheet.png")
+    assert card.size == sheet.size == (1080, 1920) and Image.open(work / "refs/logo.png").size == (1080, 540)
+    seen = {f"#{r:02x}{g:02x}{b:02x}": count for count, (r, g, b) in sheet.getcolors(1080 * 1920)}
+    assert all(seen[colour] > 256 * 256 for colour in colours), "each photo is large enough to copy"
+    assert sheet.getpixel((2, 2)) == (0, 0, 0)
+
+
+def test_references_need_a_brand_record_and_readable_photos(work):
+    _brand(work)
+    (work / "broken.png").write_text("no picture", encoding="utf-8")
+    for args, says in ((["--brand", "nowhere"], "no brand record"), (["--brand", "brand", "--photo", "broken.png"], "can't be read as a picture"),
+                       (["--brand", "brand", *["--photo", "end.png"] * 9], "at most 8")):
+        run = _refs(work, *args)
+        assert run.returncode == 2 and says in run.stderr and not (work / "refs").exists(), run.stderr
 
 
 def test_a_record_without_an_address_and_a_second_ending_are_refused(work):
