@@ -3,6 +3,7 @@
  * at what descends from a program we started.
  */
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 
 const NEEDED = ['OMA_DESKTOP', 'OMA_DESKTOP_STATE_DIR'];
 /** The guard against double posts depends on both settings (CONTRACT: posts part), so a service without them is an error. */
@@ -49,4 +50,13 @@ export async function openPage(port, key, url = 'https://example.com/') {
   const title = await ask(`/tabs/${tab.tabId}/evaluate`, { expression: 'document.title' });
   if (!title.result) throw new Error(`The page has no title: ${JSON.stringify(title)}`);
   return title.result;
+}
+
+/** Ends our own child by closing its input, and through its handle when it is still there after `ms`. */
+export async function endChild(child, ms = 45_000) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return; // never started, ended, or ended by a signal
+  const ended = once(child, 'exit'), late = setTimeout(() => child.kill('SIGKILL'), ms);
+  child.stdin.on('error', () => {}).end(); // it may end at this very moment
+  await ended;
+  clearTimeout(late);
 }

@@ -5,20 +5,21 @@
  *   node src/check-dmg.mjs [file.dmg] [--data <folder with the browsers>]
  */
 import { spawn } from 'node:child_process';
-import { cpSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { audit } from './audit.mjs';
+import { builtDmg } from './built.mjs';
 import { run } from './files.mjs';
 import { faults, openPage, servicesOf } from './services.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
-const product = JSON.parse(readFileSync(join(here, 'product.json'), 'utf8')), dist = join(here, 'build', 'dist');
-const dmg = resolve(positionals[0] ?? join(dist, readdirSync(dist).find(name => name.endsWith('.dmg'))));
+const product = JSON.parse(readFileSync(join(here, 'product.json'), 'utf8'));
+const dmg = positionals[0] ? resolve(positionals[0]) : await builtDmg(join(here, 'build'));
 const work = realpathSync(mkdtempSync('/private/tmp/oma-dmg-')), volume = join(work, 'volume'), app = join(work, 'My Apps', `${product.name}.app`), dir = join(work, 'OMA Data');
 const pass = text => process.stdout.write(`PASS ${text}\n`);
 const verify = () => run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);

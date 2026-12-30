@@ -7,13 +7,14 @@
  * It works in its own copy of the source (build/source), so nothing in this folder's branch changes and nothing that isn't
  * committed gets into the app. A step whose source didn't change is skipped.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { audit, summary, table } from './audit.mjs';
-import { run, sha256 } from './files.mjs';
+import { forgetBuilt, noteBuilt } from './built.mjs';
+import { run } from './files.mjs';
 import { buildPayload } from './payload.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url))), build = join(here, 'build');
@@ -83,11 +84,13 @@ const steps = {
     await run(process.execPath, [join(here, 'node_modules', 'electron-builder', 'cli.js'), '--mac', 'dmg', '--arm64', '--config', join(here, 'electron-builder.config.cjs')],
       { cwd: here, env: { ...environment, OMA_DESKTOP_APP: at('oma-desktop'), OMA_DESKTOP_VERSION: version }, ...show });
     const file = join(build, 'dist', readdirSync(join(build, 'dist')).find(name => name.endsWith(`-${version}-arm64.dmg`)));
-    say(`\n${file}\n${(statSync(file).size / 1e6).toFixed(0)} MB, sha256 ${await sha256(file)}\nMade from ${revision}`);
+    const built = await noteBuilt(build, file, revision);
+    say(`\n${file}\n${(built.size / 1e6).toFixed(0)} MB, sha256 ${built.sha256}\nMade from ${revision}`);
   },
 };
 if (!(values.until in steps)) throw new Error(`There is no step ${values.until}: ${Object.keys(steps).join(', ')}.`);
 environment.PATH = [dirname(process.execPath), process.env.PATH].join(delimiter); // npm's scripts get this Node too
+forgetBuilt(build);
 for (const [name, step] of Object.entries(steps)) {
   await step();
   if (name === values.until) break;

@@ -43,13 +43,16 @@ export async function prepare({ payload, data, onProgress = () => {}, signal }) 
   const all = missing.reduce((sum, [, pin]) => sum + pin.size, 0), got = {}, programs = {};
   // Both at once: they come from different servers.
   await Promise.all(pins.map(async ([step, pin]) => {
-    programs[step] = await browser(pin, data, { signal, onProgress: bytes => {
+    const report = bytes => {
+      if (got[step] === bytes) return;
       got[step] = bytes;
       onProgress({ step, done: Object.values(got).reduce((sum, part) => sum + part, 0) / all });
-    } });
+    };
+    programs[step] = await browser(pin, data, { signal, onProgress: report });
+    if (missing.some(([name]) => name === step)) report(pin.size); // its download may have been there already
   }));
   // The browser part adds what else has to be in its folder: its ad blocker (5 MB, checked there). OMA works without it too.
-  const complete = info.browser && join(root, info.browser, 'src', 'prepare.mjs');
+  const complete = info.browser && programs.camoufox && join(root, info.browser, 'src', 'prepare.mjs');
   if (complete && existsSync(complete)) {
     const { completeBrowser } = await import(pathToFileURL(complete).href);
     await completeBrowser(join(data, info.firstStart.camoufox.folder, info.firstStart.camoufox.version)).catch(() => {});
@@ -60,7 +63,7 @@ export async function prepare({ payload, data, onProgress = () => {}, signal }) 
     OMA_DESKTOP_NODE: at(info.node), OMA_DESKTOP_SRT: at(info.sandboxRuntime), OMA_DESKTOP_CA_FILE: at(info.ca), OMA_DESKTOP_SESSION_FILES: at(info.sessionFiles),
     // Programs for agents' commands that the agent itself doesn't bring.
     OMA_DESKTOP_TOOLS: [...info.tools.map(at), dirname(programs.chromium)].join(delimiter),
-    CAMOUFOX_EXECUTABLE_PATH: programs.camoufox,
+    ...(programs.camoufox && { CAMOUFOX_EXECUTABLE_PATH: programs.camoufox }),
     ...(info.camofox && { OMA_DESKTOP_CAMOFOX: at(info.camofox) }),
   } };
 }

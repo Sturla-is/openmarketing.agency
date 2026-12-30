@@ -105,26 +105,29 @@ function putBrowser(out, built) {
 }
 
 /** The first start gets the browsers that the other parts were made for. */
-function checkBrowsers(source, camofox) {
+export function checkBrowsers(source, camofox) {
   const { chromium, camoufox } = json(join(here, 'first-start.json'));
   const wanted = json(join(source, 'oma-agent', 'pm', 'lock.json')).packages.chromium.version;
   if (wanted.split('+')[1] !== chromium.version) throw new Error(`first-start.json has Chromium ${chromium.version}, but the agent uses ${wanted}.`);
   if (camofox && !readFileSync(join(camofox, 'lib', 'camoufox-download.js'), 'utf8').includes(`'${camoufox.version}'`)) throw new Error(`first-start.json has Camoufox ${camoufox.version}, but the browser's server uses another one.`);
-  return { chromium, camoufox };
+  return { chromium, ...(camofox && { camoufox }) };
 }
 
 /** The app goes to other people, so no file in it names a folder of whoever built it. None of these is read where the app runs. */
-async function forgetBuildFolders(out) {
+export async function forgetBuildFolders(out, home = homedir()) {
   const nothing = error => { if (error.code === 1) return ''; throw error; };
-  const look = async () => (await run('/usr/bin/grep', ['-rlF', homedir(), out]).catch(nothing)).trim().split('\n').filter(Boolean);
+  // In the language C it reads bytes. In others it passes over a file that isn't valid UTF-8.
+  const look = async () => (await run('/usr/bin/grep', ['-rlF', home, out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(Boolean);
   for (const file of await look()) {
     if (machO(file)) { // one that was compiled here: the names are in its notes for a debugger
       await run('/usr/bin/strip', ['-S', file]);
       await run('/usr/bin/codesign', ['--force', '--sign', '-', file]);
-    } else if (!readFileSync(file).includes(0)) writeFileSync(file, readFileSync(file, 'utf8').replaceAll(homedir(), '/build')); // only text
+    } else if (!readFileSync(file).includes(0)) { // only text. As Latin-1 every byte is one letter, so all others stay as they are
+      writeFileSync(file, readFileSync(file, 'latin1').replaceAll(Buffer.from(home).toString('latin1'), '/build'), 'latin1');
+    }
   }
   const left = await look();
-  if (left.length) throw new Error(`These files name ${homedir()}:\n${left.join('\n')}`);
+  if (left.length) throw new Error(`These files name ${home}:\n${left.join('\n')}`);
 }
 
 /** `source` is the source tree after its parts were built (build.mjs), `archive` what oma/build-native-agent.sh made. */

@@ -10,10 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 import { audit } from '../src/audit.mjs';
-import { download, unpack } from '../src/files.mjs';
+import { builtDmg, forgetBuilt, noteBuilt } from '../src/built.mjs';
+import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
-import { faults, servicesOf } from '../src/services.mjs';
+import { checkBrowsers, forgetBuildFolders } from '../src/payload.mjs';
+import { endChild, faults, servicesOf } from '../src/services.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const work = mkdtempSync(join(tmpdir(), 'oma packaging '));
@@ -47,7 +49,7 @@ test('a lost download goes on where it stopped', async () => {
   const body = Buffer.from('x'.repeat(5000)), file = join(work, 'a', 'file');
   await served(body, async (url, sent) => {
     mkdirSync(dirname(file));
-    writeFileSync(`${file}.part`, body.subarray(0, 4000));
+    writeFileSync(`${file}.${sha(body).slice(0, 12)}.part`, body.subarray(0, 4000));
     await download({ url, sha256: sha(body), size: body.length }, file);
     assert.equal(sent(), 1000);
     assert.deepEqual(readFileSync(file), body);
@@ -56,11 +58,38 @@ test('a lost download goes on where it stopped', async () => {
   });
 });
 
+test('the start of another version of a file is not continued', async () => {
+  const old = Buffer.from('o'.repeat(5000)), body = Buffer.from('n'.repeat(5000)), file = join(work, 'c');
+  await served(old, async url => {
+    const cut = async address => { // the connection is lost after 1000 bytes
+      const whole = Buffer.from(await (await fetch(address)).arrayBuffer());
+      let sent = false;
+      return new Response(new ReadableStream({ async pull(control) {
+        if (sent) { await new Promise(done => setTimeout(done, 200)); throw new Error('lost'); }
+        sent = true;
+        control.enqueue(whole.subarray(0, 1000));
+      } }));
+    };
+    await assert.rejects(download({ url, sha256: sha(old), size: old.length }, file, { fetcher: cut }), /lost/);
+    assert.ok(readdirSync(work).some(name => name.startsWith('c.') && name.endsWith('.part')), 'the first 1000 bytes are kept');
+  });
+  await served(body, async url => {
+    await download({ url, sha256: sha(body), size: body.length }, file);
+    assert.deepEqual(readFileSync(file), body);
+  });
+});
+
+test('a program\'s output is its output, without its warnings', async () => {
+  const script = code => ['-e', `console.error('warning: careful'); console.log('{"a":1}'); process.exit(${code})`];
+  assert.equal(await run(process.execPath, script(0)), '{"a":1}\n');
+  await assert.rejects(run(process.execPath, script(3)), error => error.code === 3 && /careful/.test(error.message) && /"a"/.test(error.message));
+});
+
 test('a file with another checksum is removed', async () => {
   const body = Buffer.from('changed'), file = join(work, 'b');
   await served(body, async url => {
     await assert.rejects(download({ url, sha256: sha('expected'), size: body.length }, file), /not the expected file/);
-    assert.equal(existsSync(file) || existsSync(`${file}.part`), false);
+    assert.deepEqual(readdirSync(work).filter(name => name === 'b' || name.startsWith('b.')), []);
   });
 });
 
@@ -115,6 +144,39 @@ test('the first start gets both browsers, and the next one downloads nothing', a
   });
 });
 
+test('the progress ends at 100 percent when a download was already there', async () => {
+  const body = browserZip();
+  await served(body, async (url, sent) => {
+    const { payload, data } = tryPayload('progress', url, body), steps = [];
+    mkdirSync(join(data, '.oma', 'chromium'), { recursive: true }); // cut off between the download and the unpacking
+    writeFileSync(join(data, '.oma', 'chromium', '1.0-beta.2.zip'), body);
+    await prepare({ payload, data, onProgress: step => steps.push(step) });
+    assert.equal(sent(), body.length);
+    assert.equal(steps.at(-1).done, 1);
+    assert.ok(steps.every(({ done }, i) => done >= (steps[i - 1]?.done ?? 0) && done <= 1));
+    steps.length = 0;
+    await prepare({ payload, data, onProgress: step => steps.push(step) });
+    assert.deepEqual(steps, [], 'nothing to download, so nothing to show');
+  });
+});
+
+test('an app without the browser part gets no Camoufox', async () => {
+  const lock = join(work, 'a source', 'oma-agent', 'pm', 'lock.json'), { chromium } = json('first-start.json');
+  mkdirSync(dirname(lock), { recursive: true });
+  writeFileSync(lock, JSON.stringify({ packages: { chromium: { version: `1+${chromium.version}` } } }));
+  assert.deepEqual(Object.keys(checkBrowsers(join(work, 'a source'), false)), ['chromium']);
+
+  const body = browserZip();
+  await served(body, async (url, sent) => {
+    const { payload, data } = tryPayload('no browser', url, body), file = join(payload, 'payload.json');
+    const { camofox, firstStart, ...rest } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...rest, firstStart: { chromium: firstStart.chromium } }));
+    const { env } = await prepare({ payload, data });
+    assert.equal(sent(), body.length);
+    assert.deepEqual(Object.keys(env).filter(name => /CAMOFOX|CAMOUFOX/.test(name)), []);
+  });
+});
+
 test('a browser that is not the expected file is never used', async () => {
   const body = browserZip();
   await served(Buffer.from(body).fill(0, 40, 60), async url => {
@@ -129,6 +191,57 @@ test('a zip is unpacked with the system\'s own tar', mac, async () => {
   execFileSync('/usr/bin/zip', ['-qj', join(work, 'one.zip'), join(work, 'one.txt')]);
   await unpack(join(work, 'one.zip'), join(work, 'unzipped'));
   assert.equal(readFileSync(join(work, 'unzipped', 'one.txt'), 'utf8'), 'one');
+});
+
+test('the build folder is taken out byte by byte, and never out of a binary file', mac, async () => {
+  const home = '/Users/somebody', out = join(work, 'shipped'), latin = join(out, 'latin1.txt'), binary = join(out, 'data.bin');
+  mkdirSync(out);
+  writeFileSync(latin, Buffer.from(`caf\xe9 ${home}/a\nna\xefve ${home}/b\n`, 'latin1')); // not valid UTF-8
+  writeFileSync(join(out, 'utf8.txt'), `caf\u00e9 ${home}/c`);
+  await forgetBuildFolders(out, home);
+  assert.deepEqual(readFileSync(latin), Buffer.from('caf\xe9 /build/a\nna\xefve /build/b\n', 'latin1'));
+  assert.equal(readFileSync(join(out, 'utf8.txt'), 'utf8'), 'caf\u00e9 /build/c');
+
+  const bytes = Buffer.from(`\0\x01${home}\0`, 'latin1');
+  writeFileSync(binary, bytes);
+  await assert.rejects(forgetBuildFolders(out, home), /data\.bin/);
+  assert.deepEqual(readFileSync(binary), bytes);
+});
+
+test('the check takes the DMG that was just built, or none', async () => {
+  const build = join(work, 'build'), dist = join(build, 'dist'), names = ['OMA-0.10.0-arm64.dmg', 'OMA-0.9.0-arm64.dmg'];
+  mkdirSync(dist, { recursive: true });
+  await assert.rejects(builtDmg(build), /no finished DMG.*npm run build/s);
+  for (const name of names) writeFileSync(join(dist, name), name);
+  await assert.rejects(builtDmg(build), /no finished DMG/, 'an older one, after a build that failed');
+  for (const name of names) {
+    await noteBuilt(build, join(dist, name), 'a revision');
+    assert.equal(await builtDmg(build), join(dist, name));
+  }
+  writeFileSync(join(dist, names[1]), 'changed');
+  await assert.rejects(builtDmg(build), /isn't the one/);
+  forgetBuilt(build); // what a new build does first
+  await assert.rejects(builtDmg(build), /no finished DMG/);
+});
+
+test('a child that a signal ended counts as finished', { timeout: 20_000 }, async () => {
+  const start = code => spawn(process.execPath, ['-e', code], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const within = (promise, ms) => { let timer; return Promise.race([promise.then(() => 'ended'), new Promise(done => { timer = setTimeout(done, ms, 'waits for ever'); })]).finally(() => clearTimeout(timer)); };
+  const crashed = start('process.abort()'); // it ends itself with a signal
+  crashed.stdout.resume();
+  await once(crashed, 'close');
+  assert.equal(crashed.exitCode, null);
+  assert.equal(await within(endChild(crashed), 2000), 'ended');
+
+  const good = start('process.stdin.resume(); console.log("up")');
+  await once(good.stdout, 'data');
+  assert.equal(await within(endChild(good), 5000), 'ended');
+  assert.equal(good.exitCode, 0);
+
+  const deaf = start('console.log("up"); setInterval(() => {}, 1000)');
+  await once(deaf.stdout, 'data');
+  assert.equal(await within(endChild(deaf, 200), 5000), 'ended');
+  assert.equal(deaf.signalCode, 'SIGKILL');
 });
 
 test('a program with a changed byte can\'t be in the app', mac, async () => {

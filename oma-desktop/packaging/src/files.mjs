@@ -19,7 +19,7 @@ export async function sha256(file) {
 export async function download(pin, file, { onProgress = () => {}, signal, fetcher = fetch } = {}) {
   if (existsSync(file) && await sha256(file) === pin.sha256) return file;
   mkdirSync(dirname(file), { recursive: true });
-  const part = `${file}.part`;
+  const part = `${file}.${pin.sha256.slice(0, 12)}.part`; // the start of another version is never continued
   let have = existsSync(part) ? statSync(part).size : 0;
   if (have >= pin.size) { rmSync(part, { force: true }); have = 0; }
   const reply = await fetcher(pin.url, { headers: have ? { range: `bytes=${have}-` } : {}, redirect: 'follow', signal });
@@ -38,16 +38,18 @@ export async function download(pin, file, { onProgress = () => {}, signal, fetch
   return file;
 }
 
-/** Runs a program with the arguments as given (no shell). Resolves with its output; rejects with the end of it. */
+/**
+ * Runs a program with the arguments as given (no shell). Resolves with its output, without what it wrote to stderr; an error
+ * has the end of both, in the order in which they came.
+ */
 export function run(program, args, { onOutput = () => {}, ...options } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...options });
-    let all = '';
-    for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding('utf8').on('data', text => { all = (all + text).slice(-65_536); onOutput(text); });
-    }
+    let output = '', all = '';
+    child.stdout.setEncoding('utf8').on('data', text => { output += text; });
+    for (const stream of [child.stdout, child.stderr.setEncoding('utf8')]) stream.on('data', text => { all = (all + text).slice(-2000); onOutput(text); });
     child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve(all) : reject(Object.assign(new Error(`${basename(program)} ${args[0] ?? ''} ended with ${code}:\n${all.slice(-2000)}`), { code })));
+    child.on('close', code => code === 0 ? resolve(output) : reject(Object.assign(new Error(`${basename(program)} ${args[0] ?? ''} ended with ${code}:\n${all}`), { code })));
   });
 }
 

@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 
 import { cleanMac } from './clean-mac.mjs';
 import { files } from './macho.mjs';
-import { faults, openPage, servicesOf } from './services.mjs';
+import { endChild, faults, openPage, servicesOf } from './services.mjs';
 import { run } from './files.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
@@ -80,7 +80,7 @@ if (info.camofox) await check('the agents\' browser opens a page through OMA\'s 
     let said = '';
     child.stderr.on('data', text => { said += text; });
     children.push(child);
-    return new Promise((done, fail) => { child.stdout.once('data', text => done(String(text))); child.once('close', () => fail(new Error(said.slice(-1500)))); });
+    return new Promise((done, fail) => { child.once('error', fail); child.stdout.once('data', text => done(String(text))); child.once('close', () => fail(new Error(said.slice(-1500)))); });
   };
   const proxy = `import socket, sys
 from hermes_cli.oma_broker.webproxy import BROWSER, serve
@@ -94,8 +94,7 @@ print(listener.getsockname()[1], flush=True); sys.stdin.read(); running.close()`
     const key = readFileSync(join(own, '.oma', 'camofox.key'), 'utf8').trim();
     return await openPage(port, key);
   } finally {
-    // Both end when their input does. Only our own two children get anything from here.
-    for (const child of children.reverse()) await new Promise(done => { if (child.exitCode !== null) done(); child.once('close', done); child.stdin.end(); setTimeout(() => child.kill('SIGKILL'), 45_000).unref(); });
+    for (const child of children.reverse()) await endChild(child); // both end when their input does
   }
 });
 
