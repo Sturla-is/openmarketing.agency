@@ -2059,8 +2059,10 @@ def recompute_ready(conn: sqlite3.Connection, failure_limit: int | None = None) 
     """
     if failure_limit is None:
         failure_limit = DEFAULT_FAILURE_LIMIT
+    from hermes_cli.oma_campaigns.admission import one_pass
+
     promoted = 0
-    with write_txn(conn):
+    with write_txn(conn), one_pass():
         promoted += _release_held_publications(conn)
         # Before the todo scan so a wake landing in ``todo`` is promoted this call.
         promoted += wake_due_scheduled(conn, int(time.time()))
@@ -4031,9 +4033,9 @@ def hold_waiting_publication(conn: sqlite3.Connection, task_id: str, *, reason: 
         return True
 
 
-def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> bool:
+def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str, *, reason: str = "publication approval undone") -> bool:
     """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the
-    caller's board transaction: its approval was undone, so it never runs, and archiving starts no follow-up. False
+    caller's board transaction: ``reason`` says why it never runs, and archiving starts no follow-up. False
     when it is running, closed or claimed meanwhile."""
     with write_txn(conn, allow_nested=True):
         cur = conn.execute(
@@ -4050,7 +4052,7 @@ def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> boo
         )
         if cur.rowcount != 1:
             return False
-        _append_event(conn, task_id, "archived", {"reason": "publication approval undone"})
+        _append_event(conn, task_id, "archived", {"reason": reason})
         return True
 
 

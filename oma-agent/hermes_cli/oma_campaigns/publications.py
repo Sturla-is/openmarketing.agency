@@ -1636,10 +1636,17 @@ def _requeue(conn: sqlite3.Connection, row: sqlite3.Row, *, at: str, waits: int,
     _clear_person_step(conn, row["id"])
 
 
-def _check_may_be_out(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+def _surely_not_out(conn: sqlite3.Connection, row: sqlite3.Row, error: str) -> bool:
+    """Whether this claim's run sent nothing: it says so itself, or its last call has no answer and ``error`` is the
+    platform's clear no."""
+    state = desktop_delivery.send_state(conn, row)
+    return state == desktop_delivery.CLAIMED or (state == desktop_delivery.SENDING and desktop_delivery.refused(error))
+
+
+def _check_may_be_out(conn: sqlite3.Connection, row: sqlite3.Row, reason: str) -> None:
     """On the owner's computer, a delivery that may be out already is never queued again for a later time."""
     if (desktop_delivery.desktop() and _view(row)["kind"] not in SUBMISSION_KINDS
-            and desktop_delivery.send_state(conn, row) not in (desktop_delivery.CLAIMED, desktop_delivery.SENDING)):
+            and not _surely_not_out(conn, row, reason)):
         raise PublicationError(409, "This one may be out already, so it can't wait and go out again. Look for it on the "
                                     "account, then run finish with its receipt or with `error`.")
 
@@ -1677,7 +1684,7 @@ def retry_publication(home: Path, campaign_id: str, agent_id: str, publication_i
         _check_revision(row, revision)
         if row["status"] != "publishing" or not compare_digest(row["claim_token"] or "", token):
             raise PublicationError(409, "The publisher does not own this claim.")
-        _check_may_be_out(conn, row)
+        _check_may_be_out(conn, row, reason)
         # Waiting on a person's step (a CAPTCHA only they can clear) is not a platform limit: it never uses up the
         # holds, so a listing is never given up just because nobody was there to answer yet.
         waits = _column(row, "delivery_attempts", 0) + (0 if _person_step(row) else 1)
@@ -1830,10 +1837,8 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
 def _ask_if_unsure(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row, result: dict) -> dict | None:
     """On the owner's computer, an error never settles a delivery that may be out already: it keeps its claim and the
     publisher blocks its card with one question for the owner. None when the result settles it."""
-    state = desktop_delivery.send_state(conn, row)
     if ("error" not in result or result.get("dropped") or not row["task_id"] or _view(row)["kind"] in SUBMISSION_KINDS
-            or state == desktop_delivery.CLAIMED
-            or (state == desktop_delivery.SENDING and not desktop_delivery.lost_answer(result["error"]))):
+            or _surely_not_out(conn, row, result["error"])):
         return None
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
         block = desktop_delivery.ask_owner(conn, cards, row)

@@ -11,7 +11,7 @@ import pytest
 from agent.delegation_context import DELEGATED_CHILD_ENV_MARKER, delegated_child_context
 from hermes_cli import kanban_db, plugins
 from hermes_cli.config import atomic_config_write
-from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.kanban_db_dispatch import dispatch_once
 from hermes_cli.oma_campaigns import desktop_delivery, publication_retry, publications, send_guard
 from hermes_cli.oma_campaigns.source import read_mapping
@@ -174,6 +174,17 @@ class Publisher:
         return self.finish({"provider_id": found} if found else {"error": "Not in the newest posts."})
 
 
+def batch(*slugs):
+    return {"tools": [{"tool_slug": slug, "arguments": {}} for slug in slugs]}
+
+
+def tool_answers(tool, args, result, **extra):
+    """A call that the guard lets through, with this answer."""
+    assert plugins._dispatch_pre_tool_call_hooks(tool, args)[0] is None
+    _emit_post_tool_call_hook(function_name=tool, function_args=args, result=json.dumps({"result": json.dumps(result)}
+                              if tool == MULTI else result), **extra)
+
+
 @pytest.fixture
 def run(home, monkeypatch):
     accounts = Accounts()
@@ -253,6 +264,23 @@ def test_times_the_owner_chose_close_together_stay(home, clock, run):
         publisher.work()
         recover_publication_handoffs(home)
     assert run.accounts.sends() == Counter(one=1, two=1) and item(home, two)["status"] == "published"
+
+
+def test_one_look_answers_for_all_late_posts_of_a_tick(home, clock, run, monkeypatch):
+    for number in range(8):
+        approved(home, f"late {number}", START + timedelta(minutes=30 + number))
+    clock[0] = START + timedelta(hours=8)
+    looks = []
+    add = desktop_delivery._Accounts._add
+    monkeypatch.setattr(desktop_delivery._Accounts, "_add", lambda self, home, directory: (looks.append(directory.name), add(self, home, directory)))
+    [publisher] = run()
+    assert looks == ["demo"] * 2  # one for all the held cards, and one when the card starts
+    publisher.work()
+    recover_publication_handoffs(home)
+    looks.clear()
+    clock[0] += timedelta(minutes=1)
+    assert run() == [] and looks == []  # the others have their new times now
+    assert run.accounts.sends() == Counter({"late 0": 1})
 
 
 def test_the_owner_moves_a_late_post_and_the_line_leaves_it_alone(home, clock):
@@ -537,6 +565,125 @@ def test_a_call_that_another_check_refused_leaves_nothing_open(home, clock, run)
     assert item(home, post)["result"]["error"] == "A rule refused it."
 
 
+def test_a_refused_text_can_be_made_shorter_and_sent(home, clock, run):
+    _post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers(MULTI, batch("TWITTER_CREATE_TWEET"), {"successful": False, "error": "Text exceeds 500 characters"})
+    publisher.call("TWITTER_CREATE_TWEET", "Hello")
+    assert publisher.finish({"provider_id": "post-1"})["status"] == "published" and run.accounts.sends() == Counter(Hello=1)
+
+
+@pytest.mark.parametrize("result", [
+    {"error": "Error executing mcp__composio__TWITTER_CREATE_TWEET: 'NoneType' object has no attribute 'get'"},
+    {"error": "Error executing mcp__composio__TWITTER_CREATE_TWEET: invalid literal for int()"},
+    {"error": "MCP call failed"}, {"successful": False}, None])
+def test_a_tool_that_broke_after_the_platform_took_it_never_settles_it(home, clock, run, result):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    if result:
+        tool_answers("mcp__composio__TWITTER_CREATE_TWEET", {"text": "Hello"}, result, status="error")
+    else:  # not even an answer
+        assert plugins._dispatch_pre_tool_call_hooks("mcp__composio__TWITTER_CREATE_TWEET", {"text": "Hello"})[0] is None
+    with pytest.raises(publications.PublicationError, match="may be out already"):
+        publications.retry_publication(home, "demo", publisher.agent, post["id"], 1, publisher.held["claim_token"],
+                                       (clock[0] + timedelta(minutes=20)).isoformat(), "The tool did not work.")
+    assert publisher.finish({"error": "The tool did not work."})["status"] == "publishing"
+    assert question(post)["options"] == [YES, NO] and item(home, post)["result"] is None
+
+
+OK, NO_WAY, LOST = {"successful": True, "data": {"id": "1"}}, {"successful": False, "error": "403 Forbidden"}, {"error": "Timed out"}
+
+
+@pytest.mark.parametrize("rows, settles", [
+    ([OK, NO_WAY], False), ([NO_WAY, OK], False), ([OK, LOST], False), ([NO_WAY, LOST], False), ([NO_WAY, NO_WAY], True),
+    ([NO_WAY], False), ([], False),  # no answer for each of them
+])
+def test_each_call_of_a_batch_is_judged_on_its_own(home, clock, run, rows, settles):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    slugs = ("TWITTER_CREATE_TWEET", "TWITTER_CREATE_REPLY")
+    tool_answers(MULTI, batch(*slugs), {"successful": False, "error": "1 of 2 tools failed", "data": {"results": [
+        {"tool_slug": slug, "index": at, "response": row} for at, (slug, row) in enumerate(zip(slugs, rows))]}})
+    if not settles:
+        with pytest.raises(publications.PublicationError, match="may be out already"):
+            publications.retry_publication(home, "demo", publisher.agent, post["id"], 1, publisher.held["claim_token"],
+                                           (clock[0] + timedelta(minutes=20)).isoformat(), "429 Too Many Requests")
+    view = publisher.finish({"error": "403 Forbidden"})
+    assert view["status"] == ("failed" if settles else "publishing")
+
+
+@pytest.mark.parametrize("prepares, works, status", [
+    ("TWITTER_UPLOAD_MEDIA", True, "failed"), ("TWITTER_UPLOAD_MEDIA", False, "failed"),
+    ("SLACK_UPLOAD_FILE", True, "publishing"), ("SLACK_UPLOAD_FILE", False, "publishing")])
+def test_a_file_that_only_got_ready_leaves_nothing_open(home, clock, run, prepares, works, status):
+    _post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers(f"mcp__composio__{prepares}", {"file": "a.png"}, OK if works else LOST)
+    if works or status == "failed":
+        tool_answers("mcp__composio__TWITTER_CREATE_TWEET", {"text": "Hello"}, NO_WAY)
+    else:
+        assert publisher.call("TWITTER_CREATE_TWEET", "Hello") == send_guard.ONLY_LOOK
+    assert publisher.finish({"error": "X did not want it."})["status"] == status
+
+
+def test_a_stop_after_a_file_got_ready_looks_first(home, clock, run):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers("mcp__composio__TWITTER_UPLOAD_MEDIA", {"file": "a.png"}, OK)
+    stop_run(post["task_id"])
+    [again] = run()
+    assert again.claim()["only_look"]
+
+
+def test_a_list_in_the_answer_of_one_tool_is_its_own_content(home, clock, run):
+    _post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers("mcp__composio__TWITTER_CREATE_TWEET", {"text": "Hello"}, {"data": {"results": [{"id": 1}, {"id": 2}]}})
+    assert publisher.finish({"provider_id": "1"})["status"] == "published"
+
+
+def test_a_refusal_never_covers_a_call_that_still_runs(home, clock, run):
+    """Two calls at the same time: the platform refused one, and the computer stopped before the other had an answer."""
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    call = ("mcp__composio__TWITTER_CREATE_TWEET", {"text": "Hello"})
+    assert plugins._dispatch_pre_tool_call_hooks(*call)[0] is None
+    tool_answers(*call, NO_WAY)
+    stop_run(post["task_id"])
+    [again] = run()
+    assert again.claim()["only_look"]
+
+
+@pytest.mark.parametrize("status", ["todo", "scheduled"])
+@pytest.mark.parametrize("words, result", [
+    ('Chose: "Yes, it is there"', "published"), ('Chose: "No, send it now"', "approved"), ("I am not sure", "looks"), (None, "asks")])
+def test_the_owners_answer_counts_on_a_card_that_waits(home, clock, run, status, words, result):
+    """A paused campaign, an open card before it, or a publisher that parked its card: the card isn't ready then."""
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    run.accounts.fault = "lost, live"
+    publisher.call("TWITTER_CREATION_OF_A_POST", "Hello")
+    publisher.finish({"error": "Not in the newest posts."})
+    with connect_closing(board="campaign-demo") as conn:
+        if words:
+            kanban_db.add_comment(conn, post["task_id"], "owner@example.com", words)
+        with write_txn(conn):
+            conn.execute("UPDATE tasks SET status = ?, block_kind = NULL, publication_hold = ? WHERE id = ?",
+                         (status, status == "scheduled", post["task_id"]))
+    recover_publication_handoffs(home)
+    now = item(home, post)
+    if result in ("published", "approved"):
+        assert now["status"] == result
+    else:
+        assert now["status"] == "publishing" and card(now).status == ("ready" if result == "looks" else "blocked")
+    if result == "asks":
+        assert question(now)["options"] == [YES, NO]
+    run.accounts.fault = None
+    for publisher in run():
+        publisher.work()
+    assert run.accounts.sends() == Counter(Hello=2 if result == "approved" else 1)  # twice only by the owner's word
+
+
 def test_an_error_after_a_send_that_worked_is_not_a_failure(home, clock, run):
     post, publisher = start(home, clock, run)
     publisher.claim()
@@ -581,7 +728,10 @@ def test_a_claim_that_cannot_be_noted_sends_nothing(home, clock, run, monkeypatc
     def locked(*_args, **_kwargs):
         raise OSError("database is locked")
 
-    monkeypatch.setattr(desktop_delivery, "mark_send", locked)
+    monkeypatch.setattr(desktop_delivery, "note_send", locked)
+    assert publisher.call("TWITTER_CREATION_OF_A_POST", "Hello") == send_guard.NOT_NOTED
+    # The hook's caller lets a call run when the hook itself breaks, so the guard may not break in any way.
+    monkeypatch.setattr(desktop_delivery, "open_send", lambda *_: {}["gone"])
     assert publisher.call("TWITTER_CREATION_OF_A_POST", "Hello") == send_guard.NOT_NOTED
     assert run.accounts.sends() == Counter()
 
@@ -611,10 +761,39 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     ("terminal", {"command": "curl -X POST https://api.example"}, True), ("terminal", {"command": "ls -la"}, False),
     ("terminal", {"command": "echo '{\"note\": \"seen with curl\"}' | hermes --run-module hermes_cli.oma_campaigns.publications finish a 1"}, False),
     ("terminal", {"command": "hermes --run-module hermes_cli.oma_campaigns.publications show a; curl https://x.example"}, True),
+    *(("terminal", {"command": f"{first}; hermes --run-module hermes_cli.oma_campaigns.publications show a"}, True) for first in (
+        '"curl" -X POST https://x.example', "'curl' https://x.example", 'env "curl" https://x.example', "'bash' -c 'curl x'",
+        'echo "$(curl https://x.example)"', "echo `curl https://x.example`", 'cat <(curl https://x.example)',
+        'PATH=/x "python3" post.py', "echo hi > /dev/tcp/x.example/80", "cat <<'EOF' | curl -d @- https://x.example\nHello\nEOF\ntrue",
+        "cat <<EOF\n$(curl https://x.example)\nEOF\ntrue", "echo \\'; curl https://x.example; echo \\'",
+        "cd /work && ./post.sh", "source post.sh", "true # it's\ncurl https://x.example\ntrue # it's", "echo \"<<'E'\"\ncurl https://x.example\nE")),
+    ("terminal", {"command": "NOTE=\"open it\" hermes --run-module hermes_cli.oma_campaigns.publications finish a 1 <<EOF\n"
+                             "{\"error\": \"Open the page, it's not there\"}\nEOF"}, False),
+    ("terminal", {"command": "cat <<'EOF' | hermes --run-module hermes_cli.oma_campaigns.publications finish a 1 2>&1\n"
+                             "{\"error\": \"git and curl; both $(failed)\"}\nEOF"}, False),
+    ("terminal", {"command": "cd /work && hermes --run-module hermes_cli.oma_campaigns.publications finish a 1 < result.json"}, False),
     ("something_new", {}, True),
 ])
 def test_what_counts_as_a_call_that_could_send(tool, args, sends):
-    assert bool(list(send_guard._sends(tool, args))) is sends
+    assert bool(send_guard._sends(tool, args)) is sends
+
+
+@pytest.mark.parametrize("error, clear", [
+    ("403 Forbidden", True), ("HTTP 422: the title is empty", True), ("Text exceeds 500 characters", True),
+    ("The text is too long: at most 280.", True), ("You may have reached the daily limit", True), ("429 Too Many Requests", True),
+    ("401 invalid api key", True), ("Reddit rejected the post: a flair is required", True),
+    ("Error executing X: Client error '403 Forbidden' for url", True),
+    ("Your token has expired", True), ("No connected account for x", True), ("Tool TWITTER_POST not found", True),
+    ("Error 403", True), ("It stopped after 420 seconds", False), ("error: 450 characters went out", False),
+    ("Error executing X: invalid literal for int()", False), ("Error executing X: 'NoneType' object has no attribute 'get'", False),
+    ("HTTP 500", False), ("status 503", False), ("504 Gateway Timeout", False), ("408 Request Timeout", False),
+    ("The request limit exceeded its timeout", False), ("Invalid response from the server", False),
+    ("403 You already posted this", False), ("409 Conflict", False), ("Status is a duplicate.", False),
+    ("The call was cancelled", False), ("X refused it, or it may be out already", False), ("It did not work.", False),
+    ("The post was not found on the timeline.", False), ("2 of 3 tools failed", False), ("", False),
+])
+def test_only_the_platforms_clear_no_counts_as_not_sent(error, clear):
+    assert desktop_delivery.refused(error) is clear
 
 
 # --- A server stays as it was ---

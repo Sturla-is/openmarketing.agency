@@ -1,5 +1,7 @@
 """Read the OMA lifecycle latch at the native admission boundaries."""
 
+from contextlib import AbstractContextManager, nullcontext
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -49,6 +51,15 @@ def _blocked(home: Path, campaign: str, *, profile: str | None = None,
                                            require_unclaimed=publication_release or (
                                                mode == "control" and not desktop_delivery.desktop()))
     return False
+
+
+def one_pass() -> AbstractContextManager[None]:
+    """Around one pass over a board: on the owner's computer its checks share one look at the late posts."""
+    if os.environ.get("OMA_DESKTOP") != "1":
+        return nullcontext()
+    from hermes_cli.oma_campaigns import desktop_delivery
+
+    return desktop_delivery.one_look()
 
 
 def profile_work_paused(home: Path, *, cron: bool = False) -> bool:
