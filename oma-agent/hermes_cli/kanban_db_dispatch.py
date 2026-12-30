@@ -674,7 +674,7 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
             continue
         # Runtime is per attempt: ``tasks.started_at`` records the FIRST start,
         # so retries must be measured from the active task_runs row. An unreadable clock never kills.
-        elapsed = desktop_power.run_seconds(conn, row, now - (_kb._to_epoch(row["active_started_at"]) or now))
+        elapsed = desktop_power.run_seconds(conn, row, (start := _kb._to_epoch(row["active_started_at"])) and now - start)
         limit = int(row["max_runtime_seconds"])
         if elapsed < limit:
             continue
@@ -784,7 +784,7 @@ def detect_stale_running(
             continue
         if row["active_started_at"] is None or desktop_power.is_gone(row, _kb._host_prefix(), _worker_alive):
             continue
-        elapsed = desktop_power.run_seconds(conn, row, now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable: never
+        elapsed = desktop_power.run_seconds(conn, row, (start := _kb._to_epoch(row["active_started_at"])) and now - start)  # unreadable: never
         if elapsed < stale_timeout_seconds:
             continue
 

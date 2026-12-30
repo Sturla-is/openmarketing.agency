@@ -156,8 +156,9 @@ def stopped_by_break(crash: dict, alive: Callable[[int, str], bool]) -> bool:
 
 
 def wait_text(crash: dict) -> str:
-    """What the card says about a crash (its event payload) that a break caused, with the owner's note on how the try ended.
-    Empty for any other crash."""
+    """What the card says about a crash (its event payload) that a break caused; empty for any other crash. The note is what
+    the process that ran the worker wrote about its end, for whoever looks for a fault: the Workspace sends only the plain
+    words before it, as for ``kanban_db.USAGE_LIMIT_REQUEUE_ERROR``."""
     note = crash.get("attempt_note")
     return (COMPUTER_BREAK_REQUEUE_ERROR + (f" [{note}]" if note else ""))[:500] if crash.get("computer_break") else ""
 
@@ -208,8 +209,11 @@ def _run(row: sqlite3.Row) -> list:
     return [row["current_run_id"], row["worker_pid"], row["worker_started_at"]]
 
 
-def run_seconds(conn: sqlite3.Connection, row: sqlite3.Row, wall: float = 0) -> float:
-    """How long the worker of this ``tasks`` row has run, in awake seconds. On a server the ``wall`` seconds."""
+def run_seconds(conn: sqlite3.Connection, row: sqlite3.Row, wall: float | None = 0) -> float:
+    """How long the worker of this ``tasks`` row has run, in awake seconds. On a server the ``wall`` seconds. None there
+    means that nobody can read when it started: then it is 0 everywhere, so no worker ends because of its age."""
+    if wall is None:
+        return 0
     return _awake_since_seen(conn, row["id"], "run", _run(row)) if desktop() else wall
 
 

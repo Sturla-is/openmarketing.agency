@@ -258,6 +258,15 @@ def test_a_short_loss_of_the_internet_between_two_looks_uses_up_no_try(computer,
     assert outcomes(task) == ["crashed", None] and card(task).consecutive_failures == 0
 
 
+def test_a_start_that_nobody_can_read_never_ends_a_worker(computer, task):
+    """Here as on a server: with a time that can't be read, nobody knows how long the worker ran."""
+    with connect_closing() as conn, kb.write_txn(conn):
+        conn.execute("UPDATE tasks SET started_at = 'not-a-timestamp', max_runtime_seconds = 60, last_heartbeat_at = NULL")
+        conn.execute("UPDATE task_runs SET started_at = 'not-a-timestamp'")
+    computer.runs(5 * 60)
+    assert card(task).status == "running" and computer.signals == [] and computer.started == 1
+
+
 def test_a_break_is_noticed_also_when_there_is_no_room_for_a_worker(computer, task):
     computer.power(online=False)
     for _ in range(3):
@@ -284,8 +293,9 @@ def test_lost_internet_uses_up_no_try(computer, task):
     assert card(task).consecutive_failures == 0 and computer.started == 7
 
 
-def test_the_owners_note_on_how_a_try_ended_stays_behind_the_wait_text(computer, task, monkeypatch):
-    note = "a publication may already have gone out"
+@pytest.mark.parametrize("note", ("managed worker lost: managed_worker_failed", "owner admission settled failed"))
+def test_the_agents_own_note_on_a_try_stays_on_the_card_and_the_person_reads_plain_words(computer, task, monkeypatch, note):
+    """"Owner" in it is the process that ran the worker, not the person, so the note is for whoever looks for a fault."""
     monkeypatch.setattr(kanban_owner_recovery, "owner_attempt_note", lambda *_: note)
     computer.power(online=False)
     computer.workers.clear()
@@ -293,7 +303,8 @@ def test_the_owners_note_on_how_a_try_ended_stays_behind_the_wait_text(computer,
     computer.tick()
     failure = card(task).last_failure_error
     assert failure == f"{desktop_power.COMPUTER_BREAK_REQUEUE_ERROR} [{note}]"
-    assert progress_task({"id": task, "last_failure_error": failure})["waiting"]
+    sent = progress_task({"id": task, "last_failure_error": failure})
+    assert sent["waiting"] and sent["failure"] == desktop_power.COMPUTER_BREAK_REQUEUE_ERROR
 
 
 def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkeypatch):

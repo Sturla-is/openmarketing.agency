@@ -26,7 +26,9 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from cron.jobs import _current_cron_store
 from hermes_cli import desktop_power
+from utils import atomic_json_write
 
 _FILE = "dispatch_held.json"
 _LOOKED = "looked.json"
@@ -41,9 +43,6 @@ _hold_since: dict[str, float] = {}
 
 def note_held(now: Optional[float] = None) -> None:
     """Record that this tick skipped dispatch for the active cron store (a drain is holding it)."""
-    from cron.jobs import _current_cron_store
-    from utils import atomic_json_write
-
     cron_dir = _current_cron_store().cron_dir
     now = time.time() if now is None else now
     if str(cron_dir) not in _hold_since:
@@ -59,8 +58,6 @@ def note_held(now: Optional[float] = None) -> None:
 
 def note_dispatching() -> None:
     """The ticker dispatches the active cron store again: this process's hold on it has ended."""
-    from cron.jobs import _current_cron_store
-
     _hold_since.pop(str(_current_cron_store().cron_dir), None)
 
 
@@ -80,9 +77,6 @@ def held_because() -> str:
 
 def note_looked(at: float) -> None:
     """Record that a tick which began at *at* looked for due jobs in the active cron store. Does nothing on a server."""
-    from cron.jobs import _current_cron_store
-    from utils import atomic_json_write
-
     if desktop_power.desktop():
         with contextlib.suppress(OSError):  # as in note_held
             atomic_json_write(Path(_current_cron_store().cron_dir) / _LOOKED, {"at": at})
