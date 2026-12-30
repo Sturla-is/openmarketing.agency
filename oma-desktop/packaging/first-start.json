@@ -1,0 +1,20 @@
+{
+  "//": "What the app downloads at its first start, and nothing else. Each file is checked before it is used. `chromium` has to be the version of `chromium` in oma-agent/pm/lock.json, and `camoufox` the one that the browser part pins; the build checks both.",
+  "chromium": {
+    "version": "158.0.8127.88",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+    "sha256": "69320f6869c4defbbdac8b8fa83aef65dc63975e83bbd06899b75dbea5c464b3",
+    "size": 105060087,
+    "folder": ".oma/chromium",
+    "program": "chrome-headless-shell-mac-arm64/chrome-headless-shell"
+  },
+  "camoufox": {
+    "version": "152.0.4-beta.30",
+    "url": "https://github.com/daijro/camoufox/releases/download/v152.0.4-beta.30/camoufox-152.0.4-beta.30-mac.arm64.zip",
+    "sha256": "3b43e766574f286a6a63296cf58b660b7a3120952086c869b4df4c9a71604bc3",
+    "size": 312665777,
+    "folder": ".oma/camofox/browser",
+    "program": "Camoufox.app/Contents/MacOS/camoufox",
+    "files": { "version.json": "{\"version\":\"152.0.4\",\"release\":\"beta.30\"}" }
+  }
+}
