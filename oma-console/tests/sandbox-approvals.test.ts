@@ -189,7 +189,7 @@ test("only the signed-in owner on the Console's own pages can switch the sandbox
   const done = await change({ enabled: false });
   assert.deepEqual([done.status, await done.json()], [200, { state: "on", editable: true, operation }]);
   assert.deepEqual(sent.map(({ path, body }) => [path, body]), [["/sandbox", { enabled: false }]]);
-  for (const [status, words] of [[403, /host operator/], [429, /busy/]] as const) await t.test(String(status), async (t) => {
+  for (const [status, words] of [[403, /oma sandbox enable/], [429, /busy/]] as const) await t.test(String(status), async (t) => {
     await services(t, { fail: { sandbox: status } });
     const refused = await change({ enabled: true });
     assert.equal(refused.status, status);

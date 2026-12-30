@@ -234,7 +234,7 @@ class Builder:
             "--entrypoint", "oma-gate", settings.image, env=client_environment({_WEB_TOKEN: box.opened.web_token}))
 
     def _session(self, box: Box, origin: Origin, engine: Engine, private: str) -> None:
-        memory = min(4 * _GIB, engine.memory * 3 // 4 or 4 * _GIB)
+        memory = _memory_limit(self._settings.memory_mb, engine)
         mounts = [word for mount in box.opened.mounts for word in _bind(mount.path, mount.path, write=mount.write)]
         command = [
             "create", "--name", box.session, *self._labels(box, origin.profile, "session"),
@@ -381,6 +381,14 @@ def _mount_checks(number: int, mount: Mount, probes: list[Path]) -> list[str]:
     checks.append(f"[ -w {quoted} ] || fail readonly {number}" if mount.write
                   else f"[ ! -w {quoted} ] || fail writable {number}")
     return checks
+
+
+def _memory_limit(chosen_mb: int | None, engine: Engine) -> int:
+    """In bytes. The owner's own limit counts up to all of Docker's memory, which may have shrunk since it was chosen."""
+    if chosen_mb is None:
+        return min(4 * _GIB, engine.memory * 3 // 4 or 4 * _GIB)
+    chosen = chosen_mb * 1024 ** 2
+    return min(chosen, engine.memory or chosen)
 
 
 def _user() -> str:
