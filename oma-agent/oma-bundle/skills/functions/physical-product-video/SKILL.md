@@ -64,6 +64,8 @@ Commands run in `terminal`. `<skill>` is this skill's folder, `<brand>` the bran
 5. **Make it.** `... social_video.py make OUT/storyboard.json OUT` takes 1 to 5 minutes (give it a
    `timeout` of 600). It writes `video.mp4`, `cover.jpg`, `CREDITS.md` and prints PASS or FAIL lines.
    For a FAIL, change the storyboard and make it again.
+   Then lay the script's spoken lines over it: move the file to `OUT/film.mp4`, and write the new `OUT/video.mp4` with
+   `scripts/lay_voice.py` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). Run `check_video.py` on that file.
 6. **Look at the result**: the cover, then `python3 -I <skill>/scripts/check_video.py OUT/video.mp4 --looks OUT/looks`, which writes
    `joins-*.jpg` (each change of scene, frame by frame) and `closing.jpg` (the last seconds). Open each one.
    Then hand over the files. If `CREDITS.md` names a line for the caption, pass it on word for word.

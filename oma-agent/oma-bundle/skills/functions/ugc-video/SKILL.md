@@ -90,10 +90,10 @@ The role with a terminal never reads what strangers wrote, and has no connected 
 
 | The film has | Make it with |
 |---|---|
-| Words on screen, no voice, and a product scene between two clips | The scenes of `physical-product-video`, takes as `clip` |
-| A voice, a presenter, or clips one after another | `cinetic`; load it and `cinetic-studio`. The `clip` scene plays no sound of its own, allows no two clips in a row, and has no place for the label or captions. |
+| Words on screen, and a product scene between two clips | The scenes of `physical-product-video`, takes as `clip` |
+| A presenter, or clips one after another | `cinetic`; load it and `cinetic-studio`. The `clip` scene plays no sound of its own, allows no two clips in a row, and has no place for the label or captions. |
 
-**With `cinetic`:** a take goes in as `<Footage>`, which is picture only. Save its voice as a file of its own and place it with `<Cues>` on the same frame:
+**With `cinetic`:** a take goes in as `<Footage>`, which is picture only. A presenter's own voice is saved as a file and placed with `<Cues>` on the same frame:
 `ffmpeg -v error -y -ss <start> -t <seconds> -i take.mp4 -vn -ar 48000 public/voice/<take>.wav`
 Its rule against generated pictures doesn't count for approved takes. Keep the opening in one constant, and render once for each value.
 
@@ -103,7 +103,7 @@ Its rule against generated pictures doesn't count for approved takes. Keep the o
 - **Captions** carry every spoken word, 2 to 4 words at a time, bold and white with a dark edge, just above the bottom fifth. When the spoken line is the line on screen, show it once.
 - **When a voice starts and stops:** `ffmpeg -hide_banner -nostats -i take.mp4 -af silencedetect=noise=-35dB:d=0.25 -f null -`. Spread the caption's groups between the two times by their length.
 - **Label:** "AI presenter", 40 px or larger, on a plain dark plate, just below the top 12 % of the frame. The same place in every frame, also over photos, the closing and the cover.
-- **Sound:** the voice leads; the music sits about 10 dB under it ([sound](../physical-product-video/references/sound.md)). All openings on one account share one track. From a take, use only the speech. Never a silent film.
+- **Sound:** a `hands` film gets its music in the edit, and its voice after it with `lay_voice.py` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)), once for each opening. The voice leads; the music sits about 10 dB under it. All openings on one account share one track. From a take, use only the speech. Never a silent film.
 
 ## The check
 1. `check_video.py <video> --format reel --credits CREDITS.md --cover cover.jpg`, in the scripts of `physical-product-video` (`short` for Shorts and TikTok), on every cut. For a FAIL, change the film and make it again. It cannot see a wrong product, a wrong hand or a missing label.

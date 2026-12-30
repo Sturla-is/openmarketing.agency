@@ -16,14 +16,14 @@ A small film with somebody in it. They want something, it goes wrong, the produc
 
 | | The video tool | Drawn in code |
 |---|---|---|
-| Steps below | 1 and 2, then the four here | All |
+| Steps below | 1 and 2, the four here, then 8 and 9 | All |
 | Best length | 20 to 30 seconds, one job | 20 to 30 seconds |
 | Look | One style, said once in the prompt: soft 3D animation, stop motion, paper, or live action with made-up people | Flat shapes |
 
 1. **One sheet for the characters:** the writer makes one picture of each character, from the front, whole, on a plain ground, and looks at it. These pictures and 1 to 4 real photos of the product are the references.
 2. **One prompt for the story,** shot by shot, with the beats of the script: the style, the characters and the place once at the start, then what happens in each shot, and what the face shows. The turn gets the longest shot.
 3. **The check, shot by shot,** from the picture sheet: the same characters from start to end, hands and faces whole, the product as in the photos, no letters. A wrong shot is cut out or made once more.
-4. **The edit** adds the real photo or screen before the ending, the storyteller's voice, the words, the music, the last line and the cover, then steps 8 and 9 from the check on.
+4. **The edit** is a small Cinetic film. Make the project of step 3, without `rig.tsx`. Put the tool's film in it as `<Footage>`, then the real photo or screen before the ending, the words, `<Music>` and the last line. Then do all of step 8, `CREDITS.md` and the cover included, and step 9. The storyteller comes in after the final render: `lay_voice.py` lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. In the tool's film the characters don't speak: only the storyteller does.
 
 ## When to use it
 - The product solves a problem that everybody knows, and you can tell it in two sentences.
@@ -73,7 +73,7 @@ In the `product-social` play, the writer does steps 1 and 2 and the video maker 
 8. **The final and the checks.** `CINETIC_CONCURRENCY=2 node scripts/frames.mjs final` writes `out/main.mp4`. Two finals at most.
    - Copy it to `video.mp4`, and write `CREDITS.md` with `node scripts/sfx.mjs credits`. Take the cover from the film, at a second with a large face and short words: `ffmpeg -v error -y -ss <second> -i video.mp4 -frames:v 1 -q:v 2 cover.jpg`.
    - `check_video.py video.mp4 --format reel|short --credits CREDITS.md --cover cover.jpg`, in the scripts of `physical-product-video`. For a FAIL, change the film.
-   - With a voice: `python3 -I <this skill>/scripts/voice.py check video.mp4 <film folder>`. It fails a line that the music or an effect covers.
+   - With a voice in a film drawn in code: `python3 -I <this skill>/scripts/voice.py check video.mp4 <film folder>`. It fails a line that the music or an effect covers.
    - Make the frame sheets, and the joins and the closing with `check_video.py video.mp4 --looks <folder>`. Look at every row ([looking at the joins](../../oma/oma-campaigns/references/video-types.md#looking-at-the-joins)).
    - Watch it as a stranger, on the frame sheets without the script: who is it about, what do they want, what helped? When one answer is missing, change the pictures, not the words.
 9. **Hand over** `video.mp4`, `cover.jpg`, `CREDITS.md`, the character sheet, the frame sheets, `joins-*.jpg`, `closing.jpg` and the path of every original file the film shows. This function does not post.
@@ -92,7 +92,7 @@ In the `product-social` play, the writer does steps 1 and 2 and the video maker 
 **Every story has a storyteller.** Leave the voice out only for a reason that stands on the card ([when nobody speaks](../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)).
 
 - **It says the words on screen, and nothing else.** One storyteller, and one voice for each character who speaks. Never the voice of a real person.
-- It is made on this computer, free, with the kit of `screen-tutorial`: `bash <screen-tutorial>/scripts/setup.sh <campaign work folder>/tutorial-kit`, once. No such skill, or a line that starts with `MISSING`: make the film without a voice and say so on the card.
+- It is made on this computer, free, with the kit of `screen-tutorial`: `bash <screen-tutorial>/scripts/setup.sh saves/tutorial-kit`, once, in the video maker's own folder. All voices of the campaign come from this one kit. No such skill, or a line that starts with `MISSING`: make the film without a voice and say so on the card.
 - Write `voice/<id>/script.json` in that kit. A name that is read wrong gets its sound in `say`:
   ```json
   { "voice": "bf_emma", "speed": 0.95, "say": { "Sipling": "Sip-ling" }, "lines": [

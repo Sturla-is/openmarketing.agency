@@ -65,28 +65,28 @@ In week 3 one video idea is a story, 24 seconds: a paper map rides to work in an
 # Script: detail, `physical-product-video`, `hero`, Reel, about 17 s
 Story: You believe the ride home is lost when the sky turns black, but the bag is waxed. Then the rain runs off it, and in the end only you are wet.
 Point: Rain runs off the bag, and mud wipes off.
-Facts: waxed cotton canvas; rain runs off; clean with a damp cloth; 18 litres (product facts, lines 4, 5, 9, 2)
+Facts: waxed cotton canvas; rain runs off; clean with a damp cloth (product facts, lines 4, 5, 9)
 Material: roll-olive, roll-buckle, roll-navy, roll-bike, roll-rust, roll-sand
 Mood: acoustic uplifting carefree
 | # | Words on screen | What happens | Picture |
 |---|---|---|---|
-| 1 | Black sky, long ride | falls, lands, bounces | roll-olive |
-| 2 | Your bag? *Waxed* | the camera passes close over the buckle | roll-buckle |
-| 3 | The mud wipes off | a cloth wipes the mud away | roll-navy |
-| 4 | 18 litres on your back | in use, on the bike | roll-bike |
-| 5 | Off the bag. *Not you* | changes from olive to rust to sand | roll-olive, roll-rust, roll-sand |
+| 1 | Black sky. *Long ride* | falls, lands, bounces | roll-olive |
+| 2 | Your bag doesn't mind | the camera passes close over the buckle | roll-buckle |
+| 3 | Tomorrow, nobody will know | a cloth wipes the mud away | roll-navy |
+| 4 | Rain runs off the bag | in use, on the bike | roll-bike |
+| 5 | And off you? *Not so much* | changes from olive to rust to sand | roll-olive, roll-rust, roll-sand |
 Spoken:
-1 (3 s): Black sky. Long ride home.
-2 (3 s): Your bag doesn't mind. It's waxed.
-3 (3 s): The mud will wipe off.
-4 (3 s): Eighteen litres, and rain runs off.
-5 (3 s): Off the bag. Not off you.
+1 (3 s): Black sky. Long ride.
+2 (3 s): Your bag doesn't mind.
+3 (3 s): Tomorrow, nobody will know.
+4 (3 s): Rain runs off the bag.
+5 (3 s): And off you? Not so much.
 Use: beat 4, roll-bike
 Closing: Roll 18: which is yours? + hobblestow.example
 ```
 
 - **Video card:** `drop`, `closeup`, `step` with `wipe`, `photo`, `swap`, `end`. Every line of the check says PASS. Opening `drop` with roll-olive; the track needs no credit line.
-- **Look and voice:** the type set is `friendly`, the colours are the olive and sand of the shop. `brand-voice.md` says: short, dry, no exclamation marks, "bag" and never "backpack solution". So the last spoken line is "Off the bag. Not off you." and not "Say goodbye to wet stuff!"
+- **Look and voice:** the type set is `friendly`, the colours are the olive and sand of the shop. `brand-voice.md` says: short, dry, no exclamation marks, "bag" and never "backpack solution". So the last spoken line is "And off you? Not so much." and not "Say goodbye to wet stuff!"
 - **Caption:** "Rain runs off it. Mud wipes off with a damp cloth. The Roll 18 is waxed cotton canvas, in four colours. Which one would you carry? See them all: link in bio."
 - **The Short on Wednesday:** the same facts, a new cut. It opens on the word WAXED with roll-rust, uses another track and shows the seam. Title: "Does waxed canvas keep rain out? The Roll 18 bag". The description names hobblestow.example in words.
 - **A comment on Tuesday:** "How much and do you ship to Leeds?" Public reply: "Thanks for asking! Send us a message and we'll help you there." One private reply gives what the product facts hold. The reply log has both.

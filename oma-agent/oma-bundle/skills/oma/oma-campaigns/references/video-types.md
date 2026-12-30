@@ -56,7 +56,7 @@ Take the product out of the line. When nothing is left, it is a product show: wr
 **2. The spoken lines, before the shots.** Write them as one short text and read it aloud: it has to work with closed eyes.
 - The first line opens something in 3 seconds: a plan, a problem, a belief, a question. The last one closes it, best with a small surprise.
 - **It tells what the picture doesn't show.** "Now the strap goes back" is a caption. "You went with back" is a story.
-- About 2 words a second, and quiet for a third of the film. Short sentences, as people talk, in the brand's voice. "You", or the thing itself as the character. A list of features is no text.
+- At most 2 words a second over the whole film, with a breath between two lines. Short sentences, as people talk, in the brand's voice. "You", or the thing itself as the character. A list of features is no text.
 
 **3. Then the shots,** one for each line, and only then the prompt for the video tool or the scenes.
 
@@ -69,9 +69,14 @@ The role with `terminal` makes it, free, on this machine. "Nobody can hear" is n
 1. **Once for the campaign:** `bash <screen-tutorial>/scripts/setup.sh saves/tutorial-kit`, in the video maker's own folder, where it stays. It brings a voice engine and a transcriber. Of `screen-tutorial` use only this kit: the rest is about web apps. Then choose the brand's voice ([how](../../../functions/brand-look/references/voice.md)) and save it as `voice` in `look.json`. A connected voice service that the owner already uses comes first.
 2. **The lines:** `voice/<id>/script.json` in the kit, with `at`, the second of the film where each line starts ([its shape](../../../functions/story-video/SKILL.md#the-voice)). From the kit folder: `node voice.mjs voice/<id>/script.json voice/<id>`.
 3. **Fit it to the film.** Each line ends before the next starts, and before its shot is over. Too long: `speed` up to 1.1. Still too long: back to the writer for fewer words. Never cut a word, and never slow the film down.
-4. **The check:** `.venv/bin/python -I words.py voice/<id>/narration.wav words.json`. The words match the script, the brand's name included. A name that is read wrong gets its sound in `say`.
-5. **The mix:** the voice leads at about -14 LUFS, and the music is about 10 dB under it while somebody speaks.
-6. **A presenter who is seen speaking** has the voice of the video tool, made in the same job ([A presenter](generated-video.md#a-presenter)). Never lay another voice over a mouth that moves.
+4. **Check the words:** `.venv/bin/python -I words.py voice/<id>/narration.wav words.json`. They match the script, the brand's name included. A name that is read wrong gets its sound in `say`.
+5. **Lay it over the finished film,** whatever made it (the scenes, `cinetic`, or the video tool's film after the edit). The film has its music already:
+   `python3 -I <physical-product-video>/scripts/lay_voice.py film.mp4 <kit>/voice/<id>/script.json <kit>/voice/<id> video.mp4`
+   It puts each line on its `at`, lowers the music under it and brings the film to -14 LUFS. When a line has no room it says which one, and writes nothing. (`narration.wav` is only for step 4: its lines follow each other without the film's times.) Only a film whose drawn mouths move takes [its own way](../../../functions/story-video/SKILL.md#the-voice).
+6. **Check the finished film** with `words.py video.mp4 words.json`: every line is still understood over the music. Then run the play's other checks on this file.
+7. **A presenter who is seen speaking** has the voice of the video tool, made in the same job ([A presenter](generated-video.md#a-presenter)). Never lay another voice over a mouth that moves.
+
+**The kit speaks English only.** For another language a connected voice service speaks: the writer makes one file for each line and puts the links on the card, and the video maker saves them as `voice/<id>/lines/<line id>.mp3`. Check each file with `words.py <file> words.json <language code>`, such as `de`. Without such a service, make the film with the words on screen, and tell the owner once what to connect.
 
 A line that starts with `MISSING` in step 1: tell the owner once, and make the film with the words on screen until it is there.
 

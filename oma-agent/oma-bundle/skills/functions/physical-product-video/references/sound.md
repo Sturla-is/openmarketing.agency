@@ -112,5 +112,7 @@ YouTube's own libraries need a signed-in person. Fetch only the tracks you need:
 ## 6. The voice
 
 A voice tells the story of the video. When nobody speaks, the reason stands on the card
-([About something, told by a voice](../../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)). Use the voice in the brand's `look.json` (`brand-look` picks it). Bring the voice to
--14 LUFS and the bed to about -24, drop effects that land on a word, and caption every spoken word.
+([About something, told by a voice](../../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)). Use the voice in the brand's `look.json` (`brand-look` picks it).
+`lay_voice.py` (in `scripts/`) lays it over the finished video with its music and effects, and sets the levels:
+[Making the voice](../../../oma/oma-campaigns/references/video-types.md#making-the-voice). Put no effect on a word, and
+caption every spoken word.
