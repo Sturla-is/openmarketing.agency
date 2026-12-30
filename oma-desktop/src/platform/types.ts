@@ -33,7 +33,12 @@ export type MenuActions = { open(): void; pause(paused: boolean): void; startNow
 export interface MenuBar { show(actions: MenuActions): { update(state: MenuState): void; remove(): void } }
 
 export type PowerChange = 'battery' | 'plugged-in' | 'sleep' | 'wake';
-export interface PowerSource { onBattery(): boolean; onChange(use: (change: PowerChange) => void): Unsubscribe }
+export interface PowerSource {
+  onBattery(): boolean;
+  /** 0 to 100, or null when the computer doesn't say. */
+  batteryPercent(): Promise<number | null>;
+  onChange(use: (change: PowerChange) => void): Unsubscribe;
+}
 
 export interface Platform {
   files: FileLocations; sandbox: SandboxLocation; processes: ProcessControl;

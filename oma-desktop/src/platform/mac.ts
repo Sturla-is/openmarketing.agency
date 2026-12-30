@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { app, Menu, nativeImage, powerMonitor, Tray, type MenuItemConstructorOptions } from 'electron';
+import { batteryPercent } from './battery';
 import { menuLines } from './menu';
 import { stopLeftovers } from './processes';
 import type { MenuState, Platform, PowerChange } from './types';
@@ -47,6 +48,7 @@ export const mac = (assets: string): Platform => ({
   },
   power: {
     onBattery: () => powerMonitor.isOnBatteryPower(),
+    batteryPercent,
     onChange(use) {
       const added = (Object.keys(events) as PowerChange[]).map(change => {
         const listener = () => use(change);

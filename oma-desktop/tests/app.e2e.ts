@@ -80,7 +80,7 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
   await shot('3-website');
   assert.doesNotMatch(page.url(), /login|register|agent-setup/);
   assert.doesNotMatch(await text(), /hermes|docker|terminal/i);
-  assert.deepEqual(Object.keys(readJson(at.file('power'), {})), ['onBattery', 'asleep', 'resumedAt', 'online']);
+  assert.deepEqual(Object.keys(readJson(at.file('power'), {})), ['onBattery', 'batteryPercent', 'asleep', 'resumedAt', 'online']);
   assert.equal(await app!.evaluate(({ app }) => app.getLoginItemSettings().openAtLogin), false);
   for (const file of ['oma-app.log', 'oma-console.log', 'oma-gateway.log', 'oma-workspace.log', 'oma-broker.log', 'oma-kanban.log']) {
     const written = readFileSync(join(at.logs, file), 'utf8');

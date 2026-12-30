@@ -12,6 +12,6 @@ export const windows = (): Platform => ({
   processes: { background: later('process priority'), stopLeftovers: later('stopping its processes') },
   login: { isOn: later('start at login'), set: later('start at login'), startedAtLogin: later('start at login') },
   menuBar: { show: later('the icon beside the clock') },
-  power: { onBattery: later('battery and sleep'), onChange: later('battery and sleep') },
+  power: { onBattery: later('battery and sleep'), batteryPercent: later('battery and sleep'), onChange: later('battery and sleep') },
   windowShown: later('the window'),
 });

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { targetOf } from '../src/main/links';
 import { watchPower } from '../src/main/power';
+import { percentOf } from '../src/platform/battery';
 import { onlyCopy } from '../src/main/single';
 import { readTasks, setPaused, startNow } from '../src/main/tasks';
 import { menuLines } from '../src/platform/menu';
@@ -32,21 +33,38 @@ test('a second copy ends, and the first one shows its window', () => {
   assert.equal(shown, 1);
 });
 
+test('the battery level comes from what macOS prints', () => {
+  const line = (rest: string) => `Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22937699)\t${rest}`;
+  assert.equal(percentOf(line('89%; discharging; 3:35 remaining present: true')), 89);
+  assert.equal(percentOf(line('9%; discharging; (no estimate) present: true')), 9);
+  assert.equal(percentOf(line('100%; charged; 0:00 remaining present: true')), 100);
+  for (const text of ['', "Now drawing from 'AC Power'\n", " -SomeUPS-1 (id=1)\t40%; charging"]) assert.equal(percentOf(text), null);
+});
+
 test('power.json follows the battery, sleep, wake and the internet', async () => {
   const file = join(dir, 'power.json'), read = () => JSON.parse(readFileSync(file, 'utf8'));
-  let battery = false, online = true, tell: (change: PowerChange) => void = () => {}, removed = false;
+  let battery = false, percent: number | null = 80, online = true, tell: (change: PowerChange) => void = () => {}, removed = false;
   const power = watchPower({ file, everyMs: 5, online: () => online, now: () => new Date('2026-12-30T10:00:00Z'),
-    source: { onBattery: () => battery, onChange: use => { tell = use; return () => { removed = true; }; } } });
-  assert.deepEqual(read(), { onBattery: false, asleep: false, resumedAt: null, online: true });
+    source: { onBattery: () => battery, batteryPercent: async () => percent, onChange: use => { tell = use; return () => { removed = true; }; } } });
+  const soon = () => new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(read(), { onBattery: false, batteryPercent: null, asleep: false, resumedAt: null, online: true });
   assert.equal(statSync(file).mode & 0o777, 0o600);
   battery = true; tell('battery');
-  assert.equal(read().onBattery, true);
+  await soon();
+  assert.deepEqual([read().onBattery, read().batteryPercent], [true, 80]);
+  percent = 9;
+  await soon();
+  assert.equal(read().batteryPercent, 9);
+  percent = null;
+  await soon();
+  assert.deepEqual([read().onBattery, read().batteryPercent], [true, null]);
   tell('sleep');
   assert.equal(read().asleep, true);
   battery = false; tell('wake');
-  assert.deepEqual(read(), { onBattery: false, asleep: false, resumedAt: '2026-12-30T10:00:00.000Z', online: true });
+  await soon();
+  assert.deepEqual(read(), { onBattery: false, batteryPercent: null, asleep: false, resumedAt: '2026-12-30T10:00:00.000Z', online: true });
   online = false;
-  await new Promise(resolve => setTimeout(resolve, 40));
+  await soon();
   assert.equal(read().online, false);
   power.stop();
   assert.equal(removed, true);
