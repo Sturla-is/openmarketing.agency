@@ -34,6 +34,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
 (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = {}; };
 
 const { plainWords, stillStarting } = require("../lib/desktop/plain-words") as typeof import("../lib/desktop/plain-words");
+const { recordHostKeys } = require("../lib/server/settings/host-keys") as typeof import("../lib/server/settings/host-keys");
 const { loadAgentWorkspace, WorkspaceRequestError } = require("../lib/server/agent/agent-workspace") as typeof import("../lib/server/agent/agent-workspace");
 const { agentStatus } = require("../lib/server/agent/agent-chat") as typeof import("../lib/server/agent/agent-chat");
 const { loadChatHistory } = require("../lib/server/chat/chat-history") as typeof import("../lib/server/chat/chat-history");
@@ -98,6 +99,23 @@ test("messages for someone who runs a server become plain ones", () => {
   ]) assert.equal(plainWords(text), plain);
   // Words the code compares, and an app's own names, stay as they are.
   for (const text of ["Unknown workspace request.", "Campaign not found.", "Bot → Privileged Gateway Intents", stillStarting]) assert.equal(plainWords(text), text);
+});
+
+test("a model that fails asks to wait only when the app brings its key; an owner's own key is checked in Settings", (t) => {
+  const failures = ["The model provider’s API key has expired. Replace it in Settings, then try again.",
+    "The model provider rejected authentication. Check the provider API key in Settings.",
+    "The model provider could not serve the selected model. Check the model ID in Settings.",
+    "oma-agent could not connect to the model provider. Check the provider base URL in Settings."];
+  t.after(() => { getDb().prepare("DELETE FROM host_keys").run(); });
+  for (const text of failures) {
+    configure({ desktop: true });
+    getDb().prepare("DELETE FROM host_keys").run();
+    assert.equal(plain(text), "OMA can’t use your AI model. Check the model and its key in Settings.");
+    recordHostKeys();
+    assert.equal(plain(text), "OMA can’t use its AI model right now. Try again in a moment.");
+    configure({ desktop: false });
+    assert.equal(plain(text), text);
+  }
 });
 
 test("the Channels page never says that OMA itself is still starting when only the channels don't run", () => {

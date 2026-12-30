@@ -1,4 +1,5 @@
-import { plainWords } from "../../desktop/plain-words";
+import { modelFailed, plainWords } from "../../desktop/plain-words";
+import { hostSuppliesKeys } from "../settings/host-keys";
 import { isDesktop } from "../shared/desktop";
 
 /**
@@ -9,5 +10,7 @@ import { isDesktop } from "../shared/desktop";
 export function plain(text: string, failure?: unknown): string {
   if (!isDesktop()) return text;
   const status = failure instanceof Object && "status" in failure ? failure.status : undefined;
-  return plainWords(text, failure === undefined ? undefined : typeof status === "number" ? status : 500);
+  const words = plainWords(text, failure === undefined ? undefined : typeof status === "number" ? status : 500);
+  // With their own model and key, waiting doesn't help: Settings shows the owner both.
+  return words === modelFailed && !hostSuppliesKeys() ? "OMA can’t use your AI model. Check the model and its key in Settings." : words;
 }

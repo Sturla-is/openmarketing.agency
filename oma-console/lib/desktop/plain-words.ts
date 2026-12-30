@@ -19,11 +19,12 @@ const notAnswering = [
   /couldn’t (?:check whether \w+ asked to change|load the (?:tasks that need|drafts waiting for) you|load publications for this campaign|load the campaign’s instructions|read the campaign’s board|read the accounts OMA keeps|read campaign (?:activity|progress) from)/i,
 ];
 const wrong = "Something went wrong. Try again.";
+/** A model with the keys the app brings. `plain` says it differently when the owner set up their own. */
+export const modelFailed = "OMA can’t use its AI model right now. Try again in a moment.";
 
 /** The first that matches replaces the whole message. */
 const whole: [RegExp, string][] = [
-  // The model, whose keys the app brings itself.
-  [/model provider(?:’s API key| rejected| denied| could not serve)|connect to the model provider/i, "OMA can’t use its AI model right now. Try again in a moment."],
+  [/model provider(?:’s API key| rejected| denied| could not serve)|connect to the model provider/i, modelFailed],
   // OMA answered here. Only its channels don't run, and that can stay so: it isn't "still starting".
   [/^the gateway is offline\. saved changes/i, "Channels aren’t running yet. Saved changes apply when they start."],
   [/^gateway offline$/i, "Not running yet"],
