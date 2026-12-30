@@ -921,7 +921,8 @@ def _unconnectable_tools(config: dict) -> list[str]:
     from hermes_cli.oma_campaigns import platform_rules
 
     catalog = integration_catalog()
-    routed = {key for key, binding in saved_bindings(config).items() if binding}
+    routed = {key for key, binding in saved_bindings(config).items()
+              if binding and (hosts_apps() or binding.get("source") != "oma-managed")}
     blocked = [key for key in selected_ids(config)
                if key not in routed and not (key in catalog and connectable(catalog[key]))
                and platform_rules.connect_route(key) != "own_app"]

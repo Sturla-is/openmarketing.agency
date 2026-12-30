@@ -84,6 +84,8 @@ def test_a_plan_with_a_hosted_app_is_refused_with_the_reason(tmp_path, monkeypat
     assert install._unconnectable_tools(config) == []
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert install._unconnectable_tools(config) == ["umami"]
+    managed = {**config, "connections": {"umami": {"source": "oma-managed", "app_id": "umami"}}}
+    assert install._unconnectable_tools(managed) == ["umami"], "nor with the connection it had on a server"
     monkeypatch.setattr(install, "validate_record", lambda *_: None)
     monkeypatch.setattr(install, "_install", lambda *_args, **_kwargs: pytest.fail("It must not be created."))
     staged = tmp_path / "staged.yaml"
