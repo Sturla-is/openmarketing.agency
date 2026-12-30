@@ -2399,6 +2399,11 @@ def test_the_video_tool_gets_the_whole_script_from_the_team_lead_and_makes_all_o
     prompt = guide.split("### The prompt is the whole script\n")[1].split("\n### ")[0]
     assert all(part in prompt for part in ("**Words on screen,**", "**The voice:**", "**Sound:**", "**The last shot:**", "`enable_audio`"))
     assert "generated-video.md#the-prompt-is-the-whole-script" in rules and "generated-video.md#checking-and-finishing-it" in rules
+    story = guide.split("### A story in plain sentences\n")[1].split("\n### ")[0]
+    example = re.search(r"(?m)^> (.+)$", story)[1]
+    low, high = map(int, re.search(r"in (\d+) to (\d+) words", story).groups())
+    assert low <= len(example.split()) <= high and "No subtitles" in example and "**always a `duration`:**" in story
+    assert "REFERENCE SHEET. The first frame is not part of the film" in story and "generated-video.md#two-ways-to-ask-for-it" in rules
     assert (skills / "functions/physical-product-video/scripts/finish_film.py").is_file() and "finish_film.py" in guide
     play = yaml.safe_load((folder / "play.yaml").read_text(encoding="utf-8"))
     paid = [card for card in play["kickoff"] if "video tool make each version" in card["task"]]

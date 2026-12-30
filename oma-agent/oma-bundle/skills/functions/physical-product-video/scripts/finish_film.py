@@ -1,21 +1,27 @@
-"""Finish a film that a video tool made whole: post size, the brand's real logo and address, -14 LUFS. Its voice, words
-and music stay as they are.
+"""Finish a film that a video tool made whole: post size, the brand on it, -14 LUFS. Its voice, words and music stay as
+they are.
 
 Usage:
-  python3 -I finish_film.py OUT.mp4 PART [PART ...] [--end END.png@SECOND] [--over LABEL.png] [--patch SHOT.mp4[@FROM-TO]=SECOND]
-                            [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]] [--cover SECOND]
+  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--watermark high|low|off] [--over LABEL.png]
+                            [--patch SHOT.mp4[@FROM-TO]=SECOND] [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]]
+                            [--cover SECOND]
+  python3 -I finish_film.py OUT.mp4 PART [PART ...] --end END.png@SECOND [the others]
 
   PART     a film, or seconds of it: film.mp4, film.mp4@3-, film.mp4@0-9.5. Several follow each other, which cuts a wrong
            shot out or puts another opening in front: opening-b.mp4@0-3 film.mp4@3-
-  --end    a see-through 1080 x 1920 PNG with the logo and the address, shown from that second to the end
-  --over   a see-through 1080 x 1920 PNG over the whole film, such as the "AI presenter" label
+  --brand  the brand record's folder, with its config.yaml. A small see-through logo stands at the top right while the film
+           runs, and a card with the logo and the address comes after its last picture. Both are made from the record.
+  --line   one short line under the address, such as "Join the club". Only what the plan names as the next step.
+  --watermark  high (the default); low, under words that stand at the top of the film; off, when the owner doesn't want it
+  --end    in place of --brand: a see-through 1080 x 1920 PNG, shown over the film from that second to the end
+  --over   a see-through 1080 x 1920 PNG over the whole film, such as the "AI presenter" label. The brand's card has none.
   --patch  the picture of a shot that was made again, laid over the film from that second. The film's sound goes on.
   --track  a licensed track in place of all the film's sound, for a film whose own voice failed. lay_voice.py comes next.
   --under  a licensed track under the film's own sound, for a film whose voice is right and whose music is thin or stops
   --cover  the second of the finished film that becomes cover.jpg beside OUT: give each post a folder of its own
 
 Exit 0: done. 2: wrong usage, a missing tool or a file that doesn't fit; nothing is written.
-Needs ffmpeg, ffprobe and numpy.
+Needs ffmpeg, ffprobe and numpy. --brand also needs Pillow and a YAML reader, which OMA's own python3 has.
 """
 import argparse
 import json
@@ -33,6 +39,8 @@ from sv.sound import NoSound
 W, H, FPS = 1080, 1920, 30
 JOIN = 0.01  # seconds of fade on both sides of a cut, so that it doesn't click
 END_FADE = 0.3  # seconds in which the logo comes in
+CARD, CARD_QUIET = 1.8, 1.4  # seconds of the brand's card, with music under it and without: a longer silence fails the check
+CARD_RISE = 0.25  # seconds in which the card comes up from below
 TRACK_OUT = 1.2  # seconds in which a licensed track goes out
 FIT = f"fps={FPS},scale={W}:{H}:flags=lanczos,setsar=1,format=yuv420p"
 
@@ -107,8 +115,30 @@ def track(text, seconds):
     return music
 
 
-def picture(args, parts, total, out):
-    """The film's picture at post size, with the patches, the label and the ending on it, without sound."""
+def branded(args, folder):
+    """The mark and the card of the brand as files, and the frames the card takes."""
+    try:
+        import oma_session
+        oma_session.packages({"PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"})
+        from sv import brand, branding
+    except ImportError as error:
+        stop(f"--brand needs Pillow and a YAML reader ({error}): run it with OMA's own python3.")
+    try:
+        record = brand.load(args.brand)
+    except brand.NoBrand as error:
+        stop(str(error))
+    if not record.url:
+        stop(f"{record.folder / 'config.yaml'} has no website url: the last card shows the address.")
+    mark, card = folder / "mark.png", folder / "card.png"
+    if args.watermark != "off":
+        branding.watermark(record, low=args.watermark == "low").save(mark)
+    branding.card(record, args.line).save(card)
+    print(f"brand: {record.name}, {record.url}, logo: {branding.logo_of(record)[1]}")
+    return None if args.watermark == "off" else mark, card, round((CARD if args.under or args.track else CARD_QUIET) * FPS)
+
+
+def picture(args, parts, total, out, mark=None, card=None, held=0):
+    """The film's picture at post size, with the patches, the brand, the label and the ending on it, without sound."""
     seconds = total / FPS
     command, graph = ["ffmpeg", "-nostdin", "-v", "error", "-y"], []
     for n, (file, first, count) in enumerate(parts):
@@ -126,9 +156,18 @@ def picture(args, parts, total, out):
         graph.append(f"[{at}:v]trim=start={first},setpts=PTS-STARTPTS,{FIT},trim=end_frame={count},setpts=PTS-STARTPTS+{begin / FPS}/TB[s{at}]")
         graph.append(f"[v{shown}][s{at}]overlay=0:0:eof_action=pass:enable='between(n,{begin},{begin + count - 1})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
+    if mark:
+        command += overlay(mark)
+        graph.append(f"[v{shown}][{at}:v]overlay=0:0:enable='lt(n,{total})'[v{shown + 1}]")
+        at, shown = at + 1, shown + 1
+    if card:
+        command += overlay(card)
+        graph.append(f"[v{shown}]tpad=stop_mode=clone:stop={held}[long]")
+        graph.append(f"[long][{at}:v]overlay=x=0:y='H*pow(max(0,1-(t-{seconds})/{CARD_RISE}),3)':enable='gte(n,{total})'[v{shown + 1}]")
+        at, shown = at + 1, shown + 1
     if args.over:
         command += overlay(args.over)
-        graph.append(f"[v{shown}][{at}:v]overlay=0:0[v{shown + 1}]")
+        graph.append(f"[v{shown}][{at}:v]overlay=0:0:enable='lt(n,{total})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
     if args.end:
         file, _, second = args.end.rpartition("@")
@@ -139,7 +178,7 @@ def picture(args, parts, total, out):
         graph.append(f"[{at}:v]format=rgba,fade=in:st={begin}:d={END_FADE}:alpha=1[end]")
         graph.append(f"[v{shown}][end]overlay=0:0:enable='gte(t,{begin})'[v{shown + 1}]")
         shown += 1
-    command += ["-filter_complex", ";".join(graph), "-map", f"[v{shown}]", "-frames:v", str(total), "-r", str(FPS), "-c:v", "libx264", "-crf", "17",
+    command += ["-filter_complex", ";".join(graph), "-map", f"[v{shown}]", "-frames:v", str(total + held), "-r", str(FPS), "-c:v", "libx264", "-crf", "17",
                 "-preset", "medium", "-pix_fmt", "yuv420p", str(out)]
     run = subprocess.run(command, check=False, capture_output=True, text=True)
     if run.returncode:
@@ -150,6 +189,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Finish a film that a video tool made whole.")
     parser.add_argument("out")
     parser.add_argument("parts", nargs="+", metavar="PART")
+    parser.add_argument("--brand")
+    parser.add_argument("--line", default="")
+    parser.add_argument("--watermark", choices=("high", "low", "off"))
     parser.add_argument("--end")
     parser.add_argument("--over")
     parser.add_argument("--patch", action="append", default=[])
@@ -159,6 +201,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.track and args.under:
         stop("--track takes the place of the film's sound and --under keeps it: give one of them.")
+    if args.brand and args.end:
+        stop("--brand makes the ending from the brand record and --end is one you made: give one of them.")
+    if not args.brand and (args.line or args.watermark):
+        stop("--line and --watermark belong to --brand.")
     parts = [piece(text) for text in args.parts]
     if Path(args.out).resolve() in {Path(file).resolve() for file, *_ in parts}:
         stop("OUT has to be another file than the tool's film: keep the film as it came.")
@@ -166,20 +212,26 @@ def main(argv=None):
     seconds = total / FPS
     if args.cover is not None and not 0 <= args.cover < seconds:
         stop(f"--cover {args.cover}: the film runs {seconds:.2f} s.")
-    sound = track(args.track, seconds) if args.track else sound_of(parts)
-    if args.under:
-        music = track(args.under, seconds)
-        sound = sound + music * 10 ** ((level(sound) - UNDER - level(music)) / 20)
     with tempfile.TemporaryDirectory() as folder:
+        mark, card, held = branded(args, Path(folder)) if args.brand else (None, None, 0)
+        whole = seconds + held / FPS
+        sound = track(args.track, whole) if args.track else sound_of(parts)
+        if held and not args.track:
+            size = int(JOIN * RATE)
+            sound[-size:] *= np.linspace(1, 0, size)[:, None]
+            sound = np.concatenate([sound, np.zeros((held * RATE // FPS, 2))])
+        if args.under:
+            music = track(args.under, whole)
+            sound = sound + music * 10 ** ((level(sound) - UNDER - level(music)) / 20)
         silent, still = Path(folder) / "picture.mp4", Path(folder) / "cover.jpg"
-        picture(args, parts, total, silent)
+        picture(args, parts, total, silent, mark, card, held)
         if args.cover is not None:
             run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(args.cover), "-i", str(silent), "-frames:v", "1", "-q:v", "2",
                                   str(still)], check=False, capture_output=True, text=True)
             if run.returncode or not still.is_file():
                 stop(f"--cover {args.cover}: ffmpeg could not take that frame. {run.stderr[-300:]}")
         loud, peak = master(silent, sound, args.out)
-        print(f"wrote {args.out}: {W}x{H}, {seconds:.2f} s, {loud:.1f} LUFS, peak {peak:.1f} dB")
+        print(f"wrote {args.out}: {W}x{H}, {whole:.2f} s, {loud:.1f} LUFS, peak {peak:.1f} dB")
         if args.cover is not None:
             cover = Path(args.out).with_name("cover.jpg")
             shutil.move(still, cover)
