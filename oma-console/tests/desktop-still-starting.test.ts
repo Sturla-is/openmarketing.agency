@@ -47,6 +47,7 @@ const { HermesChat } = require("../components/chat/hermes-chat") as typeof impor
 const { HomeView } = require("../app/(console)/(workspace)/home/home-view") as typeof import("../app/(console)/(workspace)/home/home-view");
 const { plain } = require("../lib/server/desktop/plain") as typeof import("../lib/server/desktop/plain");
 const { readCampaignTasks } = require("../lib/server/campaigns/blocked-tasks") as typeof import("../lib/server/campaigns/blocked-tasks");
+const { callMcpAppTool } = require("../lib/server/chat/mcp-apps") as typeof import("../lib/server/chat/mcp-apps");
 const activity = require("../app/api/campaigns/[id]/activity/route") as { GET: (request: Request, context: object) => Promise<Response> };
 
 const technical = /OMA_|oma-agent|gateway|API key|agent workspace|kanban|docker|HTTP/i;
@@ -214,6 +215,24 @@ test("a campaign's activity and tasks: still starting only while OMA doesn't ans
   configure({ desktop: true });
   assert.equal(await read(), stillStarting);
   assert.equal(await tasks(), stillStarting);
+});
+
+test("an app view's tool call that OMA answered with an error isn't still starting", async () => {
+  let status = 502;
+  const server = createServer((_request, response) => response.writeHead(status, { "Content-Type": "application/json" }).end("{}"));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async () => (await callMcpAppTool("call_weather", { name: "refresh" })).body as { error: string };
+  try {
+    configure({ desktop: true, address });
+    for (const [answer, words] of [[502, "Something went wrong. Try again."], [500, "OMA couldn’t complete this tool call."], [503, stillStarting]] as const) {
+      status = answer;
+      assert.equal((await call()).error, words);
+    }
+    configure({ desktop: false, address });
+    status = 502;
+    assert.equal((await call()).error, "oma-agent couldn’t complete this tool call (HTTP 502).");
+  } finally { await new Promise((done) => server.close(done)); }
 });
 
 test("Home and Campaigns say what is really wrong, with Try again", () => {

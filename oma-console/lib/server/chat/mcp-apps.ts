@@ -81,7 +81,7 @@ type AppAnswer = { status: number; body: unknown };
 function relay({ status, payload }: { status: number; payload: unknown }, what: string): AppAnswer {
   if ([200, 403, 404, 409].includes(status) && payload && typeof payload === "object") return { status, body: payload };
   if (status === 422 || status === 400) return { status: 422, body: { error: plain(`oma-agent refused this ${what}.`) } };
-  return { status: 502, body: { error: plain(`oma-agent couldn’t complete this ${what} (HTTP ${status}).`) } };
+  return { status: 502, body: { error: plain(`oma-agent couldn’t complete this ${what} (HTTP ${status}).`, { status }) } };
 }
 
 export async function callMcpAppTool(toolCallId: unknown, input: unknown): Promise<AppAnswer> {
