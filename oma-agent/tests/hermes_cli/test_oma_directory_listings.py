@@ -1761,10 +1761,22 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
         with pytest.raises(WorkspaceError, match="Restart OMA") as broken:
             call()
         assert broken.value.status == 502  # it will not pass, so Approvals shows the words
+    # Without a window nobody works in one. So a waiting card's page is still kept awake, and a lost one is still noticed.
+    directory_live._touched.clear()
+    sent.clear()
+    assert directory_live.keep_open(home, "demo", step) is True
+    assert [path for method, path, _ in sent if method == "POST"]
+    tabs[:] = [{"tabId": "t-2", "url": "https://other.example/"}]
+    directory_live._touched.clear()
+    assert directory_live.keep_open(home, "demo", step) is False
+    assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 1
     window["state"] = "busy"
     with pytest.raises(WorkspaceError, match="did not answer") as passing:
         campaign_live_screen(root, "demo", publication_id)
     assert passing.value.status == 503
+    # That passes, and the person may be working there: nothing is closed, and no page counts as lost.
+    assert directory_live.keep_open(home, "demo", step) is True
+    assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
     window["state"] = "closed"
     tabs[:] = [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
     window["error"] = "spawn failed"
@@ -1808,12 +1820,13 @@ def test_on_the_desktop_done_on_one_card_leaves_the_window_to_the_card_the_perso
     assert press("card-b", True) == "open"
     assert press("card-a", False) == "open"
     assert told == [True]
-    # Both are on the person's screen. Done on both at once, before OMA knows that either step is over.
-    assert directory_live.screen(tmp_path, "demo", "card-a")["state"] == "open"
+    # The person asked for the window on both. Done on both at once, before OMA knows that either step is over.
+    assert press("card-a", True) == "open"
     assert press("card-b", False) == "open"
     assert press("card-a", False) == "done"
-    # C waits too, but nobody has looked at it: the window doesn't stay on the screen for that.
+    # C waits too, and the person paged past it: the window doesn't stay on the screen for that.
     assert press("card-a", True) == "open"
+    assert directory_live.screen(tmp_path, "demo", "card-c")["state"] == "open"
     assert press("card-a", False) == "done"
     # B is over from elsewhere, such as the chat.
     assert press("card-b", True) == "open"

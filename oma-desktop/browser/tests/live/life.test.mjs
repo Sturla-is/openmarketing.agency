@@ -151,7 +151,14 @@ test('a person closes the window of one page, and then of all', { skip, timeout:
     await pause(500);
     assert.deepEqual(await list(), all);
     assert.equal(await evaluate(ask, user, late, 'document.domain'), 'example.com', 'it opens again for the agent');
+    // And one more, which the agent closes after the person has closed its window.
+    const gone = await tab(ask, user);
     await pause(2500);
+    await shut(gone);
+    await pause(500);
+    assert.equal((await list()).length, 4);
+    assert.equal((await ask('DELETE', `/tabs/${gone}?userId=${user}`)).status, 200);
+    assert.deepEqual(await list(), all);
     await shut(mine); await shut(second); await shut(late);
     await pause(300);
     assert.deepEqual(await list(), all, 'Approvals looks before anybody has noticed');

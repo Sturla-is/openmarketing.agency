@@ -283,7 +283,12 @@ class _Camofox:
 
     def _with_person(self) -> bool:
         """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
-        return _desktop() and self.window()["state"] in ("opening", "open")
+        try:
+            return _desktop() and self.window()["state"] in ("opening", "open")
+        except LiveBrowserError as exc:
+            if exc.status == 503:
+                raise  # that passes, and until then nobody may close or reload what the person might be working in
+            return False  # a browser that knows no windows has none to work in
 
     def close_tabs_except(self, sites: set[str]) -> int:
         """Close the session's tabs on any other site; the number closed."""
@@ -522,7 +527,7 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
         raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.") from exc
 
 
-# By publisher: the cards a person has looked at while its window is open. The window is one for all of them.
+# By publisher: the cards on which a person asked for its window since it is open. The window is one for all of them.
 _at_work: dict[str, set[str]] = {}
 
 
@@ -553,7 +558,7 @@ def _window(home: Path, campaign_id: str, card: str, step: dict, opened: bool | 
                 cards.discard(card)  # before the look at the others: of two at once, the last one ends it
             if opened or opened is False and not any(_waits(home, campaign_id, other) for other in list(cards)):
                 shown = browser.window(opened)
-            if opened is not False and shown["state"] in ("opening", "open"):
+            if opened:  # a look alone says nothing: the person may only page past this card
                 cards.add(card)
         return {"mode": "window", "state": shown["state"], "failed": bool(shown.get("error")), "url": step["url"],
                 "reason": step["reason"]}

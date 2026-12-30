@@ -31,6 +31,7 @@ class Fake {
       if (request.method === 'DELETE') await pause(this.closeMs ?? 0);
       if (request.method === 'DELETE' && url.pathname.startsWith('/tabs/')) {
         if (refused) return reply(500, { error: 'It hangs' });
+        if (this.strict && !mine.some(({ tabId, listItemId }) => url.pathname === `/tabs/${tabId}` || url.pathname === `/tabs/group/${listItemId}`)) return reply(404, { error: 'Tab not found' });
         this.tabs.set(id, mine.filter(({ tabId, listItemId }) => url.pathname !== `/tabs/${tabId}` && url.pathname !== `/tabs/group/${listItemId}`));
         return reply(200, { ok: true });
       }
@@ -75,7 +76,7 @@ beforeEach(async () => {
   owners.clear(); shown = [];
   [background, window] = [new Fake('background'), new Fake('window')];
   const system = { browserPid: async (pid) => pid, bringToFront: async () => shown.push('front'), hide: async () => shown.push('hide') };
-  front = new Front({ key: KEY, background, window, system, doneMs: 500 });
+  front = new Front({ key: KEY, background, window, system, doneMs: 500, releaseMs: 1500 });
   fronts.push([front, background, window]);
   front.server.listen(0, '127.0.0.1');
   await once(front.server, 'listening');
@@ -613,4 +614,57 @@ test("a page that the server doesn't close is still there", async () => {
   assert.deepEqual((await list(user)).sort(), [mine, stays].sort());
   await front.close(user);
   assert.equal(await on(user, stays), 'background');
+});
+
+test('the agent can close a page that is open nowhere, and it stays closed', async () => {
+  const pages = [];
+  for (const name of ['one', 'two', 'three', 'stays']) pages.push(await open(user, `https://${name}.example/`));
+  const [one, two, three, stays] = pages, close = async (tab) => (await ask('DELETE', `/tabs/${tab}?userId=${user}`)).status;
+  await front.open(user);
+  window.strict = background.strict = true;
+  shut(user, 0);
+  assert.equal((await list(user)).length, 4); // everybody knows that the person has closed the first one
+  assert.equal(await close(one), 200);
+  shut(user, 0);
+  assert.equal(await close(two), 200, 'nobody has noticed yet that this one is closed');
+  assert.deepEqual((await list(user)).sort(), [three, stays].sort());
+  // One that didn't open again after the move, and no browser that must start for it.
+  background.refuse = (what, { url } = {}) => what === 'POST /tabs' && url.includes('three');
+  await front.close(user);
+  background.refuse = () => false;
+  await background.stop();
+  const { starts } = background;
+  assert.equal(await close(three), 200);
+  assert.equal(background.starts, starts);
+  assert.equal((await list(user)).includes(three), false);
+  assert.equal((await ask('DELETE', `/tabs/unknown?userId=${user}`)).status, 404, 'about any other page the server decides');
+});
+
+test('a window that never closes holds its role up for a while, not for good', { timeout: 30_000 }, async () => {
+  for (const how of ['fails', 'hangs']) {
+    const mine = await open(user), theirs = await open(other);
+    await front.open(user); await front.open(other);
+    if (how === 'fails') window.refuse = (what) => what === `DELETE /sessions/${user}`; else window.closeMs = 9000;
+    const began = Date.now(), closing = front.close(user);
+    await pause(100);
+    assert.equal(await on(user, mine), 'background', how); // the agent waits with its request
+    assert.ok(Date.now() - began < 6000, `${how}: ${Date.now() - began} ms`);
+    await closing;
+    await closed(other); // the whole browser had to end, and the other role comes back too
+    assert.equal(await on(other, theirs), 'background');
+    window.refuse = () => false; window.closeMs = 0;
+    await front.open(other); // and it may have a window again
+    assert.equal(await on(other, theirs), 'window');
+    await front.close(other);
+  }
+});
+
+test('a browser that no longer answers holds up no window for long', { timeout: 30_000 }, async () => {
+  const mine = await open(user);
+  await front.open(user);
+  window.listMs = 12_000; // longer than anybody waits for a list
+  const began = Date.now();
+  await front.close(user);
+  assert.ok(Date.now() - began < 20_000, `${Date.now() - began} ms`);
+  assert.equal(await on(user, mine), 'background');
 });
