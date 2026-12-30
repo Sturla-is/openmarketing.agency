@@ -169,6 +169,7 @@ export class Front {
         const { connection: _c, 'transfer-encoding': _t, 'content-length': length, ...kept } = answer.headers;
         answer.on('error', reject);
         if (!/json/.test(answer.headers['content-type'] ?? '')) {
+          if (response.destroyed) return void answer.resume().on('end', resolve);
           response.writeHead(answer.statusCode, { ...kept, ...(length ? { 'content-length': length } : {}) });
           answer.pipe(response);
           return response.on('close', () => resolve());
@@ -177,7 +178,9 @@ export class Front {
         answer.on('data', (part) => parts.push(part));
         answer.on('end', () => resolve({ status: answer.statusCode, headers: kept, text: Buffer.concat(parts).toString() }));
       });
-      response.on('close', () => { if (!response.writableFinished) there.destroy(); });
+      // Camofox goes on when the agent has given up. Where it may open a session, the role is busy until that is there.
+      const opens = request.method === 'POST' && /^\/(tabs(\/open|\/[^/]+\/navigate)?|sessions\/.+)$/.test(path.split('?')[0]);
+      response.on('close', () => { if (!response.writableFinished && !opens) there.destroy(); });
       there.on('error', reject);
       there.end(body);
     });
@@ -292,8 +295,7 @@ export class Front {
       return true;
     } catch (error) {
       if (held.state === 'open') held.state = state;
-      this.#errors.set(identity, error.message);
-      throw error;
+      throw error; // no word on the card: the window is still there
     }
   }
 
@@ -312,12 +314,10 @@ export class Front {
     let made;
     try {
       if (!await this.#drained(identity, this.busyMs)) throw new Error(BUSY); // better no window than a page cut off
-      await this.background.ending; // it may still save this role's sign-ins, and the window must begin with those
+      await this.background.ending;
       await this.#look(identity, this.background, { mover: true });
-      if (this.background.running) {
-        await this.#read(identity, this.background);
-        await this.#ask(this.background, 'DELETE', sessionOf(identity));
-      }
+      await this.#read(identity, this.background);
+      await this.#leave(identity, this.background);
       pages.left();
       if (!pages.all.length) made = pages.add({ id: randomUUID(), url, group: 'oma' });
       await this.#arrive(identity, this.window);
@@ -325,7 +325,7 @@ export class Front {
     } catch (error) {
       // Back to where it was: the window's session must be gone before the background server may have the role again.
       held.state = 'closing';
-      await this.#release(identity);
+      await this.#leave(identity, this.window);
       if (made) pages.drop([made]);
       await this.#back(identity);
       throw error;
@@ -431,23 +431,27 @@ export class Front {
   }
 
   /**
-   * Ends the role's session in the window server, which saves its sign-ins. It goes on until that is certain, because two
-   * servers must never write one profile: the session has ended, or the process that had it. While others have a window
-   * there, that process stays for `releaseMs`. Then it ends for all of them, saves their sign-ins too, and their pages go back.
+   * Ends the role's session in `server`, which saves its sign-ins. This is the one way out of a server, in both directions,
+   * because two servers must never write one profile. It is over when the server says so, or when the server doesn't run:
+   * one that starts right now has no session of this role yet, and of one that ended nothing may run any more (`ending`).
+   *
+   * A session that doesn't close stays in the background, because everybody's agents work there. A window server ends for
+   * it: at once when nobody else has a window, else after `releaseMs`. That saves everybody's sign-ins, and all pages go back.
    */
-  async #release(identity) {
-    const { pid } = this.window, end = Date.now() + this.releaseMs;
-    for (; pid && this.window.pid === pid && !this.window.gone; await pause(RETRY_MS)) {
-      if (this.#ending) return void await this.window.stop(); // the app ends: that saves every role's sign-ins
-      if (!this.window.running) continue; // it starts for somebody else, or still saves: `server.mjs` limits both
+  async #leave(identity, server) {
+    for (const end = Date.now() + this.releaseMs; server.running;) {
+      if (this.#ending && server === this.window) { await server.stop(); break; } // the app ends, and so does every window
       try {
-        return void await this.#ask(this.window, 'DELETE', sessionOf(identity), undefined, this.releaseMs);
+        return void await this.#ask(server, 'DELETE', sessionOf(identity), undefined, server === this.window ? this.releaseMs : ASK_MS);
       } catch (error) {
+        if (!server.running) break; // it has ended meanwhile
+        if (server === this.background) throw error;
         this.log(`The window of ${identity} didn't close yet: ${error.message}`);
         const others = [...this.#windows].some(([other, { state }]) => other !== identity && state !== 'closing');
-        if (!others || Date.now() >= end) await this.window.stop();
+        if (!others || Date.now() >= end) await server.stop(); else await pause(RETRY_MS);
       }
     }
+    await server.ending;
   }
 
   /** Which pages the agent closes with this path: one, a group of them, or its whole session. */
@@ -485,7 +489,7 @@ export class Front {
       }
       // When it doesn't answer, the pages are what they were at the last look.
       if (pages) await this.#look(identity, this.window, { mover: true }).then(() => this.#read(identity, this.window)).catch(() => {});
-      await this.#release(identity);
+      await this.#leave(identity, this.window);
       this.#of(identity).left();
       if (pages) await this.#arrive(identity, this.background).catch((error) => this.log(`The pages of ${identity} wait: ${error.message}`));
     });

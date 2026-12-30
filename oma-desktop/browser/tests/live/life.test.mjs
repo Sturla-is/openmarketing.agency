@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { platform } from '../../src/platform/index.mjs';
-import { familyOf, signal } from '../../src/processes.mjs';
+import { familyOf, signal, stillRunning } from '../../src/processes.mjs';
 import { CamofoxServer } from '../../src/server.mjs';
 import { asker, evaluate, pause, skip, start } from './support.mjs';
 
@@ -228,6 +228,50 @@ test('a window that opens while the background still stops and saves has the lat
     servers[0].kill('SIGCONT');
     await end();
   }
+});
+
+test('after a crash of the window server its role comes back only when the old browser is gone', { skip, timeout: 110_000 }, async () => {
+  const { browser, folder, servers, ask, end } = await start(), { processes } = platform();
+  const opened = () => readFileSync(join(folder, 'camofox/camofox-background.log'), 'utf8').split('\n').filter((line) => line.includes('"session created"') && line.includes(user)).map((line) => Date.parse(JSON.parse(line).ts));
+  try {
+    const page = await tab(ask, user);
+    await tab(ask, other); // so the background server is awake, and could have the role again at once
+    await evaluate(ask, user, page, signIn('nine'));
+    await browser.openWindow(user);
+    await pause(2500);
+    const server = servers.at(-1), parts = familyOf(server, await processes()), main = parts.filter(({ parent }) => parent === server.pid);
+    assert.equal(main.length, 1);
+    assert.equal(await signal(main, 'SIGSTOP', { processes }), 1); // it hangs, so it doesn't notice that its server is gone
+    assert.ok(server.kill('SIGKILL'));
+    let ran, found;
+    const ends = (async () => { for (let now = Date.now(); stillRunning(main, await processes()).length; now = Date.now()) { ran = now; await pause(50); } })();
+    await until('an answer', async () => { found = await evaluate(ask, user, page, signedIn).catch(() => undefined); return found; }); // an agent tries again after a 503
+    assert.equal(found, 'session=nine|nine');
+    await ends;
+    assert.equal(opened().length, 2);
+    assert.ok(opened()[1] > ran, `the role was open again ${ran - opened()[1]} ms before the old browser was gone`);
+    await until('the end of its parts', async () => !stillRunning(parts, await processes()).length);
+  } finally { await end(); }
+});
+
+test('a sign-in of the last second before the app quits is saved, also while another page is slow', { skip, timeout: 110_000 }, async () => {
+  const { browser, folder, key, ask, end } = await start(), profiles = join(folder, 'camofox/profiles');
+  const saved = () => Math.max(...readdirSync(profiles, { recursive: true }).filter((name) => name.endsWith('storage-state.json')).map((name) => statSync(join(profiles, name)).mtimeMs));
+  try {
+    const first = await tab(ask, user), slow = await tab(ask, user, form);
+    await evaluate(ask, user, first, signIn('early'));
+    await browser.openWindow(user);
+    // Something is new at each look, and a look at the other page takes as long as anybody waits for one.
+    await evaluate(ask, user, first, `setInterval(() => localStorage.setItem('now', Date.now()), 50); 1`);
+    await evaluate(ask, user, slow, `setTimeout(() => { for (const end = Date.now() + 6500; Date.now() < end;); }, 0); 1`);
+    await pause(300);
+    for (const before = saved(); saved() === before;) await pause(10);
+    await pause(1150); // the next look has read the first page, and waits for the other one
+    await evaluate(ask, user, first, signIn('late'));
+    await browser.stop();
+    const again = asker((await browser.start()).port, key);
+    assert.equal(await evaluate(again, user, await tab(again, user), signedIn), 'session=late|late');
+  } finally { await end(); }
 });
 
 test('a stop while the browser still starts leaves nothing behind', { skip, timeout: 60_000 }, async () => {

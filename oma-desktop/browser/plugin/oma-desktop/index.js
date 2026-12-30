@@ -86,7 +86,7 @@ export async function register(_app, { events, log }) {
         const state = await storage(context, session.state), now = JSON.stringify(state);
         if (now !== session.last && open.get(userId) === session) {
           Object.assign(session, { last: now, state });
-          await events.emitAsync('session:storage:export', { userId, storageState: state });
+          await (session.saves = events.emitAsync('session:storage:export', { userId, storageState: state }));
         }
       } catch (error) {
         log('debug', 'oma-desktop: could not save the window yet', { error: error.message });
@@ -104,8 +104,14 @@ export async function register(_app, { events, log }) {
       log('warn', 'oma-desktop: the window is not saved while it is open', { error: error.message });
     }
   });
-  for (const name of ['session:destroying', 'session:destroyed']) events.on(name, ({ userId }) => {
-    clearInterval(open.get(userId)?.timer);
+  // Camofox saves the session itself now, and that must be the last word. It waits for whoever hears of these events, and
+  // it puts saves in a line. So no more look counts from here on, and a save that has begun is in that line before it.
+  const last = (userId) => {
+    const session = open.get(userId);
+    clearInterval(session?.timer);
     open.delete(userId);
-  });
+    return session?.saves?.catch(() => {});
+  };
+  for (const name of ['session:destroying', 'session:destroyed']) events.on(name, ({ userId }) => last(userId));
+  events.on('server:shutdown', () => Promise.all([...open.keys()].map(last)));
 }

@@ -4,21 +4,23 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { after, beforeEach, test } from 'node:test';
+import { after, afterEach, beforeEach, test } from 'node:test';
 import { Front } from '../src/front.mjs';
 
 const KEY = 'key', user = 'oma-demo__publisher', other = 'oma-demo__writer';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Which server has a role's session open right now. Two at once would write the same profile. */
-const owners = new Map();
+/** Which server has a role's session open right now, or still something of it that runs. Two at once would write the same profile. */
+let owners, pids = 0; // each test has its own, because the fronts of those before may still move a role
+const clashes = [];
 class Fake {
   /** `refuse` says which requests fail, as `METHOD /path`. A tab then leaves its session open; a session stays open, or with 'after' closes and doesn't say so. */
-  constructor(name) { Object.assign(this, { name, running: false, pid: 1, tabs: new Map(), starts: 0, seen: [], refuse: () => false, tabMs: 0 }); }
+  constructor(name) { Object.assign(this, { name, owners, running: false, tabs: new Map(), starts: 0, seen: [], refuse: () => false, tabMs: 0 }); }
   get gone() { return !this.running && !this.starting && !this.ending; }
   ensure() { return this.starting ??= Promise.resolve(this.ending).then(() => this.start()).finally(() => { this.starting = undefined; }); }
   async start() {
     if (this.running) return;
+    const { owners } = this;
     await pause(this.startMs ?? 0);
     if (this.fail) throw new Error('no browser');
     this.server = createServer(async (request, response) => {
@@ -28,6 +30,7 @@ class Fake {
       const mine = this.tabs.get(id) ?? [], reply = (status, value) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
       if (url.pathname === '/health') return reply(200, { ok: true, browserRunning: true, name: this.name, activeSessions: this.tabs.size });
       const refused = this.refuse(`${request.method} ${url.pathname}`, body);
+      if (refused === 'crash' && request.method === 'DELETE') return void this.crash();
       if (request.method === 'DELETE') await pause(this.closeMs ?? 0);
       if (request.method === 'DELETE' && url.pathname.startsWith('/tabs/')) {
         if (refused) return reply(500, { error: 'It hangs' });
@@ -39,7 +42,7 @@ class Fake {
       if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
       if (request.method === 'GET' && url.pathname === '/tabs') { const old = this.staleMs && [...this.tabs.get(id) ?? []]; await pause(this.staleMs ?? this.listMs ?? 0); if (old) return reply(200, { running: true, tabs: old }); return refused ? reply(500, { error: 'No answer' }) : reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
       if (request.method === 'POST' && url.pathname === '/tabs') {
-        assert.ok(!owners.has(id) || owners.get(id) === this.name, `${id} is still open in the ${owners.get(id)} server`);
+        if (owners.has(id) && owners.get(id) !== this.name) { clashes.push(`${id} is still open in the ${owners.get(id)} server`); return reply(500, { error: clashes.at(-1) }); }
         owners.set(id, this.name);
         await pause(this.tabMs);
         if (refused === 'crash') return void this.stop();
@@ -64,7 +67,7 @@ class Fake {
       return reply(200, { on: this.name, tabId: tab.tabId, result: null });
     }).listen(0, '127.0.0.1');
     await once(this.server, 'listening');
-    Object.assign(this, { port: this.server.address().port, running: true, starts: this.starts + 1 });
+    Object.assign(this, { port: this.server.address().port, running: true, pid: ++pids, starts: this.starts + 1 });
   }
   async health() { return (await fetch(`http://127.0.0.1:${this.port}/health`)).json(); }
   stop() {
@@ -72,13 +75,19 @@ class Fake {
     this.running = false;
     return this.ending = pause(this.stopMs ?? 0).then(() => this.close()).finally(() => { this.ending = undefined; });
   }
-  close() { for (const [id, name] of owners) if (name === this.name) owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
+  /** Its process is gone at once. What it leaves behind runs for `leftMs` more. */
+  crash() {
+    this.running = false; this.pid = this.port = undefined; this.tabs.clear(); this.server.closeAllConnections(); this.server.close();
+    this.ending = pause(this.leftMs ?? 0).then(() => this.close()).finally(() => { this.ending = undefined; });
+  }
+  close() { this.pid = this.port = undefined; for (const [id, name] of this.owners) if (name === this.name) this.owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
 }
 
 let front, background, window, shown, ask;
 const fronts = [];
-beforeEach(async () => {
-  owners.clear(); shown = [];
+beforeEach(() => fresh());
+async function fresh() {
+  owners = new Map(); shown = [];
   [background, window] = [new Fake('background'), new Fake('window')];
   const system = { browserPid: async (pid) => pid, bringToFront: async () => shown.push('front'), hide: async () => shown.push('hide') };
   front = new Front({ key: KEY, background, window, system, doneMs: 500, releaseMs: 1500 });
@@ -90,7 +99,8 @@ beforeEach(async () => {
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
     return { status: response.status, body: /json/.test(response.headers.get('content-type')) ? await response.json() : Buffer.from(await response.arrayBuffer()) };
   };
-});
+}
+afterEach(() => { assert.deepEqual(clashes.splice(0), [], 'a role was in both servers at once'); });
 after(async () => { for (const [one, ...servers] of fronts) { await one.stop(); for (const server of servers) await server.stop(); } });
 const open = async (userId, url = 'https://example.com/') => (await ask('POST', '/tabs', { userId, sessionKey: 'work', url })).body.tabId;
 
@@ -433,7 +443,7 @@ test('a closed window is noticed also when it could not come to the front', asyn
   assert.equal(await on(user, mine), 'background');
 });
 
-test("a window that can't be shown again stays the agent's, and says why", { timeout: 20_000 }, async () => {
+test("a window that can't be shown again stays the agent's", { timeout: 20_000 }, async () => {
   const mine = await open(user), { bringToFront } = front.system;
   await front.open(user);
   await front.done(user);
@@ -442,12 +452,12 @@ test("a window that can't be shown again stays the agent's, and says why", { tim
   const presses = [front.open(user), front.open(user)];
   assert.equal(front.state(user).state, 'open', 'Approvals hears at once that it is on its way');
   for (const { status } of await Promise.allSettled(presses)) assert.equal(status, 'rejected');
-  assert.deepEqual(front.state(user), { state: 'done', error: 'No answer' });
+  assert.deepEqual(front.state(user), { state: 'done' });
   window.refuse = () => false;
   // It answers, but nothing comes to the front.
   front.system.bringToFront = async () => { throw new Error('not allowed'); };
   await assert.rejects(front.open(user), /not allowed/);
-  assert.deepEqual(front.state(user), { state: 'done', error: 'not allowed' });
+  assert.deepEqual(front.state(user), { state: 'done' });
   front.system.bringToFront = bringToFront;
   await front.open(user);
   assert.deepEqual(front.state(user), { state: 'open' });
@@ -692,4 +702,92 @@ test('a window waits for a background server that still stops and saves', async 
   assert.equal((await ask('POST', '/tabs', { userId: user, sessionKey: 'work', url: 'https://agent.example/' })).status, 200);
   assert.equal(owners.get(user), 'background');
   await closing;
+});
+
+/**
+ * Every way in which the server that a role leaves can end, or not, in both directions. `leaves` prepares the server, and
+ * says so when the role must stay there. No case may ever have the role in both (`clashes`), and the page is always somewhere.
+ */
+const ways = {
+  'runs': () => {},
+  'still stops': (server) => { server.stopMs = 700; void server.stop(); },
+  'has crashed, and its browser still runs': (server) => { server.leftMs = 700; server.crash(); },
+  'crashes while the role leaves': (server) => { server.leftMs = 700; server.refuse = (what) => what.startsWith('DELETE /sessions/') && 'crash'; },
+  'has crashed, and starts again for somebody else': (server) => { server.leftMs = 400; server.startMs = 400; server.crash(); void server.ensure(); },
+  "fails to close the session, and says so": (server) => { server.refuse = (what) => what === `DELETE /sessions/${user}`; return 'stays'; },
+  'closes the session, but its answer is an error': (server) => { server.refuse = (what) => what === `DELETE /sessions/${user}` && 'after'; return 'stays'; },
+};
+for (const [way, leaves] of Object.entries(ways)) for (const others of [false, true]) {
+  test(`to the window, from a background server that ${way}${others ? ', with another window open' : ''}`, { timeout: 15_000 }, async () => {
+    if (others) { await open(other); await front.open(other); }
+    const mine = await open(user), stays = leaves(background);
+    const result = await front.open(user, 'https://sign-in.example/').then(() => 'open', (error) => error.message);
+    background.refuse = () => false;
+    assert.equal(result, stays ? 'It hangs' : 'open');
+    assert.equal(front.state(user).state, stays ? 'closed' : 'open');
+    if (stays) assert.equal(await on(user, mine), 'background');
+    else assert.deepEqual([owners.get(user), window.tabs.get(user).length], ['window', 1]);
+    if (others) assert.equal(owners.get(other), 'window');
+  });
+  test(`back from a window server that ${way}${others ? ', with another window open' : ''}`, { timeout: 15_000 }, async () => {
+    if (others) { await open(other); await front.open(other); }
+    const mine = await open(user);
+    await front.open(user);
+    leaves(window);
+    const asked = on(user, mine), closing = front.close(user);
+    assert.equal(await asked, 'background', 'the agent waits, and then has its page');
+    await closing;
+    window.refuse = () => false;
+    assert.deepEqual([owners.get(user), front.state(user).state], ['background', 'closed']);
+  });
+}
+
+test('at the end of the app each role is in one server only, whatever happens to the servers meanwhile', { timeout: 40_000 }, async () => {
+  for (const [way, leaves] of Object.entries(ways)) for (const during of ['a move to the window', 'a move back', 'nothing']) {
+    const [mine, theirs] = [await open(user), await open(other)];
+    if (during !== 'a move to the window') await front.open(user);
+    leaves(during === 'a move to the window' ? background : window);
+    const moves = (during === 'nothing' ? Promise.resolve() : during === 'a move back' ? front.close(user) : front.open(user)).catch(() => {});
+    await pause(30);
+    const began = Date.now();
+    await front.stop();
+    await Promise.all([moves, background.stop(), window.stop(), background.ending, window.ending]);
+    assert.ok(Date.now() - began < 7000, `${way}, ${during}: ${Date.now() - began} ms`);
+    assert.deepEqual([background.running, window.running, owners.size, clashes], [false, false, 0, []], `${way}, ${during}`);
+    assert.ok(mine && theirs);
+    await fresh();
+  }
+});
+
+test('"Show the window" that fails says nothing about a window that is still there', async () => {
+  await open(user);
+  await front.open(user);
+  for (const state of ['open', 'done']) {
+    if (state === 'done') await front.done(user);
+    window.refuse = (what) => what === 'GET /tabs';
+    await assert.rejects(front.open(user), /No answer/);
+    window.refuse = () => false;
+    assert.deepEqual(front.state(user), { state });
+  }
+});
+
+test('a role leaves a server only after the page that Camofox still opens there, also when its agent has given up', { timeout: 20_000 }, async () => {
+  const gives = async () => {
+    const cut = new AbortController(), asked = fetch(`http://127.0.0.1:${front.server.address().port}/tabs`, { method: 'POST', signal: cut.signal,
+      headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: user, sessionKey: 'work', url: 'https://late.example/' }) });
+    await pause(100); cut.abort();
+    await assert.rejects(asked);
+  };
+  await background.ensure();
+  background.tabMs = 400;
+  await gives();
+  await front.open(user);
+  await pause(500);
+  assert.deepEqual([background.tabs.get(user), window.tabs.get(user).length, owners.get(user)], [undefined, 1, 'window']);
+  background.tabMs = 0; window.tabMs = 400;
+  await gives();
+  await front.close(user);
+  await pause(500);
+  assert.deepEqual([window.tabs.get(user), background.tabs.get(user).map(({ url }) => url), owners.get(user)],
+    [undefined, ['https://late.example/', 'https://late.example/'], 'background'], 'the page is the agent\'s, as on a server');
 });

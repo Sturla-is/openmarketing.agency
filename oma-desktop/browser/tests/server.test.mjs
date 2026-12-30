@@ -14,7 +14,8 @@ const server = http.createServer((request, response) => {
   if (request.url === '/crash') process.exit(7);
   response.end(JSON.stringify(request.url === '/env' ? process.env : { ok: true, browserRunning: true }));
 });
-if (!process.env.SLOW) server.listen(process.env.CAMOFOX_PORT, process.env.CAMOFOX_BIND_HOST);
+if (process.env.DIES) setTimeout(() => process.exit(1), Number(process.env.DIES));
+else if (!process.env.SLOW) server.listen(process.env.CAMOFOX_PORT, process.env.CAMOFOX_BIND_HOST);
 process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); process.stdin.resume().on('close', () => process.exit(0));`;
 
 function make(more = {}, options = {}) {
@@ -168,4 +169,59 @@ test('a port that another program takes first costs one more try, not more', { t
     assert.equal(new Set(ports).size, tries);
     assert.equal(server.running, taken === 1);
   }
+});
+
+/** A server with one part that runs on for a while after the server itself has ended, as the browser does. The system's list is made up. */
+function withLeftover(t, leftMs = 700, options = {}) {
+  const sent = [], starts = [], began = 'Wed Dec 30 15:37:50 2026';
+  t.mock.method(process, 'kill', (pid, name) => { sent.push([pid, name]); return true; });
+  const root = [{ pid: 1, parent: 0, started: began }, { pid: process.pid, parent: 1, started: began }];
+  const children = [], left = () => children.filter(({ endedAt }) => endedAt && Date.now() - endedAt < leftMs);
+  const server = make({ processes: async () => [...root, ...children.filter(({ endedAt }) => !endedAt).flatMap(({ child, part }) => [
+    { pid: child.pid, parent: process.pid, started: began }, { pid: part, parent: child.pid, started: began }]),
+    ...left().map(({ part }) => ({ pid: part, parent: 1, started: began }))] }, { ...options, spawn: (...how) => {
+    starts.push(left().length);
+    const child = spawn(...how), one = { child, part: 90_001 + children.length };
+    child.once('exit', () => { one.endedAt = Date.now(); });
+    children.push(one);
+    return child;
+  } });
+  return { server, sent, starts, children, left };
+}
+
+test('whatever ended a server, the next one starts only when nothing of it runs any more', { timeout: 60_000 }, async (t) => {
+  const ways = {
+    'a stop': async ({ server }) => { await server.ensure(); void server.stop(); },
+    'a crash': async ({ server, children }) => { await server.ensure(); children.at(-1).child.kill('SIGKILL'); while (server.running) await pause(5); },
+    'a stop right after a crash': async ({ server, children }) => { await server.ensure(); children.at(-1).child.kill('SIGKILL'); while (server.running) await pause(5); void server.stop(); },
+    'a crash during a stop': async ({ server, children }) => { await server.ensure(); void server.stop(); children.at(-1).child.kill('SIGKILL'); while (server.pid) await pause(5); },
+    'a stop during a start': async ({ server, children }) => { server.ensure().catch(() => {}); while (!children.length) await pause(5); void server.stop(); while (server.pid) await pause(5); },
+  };
+  for (const [way, end] of Object.entries(ways)) {
+    const all = withLeftover(t), { server, starts, sent, left } = all;
+    await end(all);
+    while (server.pid) await pause(5);
+    assert.deepEqual([left().length, server.gone, server.running], [1, false, false], `${way}: its browser still runs`);
+    assert.ok(server.ending, way);
+    await server.ending;
+    assert.deepEqual([left().length, server.gone, server.ending], [0, true, undefined], way);
+    await server.ensure();
+    assert.deepEqual([starts, sent], [[0, 0], []], way);
+    children(all).at(-1).kill('SIGKILL');
+    while (server.running) await pause(5);
+    const next = server.ensure(); // asked for at once
+    await next;
+    assert.deepEqual(starts, [0, 0, 0], `${way}, asked for at once`);
+    await server.stop();
+    t.mock.restoreAll();
+  }
+});
+const children = ({ children: list }) => list.map(({ child }) => child);
+
+test('a start that fails tries again only when nothing of the first try runs any more', { timeout: 20_000 }, async (t) => {
+  const all = withLeftover(t, 700, { environment: { DIES: '1500' } }), { server, starts, sent } = all;
+  await assert.rejects(server.ensure(), /could not start/);
+  assert.deepEqual([starts, sent], [[0, 0], []]);
+  await server.ending;
+  assert.equal(server.gone, true);
 });
