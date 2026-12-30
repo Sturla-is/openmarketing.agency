@@ -11,7 +11,7 @@ from __future__ import annotations
 import errno
 import logging
 import random
-import resource
+import resource  # windows-footgun: ok — only Seatbelt reads this module
 import socket
 import threading
 import time

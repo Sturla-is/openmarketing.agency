@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from hermes_platform.host.facts import os_family
 from plugins.oma_session_sandbox.settings import SandboxError
 
 if TYPE_CHECKING:
@@ -65,7 +65,7 @@ class System(Protocol):
 
 
 def system() -> System:
-    if sys.platform != "darwin":
+    if os_family() != "darwin":
         raise SandboxError("OMA Desktop can't close commands in on this system yet, so it runs none.")
     from plugins.oma_session_sandbox.desktop import seatbelt
 

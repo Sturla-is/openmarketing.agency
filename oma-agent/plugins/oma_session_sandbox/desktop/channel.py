@@ -60,7 +60,7 @@ class Running(_Started):
         """*write* is the end of *output* that the command prints to. This keeps it until the command ends, for a last word."""
         super().__init__()
         self._relay = Relay(output, listener) if listener is not None else None
-        self.stdout: IO[str] = os.fdopen(self._relay.output if self._relay else output, "r", encoding="utf-8", errors="replace")
+        self.stdout: IO[str] = os.fdopen(self._relay.output if self._relay else output, "r", encoding="utf-8", errors="replace")  # windows-footgun: ok — a pipe, not a file
         self._write: int | None = write
         self._last_word = b""
 
@@ -96,6 +96,13 @@ class Stream(_Started):
         self.stdin, self.stdout = os.fdopen(stdin, "wb"), os.fdopen(stdout, "rb")
         self.stderr = os.fdopen(stderr, "rb") if stderr is not None else None
         self._end = end
+        self._in_use: set[IO[bytes]] = set()  # each has a thread that closes it
+
+    def __enter__(self) -> Stream:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def kill(self) -> None:
         self._end()
@@ -112,18 +119,22 @@ class Stream(_Started):
                 read[pipe] = pipe.read()
             except (OSError, ValueError) as error:  # someone closed it meanwhile
                 failed.append(error)
+            finally:
+                pipe.close()
 
-        def write() -> None:
+        def write(pipe: IO[bytes]) -> None:
             with suppress(OSError):  # it doesn't want all of it
-                self.stdin.write(data or b"")
+                pipe.write(data or b"")
             with suppress(OSError):
-                self.stdin.close()
+                pipe.close()
 
-        pipes = [pipe for pipe in (self.stdout, self.stderr) if pipe is not None]
-        work = [spawn_context_thread(write, name="oma-session-stream")]
-        work += [spawn_context_thread(lambda pipe=pipe: drain(pipe), name="oma-session-stream") for pipe in pipes]
-        for thread in work:
-            thread.start()
+        work = []
+        for pipe, use in ((self.stdin, write), (self.stdout, drain), (self.stderr, drain)):
+            if pipe is not None:
+                thread = spawn_context_thread(use, name="oma-session-stream", args=(pipe,))
+                thread.start()
+                self._in_use.add(pipe)
+                work.append(thread)
         end = None if timeout is None else time.monotonic() + timeout
         for thread in work:
             thread.join(None if end is None else max(0.0, end - time.monotonic()))
@@ -132,13 +143,12 @@ class Stream(_Started):
         if failed:
             raise failed[0]
         self.wait(None if end is None else max(0.0, end - time.monotonic()))
-        for pipe in pipes:
-            pipe.close()
         return read[self.stdout], read[self.stderr] if self.stderr is not None else None
 
     def close(self) -> None:
+        """Not what ``communicate`` still uses: to close that would wait for the program. It is closed when the program ends."""
         for pipe in (self.stdin, self.stdout, self.stderr):
-            if pipe is not None:
+            if pipe is not None and pipe not in self._in_use:
                 with suppress(OSError):
                     pipe.close()
 
@@ -171,7 +181,7 @@ class Channel:
 
     def wait_ready(self) -> None:
         if not self._ready.wait(_START_S) or not self._works:
-            self._said.seek(0)
+            self._said.seek(max(0, self._said.seek(0, os.SEEK_END) - 4000))  # why it ended is what it said last
             said = self._said.read(4000).decode(errors="replace").strip().splitlines()
             raise SandboxError(f"This session's sandbox did not start{f': {said[-1][:300]}' if said else '.'}")
 

@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from agent.runtime_cwd import process_cwd
 from agent.runtime_self_protection import split_entry
 from terminal_backends import sandbox_required
-from terminal_backends.config import _is_container_backend
+from terminal_backends.config import _is_container_backend, plugin_sandbox_home
 
 logger = logging.getLogger(__name__)
 
@@ -376,8 +376,7 @@ def _session_folder(task_id: str) -> str:
 def _session_home(task_id: str) -> str:
     """The home of the task's session in OMA Desktop, where each session has its own. Like ``_session_folder``, it starts
     the session when there is none yet."""
-    from terminal_backends.config import plugin_sandbox_home
-    from tools.builtin.files.tool import _get_file_ops
+    from tools.builtin.files.tool import _get_file_ops  # health: allow PLC0415 -- the file tools import this module
 
     if home := plugin_sandbox_home(_get_file_ops(task_id).env):
         return home

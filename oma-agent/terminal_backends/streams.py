@@ -133,11 +133,12 @@ def run_in(env: BaseEnvironment, argv: Sequence[str], *, child_env: Optional[dic
     """One short command inside ``env`` with captured bytes output (probes: ``command -v``, ``cat env``)."""
     command = remote_command(env, argv, child_env=child_env, user=user, interactive=stdin is not None)
     if command is None and (own := _own_stream(env, argv, child_env, subprocess.PIPE)) is not None:
-        try:
-            out, err = own.communicate(stdin, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            own.kill()
-            raise
+        with own:  # as subprocess.run does: whatever goes wrong, the program ends and its pipes are closed
+            try:
+                out, err = own.communicate(stdin, timeout=timeout)
+            except BaseException:
+                own.kill()
+                raise
         return subprocess.CompletedProcess(list(argv), own.returncode, out, err)
     if command is None:
         raise RuntimeError(f"{type(env).__name__} cannot exec argv")

@@ -84,12 +84,12 @@ class DesktopBackend(SessionBackend):
         argv, long = ["/bin/bash", "-c", script], None
         if len(script.encode("utf-8", "surrogateescape")) > _PART:
             argv, long = ["/bin/bash", "-c", _LONG, "bash", str(box.temp / f".oma-{command}")], script
-        listed = PASS_ENV in values
+        listed, who = PASS_ENV in values, self._asks()
 
         def known(pid: int) -> bool:
             program = self._launcher.builder.known(box, command, pid)
             if program is not None and listed:
-                self.records.write(command, program, _ASKED.get(), self._origin, self._opened.campaign)
+                self.records.write(command, program, _ASKED.get(), who, self._opened.campaign)
                 self._listed.add(command)  # only now, or it could be taken off the list before it is on it
             return program is not None
 

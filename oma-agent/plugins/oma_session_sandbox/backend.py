@@ -204,11 +204,15 @@ class SessionBackend(ScriptBackend):
     def ended(self) -> None:
         self._keeper.look()
 
+    def _asks(self) -> Origin:
+        """Who asks for the command that starts now. A chat's session may get another card than the one it began with."""
+        return self._origin if self._fixed_origin else current_origin()
+
     def _pass(self) -> Pass | None:
         """A fresh pass, or None for Hermes' own housekeeping outside this session's profile."""
         if not self._ready:
             return None
-        origin = self._origin if self._fixed_origin else current_origin()
+        origin = self._asks()
         if origin.profile != self._origin.profile or not origin.chat_session_id:
             return None
         for _ in range(2):

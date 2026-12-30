@@ -7,6 +7,7 @@ import json
 import os
 import runpy
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -17,6 +18,7 @@ import pytest
 
 from agent.terminal_env_provider import ScriptBackend, ShellScript
 from hermes_cli.oma_broker.protocol import PASS_ENV
+from plugins.oma_session_sandbox import backend as shared_backend
 from plugins.oma_session_sandbox.desktop import channel as channel_module
 from plugins.oma_session_sandbox.desktop import gate as gate_module
 from plugins.oma_session_sandbox.desktop import limits
@@ -30,7 +32,8 @@ from plugins.oma_session_sandbox.desktop.relay import Relay
 from plugins.oma_session_sandbox.desktop.session.programs import Program
 from plugins.oma_session_sandbox.passes import COMMAND_ENV
 from plugins.oma_session_sandbox.settings import SandboxError
-from terminal_backends import environment
+from terminal_backends import environment, streams
+from tests.waiting import wait_until
 
 REPO = Path(__file__).resolve().parents[3]
 PART = "hermes_cli.oma_desktop"
@@ -98,11 +101,14 @@ def test_nobody_has_to_read_what_is_left_running():
     assert ended.wait(5)
     os.close(relay.output)
     os.write(write, b"more")
-    deadline = time.monotonic() + 5
-    with pytest.raises(BrokenPipeError):  # as without the relay
-        while time.monotonic() < deadline:
-            os.write(write, b"more")
-            time.sleep(0.01)
+
+    def refused() -> bool:
+        try:
+            return not os.write(write, b"more")
+        except BrokenPipeError:  # as without the relay
+            return True
+
+    wait_until(refused, timeout=5)
     os.close(write)
 
 
@@ -161,7 +167,7 @@ def backend(tmp_path):
     made = object.__new__(DesktopBackend)
     records = Records(tmp_path, "run")
     made._launcher = SimpleNamespace(records=records, builder=SimpleNamespace(known=lambda box, command, pid: PROGRAM))
-    made._listed, made._origin, made._opened = set(), ORIGIN, SimpleNamespace(campaign=None)
+    made._listed, made._origin, made._fixed_origin, made._opened = set(), ORIGIN, True, SimpleNamespace(campaign=None)
     made.answer = frozenset
     made._box = SimpleNamespace(
         temp=tmp_path, home=tmp_path, environment={}, watch=SimpleNamespace(let_go=lambda command: False),
@@ -192,6 +198,19 @@ def test_a_command_that_ends_while_it_is_put_on_the_list_comes_off_it(backend, m
     backend.run("one")
     list_ids()
     assert backend.on_the_list() == set()
+
+
+@pytest.mark.parametrize("fixed, card", [(False, "t_2"), (True, "t_1")])
+def test_a_command_is_listed_under_the_card_its_pass_is_for(backend, monkeypatch, tmp_path, fixed, card):
+    asked, now = [], SimpleNamespace(profile="default", task_id="t_2", chat_session_id="chat")
+    monkeypatch.setattr(shared_backend, "current_origin", lambda: now)
+    backend._launcher.broker = SimpleNamespace(open_pass=lambda session, origin: asked.append(origin.task_id))
+    backend._ready, backend._fixed_origin, backend._opened.session = True, fixed, "s1"
+    backend._origin = SimpleNamespace(profile="default", task_id="t_1", chat_session_id="chat")
+    backend._pass()
+    backend.run("one")
+    listed, = (tmp_path / "commands").iterdir()
+    assert [json.loads(listed.read_text())["card"]] == asked == [card]
 
 
 @pytest.fixture
@@ -352,6 +371,61 @@ def test_a_sandbox_that_nobody_can_hear_ends_itself(monkeypatch, tmp_path):
     assert started[0].wait(10) == 0 and error  # as long as the error is known, so is the channel: nothing else closes it
 
 
+def test_what_a_sandbox_said_last_is_why_it_did_not_start(tmp_path):
+    code = "import sys; print('a warning\\n' * 1000, 'the reason', sep='', file=sys.stderr)"
+    channel = Channel([sys.executable, "-I", "-c", code], dict(os.environ), tmp_path)
+    with pytest.raises(SandboxError, match="did not start: the reason$"):
+        channel.wait_ready()
+    channel.close()
+
+
+class Pipes:
+    """A session in which a program with open pipes runs, or seems to."""
+
+    def __init__(self) -> None:
+        (its_input, write), (read, its_output), (read_errors, its_errors) = os.pipe(), os.pipe(), os.pipe()
+        self.its, self.ended = [its_input, its_output, its_errors], 0
+        self.stream = channel_module.Stream(write, read, read_errors, self.end)
+
+    def end(self) -> None:
+        self.ended += 1
+        for file in self.its:
+            os.close(file)
+        self.stream.end(-9)
+
+    def exec_prefix(self, **_) -> list[str]:
+        return []
+
+    def open_stream(self, argv, *, stderr) -> channel_module.Stream:
+        return self.stream
+
+    def closed(self) -> bool:
+        return all(pipe.closed for pipe in (self.stream.stdin, self.stream.stdout, self.stream.stderr))
+
+
+def test_a_program_that_takes_too_long_is_ended_and_its_pipes_are_closed():
+    session = Pipes()
+    with pytest.raises(subprocess.TimeoutExpired) as error:
+        streams.run_in(session, ["sleep", "60"], timeout=0.1)
+    wait_until(session.closed, timeout=5)
+    assert session.ended == 1 and error  # as long as the error is known, so is the stream: nothing else closes it
+
+
+@pytest.mark.parametrize("threads", [0, 1, 2])
+def test_a_program_that_nobody_can_read_is_ended_and_its_pipes_are_closed(monkeypatch, threads):
+    session, left, spawn = Pipes(), [None] * threads, channel_module.spawn_context_thread
+
+    def fail() -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(channel_module, "spawn_context_thread", lambda work, **more: spawn(work, **more)
+                        if left and left.pop() is None else SimpleNamespace(start=fail))
+    with pytest.raises(RuntimeError) as error:
+        streams.run_in(session, ["true"])
+    wait_until(session.closed, timeout=5)
+    assert session.ended == 1 and error
+
+
 def test_a_reader_that_fails_names_the_fault():
     class Closed:
         def read(self) -> bytes:
@@ -395,22 +469,22 @@ def test_a_session_that_does_not_end_keeps_nothing_open_here(monkeypatch, tmp_pa
     channel._process.wait(10)
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the program inside a session is only for macOS")
+@pytest.mark.platforms("macos")
 def test_inside_a_program_that_the_system_does_not_confirm_never_gets_its_word(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(Path(limits.__file__).with_name("session")))
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    from plugins.oma_session_sandbox.desktop.session.inside import Inside
+    from plugins.oma_session_sandbox.desktop.session import inside as module
 
     first = Program(os.getpid(), 100, 1, 0, 1, os.getpid())
     table = SimpleNamespace(ask=lambda pid: first if pid == os.getpid() else None, programs=lambda: [first])
     here, there = socket.socketpair()
-    inside, ran = Inside(there, table), tmp_path / "ran"
+    inside, ran, started, popen = module.Inside(there, table), tmp_path / "ran", [], subprocess.Popen
+    monkeypatch.setattr(module.subprocess, "Popen", lambda *found, **more: started.append(popen(*found, **more)) or started[-1])
     files = [os.open(os.devnull, os.O_RDWR), os.open(os.devnull, os.O_RDWR)]
     inside.start({"id": "one", "argv": ["/usr/bin/touch", str(ran)], "env": {}, "cwd": str(tmp_path), "script": None}, files)
     assert "doesn't confirm" in json.loads(here.makefile().readline())["error"]
     assert inside.waiting == {} and inside.running == set()
-    time.sleep(0.3)
-    assert not ran.exists()
+    assert started[0].wait(10) == 126 and not ran.exists()
     here.close()
     there.close()
 

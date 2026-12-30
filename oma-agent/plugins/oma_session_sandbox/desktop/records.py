@@ -58,7 +58,7 @@ class Records:
         new = self._folder / f".{record['id']}.{token_hex(4)}"
         try:
             self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+            with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:  # windows-footgun: ok — a write
                 json.dump(record, file)
             new.replace(self._folder / f"{record['id']}.json")
         except OSError as error:

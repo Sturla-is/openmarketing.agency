@@ -164,8 +164,8 @@ def _profile(settings: DesktopSettings, rules: Rules) -> str:
     program = Path(__file__).with_suffix(".mjs")
     try:
         with tempfile.TemporaryDirectory() as empty:  # the package guards files such as .gitconfig below where it runs
-            ran = subprocess.run([str(settings.node), str(program)], input=json.dumps(ask), capture_output=True, text=True,
-                                 encoding="utf-8", timeout=30, cwd=empty, check=False,
+            ran = subprocess.run([str(settings.node), str(program)], input=json.dumps(ask), capture_output=True,
+                                 text=True, encoding="utf-8", timeout=30, cwd=empty, check=False,
                                  env={"HOME": empty, "PATH": "/usr/bin:/bin", "ELECTRON_RUN_AS_NODE": "1"})
         words = shlex.split(json.loads(ran.stdout)["command"]) if ran.returncode == 0 else []
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:

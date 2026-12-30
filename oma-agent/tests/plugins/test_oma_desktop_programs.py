@@ -567,7 +567,7 @@ def test_a_record_that_names_every_program_of_the_owner_ends_nobody(computer, bu
     assert computer.sent == []
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+@pytest.mark.platforms("macos")
 @pytest.mark.parametrize("missing", [("of-this-session",), ("of-nobody",), ("of-this-session", "of-nobody"), ()])
 def test_a_missing_mark_file_is_a_no(tmp_path, monkeypatch, missing):
     """The kernel says "refused" to everyone for a file that isn't there. That was taken as a yes on 2026-12-30."""
@@ -581,7 +581,7 @@ def test_a_missing_mark_file_is_a_no(tmp_path, monkeypatch, missing):
     assert not seatbelt.Seatbelt().holds(tmp_path, 1) and not seatbelt.Seatbelt().holds(tmp_path, 0)
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+@pytest.mark.platforms("macos")
 def test_no_program_that_runs_now_is_closed_in_in_a_session_of_ours(tmp_path):
     """The real question to the real kernel, about every program of this user. It only reads."""
     from plugins.oma_session_sandbox.desktop import seatbelt
@@ -655,9 +655,8 @@ def test_when_nobody_answers_a_session_that_uses_too_much_is_left(computer, buil
     assert not computer.sent
 
 
+@pytest.mark.platforms("macos")
 def test_the_bounds_of_this_mac():
-    if sys.platform != "darwin":
-        pytest.skip("only a Mac has these")
     bounds = Bounds.of_this_mac()
     assert 1 << 30 <= bounds.memory <= 4 << 30 and 100 < bounds.programs <= 2048
     assert bounds.broken(bounds.memory, bounds.programs) is None

@@ -8,7 +8,7 @@ import os
 import oma_folder  # ty: ignore[unresolved-import]  # beside this file
 
 _HOST = "127.0.0.1"
-_first, _, _last = os.environ.get("OMA_LOCAL_PORTS", "").partition("-")
+_first, _, _last = os.environ.get("OMA_LOCAL_PORTS", "").partition("-")  # health: allow HX005 -- a session's ports never change
 
 if _last:
     import errno

@@ -100,7 +100,7 @@ def save(folder: Path, record: Record, ports: Ports, boot: str) -> None:
         return
     new = folder / f".{_NAME}.{token_hex(4)}"
     try:
-        with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:
+        with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as file:  # windows-footgun: ok — a write
             json.dump({"boot": boot, "ports": ports._asdict(), "first": record.first, "programs": record.programs()}, file)
         new.replace(folder / _NAME)
     except FileNotFoundError:
@@ -112,7 +112,7 @@ def save(folder: Path, record: Record, ports: Ports, boot: str) -> None:
 def load(folder: Path, table: Table, boot: str) -> tuple[Record | None, Ports]:
     """The record and the ports of an earlier run. Anything odd means that none of it is ours."""
     try:
-        with open(os.open(folder / _NAME, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8") as file:
+        with open(os.open(folder / _NAME, os.O_RDONLY | os.O_NOFOLLOW), encoding="utf-8-sig") as file:
             saved = json.load(file)
         if not boot or saved["boot"] != boot:
             return None, Ports()

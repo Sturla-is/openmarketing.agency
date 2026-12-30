@@ -37,7 +37,7 @@ def desktop() -> bool:
 
 
 def _launched_with(name: str) -> str | None:
-    from hermes_cli import env_loader
+    from hermes_cli import env_loader  # health: allow PLC0415 -- it needs dotenv, and most who import this never ask
 
     launch = env_loader._LAUNCH_ENVIRON  # copied before the first .env was loaded; None when none was yet
     return (os.environ if launch is None else launch).get(name)

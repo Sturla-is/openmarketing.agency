@@ -178,7 +178,7 @@ def send(record: Record, programs: Iterable[Program], *, force: bool, confirm: C
             logger.warning("Left running: the system doesn't confirm that program %d is closed in here", pid)
             continue
         try:
-            for number in (signal.SIGKILL,) if force else _ASK:
+            for number in (signal.SIGKILL,) if force else _ASK:  # windows-footgun: ok — only Seatbelt has a table
                 if (now := record.table.ask(pid)) is None or not _same(now, program):
                     break  # it has ended meanwhile
                 (deliver or os.kill)(pid, number)

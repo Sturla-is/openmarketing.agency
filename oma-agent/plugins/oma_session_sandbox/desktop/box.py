@@ -188,8 +188,7 @@ class Builder:
     # --- what a session finds in it
     def _tools(self) -> tuple[dict[str, Path], list[Path]]:
         """OMA's own programs by name, and the folders a session may read for them."""
-        from pm import installed_package  # health: allow PLC0415 -- PM reads its lock file on import
-        from pm.install import uv_launcher
+        from pm import installed_package, uv_launcher  # health: allow PLC0415 -- PM reads its lock file on import
 
         tools, places = {}, list(self._settings.tools)
         for name in _TOOLS:

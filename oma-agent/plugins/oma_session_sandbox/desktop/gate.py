@@ -68,7 +68,7 @@ class Gates:
             code = self._load()
             if self._loop is None or self._thread is None or not self._thread.is_alive():
                 self._loop = asyncio.new_event_loop()
-                self._thread = threading.Thread(target=self._loop.run_forever, name="oma-session-gates", daemon=True)
+                self._thread = threading.Thread(target=self._loop.run_forever, name="oma-session-gates", daemon=True)  # health: allow HX012 -- one for all sessions, and it reads no profile's state
                 self._thread.start()
             return Gate(self._loop, self._thread, code, self._upstreams, token)
 

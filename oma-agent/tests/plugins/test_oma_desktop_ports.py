@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="so far only a Mac has these")
+pytestmark = pytest.mark.platforms("macos")
 
 if sys.platform == "darwin":
     from plugins.oma_session_sandbox.desktop import local_ports as module

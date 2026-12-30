@@ -104,6 +104,6 @@ def test_a_missing_or_wrong_setting_is_named(tmp_path):
 
 
 def test_another_system_runs_no_command(monkeypatch):
-    monkeypatch.setattr(system_module.sys, "platform", "win32")
+    monkeypatch.setattr(system_module, "os_family", lambda: "win32")
     with pytest.raises(SandboxError, match="runs none"):
         system_module.system()

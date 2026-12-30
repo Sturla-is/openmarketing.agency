@@ -8,7 +8,7 @@ import os
 _getcwd = os.getcwd
 
 
-def getcwd():
+def getcwd() -> str:
     try:
         return _getcwd()
     except PermissionError:
@@ -22,4 +22,4 @@ def getcwd():
         raise
 
 
-os.getcwd = getcwd
+os.getcwd = getcwd  # ty: ignore[invalid-assignment]  # that is the point of it

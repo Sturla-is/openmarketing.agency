@@ -23,6 +23,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from types import SimpleNamespace
 
+import psutil
 import pytest
 
 from terminal_backends import streams
@@ -35,7 +36,7 @@ RUNTIME = next((path for path in (Path(os.environ.get("OMA_DESKTOP_SRT") or REPO
                                   REPO / "oma-desktop" / "packaging" / "sandbox-runtime" / _PACKAGE,
                                   REPO / "oma-desktop" / _PACKAGE) if (path / "package.json").is_file()), None)
 
-pytestmark = [pytest.mark.skipif(sys.platform != "darwin", reason="Seatbelt is macOS only"),
+pytestmark = [pytest.mark.platforms("macos"),
               pytest.mark.skipif(RUNTIME is None, reason="run `npm ci` in oma-desktop/packaging/sandbox-runtime first")]
 
 if sys.platform == "darwin":
@@ -806,20 +807,16 @@ def test_without_the_sandbox_no_command_runs(mac, monkeypatch, tmp_path, change,
     from plugins.oma_session_sandbox.desktop import seatbelt
 
     ran = mac.root / "oma" / "agents" / "default" / "tmp" / "ran"
-    changes = {}
-    if change == "another version of the package":
-        (tmp_path / "package.json").write_text('{"version": "0.0.1"}')
-        changes = {"runtime": tmp_path}
-    elif change in ("no package", "no Node", "no certificates"):
-        changes = {{"no package": "runtime", "no Node": "node", "no certificates": "ca_file"}[change]: tmp_path / "gone"}
-    elif change == "Node fails":
-        changes = {"node": Path("/usr/bin/false")}
-    elif change == "other rules":
+    changes = {
+        "another version of the package": {"runtime": tmp_path}, "no package": {"runtime": tmp_path / "gone"},
+        "no Node": {"node": tmp_path / "gone"}, "no certificates": {"ca_file": tmp_path / "gone"},
+        "Node fails": {"node": Path("/usr/bin/false")}, "other rules": {"node": tmp_path / "node"}}.get(change, {})
+    (tmp_path / "package.json").write_text('{"version": "0.0.1"}')
+    if change == "other rules":
         answer = {"command": "/usr/bin/sandbox-exec -p '(version 1)(allow default)' /bin/bash -c oma"}
         (tmp_path / "node").write_text(f"#!/bin/sh\ncat <<'END'\n{json.dumps(answer)}\nEND\n")
         (tmp_path / "node").chmod(0o700)
-        changes = {"node": tmp_path / "node"}
-    elif change == "the system says no":
+    if change == "the system says no":
         monkeypatch.setattr(seatbelt.Seatbelt, "holds", lambda self, folder, pid: False)
     launcher = DesktopLauncher(mac.settings(**changes), slot_wait=0)
     monkeypatch.setattr(provider_module, "launcher", lambda: launcher)
@@ -935,11 +932,11 @@ def test_a_command_that_is_held_still_hears_that_it_has_to_end(mac, shell):
     work = mac.root / "oma" / "agents" / "default" / "tmp"
     backend(shell).prepare("a render", str(work))
     handle = backend(shell).start(ShellScript(
-        f"cd '{work}'; trap 'echo heard > heard; exit' TERM; echo here; kill -STOP $$; echo on > on; while :; do sleep 0.05; done",
+        f"cd '{work}'; trap 'echo heard > heard; exit' TERM; echo $$; kill -STOP $$; echo on > on; while :; do sleep 0.05; done",
         False, 30, None))
-    assert handle.stdout.readline() == "here\n"
-    time.sleep(1)
-    assert not (work / "on").exists() and handle.poll() is None  # so it is held
+    program = psutil.Process(int(handle.stdout.readline()))
+    wait_until(lambda: program.status() == psutil.STATUS_STOPPED, timeout=10)
+    assert not (work / "on").exists() and handle.poll() is None
     handle.kill()
     handle.wait(10)
     handle.stdout.close()

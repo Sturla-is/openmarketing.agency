@@ -49,23 +49,11 @@ class Inside:
             self.channel.sendall(json.dumps(words).encode() + b"\n")
 
     def serve(self):
-        threading.Thread(target=follow, daemon=True, args=(
-            self.record, self.changed, lambda: self.running or self.record.programs(), lambda: LATER_S)).start()
+        background(follow, self.record, self.changed, lambda: self.running or self.record.programs(), lambda: LATER_S)
         self.say(ready=True)
-        while (request := read(self.channel)) is not None:
-            words, files = request
-            if words["do"] == "start":
-                self.start(words, files)
-            elif words["do"] == "go":
-                self.go(words["id"], b"go\n")
-            elif words["do"] == "alive":
-                self.look()
-                self.say(n=words["n"], alive=sorted(self.record.commands() | self.running))
-            elif words["do"] == "end":
-                self.go(words["id"], b"")  # one that still waits for its word ends without having run
-                threading.Thread(target=self.end, args=(words["id"],), daemon=True).start()
-            else:
-                break
+        work = {"start": self.start, "go": lambda words, _: self.go(words["id"], b"go\n"), "alive": self.alive, "end": self.stop}
+        while (request := read(self.channel)) is not None and (do := work.get(request[0]["do"])) is not None:
+            do(*request)
         for name in list(self.waiting):
             self.go(name, b"")
         self.end(None)
@@ -97,7 +85,15 @@ class Inside:
         self.running.add(name)
         self.changed.set()
         self.say(id=name, pid=children[0].pid)
-        threading.Thread(target=self.wait, args=(name, children[0]), daemon=True).start()
+        background(self.wait, name, children[0])
+
+    def alive(self, words, _):
+        self.look()
+        self.say(n=words["n"], alive=sorted(self.record.commands() | self.running))
+
+    def stop(self, words, _):
+        self.go(words["id"], b"")  # one that still waits for its word ends without having run
+        background(self.end, words["id"])
 
     def go(self, name, word):
         if (file := self.waiting.pop(name, None)) is not None:
@@ -124,6 +120,10 @@ class Inside:
             logging.error("macOS doesn't say what runs, so nothing was ended")
 
 
+def background(work, *arguments):
+    threading.Thread(target=work, args=arguments, daemon=True).start()  # health: allow HX012 -- Hermes can't be read in here
+
+
 def read(channel):
     try:
         head, files, _, _ = socket.recv_fds(channel, HEAD, 3)
@@ -143,9 +143,9 @@ def rest(channel, size):
 
 
 def main(channel):
-    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):  # windows-footgun: ok — only Seatbelt starts this
         signal.signal(name, lambda *_: None)  # the agent's own `pkill python` ends its programs, not this one
-    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)  # windows-footgun: ok — the same
     Inside(channel, MacTable()).serve()
 
 

@@ -138,10 +138,12 @@ class DesktopLauncher(Launcher):
 
 def _agents() -> int:
     """``kanban.max_in_progress`` of the main profile, which holds for the whole computer."""
-    from hermes_cli.config_effective import load_user_config_effective  # health: allow PLC0415 -- it imports much
-    from hermes_constants import get_default_hermes_root
+    from hermes_cli.config_effective import RootConfigUnavailable, load_root_config  # health: allow PLC0415 -- it imports much
 
-    kanban = load_user_config_effective(get_default_hermes_root() / "config.yaml").get("kanban")
+    try:
+        kanban = load_root_config().get("kanban")
+    except RootConfigUnavailable:  # this process only has the settings of its own profile
+        kanban = None
     wanted = kanban.get("max_in_progress") if isinstance(kanban, dict) else None
     return min(MAX_AGENTS, wanted) if type(wanted) is int and wanted > 0 else MAX_AGENTS
 
