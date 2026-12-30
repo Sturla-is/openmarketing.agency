@@ -75,7 +75,12 @@ A page may draw its form late, or build it again after a moment, with other ids 
 among the fields with the same name and type; when that isn't clear, nothing is written. For ten seconds a rebuilt empty field gets the
 last text of the old one, until somebody presses a key or clicks in the page. A page that empties a field without replacing it keeps it empty.
 
-A window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other people's windows stay.
+Each page has a window of its own, and the person may close any of them. Such a page stays in `GET /tabs`, and opens again when an agent
+asks for it or the person presses "Show the window". So does a page that didn't open after a move, because its site or the network was
+down: after three tries it is gone.
+
+A move waits for the role's requests under way, up to a minute. When one takes longer, the window doesn't open and nothing is cut off. A
+window that hangs while it closes keeps its role until it is really out. Meanwhile the role's requests wait, and other people's windows stay.
 
 `completeBrowser` gives the browser the name that a person sees in the Dock, "OMA Browser". Its signature covers only its programs, so
 nothing has to be signed again. The browser's own menus still say Camoufox in a few places ("About", "Quit").

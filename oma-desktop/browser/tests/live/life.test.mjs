@@ -128,6 +128,31 @@ test('what was typed in a form is there in the window, and back again', { skip, 
   } finally { await end(); }
 });
 
+test('a person closes the window of one page, and then of all', { skip, timeout: 110_000 }, async () => {
+  const { browser, ask, end } = await start();
+  const typed = `document.querySelector('#second').value`, list = async () => (await ask('GET', `/tabs?userId=${user}`)).body.tabs.map(({ tabId }) => tabId).sort();
+  // Camofox's scripts have the browser's rights, so this closes the window as its red button does.
+  const shut = (page) => evaluate(ask, user, page, `setTimeout(() => window.close(), 50)`);
+  try {
+    const mine = await tab(ask, user, form), second = await tab(ask, user), both = [mine, second].sort();
+    await evaluate(ask, user, mine, `${typed} = 'my words'`);
+    await browser.openWindow(user);
+    await pause(2500);
+    await shut(mine);
+    await pause(500);
+    assert.deepEqual(await list(), both);
+    assert.equal(browser.status().windows[0].state, 'open', 'the other window stays');
+    await browser.openWindow(user); // Show the window
+    assert.equal(await evaluate(ask, user, mine, typed), 'my words');
+    await pause(2500);
+    await shut(mine); await shut(second);
+    await pause(300);
+    assert.deepEqual(await list(), both, 'Approvals looks before anybody has noticed');
+    assert.equal(await evaluate(ask, user, mine, typed), 'my words');
+    assert.deepEqual(browser.status().windows, []);
+  } finally { await end(); }
+});
+
 test('a person who quits the browser instead of closing the window keeps the sign-in', { skip, timeout: 90_000 }, async () => {
   const { browser, folder, servers, ask, end } = await start();
   try {

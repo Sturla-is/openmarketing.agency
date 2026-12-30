@@ -34,7 +34,7 @@ class Fake {
       }
       if (refused && refused !== 'after' && request.method === 'DELETE') return reply(500, { error: 'It hangs' });
       if (request.method === 'DELETE') { this.tabs.delete(id); if (owners.get(id) === this.name) owners.delete(id); return refused ? reply(500, { error: 'It hangs' }) : reply(200, { ok: true }); }
-      if (request.method === 'GET' && url.pathname === '/tabs') return reply(200, { running: true, tabs: mine });
+      if (request.method === 'GET' && url.pathname === '/tabs') { await pause(this.listMs ?? 0); return reply(200, { running: true, tabs: this.tabs.get(id) ?? [] }); }
       if (request.method === 'POST' && url.pathname === '/tabs') {
         assert.ok(!owners.has(id) || owners.get(id) === this.name, `${id} is still open in the ${owners.get(id)} server`);
         owners.set(id, this.name);
@@ -309,9 +309,21 @@ test('nobody hears that a page is gone when the person has just closed its windo
   shut(user);
   await front.open(user);
   assert.deepEqual([front.state(user).state, await on(user, mine)], ['open', 'window']);
+  // The front notices it at the same moment.
+  for (const at of [[], [0]]) {
+    const second = at.length ? await open(user, 'https://second.example/') : undefined;
+    if (second) { await front.close(user); await front.open(user); }
+    shut(user, ...at); window.listMs = 100;
+    const looks = list(user);
+    await pause(30);
+    const closing = front.close(user);
+    assert.ok((await looks).includes(mine));
+    window.listMs = 0; await closing;
+    await front.open(user);
+  }
   // The window's browser ended.
   await window.stop();
-  assert.deepEqual(await list(user), [mine]);
+  assert.ok((await list(user)).includes(mine));
   assert.equal(await on(user, mine), 'background');
 });
 
@@ -383,6 +395,14 @@ test('a role never moves away under a request, however long that takes', { timeo
   await pause(20);
   await assert.rejects(front.close(user), /busy/);
   assert.deepEqual([(await last).body.on, front.state(user).state, await on(user, mine)], ['window', 'open', 'window']);
+  // Not when the person closed the window meanwhile, either: a tab that opens there now would belong to two browsers.
+  window.tabMs = 700;
+  const late = open(user, 'https://late.example/');
+  await pause(20);
+  shut(user);
+  await assert.rejects(front.close(user), /busy/);
+  await late;
+  assert.equal(owners.get(user), 'window');
 });
 
 test('a role never opens in the window while its first request still starts the background browser', async () => {

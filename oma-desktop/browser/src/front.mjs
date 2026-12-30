@@ -278,8 +278,13 @@ export class Front {
     return open;
   }
 
+  /** The pages last seen in the window that the agent has not closed: its own, or `all`, with what a site has opened. */
+  #kept(held, all) {
+    return held.tabs.filter(({ id }) => !held.closed.has(id) && (all || held.came.has(id)));
+  }
+
   #away(identity, held, open) {
-    for (const page of held.tabs) if (held.came.has(page.id) && !held.closed.has(page.id) && !open.includes(page.id)) this.#miss(identity, page);
+    for (const page of this.#kept(held)) if (!open.includes(page.id)) this.#miss(identity, page);
   }
 
   #miss(identity, page) {
@@ -290,13 +295,11 @@ export class Front {
   /** The role's list of tabs. The pages that aren't open right now are in it, and looking opens none of them. */
   async #list(identity, held) {
     const open = held ? await this.#look(identity, held) : await this.#tabs(this.background, identity);
-    const away = [...this.#missing.get(identity)?.values() ?? []];
-    if (held && !open.length && !held.moving) { // the person has just closed the window, so all pages go back
-      away.push(...held.tabs.filter(({ id }) => !held.closed.has(id) && !away.some((page) => page.id === id)));
-      this.close(identity).catch((error) => this.log(`The window of ${identity}: ${error.message}`));
-    }
-    return [...away.filter(({ id }) => !open.some(({ tabId }) => tabId === id))
-      .map(({ id, url, group }) => ({ targetId: id, tabId: id, url, title: '', listItemId: group })), ...open];
+    const away = new Map([...this.#missing.get(identity)?.values() ?? [], ...held ? this.#kept(held, !open.length) : []].map((page) => [page.id, page]));
+    for (const { tabId } of open) away.delete(tabId);
+    // The person has just closed the window: all pages go back.
+    if (held && !open.length && !held.moving) this.close(identity).catch((error) => this.log(`The window of ${identity}: ${error.message}`));
+    return [...[...away.values()].map(({ id, url, group }) => ({ targetId: id, tabId: id, url, title: '', listItemId: group })), ...open];
   }
 
   /** Opens the missing pages that are `asked` for, once for everybody who asks meanwhile. */
@@ -418,12 +421,12 @@ export class Front {
     held.moving = (async () => {
       let stays = false;
       try {
-        const quiet = await this.#drained(identity, pages ? this.busyMs : DRAIN_MS);
+        // A tab that opens there after the end of the session would belong to two browsers.
+        if (!await this.#drained(identity, pages ? this.busyMs : DRAIN_MS) && pages) { stays = true; throw new Error(BUSY); }
         const now = pages && this.window.running ? await this.#pages(this.window, identity, held.tabs).catch(() => []) : [];
-        if (!quiet && now.length) { stays = true; throw new Error(BUSY); }
         await this.#release(identity);
         // None there means that the person closed the window. Its pages are the agent's work too.
-        const back = new Map([...this.#missing.get(identity)?.values() ?? [], ...held.tabs.filter(({ id }) => !now.length || held.came.has(id)), ...now].map((page) => [page.id, page]));
+        const back = new Map([...this.#missing.get(identity)?.values() ?? [], ...this.#kept(held, !now.length), ...now].map((page) => [page.id, page]));
         for (const id of held.closed) back.delete(id);
         this.#missing.delete(identity);
         if (pages && back.size) await this.#arrive(this.background, identity, [...back.values()]).catch((error) => this.log(`The pages of ${identity} wait: ${error.message}`));
