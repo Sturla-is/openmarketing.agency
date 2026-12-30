@@ -5,8 +5,10 @@ import json
 import sqlite3
 import sys
 import time
+from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
@@ -53,6 +55,15 @@ _MAX_RECORD_BYTES = 256 * 1024
 
 class StaleRecord(ValueError):
     """A saved record or native config changed during sync."""
+
+
+class ProfileChanged(StaleRecord):
+    """Something else wrote a role's native profile after the sync read it. Reading it again settles that."""
+
+
+# How long a sync waits before it reads the changed profiles again. A new campaign's default plugins are still being
+# installed in the background when it is synced, and each one is recorded in the role's native config.
+PROFILE_WAITS = (0.5, 1, 2, 4)
 
 
 @dataclass(frozen=True)
@@ -330,7 +341,21 @@ def _verify_plan(update: _AgentUpdate) -> None:
     _verify_record(update)
     if (config_version(update.native_path) != update.native_version
             or _read_soul(_member(update.native_path.parent, "SOUL.md")) != update.native_soul):
-        raise StaleRecord(f"{update.agent_id}: the native profile changed during sync")
+        raise ProfileChanged(f"{update.agent_id}: the native profile changed during sync")
+
+
+def _settled(plan, replan, apply):
+    """*apply* the plan, and plan again when a profile changed since it was read. A role is checked before anything of it
+    is written, and a role that was written already has nothing left to change, so going over them again is safe. A
+    change of the saved records is the owner's and still ends the sync."""
+    for wait in PROFILE_WAITS:
+        try:
+            return apply(plan)
+        except ProfileChanged as change:
+            print(f"OMA sync: {change}; reading it again", file=sys.stderr)
+            time.sleep(wait)
+            plan = replan()
+    return apply(plan)
 
 
 def _apply(update: _AgentUpdate) -> tuple[list[str], str]:
@@ -384,16 +409,21 @@ def _publish_campaign_keys(campaign: _Campaign, pairs: list[tuple[set[str], set[
         atomic_config_write(campaign.path, {**campaign.saved, **summary})
 
 
-def _apply_campaign_plans(campaign: _Campaign, plans: list[_AgentUpdate]) -> list[str]:
-    for plan in plans:
-        _verify_plan(plan)
-    _verify_campaign(campaign)
+def _apply_campaign_plans(campaign: _Campaign, replan: Callable[[], list[_AgentUpdate]],
+                          plans: list[_AgentUpdate] | None = None) -> list[str]:
     updates = []
-    for plan in plans:
-        changed, _ = _apply(plan)
-        if changed or plan.record is not None:
-            updates.append(plan.agent_id)
-    _publish_campaign_keys(campaign, [(plan.all_keys, plan.available_keys) for plan in plans])
+
+    def apply(plans):
+        for plan in plans:
+            _verify_plan(plan)
+        _verify_campaign(campaign)
+        for plan in plans:
+            changed, _ = _apply(plan)
+            if (changed or plan.record is not None) and plan.agent_id not in updates:
+                updates.append(plan.agent_id)
+        _publish_campaign_keys(campaign, [(plan.all_keys, plan.available_keys) for plan in plans])
+
+    _settled(replan() if plans is None else plans, replan, apply)
     return updates
 
 
@@ -437,16 +467,18 @@ def sync_campaign(home: Path, campaign_id: str, *, env: dict[str, str] | None = 
         running = live and campaign.status["lifecycle_state"] == "resumed"
         agents = campaign.status["agents"]
         managed_apps = managed_mcp.active_bindings(home, campaign.saved) if managed_mcp.configured(home) else None
-        plans = [_plan_agent(home, agent_id, supplied, campaign=campaign, managed_apps=managed_apps) for agent_id in agents]
+
+        def plan_roles(campaign, agents):
+            return [_plan_agent(home, agent_id, supplied, campaign=campaign, managed_apps=managed_apps) for agent_id in agents]
+
+        plans = plan_roles(campaign, agents)
         with _no_new_runs(campaign.status["kanban_board"]) if running else nullcontext():
-            updates = _apply_campaign_plans(campaign, plans)
+            updates = _apply_campaign_plans(campaign, partial(plan_roles, campaign, agents), plans)
             config = ensure_analyst(home, campaign_path, read_mapping(campaign_path))
             if managed_apps is not None:
                 if managed_apps and set(config["agents"]) != set(agents):
                     campaign = _load_installed(home, campaign_path, campaign_id)
-                    plans = [_plan_agent(home, agent_id, supplied, campaign=campaign, managed_apps=managed_apps)
-                             for agent_id in config["agents"]]
-                    updates = sorted(set(updates) | set(_apply_campaign_plans(campaign, plans)))
+                    updates = sorted({*updates, *_apply_campaign_plans(campaign, partial(plan_roles, campaign, config["agents"]))})
                     config = read_mapping(campaign_path)
                 keys = {agent: load_env_file(_member(profile_dir(home, agent), ".env"))[managed_mcp.KEY_NAME]
                         for agent in config["agents"]} if managed_apps else {}
@@ -496,7 +528,8 @@ def _sync_campaign_agent(home: Path, agent_id: str, supplied: dict[str, str], re
             raise ValueError("Sync the whole campaign to apply pending integration connections.")
         if agent_id not in campaign.status["agents"]:
             raise ValueError(f"{agent_id}: not on the installed campaign roster")
-        plan = _plan_agent(home, agent_id, supplied, campaign=campaign, revision=revision)
+        replan = partial(_plan_agent, home, agent_id, supplied, campaign=campaign, revision=revision)
+        plan = replan()
         pairs = [(plan.all_keys, plan.available_keys)]
         for member in campaign.status["agents"]:
             if member != agent_id:
@@ -504,7 +537,7 @@ def _sync_campaign_agent(home: Path, agent_id: str, supplied: dict[str, str], re
                 native = require_readable_config_before_write(_member(profile, "config.yaml"))
                 pairs.append(key_status(credential_keys(settings_from(native, member)), load_env_file(_member(profile, ".env"))))
         _verify_campaign(campaign)
-        changed, digest = _apply(plan)
+        changed, digest = _settled(plan, replan, _apply)
         _publish_campaign_keys(campaign, pairs)
     return {"id": agent_id, "revision": digest, "updated": changed}
 
@@ -519,8 +552,8 @@ def sync_default_inheritance(home: Path) -> list[str]:
         path = _campaign_config_path(_campaigns_dir(home), campaign_id)
         with _install_lock(path):
             campaign = _load_installed(home, path, campaign_id)
-            plans = [_plan_inheritance(home, member, campaign) for member in campaign.status["agents"]]
-            if _apply_campaign_plans(campaign, plans):
+            roles = [partial(_plan_inheritance, home, member, campaign) for member in campaign.status["agents"]]
+            if _apply_campaign_plans(campaign, lambda roles=roles: [plan() for plan in roles]):
                 updated.append(campaign_id)
     return updated
 
@@ -598,8 +631,8 @@ def sync_agent(home: Path, agent_id: str, *, revision: str | None = None, env: d
                 # Route exactly the bindings of the revision this sync applies.
                 record, revision = _read_saved(_member(directory, "config.yaml"), agent_id, None, revision)
                 apps = managed_mcp.default_bindings(home, record)
-            plan = _plan_agent(home, agent_id, supplied, revision=revision, managed_apps=apps)
-            changed, digest = _apply(plan)
+            replan = partial(_plan_agent, home, agent_id, supplied, revision=revision, managed_apps=apps)
+            changed, digest = _settled(replan(), replan, _apply)
             if apps is not None:
                 keys = {agent_id: load_env_file(_member(home, ".env"))[managed_mcp.KEY_NAME]} if apps else {}
                 managed_mcp.save_access(home, managed_mcp.DEFAULT_SCOPE, apps, keys)
