@@ -1092,7 +1092,7 @@ export const area: ToolArea = {
     "route:app/api/desktop/activity/route.ts#GET":
       "Feeds the bar at the top of the desktop app with the heavy work on this computer; it exists only there.",
     "route:app/api/desktop/activity/route.ts#POST":
-      "Pausing the owner's computer, or using its battery, is the owner's own click in the desktop app.",
+      "Pausing work on the owner's computer, using its battery, or choosing how much of it OMA may use is the owner's own click in the desktop app.",
     "route:app/api/approvals/waiting/route.ts#GET":
       "Tells the rail whether to draw its red dot on Approvals; list_approvals returns the same rows with everything in them.",
     "route:app/api/campaigns/[id]/publications/[publicationId]/browser/screen/route.ts#GET":

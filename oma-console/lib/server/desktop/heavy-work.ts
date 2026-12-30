@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 
+import { computerShares } from "@/lib/desktop/computer-share";
 import type { HeavyWorkStatus } from "@/lib/desktop/heavy-work";
 import { ApiError } from "@/lib/server/shared/api-error";
 import { isDesktop } from "@/lib/server/shared/desktop";
@@ -25,8 +26,11 @@ const task = z.object({
 });
 const activity = z.object({ items: z.array(z.unknown()).max(1000) });
 const control = z.looseObject({ paused: z.boolean().catch(false), startNow: z.array(id).catch([]) });
+/** The app follows the same rule: half, unless the file has a number from 10 to 100. */
+const cpuPercent = z.number().min(10).max(100).catch(50);
 const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["pause", "resume"]) }), z.strictObject({ action: z.literal("start"), id }),
+  z.strictObject({ action: z.literal("share"), percent: z.literal(computerShares.map(({ percent }) => percent)) }),
 ]);
 
 const stateDir = () => process.env.OMA_DESKTOP_STATE_DIR?.trim();
@@ -81,11 +85,16 @@ function changeControl(change: (saved: z.infer<typeof control>) => z.infer<typeo
 }
 
 export async function readHeavyWork(): Promise<HeavyWorkStatus> {
-  const [tasks, { paused, startNow }] = await Promise.all([readTasks(), read("control.json", control, nothingAsked)]);
-  return { paused, items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
+  const [tasks, { paused, startNow, ...rest }] = await Promise.all([readTasks(), read("control.json", control, nothingAsked)]);
+  return { paused, cpuPercent: cpuPercent.parse(rest.cpuPercent), items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
 }
 
-/** GET tells what heavy work there is; POST pauses or resumes it, or starts one task on a low battery. */
+/** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting. */
+export async function readComputerShare() {
+  return isDesktop() ? (await readHeavyWork()).cpuPercent : undefined;
+}
+
+/** GET tells what heavy work there is; POST pauses or resumes it, starts one task on a low battery, or sets how much of the computer it may use. */
 export function heavyWorkResponse(call: Request, signedIn: () => Promise<unknown>): Promise<Response> {
   return apiResponse(async () => {
     if (!isDesktop()) return json({ error: "Not found." }, 404);
@@ -93,14 +102,15 @@ export function heavyWorkResponse(call: Request, signedIn: () => Promise<unknown
     if (call.method === "POST") {
       if (!sameOriginPost(call)) return json({ error: "Use this from the OMA app." }, 403);
       const asked = request.safeParse(await readJson(call));
-      if (!asked.success) return json({ error: "Choose pause, resume or start." }, 422);
+      if (!asked.success) return json({ error: "Choose pause, resume, start or share." }, 422);
       const { data } = asked;
       if (data.action === "start") {
         const wanted = data.id, tasks = await readTasks();
         if (!tasks.some((item) => item.id === wanted)) return json({ error: "This task has already ended." }, 409);
         // Tasks that ended leave the list, so it never grows.
         changeControl((saved) => ({ ...saved, startNow: [...new Set([...saved.startNow.filter((old) => tasks.some((item) => item.id === old)), wanted])] }));
-      } else changeControl((saved) => ({ ...saved, paused: data.action === "pause" }));
+      } else if (data.action === "share") changeControl((saved) => ({ ...saved, cpuPercent: data.percent }));
+      else changeControl((saved) => ({ ...saved, paused: data.action === "pause" }));
     }
     return json(await readHeavyWork());
   });

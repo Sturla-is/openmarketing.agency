@@ -7,9 +7,10 @@ export type HeavyTask = {
   id: string; title: string; campaign: string | null; state: "running" | "paused" | "waiting";
   reason: "battery" | "queue" | "user" | "memory" | null; progress: number | null; starting: boolean;
 };
-/** `paused`: the owner paused all heavy work. */
-export type HeavyWorkStatus = { paused: boolean; items: HeavyTask[] };
-export type HeavyWorkRequest = { action: "pause" } | { action: "resume" } | { action: "start"; id: string };
+/** `paused`: the owner paused all heavy work. `cpuPercent`: how much of the computer all of it together may use. */
+export type HeavyWorkStatus = { paused: boolean; cpuPercent: number; items: HeavyTask[] };
+export type HeavyWorkRequest = { action: "pause" } | { action: "resume" } | { action: "start"; id: string }
+  | { action: "share"; percent: number };
 
 const order: HeavyTask["state"][] = ["running", "paused", "waiting"];
 const whyWaiting: Record<NonNullable<HeavyTask["reason"]>, string> = {

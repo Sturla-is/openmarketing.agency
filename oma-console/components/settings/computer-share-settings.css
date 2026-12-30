@@ -1,0 +1,5 @@
+/* Settings → Agents in the desktop app: how much of the computer OMA may use. The card and its choices are drawn as the other settings are. */
+.computer-share fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.computer-share .agt-speed > div { margin-top: 0; }
+.computer-share .agt-option[data-selected] { border-color: var(--stg-ink); }
+.computer-share-saved { display: flex; flex: none; align-items: center; gap: 6px; color: #2f7d47; font-size: 13px; font-weight: 600; }

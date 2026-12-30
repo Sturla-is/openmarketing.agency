@@ -1,4 +1,4 @@
-/** What heavy work the desktop app does now, and the owner's Pause, Resume and Start now. Only in the desktop app. */
+/** What heavy work the desktop app does now, the owner's Pause, Resume and Start now, and how much of the computer it may use. Only in the desktop app. */
 
 import { getSessionUser } from "@/lib/auth/dal";
 import { heavyWorkResponse } from "@/lib/server/desktop/heavy-work";

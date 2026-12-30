@@ -50,7 +50,7 @@ function ask(body?: unknown, { site = origin, user = { id: "owner" } as object |
 /** The bar's words, its button, and what the button asks for. */
 function bar(status: { paused?: boolean; items: Partial<HeavyTask>[] }) {
   const asked: HeavyWorkRequest[] = [];
-  const full = { paused: false, ...status, items: status.items.map((item) => ({ ...film, ...item })) };
+  const full = { paused: false, cpuPercent: 50, ...status, items: status.items.map((item) => ({ ...film, ...item })) };
   const props = { status: full, send: (request: HeavyWorkRequest) => { asked.push(request); } };
   const html = renderToStaticMarkup(createElement(HeavyWorkBar, props));
   const button = html.match(/<button[^>]*>([^<]*)<\/button>/)?.[1];
@@ -131,15 +131,15 @@ test("of several tasks the running one shows, with how many more there are", () 
 });
 
 test("a missing or broken file means nothing runs and nothing was asked for", async () => {
-  assert.deepEqual(await readHeavyWork(), { paused: false, items: [] });
+  assert.deepEqual(await readHeavyWork(), { paused: false, cpuPercent: 50, items: [] });
   save("activity.json", "{not json");
   save("control.json", "[]");
-  assert.deepEqual(await readHeavyWork(), { paused: false, items: [] });
+  assert.deepEqual(await readHeavyWork(), { paused: false, cpuPercent: 50, items: [] });
   // One task that can't be read doesn't hide the others, and an odd detail doesn't hide its task.
   running({ id: "x", state: "flying" }, { ...film, reason: "weather", progress: 900, startedAt: 5 }, null);
   assert.deepEqual((await readHeavyWork()).items, [{ ...film, reason: null, progress: null }]);
   delete process.env.OMA_DESKTOP_STATE_DIR;
-  assert.deepEqual(await readHeavyWork(), { paused: false, items: [] });
+  assert.deepEqual(await readHeavyWork(), { paused: false, cpuPercent: 50, items: [] });
 });
 
 test("Pause, Resume and Start now are saved whole, private, and without losing the rest", async () => {
@@ -198,8 +198,34 @@ test("a control file that is there but can't be read is never replaced", async (
   assert.deepEqual(control(), { paused: true, startNow: [] });
 });
 
+test("the owner's share of the computer is saved beside everything else, and a bad one means half", async () => {
+  const share = async () => (await (await ask()).json() as HeavyWorkStatus).cpuPercent;
+  assert.equal(await share(), 50, "nothing was chosen yet");
+  for (const percent of [25, 50, 75, 100]) {
+    save("control.json", { paused: true, startNow: ["render-1"], menu: "kept", cpuPercent: 10 });
+    const answer = await ask({ action: "share", percent });
+    assert.deepEqual([answer.status, (await answer.json() as HeavyWorkStatus).cpuPercent], [200, percent]);
+    assert.deepEqual(control(), { paused: true, startNow: ["render-1"], menu: "kept", cpuPercent: percent });
+  }
+  for (const [saved, read] of [[10, 10], [60, 60], [9, 50], [101, 50], [0, 50], ["75", 50], [null, 50], [true, 50]]) {
+    save("control.json", { paused: false, startNow: [], cpuPercent: saved });
+    assert.equal(await share(), read, JSON.stringify(saved));
+  }
+  // Another choice leaves it as it is, also when nobody chose one.
+  save("control.json", { paused: false, startNow: [], cpuPercent: 75 });
+  await ask({ action: "pause" });
+  assert.deepEqual(control(), { paused: true, startNow: [], cpuPercent: 75 });
+  save("control.json", { paused: false, startNow: [] });
+  await ask({ action: "pause" });
+  assert.deepEqual(control(), { paused: true, startNow: [] });
+  // The menu bar pauses at the same moment.
+  const restore = justBeforeWriting(() => save("control.json", { paused: true, startNow: [] }));
+  try { await ask({ action: "share", percent: 25 }); } finally { restore(); }
+  assert.deepEqual(control(), { paused: true, startNow: [], cpuPercent: 25 });
+});
+
 test("the bar goes away when the session ends, and stays while the app only doesn't answer", async () => {
-  const last = { paused: false, items: [film] };
+  const last = { paused: false, cpuPercent: 50, items: [film] };
   const real = globalThis.fetch;
   const answer = async (reply: () => Response) => {
     globalThis.fetch = async () => reply();
@@ -219,13 +245,15 @@ test("only the signed-in owner, from the app itself, and only in the desktop app
   const { proxy } = await import("../proxy");
   assert.equal((await proxy(new NextRequest(`${origin}/api/desktop/activity`))).headers.get("location"), null, "the route answers itself, not the sign-in page");
   assert.equal((await ask({ action: "pause" }, { site: "https://evil.example" })).status, 403);
-  for (const bad of [{}, { action: "stop" }, { action: "start" }, { action: "pause", id: "x" }]) assert.equal((await ask(bad)).status, 422);
+  for (const bad of [{}, { action: "stop" }, { action: "start" }, { action: "pause", id: "x" },
+    { action: "share" }, { action: "share", percent: 60 }, { action: "share", percent: "50" }, { action: "share", percent: 50, id: "x" }]) assert.equal((await ask(bad)).status, 422);
   const answer = await ask();
   assert.equal(answer.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(await answer.json(), { paused: false, items: [film] });
+  assert.deepEqual(await answer.json(), { paused: false, cpuPercent: 50, items: [film] });
   delete process.env.OMA_DESKTOP;
   assert.equal((await ask()).status, 404);
   assert.equal((await ask({ action: "pause" })).status, 404);
+  assert.equal((await ask({ action: "share", percent: 75 })).status, 404);
   assert.deepEqual(readdirSync(dir), ["activity.json"], "nothing was written");
 });
 
