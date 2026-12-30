@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import type { LiveBrowserWindow } from "@/lib/server/agent/agent-live-browser";
 import { Cushion } from "@/components/design-system";
+import { unopened } from "./browser-view";
 import type { useBrowserWindow } from "./use-browser-window";
 
 // How often the window is looked for: while it opens, which takes a few seconds, and once it is there.
@@ -33,7 +34,7 @@ export function WindowStep({ window: { shown, opened, silent, problem, setShown,
 
   async function open(from: LiveBrowserWindow) {
     setShown({ ...from, state: "opening", failed: false });
-    if (!await ask(true)) setShown({ ...from, state: "closed", failed: true });
+    if (!await ask(true)) setShown(unopened(from));
   }
 
   return <>

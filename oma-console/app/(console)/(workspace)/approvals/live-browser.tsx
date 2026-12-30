@@ -12,7 +12,7 @@ import { IN_APP } from "@/lib/publications/live-browser";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
-import { browserView, endWindow, lastingProblem, type StepResult } from "./browser-view";
+import { browserView, endWindow, keepLooking, lastingProblem, stepError, type StepResult } from "./browser-view";
 import { NoAnswer, WindowStep } from "./live-browser-window";
 import { useBrowserWindow } from "./use-browser-window";
 
@@ -94,7 +94,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     }
     : updateCampaignPublicationAction.bind(null, campaignId, publicationId);
   const [result, action, pending] = useActionState(appWindow.inApp && screen !== null ? (last: StepResult, form: FormData) =>
-    endWindow(appWindow.ask, last, () => finish(last, form)) : finish, {});
+    endWindow(appWindow.ask, !!appWindow.shown, last, () => finish(last, form)) : finish, {});
   const [reopened, reopen, reopening] = useActionState(async (): Promise<{ message?: string; error?: string }> => {
     if (!task) return {};
     const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: "The tab closed "
@@ -108,6 +108,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, {});
   const textId = useId();
   const finished = !!result.message || !!reopened.message;
+  const doneError = stepError(result, appWindow.problem);
 
   // A card whose tab closed asks the publisher to open it again by itself, once: the person never has to notice.
   useEffect(() => {
@@ -115,30 +116,25 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, [gone, task, finished, reopening, reopened.error, reopen]);
 
   useEffect(() => {
-    let stopped = false, timer: number | undefined;
-    async function look() {
+    if (finished) return; // nobody waits for this browser any more
+    return keepLooking(async (over) => {
       const response = await fetch(`${path}/screen`, { cache: "no-store" }).catch(() => undefined);
       const body = await response?.json().catch(() => ({})) ?? {};
-      if (stopped) return;
+      if (over()) return false;
       if (response?.status === GONE) setGone(true);
       unanswered.current = !response;
       const view = browserView(response, body);
-      if (view === "gone") return;
-      if (view === "window") return heardOfWindow(body);
-      if (view === "again") {
-        heardOfWindow(undefined, lastingProblem(response, body));
-        timer = window.setTimeout(look, ASK_AGAIN_MS);
-        return;
-      }
-      if (view === "picture") return setScreen(null);
+      if (view === "window") heardOfWindow(body);
+      if (view === "again") heardOfWindow(undefined, lastingProblem(response, body));
+      if (view === "picture") setScreen(null);
+      if (view !== "screen") return view === "again";
       const base = `browser-screen/${campaignId}/${key}`;
       const settings = new URLSearchParams({ autoconnect: "true", reconnect: "true", resize: "scale", show_dot: "true",
         path: `${base}/websockify`, password: body.password });
       setScreen(`/${base}/vnc.html#${settings}`);
-    }
-    void look();
-    return () => { stopped = true; window.clearTimeout(timer); };
-  }, [path, campaignId, key, heardOfWindow, asked]);
+      return false;
+    }, ASK_AGAIN_MS);
+  }, [path, campaignId, key, heardOfWindow, asked, finished]);
 
   // While the real screen shows, notice when its tab goes away (the screen itself would just show another page).
   useEffect(() => {
@@ -276,7 +272,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       {/* Always there: after a reload this page can't know that the person has finished in the window. */}
       <Cushion tone={appWindow.shown && !appWindow.opened ? undefined : "navy"} size="control" type="submit" disabled={pending || finished}>Done</Cushion>
     </form>
-    {result.error && <p role="alert" className="ds-problem">{result.error}</p>}
+    {doneError && <p role="alert" className="ds-problem">{doneError}</p>}
     {result.message && <p role="status">{result.message}</p>}
     {reopened.error && <p role="alert" className="ds-problem">{reopened.error}</p>}
     {reopened.message && <p role="status">{reopened.message}</p>}

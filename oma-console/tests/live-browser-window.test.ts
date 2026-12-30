@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { answersInTurn, browserView, endWindow, lastingProblem } from "../app/(console)/(workspace)/approvals/browser-view";
+import { answersInTurn, browserView, endWindow, keepLooking, lastingProblem, stepError, unopened, type StepResult } from "../app/(console)/(workspace)/approvals/browser-view";
 import { WindowStep } from "../app/(console)/(workspace)/approvals/live-browser-window";
 import { IN_APP } from "../lib/publications/live-browser";
 import { actInLiveBrowser, liveBrowserHeaders, readLiveScreen } from "../lib/server/agent/agent-live-browser";
@@ -101,7 +101,7 @@ test("a look at the window that began before or during a press says nothing any 
 
 test("Done tells the window first, and says when that failed, but never holds a person up twice", async () => {
   const done: string[] = [];
-  const end = (told: boolean, last: { error?: string } = {}) => endWindow(async (open) => { done.push(`window ${open}`); return told; }, last,
+  const end = (told: boolean, last: StepResult = {}, seen = true) => endWindow(async (open) => { done.push(`window ${open}`); return told; }, seen, last,
     async () => { done.push("step"); return { message: "Done." }; });
   assert.deepEqual(await end(true), { message: "Done." });
   assert.deepEqual(done.splice(0), ["window false", "step"]);
@@ -110,6 +110,31 @@ test("Done tells the window first, and says when that failed, but never holds a 
   assert.deepEqual(done.splice(0), ["window false"], "the step waits, because nobody can ask the window once it is over");
   assert.deepEqual(await end(false, failed), { message: "Done." });
   assert.deepEqual(await end(false, { error: "Couldn’t reach OMA. Try again." }), failed, "another problem is not this one");
+  // A problem that will not pass has its own words on the card, so these don't stand beside it. Another problem of the step does.
+  assert.deepEqual([stepError(failed, "Sign in to see the browser."), stepError(failed, ""), stepError({ error: "Late." }, "Sign in.")],
+    [undefined, failed.error, "Late."]);
+  // A browser that never answered: no window is known, so nobody hears of one. It is told all the same, because after a reload it may be there.
+  done.length = 0;
+  assert.deepEqual(await end(false, {}, false), { message: "Done." });
+  assert.deepEqual(done, ["window false", "step"]);
+});
+
+test("nobody looks at the browser again once the step is over, also when a look was under way", async () => {
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  for (const [when, endsAfter] of [["during a look", 20], ["between two looks", 70]] as const) {
+    let looks = 0;
+    const end: () => void = keepLooking(async () => {
+      if (++looks === 2) setTimeout(() => end(), endsAfter);
+      await pause(40);
+      return true;
+    }, 60);
+    await pause(400);
+    assert.equal(looks, 2, when);
+  }
+  let once = 0;
+  keepLooking(async () => { once++; return false; }, 5);
+  await pause(40);
+  assert.equal(once, 1, "there is something to show");
 });
 
 test("the card says whether the window opens or goes away, and nobody can press meanwhile", () => {
@@ -122,4 +147,10 @@ test("the card says whether the window opens or goes away, and nobody can press 
     assert.match(card("closing", opened), /<button[^>]* disabled/);
   }
   assert.match(card("open", true), /Did you finish in the window\?/);
+});
+
+test("a press on the button that fails says so only when no window was there", () => {
+  const from = { mode: "window", state: "closed" } as Parameters<typeof unopened>[0];
+  assert.deepEqual(unopened(from), { ...from, failed: true });
+  for (const state of ["open", "done"] as const) assert.deepEqual(unopened({ ...from, state }), { ...from, state });
 });
