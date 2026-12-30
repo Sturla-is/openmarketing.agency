@@ -36,7 +36,7 @@ from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
 from hermes_cli.oma_campaigns import connection_state, error_reports, tool_groups, workspace_tools
-from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, integration_catalog, one_click
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, hosts_apps, integration_catalog, one_click
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
 from tools.mcp_approved_http import DIRECT_MCP_ENV_PREFIX, POLICY_KEY, load_endpoints
 
@@ -2270,7 +2270,8 @@ def preflight_integration_binding(root, campaign, key, binding, check_current):
     catalog = integration_catalog().get(key, {})
     try:
         if source == "oma-managed":
-            if key not in connection_state.CONNECTORS or not catalog.get("local") or binding["app_id"] != key:
+            if (key not in connection_state.CONNECTORS or not catalog.get("local") or not hosts_apps()
+                    or binding["app_id"] != key):
                 raise ValueError("This integration does not have an OMA-managed connector for that app.")
             preflight = {"wordpress": bindings.preflight_wordpress, "ghost": bindings.preflight_ghost, "listmonk": bindings.preflight_listmonk,
                          "openscreen": bindings.preflight_openscreen, "shlink": bindings.preflight_shlink,

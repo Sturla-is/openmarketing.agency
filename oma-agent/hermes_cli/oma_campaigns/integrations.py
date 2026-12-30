@@ -21,6 +21,11 @@ def composio_integration_ids(catalog: dict) -> set[str]:
     return {key for key, row in catalog.items() if key != "composio" and row.get("composio")}
 
 
+def hosts_apps() -> bool:
+    """Whether OMA can host apps for the brand here. OMA Desktop, on the owner's own computer, can't."""
+    return os.environ.get("OMA_DESKTOP") != "1"
+
+
 def one_click(row: dict) -> bool:
     """Whether OMA or Composio connects a catalog tool without the operator's own developer credentials.
 
@@ -30,20 +35,21 @@ def one_click(row: dict) -> bool:
     Composio's NO_AUTH, ``dcr`` for DCR_OAUTH, where Composio registers its own OAuth client). Other
     Composio toolkits need an auth config with the operator's own credentials.
     """
-    return bool(row.get("local") or row.get("instant") or row.get("managed") or row.get("auth") in ("none", "dcr"))
+    return bool((row.get("local") and hosts_apps()) or row.get("instant") or row.get("managed") or row.get("auth") in ("none", "dcr"))
 
 
 def hosted_only(row: dict) -> bool:
-    """Whether OMA Desktop has no way to a catalog tool: only OMA could host it, and on the owner's own computer it hosts
-    nothing. Always False on a server. WordPress stays: it has another way in, WordPress.com."""
-    return bool(os.environ.get("OMA_DESKTOP") == "1" and row.get("local")
-                and not row.get("composio") and not row.get("external_mcp"))
+    """Whether OMA Desktop has no way to a catalog tool, because only OMA could host it. Always False on a server.
+    WordPress stays: the brand's own site can be connected, only not with one click."""
+    return bool(not hosts_apps() and row.get("local") and not row.get("composio") and not row.get("external_mcp"))
 
 
 def connectable(row: dict) -> bool:
     """Whether the operator can connect a catalog tool in Campaign → Tools without their own developer credentials:
     ``one_click``, or the provider's official remote MCP server (``external_mcp``: its address and sign-in)."""
-    return not hosted_only(row) and (one_click(row) or bool(row.get("external_mcp")))
+    if row.get("local") and not hosts_apps():
+        return not hosted_only(row)
+    return one_click(row) or bool(row.get("external_mcp"))
 
 
 @lru_cache(maxsize=1)
@@ -89,7 +95,7 @@ def _site_checked(record: dict) -> bool:
 
 def local_apps(record: dict, observed: set[str]) -> list[dict]:
     """Describe the local catalog apps, suggesting the ones that fill a gap in the brand's channels. None on OMA Desktop."""
-    if os.environ.get("OMA_DESKTOP") == "1":
+    if not hosts_apps():
         return []
     blog = _channel_gap(record, "blog", "blog")
     newsletter = _channel_gap(record, "newsletter", "newsletter")

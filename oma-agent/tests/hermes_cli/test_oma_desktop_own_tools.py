@@ -6,10 +6,15 @@ import pytest
 
 from agent import prompt_builder
 from hermes_cli.oma_campaigns import install
-from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog
-from hermes_cli.oma_workspace import app_installs
+from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, integration_catalog, one_click
+from hermes_cli.oma_workspace import app_installs, default_tools
 
 HOSTED = {"ghost", "listmonk", "openscreen", "shlink", "umami"}
+
+
+@pytest.fixture(autouse=True)
+def server(monkeypatch):
+    monkeypatch.delenv("OMA_DESKTOP", raising=False)
 
 
 @pytest.fixture
@@ -35,6 +40,30 @@ def test_only_the_apps_that_oma_would_host_are_left_out(monkeypatch):
     assert _connectable() < server and "wordpress" in _connectable()
 
 
+def test_wordpress_can_be_planned_but_no_one_click_sign_in_is_offered(monkeypatch):
+    row = integration_catalog()["wordpress"]
+    assert one_click(row) and connectable(row)
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert connectable(row) and not one_click(row)
+
+
+def test_a_hosted_app_in_a_group_beside_a_connectable_tool_is_refused_too(monkeypatch):
+    config = {"id": "rotafox-posts", "integrations": ["google-analytics", "umami"],
+              "integration_groups": [{"id": "analytics", "name": "Analytics", "needed": "one",
+                                      "integrations": ["google-analytics", "umami"]}]}
+    assert install._unconnectable_tools(config) == []
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert install._unconnectable_tools(config) == ["umami"]
+
+
+def test_omas_own_tools_page_offers_no_hosted_app(tmp_path, monkeypatch):
+    monkeypatch.setattr(default_tools.bindings, "load_inventory", lambda: None)
+    monkeypatch.setattr(default_tools.bindings, "local_status", lambda *_: ("missing", []))
+    assert HOSTED < {app["id"] for app in default_tools._local_apps(tmp_path, {})}
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert default_tools._local_apps(tmp_path, {}) == []
+
+
 def test_no_app_is_suggested_for_a_missing_blog_newsletter_or_analytics(tmp_path, desktop):
     home = _brand(tmp_path, channels={"blog": {"status": "not_found"}, "newsletter": {"status": "not_found"}},
                   integrations={"google_analytics": {"status": "not_detected"}})
@@ -56,9 +85,11 @@ def test_a_plan_with_a_hosted_app_is_refused_with_the_reason(tmp_path, monkeypat
     monkeypatch.setattr(install, "validate_record", lambda *_: None)
     monkeypatch.setattr(install, "_install", lambda *_args, **_kwargs: pytest.fail("It must not be created."))
     staged = tmp_path / "staged.yaml"
-    staged.write_text(json.dumps({**config, "name": "Rotafox posts", "kickoff": []}))
-    with pytest.raises(ValueError, match="can't host umami. Remove them from `integrations`"):
-        install.create(tmp_path, staged)
+    for more, words in (([], "can't host umami. Remove them"), (["telegram"], "can't host umami. The owner can't connect telegram either")):
+        staged.write_text(json.dumps({"id": config["id"], "integrations": [*config["integrations"], *more],
+                                      "name": "Rotafox posts", "kickoff": []}))
+        with pytest.raises(ValueError, match=words):
+            install.create(tmp_path, staged)
 
 
 def test_oma_never_asks_the_host_to_install_an_app(monkeypatch):
@@ -68,7 +99,6 @@ def test_oma_never_asks_the_host_to_install_an_app(monkeypatch):
 
 
 def test_every_agent_reads_that_there_are_no_hosted_apps_and_a_server_reads_nothing_new(monkeypatch):
-    monkeypatch.delenv("OMA_DESKTOP", raising=False)
     server = prompt_builder.build_environment_hints()
     assert "OMA runs as an app" not in server
     monkeypatch.setenv("OMA_DESKTOP", "1")

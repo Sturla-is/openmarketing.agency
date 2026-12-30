@@ -868,8 +868,10 @@ def create(home: Path, definition: Path) -> dict:
             f"name or \"they\" in place of: {'; '.join(guessed[:8])}.")
     if blocked := _unconnectable_tools(config):
         if hosted := [key for key in blocked if hosted_only(integration_catalog().get(key, {}))]:
+            others = ", ".join(key for key in blocked if key not in hosted)
+            also = f"The owner can't connect {others} either. " if others else ""
             raise ValueError(
-                f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. Remove them from "
+                f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
                 "`integrations`, also when the play names them, and plan those steps with a tool the owner can connect.")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
@@ -921,7 +923,7 @@ def _unconnectable_tools(config: dict) -> list[str]:
                if key not in routed and not (key in catalog and connectable(catalog[key]))
                and platform_rules.connect_route(key) != "own_app"]
     choices = {tool for group in tool_groups.groups(config) if not set(group["integrations"]) <= set(blocked)
-               for tool in group["integrations"] if tool in catalog}
+               for tool in group["integrations"] if tool in catalog and not hosted_only(catalog[tool])}
     return [key for key in blocked if key not in choices]
 
 
