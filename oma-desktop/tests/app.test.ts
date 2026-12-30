@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { dataDirOf } from '../src/main/data-dir';
 import { targetOf } from '../src/main/links';
 import { watchPower } from '../src/main/power';
 import { Quit } from '../src/main/quit';
@@ -69,6 +70,14 @@ test('power.json follows the battery, sleep, wake and the internet', async () =>
   assert.equal(read().online, false);
   power.stop();
   assert.equal(removed, true);
+});
+
+test('no environment value moves the data of the installed app', () => {
+  const env = { OMA_DESKTOP_DIR: '/elsewhere' }, usual = () => '/usual';
+  assert.equal(dataDirOf({ packaged: true, asked: '', env, usual }), '/usual');
+  assert.equal(dataDirOf({ packaged: false, asked: '', env, usual }), '/elsewhere');
+  assert.equal(dataDirOf({ packaged: false, asked: '', env: {}, usual }), '/usual');
+  for (const packaged of [true, false]) assert.equal(dataDirOf({ packaged, asked: '/a test', env, usual }), '/a test');
 });
 
 test('a disk that was full for a while stops nothing, and power.json is right again after it', async () => {

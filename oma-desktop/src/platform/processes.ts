@@ -16,22 +16,25 @@ import { layout, markName, processMark } from '../shared/layout';
 export type Running = { pid: number; parent: number; group: number; user: number; started: string; command: string };
 /** Which processes count: `run` keeps it to one start of the helper, its agents' commands too; without it, every one of this folder. */
 export type Scope = { dir: string; run?: string };
+/** Ours by its mark or its program's folder, or as part of a command that an agent started. */
+type Proof = 'named' | 'command';
 
-/** The app that a program belongs to, when it is in an Applications folder. */
-const appOf = (command = '') => /^(?:\/System|\/Users\/[^/]+)?\/Applications\/.*?\.app(?=\/)/.exec(command)?.[0];
+/** The app that this is a program of. Not for the tools that an app brings for others: with Xcode, macOS's own git is one. */
+const appOf = (command: string) => /^(\/(?:(?!\.app\/| \/)[^=])*\.app)\/(?!Contents\/(?:Developer|Resources)\/)/.exec(command)?.[1];
 
 /**
- * A second look at the proof itself. When it seems wrong, nothing gets a signal. Returns why, or undefined.
+ * A second look at the proof by mark and folder. When it seems wrong, nothing gets a signal. Returns why, or undefined.
  *
  * The number of matches alone can't tell. A full OMA has about 205, from counts on a Mac: 8 parts, 10 of the browser, and 17 for each of
  * 11 sessions that renders a video. But a proof that matched everything would find fewer there: macOS shows the environment of only 85 of
- * the account's 388 processes. Those are the person's own programs, though, and OMA leaves none of another app behind.
+ * the account's 388 processes. Those are the person's own programs, though, and OMA leaves none of another app behind. Only an agent's
+ * command may run one, and commands have a proof of their own (`commandGroups`).
  */
-function whyWrong(found: Running[], account: Running[], self: number): string | undefined {
-  const own = appOf(account.find(({ pid }) => pid === self)?.command);
-  const other = found.map(({ command }) => appOf(command)).find(app => app && app !== own && !/\/OMA[^/]*$/.test(app));
+function whyWrong(found: Map<Running, Proof>, account: Running[]): string | undefined {
+  const other = [...found].map(([{ command }, proof]) => proof === 'named' ? appOf(command) : undefined)
+    .find(app => app && /^(?:\/System|\/Users\/[^/]+)?\/Applications\//.test(app));
   if (other) return `${other} is one of them`;
-  if (found.length > 60 && found.length > account.length * 2 / 3) return `the whole account has only ${account.length}`;
+  if (found.size > 60 && found.size > account.length * 2 / 3) return `the whole account has only ${account.length}`;
 }
 
 /** A folder that can't be a real OMA folder proves nothing. */
@@ -61,7 +64,7 @@ function lineage(all: Running[], self: number): Set<number> | undefined {
 /**
  * Process groups of agents' commands, from the sandbox's own notes: their environment is cleaned, so it has no mark. A note can be
  * older than the last restart of the computer, and its number may belong to another program now. So it counts only when the
- * first process of the group is there and began when the note says. With `run`, the note must also have the mark of that run
+ * first process of the group is there, began in the very second that the note says, and isn't somebody's app. With `run`, the note must also have the mark of that run
  * (`"run"`, what OMA_DESKTOP_RUN has). One without it waits for the app's next start, which looks at every run.
  */
 function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
@@ -73,9 +76,9 @@ function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
     const { pid, pgid, startedAt, run: mark } = readJson<{ pid?: unknown; pgid?: unknown; startedAt?: unknown; run?: unknown }>(join(folder, name), {});
     if (run && `${markName}=${mark}` !== processMark(dir, run)) return [];
     if (!Number.isInteger(pid) || pid !== pgid || typeof startedAt !== 'string') return [];
-    const first = byId.get(pid as number), late = first ? Date.parse(startedAt) - Date.parse(first.started) : NaN;
-    // The system's time has whole seconds.
-    return first && first.group === pid && late > -1_500 && late < 2_500 ? [first.group] : [];
+    const first = byId.get(pid as number), after = first ? Date.parse(startedAt) - Date.parse(first.started) : NaN;
+    // Both are the system's own time of the start; this list has it without the parts of a second.
+    return first && first.group === pid && after >= 0 && after < 1_000 && !appOf(first.command) ? [first.group] : [];
   }));
 }
 
@@ -83,15 +86,18 @@ function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
  * OMA's own processes in a list of all. Each belongs to this user and either has the exact mark of this folder in its
  * environment, runs a program from this folder's copy of the agent, the Console or a browser, or belongs to a command that an agent started.
  */
-export function ownProcesses(all: Running[], { dir, run }: Scope, self = process.pid): Running[] {
+export const ownProcesses = (all: Running[], scope: Scope, self?: number) => [...prove(all, scope, self).keys()];
+
+function prove(all: Running[], { dir, run }: Scope, self = process.pid): Map<Running, Proof> {
   const line = isOwnFolder(dir) ? lineage(all, self) : undefined;
-  if (!line) return [];
+  if (!line) return new Map();
   const at = layout(dir), user = all.find(({ pid }) => pid === self)!.user, groups = commandGroups(all, { dir, run });
   const marked = (command: string) => command.split(' ').some(word => run ? word === processMark(dir, run) : word.startsWith(processMark(dir, '')));
   // A program's path comes first in its command. Anywhere else it is only a file that some other program has open.
   const programs = run ? [] : [join(at.oma, 'agent-runtime'), at.consoleReleases, join(at.oma, 'chromium'), join(at.camofox, 'browser')].map(folder => folder + sep);
-  return all.filter(process => process.pid > 1 && process.user === user && !line.has(process.pid)
-    && (marked(process.command) || programs.some(program => process.command.startsWith(program)) || groups.has(process.group)));
+  return new Map(all.filter(process => process.pid > 1 && process.user === user && !line.has(process.pid)).flatMap((process): [Running, Proof][] =>
+    marked(process.command) || programs.some(program => process.command.startsWith(program)) ? [[process, 'named']]
+      : groups.has(process.group) ? [[process, 'command']] : []));
 }
 
 export type System = {
@@ -119,7 +125,7 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   if (process.platform !== 'darwin') return 0; // Windows: a job object ends every process with the app (WINDOWS.md).
   async function look() {
     const all = await system.list(), user = all.find(({ pid }) => pid === self)?.user;
-    return { found: ownProcesses(all, scope, self), account: all.filter(process => process.user === user) };
+    return { found: prove(all, scope, self), account: all.filter(process => process.user === user) };
   }
   /** Looks at the process once more right before the signal: the same one as before, and not a number with a special meaning. */
   async function signal({ pid, started, command }: Running, name: NodeJS.Signals) {
@@ -136,7 +142,7 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
     const same = (a: Running) => found.some(b => a.pid === b.pid && a.started === b.started);
     for (let left = found, begin = Date.now(), ended = false; left.length && Date.now() - begin < patience + 5_000;) {
       await wait(Math.min(150, patience));
-      left = (await look()).found.filter(same);
+      left = [...(await look()).found.keys()].filter(same);
       if (ended || Date.now() - begin <= patience) continue;
       ended = true;
       for (const process of left) await signal(process, 'SIGKILL');
@@ -147,14 +153,14 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   let count = 0;
   for (let round = 0; round < 3; round++) {
     const { found, account } = await look();
-    if (!found.length) break;
-    const wrong = whyWrong(found, account, self);
+    if (!found.size) break;
+    const wrong = whyWrong(found, account);
     if (wrong) {
-      log(`Left ${found.length} processes alone, as they can't all be OMA's own: ${wrong}.`);
+      log(`Left ${found.size} processes alone, as they can't all be OMA's own: ${wrong}.`);
       break;
     }
-    count += found.length;
-    await stop(found);
+    count += found.size;
+    await stop([...found.keys()]);
     await wait(again);
   }
   return count;

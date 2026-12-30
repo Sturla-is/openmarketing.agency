@@ -5,8 +5,8 @@
  */
 import { createHash } from 'node:crypto';
 import { constants, existsSync, readFileSync } from 'node:fs';
-import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
-import { basename, delimiter, dirname, join } from 'node:path';
+import { cp, mkdir, rename, rm } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readJson } from '../shared/files';
 import type { Layout } from '../shared/layout';
@@ -54,15 +54,6 @@ export async function installCopies(payload: Payload, at: Layout) {
   for (const folder of [at.agentReleases, at.consoleReleases]) await mkdir(folder, { recursive: true, mode: 0o700 });
   await Promise.all([copyOnce(payload.agent, agentDir), copyOnce(payload.console, consoleDir)]);
   return { agentDir, consoleDir };
-}
-
-/** After an update runs: the copies of other versions, and what a cut-off copy left. */
-export async function forgetOldCopies(copies: { agentDir: string; consoleDir: string }) {
-  for (const now of Object.values({ agent: copies.agentDir, console: copies.consoleDir })) {
-    for (const name of await readdir(dirname(now))) {
-      if (/^[0-9a-f]{16}(\.new)?$/.test(name) && name !== basename(now)) await rm(join(dirname(now), name), { recursive: true, force: true });
-    }
-  }
 }
 
 /** The settings the payload's programs need. Without the packaging part's step, only the tools and the system's programs. */

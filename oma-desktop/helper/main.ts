@@ -16,6 +16,7 @@ import { again } from '../src/shared/again';
 import { consoleCommand, consoleEnv, consoleUrl } from '../src/shared/console-env';
 import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
+import { forgetOldCopies } from '../src/shared/old-copies';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../src/shared/protocol';
 import { browserPart, limitsPart } from './extra-parts';
 import { serveHost } from './host-service';
@@ -137,6 +138,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     startPart('console', { argv: consoleCommand(node), cwd: consoleDir, env: consoleEnv({ dir, ports, desktop }) });
     if (!await answers('console', `${consoleUrl(ports.console)}/health/ready`, 60_000)) throw new Error('The Console did not become ready.');
     say({ event: 'ready' });
+    void forgetOldCopies(request, versions => agent.releasesInUse(versions), log).catch(error => { if (!stopped.aborted) log(`Old versions stay: ${words(error)}`); });
 
     const running = new Map(parts.filter(part => supervisor.state(part) !== 'inactive').map(part => [part, true]));
     watch = setInterval(() => {

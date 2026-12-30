@@ -10,9 +10,10 @@ import { layout } from '../shared/layout';
 import { choosePorts } from '../shared/ports';
 import type { StartRequest } from '../shared/protocol';
 import { Engine, NeedsPerson } from './engine';
+import { dataDirOf } from './data-dir';
 import { chooseKeySource, type AgentSettings } from './key-source';
 import { Owner, ownerBootstrap, type OpenConsole } from './owner';
-import { forgetOldCopies, installCopies, openPayload, payloadSettings } from './payload';
+import { installCopies, openPayload, payloadSettings } from './payload';
 import { watchPower } from './power';
 import { Quit } from './quit';
 import { onlyCopy } from './single';
@@ -20,7 +21,7 @@ import { readTasks, setPaused, startNow } from './tasks';
 import { isOwnPage, MainWindow } from './window';
 
 const root = join(__dirname, '..', '..'), system = platform(join(root, 'assets'));
-const wanted = process.env.OMA_DESKTOP_DIR ?? system.files.dataDir();
+const wanted = dataDirOf({ packaged: app.isPackaged, asked: app.commandLine.getSwitchValue('oma-data-dir'), env: process.env, usual: system.files.dataDir });
 mkdirSync(wanted, { recursive: true, mode: 0o700 });
 const at = layout(realpathSync(wanted));
 for (const folder of [at.oma, at.logs, at.state, at.window]) mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -32,6 +33,7 @@ if (existsSync(logFile) && statSync(logFile).size > 5_000_000) renameSync(logFil
 const log = (text: string) => {
   try { appendFileSync(logFile, `${new Date().toISOString()} ${text}\n`, { mode: 0o600 }); } catch { /* a full disk must not stop the app */ }
 };
+if (app.isPackaged && process.env.OMA_DESKTOP_DIR) log('OMA_DESKTOP_DIR changes nothing in the installed app. Use --oma-data-dir=<folder>.');
 /** For what the app can do without. */
 const attempt = (action: () => void) => { try { action(); } catch (error) { log(String(error)); } };
 
@@ -107,7 +109,6 @@ function main() {
       log('OMA is ready.');
       window.show({ page: 'console', url: consoleUrl(request.ports.console) });
       refresh();
-      void forgetOldCopies(request).catch(error => log(`Old copies stay: ${error}`));
     },
     gaveUp(_, error) {
       status = 'OMA couldn’t start';

@@ -43,7 +43,8 @@ OMA_DESKTOP_DIR=/private/tmp/oma-dev OMA_DESKTOP_DEV_SETTINGS=<private JSON file
 `npm test` runs the unit tests. `npm run test:app` starts the real app with made-up keys in its own folder, ends a part, the helper and
 the app as a crash does, and checks that no process is left.
 
-These variables work only from the source, except the first:
+These variables work only from the source. The installed app takes nothing from its environment; a test of it starts it with
+`--oma-data-dir=<folder>`:
 
 | Variable | |
 | --- | --- |
@@ -71,7 +72,8 @@ The browser and the limits are optional: without their files OMA starts without 
 agents get the browser's address and key before they start, and again only when one of them or the version has changed.
 
 The agent and the Console are copied into OMA's own folder first, because they write beside their programs, and a signed app must
-not change. On a Mac's disk such a copy takes no space of its own. After an update the old copies go once the new version runs.
+not change. On a Mac's disk such a copy takes no space of its own. After an update the old copies go once the new version runs. A copy
+of the agent stays while the agent's data still names it, as on a server.
 
 Without `sandboxRuntime` agents can think and write, but none of their commands runs. They never run outside the sandbox.
 
@@ -115,7 +117,9 @@ Quit stops every part and then looks for what is left, such as a render of an ag
 that: a signal goes only to a process that is proven to be OMA's own at that moment, by the mark of exactly this folder in its environment, its
 program in this folder, or the sandbox's note of a command with the same start time. The helper's own last look takes only its own run:
 a note counts there only when its `run` is the mark of that run. Whatever is unclear keeps running.
-When another app is among the matches, or most of the account's processes, the proof must be wrong and none gets a signal. Change it only together with its tests.
+When the mark or the folder also
+matches another app, or most of the account's processes match, the proof must be wrong and none gets a signal. A note counts only when its
+process started in the very second it says and isn't an app. Change it only together with its tests.
 
 When the app itself is gone, the helper sees its input end and stops everything.
 

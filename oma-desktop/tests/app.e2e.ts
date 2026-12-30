@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { constants, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -24,14 +24,14 @@ const root = join(import.meta.dirname, '..'), program = join(root, 'node_modules
 const dir = realpathSync(mkdtempSync('/private/tmp/oma-app-')), at = layout(dir), fake = join(dir, 'made-up-keys.json');
 const modelKey = 'sk-ant-api03-made-up-for-a-test', composioKey = 'ak_made_up_for_a_test', shots = process.env.OMA_TEST_SHOTS;
 const env = { HOME: process.env.HOME!, USER: process.env.USER!, TMPDIR: tmpdir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'en_US.UTF-8',
-  OMA_DESKTOP_DIR: dir, OMA_DESKTOP_DEV_SETTINGS: fake, ...(process.env.OMA_DESKTOP_PAYLOAD && { OMA_DESKTOP_PAYLOAD: process.env.OMA_DESKTOP_PAYLOAD }) };
+  OMA_DESKTOP_DEV_SETTINGS: fake, ...(process.env.OMA_DESKTOP_PAYLOAD && { OMA_DESKTOP_PAYLOAD: process.env.OMA_DESKTOP_PAYLOAD }) };
 const payload = openPayload(env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources')), browsers = process.env.OMA_TEST_BROWSERS;
 const hasBrowser = Boolean(payload.browser), hasLimits = existsSync(join(payload.agent, 'oma-agent', 'hermes_cli', 'oma_desktop', '__main__.py'));
 for (const folder of browsers ? ['chromium', join('camofox', 'browser')] : []) {
   cpSync(join(browsers!, '.oma', folder), join(at.oma, folder), { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
 }
 // No question from this Mac's Keychain during a test.
-const args = [root, '--use-mock-keychain', '--password-store=basic'];
+const args = [root, `--oma-data-dir=${dir}`, '--use-mock-keychain', '--password-store=basic'];
 
 let app: ElectronApplication | undefined, page: Page;
 const running = async () => ownProcesses(await thisComputer.list(), { dir });
@@ -199,10 +199,17 @@ test('after a crash of the helper the app stops what is left and starts all part
   await website();
 });
 
-test('quit leaves no process, and the next start is signed in too', { timeout: 200_000 }, async () => {
+test('quit leaves no process, and the next start is signed in too, and removes the old versions that nothing uses', { timeout: 200_000 }, async () => {
   await quit();
+  const [used, unused] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'], has = (folder: string, name: string) => existsSync(join(folder, name));
+  for (const name of [used, unused]) for (const folder of [at.agentReleases, at.consoleReleases]) mkdirSync(join(folder, name, 'tools'), { recursive: true });
+  mkdirSync(join(at.agentHome, 'e2e-env'));
+  writeFileSync(join(at.agentHome, 'e2e-env', 'pyvenv.cfg'), `home = ${join(at.agentReleases, used, 'tools')}\n`);
   await open();
   await website();
+  await until('The end of the old versions', () => !has(at.agentReleases, unused) && !has(at.consoleReleases, unused) && !has(at.consoleReleases, used));
+  assert.ok(has(at.agentReleases, used));
+  assert.match(logs(), new RegExp(`Kept the agent's version ${used}, which is still used by e2e-env/pyvenv.cfg`));
 });
 
 test('when the app itself is ended, every part stops', { timeout: 90_000 }, async () => {

@@ -20,6 +20,9 @@ const process = (pid: number, command: string, more: Partial<Running> = {}): Run
 const family = () => [process(400, `/bin/zsh ${processMark(dir, 'a')}`), process(self, `/Applications/OMA.app/Contents/MacOS/OMA ${processMark(dir, 'a')}`, { parent: 400 })];
 const note = (name: string, value: object) => writeFileSync(join(layout(dir).commands, `${name}.json`), JSON.stringify(value));
 
+/** `ms` after `time`, as the sandbox writes it into a note: the system's own start of the command. */
+const at = (ms: number) => new Date(Date.parse(time) + ms).toISOString();
+
 /** A computer where a process ends at the first signal it doesn't ignore. */
 function computer(all: Running[], { ignores = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
   const sent: [number, string][] = [];
@@ -34,7 +37,7 @@ function computer(all: Running[], { ignores = new Set<number>(), late = [] as Ru
 }
 
 test('only the processes of this folder get a signal when every process of the user looks like one', async () => {
-  const at = layout(dir), began = new Date(Date.parse(time)).toISOString(), mark = processMark(dir, 'a');
+  const folder = layout(dir), began = at(0), mark = processMark(dir, 'a');
   note('ours', { pid: 21, pgid: 21, startedAt: began });
   note('older-than-the-restart', { pid: 30, pgid: 30, startedAt: '2026-12-29T08:00:00.000Z' });
   note('no-time', { pid: 31, pgid: 31 });
@@ -42,12 +45,12 @@ test('only the processes of this folder get a signal when every process of the u
   note('everything', { pid: 1, pgid: 1, startedAt: began });
   note('nothing', { pid: 0, pgid: 0, startedAt: began });
   note('negative', { pid: -1, pgid: -1, startedAt: began });
-  writeFileSync(join(at.commands, 'broken.json'), '{"pid": 34, "pgid": 34');
+  writeFileSync(join(folder.commands, 'broken.json'), '{"pid": 34, "pgid": 34');
   const ours = [
     process(20, `/usr/local/bin/python3 -m gateway HOME=/x ${mark} LANG=C`),
     process(21, '/usr/bin/sandbox-exec -p profile bash'), process(22, 'ffmpeg -i a.mp4', { group: 21, parent: 21 }),
-    process(25, `${at.oma}/chromium/headless/chrome-headless-shell --type=gpu-process`), process(26, `${at.camofox}/browser/1/Camoufox.app/Contents/MacOS/camoufox -headless`),
-    process(23, `${at.consoleReleases}/v1/node server.js`), process(24, `${at.oma}/agent-runtime/releases/v1/tools/python3 -I x`),
+    process(25, `${folder.oma}/chromium/headless/chrome-headless-shell --type=gpu-process`), process(26, `${folder.camofox}/browser/1/Camoufox.app/Contents/MacOS/camoufox -headless`),
+    process(23, `${folder.consoleReleases}/v1/node server.js`), process(24, `${folder.oma}/agent-runtime/releases/v1/tools/python3 -I x`),
   ];
   const strangers = [
     ...family(), process(1, `/sbin/launchd ${mark}`), process(0, `kernel ${mark}`),
@@ -55,9 +58,9 @@ test('only the processes of this folder get a signal when every process of the u
     process(35, `/usr/bin/env ${mark}`, { user: 0 }), // the system's own user
     process(36, `python3 ${processMark(`${dir}2`, 'a')}`), process(37, `python3 ${processMark(join(dir, '..'), 'a')}`), // another OMA
     process(38, `python3 X${mark}`), process(39, 'python3 OMA_DESKTOP_RUN='), process(40, 'python3 OMA_DESKTOP_RUN=.a'),
-    process(41, `/Applications/Code.app/Contents/MacOS/Code ${at.oma}/agent-runtime/releases/v1/file.py`), // only has a file open
-    process(42, `/usr/bin/tail -f ${at.consoleReleases}/v1/x.log`), process(43, `${dir}2/.oma/console-runtime/v1/node`),
-    process(46, `${dir}2/.oma/chromium/x`), process(47, `/usr/bin/open ${at.camofox}/browser/1/Camoufox.app`),
+    process(41, `/Applications/Code.app/Contents/MacOS/Code ${folder.oma}/agent-runtime/releases/v1/file.py`), // only has a file open
+    process(42, `/usr/bin/tail -f ${folder.consoleReleases}/v1/x.log`), process(43, `${dir}2/.oma/console-runtime/v1/node`),
+    process(46, `${dir}2/.oma/chromium/x`), process(47, `/usr/bin/open ${folder.camofox}/browser/1/Camoufox.app`),
     process(44, `python3 OMA_DESKTOP_DIR=${dir}`), process(45, 'Electron --type=renderer', { parent: self, group: self }),
   ];
   const { stop, signalled } = computer([...strangers, ...ours]);
@@ -81,6 +84,39 @@ test('nothing gets a signal when another app matches too, however few there are,
       assert.match(notes.pop()!, new RegExp(`Left ${count + 1} processes alone.*${other.split('/Contents')[0]}`));
     }
   }
+});
+
+test('a tool that comes with another app holds nothing up: with Xcode, macOS\'s own git is one', async () => {
+  note('git', { pid: 21, pgid: 21, startedAt: at(0) });
+  note('editor', { pid: 24, pgid: 24, startedAt: at(0) });
+  const xcode = '/Applications/Xcode.app/Contents/Developer';
+  const ours = [process(20, `python3 -m gateway ${processMark(dir, 'a')}`), process(21, `${xcode}/usr/bin/git clone x`), process(22, `${xcode}/usr/libexec/git-core/git index-pack`, { group: 21, parent: 21 }),
+    process(23, `${xcode}/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang a.c ${processMark(dir, 'a')}`), // the plugin installer, not an agent
+    process(24, '/bin/bash -c code'), process(25, '/Applications/Visual Studio Code.app/Contents/MacOS/Electron cli.js', { group: 24, parent: 24 })];
+  const { stop, signalled } = computer([...family(), ...macOS(), ...ours]);
+  assert.equal(await stop(), ours.length);
+  assert.deepEqual(signalled(), ours.map(({ pid }) => pid));
+  assert.deepEqual(notes, []);
+});
+
+test('a note whose number belongs to another program now ends nothing, and holds nothing up', async () => {
+  const gateway = process(20, `python3 -m gateway ${processMark(dir, 'a')}`);
+  // Started a second before or after the command, or a day later: another program with the same number.
+  for (const ms of [-86_400_000, -1_000, -1, 1_000, 2_400, 86_400_000]) {
+    note('ended', { pid: 30, pgid: 30, startedAt: at(ms) });
+    const { stop, signalled } = computer([...family(), ...macOS(), gateway, process(30, 'python3 backup.py'), process(31, 'rsync', { group: 30, parent: 30 })]);
+    assert.equal(await stop(), 1, `${ms} ms`);
+    assert.deepEqual(signalled(), [20]);
+  }
+  // Even in the very same second, an app is never what an agent's command began with.
+  note('ended', { pid: 30, pgid: 30, startedAt: at(500) });
+  for (const app of ['/Applications/Google Chrome.app', '/System/Library/CoreServices/Finder.app', '/Users/x/Downloads/A Game.app', '/Applications/OMA.app']) {
+    const { stop, signalled } = computer([...family(), ...macOS(), gateway, process(30, `${app}/Contents/MacOS/main`), process(31, `${app}/Contents/Frameworks/Helper.app/Contents/MacOS/Helper --type=renderer`, { group: 30, parent: 30 })]);
+    assert.equal(await stop(), 1, app);
+    assert.deepEqual(signalled(), [20]);
+  }
+  assert.deepEqual(await computer([...family(), process(30, 'ffmpeg -i /Users/x/A.app/Contents/x.mp4')]).stop(), 1, 'the right program, in its second');
+  assert.deepEqual(notes, []);
 });
 
 test('nothing gets a signal when most of the account matches, and the log says so', async () => {
@@ -146,7 +182,7 @@ test('a folder that can not be an OMA folder matches nothing', () => {
 });
 
 test('one run of the helper never touches the next one, also not the commands of its agents', () => {
-  const began = new Date(Date.parse(time)).toISOString(), markOf = (run: string) => processMark(dir, run).split('=')[1];
+  const began = at(0), markOf = (run: string) => processMark(dir, run).split('=')[1];
   note('of-one', { pid: 30, pgid: 30, startedAt: began, run: markOf('one') });
   note('of-two', { pid: 31, pgid: 31, startedAt: began, run: markOf('two') });
   note('of-nobody', { pid: 32, pgid: 32, startedAt: began });

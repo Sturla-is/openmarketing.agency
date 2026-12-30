@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { forgetOldCopies, installCopies, openPayload, payloadSettings } from '../src/main/payload';
+import { installCopies, openPayload, payloadSettings } from '../src/main/payload';
 import { layout } from '../src/shared/layout';
+import { forgetOldCopies } from '../src/shared/old-copies';
 
 let dir: string, root: string;
 const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
@@ -20,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-test('each version gets a copy of its own, and the old one goes once the new one runs', async () => {
+test('each version gets a copy of its own, and an old one goes once the new one runs and nothing uses it', async () => {
   const at = layout(join(dir, 'OMA')), first = await installCopies(openPayload(root), at);
   writeFileSync(join(first.agentDir, 'made-while-running'), '');
   assert.deepEqual(await installCopies(openPayload(root), at), first);
@@ -31,9 +32,21 @@ test('each version gets a copy of its own, and the old one goes once the new one
   const second = await installCopies(openPayload(root), at);
   assert.equal(readFileSync(join(second.agentDir, 'oma-source-revision'), 'utf8'), 'two');
   assert.ok(existsSync(first.agentDir));
-  await forgetOldCopies(second);
-  assert.deepEqual(readdirSync(at.agentReleases).sort(), [second.agentDir.split('/').at(-1), 'not-a-version'].sort());
-  assert.equal(readdirSync(at.consoleReleases).length, 1);
+  const old = basename(first.agentDir), other = '0123456789abcdef', asked: string[][] = [], notes: string[] = [];
+  mkdirSync(join(at.agentReleases, other));
+  const forget = (used: () => Record<string, string>) => forgetOldCopies(second, async versions => { asked.push(versions.sort()); return used(); }, text => notes.push(text));
+  // Without an answer nothing of the agent goes. The Console's copies and half copies need no question.
+  await assert.rejects(forget(() => { throw new Error('no answer'); }), /no answer/);
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), old, other, 'not-a-version'].sort());
+  assert.deepEqual(readdirSync(at.consoleReleases), [basename(second.consoleDir)]);
+  await forget(() => ({ [old]: 'skills/x/pyvenv.cfg' }));
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), old, 'not-a-version'].sort());
+  assert.ok(existsSync(join(first.agentDir, 'made-while-running')));
+  assert.deepEqual(notes, [`Kept the agent's version ${old}, which is still used by skills/x/pyvenv.cfg.`]);
+  await forget(() => ({}));
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), 'not-a-version'].sort());
+  await forget(() => ({}));
+  assert.deepEqual(asked, [[old, other].sort(), [old, other].sort(), [old]], 'with nothing old there is no question');
 });
 
 test('the settings come from the payload and from its first-start step', async () => {
