@@ -7,6 +7,7 @@ import logging
 import os
 import shutil
 import sys
+import threading
 import time
 from collections.abc import Mapping
 from contextlib import suppress
@@ -69,8 +70,15 @@ class Builder:
 
     def build(self, folder: Path, opened: Opened) -> Box:
         gate, channel, box, ports = self._gates.open(opened.web_token), None, None, Ports()
+        lost = threading.Event()
+
+        def lose() -> None:
+            lost.set()
+            if box is not None:
+                box.channel.close()
+
         try:
-            ports = Ports(gate.ports, self._local.take(lambda: box.channel.close() if box is not None else None))
+            ports = Ports(gate.ports, self._local.take(lose))
             for part in (folder, folder / "bin", folder / "home", folder / "tmp"):
                 part.mkdir(mode=0o700, parents=True, exist_ok=True)
             tools, places = self._tools()
@@ -88,6 +96,8 @@ class Builder:
                       Watch(self._system.table(), channel.pid, folder, ports, self._system.boot(), Bounds.of_this_mac(),
                             lambda commands, why: self._stop(box, commands, why) if box is not None else None))
             channel.wait_ready()
+            if lost.is_set():  # maybe before there was a box to close
+                raise SandboxError("The network of this Mac changed while this session started. Try again.")
             if box.watch.record is None or not self._system.holds(folder, channel.pid):  # before the first command
                 raise SandboxError("The system doesn't confirm that this session is closed in, so nothing runs.")
         except BaseException as error:

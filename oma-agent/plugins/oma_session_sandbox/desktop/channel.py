@@ -209,14 +209,15 @@ class Channel:
                         "script": script}, files)
         except OSError as error:
             running.close()
-            running.end(-9)
+            if self._commands.pop(command, None) is not None:  # else the reader has ended it
+                running.end(-9)
             raise SandboxError("This session's sandbox ended while a command was starting.") from error
         if not running.begun.wait(_START_S) or not running.pid:
             running.close()
             if not running.begun.is_set():  # no answer yet: it may still come, and nobody waits for it
                 self.end(command)
-                self._commands.pop(command, None)
-                running.end(-9)
+                if self._commands.pop(command, None) is not None:
+                    running.end(-9)
             raise SandboxError(f"A command could not be started in this session's sandbox: {running.error or 'no answer'}.")
         if not known(running.pid):
             running.close()
@@ -284,8 +285,9 @@ class Channel:
                 self._hear(json.loads(line))
         self._ready.set()
         self._answers.put(None)
-        for running in list(self._commands.values()):  # nobody will say how they ended
-            running.end(-9)
+        with suppress(KeyError):  # none is left
+            while True:  # nobody will say how they ended
+                self._commands.popitem()[1].end(-9)
 
     def _hear(self, words: dict[str, object]) -> None:
         if "ready" in words:

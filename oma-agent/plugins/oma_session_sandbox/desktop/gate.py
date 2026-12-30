@@ -88,6 +88,7 @@ class Gate:
     def __init__(self, loop: asyncio.AbstractEventLoop, thread: threading.Thread, code: ModuleType,
                  upstreams: tuple[int, int], token: str) -> None:
         self._loop, self._thread, self._code = loop, thread, code
+        self._stopped = False
         self._doors: list[Any] = []
         self._listeners: list[asyncio.Task[None]] = []
         try:
@@ -111,13 +112,13 @@ class Gate:
         self._call(self._sign(token))
 
     def stop(self) -> list[socket.socket]:
+        self._stopped, doors = True, self._doors
         try:
-            self._call(self._stop())
+            self._call(self._stop(doors))
         except SandboxError as error:
             logger.warning("%s", error.reason)
-        listeners = [door.sock for door in self._doors]
         self._doors = []
-        return listeners
+        return [door.sock for door in doors]
 
     def _call(self, work: Any) -> None:
         if not self._thread.is_alive():
@@ -128,7 +129,10 @@ class Gate:
         except TooLate:
             raise SandboxError("The way out of this session did not answer.") from None
 
+    # Each of these can run late, after nobody waited for it any more.
     async def _start(self, upstreams: tuple[int, int], token: str) -> None:
+        if self._stopped:
+            return
         signers = (None, self._code.Signer(token))
         for name, port, signer in zip(("broker", "web proxy"), upstreams, signers, strict=True):
             upstream = self._code.Upstream(name, f"tcp:{_HOST}:{port}")
@@ -136,10 +140,12 @@ class Gate:
         self._listeners = [asyncio.create_task(door.listen()) for door in self._doors]
 
     async def _sign(self, token: str) -> None:
+        if self._stopped:
+            raise SandboxError("The way out of this session has stopped.")
         self._doors[1].signer = self._code.Signer(token)
 
-    async def _stop(self) -> None:
-        tasks = [*self._listeners, *(task for door in self._doors for task in (*door.open, *door.refused))]
+    async def _stop(self, doors: list[Any]) -> None:
+        tasks = [*self._listeners, *(task for door in doors for task in (*door.open, *door.refused))]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

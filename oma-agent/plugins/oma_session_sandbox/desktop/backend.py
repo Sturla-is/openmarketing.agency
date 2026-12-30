@@ -89,8 +89,8 @@ class DesktopBackend(SessionBackend):
         def known(pid: int) -> bool:
             program = self._launcher.builder.known(box, command, pid)
             if program is not None and listed:
-                self._listed.add(command)
                 self.records.write(command, program, _ASKED.get(), self._origin, self._opened.campaign)
+                self._listed.add(command)  # only now, or it could be taken off the list before it is on it
             return program is not None
 
         environment = {**box.environment, **values}
@@ -131,10 +131,11 @@ class DesktopBackend(SessionBackend):
         box = self._box
 
         def list_ids() -> frozenset[str] | None:
+            listed = self._listed.copy()  # one that starts after the question isn't in the answer
             if (alive := box.channel.commands()) is None:
                 return None
             alive = frozenset(command for command in alive if not box.watch.let_go(command))
-            self._unlist(self._listed - alive)
+            self._unlist(listed - alive)
             return alive
 
         return Keeper(list_ids=list_ids, end_pass=self._end_pass, look_at_broker=self._look_at_broker)

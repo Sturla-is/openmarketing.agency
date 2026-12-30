@@ -8,6 +8,8 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass
 
+from hermes_platform.host.facts import ram_total_bytes
+
 _GIB = 1 << 30
 _MEMORY, _PROGRAMS = 4 * _GIB, 2048  # the container's
 
@@ -21,7 +23,7 @@ class Bounds:
     def of_this_mac(cls) -> Bounds:
         """The container's, but never more than three quarters of the memory, nor than a quarter of the programs that macOS lets
         one user have: the owner's own count there too, and without room they can't start."""
-        memory, programs = _number(b"hw.memsize"), _number(b"kern.maxprocperuid")
+        memory, programs = ram_total_bytes() or 0, _number(b"kern.maxprocperuid")
         return cls(min(_MEMORY, memory * 3 // 4) or _MEMORY, min(_PROGRAMS, programs // 4) or _PROGRAMS)
 
     def broken(self, memory: int, programs: int) -> str | None:

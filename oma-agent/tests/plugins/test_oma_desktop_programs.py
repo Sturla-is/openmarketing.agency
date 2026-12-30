@@ -7,16 +7,19 @@ import os
 import random
 import signal
 import sys
+import threading
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from plugins.oma_session_sandbox.desktop import bounds as bounds_module
 from plugins.oma_session_sandbox.desktop import box as box_module
 from plugins.oma_session_sandbox.desktop import saved
 from plugins.oma_session_sandbox.desktop.bounds import Bounds
 from plugins.oma_session_sandbox.desktop.session.programs import LATER_S, SOON_S, NoAnswer, Program, Record, end, send
+from plugins.oma_session_sandbox.settings import SandboxError
 
 BEGAN = 1_000_000_000
 LAUNCHD, APP, OMA, FIRST = 1, 40, 50, 1000  # unique numbers
@@ -443,10 +446,11 @@ def test_a_session_of_a_dead_run_is_ended_by_its_record(computer, builder, tmp_p
     assert held == list(PORTS)  # what still runs may listen there
 
 
-@pytest.mark.parametrize("fails", ["Bounds.of_this_mac", "Watch", "Box"])
-def test_a_sandbox_that_runs_already_ends_when_its_session_fails(computer, builder, monkeypatch, tmp_path, fails):
-    did = []
-    channel = SimpleNamespace(pid=computer.first.pid, close=lambda: did.append("close"), reap=lambda: did.append("reap"))
+def _builds(computer: Computer, builder, monkeypatch, tmp_path) -> list[str]:
+    """The real ``build`` with a sandbox that isn't real. Returns what happens to it."""
+    did: list[str] = []
+    channel = SimpleNamespace(pid=computer.first.pid, close=lambda: did.append("close"), reap=lambda: did.append("reap"),
+                              wait_ready=lambda: None)
     system, gate = builder._system, SimpleNamespace(ports=PORTS.gate, stop=lambda: did.append("no way out") or [])
     builder._local.take, builder._gates.open = lambda lost: PORTS.local, lambda token: gate
     system.folders, system.closed_in, system.yes = tuple, lambda *_: [], False
@@ -455,6 +459,20 @@ def test_a_sandbox_that_runs_already_ends_when_its_session_fails(computer, build
     monkeypatch.setattr(builder, "_environment", lambda *_: {})
     monkeypatch.setattr(builder._settings, "ca_file", tmp_path, raising=False)
     monkeypatch.setattr(box_module, "Channel", lambda *_: did.append("start") or channel)
+    return did
+
+
+def test_a_session_that_lost_a_port_while_it_started_does_not_start(computer, builder, monkeypatch, tmp_path):
+    did = _builds(computer, builder, monkeypatch, tmp_path)
+    builder._local.take = lambda lost: lost() or PORTS.local  # there is no sandbox yet that could be closed
+    with pytest.raises(SandboxError, match="network of this Mac changed"):
+        builder.build(tmp_path / "s", SimpleNamespace(web_token="t", mounts=()))
+    assert did == ["start", "no way out", "close", "reap"] and not (tmp_path / "s").exists()
+
+
+@pytest.mark.parametrize("fails", ["Bounds.of_this_mac", "Watch", "Box"])
+def test_a_sandbox_that_runs_already_ends_when_its_session_fails(computer, builder, monkeypatch, tmp_path, fails):
+    did = _builds(computer, builder, monkeypatch, tmp_path)
 
     def fail(*_, **__):
         raise RuntimeError("can't start new thread")
@@ -644,6 +662,43 @@ def test_the_bounds_of_this_mac():
     assert 1 << 30 <= bounds.memory <= 4 << 30 and 100 < bounds.programs <= 2048
     assert bounds.broken(bounds.memory, bounds.programs) is None
     assert "more than 4 GB" in Bounds(4 << 30, 9).broken((4 << 30) + 1, 1) and "1.5 GB" in Bounds(3 << 29, 9).broken(4 << 30, 1)
+
+
+@pytest.mark.parametrize("memory, most", [(None, 4 << 30), (2 << 30, 3 << 29), (64 << 30, 4 << 30)])
+def test_the_bounds_follow_the_memory_of_this_mac(monkeypatch, memory, most):
+    monkeypatch.setattr(bounds_module, "ram_total_bytes", lambda: memory)
+    monkeypatch.setattr(bounds_module, "_number", lambda name: 0)
+    assert Bounds.of_this_mac() == Bounds(most, 2048)
+
+
+def test_a_command_keeps_its_pass_for_a_program_that_nobody_has_seen_yet(computer, tmp_path):
+    watch = _box(computer, tmp_path / "s", ends=True).watch
+    one = watch.start("one", computer.run(computer.first.unique).pid)
+    browser = computer.run(one.unique)
+    watch.record.look()
+    late = computer.run(one.unique)  # started right before the command ended
+    computer.began = {one.pid: {b"HOME=/a"}, browser.pid: {b"HOME=/a"}, late.pid: {b"OMA_COMMAND=one"}}
+    assert not watch.let_go("one")
+    computer.list.pop(os.getpid())  # the system doesn't list what runs
+    assert not watch.let_go("one")
+
+
+def test_nothing_is_written_into_the_folder_of_a_session_that_has_ended(computer, monkeypatch, tmp_path):
+    """The next session may get the same folder, and its record must be its own."""
+    watch = _box(computer, tmp_path / "s", ends=True).watch
+    writes, go_on, did = threading.Event(), threading.Event(), []
+    monkeypatch.setattr(saved, "save", lambda *_: (writes.set(), go_on.wait(10), did.append("wrote")))
+    watch.start("one", computer.run(computer.first.unique).pid)
+    look = threading.Thread(target=watch._looked)
+    look.start()
+    assert writes.wait(10)
+    close = threading.Thread(target=lambda: (watch.close(), did.append("closed")))
+    close.start()
+    close.join(0.2)
+    go_on.set()
+    for thread in (look, close):
+        thread.join(10)
+    assert did == ["wrote", "closed"] and watch._looked() == 0
 
 
 def test_what_a_command_left_without_its_pass_no_longer_counts_as_that_command(computer, tmp_path):

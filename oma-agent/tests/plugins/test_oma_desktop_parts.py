@@ -15,16 +15,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.terminal_env_provider import ScriptBackend
+from agent.terminal_env_provider import ScriptBackend, ShellScript
+from hermes_cli.oma_broker.protocol import PASS_ENV
 from plugins.oma_session_sandbox.desktop import channel as channel_module
+from plugins.oma_session_sandbox.desktop import gate as gate_module
 from plugins.oma_session_sandbox.desktop import limits
 from plugins.oma_session_sandbox.desktop import provider as provider_module
-from plugins.oma_session_sandbox.desktop.backend import DesktopCommand
+from plugins.oma_session_sandbox.desktop.backend import DesktopBackend, DesktopCommand
 from plugins.oma_session_sandbox.desktop.channel import Channel
 from plugins.oma_session_sandbox.desktop.gate import Gates
+from plugins.oma_session_sandbox.desktop.launcher import DesktopLauncher
 from plugins.oma_session_sandbox.desktop.records import Records
 from plugins.oma_session_sandbox.desktop.relay import Relay
 from plugins.oma_session_sandbox.desktop.session.programs import Program
+from plugins.oma_session_sandbox.passes import COMMAND_ENV
 from plugins.oma_session_sandbox.settings import SandboxError
 from terminal_backends import environment
 
@@ -148,8 +152,134 @@ def test_without_the_other_part_a_command_has_neither(monkeypatch, env, part, he
     assert (limits.progress(lambda _: None) is None) == (held == 0.0)
 
 
+PROGRAM = Program(200, 9, 8, 1_700_000_000_250_000, 100, 200)
+
+
+@pytest.fixture
+def backend(tmp_path):
+    """The backend of a session without a sandbox: ``answer`` is what the sandbox says runs."""
+    made = object.__new__(DesktopBackend)
+    records = Records(tmp_path, "run")
+    made._launcher = SimpleNamespace(records=records, builder=SimpleNamespace(known=lambda box, command, pid: PROGRAM))
+    made._listed, made._origin, made._opened = set(), ORIGIN, SimpleNamespace(campaign=None)
+    made.answer = frozenset
+    made._box = SimpleNamespace(
+        temp=tmp_path, home=tmp_path, environment={}, watch=SimpleNamespace(let_go=lambda command: False),
+        channel=SimpleNamespace(commands=lambda: made.answer(), start=lambda *found: found[6](200)))
+    made.on_the_list = lambda: {path.stem.partition("-")[2] for path in (tmp_path / "commands").iterdir()}
+    made.run = lambda command: made._exec("", ShellScript("true", False, 1, None), {COMMAND_ENV: command, PASS_ENV: "a-pass"})
+    return made
+
+
+def test_a_command_that_starts_while_oma_asks_what_runs_stays_on_the_list(backend):
+    def meanwhile() -> frozenset[str]:
+        backend.run("two")
+        return frozenset()  # the sandbox had answered before
+
+    backend.run("one")
+    backend.answer = meanwhile
+    list_ids = backend._new_keeper()._list_ids
+    assert list_ids() == frozenset() and backend.on_the_list() == {"two"}
+    backend.answer = lambda: frozenset(["two"])
+    assert list_ids() == {"two"} and backend.on_the_list() == {"two"}
+    backend.answer = frozenset
+    assert list_ids() == frozenset() and backend.on_the_list() == set()
+
+
+def test_a_command_that_ends_while_it_is_put_on_the_list_comes_off_it(backend, monkeypatch):
+    list_ids, write = backend._new_keeper()._list_ids, backend.records.write
+    monkeypatch.setattr(backend.records, "write", lambda *found: (list_ids(), write(*found)))
+    backend.run("one")
+    list_ids()
+    assert backend.on_the_list() == set()
+
+
+@pytest.fixture
+def launcher(tmp_path):
+    made, folder = object.__new__(DesktopLauncher), tmp_path / "sessions"
+    folder.mkdir()
+    made._sessions, made._names, made._lock, made._cleaning, made._cleaned = folder, set(), threading.Lock(), threading.Lock(), False
+    made.records, made.runs = SimpleNamespace(clean_up=lambda alive: None), SimpleNamespace(id="this", alive=lambda run: False)
+    made.looked = []
+    made.builder = SimpleNamespace(remove_left=lambda folder: made.looked.append(folder.name) or True)
+    return made
+
+
+def test_a_session_that_ends_during_a_cleanup_gets_the_next_one(launcher):
+    (launcher._sessions / "dead-1").mkdir()
+    (launcher._sessions / "this-1").mkdir()  # something of it still runs
+    launcher._names.add("this-1")
+    look = launcher.builder.remove_left
+    launcher.builder.remove_left = lambda folder: launcher._drop(launcher._sessions / "this-1") or look(folder)
+    launcher.clean_up()
+    assert launcher.looked == ["dead-1"]
+    launcher.builder.remove_left = look
+    launcher.clean_up()
+    assert sorted(launcher.looked) == ["dead-1", "dead-1", "this-1"]
+    launcher.clean_up()
+    assert len(launcher.looked) == 3
+
+
+def test_a_cleanup_that_fails_is_done_again(launcher):
+    (launcher._sessions / "dead-1").mkdir()
+
+    def fail(folder: Path) -> bool:
+        raise SandboxError("macOS doesn't answer")
+
+    look, launcher.builder.remove_left = launcher.builder.remove_left, fail
+    with pytest.raises(SandboxError):
+        launcher.clean_up()
+    launcher.builder.remove_left = look
+    launcher.clean_up()
+    assert launcher.looked == ["dead-1"]
+
+
+def test_a_folder_that_goes_during_the_look_is_not_a_left_one(launcher):
+    """A new session may get its name before the cleanup comes to it."""
+    launcher._names.add("this-1")
+
+    def ends() -> list[Path]:
+        launcher._names.discard("this-1")
+        return [Path("this-1"), Path("dead-1")]
+
+    launcher._sessions = SimpleNamespace(iterdir=ends)
+    assert [folder.name for folder in launcher._left_over()] == ["dead-1"]
+
+
+def _gates() -> Gates:
+    return Gates(REPO / "oma" / "images" / "session" / "bin" / "oma-gate", 1, 1)
+
+
+def test_a_way_out_that_is_made_too_late_is_not_made(monkeypatch):
+    """Nobody would close it, and it adds the session's token."""
+    gates, made = _gates(), []
+    code = gates._load()
+    bind = code.bind
+    monkeypatch.setattr(code, "bind", lambda *found: made.append(bind(*found)) or made[-1])
+    gate, busy = gates.open("a-token"), threading.Event()
+    monkeypatch.setattr(gate_module, "_ANSWER_S", 0.1)
+    gates._loop.call_soon_threadsafe(busy.wait, 10)
+    with pytest.raises(SandboxError, match="did not answer"):
+        gates.open("another-token")
+    busy.set()
+    monkeypatch.setattr(gate_module, "_ANSWER_S", 10)
+    gate.renew("a-new-token")  # it comes after all that was left to do
+    assert len(made) == 2 and gate.alive()
+    gates.close(gate)
+    gates.free(gate.ports)
+
+
+def test_a_way_out_that_has_stopped_gets_no_new_token():
+    gates = _gates()
+    gate = gates.open("a-token")
+    gates.close(gate)
+    with pytest.raises(SandboxError, match="has stopped"):
+        gate.renew("a-new-token")
+    gates.free(gate.ports)
+
+
 def test_a_way_out_that_was_only_half_made_leaves_no_open_port(monkeypatch):
-    gates = Gates(REPO / "oma" / "images" / "session" / "bin" / "oma-gate", 1, 1)
+    gates = _gates()
     code = gates._load()
     bind, made = code.bind, []
 
@@ -238,6 +368,23 @@ def test_a_reader_that_fails_names_the_fault():
     stream.stdout = Closed()
     with pytest.raises(ValueError, match="closed file"):
         stream.communicate(timeout=5)
+
+
+def test_a_command_that_never_reached_the_sandbox_is_ended_once(monkeypatch, tmp_path):
+    channel, ends, end = Deaf(monkeypatch, tmp_path).channel, [], channel_module.Running.end
+    monkeypatch.setattr(channel_module.Running, "end", lambda self, code: ends.append(code) or end(self, code))
+    send = channel._send
+
+    def fail(*_) -> None:
+        raise BrokenPipeError
+
+    channel._send = fail
+    with open(os.devnull, "rb") as nothing, pytest.raises(SandboxError, match="ended while a command was starting"):
+        channel.start("one", ["true"], {}, tmp_path, nothing.fileno(), None, lambda pid: True)
+    assert channel._commands == {}
+    channel._send = send
+    channel.close()
+    assert ends == [-9]
 
 
 def test_a_session_that_does_not_end_keeps_nothing_open_here(monkeypatch, tmp_path):

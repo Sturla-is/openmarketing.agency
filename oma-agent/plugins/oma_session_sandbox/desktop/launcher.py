@@ -105,19 +105,26 @@ class DesktopLauncher(Launcher):
         with self._cleaning:
             if self._cleaned:
                 return
-            self.records.clean_up(self.runs.alive)
-            left = self._left_over()
-            if left:
-                logger.info("Removing %d sessions left by earlier runs", len(left))
-            self._cleaned = all([self.builder.remove_left(folder) for folder in left])
+            self._cleaned, done = True, False  # before the look: a session that ends meanwhile asks for another one
+            try:
+                self.records.clean_up(self.runs.alive)
+                left = self._left_over()
+                if left:
+                    logger.info("Removing %d sessions left by earlier runs", len(left))
+                done = all([self.builder.remove_left(folder) for folder in left])
+            finally:
+                if not done:
+                    self._cleaned = False
 
     def _left_over(self) -> list[Path]:
+        with self._lock:
+            used = set(self._names)
         try:
             folders = list(self._sessions.iterdir())
         except FileNotFoundError:
             return []
         with self._lock:
-            used = set(self._names)
+            used |= self._names  # with those that began or ended since the first look
         runs = {folder: folder.name.partition("-")[0] for folder in folders if folder.name not in used}
         alive = {run: self.runs.alive(run) for run in set(runs.values()) if run != self.runs.id}
         return [folder for folder, run in runs.items() if not alive.get(run, False)]

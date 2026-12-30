@@ -12,6 +12,7 @@ import pytest
 
 from hermes_cli.oma_broker import caller_env
 from hermes_cli.oma_broker.protocol import DESKTOP_ENV, Caller, Session
+from hermes_cli.oma_campaigns import collector_child
 from hermes_cli.oma_workspace.process import RUNTIME_ENV
 from hermes_constants import LAUNCH_ONLY_ENV_KEYS
 from plugins.oma_session_sandbox.desktop import system as system_module
@@ -68,11 +69,18 @@ def test_a_command_of_the_broker_has_the_mark_of_this_start(monkeypatch, tmp_pat
 
 @pytest.mark.parametrize("env, address", [({}, ["oma-gate", 8080]), ({"OMA_BROKER_ADDRESS": "127.0.0.1:50123"}, ["127.0.0.1", 50123])])
 def test_a_collector_finds_the_sessions_way_to_the_broker(env, address):
-    code = "import json; from hermes_cli.oma_campaigns.collector_child import BROKER; print(json.dumps(BROKER))"
+    code = "import json; from hermes_cli.oma_campaigns.collector_child import _broker; print(json.dumps(_broker()))"
     clean = {name: value for name, value in os.environ.items() if name != "OMA_BROKER_ADDRESS"}
     ran = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**clean, **env}, capture_output=True, text=True, timeout=60,
                          check=True)
     assert json.loads(ran.stdout) == address
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", ":50123", "127.0.0.1:", "127.0.0.1:web", "127.0.0.1:70000"])
+def test_a_collector_says_which_setting_is_wrong(monkeypatch, address):
+    monkeypatch.setenv("OMA_BROKER_ADDRESS", address)
+    with pytest.raises(ConnectionError, match="OMA_BROKER_ADDRESS must be"):
+        collector_child.Tools(["inbox"]).call("inbox", "list_x", {})
 
 
 def _env(folder: Path) -> dict[str, str]:

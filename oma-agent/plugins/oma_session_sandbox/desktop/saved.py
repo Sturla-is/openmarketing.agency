@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 from agent.memory_provider import spawn_context_thread
 from plugins.oma_session_sandbox.desktop.bounds import Bounds
-from plugins.oma_session_sandbox.desktop.session.programs import LATER_S, SOON_S, Program, Record, Table, follow
+from plugins.oma_session_sandbox.desktop.session.programs import LATER_S, SOON_S, NoAnswer, Program, Record, Table, follow
 from plugins.oma_session_sandbox.passes import COMMAND_ENV
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ class Watch:
         first = table.ask(pid)
         self.record = Record(table, first, whole=True) if first is not None else None
         self._table, self._folder, self._ports, self._boot = table, folder, ports, boot
-        self._changed, self._closed = threading.Event(), False
+        self._changed, self._closed, self._looking = threading.Event(), False, threading.Lock()
         self._saved: list[Program] = []
         self._bounds, self._end, self._used = bounds, end, 0
         if self.record is not None:
@@ -59,17 +59,28 @@ class Watch:
     def let_go(self, command: str) -> bool:
         """Whether nothing that is left of *command* has its pass: a browser that stays open for later ones, for example. When
         the system doesn't say, it may have it."""
-        left = self.record.programs(command) if self.record is not None else []
+        if self.record is None:
+            return False
+        try:
+            self.record.look()  # the command may have started another one since the last time, and that one has its pass
+        except NoAnswer:
+            return False
+        left = self.record.programs(command)
         mark = f"{COMMAND_ENV}={command}".encode()
         return bool(left) and all((words := self._table.environment(program.pid)) is not None and mark not in words for program in left)
 
     def close(self) -> None:
         self._closed = True
         self._changed.set()
+        with self._looking:  # a look that goes on could still write into the folder, and the next session may get that one
+            pass
 
     def _looked(self) -> float:
-        if self._closed or self.record is None:
-            return 0
+        with self._looking:
+            return self._look() if not self._closed and self.record is not None else 0
+
+    def _look(self) -> float:
+        assert self.record is not None
         programs, before = self.record.programs(), len(self._saved)
         if programs != self._saved:
             self._saved = programs
