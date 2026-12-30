@@ -143,7 +143,11 @@ def touch_activity_if_due(state: dict, label: str) -> None:
 def _held_seconds(proc: object) -> float:
     """OMA Desktop holds a render on battery, on Pause and while another one runs. That time is not the command's own."""
     held = getattr(proc, "held_seconds", None) if os.environ.get("OMA_DESKTOP") == "1" else None
-    return held() if held else 0.0
+    try:
+        return held() if held else 0.0
+    except Exception:
+        logger.debug("could not read how long a command was held", exc_info=True)
+        return 0.0
 
 
 def get_sandbox_dir() -> Path:

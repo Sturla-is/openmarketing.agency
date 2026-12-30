@@ -25,7 +25,7 @@ from typing import Any, Callable, Dict, Iterator, Optional
 
 # Top-level, not lazy: at fire time the host may be thrashing, and a first import reads disk.
 from gateway.lifecycle_ledger import sample_memory, sample_oom_kills, sample_pressure_stall
-from gateway.memory_status import PRESSURE_CRITICAL, _mb, classify_pressure
+from gateway.memory_status import PRESSURE_CRITICAL, _mb, sample_pressure
 from gateway.restart import GATEWAY_SERVICE_RESTART_EXIT_CODE
 from hermes_constants import get_hermes_home, get_process_hermes_home
 from utils import atomic_json_write
@@ -234,7 +234,7 @@ def _liveness_memory_snapshot(out: dict[str, Any]) -> None:
     try:
         mem = sample_memory()
         psi = sample_pressure_stall()
-        pressure = classify_pressure(mem.get("mem_available_kib"), mem.get("mem_total_kib"))
+        pressure = sample_pressure(mem)
         out["snapshot"] = {"mem": mem, "psi": psi, "host_memory_pressure": pressure}
         if pressure != PRESSURE_CRITICAL:
             return

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
-from hermes_cli.oma_desktop import governor
+from hermes_cli.oma_desktop import governor, guard as guard_module
 from hermes_cli.oma_desktop.guard import Guard
 from hermes_cli.oma_desktop.machine import Process, this_machine
 from utils.files import atomic_json_write
@@ -115,6 +115,18 @@ def test_a_new_helper_knows_what_the_last_one_knew(sleeper):
     assert guard.watch([])
     guard.close()
     assert until(lambda: not mac.processes()[sleeper.pid].stopped)
+
+
+def test_a_slow_helper_is_no_error_and_goes_on_waking(monkeypatch):
+    monkeypatch.setattr(guard_module, "_ENDS", 0.2, raising=False)
+    guard = Guard()
+    guard._helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.PIPE)
+    try:
+        guard.close()
+        assert guard._helper.poll() is None
+    finally:
+        guard._helper.kill()
+        guard._helper.wait()
 
 
 def test_nothing_may_be_frozen_when_the_helper_cannot_start(sleeper, monkeypatch):

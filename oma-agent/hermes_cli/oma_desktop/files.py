@@ -20,6 +20,7 @@ State = Literal["running", "paused", "waiting"]
 RENDER_BATTERY_PERCENT = 10  # below this, a render waits until the computer is plugged in
 Reason = Literal["battery", "queue", "user", "memory"]
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+_LONGEST = 1e9  # seconds. NaN and infinity are numbers in Python's JSON, but no time
 _LATE = 10.0  # how long a governor that stopped writing still counts as holding a command
 
 
@@ -76,7 +77,7 @@ class StateFolder:
         """On battery with too little left for a render. A level that can't be read counts as low."""
         power = self._read("power")
         level = power.get("batteryPercent")
-        return power.get("onBattery") is True and (type(level) not in (int, float) or level < RENDER_BATTERY_PERCENT)
+        return power.get("onBattery") is True and not (type(level) in (int, float) and level >= RENDER_BATTERY_PERCENT)
 
     def write_activity(self, items: Iterable[Item]) -> None:
         atomic_json_write(self.path / "activity.json", {"updatedAt": _text(datetime.now(UTC)), "items": [{
@@ -96,6 +97,11 @@ class StateFolder:
         return read_json_or_empty(self.path / f"{name}.json")
 
 
+def seconds_held(item: dict) -> float:
+    held = item.get("heldSeconds")
+    return float(held) if type(held) in (int, float) and 0 <= held < _LONGEST else 0.0
+
+
 def held_seconds(command: str) -> float:
     """How long OMA has kept this command from running. That time is not the command's, so its limit is that much longer."""
     folder = StateFolder.from_environment()
@@ -105,8 +111,7 @@ def held_seconds(command: str) -> float:
     item = items.get(command)
     if item is None:
         return 0.0
-    held = item.get("heldSeconds")
-    held = float(held) if isinstance(held, (int, float)) else 0.0
+    held = seconds_held(item)
     if item.get("state") != "running" and written is not None:  # still held since the file was written
         held += min(max(0.0, datetime.now(UTC).timestamp() - written), _LATE)
     return held
@@ -118,7 +123,7 @@ def _command(name: str, read: dict) -> Command | None:
         return None
     campaign, progress = read.get("campaign"), read.get("progress")
     return Command(name, pid, group, campaign if isinstance(campaign, str) else None, started,
-                   max(0, min(int(progress), 100)) if type(progress) in (int, float) else None)
+                   int(progress) if type(progress) in (int, float) and 0 <= progress <= 100 else None)
 
 
 def _time(text: object) -> float | None:

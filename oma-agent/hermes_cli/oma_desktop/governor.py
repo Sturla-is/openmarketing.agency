@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder
+from hermes_cli.oma_desktop.files import Command, Item, Reason, State, StateFolder, seconds_held
 from hermes_cli.oma_desktop.guard import Guard
 from hermes_cli.oma_desktop.machine import Machine, Process, Seen
 from hermes_cli.oma_desktop.renders import is_recording, is_render
@@ -43,12 +43,13 @@ class _Job:
     used: float = 0.0  # CPU seconds of all members at the last look
     spent: float = 0.0  # since it began, or since it was last idle
     render: bool = False
-    recording: bool = False
+    recording: bool = False  # now, as a command can film and then cut the film
     heavy: bool = False
     frozen: bool = False
     on_hold: bool = False  # frozen until something changes, not for a moment
     began: bool = False  # it has had its turn
     held: float = 0.0
+    renders: set[Process] = field(default_factory=set)  # those of its members that make the video
     lowered: set[Process] = field(default_factory=set)
     slice_used: float = 0.0
     slice_time: float = 0.0
@@ -69,10 +70,12 @@ class _Job:
             self.slice_used = self.slice_time = 0.0
 
     def judge(self) -> None:
-        if self.heavy and self.idle >= _IDLE_SLICES:  # a server that was built and now waits: free the turn
+        if self.recording:  # what it does before and after may wait for a turn, the recording itself never does
+            self.heavy = self.began = False
+        elif self.heavy and self.idle >= _IDLE_SLICES:  # a server that was built and now waits: free the turn
             self.heavy = self.began = False
             self.spent = 0.0
-        elif not self.heavy and not self.recording and (self.render and self.spent >= _RENDER_STARTS or self.busy >= _BUSY_SLICES):
+        elif not self.heavy and (self.render and self.spent >= _RENDER_STARTS or self.busy >= _BUSY_SLICES):
             self.heavy, self.idle = True, 0
 
 
@@ -84,9 +87,10 @@ class Budget:
         self.left = 0.0
         self.short = False
 
-    def pass_time(self, passed: float, used: float, others: float) -> None:
-        gain = max(self.cpus - others, self.cpus * _SMALLEST_SHARE)
-        self.left = max(-self.cpus, min(self.left + gain * passed - used, self.cpus / 5))
+    def pass_time(self, passed: float, used: float, taken: float) -> None:
+        """``taken``: CPU seconds of the agents and of live recordings, which nothing slows down. The commands get the rest."""
+        gain = max(self.cpus * passed - taken, self.cpus * passed * _SMALLEST_SHARE)
+        self.left = max(-self.cpus, min(self.left + gain - used, self.cpus / 5))
         self.short = self.left < (self.cpus / 20 if self.short else 0)
 
     @property
@@ -121,9 +125,9 @@ class Governor:
     def close(self) -> None:
         for job in self._jobs.values():
             self._let_run(job)
-        self._guard.close()
         if self._written and self._written[1]:
-            self._folder.write_activity([])
+            self._save([])
+        self._guard.close()
 
     def step(self) -> float:
         """One look. The answer is how long to wait for the next one."""
@@ -131,20 +135,23 @@ class Governor:
         passed, self._looked = min(now - self._looked, 1.0), now
         if now - self._scanned >= _SCAN:
             self._scan(now)
-        used = 0.0
+        used, taken = 0.0, self._others * passed
         for job in self._jobs.values():
             total = sum(self._machine.cpu_seconds(process.pid) for process in job.members)
-            job.add(max(0.0, total - job.used), passed)
-            used += max(0.0, total - job.used)
-            job.used = total
+            now_used, job.used = max(0.0, total - job.used), total
+            job.add(now_used, passed)
             job.judge()
-        self._budget.pass_time(passed, used, self._others)
+            if job.recording:
+                taken += now_used
+            else:
+                used += now_used
+        self._budget.pass_time(passed, used, taken)
         holds = self._holds()
         for name, job in self._jobs.items():
             if job.heavy:
                 self._lower(job)
             held = holds.get(name) is not None
-            self._set(job, held or self._must_slow(name, job))
+            self._set(job, not job.recording and (held or self._must_slow(name, job)))
             job.on_hold = job.on_hold or held and job.frozen
         self._write(now, holds)
         return _FAST if self._budget.short or (self._turn and not holds.get(self._turn)) else _SLOW
@@ -189,8 +196,14 @@ class Governor:
     def _scan(self, now: float) -> None:
         passed, self._scanned = now - self._scanned, now
         self._paused, self._battery = self._folder.paused(), self._folder.battery_low()
-        self._start_now, self._full = self._folder.start_now(), self._machine.memory().pressure == "critical"
+        self._start_now = self._folder.start_now()
+        try:
+            self._full = self._machine.memory().pressure == "critical"
+        except OSError:
+            logger.debug("The system did not tell its memory, so the last answer stays.", exc_info=True)
         seen = self._machine.processes()
+        if not seen:  # no answer either: what is known stays, also what is frozen
+            return
         children: dict[int, list[int]] = {}
         for pid, process in seen.items():
             children.setdefault(process.parent, []).append(pid)
@@ -224,8 +237,7 @@ class Governor:
             self._refused.add(command.id)
             return None
         job = _Job(command, members)
-        held = self._before.get(command.id, {}).get("heldSeconds")
-        job.held = float(held) if isinstance(held, (int, float)) else 0.0
+        job.held = seconds_held(self._before.get(command.id, {}))
         self._let_run(job)  # whatever an earlier governor left frozen
         return job
 
@@ -247,10 +259,11 @@ class Governor:
             self._let_run(job)
             self._refused.add(job.command.id)
         job.members = members or set()
-        if not job.render and not job.recording:
-            started = [self._machine.arguments(process.pid) for process in job.members]
-            job.recording = any(map(is_recording, started))
-            job.render = not job.recording and any(map(is_render, started))
+        started = {process.pid: self._machine.arguments(process.pid) for process in job.members}
+        job.recording = any(map(is_recording, started.values()))
+        renders = _tree({pid for pid, words in started.items() if is_render(words)}, None, seen, children)
+        job.renders = {Process(pid, seen[pid].started) for pid in renders}
+        job.render = job.render or bool(renders)
         if job.frozen and not all(seen[process.pid].stopped for process in job.members):
             job.frozen = False  # it had a child just before the freeze, or somebody woke it: `step` freezes all again
 
@@ -283,16 +296,23 @@ class Governor:
         job.frozen = job.on_hold = False
 
     def _lower(self, job: _Job) -> None:
-        for process in job.members - job.lowered:
+        """Not the shell around the render: what it starts next would inherit this for good, also a live recording."""
+        for process in job.renders - job.lowered:
             self._machine.lower_priority(process)
-        job.lowered = set(job.members)
+        job.lowered = set(job.renders)
 
     def _write(self, now: float, holds: Mapping[str, tuple[State, Reason] | None]) -> None:
         items = [self._item(self._jobs[name], hold) for name, hold in holds.items()]
         last, before = self._written or (0.0, [])
         if [_seen(item) for item in items] != [_seen(item) for item in before] or (items and now - last >= 1.0):
-            self._folder.write_activity(items)
             self._written = now, items
+            self._save(items)
+
+    def _save(self, items: list[Item]) -> None:
+        try:
+            self._folder.write_activity(items)
+        except OSError as error:  # a full disk, perhaps: the bar is old then, but the limits still hold
+            logger.warning("The bar can't show what runs now: %s", error)
 
     @staticmethod
     def _item(job: _Job, hold: tuple[State, Reason] | None) -> Item:

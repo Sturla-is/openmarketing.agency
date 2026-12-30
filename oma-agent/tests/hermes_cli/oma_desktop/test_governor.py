@@ -14,6 +14,7 @@ from utils.files import atomic_json_write
 
 BORN = datetime(2026, 1, 1, tzinfo=UTC)
 FFMPEG, NODE = ["ffmpeg", "-i", "a.mp4", "b.mp4"], ["node", "server.mjs"]
+RECORDER = ["node", "node_modules/@playwright/test/cli.js", "test"]
 
 
 class Computer:
@@ -23,7 +24,8 @@ class Computer:
     def __init__(self):
         self.now, self.pressure = 100.0, "ok"
         self.work, self.words, self.used, self.stopped, self.parents, self.groups = {}, {}, {}, set(), {}, {}
-        self.touched = set()
+        self.touched, self.frozen, self.lowered = set(), set(), set()  # since the test last cleared them
+        self.silent = False
 
     def start(self, pid, words, cpus, parent=1, group=None):
         self.work[pid], self.words[pid], self.used[pid], self.parents[pid] = cpus, words, 0.0, parent
@@ -40,10 +42,12 @@ class Computer:
         self.now += seconds
 
     def memory(self):
+        if self.silent:
+            raise OSError("no answer")
         return Memory(16, 8, 0, self.pressure)
 
     def processes(self):
-        return {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped) for pid in self.work}
+        return {} if self.silent else {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped) for pid in self.work}
 
     def cpu_seconds(self, pid, *, children=True):
         return self.used.get(pid, 0.0)
@@ -53,6 +57,7 @@ class Computer:
 
     def stop(self, process):
         self.touched.add(process.pid)
+        self.frozen.add(process.pid)
         self.stopped.add(process.pid)
         return True
 
@@ -63,6 +68,7 @@ class Computer:
 
     def lower_priority(self, process):
         self.touched.add(process.pid)
+        self.lowered.add(process.pid)
 
 
 class Watcher:
@@ -179,6 +185,7 @@ def test_pause_stops_heavy_work_until_the_owner_goes_on(desk):
     ({"onBattery": True, "batteryPercent": 9}, True),
     ({"onBattery": True, "batteryPercent": 0}, True),
     ({"onBattery": True, "batteryPercent": None}, True),
+    ({"onBattery": True, "batteryPercent": float("nan")}, True),
     ({"onBattery": True}, True),
     ({"onBattery": False, "batteryPercent": 3}, False),
     ({}, False),
@@ -243,6 +250,29 @@ def test_a_live_recording_never_waits_for_a_turn(desk):
     assert (desk.computer.used[10] - before) / 20 == pytest.approx(1.5, abs=0.05)
 
 
+def test_a_live_recording_is_never_frozen_and_the_rest_still_moves(desk):
+    """One command that makes a clip, films a page live, and cuts the film, while another one renders."""
+    desk.run("other", 10, FFMPEG, 8)
+    desk.run("take", 20, ["node", "make.mjs"], 0)
+    desk.computer.start(21, FFMPEG, 8, parent=20)
+    assert desk.pass_time(5) == {"other": "running None", "take": "waiting queue"}
+    assert desk.computer.lowered == {10, 21}
+    desk.computer.end(21)
+    desk.computer.start(22, RECORDER, 6, parent=20)
+    desk.pass_time(1)
+    desk.computer.frozen.clear()
+    filmed, rendered = desk.computer.used[22], desk.computer.used[10]
+    assert desk.pass_time(20) == {"other": "running None"}
+    assert desk.computer.used[22] - filmed == pytest.approx(6 * 20, abs=3)
+    assert desk.computer.used[10] - rendered > 5
+    desk.say("control", paused=True)
+    desk.pass_time(5)
+    assert desk.computer.frozen == {10}
+    desk.computer.end(22)
+    desk.computer.start(23, FFMPEG, 8, parent=20)
+    assert desk.pass_time(3) == {"other": "paused user", "take": "paused user"}
+
+
 def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     """Every program of the owner is a busy ffmpeg here, and a command file names it, but one fact is always wrong."""
     wrong = [{"late": 3600}, {"late": -3600}, {"late": 11}, {"late": -2}, {"startedAt": None}, {"startedAt": "today"},
@@ -297,6 +327,47 @@ def test_the_helper_knows_a_process_before_its_first_freeze(desk):
     assert Process(20, born(20)) in desk.guard.known
 
 
+def test_goes_on_when_the_computer_gives_no_answer(desk):
+    desk.computer.pressure = "critical"
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    assert desk.pass_time(4) == {"a": "waiting memory", "b": "waiting memory"}
+    desk.computer.silent = True
+    assert desk.pass_time(4) == {"a": "waiting memory", "b": "waiting memory"}
+    desk.computer.silent, desk.computer.pressure = False, "ok"
+    assert desk.pass_time(2) == {"a": "running None", "b": "waiting queue"}
+
+
+def test_starts_when_the_computer_does_not_tell_its_memory(desk, monkeypatch):
+    def fails():
+        raise OSError("no answer")
+    monkeypatch.setattr(desk.computer, "memory", fails)
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    assert desk.pass_time(4) == {"a": "running None", "b": "waiting queue"}
+
+
+def test_goes_on_when_the_disk_is_full(desk, monkeypatch):
+    def fails(self, items):
+        raise OSError("no space left")
+    monkeypatch.setattr(StateFolder, "write_activity", fails)
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
+    desk.pass_time(5)
+    assert 20 in desk.computer.stopped
+    desk.governor.close()
+    assert desk.computer.stopped == set()
+
+
+def test_the_bar_is_empty_before_the_helper_has_ended(desk):
+    desk.run("a", 10, FFMPEG, 8)
+    desk.pass_time(5)
+    shown = []
+    desk.guard.close = lambda: shown.append(desk.shown())
+    desk.governor.close()
+    assert shown == [{}]
+
+
 def test_all_runs_again_when_the_governor_ends(desk):
     desk.run("a", 10, FFMPEG, 8)
     desk.run("b", 20, FFMPEG, 8)
@@ -326,3 +397,17 @@ def test_shows_the_renders_progress(desk):
     desk.pass_time(4)
     shown = StateFolder(desk.path).activity()[1]["film"]
     assert (shown["progress"], shown["campaign"], shown["title"]) == (42, "coffee", "Making a video")
+
+
+@pytest.mark.parametrize("progress", [float("nan"), float("inf"), float("-inf"), 10 ** 400, -5, 250, "42", True, []])
+def test_a_wrong_progress_is_no_progress(desk, progress):
+    desk.run("film", 10, FFMPEG, 8)
+    desk.record("film", 10, progress=progress)
+    assert desk.pass_time(4) == {"film": "running None"}
+    assert StateFolder(desk.path).activity()[1]["film"]["progress"] is None
+
+
+@pytest.mark.parametrize("held", [float("nan"), float("inf"), -5, "9", None])
+def test_a_wrong_held_time_never_moves_a_limit(desk, held):
+    desk.say("activity", items=[{"id": "film", "state": "running", "heldSeconds": held}])
+    assert held_seconds("film") == 0.0

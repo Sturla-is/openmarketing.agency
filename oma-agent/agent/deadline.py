@@ -363,7 +363,10 @@ def run_bounded_sync(
     while not done.is_set():
         remaining = deadline - time.monotonic()
         if remaining <= 0 and held is not None:
-            remaining += held()
+            try:
+                remaining += held()
+            except Exception:
+                logger.debug("deadline held callback failed", exc_info=True)
         if remaining <= 0:
             break
         done.wait(min(_BOUNDED_SYNC_WAIT_SLICE_S, remaining))

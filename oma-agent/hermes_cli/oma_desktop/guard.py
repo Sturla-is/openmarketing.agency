@@ -19,6 +19,7 @@ from hermes_cli.oma_desktop.machine import Process, this_machine
 
 _SILENT = 10.0
 _RETRY = 5.0
+_ENDS = 5.0
 
 
 class Guard:
@@ -57,7 +58,10 @@ class Guard:
                 self._helper.stdin.close()
             except OSError:
                 pass
-            self._helper.wait(timeout=5)
+            try:
+                self._helper.wait(timeout=_ENDS)
+            except subprocess.TimeoutExpired:
+                pass  # its input has ended, so it still wakes everything and then ends by itself
 
     def _tell(self, processes: Iterable[Process]) -> bool:
         return self._say("".join(f"{process.pid} {process.started!r}\n" for process in processes))

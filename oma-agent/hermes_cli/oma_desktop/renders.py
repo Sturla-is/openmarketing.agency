@@ -23,7 +23,7 @@ def is_render(arguments: list[str]) -> bool:
 
 
 def is_recording(arguments: list[str]) -> bool:
-    """It films a page as it moves, so time that it stands still would be missing in the film. It never waits for a turn."""
+    """It films a page as it moves, so time that it stands still would be missing in the film. It is never frozen."""
     return bool(arguments) and _name(arguments[0]).startswith(_RUNNERS) and any(
         PurePath(word).name in _RECORDERS or not {"playwright", "@playwright"}.isdisjoint(PurePath(word).parts)
         for word in _leading(arguments[1:]))

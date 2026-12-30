@@ -2128,11 +2128,9 @@ def _memory_pressure_level(sample: Optional[Mapping[str, Any]] = None) -> str:
         sample = _system_memory_sample()
     if not sample:
         return "unknown"
-    if level := sample.get("system_pressure"):  # OMA Desktop: a Mac with little free memory can still be fine
-        return level
     try:
-        from gateway.memory_status import classify_pressure
-        return classify_pressure(sample.get("mem_available_kib"), sample.get("mem_total_kib"))
+        from gateway.memory_status import sample_pressure
+        return sample_pressure(sample)
     except Exception:
         return "unknown"
 

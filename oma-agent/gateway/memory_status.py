@@ -64,6 +64,15 @@ def classify_pressure(available_kib: Any, total_kib: Any) -> str:
     return "ok"
 
 
+def sample_pressure(mem: dict[str, Any]) -> str:
+    """The level of one ``lifecycle_ledger.sample_memory()``. OMA Desktop's sample has the system's own verdict, which
+    counts more: a Mac with little free memory can still be fine."""
+    says = mem.get("system_pressure")
+    if says in PRESSURE_LEVELS:
+        return says
+    return classify_pressure(mem.get("mem_available_kib"), mem.get("mem_total_kib"))
+
+
 def _read_state_files(home: Optional[Path]) -> tuple:
     """``(heartbeat, sentinel)`` dicts, each ``None`` when unreadable."""
     try:
@@ -119,7 +128,7 @@ def collect_memory_status(
                 # pressure stays "unknown" so a dead gateway's final gasp cannot
                 # render a live "critical" banner forever.
                 if 0 <= (moment - sampled_at).total_seconds() <= _HEARTBEAT_FRESH_TTL_S:
-                    status["pressure"] = classify_pressure(mem.get("mem_available_kib"), mem.get("mem_total_kib"))
+                    status["pressure"] = sample_pressure(mem)
 
     if sentinel:
         status["last_boot_unclean"] = bool(sentinel.get("prior_unclean_exit"))
