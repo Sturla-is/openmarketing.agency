@@ -1,0 +1,160 @@
+/** One Camofox server as a background process: started when needed, watched, started again after a crash. */
+
+import { spawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { totalmem } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { listen } from './gate.mjs';
+import { endLeft, familyOf, stillRunning } from './processes.mjs';
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
+// The app gives all of OMA 40 seconds to stop.
+const START_MS = 45_000, STOP_MS = 25_000, WATCH_MS = 15_000;
+// More than this many crashes in a minute: wait for the next request, and at least this long.
+const CRASHES = 3, CRASH_WINDOW_MS = 60_000, REST_MS = 30_000;
+const GIB = 1024 ** 3;
+
+/** The browser's memory limit, at which Camofox starts it again and every tab closes. Small Macs give it less. */
+export const memoryMb = (bytes = totalmem()) => bytes >= 15 * GIB ? 3072 : 2048;
+
+async function freePort() {
+  const probe = createServer(), port = await listen(probe);
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+export class CamofoxServer {
+  #child; #starting; #ending; #stopping = false; #crashes = []; #watch; #misses = 0;
+  /** What the server has started: the browser and its parts, which could outlive it. */
+  #family = []; #clearing = Promise.resolve();
+  port; error; onCrash = () => {};
+
+  /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function }} options */
+  constructor(options) {
+    this.options = options;
+  }
+
+  get name() { return this.options.window ? 'window' : 'background'; }
+  get running() { return Boolean(this.#child && this.port && !this.#starting && !this.#stopping); }
+  /** Nothing of it is there: not one that starts, and not one that still saves and ends. */
+  get gone() { return !this.#child && !this.#starting && !this.#ending; }
+  get pid() { return this.#child?.pid; }
+
+  /** Starts the server unless it runs, after a stop that is under way. Resolves when it answers. */
+  ensure() {
+    if (this.running) return Promise.resolve();
+    return this.#starting ??= Promise.resolve(this.#ending).then(() => this.#start()).then(() => { this.error = undefined; }, (error) => { this.error = error.message; throw error; })
+      .finally(() => { this.#starting = undefined; });
+  }
+
+  async #start() {
+    const recent = this.#crashes.filter((at) => Date.now() - at < CRASH_WINDOW_MS);
+    if (recent.length > CRASHES && Date.now() - recent.at(-1) < REST_MS) throw new Error("OMA's browser stopped several times. It tries again in a moment.");
+    const { folder, serverFolder, browserFolder, node, key, gate, system, window, reads = [], idle = {}, environment = {}, logs = folder, prepare, spawn: start = spawn } = this.options;
+    const home = join(folder, 'home'), temporary = join(folder, `tmp-${this.name}`), profiles = join(folder, 'profiles');
+    for (const path of [home, temporary, profiles, logs]) await mkdir(path, { recursive: true, mode: 0o700 });
+    await prepare?.();
+    this.#stopping = false;
+    const port = await freePort(), web = `http://127.0.0.1:${gate}`;
+    const launch = system.closed({ command: node, args: ['--max-old-space-size=1024', join(serverFolder, 'server.js')], window,
+      listen: port, gate, writes: [home, temporary, profiles], reads: [serverFolder, ...modulesAround(serverFolder), browserFolder, ...reads] });
+    // Its own process group, so that whoever stops ours with one signal for the group leaves the order to us.
+    const child = start(launch.command, launch.args, { cwd: serverFolder, windowsHide: true, detached: process.platform !== 'win32',
+      stdio: ['pipe', 'pipe', 'pipe'], env: {
+      // Nothing of the app's own environment: it can hold keys.
+      PATH: process.platform === 'win32' ? process.env.PATH : '/usr/bin:/bin:/usr/sbin:/sbin', HOME: home, USERPROFILE: home,
+      TMPDIR: temporary, TEMP: temporary, TMP: temporary, LANG: process.env.LANG ?? 'en_US.UTF-8', NODE_ENV: 'production',
+      CAMOFOX_BIND_HOST: '127.0.0.1', CAMOFOX_PORT: String(port), CAMOFOX_API_KEY: key, CAMOFOX_ACCESS_KEY: key,
+      CAMOFOX_PROFILE_DIR: profiles, CAMOFOX_INTERACTIVE: window ? 'desktop' : 'off', CAMOFOX_CRASH_REPORT_ENABLED: 'false',
+      CAMOUFOX_INSTALL_DIR: browserFolder, CAMOUFOX_EXECUTABLE_PATH: system.executable(browserFolder), OMA_GATE_PORT: String(gate),
+      // For the server beside the browser, when it asks the web for something itself.
+      HTTP_PROXY: web, HTTPS_PROXY: web, NO_PROXY: 'localhost,127.0.0.1', NODE_USE_ENV_PROXY: '1',
+      // A tab that waits for a person sits idle: keep it 30 minutes, the session an hour, as on a server.
+      TAB_INACTIVITY_MS: String(idle.tabMs ?? 1_800_000), SESSION_TIMEOUT_MS: String(idle.sessionMs ?? 3_600_000),
+      BROWSER_IDLE_TIMEOUT_MS: String(idle.browserMs ?? 300_000), BROWSER_RSS_RESTART_THRESHOLD_MB: String(memoryMb()),
+      ...launch.environment, ...environment } });
+    this.#child = child; this.port = port; this.#family = [];
+    const file = createWriteStream(join(logs, `camofox-${this.name}.log`), { flags: 'w', mode: 0o600 });
+    child.stdout.pipe(file, { end: false }); child.stderr.pipe(file, { end: false });
+    child.stdin.on('error', () => {});
+    child.once('error', (error) => { this.error = error.message; });
+    child.once('close', () => file.end());
+    // A failed start has no `exit`, and `close` waits for whoever still holds the output.
+    for (const event of ['exit', 'close']) child.once(event, (code, signal) => this.#ended(child, code ?? signal));
+    for (const end = Date.now() + START_MS; Date.now() < end; await pause(150)) {
+      if (this.#child !== child) throw new Error("OMA's browser could not start.");
+      // Until its first browser is up, Camofox answers some requests with "retry shortly".
+      const health = await this.health();
+      if (health?.ok && health.browserRunning) return this.#look();
+    }
+    await this.stop();
+    throw new Error("OMA's browser did not start in time.");
+  }
+
+  /** Camofox's own report, or undefined when it doesn't answer. It says `ok` too while its browser is closed as idle. */
+  async health() {
+    try {
+      return await (await fetch(`http://127.0.0.1:${this.port}/health`, { signal: AbortSignal.timeout(5000) })).json();
+    } catch {
+      return undefined;
+    }
+  }
+
+  // A server that hangs is worse than one that stopped: nobody starts it again.
+  async #look() {
+    clearInterval(this.#watch); this.#misses = 0;
+    await this.#note();
+    this.#watch = setInterval(async () => {
+      await this.#note();
+      this.#misses = await this.health() ? 0 : this.#misses + 1;
+      if (this.#misses >= 3) this.#child?.kill('SIGKILL');
+    }, WATCH_MS);
+    this.#watch.unref();
+  }
+
+  /** Remembers which processes the server has now, and those of before that still run. */
+  async #note() {
+    const child = this.#child, list = await this.options.system.processes(), now = familyOf(child, list);
+    if (!list.length || child !== this.#child) return;
+    this.#family = [...now, ...stillRunning(this.#family, list).filter((old) => !now.some(({ pid }) => pid === old.pid))];
+  }
+
+  #ended(child, how) {
+    if (this.#child !== child) return;
+    clearInterval(this.#watch);
+    this.#child = this.port = undefined;
+    // The browser goes when its server is gone. One that hangs would keep running, with the person's sign-ins open.
+    const { system, log } = this.options, left = this.#family;
+    this.#clearing = this.#clearing.then(() => endLeft(left, { processes: system.processes, log })).catch((error) => log?.(error.message));
+    if (this.#stopping) return;
+    this.#crashes = [...this.#crashes.slice(-CRASHES), Date.now()];
+    this.options.log?.(`The ${this.name} browser stopped by itself (${how}).`);
+    this.onCrash();
+  }
+
+  /** Lets Camofox save every sign-in and end. Closing its input asks for that on every system. */
+  stop() {
+    return this.#ending ??= this.#stop().finally(() => { this.#ending = undefined; });
+  }
+
+  async #stop() {
+    const child = this.#child;
+    if (!child) return this.#clearing;
+    this.#stopping = true;
+    await this.#note();
+    if (this.#child !== child) return this.#clearing;
+    const ended = new Promise((resolve) => { for (const event of ['exit', 'close']) child.once(event, resolve); });
+    child.stdin.end();
+    if (process.platform !== 'win32') child.kill('SIGTERM');
+    if (!await Promise.race([ended.then(() => true), pause(STOP_MS)])) {
+      child.kill('SIGKILL');
+      await ended;
+    }
+    await this.#clearing;
+  }
+}
+
+// npm puts the packages it needs beside it, in the same folder of modules. In the app it is a folder of its own.
+const modulesAround = (folder) => [dirname(folder), dirname(dirname(folder))].filter((path) => basename(path) === 'node_modules');

@@ -1,0 +1,79 @@
+/**
+ * Ending a browser that outlives its server. This is the only place that signals a process by its number.
+ *
+ * A signal goes only to a process that is proven to be ours at that moment: while our server ran, we noted the processes
+ * it had started, each with its number and its start time, and right before the signal the same number still has the
+ * same start time. Whatever is unclear keeps running: an empty list, a strange line, a list without the way from us up
+ * to the system. Never by name, never by path: people have browsers of their own, even the same one.
+ */
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A server and its browser have a few dozen processes. More than this means that the proof is wrong. */
+export const MOST = 100;
+
+/** The lines of `ps -axo pid=,ppid=,lstart=`. Nothing at all when one of them isn't as expected. */
+export function parse(text) {
+  const list = [], seen = new Set();
+  for (const line of String(text).split('\n').filter((item) => item.trim())) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]{8}\s+\d{4})\s*$/.exec(line);
+    if (!match || seen.has(match[1])) return [];
+    seen.add(match[1]);
+    list.push({ pid: Number(match[1]), parent: Number(match[2]), started: match[3].replace(/\s+/g, ' ') });
+  }
+  return list;
+}
+
+/** `self` and everything it runs under, or undefined when the list doesn't show the whole way up. */
+function lineage(list, self) {
+  const parents = new Map(list.map(({ pid, parent }) => [pid, parent])), line = new Set();
+  for (let pid = self; pid > 1; pid = parents.get(pid)) {
+    if (line.has(pid) || !parents.has(pid)) return undefined;
+    line.add(pid);
+  }
+  return line.size ? line : undefined;
+}
+
+/** What our own running `child` has started, and what that has started, without the child itself: we have its handle. */
+export function familyOf(child, list, self = process.pid) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null || !lineage(list, self)) return [];
+  if (list.find(({ pid }) => pid === child.pid)?.parent !== self) return [];
+  const family = [];
+  for (let parents = new Set([child.pid]); parents.size;) {
+    const next = list.filter(({ pid, parent }) => parents.has(parent) && pid !== child.pid && !family.some((item) => item.pid === pid));
+    family.push(...next);
+    parents = new Set(next.map(({ pid }) => pid));
+  }
+  return family;
+}
+
+/** The noted processes that still run: the same number with the same start time, and nothing we run under. */
+export function stillRunning(noted, list, self = process.pid) {
+  const line = lineage(list, self);
+  if (!line || noted.length > MOST) return [];
+  return noted.filter(({ pid, started }) => Number.isInteger(pid) && pid > 1 && !line.has(pid) && typeof started === 'string' && started
+    && list.some((now) => now.pid === pid && now.started === started));
+}
+
+const toSystem = (pid, name) => process.kill(pid, name);
+
+/** Signals the noted processes that still run, each after one more look. Returns how many got it. */
+export async function signal(noted, name, { processes, send = toSystem, self = process.pid, log = () => {} }) {
+  let count = 0;
+  for (const one of noted) {
+    if (!stillRunning([one], await processes(), self).length) continue;
+    try { send(one.pid, name); count++; } catch (error) { if (error.code !== 'ESRCH') log(`Process ${one.pid} was left alone: ${error.code}`); }
+  }
+  return count;
+}
+
+/** Waits for the noted processes to end by themselves, then asks them to, then ends them. */
+export async function endLeft(noted, { patience = 3000, log = () => {}, ...how }) {
+  if (noted.length > MOST) return log(`${noted.length} processes were left alone: so many can't be the browser's.`);
+  for (const name of [undefined, 'SIGTERM', 'SIGKILL']) {
+    if (name && await signal(noted, name, { ...how, log })) log(`A part of the browser was still there (${name}).`);
+    for (const end = Date.now() + patience; Date.now() < end; await pause(Math.min(200, patience))) {
+      if (!stillRunning(noted, await how.processes(), how.self).length) return;
+    }
+  }
+}

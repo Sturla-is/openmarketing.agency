@@ -1,0 +1,21 @@
+{
+  "name": "@oma/desktop-browser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OMA's own browser (Camofox) as a background process on this computer, without Docker.",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "exports": "./src/index.mjs",
+  "engines": { "node": ">=22.21" },
+  "scripts": {
+    "prepare-browser": "node scripts/prepare.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:live": "node --test tests/live/*.test.mjs"
+  },
+  "dependencies": {
+    "@askjo/camofox-browser": "1.19.0"
+  },
+  "overrides": {
+    "playwright-core": "1.62.1"
+  }
+}

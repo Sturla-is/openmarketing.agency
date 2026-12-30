@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { webSettings } from '../plugin/oma-desktop/index.js';
+import { platform } from '../src/platform/index.mjs';
+import { profile } from '../src/platform/darwin.mjs';
+
+const launch = { command: 'node', args: ['server.js'], listen: 4001, gate: 4002, reads: ['/app "one"'], writes: ['/data'], window: false };
+
+test('on a Mac everything runs in the profile: one port in, one port out, only the named folders', () => {
+  const { command, args } = platform('darwin').closed(launch);
+  assert.equal(command, '/usr/bin/sandbox-exec');
+  assert.deepEqual(args.slice(2), ['node', 'server.js']);
+  const text = args[1];
+  assert.deepEqual(text.match(/\(allow network[^\n]*/g), ['(allow network-bind network-inbound (local ip "localhost:4001"))', '(allow network-outbound (remote ip "localhost:4002"))']);
+  assert.match(text, /\(allow file-write\* \(subpath "\/data"\) \(literal "\/dev\/null"\)/);
+  assert.ok(text.includes('(subpath "/app \\"one\\"")'), 'a folder name can\'t end its rule');
+  for (const name of ['/Users', '/private/tmp', '/Applications', '/Volumes']) assert.ok(!text.includes(`(subpath "${name}")`));
+});
+
+test('only a window may use the clipboard', () => {
+  assert.match(profile(launch), /pasteboard/);
+  assert.doesNotMatch(profile({ ...launch, window: true }), /pasteboard/);
+});
+
+test('where the browser can\'t be closed off, it doesn\'t start', () => {
+  assert.throws(() => platform('win32').closed(launch), /doesn't start/);
+  assert.throws(() => platform('linux'), /doesn't run on linux/);
+});
+
+test('every request of a page goes to the gate, and WebRTC never goes direct', () => {
+  const settings = webSettings(4002);
+  assert.equal(settings['network.proxy.http_port'], 4002);
+  assert.equal(settings['network.proxy.ssl_port'], 4002);
+  assert.equal(settings['network.proxy.allow_hijacking_localhost'], true);
+  assert.equal(settings['network.proxy.failover_direct'], false);
+  assert.equal(settings['media.peerconnection.ice.proxy_only'], true);
+});

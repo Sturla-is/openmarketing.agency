@@ -1,0 +1,78 @@
+/**
+ * Runs inside Camofox's server on a desktop computer (installed by scripts/prepare.mjs).
+ *
+ * - Gives the browser its web settings. Camofox's own PROXY_* settings would do more than set a proxy: it then guesses
+ *   a time zone, language and place, and grants every page the location permission.
+ * - Ends the server when the app that started it is gone or closes its input: the same clean stop on every system.
+ * - In a window, keeps the sign-ins on disk as they change: a person may quit the browser instead of closing the window,
+ *   and Camofox saves only when it closes a session itself.
+ */
+
+/** `gate` is the local port that leads to OMA's web proxy, the only address the browser can reach. */
+export const webSettings = (gate) => ({
+  'network.proxy.type': 1,
+  'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': gate,
+  'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': gate,
+  // Also for localhost: a page has no business with this computer's own ports.
+  'network.proxy.no_proxies_on': '', 'network.proxy.allow_hijacking_localhost': true,
+  'network.proxy.failover_direct': false,
+  // This Firefox can't open a wss:// address through a proxy over HTTP/2.
+  'network.http.http2.websockets': false,
+  // The server version lets WebRTC name its addresses, because Docker's closed network keeps it in. Here the addresses
+  // would be this computer's, so WebRTC may only use a relay through the proxy.
+  'media.peerconnection.ice.proxy_only': true,
+  'media.peerconnection.ice.proxy_only_if_behind_proxy': true,
+  // Cmd+Q in the sign-in window would end every open window.
+  'browser.quitShortcut.disabled': true,
+});
+
+const SAVE_EVERY_MS = 2000;
+
+/** The storage of the pages open now, over what was saved before, without opening a page to read it. */
+async function storage(context, saved) {
+  const origins = new Map((saved?.origins ?? []).map((item) => [item.origin, item]));
+  for (const page of context.pages()) {
+    const found = await page.evaluate(() => ({ origin: location.origin,
+      localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) })).catch(() => null);
+    if (found?.localStorage.length) origins.set(found.origin, { ...origins.get(found.origin), ...found });
+  }
+  return { cookies: await context.cookies(), origins: [...origins.values()] };
+}
+
+export async function register(_app, { events, log }) {
+  const gate = Number(process.env.OMA_GATE_PORT);
+  if (!Number.isInteger(gate) || gate < 1) throw new Error('OMA_GATE_PORT is missing.');
+  events.on('browser:launching', ({ options }) => {
+    options.firefoxUserPrefs = { ...options.firefoxUserPrefs, ...webSettings(gate) };
+  });
+
+  process.stdin.resume();
+  process.stdin.on('error', () => {});
+  process.stdin.once('close', () => process.emit('SIGTERM'));
+
+  if (process.env.CAMOFOX_INTERACTIVE !== 'desktop') return;
+  const open = new Map();
+  events.on('session:created', ({ userId, context }) => {
+    const session = { last: '', state: undefined, busy: false };
+    session.timer = setInterval(async () => {
+      if (session.busy) return;
+      session.busy = true;
+      try {
+        const state = await storage(context, session.state), now = JSON.stringify(state);
+        if (now !== session.last && open.has(userId)) {
+          Object.assign(session, { last: now, state });
+          await events.emitAsync('session:storage:export', { userId, storageState: state });
+        }
+      } catch (error) {
+        log('debug', 'oma-desktop: could not save the window yet', { error: error.message });
+      } finally {
+        session.busy = false;
+      }
+    }, SAVE_EVERY_MS);
+    open.set(userId, session);
+  });
+  for (const name of ['session:destroying', 'session:destroyed']) events.on(name, ({ userId }) => {
+    clearInterval(open.get(userId)?.timer);
+    open.delete(userId);
+  });
+}
