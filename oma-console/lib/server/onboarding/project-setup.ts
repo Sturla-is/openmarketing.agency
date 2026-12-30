@@ -111,7 +111,9 @@ export async function sendProjectSetup(userId: string, answers: CompletedAnswers
       AND json_type(onboarding_state, '$.delivery.boardStarted') IS NULL
   `).run(JSON.stringify(earlier.setup), JSON.stringify(earlier.delivery), userId, project.delivery.turnId);
   const link = earlier.setup.websiteUrl ?? earlier.setup.githubUrl;
-  return { ...result, error: plain(`oma-agent already started from ${link ?? "your earlier details"}. Reload this page to carry on with ${link ? "it" : "them"}.`) };
+  // Only OMA's own words: the owner's link stays as it is.
+  const started = plain("oma-agent already started from");
+  return { ...result, error: `${started} ${link ?? "your earlier details"}. Reload this page to carry on with ${link ? "it" : "them"}.` };
 }
 
 async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: string): Promise<Delivery> {

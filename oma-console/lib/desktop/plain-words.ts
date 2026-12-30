@@ -24,13 +24,16 @@ const wrong = "Something went wrong. Try again.";
 const whole: [RegExp, string][] = [
   // The model, whose keys the app brings itself.
   [/model provider(?:’s API key| rejected| denied| could not serve)|connect to the model provider/i, "OMA can’t use its AI model right now. Try again in a moment."],
+  // OMA answered here. Only its channels don't run, and that can stay so: it isn't "still starting".
+  [/^the gateway is offline\. saved changes/i, "Channels aren’t running yet. Saved changes apply when they start."],
+  [/^gateway offline$/i, "Not running yet"],
   ...notAnswering.map((pattern): [RegExp, string] => [pattern, stillStarting]),
-  [/^gateway offline$/i, "Starting"],
   [/account requires a passkey/i, "This account needs a passkey, so OMA can’t link it."],
   [/oma-agent (?:returned|didn’t return|did not report)|agent workspace (?:returned|request)/i, wrong],
 ];
 
-const named = (text: string) => text.replace(/(\boma-agent\b.*) \(HTTP \d+\)/, "$1").replace(/\boma-agent\b|\bthe gateway\b/gi, "OMA").replace(" and agent logs", "");
+const named = (text: string) => text.replace(/(\boma-agent\b.*) \(HTTP \d+\)/, "$1").replace("when the gateway starts", "when channels start")
+  .replace(/\boma-agent\b|\bthe gateway\b/gi, "OMA").replace(" and agent logs", "");
 
 /** `status`: what OMA answered with, if it did. Then it isn't starting, so the message says what went wrong instead. */
 export function plainWords(text: string, status?: number): string {

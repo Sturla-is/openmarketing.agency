@@ -44,6 +44,7 @@ const { CampaignLibrary } = require("../components/campaigns/campaign-library") 
 const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approval-queue") as typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CampaignOverviewPanel } = require("../components/campaigns/campaign-overview") as typeof import("../components/campaigns/campaign-overview");
 const { HermesChat } = require("../components/chat/hermes-chat") as typeof import("../components/chat/hermes-chat");
+const { ChannelsSettings } = require("../components/channels/channels-settings") as typeof import("../components/channels/channels-settings");
 const { HomeView } = require("../app/(console)/(workspace)/home/home-view") as typeof import("../app/(console)/(workspace)/home/home-view");
 const { plain } = require("../lib/server/desktop/plain") as typeof import("../lib/server/desktop/plain");
 const { readCampaignTasks } = require("../lib/server/campaigns/blocked-tasks") as typeof import("../lib/server/campaigns/blocked-tasks");
@@ -96,6 +97,20 @@ test("messages for someone who runs a server become plain ones", () => {
   ]) assert.equal(plainWords(text), plain);
   // Words the code compares, and an app's own names, stay as they are.
   for (const text of ["Unknown workspace request.", "Campaign not found.", "Bot → Privileged Gateway Intents", stillStarting]) assert.equal(plainWords(text), text);
+});
+
+test("the Channels page never says that OMA itself is still starting when only the channels don't run", () => {
+  const off = { configured: false, disabled: false, state: null, allowedUsers: "", savedFields: [] };
+  const initial = { connections: { telegram: { ...off, configured: true }, whatsapp: off, whatsapp_cloud: off }, phoneNumberId: "", routes: [],
+    chats: { telegram: [], whatsapp_cloud: [], whatsapp: [], slack: [] }, profiles: ["default"], gatewayRunning: false, servedProfiles: null };
+  const page = (desktop: boolean) => render(desktop, createElement(ChannelsSettings, { initial }));
+  const app = page(true);
+  assert.equal(times(app, "Channels aren’t running yet. Saved changes apply when they start."), 1);
+  assert.ok(app.includes('aria-label="Telegram: Not running yet"') && app.includes("Saved. It connects when channels start."));
+  assert.doesNotMatch(words(app), /still starting|Starting|gateway/i);
+  const server = page(false);
+  assert.ok(server.includes("The gateway is offline. Saved changes apply when it starts."));
+  assert.ok(server.includes('aria-label="Telegram: Gateway offline"') && server.includes("Saved. It connects when the gateway starts."));
 });
 
 test("a closed agent port reads as still starting in the app, and as before on a server", async () => {

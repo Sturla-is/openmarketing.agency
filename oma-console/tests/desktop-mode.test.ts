@@ -163,6 +163,12 @@ test("the MCP list leaves out the tools for what the app hides, and only those",
     "read_wordpress_brand", "roll_back_oma", "save_app_settings", "send_maintenance_message", "set_console_url", "set_maintenance",
     "stop_maintenance_turn", "update_oma", "wait_for_maintenance_reply",
   ]);
+  const gone = every.filter((name) => !left.has(name));
+  for (const { name, description } of allTools()) assert.deepEqual(gone.filter((other) => description.includes(other)), [], `${name} sends a client to a tool that isn't there`);
+  const answers = () => allTools().find(({ name }) => name === "answer_campaign_questions")!.description;
+  assert.match(answers(), /until the campaign first starts\.$/);
+  delete process.env.OMA_DESKTOP;
+  assert.match(answers(), /until the campaign first starts\. A picked option with `install` names an app .* once it runs\.$/);
 });
 
 test("a campaign offers only tools the owner has already: nothing to host, and WordPress.com and GitHub stay", async () => {

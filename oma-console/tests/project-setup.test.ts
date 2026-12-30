@@ -172,6 +172,22 @@ test("a correction gives way to a board the agent did start", async () => {
   assert.equal(requests.at(-1)?.url, started.websiteUrl);
 });
 
+test("the desktop app names OMA in that message and leaves the owner's own link as it is", async (t) => {
+  t.after(() => { delete process.env.OMA_DESKTOP; });
+  for (const [id, desktop, by] of [["app", true, "OMA"], ["server", false, "oma-agent"]] as const) {
+    if (desktop) process.env.OMA_DESKTOP = "1"; else delete process.env.OMA_DESKTOP;
+    db.exec("DELETE FROM users");
+    db.prepare("INSERT INTO users (id, email, hashed_password) VALUES (?, ?, ?)").run(id, `${id}@example.test`, "fixture-hash");
+    const started = { status: "done" as const, websiteUrl: null, githubUrl: "https://github.com/example/oma-agent" };
+    responseStatus = 503;
+    await sendProjectSetup(id, started);
+    responseStatus = 409;
+    const changed = await sendProjectSetup(id, { ...started, githubUrl: "https://github.com/example/other" });
+    assert.equal(changed.ok ? "" : changed.error,
+      `${by} already started from https://github.com/example/oma-agent. Reload this page to carry on with it.`);
+  }
+});
+
 test("the one-link form starts a board directly for a GitHub repository", async () => {
   const result = validateProjectLinks(splitProjectLink(" github.com/oma/repo/ "));
   if (!result.ok) assert.fail("A repository URL can be the only source");
