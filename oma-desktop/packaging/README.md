@@ -25,9 +25,12 @@ Then prove it:
 ```sh
 npm run check            # every part starts on a Mac without developer tools, and all of OMA without a network
 npm run check:render     # a real short video with OMA's film kit, in a real session of an agent
-npm run check:dmg        # opens the DMG of the last build, checks every signature, starts the app, renders in it too
+npm run check:dmg        # opens the DMG of the last build, checks every signature, starts OMA from it, renders in it too
 npm test                 # the scripts themselves
 ```
+
+`check:dmg` shows nothing on the screen. Two more ways to run it, after `npm run check:dmg --`: with `--downloaded` the app is like one from a
+browser that a person allowed, and with `--window` the app itself starts, so its window opens.
 
 | File | What it decides |
 | --- | --- |
@@ -39,7 +42,7 @@ npm test                 # the scripts themselves
 
 ## What is in the app, and what is not
 
-**In the app** (2.1 GB on the disk, about 745 MB as a DMG):
+**In the app** (2.3 GB on the disk, about 745 MB as a DMG):
 
 | What | Size | Why it is in the app |
 | --- | --- | --- |
@@ -52,17 +55,22 @@ npm test                 # the scripts themselves
 | Git | 20 MB | A clean Mac has only a stand-in, which asks to install Apple's developer tools |
 | The command sandbox, certificates, session files, licenses | 12 MB | No command may run without the sandbox |
 
-**Downloaded at the first start**, and nothing else:
+**Downloaded at the first start:**
 
 | What | Size | Why it isn't in the app |
 | --- | --- | --- |
 | Chromium without a window, for renders and for the agents' browser code | 105 MB | It is Google's Chrome for Testing, under Google's terms, so it comes from Google |
 | Camoufox, the agents' own browser | 313 MB | It has fonts of Microsoft and Apple in it, which we may not pass on. It would also make the DMG much larger |
 | uBlock Origin, Camoufox's ad blocker | 5 MB | The browser part gets it, with a checksum of its own. OMA works without it |
+| The agent's five standard plugins, its browser tools among them | 3 MB | The agent gets them from GitHub with Git, in the background, as on a server |
 
-Each file is checked before it is used, a lost download goes on where it stopped, and later starts download nothing. The first campaign that
+Each browser is checked before it is used, a lost download goes on where it stopped, and later starts don't download them again. The first campaign that
 makes a video also gets that kit's own packages from npm (for the film kit: 151 packages, 262 MB, 10 seconds here), as on a server. That
 needs no developer tools.
+
+**Git:** agents' commands get the app's own. The agent never starts Apple's stand-in, which would ask to install the developer tools: it first
+asks macOS if they are there. `npm run check` proves that with macOS's own log. One gap, outside this folder: the agent's setup step finds no
+Git on a Mac without developer tools, so the five plugins above don't install there until the app passes its settings on to that step.
 
 **Left out on purpose:** the full Chromium (its window can't run in the command sandbox, and nothing else uses it), computer use (off with the
 sandbox on), local models, Node's header files, Git's large-file add-on and sign-in window, and other systems' programs.
@@ -106,8 +114,11 @@ If someone opened it with a double-click first, macOS only says that it can't ch
 
 - The DMG opens without a warning. The mark goes on to the app and to every program in it.
 - The window of step 2, with exactly these words and two buttons. OMA does nothing until it is allowed.
-- With the mark that macOS sets after "Open Anyway" (set by hand, on the test copy only), all of OMA started, and none of the programs in it
-  asked again. It also works from the random, read-only place where macOS runs an app that stays in the downloads.
+- With the mark that macOS sets after "Open Anyway" (set by hand, on the app of a test copy only), every program in the app starts, and none
+  asks again.
+- The app's own copies of the agent and the Console come without the mark, so they start too. That depends on how they are copied: Node's
+  `cp` leaves the mark out, but `cpSync` keeps it, and then macOS ends every program in the copy. `npm run check:dmg -- --downloaded` checks it
+  with the app's own code.
 
 **From Apple's documentation, not tried**, because it changes the security settings of the Mac: steps 3 to 5
 ([macOS 15 and later](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)), and all of
@@ -138,6 +149,8 @@ code they make while they run.
 
 - A start on a real, clean Mac, and on macOS 13, 14 and 15: the checks hide this Mac's developer tools instead.
 - How it feels on a slow connection or a full disk.
+- The app with its window, unless you run `check:dmg` with `--window`. Without it, the check starts OMA through the app's helper.
 
-The checks took this long on a Mac with an M5: the first start takes 56 seconds after the downloads,
-and 11 of those are for the copies.
+On a Mac with an M5 and a fast connection, the first start took 74 and 82 seconds with its downloads, and 49 to 65 seconds with the browsers
+there already. About 11 of those are for the copies. After it, the app has 2.3 GB on the disk and its data folder 2.9 GB. A large part of the
+data folder is the copies, which share their space with the app.

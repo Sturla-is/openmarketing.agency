@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { audit } from '../src/audit.mjs';
 import { builtDmg, forgetBuilt, noteBuilt } from '../src/built.mjs';
 import { refusals } from '../src/clean-mac.mjs';
+import { startEach } from '../src/oma.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
@@ -283,6 +284,12 @@ oma-clean-mac-2
 `;
   assert.deepEqual(refusals(log, 'oma-clean-mac-1'), ['python3.14 wanted /usr/bin/git']);
   assert.deepEqual(refusals(log, 'oma-clean-mac-3'), []);
+});
+
+test('a program that is held back is named after a time limit, and the others are still tried', { timeout: 20_000 }, async () => {
+  const programs = { good: ['/usr/bin/true', '--version'], stuck: ['/bin/sleep', '30'], bad: ['/usr/bin/false', '--version'], none: [join(work, 'nothing'), '--version'] };
+  await assert.rejects(startEach(programs, { home: work, ms: 400 }), error => /stuck was held back/.test(error.message) && /bad ended with 1/.test(error.message) && /none .*ENOENT/.test(error.message) && !/good/.test(error.message));
+  assert.deepEqual(await startEach({ good: programs.good }, { home: work }), ['good']);
 });
 
 test('a program with a changed byte can\'t be in the app', mac, async () => {

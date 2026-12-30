@@ -1,6 +1,6 @@
 /** For the checks: starts all of OMA from a payload, and works in it as an agent does. */
 import { spawn } from 'node:child_process';
-import { cpSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -16,13 +16,14 @@ export const freePort = () => new Promise(done => { const server = createServer(
 
 /**
  * As the app does it: the helper, with the agent and the Console copied to the data folder `dir`. `tools` is the `env` of
- * first-start.mjs, and `start` starts the helper, so a check decides what the helper may do.
+ * first-start.mjs, and `start` starts the helper, so a check decides what the helper may do. `copies` makes the two copies, for
+ * a check that has the app's own code for it.
  */
-export async function startOma({ payload, tools, dir, home, start = spawn }) {
+export async function startOma({ payload, tools, dir, home, start = spawn, copies }) {
   const info = JSON.parse(readFileSync(join(payload, 'payload.json'), 'utf8')), at = path => join(payload, path), began = Date.now();
   const ports = Object.fromEntries(await Promise.all(['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'].map(async name => [name, await freePort()])));
-  const agentDir = join(dir, '.oma', 'agent-runtime', 'releases', 'check'), consoleDir = join(dir, '.oma', 'console-runtime', 'check');
-  for (const [from, to] of [[at(info.agent), agentDir], [at(info.console), consoleDir]]) { mkdirSync(dirname(to), { recursive: true, mode: 0o700 }); clone(from, to); }
+  const { agentDir, consoleDir } = copies ? await copies() : { agentDir: join(dir, '.oma', 'agent-runtime', 'releases', 'check'), consoleDir: join(dir, '.oma', 'console-runtime', 'check') };
+  if (!copies) for (const [from, to] of [[at(info.agent), agentDir], [at(info.console), consoleDir]]) { mkdirSync(dirname(to), { recursive: true, mode: 0o700 }); clone(from, to); }
   const copied = Date.now() - began;
   const helper = start(at('helper/oma-helper'), [], { env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' }, cwd: dir, stdio: 'pipe' });
   const ended = new Promise(done => helper.once('close', done).once('error', done));
@@ -45,6 +46,34 @@ export async function startOma({ payload, tools, dir, home, start = spawn }) {
     });
   } catch (error) { await stop(); throw error; }
   return { pid: helper.pid, ports, seconds: (Date.now() - began) / 1000, copied: copied / 1000, stop };
+}
+
+/**
+ * Starts each program by itself and gives it a time limit: macOS holds back one with the mark of a download that nobody allowed,
+ * and then it neither runs nor fails. `programs`: name -> [file, argument], `path`: their PATH. Throws with the names of all that didn't start.
+ */
+export async function startEach(programs, { home, path = '/usr/bin:/bin', ms = 20_000 }) {
+  const held = [];
+  for (const [name, [file, argument]] of Object.entries(programs)) {
+    const child = spawn(file, [argument], { env: { HOME: home, TMPDIR: home, PATH: path, HERMES_HOME: join(home, 'h'), LANG: 'C' }, cwd: home, stdio: 'ignore' });
+    const how = await new Promise(done => {
+      const late = setTimeout(() => { child.kill('SIGKILL'); child.unref(); done(`was held back for ${ms / 1000} s`); }, ms);
+      child.once('error', error => { clearTimeout(late); done(error.message); });
+      child.once('exit', (code, signal) => { clearTimeout(late); done(code === 0 ? '' : `ended with ${code ?? signal}`); });
+    });
+    if (how) held.push(`${name} ${how}: ${file}`);
+  }
+  if (held.length) throw new Error(`These programs don't start:\n${held.join('\n')}`);
+  return Object.keys(programs);
+}
+
+/** Every program of the app that has a file of its own, and the ones in the copy of the agent in the data folder. */
+export function programsOf({ payload, dir, tools }) {
+  const { runtime } = JSON.parse(readFileSync(join(payload, 'agent', 'manifest.json'), 'utf8')), copy = join(dir, '.oma', 'agent-runtime', 'releases');
+  const agents = [['', join(payload, 'agent')], ...(existsSync(copy) ? readdirSync(copy).map(name => [' (copy)', join(copy, name)]) : [])];
+  const inApp = Object.fromEntries(['node', 'npm', 'npx', 'python3', 'ffmpeg', 'ffprobe', 'uv', 'rg', 'gh', 'git'].map(name => [name, [join(payload, 'bin', name), name.startsWith('ff') ? '-version' : '--version']]));
+  const forCommands = Object.fromEntries(Object.entries(findTools(tools.OMA_DESKTOP_TOOLS)).map(([name, file]) => [`${name} (for commands)`, [file, name === 'ffprobe' ? '-version' : '--version']]));
+  return { ...inApp, ...forCommands, ...Object.fromEntries(agents.flatMap(([where, folder]) => [[`agent${where}`, [join(folder, 'bin', 'hermes'), '--version']], [`python${where}`, [join(folder, runtime.storePython), '--version']]])) };
 }
 
 /** A session in the OMA that runs under our own child `root`. Its commands run in the real sandbox of the packed app. */
@@ -88,10 +117,12 @@ export async function renderInSession({ root, payload, own, out, say, film = 'li
     const [path, temp, ...found] = (await session.run(`echo "$PATH"; dirname "$TMPDIR"; for name in ${WANTED.join(' ')}; do command -v "$name" || echo "$name is missing"; done`)).split('\n');
     const ours = file => [temp, ...own].some(folder => file.startsWith(`${folder}/`)), strange = [...path.split(':').filter(folder => !SYSTEM.includes(folder)), ...found, ...Object.values(tools)].filter(file => !ours(file));
     if (found.length !== WANTED.length || strange.length) throw new Error(`Not OMA's own programs in the session:\n${strange.join('\n')}\n${found.join('\n')}`);
+    // Being there isn't enough: macOS can hold back a program of an app that was downloaded.
+    await session.run(WANTED.map(name => `"${name}" ${name.startsWith('ff') ? '-version' : '--version'} >/dev/null 2>&1 || { echo "${name} doesn't start"; exit 1; }`).join('\n'));
     // Its command has to fail for each folder of a developer that this Mac has.
     const developer = ['/opt/homebrew', '/usr/local/bin', '/Library/Developer', join(homedir(), '.local')].filter(folder => existsSync(folder));
     await session.run(developer.map(folder => `if ls '${folder}' >/dev/null 2>&1; then echo '${folder} can be read'; exit 1; fi`).join('\n') || 'true');
-    say(`Programs in the session: ${found.length}, all OMA's own. It can't read ${developer.join(', ') || 'a developer\'s folder (there is none)'}`);
+    say(`Programs in the session: ${found.length} start, all OMA's own. It can't read ${developer.join(', ') || 'a developer\'s folder (there is none)'}`);
 
     const work = join(session.home, 'oma', 'agents', 'default', 'tmp'), kit = join(session.home, 'oma-bundle', 'skills', 'video', 'cinetic', 'kit', 'scripts', 'new-film.mjs');
     await took('New film project, with its packages', session.run(`cd '${work}' && node '${kit}' 'A Film' --name 'Bluebird Coffee'`, 600));
