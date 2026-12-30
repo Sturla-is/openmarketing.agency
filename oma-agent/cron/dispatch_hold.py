@@ -12,6 +12,10 @@ came due during the hold (and was not already expired when it began) counts its 
 hold's last tick instead of its due time, so it fires once when dispatch resumes; a hold whose
 gateway never came back within the grace still retires it (#93526: no stale reminders after
 downtime).
+
+The owner's own computer (``OMA_DESKTOP=1``) is different: it sleeps, loses the internet and OMA is closed every day, for
+hours. There a one-shot is missed only when a tick looked for due jobs after its time and couldn't run it. Each look
+stamps ``<cron store>/looked.json``.
 """
 
 from __future__ import annotations
@@ -22,7 +26,10 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from hermes_cli import desktop_power
+
 _FILE = "dispatch_held.json"
+_LOOKED = "looked.json"
 # A held tick refreshes ``last`` once per ticker interval; the hold may have lasted this much longer.
 TICK_SLACK_SECONDS = 60.0
 # The longest a restart drain waits on in-flight turns by default (agent.restart_after_turn_timeout).
@@ -64,6 +71,32 @@ def note_held_profiles(profiles) -> None:
     for _name, home in profiles:
         with _profile_cron_scope(home):
             note_held()
+
+
+def held_because() -> str:
+    """Why this tick skips dispatch, for the log."""
+    return "the computer sleeps or has no internet" if desktop_power.on_break() else "gateway drains existing work"
+
+
+def note_looked(at: float) -> None:
+    """Record that a tick which began at *at* looked for due jobs in the active cron store. Does nothing on a server."""
+    from cron.jobs import _current_cron_store
+    from utils import atomic_json_write
+
+    if desktop_power.desktop():
+        with contextlib.suppress(OSError):  # as in note_held
+            atomic_json_write(Path(_current_cron_store().cron_dir) / _LOOKED, {"at": at})
+
+
+def came_due_in_a_break(cron_dir: Path, due_at: float) -> bool:
+    """Whether no tick looked for due jobs since *due_at*, because the owner's computer slept or had no internet, or OMA was
+    closed. However long that took, the job had no chance to run yet. Always False on a server."""
+    if not desktop_power.desktop():
+        return False
+    try:
+        return due_at > float(json.loads((Path(cron_dir) / _LOOKED).read_text(encoding="utf-8-sig"))["at"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return True  # nobody looked yet
 
 
 def read(cron_dir: Path) -> Optional[dict]:

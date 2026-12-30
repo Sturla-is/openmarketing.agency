@@ -557,7 +557,7 @@ class InProcessCronScheduler(CronScheduler):
         from cron.jobs import clear_ticker_error, record_ticker_error, record_ticker_heartbeat
         from cron.scheduler_ownership import register_ticked_homes
         from hermes_constants import get_process_hermes_home
-        from cron.dispatch_hold import note_dispatching, note_held
+        from cron.dispatch_hold import held_because, note_dispatching, note_held
 
         logger.info("In-process cron scheduler started (interval=%ds)", interval)
 
@@ -603,7 +603,7 @@ class InProcessCronScheduler(CronScheduler):
             ok = False
             try:
                 if can_dispatch is not None and not can_dispatch():
-                    logger.debug("Cron dispatch paused while gateway drains existing work")
+                    logger.debug("Cron dispatch paused while %s", held_because())
                     note_held()
                 else:
                     note_dispatching()
@@ -660,7 +660,7 @@ class InProcessCronScheduler(CronScheduler):
         from cron.scheduler import CronTickYielded, _is_fd_exhaustion
         from cron.jobs import clear_ticker_error, record_ticker_error, record_ticker_heartbeat
         from cron.scheduler_ownership import register_ticked_homes
-        from cron.dispatch_hold import note_dispatching, note_held_profiles
+        from cron.dispatch_hold import held_because, note_dispatching, note_held_profiles
         from cron.scheduler_preflight import primary_routes_pass
 
         initial_homes = _existing_profile_homes(profile_homes)
@@ -749,7 +749,7 @@ class InProcessCronScheduler(CronScheduler):
                 consecutive_failures = _note_tick_failure(e, consecutive_failures)
             try:
                 if can_dispatch is not None and not can_dispatch():
-                    logger.debug("Cron dispatch paused while gateway drains existing work")
+                    logger.debug("Cron dispatch paused while %s", held_because())
                     note_held_profiles(cycle_homes)
                 else:
                     _cycle_exc = tick_profiles(cycle_homes, _profile_errors)

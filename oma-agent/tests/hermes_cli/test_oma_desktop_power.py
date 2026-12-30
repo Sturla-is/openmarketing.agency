@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent import sleep_clock
+from cron import dispatch_hold, jobs, scheduler
 from cron.scheduler_provider import InProcessCronScheduler
 from gateway import kanban_watchers_dispatcher, run_bootstrap
 from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd, kanban_owner_recovery
@@ -628,6 +629,161 @@ def test_the_cron_ticker_waits_on_a_break(computer, monkeypatch):
     assert not may_run()
     monkeypatch.delenv("OMA_DESKTOP")
     assert may_run()
+
+
+class Reminders:
+    """One-time jobs in the real job store, and OMA's real cron ticker that looks at them once a minute."""
+
+    def __init__(self, computer, monkeypatch):
+        self.computer, self.monkeypatch, self.ran = computer, monkeypatch, []
+        real = scheduler.tick
+        monkeypatch.setattr(scheduler, "tick", lambda **options: real(**{**options, "sync": True}))
+        monkeypatch.setattr(scheduler, "run_one_job", self.run)
+        monkeypatch.setattr(scheduler, "_should_yield_tick_to_fresh_gateway", lambda: None)
+        for name in ("_maybe_run_worktree_maintenance", "_sweep_mcp_orphans", "_maybe_reap_dead_owners"):
+            monkeypatch.setattr(scheduler, name, lambda: None)
+        monkeypatch.setattr(jobs, "_hermes_now", lambda: datetime.fromtimestamp(computer.wall, UTC))
+        monkeypatch.setattr(dispatch_hold, "_hold_since", {})
+
+    def run(self, job, **_options):
+        self.ran.append(job["id"])
+        jobs.mark_job_run(job["id"], True)
+        return True
+
+    def add(self, minutes, **options):
+        at = datetime.fromtimestamp(self.computer.wall + minutes * 60, UTC).isoformat()
+        return jobs.create_job(prompt="Remind the owner", schedule=at, deliver="local", **options)["id"]
+
+    def looks(self, minutes=1):
+        for _ in range(minutes):
+            self.computer.works(60)
+            stop = threading.Event()
+            InProcessCronScheduler().start(
+                stop, interval=1, can_dispatch=lambda stop=stop: stop.set() or not desktop_power.on_break())
+
+    def break_of(self, kind, minutes):
+        if kind == "offline":
+            self.computer.power(online=False)
+            self.looks(minutes)
+            self.computer.power(resumedAt=self.computer.now())
+        elif kind == "asleep":
+            self.computer.power(asleep=True)
+            self.computer.sleeps(minutes * 60)
+            self.computer.power(resumedAt=self.computer.now())
+        else:
+            self.computer.sleeps(minutes * 60)
+            self.computer.restarts_oma(self.monkeypatch)
+            self.monkeypatch.setattr(dispatch_hold, "_hold_since", {})
+
+
+@pytest.fixture
+def reminders(computer, monkeypatch):
+    return Reminders(computer, monkeypatch)
+
+
+@pytest.mark.parametrize("minutes", (20, 180))
+@pytest.mark.parametrize("kind", ("offline", "asleep", "closed"))
+def test_a_one_time_job_that_came_due_in_a_break_runs_once_after_it(reminders, caplog, kind, minutes):
+    caplog.set_level("DEBUG", logger="cron")
+    reminders.looks()
+    job = reminders.add(5)
+    reminders.break_of(kind, minutes)
+    assert reminders.ran == []
+    reminders.looks()
+    assert reminders.ran == [job]
+    assert "while the computer slept or had no internet, or OMA was closed; running it once now" in caplog.text
+    assert ("paused while the computer sleeps or has no internet" in caplog.text) == (kind == "offline")
+    assert "gateway drains" not in caplog.text
+    reminders.looks(5)
+    reminders.break_of(kind, minutes)
+    reminders.looks(2)
+    assert reminders.ran == [job]
+
+
+def test_two_breaks_in_a_row_lose_no_one_time_job(reminders):
+    """It woke without internet, so nobody looked between the two."""
+    reminders.looks()
+    job = reminders.add(5)
+    reminders.break_of("asleep", 120)
+    reminders.break_of("offline", 90)
+    reminders.break_of("closed", 600)
+    reminders.looks(3)
+    assert reminders.ran == [job]
+
+
+def test_a_one_time_job_that_comes_due_in_the_middle_of_a_look_isnt_lost(computer, reminders, monkeypatch):
+    due_jobs = scheduler.get_due_jobs
+
+    def slow():
+        due = due_jobs()
+        computer.works(30)
+        return due
+
+    job = reminders.add(1.25)  # the next look begins 15 seconds before it, and ends 15 seconds after it
+    with monkeypatch.context() as patch:
+        patch.setattr(scheduler, "get_due_jobs", slow)
+        reminders.looks()
+    assert reminders.ran == []
+    reminders.break_of("closed", 180)
+    reminders.looks(2)
+    assert reminders.ran == [job]
+
+
+@pytest.mark.parametrize("noted", (True, False))
+def test_a_one_time_job_that_oma_closed_in_the_middle_of_never_runs_twice(reminders, monkeypatch, noted):
+    """Nobody knows how far it came, so it isn't started again, as on a server."""
+    reminders.looks()
+    job = reminders.add(1)
+    with monkeypatch.context() as patch:
+        patch.setattr(scheduler, "run_one_job", lambda started, **_: reminders.ran.append(started["id"]) or True)
+        reminders.looks()
+    assert reminders.ran == [job]
+    if not noted:  # OMA stopped before it could note that it looked
+        (jobs._current_cron_store().cron_dir / "looked.json").unlink()
+    for _ in range(2):
+        reminders.break_of("closed", 48 * 60)
+        reminders.looks(2)
+    assert reminders.ran == [job]
+
+
+def test_a_new_one_time_job_isnt_lost_before_the_first_look(reminders):
+    job = reminders.add(5)
+    reminders.break_of("closed", 180)
+    reminders.looks(2)
+    assert reminders.ran == [job]
+
+
+def test_a_one_time_job_that_says_never_late_is_skipped(reminders):
+    reminders.looks()
+    reminders.add(5, catch_up=False)
+    reminders.break_of("asleep", 180)
+    reminders.looks(2)
+    assert reminders.ran == []
+
+
+@pytest.mark.parametrize("by", ("campaign", "everything"))
+def test_a_one_time_job_that_the_owner_paused_is_missed_as_on_a_server(reminders, monkeypatch, by):
+    """OMA looked at its time, and the owner had paused it. That is no break of the computer."""
+    reminders.looks()
+    reminders.add(5)
+    with monkeypatch.context() as patch:
+        if by == "campaign":
+            patch.setattr("hermes_cli.oma_campaigns.admission.campaign_cron_paused", lambda *_: True)
+        else:
+            patch.setattr("agent.estop.check_paused", lambda *_: True)
+        reminders.looks(20)
+    reminders.looks(2)
+    assert reminders.ran == []
+
+
+@pytest.mark.parametrize("kind", ("asleep", "closed"))
+def test_a_server_still_drops_a_one_time_job_that_is_hours_late(server, reminders, kind):
+    reminders.looks()
+    reminders.add(5)
+    reminders.break_of(kind, 180)
+    reminders.looks(2)
+    files = {path.name for path in jobs._current_cron_store().cron_dir.iterdir()}
+    assert reminders.ran == [] and "jobs.json" in files and "looked.json" not in files
 
 
 def test_the_apps_other_server_runs_no_cron(monkeypatch):
