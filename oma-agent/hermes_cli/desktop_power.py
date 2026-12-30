@@ -14,21 +14,31 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import functools
 import json
 import logging
 import math
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import time
 
 from agent import sleep_clock
+from hermes_cli.gateway_windows_startup import _boot_id
+from hermes_platform.host.facts import _sysctl_str
 from utils.files import atomic_json_write
 
 _LOG = logging.getLogger(__name__)
 
 # A request that broke while the computer slept or had no internet ends its worker a little after that.
 _AFTER_BREAK_SECONDS = 300
+
+# What the card says then, by the same rules as ``kanban_db.USAGE_LIMIT_REQUEUE_ERROR``.
+COMPUTER_BREAK_REQUEUE_ERROR = (
+    "Waiting: the computer slept, lost the internet, or OMA was closed in the middle of this. OMA goes on "
+    "with it by itself; this does not count as a failure."
+)
 
 
 @dataclass
@@ -51,6 +61,29 @@ def desktop() -> bool:
     return os.environ.get("OMA_DESKTOP") == "1"
 
 
+@functools.cache
+def _boot() -> str:
+    """The name of this start of the computer. It stays the same in sleep and when the clock is set."""
+    return _sysctl_str(b"kern.bootsessionuuid") if sys.platform == "darwin" else _boot_id()
+
+
+# The number of each kanban home's folder on its disk, once this process knows it.
+_numbers: dict[Path, int] = {}
+
+
+def computer_name(home: Path) -> str:
+    """What stands for this computer in a claim. A Mac takes another host name in another network, and OMA would no longer
+    know its own workers. The number of OMA's folder on this disk stays the same, and a copy of the folder on another
+    computer has another one. It is read only once: a disk that fails for a moment must not make OMA's own claims look
+    like those of another computer."""
+    if home not in _numbers:
+        try:
+            _numbers[home] = home.stat().st_ino
+        except OSError:
+            return "this-computer"
+    return f"this-computer-{_numbers[home]:x}"
+
+
 def _read(name: str) -> dict:
     """A file of the state folder; a missing or broken one says nothing, so work goes on."""
     try:
@@ -68,9 +101,11 @@ def _part(state: dict, name: str) -> dict:
 # --- Breaks ---
 
 def _wall_age(resumed_at: object) -> float | None:
+    if not isinstance(resumed_at, str):
+        return None
     try:
-        resumed = datetime.fromisoformat(resumed_at)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+        resumed = datetime.fromisoformat(resumed_at)
+    except ValueError:
         return None
     return time.time() - (resumed if resumed.tzinfo else resumed.replace(tzinfo=UTC)).timestamp()
 
@@ -121,15 +156,27 @@ def _oma_was_closed(claim_lock: str | None, alive: Callable[[int, str], bool]) -
 
 # --- Ages of the workers ---
 
+def is_gone(row: sqlite3.Row, host_prefix: str, alive: Callable[[int, str], bool]) -> bool:
+    """Whether the worker of this ``tasks`` row ran on this computer and is gone. Then its age says nothing: the crash
+    sweep of the same tick reads why it ended. Always False on a server."""
+    return (desktop() and bool(row["worker_pid"]) and (row["claim_lock"] or "").startswith(host_prefix)
+            and not alive(row["worker_pid"], row["worker_started_at"]))
+
+
 def _board(conn: sqlite3.Connection) -> str:
     return str(conn.execute("PRAGMA database_list").fetchone()[2])
+
+
+def _boards(state: dict) -> dict:
+    """The saved ages. The awake clock starts again with the computer, so those of an earlier start say nothing."""
+    return _part(state, "boards") if state.get("boot") == _boot() else {}
 
 
 def _awake_since_seen(conn: sqlite3.Connection, task_id: str, what: str, value: list) -> float:
     key, now = (_board(conn), task_id, what), sleep_clock.awake_seconds()
     seen = _memory.seen.get(key)
     if seen is None:  # an earlier process may know it
-        saved = _part(_part(_part(_read("workers.json"), "boards"), key[0]), task_id).get(what)
+        saved = _part(_part(_boards(_read("workers.json")), key[0]), task_id).get(what)
         if isinstance(saved, list) and len(saved) == 2 and isinstance(saved[1], (int, float)) and saved[1] <= now:
             seen = (saved[0], saved[1])
     if seen is None or seen[0] != value:
@@ -174,7 +221,7 @@ def watch_workers(conn: sqlite3.Connection, me: str, born: str | None) -> None:
     if board in _memory.looked and born:  # its second look here: it stays
         dispatchers = dict([*((lock, at) for lock, at in dispatchers.items() if lock != me), (me, born)][-20:])
     _memory.looked.add(board)
-    new = {"dispatchers": dispatchers, "boards": {**_part(state, "boards"), board: ages}}
+    new = {"boot": _boot(), "dispatchers": dispatchers, "boards": {**_boards(state), board: ages}}
     try:
         if json.loads(json.dumps(new)) != state:
             atomic_json_write(Path(os.environ["OMA_DESKTOP_STATE_DIR"]) / "workers.json", new)

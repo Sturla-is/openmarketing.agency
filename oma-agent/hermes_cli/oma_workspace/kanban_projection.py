@@ -3,7 +3,8 @@
 import re
 
 from agent.redact import redact_credential_shapes
-from hermes_cli.kanban_db import COMPUTER_BREAK_REQUEUE_ERROR, RATE_LIMITED_REQUEUE_ERROR, USAGE_LIMIT_REQUEUE_ERROR
+from hermes_cli.desktop_power import COMPUTER_BREAK_REQUEUE_ERROR
+from hermes_cli.kanban_db import RATE_LIMITED_REQUEUE_ERROR, USAGE_LIMIT_REQUEUE_ERROR
 
 # The text cards got before RATE_LIMITED_REQUEUE_ERROR: still stored on cards that waited then.
 _OLD_REQUEUE_ERROR = re.compile(r"pid \d+ exited rate-limited\b")

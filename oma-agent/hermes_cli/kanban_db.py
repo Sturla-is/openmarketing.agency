@@ -305,11 +305,6 @@ USAGE_LIMIT_REQUEUE_ERROR = (
     "Waiting: the AI model plan reached its usage limit. OMA tries this card again by itself "
     "when the limit resets; this does not count as a failure."
 )
-# OMA Desktop: the worker was stopped by the owner's computer, not by its work. Same rules as above.
-COMPUTER_BREAK_REQUEUE_ERROR = (
-    "Waiting: the computer slept, lost the internet, or OMA was closed in the middle of this. OMA goes on "
-    "with it by itself; this does not count as a failure."
-)
 
 # Worker exit "the model provider account may not spend more": an OpenRouter key limit, a 402
 # "insufficient credits", any verified ``billing`` verdict. Booked like a rate-limited exit (requeued
@@ -1023,13 +1018,8 @@ def _new_task_id() -> str:
 def _claimer_id() -> str:
     """Return a ``host:pid`` string that identifies this claimer."""
     if os.environ.get("OMA_DESKTOP") == "1":
-        # A Mac takes another host name in another network, and OMA would no longer know its own workers. The number of
-        # OMA's folder on this disk stays the same, and a copy of the folder on another computer has another one.
-        try:
-            number = f"-{kanban_home().stat().st_ino:x}"
-        except OSError:
-            number = ""
-        return f"this-computer{number}:{os.getpid()}"
+        from hermes_cli.desktop_power import computer_name
+        return f"{computer_name(kanban_home())}:{os.getpid()}"
     import socket
     try:
         host = socket.gethostname() or "unknown"
@@ -2428,9 +2418,8 @@ def release_stale_claims(
                 and not heartbeat_stale):
             _extend_live_stale_claim(conn, row, now)
             continue
-        if (desktop_power.desktop() and host_local and row["worker_pid"]
-                and not _worker_alive(row["worker_pid"], started_at)):
-            continue  # its claim ran out in the sleep: the crash sweep of this tick reads why it ended
+        if desktop_power.is_gone(row, host_prefix, _worker_alive):
+            continue  # its claim ran out in the sleep
 
         termination = _terminate_reclaimed_worker(
             row["worker_pid"], row["claim_lock"], signal_fn=signal_fn, started_at=started_at,

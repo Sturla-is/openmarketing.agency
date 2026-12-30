@@ -37,6 +37,7 @@ class Computer:
         self.signals: list[tuple[int, int]] = []
         self.started = 0
         self.stubborn = False
+        self.boot = "boot 1"
 
     def works(self, seconds):
         self.wall += seconds
@@ -74,6 +75,13 @@ class Computer:
         self.others[self.dispatcher] = f"boot|oma{self.dispatcher}"
         monkeypatch.setattr(desktop_power, "_memory", desktop_power._Memory())
 
+    def restarts(self, monkeypatch, *, up):
+        """The whole computer restarts, and OMA opens again when it is ``up`` for so many seconds."""
+        self.workers.clear()
+        self.boot, self.awake = f"{self.boot}+", up
+        self.wall += 12 * HOUR
+        self.restarts_oma(monkeypatch)
+
     def tick(self, **options):
         with connect_closing() as conn:
             return kbd.dispatch_once(conn, spawn_fn=self.spawn, stale_timeout_seconds=4 * HOUR, **options)
@@ -110,6 +118,7 @@ def computer(tmp_path, monkeypatch, all_assignees_spawnable):
     monkeypatch.setattr(time, "time", lambda: computer.wall)
     monkeypatch.setattr(sleep_clock, "awake_seconds", lambda: computer.awake)
     monkeypatch.setattr(desktop_power, "_memory", desktop_power._Memory())
+    monkeypatch.setattr(desktop_power, "_boot", lambda: computer.boot, raising=False)
     monkeypatch.setattr(kb, "_claimer_id", lambda: f"this-computer:{computer.dispatcher}")
     monkeypatch.setattr(kb, "_pid_alive", lambda pid: pid in computer.workers or pid in computer.others)
     monkeypatch.setattr(kbd, "_process_fingerprint", computer.program)
@@ -236,7 +245,7 @@ def test_lost_internet_uses_up_no_try(computer, task):
         computer.runs(20)
         assert card(task).status == "ready"
         row = progress_task({"id": task, "status": "ready", "last_failure_error": card(task).last_failure_error})
-        assert row["waiting"] and row["failure"] == kb.COMPUTER_BREAK_REQUEUE_ERROR
+        assert row["waiting"] and row["failure"] == desktop_power.COMPUTER_BREAK_REQUEUE_ERROR
         computer.power()
         computer.runs(1)
         assert card(task).status == "running"
@@ -309,6 +318,46 @@ def test_closing_oma_uses_up_no_try(computer, task, monkeypatch):
     computer.workers.clear()  # and this one stopped by itself
     computer.runs(1)
     assert card(task).consecutive_failures == 1
+
+
+@pytest.mark.parametrize("whole_computer", (True, False))
+def test_a_long_time_without_oma_makes_no_worker_stale(computer, task, monkeypatch, whole_computer):
+    """The awake clock starts again with the computer, and it goes on while only OMA is closed."""
+    if whole_computer:
+        computer.restarts(monkeypatch, up=5_000 + 5 * HOUR)
+    else:
+        computer.workers.clear()
+        computer.works(5 * HOUR)
+        computer.restarts_oma(monkeypatch)
+    computer.runs(1)
+    assert outcomes(task) == ["crashed", None] and card(task).consecutive_failures == 0
+    with connect_closing() as conn:
+        [ended] = conn.execute("SELECT metadata FROM task_runs WHERE task_id = ? AND outcome = 'crashed'", (task,)).fetchall()
+    assert json.loads(ended[0])["computer_break"] is True
+
+
+def test_ages_of_another_boot_never_count(computer, monkeypatch):
+    """The card had no worker yet when the computer stopped, so only its age could end this try."""
+    with connect_closing() as conn:
+        task_id = kb.create_task(conn, title="Write the post", assignee="writer")
+        assert kb.claim_task(conn, task_id, ttl_seconds=90 * HOUR)
+    computer.runs(2)
+    computer.restarts(monkeypatch, up=5_000 + 5 * HOUR)
+    computer.runs(2)
+    assert outcomes(task_id) == [None]
+    computer.restarts_oma(monkeypatch)  # in the same boot they do count
+    computer.runs(4 * 60)
+    assert outcomes(task_id)[0] == "stale"
+
+
+def test_a_boot_has_one_name_whatever_the_clocks_say(monkeypatch):
+    desktop_power._boot.cache_clear()
+    name = desktop_power._boot()
+    assert name
+    monkeypatch.setattr(time, "time", lambda: 1_000.0)
+    monkeypatch.setattr(time, "monotonic", lambda: 9_000_000.0)
+    desktop_power._boot.cache_clear()
+    assert desktop_power._boot() == name
 
 
 def test_a_claim_of_an_oma_that_still_runs_is_no_break(computer, task, monkeypatch):
@@ -419,6 +468,22 @@ def test_another_network_changes_nothing_and_another_computer_is_not_this_one(tm
     assert kb._claimer_id() == before and before.endswith(f":{os.getpid()}") and before.startswith(kb._host_prefix())
     monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path / "copy"))
     assert not before.startswith(kb._host_prefix())
+
+
+def test_a_folder_that_cannot_be_read_for_a_moment_changes_no_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path))
+    before, read = kb._claimer_id(), Path.stat
+
+    def fails(path, **options):
+        if path == tmp_path:
+            raise OSError(5, "Input/output error")
+        return read(path, **options)
+
+    with monkeypatch.context() as moment:
+        moment.setattr(Path, "stat", fails)
+        assert kb._claimer_id() == before and before.startswith(kb._host_prefix())
+    assert kb._claimer_id() == before
 
 
 @pytest.mark.parametrize("after,counts", ((1, 0), (4, 0), (20, 1)))

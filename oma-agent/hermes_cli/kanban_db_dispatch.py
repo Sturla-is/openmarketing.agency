@@ -787,7 +787,7 @@ def detect_stale_running(
     for row in rows:
         if owner_reclaim_blocked(conn, row["id"]):
             continue
-        if row["active_started_at"] is None:
+        if row["active_started_at"] is None or desktop_power.is_gone(row, _kb._host_prefix(), _worker_alive):
             continue
         elapsed = (desktop_power.run_seconds(conn, row) if desktop_power.desktop()  # there, only awake time counts
                    else now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable clock: never reclaim
@@ -1353,7 +1353,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 # ``_record_task_failure``, which stamps this column otherwise.
                 conn.execute(
                     "UPDATE tasks SET last_failure_error = ? WHERE id = ?",
-                    (_kb.COMPUTER_BREAK_REQUEUE_ERROR if in_break else dead.error_text[:500], row["id"]),
+                    (desktop_power.COMPUTER_BREAK_REQUEUE_ERROR if in_break else dead.error_text[:500], row["id"]),
                 )
             if dead.rate_limited:
                 sweep.rate_limited.append(row["id"])
