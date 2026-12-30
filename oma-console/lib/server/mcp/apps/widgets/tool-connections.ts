@@ -446,7 +446,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
         used.length ? h("span", { text: "This campaign uses " + joinNames(used.map(function (r) { return str(r.name) || str(r.id); })) + "." }) : null
       ]),
       data.configured === false ? h("p", { class: "tc-problem", role: "alert", text: data.hostKeys
-        ? "Your hosting service hasn't turned on app sign-ins yet." : "Composio isn't set up for OMA yet. Add its key in Console settings." }) : null,
+        ? data.desktop ? "App sign-ins aren't ready yet. Try again in a moment." : "Your hosting service hasn't turned on app sign-ins yet." : "Composio isn't set up for OMA yet. Add its key in Console settings." }) : null,
       alone.length ? h("ul", { class: "tc-list" }, alone.map(function (item) { return row(item, data); }))
         : rows.length ? null : h("p", { class: "tc-empty", text: "This campaign doesn’t use any tools yet." }),
       groups.map(function (group, index) {

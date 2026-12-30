@@ -35,7 +35,7 @@ export const instantStatus = "Composio Instant · no account needed";
 
 function composioStatus(status: CampaignToolConnections, toolkit: string | null, check?: string, instant?: boolean) {
   if (!toolkit) return "No Composio toolkit is mapped";
-  if (!status.configured) return status.desktop ? "App sign-ins aren’t ready yet" : status.hostKeys ? "App sign-ins aren’t turned on by your hosting service yet" : "Composio setup required";
+  if (!status.configured) return !status.hostKeys ? "Composio setup required" : status.desktop ? "App sign-ins aren’t ready yet" : "App sign-ins aren’t turned on by your hosting service yet";
   const connected = status.connections[toolkit];
   if (connected === true) return "Composio account authorized";
   // Instant toolkits run on the Composio balance without a connected account.

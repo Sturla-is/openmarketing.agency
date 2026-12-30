@@ -1,8 +1,7 @@
 /** Helpers the chat area's MCP tools share: the agent-setup guard and waiting for a chat turn's reply. */
 
 import type { AgentRun } from "@/lib/chat/agent-chat";
-import { getDb } from "../../../db";
-import { workspaceConfigured } from "@/lib/server/agent/agent-workspace";
+import { needsAgentSetup } from "@/lib/server/agent/needs-agent-setup";
 import { McpToolError } from "../registry";
 
 /** How long a tool waits for a reply by default, and at most, in seconds. */
@@ -11,13 +10,9 @@ export const maxWaitSeconds = 600;
 /** How often a waiting tool reads the run, as Console's chat polls it. */
 export const pollMs = 1500;
 
-/**
- * `requireAgentSetup` without its browser redirect: the same check (`needsAgentSetup`), answered with words the
- * MCP client can act on. Read inline so this file does not import the `server-only` marker module.
- */
+/** `requireAgentSetup` without its browser redirect: the same check, answered with words the MCP client can act on. */
 export function ensureAgentSetup(userId: string, message = "Finish connecting oma-agent in Console (Agent setup) first.") {
-  const row = getDb().prepare("SELECT agent_setup_complete FROM users WHERE id = ?").get(userId) as { agent_setup_complete?: number } | undefined;
-  if (workspaceConfigured() && row?.agent_setup_complete !== 1) throw new McpToolError(message, { code: "agent_setup_required" });
+  if (needsAgentSetup(userId)) throw new McpToolError(message, { code: "agent_setup_required" });
 }
 
 /** Resolve after `ms`, or as soon as `signal` aborts (never rejects). */

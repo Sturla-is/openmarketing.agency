@@ -11,6 +11,8 @@ import { NextRequest } from "next/server";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { widget } from "./widget-page";
+
 const directory = mkdtempSync(join(tmpdir(), "oma-desk-"));
 process.env.OMA_DATA_DIR = join(directory, "data");
 process.env.OMA_WORKSPACE_SOCKET = join(directory, "ws");
@@ -36,6 +38,7 @@ const { hiddenOnDesktop } = require("../lib/server/desktop/hidden") as typeof im
 const { proxy } = require("../proxy") as typeof import("../proxy");
 const { allTools, toolAreas } = require("../lib/server/mcp/tools") as typeof import("../lib/server/mcp/tools");
 const { readCampaignToolConnections, saveCampaignConfiguration, saveCampaignIntegrationConnection, searchCampaignIntegrations } = require("../lib/server/agent/agent-workspace") as typeof import("../lib/server/agent/agent-workspace");
+const { ensureAgentSetup } = require("../lib/server/mcp/tools/chat-shared") as typeof import("../lib/server/mcp/tools/chat-shared");
 const { needsAgentSetup } = require("../lib/server/agent/agent-setup") as typeof import("../lib/server/agent/agent-setup");
 const { getDb } = require("../lib/db") as typeof import("../lib/db");
 const { connectionForSource, localAppPreview, missingNeeds, toolState, toolStep } = require("../lib/campaigns/campaign-tools-view") as typeof import("../lib/campaigns/campaign-tools-view");
@@ -277,8 +280,21 @@ test("the tool search counts only what the app can offer, also past the first pa
 test("setup starts at the website: the app never asks for keys", () => {
   getDb().prepare("INSERT INTO users (id, slot, email, hashed_password) VALUES ('owner', 1, 'owner@example.com', 'x')").run();
   assert.equal(needsAgentSetup("owner"), true);
+  assert.throws(() => ensureAgentSetup("owner"), /Finish connecting oma-agent in Console \(Agent setup\) first\./);
   process.env.OMA_DESKTOP = "1";
   assert.equal(needsAgentSetup("owner"), false);
+  assert.doesNotThrow(() => ensureAgentSetup("owner"), "an AI client can chat with OMA and read results at once");
+});
+
+test("the tools card says the same about app sign-ins as its rows: wait, or add the key where the owner has their own", () => {
+  const row = { id: "reddit", name: "Reddit", composio: "reddit", local: false, binding: null, explicit: false, deployments: [], external_endpoints: [], applied: true };
+  const card = (more: object) => widget("tool-connections", { configured: false, campaign_id: "demo", revision: "a".repeat(64), connections: {}, integrations: [row], ...more }).words();
+  const [app, own] = [card({ desktop: true, hostKeys: true }), card({ desktop: true })];
+  assert.match(app, /App sign-ins aren't ready yet\. Try again in a moment\./);
+  assert.doesNotMatch(app, /hosting service|Composio/);
+  assert.match(own, /Add its key in Console settings\./);
+  assert.doesNotMatch(own, /Try again in a moment/);
+  assert.match(card({ hostKeys: true }), /Your hosting service hasn't turned on app sign-ins yet\./);
 });
 
 const selection = { provider: "", modelId: "", baseUrl: "", reasoningEffort: "" } as const;

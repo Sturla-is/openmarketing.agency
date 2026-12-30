@@ -182,10 +182,15 @@ test("on a hosted install, connecting never sends the owner to Composio's key, c
   assert.match(connect("installed", tools(rows, connections)), /aria-label="Connect: X"/, "an owner with a Composio project of their own can add credentials");
 
   for (const [setup, early] of [["planning", true], ["installed", undefined]] as const) {
-    const without = (hostKeys?: boolean) => connect(setup, tools([row("reddit", "Reddit")], {}, { configured: false, early, hostKeys }));
+    const without = (hostKeys?: boolean, desktop?: boolean) => connect(setup, tools([row("reddit", "Reddit")], {}, { configured: false, early, hostKeys, desktop }));
     assert.match(text(without(true)), /Your hosting service hasn’t turned on app sign-ins yet\./);
     assert.doesNotMatch(without(true), /Composio/);
     assert.match(without(), /href="\/settings#composio-url"[^>]*>Add your Composio key</);
+    // The desktop app: OMA's own keys come by themselves, the owner's own key doesn't.
+    assert.match(text(without(true, true)), /App sign-ins aren’t ready yet\. Try again in a moment\./);
+    assert.doesNotMatch(without(true, true), /Composio|hosting service/);
+    assert.match(without(false, true), /href="\/settings#composio-url"[^>]*>Add your Composio key</);
+    assert.doesNotMatch(without(false, true), /Try again in a moment/);
   }
 });
 
