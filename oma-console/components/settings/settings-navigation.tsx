@@ -1,12 +1,16 @@
 /**
  * The top of every Settings page: the gear and title, one line on what Settings holds, and the tabs for Agents,
  * Hosting, Incidents, Apps, Passwords, External MCP, AI clients, Privacy, and Updates & backups. A page can put its main action (Add a service) beside the title.
+ * The desktop app has no server to look after, so it leaves out Hosting, Incidents, Apps, and Updates & backups.
  */
+
+"use client";
 
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { OmaIcon } from "@/components/shared/oma-icons";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 
 const tabs = [
   { id: "agents", href: "/settings", label: "Agents" },
@@ -21,19 +25,23 @@ const tabs = [
 ] as const;
 
 export type SettingsTab = (typeof tabs)[number]["id"];
+const serverTabs = new Set<SettingsTab>(["hosting", "incidents", "apps", "updates"]);
 
 export function SettingsNavigation({ current, action }: { current: SettingsTab; action?: ReactNode }) {
+  const desktop = useDesktopMode();
+  const shown = desktop ? tabs.filter(({ id }) => !serverTabs.has(id)) : tabs;
   return (
     <>
       <header className="stg-head">
         <div>
           <h1 tabIndex={-1}><OmaIcon name="railSettings" />Settings</h1>
-          <p>Your agents, how OMA is reached, the tools it can use, the passwords it keeps, the AI clients connected to it, what OMA may count, its updates and its backups.</p>
+          <p>{desktop ? "Your agents, the passwords OMA keeps, the tools it can use, the AI clients connected to it, and what OMA may count."
+            : "Your agents, how OMA is reached, the tools it can use, the passwords it keeps, the AI clients connected to it, what OMA may count, its updates and its backups."}</p>
         </div>
         {action}
       </header>
       <nav className="stg-tabs" aria-label="Settings">
-        {tabs.map(({ id, href, label }) => (
+        {shown.map(({ id, href, label }) => (
           <Link key={id} href={href} className="stg-tab" aria-current={current === id ? "page" : undefined}>{label}</Link>
         ))}
       </nav>

@@ -15,6 +15,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { campaignsUnderway, sessionDone } from "@/lib/onboarding/first-session";
 import { phaseHome, type OnboardingPhase } from "@/lib/onboarding/onboarding-progress";
 import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 import { CampaignColumn } from "./campaign-column";
 import { readHome } from "./home-read";
@@ -48,5 +49,5 @@ async function Home() {
   const column = home.mode === "session" && !setUp ? <HomeStart session={home.session} /> : <CampaignColumn />;
   // Once a campaign has run, OMA asks once for a lasting web address if it has none. Before that it would cover the setup.
   const started = home.mode !== "session" || home.session?.started;
-  return <>{column}{started && <WebAddressPrompt />}</>;
+  return <>{column}{started && !isDesktop() && <WebAddressPrompt />}</>;
 }

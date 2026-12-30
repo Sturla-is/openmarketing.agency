@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import { readMaintenance } from "@/lib/server/settings/apps-http";
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { readSandbox } from "@/lib/server/sandbox/sandbox";
 
 import "@/components/settings/settings-shell.css";
@@ -25,12 +26,14 @@ async function AgentSettings() {
   const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), readMaintenance(), readSandbox()]);
   if (!records?.standaloneModels) {
     return <p className="ds-warn" role={error ? "alert" : "status"}>
-      {error ?? "Start the full Open Marketing Agency stack to configure the default and maintenance agents."}
+      {error ?? (isDesktop() ? "OMA isn’t ready yet. Reload in a moment."
+        : "Start the full Open Marketing Agency stack to configure the default and maintenance agents.")}
     </p>;
   }
   return <>
     <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostSuppliesKeys()} />
-    <SandboxSettings status={sandbox} />
+    {/* The desktop app always keeps agents in the sandbox, so there is no switch for it. */}
+    {!isDesktop() && <SandboxSettings status={sandbox} />}
   </>;
 }
 

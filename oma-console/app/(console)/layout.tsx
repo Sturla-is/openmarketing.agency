@@ -10,6 +10,7 @@ import { chatMinimizedCookie } from "@/lib/chat/chat-panel";
 import { railOpenCookie } from "@/lib/shared/console-rail";
 import { requireUser } from "@/lib/auth/dal";
 import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { onboardingStep } from "@/lib/server/onboarding/onboarding-gate";
 import { setupLaterCookie } from "@/lib/onboarding/setup-later";
 
@@ -30,6 +31,7 @@ async function AuthenticatedConsole({ children, conversation }: Props) {
   return (
     <ConsoleShell
       email={user.email}
+      desktop={isDesktop()}
       chatMinimized={chatMinimized}
       railOpen={jar.get(railOpenCookie)?.value === "1"}
       conversation={<Suspense fallback={<ChatSkeleton />}>{conversation}</Suspense>}
@@ -43,7 +45,7 @@ async function AuthenticatedConsole({ children, conversation }: Props) {
 export default function ConsoleLayout({ children, conversation }: Props) {
   return (
     <Suspense fallback={
-      <ConsoleShell conversation={<ChatSkeleton />}>
+      <ConsoleShell desktop={isDesktop()} conversation={<ChatSkeleton />}>
         <Loading label="Loading workspace…" />
       </ConsoleShell>
     }>

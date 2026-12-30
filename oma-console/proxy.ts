@@ -6,6 +6,7 @@ import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "./lib/auth/cookies";
 import { isExpiring } from "./lib/auth/jwt";
 import { AUTHORIZE_PATH } from "./lib/auth/secret-links";
 import { setupLaterCookie } from "./lib/onboarding/setup-later";
+import { hiddenOnDesktop } from "./lib/server/desktop/hidden";
 
 /**
  * Renamed from `middleware.ts` in Next.js 16.
@@ -66,6 +67,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
+  const hidden = hiddenOnDesktop(pathname);
+  if (hidden === "api") return NextResponse.json({ error: "Not found." }, { status: 404 });
+
   const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
   let authenticated = Boolean(accessToken && !isExpiring(accessToken));
   // An expired cookie, or one the API rejects (signed out elsewhere, password changed), is dead.
@@ -109,6 +113,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     // An app's request to connect is all in its query.
     loginUrl.searchParams.set("next", pathname === AUTHORIZE_PATH ? pathname + request.nextUrl.search : pathname);
     response = NextResponse.redirect(loginUrl);
+  } else if (hidden) {
+    response = NextResponse.redirect(new URL("/settings", request.url));
   } else if (pathname === "/settings/console") {
     response = NextResponse.redirect(new URL("/settings/hosting", request.url));
   } else if (pathname === "/settings/backups") {
