@@ -1,21 +1,29 @@
-"""How far a command is and how long it was held, without a sandbox: both come from another part of OMA Desktop."""
+"""The parts of the desktop sandbox that need no sandbox: a command's output, its progress and held time, and what a failed
+start or end leaves behind."""
 
 from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from plugins.oma_session_sandbox.desktop import channel as channel_module
 from plugins.oma_session_sandbox.desktop import limits
+from plugins.oma_session_sandbox.desktop.channel import Channel
+from plugins.oma_session_sandbox.desktop.gate import Gates
 from plugins.oma_session_sandbox.desktop.records import Records
 from plugins.oma_session_sandbox.desktop.relay import Relay
 from plugins.oma_session_sandbox.desktop.session.programs import Program
+from plugins.oma_session_sandbox.settings import SandboxError
 
+REPO = Path(__file__).resolve().parents[3]
 PART = "hermes_cli.oma_desktop"
 ORIGIN = SimpleNamespace(profile="default", task_id="t_1")
 
@@ -121,3 +129,67 @@ def test_without_the_other_part_a_command_has_neither(monkeypatch, env, part, he
     monkeypatch.setitem(sys.modules, PART, part)
     assert limits.held_seconds("run-one") == held
     assert (limits.progress(lambda _: None) is None) == (held == 0.0)
+
+
+def test_a_way_out_that_was_only_half_made_leaves_no_open_port(monkeypatch):
+    gates = Gates(REPO / "oma" / "images" / "session" / "bin" / "oma-gate", 1, 1)
+    code = gates._load()
+    bind, made = code.bind, []
+
+    def once(host: str, port: int) -> socket.socket:
+        if made:
+            raise OSError(48, "Address already in use")
+        made.append(bind(host, port))
+        return made[0]
+
+    monkeypatch.setattr(code, "bind", once)
+    with pytest.raises(SandboxError, match="already in use"):
+        gates.open("a-token")
+    assert made[0].fileno() == -1
+
+
+class Deaf:
+    """A first program of a session that says it is ready, and then nothing. It ends by itself."""
+
+    def __init__(self, monkeypatch, tmp_path) -> None:
+        monkeypatch.setattr(channel_module, "_START_S", 5.0)
+        code = "import socket, sys, time; s = socket.socket(fileno=int(sys.argv[1])); s.sendall(b'{\"ready\": true}\\n'); time.sleep(3)"
+        self.channel = Channel([sys.executable, "-I", "-c", code], dict(os.environ), tmp_path)
+        self.channel.wait_ready()
+
+
+def test_a_command_without_an_answer_is_given_up(monkeypatch, tmp_path):
+    channel = Deaf(monkeypatch, tmp_path).channel
+    monkeypatch.setattr(channel_module, "_START_S", 0.1)
+    with open(os.devnull, "rb") as nothing, pytest.raises(SandboxError, match="no answer"):
+        channel.start("one", ["true"], {}, tmp_path, nothing.fileno(), None, lambda pid: True, Ear())
+    assert channel._commands == {}
+    channel.close()
+
+
+def test_a_session_that_does_not_end_keeps_nothing_open_here(monkeypatch, tmp_path):
+    channel = Deaf(monkeypatch, tmp_path).channel
+    monkeypatch.setattr(channel_module, "_END_S", 0.1)
+    assert channel.close() is False
+    assert channel._socket.fileno() == -1 and not channel._reader.is_alive()
+    channel._process.wait(10)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the program inside a session is only for macOS")
+def test_inside_a_program_that_the_system_does_not_confirm_never_gets_its_word(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(limits.__file__).with_name("session")))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    from plugins.oma_session_sandbox.desktop.session.inside import Inside
+
+    first = Program(os.getpid(), 100, 1, 0, 1, os.getpid())
+    table = SimpleNamespace(ask=lambda pid: first if pid == os.getpid() else None, programs=lambda: [first])
+    here, there = socket.socketpair()
+    inside, ran = Inside(there, table), tmp_path / "ran"
+    files = [os.open(os.devnull, os.O_RDWR), os.open(os.devnull, os.O_RDWR)]
+    inside.start({"id": "one", "argv": ["/usr/bin/touch", str(ran)], "env": {}, "cwd": str(tmp_path), "script": None}, files)
+    assert "doesn't confirm" in json.loads(here.makefile().readline())["error"]
+    assert inside.waiting == {} and inside.running == set()
+    time.sleep(0.3)
+    assert not ran.exists()
+    here.close()
+    there.close()

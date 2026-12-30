@@ -61,6 +61,7 @@ class Inside:
                 self.look()
                 self.say(n=words["n"], alive=sorted(self.record.commands() | self.running))
             elif words["do"] == "end":
+                self.go(words["id"], b"")  # one that still waits for its word ends without having run
                 threading.Thread(target=self.end, args=(words["id"],), daemon=True).start()
             else:
                 break
@@ -83,7 +84,8 @@ class Inside:
             if words["script"] is not None:  # too long for a command line
                 with open(words["argv"][-1], "x", encoding="utf-8", errors="surrogateescape") as file:
                     file.write(words["script"])
-            self.record.start(name, start)
+            if self.record.start(name, start) is None:
+                raise OSError("macOS doesn't confirm that this session started it")
         except (OSError, ValueError, IndexError) as error:
             self.go(name, b"")
             self.say(id=name, error=f"{type(error).__name__}: {error}")

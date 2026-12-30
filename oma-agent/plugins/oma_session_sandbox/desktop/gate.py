@@ -89,8 +89,12 @@ class Gate:
         self._listeners: list[asyncio.Task[None]] = []
         try:
             self._call(self._start(upstreams, token))
-        except OSError as error:
-            raise SandboxError(f"The way out of this session could not be made: {error.strerror}.") from error
+        except BaseException as error:
+            for listener in self.stop():
+                listener.close()
+            if isinstance(error, OSError):
+                raise SandboxError(f"The way out of this session could not be made: {error.strerror}.") from error
+            raise
         self.broker_port, self.proxy_port = (door.sock.getsockname()[1] for door in self._doors)
 
     @property

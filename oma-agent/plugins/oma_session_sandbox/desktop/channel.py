@@ -107,6 +107,10 @@ class Channel:
             os.close(write)
         if not running.begun.wait(_START_S) or not running.pid:
             running.stdout.close()
+            if not running.begun.is_set():  # no answer yet: it may still come, and nobody waits for it
+                self.end(command)
+                self._commands.pop(command, None)
+                running.end(-9)
             raise SandboxError(f"A command could not be started in this session's sandbox: {running.error or 'no answer'}.")
         if not known(running.pid):
             running.stdout.close()
@@ -142,13 +146,16 @@ class Channel:
                 self._send({"do": "close"})
             with suppress(OSError):
                 self._socket.shutdown(socket.SHUT_WR)
+        ended = True
         try:
             self._process.wait(_END_S)
         except subprocess.TimeoutExpired:
-            return False
+            ended = False
+            with suppress(OSError):  # nobody listens to it any more
+                self._socket.shutdown(socket.SHUT_RDWR)
         self._reader.join(_ANSWER_S)
         self._socket.close()
-        return True
+        return ended
 
     def reap(self) -> None:
         with suppress(subprocess.TimeoutExpired):
@@ -181,6 +188,6 @@ class Channel:
             running.pid = int(str(words["pid"]))
             running.begun.set()
         else:
-            del self._commands[str(words["id"])]
+            self._commands.pop(str(words["id"]), None)
             running.error = str(words["error"]) if "error" in words else None
             running.end(int(str(words.get("code", 126))))

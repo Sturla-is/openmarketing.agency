@@ -66,6 +66,8 @@ class DesktopBackend(SessionBackend):
         return super().prepare(command, cwd)
 
     def _exec(self, container: str, request: ShellScript, values: dict[str, str]) -> Any:
+        """``request.login`` changes nothing: a session begins with its whole environment, and the Mac's own profile would
+        put the system's programs before the session's."""
         box, command, script = self._box, values[COMMAND_ENV], f"{_KEEP}\n{request.script}"
         argv, long = ["/bin/bash", "-c", script], None
         if len(script.encode("utf-8", "surrogateescape")) > _PART:
