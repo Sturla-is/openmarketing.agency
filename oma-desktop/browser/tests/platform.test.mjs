@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { trueInnerSize, webSettings } from '../plugin/oma-desktop/index.js';
 import { platform } from '../src/platform/index.mjs';
-import { profile } from '../src/platform/darwin.mjs';
+import { processes, profile } from '../src/platform/darwin.mjs';
 
 const launch = { command: 'node', args: ['server.js'], listen: 4001, gate: 4002, reads: ['/app "one"'], writes: ['/data'], window: false };
 
@@ -47,4 +47,11 @@ test('a page says its true inner size, and the rest of the made-up computer stay
     assert.deepEqual(JSON.parse(Object.keys(parts).sort((a, b) => a.split('_')[2] - b.split('_')[2]).map((name) => parts[name]).join('')), rest);
   }
   assert.deepEqual(trueInnerSize({ PATH: '/bin' }), { PATH: '/bin' });
+});
+
+test('the start time of a process is the same text in every time zone', { skip: process.platform !== 'darwin' && 'only a Mac has it so far' }, async (t) => {
+  const mine = (await processes()).find(({ pid }) => pid === process.pid);
+  if (!mine) return t.skip('this place may not list processes');
+  const began = Date.now() - process.uptime() * 1000;
+  assert.ok(Math.abs(Date.parse(`${mine.started} UTC`) - began) < 5000, `${mine.started} is not the time in UTC`);
 });
