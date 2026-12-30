@@ -676,7 +676,7 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
             continue
         # Runtime is per attempt: ``tasks.started_at`` records the FIRST start,
         # so retries must be measured from the active task_runs row.
-        elapsed = (desktop_power.run_seconds(row) if desktop_power.desktop()  # there, only awake time counts
+        elapsed = (desktop_power.run_seconds(conn, row) if desktop_power.desktop()  # there, only awake time counts
                    else now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable clock: never kill
         limit = int(row["max_runtime_seconds"])
         if elapsed < limit:
@@ -789,13 +789,13 @@ def detect_stale_running(
             continue
         if row["active_started_at"] is None:
             continue
-        elapsed = (desktop_power.run_seconds(row) if desktop_power.desktop()  # there, only awake time counts
+        elapsed = (desktop_power.run_seconds(conn, row) if desktop_power.desktop()  # there, only awake time counts
                    else now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable clock: never reclaim
         if elapsed < stale_timeout_seconds:
             continue
 
         last_hb = _kb._to_epoch(row["last_heartbeat_at"])
-        hb_age = (None if last_hb is None else desktop_power.quiet_seconds(row) if desktop_power.desktop()
+        hb_age = (None if last_hb is None else desktop_power.quiet_seconds(conn, row) if desktop_power.desktop()
                   else now - last_hb)
         if hb_age is not None and hb_age < _STALE_HEARTBEAT_GAP_SECONDS:
             continue
@@ -952,6 +952,7 @@ _PROTOCOL_VIOLATION_SCAN_LIMIT = 50
 # interrupt-only STREAK (``_interrupt_streak``) blocks the card, so something that keeps
 # stopping one task cannot respawn it forever. Per-task ``max_retries`` does not apply.
 _INTERRUPT_LIMIT = 5
+_BREAK_LIMIT = 10  # OMA Desktop: a laptop sleeps, goes offline and is closed more often than a server restarts
 _INTERRUPT_EXIT_CODES = frozenset({128 + signal.SIGINT, 128 + signal.SIGTERM})
 _INTERRUPT_SIGNALS = frozenset({int(signal.SIGINT), int(signal.SIGTERM)})
 _INTERRUPTED_ADMISSION = "owner admission settled interrupted"
@@ -1155,12 +1156,6 @@ def _classify_dead_worker(
         # A worker or owner that predates the exit code (or could not record it) still said
         # in its own words that the host's disk refused the write.
         return _host_storage_dead_worker(pid, claimer, dead.code)
-    if not dead.rate_limited and desktop_power.stopped_by_break(claimer):
-        # The owner's computer slept, had no internet or closed OMA: requeue and count nothing, as for an unreachable
-        # AI service.
-        return _DeadWorker(dead.kind, dead.code, _kb.RATE_LIMITED_REQUEUE_ERROR, "rate_limited",
-                           {"pid": pid, "claimer": claimer, "exit_code": dead.code, "computer_break": True},
-                           rate_limited=True)
     if task_id and not dead.rate_limited:
         worker_output = _worker_final_output(task_id, board=board)
         if worker_output:
@@ -1298,7 +1293,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
             started_at = _kb._to_epoch(_kb._row_get(row, "started_at"))
             age = None if started_at is None else time.time() - started_at
             if age is not None and age < 0 and desktop_power.desktop():
-                age = desktop_power.run_seconds(row)  # the computer's clock was set back
+                age = desktop_power.run_seconds(conn, row)  # the computer's clock was set back
             if age is not None and age < _kb._resolve_crash_grace_seconds():
                 continue
             if _worker_alive(row["worker_pid"], _kb._row_get(row, "worker_started_at")):
@@ -1348,6 +1343,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 "retry_status": retry_status,
             })
             if dead.rate_limited or dead.protocol_violation or dead.interrupted:
+                in_break = dead.event_payload.get("computer_break")
                 # Stamp last_failure_error WITHOUT touching ``consecutive_failures``
                 # for the board UI and the retry worker (``check_respawn_guard``
                 # judges a rate-limited run by its outcome, not this text); a
@@ -1355,7 +1351,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 # ``_record_task_failure``, which stamps this column otherwise.
                 conn.execute(
                     "UPDATE tasks SET last_failure_error = ? WHERE id = ?",
-                    (dead.error_text[:500], row["id"]),
+                    (_kb.COMPUTER_BREAK_REQUEUE_ERROR if in_break else dead.error_text[:500], row["id"]),
                 )
             if dead.rate_limited:
                 sweep.rate_limited.append(row["id"])
@@ -1369,6 +1365,9 @@ def _was_interrupted(dead: _DeadWorker) -> bool:
     """The worker was stopped from outside rather than failing on its own."""
     if dead.rate_limited or dead.protocol_violation or dead.terminal_provider:
         return False
+    if desktop_power.stopped_by_break(dead.event_payload.get("claimer"), _worker_alive):
+        dead.event_payload["computer_break"] = True
+        return True
     if dead.kind == "nonzero_exit" and dead.code in _INTERRUPT_EXIT_CODES:
         return True
     if dead.kind == "signaled" and dead.code in _INTERRUPT_SIGNALS:
@@ -1426,14 +1425,15 @@ def _account_crashes(conn: sqlite3.Connection, crash_details: list) -> list[str]
             )
         elif dead.interrupted:
             streak = _interrupt_streak(conn, tid)
-            if streak < _INTERRUPT_LIMIT:
+            limit = _BREAK_LIMIT if dead.event_payload.get("computer_break") else _INTERRUPT_LIMIT
+            if streak < limit:
                 # Already back at its phase with the error stamped; no failure counted.
                 continue
             tripped = _record_task_failure(
                 conn, tid,
                 error=error_text,
                 outcome="crashed",
-                failure_limit=_INTERRUPT_LIMIT,
+                failure_limit=limit,
                 force_trip=True,
                 release_claim=False,
                 end_run=False,
@@ -2348,7 +2348,7 @@ def _run_reclaim_phase(
 ) -> None:
     """Reclaim stale/orphaned/crashed/timed-out running tasks, then promote."""
     if desktop_power.desktop():
-        desktop_power.watch_workers(conn)
+        desktop_power.watch_workers(conn, _kb._claimer_id(), _process_fingerprint(os.getpid()))
     reap_worker_zombies()
     result.reaped_terminal_workers = reap_terminal_workers(conn)
     result.reclaimed = _kb.release_stale_claims(conn, failure_limit=failure_limit)

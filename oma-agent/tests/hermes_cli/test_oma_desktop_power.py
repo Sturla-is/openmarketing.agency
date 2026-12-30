@@ -20,6 +20,7 @@ from cron.scheduler_provider import InProcessCronScheduler
 from gateway import run_bootstrap
 from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd
 from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_workspace.kanban_projection import progress_task
 
 HOUR = 3600
 PID = 4_100_000  # no Mac or Linux gives out this number
@@ -31,6 +32,8 @@ class Computer:
     def __init__(self, state: Path):
         self.wall, self.awake, self.state = 1_800_000_000.0, 5_000.0, state
         self.workers: dict[int, str] = {}
+        self.dispatcher = 700  # the process number of the OMA that runs now
+        self.others: dict[int, str] = {700: "boot|oma"}  # what else runs here
         self.signals: list[tuple[int, int]] = []
         self.started = 0
         self.stubborn = False
@@ -59,6 +62,17 @@ class Computer:
         self.signals.append((pid, sig))
         if not self.stubborn:
             self.workers.pop(pid, None)
+
+    def program(self, pid):
+        return self.workers.get(pid) or self.others.get(self.dispatcher if pid == os.getpid() else pid)
+
+    def restarts_oma(self, monkeypatch, *, once=False):
+        """Another process dispatches from now on, and it remembers nothing. ``once``: the old one still runs."""
+        if not once:
+            self.others.pop(self.dispatcher)
+        self.dispatcher += 1
+        self.others[self.dispatcher] = f"boot|oma{self.dispatcher}"
+        monkeypatch.setattr(desktop_power, "_memory", desktop_power._Memory())
 
     def tick(self, **options):
         with connect_closing() as conn:
@@ -95,10 +109,10 @@ def computer(tmp_path, monkeypatch, all_assignees_spawnable):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(time, "time", lambda: computer.wall)
     monkeypatch.setattr(sleep_clock, "awake_seconds", lambda: computer.awake)
-    monkeypatch.setattr(desktop_power, "_seen", {})
-    monkeypatch.setattr(desktop_power, "_last_break", None)
-    monkeypatch.setattr(kb, "_pid_alive", lambda pid: pid in computer.workers)
-    monkeypatch.setattr(kbd, "_process_fingerprint", lambda pid: computer.workers.get(pid))
+    monkeypatch.setattr(desktop_power, "_memory", desktop_power._Memory())
+    monkeypatch.setattr(kb, "_claimer_id", lambda: f"this-computer:{computer.dispatcher}")
+    monkeypatch.setattr(kb, "_pid_alive", lambda pid: pid in computer.workers or pid in computer.others)
+    monkeypatch.setattr(kbd, "_process_fingerprint", computer.program)
     monkeypatch.setattr(kbd, "_kill_fn", lambda _signal_fn: computer.kill)
     monkeypatch.setattr(kbd, "_poll_worker_exit", lambda pid, started_at=None: not kbd._worker_alive(pid, started_at))
     monkeypatch.setattr(kbd, "reap_worker_zombies", list)
@@ -216,17 +230,49 @@ def test_no_worker_starts_until_the_internet_is_back(computer, state):
 
 
 def test_lost_internet_uses_up_no_try(computer, task):
-    for _ in range(6):  # more often than any limit
+    for _ in range(6):  # more often than a card may fail
         computer.power(online=False)
         computer.workers.clear()  # its request failed
         computer.runs(20)
         assert card(task).status == "ready"
+        row = progress_task({"id": task, "status": "ready", "last_failure_error": card(task).last_failure_error})
+        assert row["waiting"] and row["failure"] == kb.COMPUTER_BREAK_REQUEUE_ERROR
         computer.power()
         computer.runs(1)
         assert card(task).status == "running"
     assert card(task).consecutive_failures == 0 and computer.started == 7
-    assert outcomes(task) == ["rate_limited"] * 6 + [None]
-    assert card(task).last_failure_error == kb.RATE_LIMITED_REQUEUE_ERROR
+
+
+def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkeypatch):
+    monkeypatch.setattr(kbd, "_worker_final_output", lambda *_args, **_kwargs: "Connection refused by the proxy.")
+    computer.power(online=False)
+    for _ in range(40):
+        computer.workers.clear()
+        computer.tick()
+        computer.power()
+        computer.runs(1)
+        computer.power(online=False)
+    held = card(task)
+    assert held.status == "blocked" and computer.started == kbd._BREAK_LIMIT
+    assert "Connection refused by the proxy." in held.last_failure_error
+    assert not progress_task({"id": task, "status": "blocked", "last_failure_error": held.last_failure_error})["waiting"]
+
+
+@pytest.mark.parametrize("code, outcome, runs", (
+    (kb.KANBAN_TERMINAL_PROVIDER_EXIT_CODE, "crashed", 1),  # a revoked key: every new run meets the same wall
+    (0, "crashed", 3),  # it ended without a word about its card
+))
+@pytest.mark.parametrize("asleep_first", (False, True))
+def test_an_exit_that_says_why_keeps_its_meaning_in_a_break(computer, task, monkeypatch, code, outcome, runs, asleep_first):
+    monkeypatch.setattr(kbd, "_classify_worker_exit", lambda _pid: kbd._exit_code_kind(code))
+    if asleep_first:
+        computer.sleeps(8 * HOUR)  # its claim ran out as well
+    for _ in range(12):
+        computer.power(resumedAt=computer.now())
+        computer.workers.clear()
+        computer.runs(1)
+    assert card(task).status == "blocked" and computer.started == runs
+    assert outcomes(task) == [outcome] * runs
 
 
 def test_closing_oma_uses_up_no_try(computer, task, monkeypatch):
@@ -234,8 +280,7 @@ def test_closing_oma_uses_up_no_try(computer, task, monkeypatch):
         computer.workers.clear()
         computer.wall += start * HOUR
         computer.awake = 1.0  # a new boot
-        monkeypatch.setattr(desktop_power, "_seen", {})
-        monkeypatch.setattr(kb, "_claimer_id", lambda start=start: f"this-computer:{700 + start}")
+        computer.restarts_oma(monkeypatch)
         computer.runs(10)
         assert card(task).status == "running" and card(task).consecutive_failures == 0
     assert computer.started == 5
@@ -244,11 +289,81 @@ def test_closing_oma_uses_up_no_try(computer, task, monkeypatch):
     assert card(task).consecutive_failures == 1
 
 
-def test_another_network_and_its_host_name_change_nothing(computer, task, monkeypatch):
-    monkeypatch.setattr("socket.gethostname", lambda: "another-name.example")
-    computer.sleeps(8 * HOUR)
+def test_a_claim_of_an_oma_that_still_runs_is_no_break(computer, task, monkeypatch):
+    computer.workers.clear()
+    computer.restarts_oma(monkeypatch, once=True)
+    computer.runs(1)
+    assert card(task).consecutive_failures == 1
+
+
+def test_a_number_that_another_program_took_is_an_oma_that_is_gone(computer, task, monkeypatch):
+    computer.workers.clear()
+    computer.restarts_oma(monkeypatch)
+    computer.others[700] = "boot|another program"
+    computer.runs(1)
+    assert card(task).consecutive_failures == 0
+
+
+def test_single_dispatch_commands_still_count_a_crash(computer, monkeypatch):
+    """`hermes kanban dispatch` is gone right after it started a worker, and that is no closed OMA."""
+    with connect_closing() as conn:
+        task_id = kb.create_task(conn, title="Write the post", assignee="writer")
+    for _ in range(3):
+        computer.restarts_oma(monkeypatch)
+        computer.runs(1)
+        computer.workers.clear()
+    assert card(task_id).status == "blocked" and computer.started == 2
+
+
+@pytest.mark.parametrize("every", (1, 20))
+def test_a_stuck_worker_ends_although_oma_restarts_all_the_time(computer, task, monkeypatch, every):
+    """``1`` is also `hermes kanban dispatch` from a timer."""
+    for _ in range(80 // every):
+        computer.restarts_oma(monkeypatch)
+        computer.runs(every)
+        if computer.signals:
+            break
+    assert computer.signals == [(PID + 1, signal.SIGTERM)]
+    assert 60 < (computer.awake - 5_000) / 60 < 65 + every  # an hour without a sign of life
+
+
+def test_a_restart_in_the_sleep_makes_no_worker_older(computer, task, monkeypatch):
     computer.runs(30)
-    assert card(task).status == "running" and computer.started == 1
+    computer.sleeps(8 * HOUR)
+    computer.restarts_oma(monkeypatch)
+    computer.runs(25)
+    assert card(task).status == "running" and computer.signals == []
+
+
+@pytest.mark.parametrize("content", ("", "[]", '{"boards": 1, "dispatchers": 2}', '{"dispatchers": {"this-computer:700": 5}}'))
+def test_broken_ages_end_no_worker(computer, task, monkeypatch, content):
+    (computer.state / "workers.json").write_text(content, encoding="utf-8")
+    computer.restarts_oma(monkeypatch)
+    (computer.state / "workers.json").write_text(content, encoding="utf-8")
+    computer.runs(30)
+    assert card(task).status == "running" and computer.signals == []
+
+
+def test_only_running_workers_are_remembered(computer):
+    for number in range(5):
+        with connect_closing() as conn:
+            task_id = kb.create_task(conn, title=f"Card {number}", assignee="writer")
+        computer.tick()
+        computer.runs(2, beat=task_id)
+        with connect_closing() as conn:
+            assert kb.complete_task(conn, task_id, summary="Done.", expected_run_id=card(task_id).current_run_id)
+    computer.workers.clear()
+    computer.runs(1)
+    assert not desktop_power._memory.seen
+    [board] = json.loads((computer.state / "workers.json").read_text(encoding="utf-8"))["boards"].values()
+    assert board == {}
+
+
+def test_another_network_and_its_host_name_change_nothing(monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    before = kb._claimer_id()
+    monkeypatch.setattr("socket.gethostname", lambda: "another-name.example")
+    assert kb._claimer_id() == before
 
 
 @pytest.mark.parametrize("after,counts", ((1, 0), (4, 0), (20, 1)))
@@ -261,13 +376,25 @@ def test_a_worker_that_fails_soon_after_the_sleep_uses_up_no_try(computer, task,
     assert card(task).consecutive_failures == counts
 
 
+@pytest.mark.parametrize("jump, after, counts", ((-30 * HOUR, 2, 0), (30 * HOUR, 2, 0), (-30 * HOUR, 20, 1)))
+def test_the_time_after_a_sleep_is_measured_awake(computer, task, jump, after, counts):
+    computer.sleeps(8 * HOUR)
+    computer.power(resumedAt=computer.now())
+    computer.runs(1, beat=task)
+    computer.wall += jump
+    computer.runs(after - 1, beat=task)
+    computer.workers.clear()
+    computer.runs(1)
+    assert card(task).consecutive_failures == counts
+
+
 @pytest.mark.parametrize("content", (None, "", "[]", "{", '{"online": null, "asleep": "no", "resumedAt": 7}',
                                      '{"resumedAt": "yesterday"}'))
 def test_a_missing_or_broken_power_file_stops_nothing(computer, content):
     if content is not None:
         computer.state.mkdir()
         (computer.state / "power.json").write_text(content, encoding="utf-8")
-    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None)
+    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None, kbd._worker_alive)
     with connect_closing() as conn:
         kb.create_task(conn, title="Write the post", assignee="writer")
     assert computer.tick().spawned
@@ -275,7 +402,7 @@ def test_a_missing_or_broken_power_file_stops_nothing(computer, content):
 
 def test_no_state_folder_stops_nothing(computer, monkeypatch):
     monkeypatch.delenv("OMA_DESKTOP_STATE_DIR")
-    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None)
+    assert not desktop_power.on_break() and not desktop_power.stopped_by_break(None, kbd._worker_alive)
 
 
 def test_the_cron_ticker_waits_on_a_break(computer, monkeypatch):
@@ -299,6 +426,16 @@ def test_the_cron_ticker_waits_on_a_break(computer, monkeypatch):
     assert may_run()
 
 
+def test_the_apps_other_server_runs_no_cron(monkeypatch):
+    """`hermes serve` has a cron ticker without this gate. It starts only for Hermes' own desktop app, never for OMA's."""
+    from hermes_cli.process_identity import is_desktop_owned_backend
+
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    monkeypatch.delenv("HERMES_DESKTOP", raising=False)
+    monkeypatch.setenv("HERMES_DASHBOARD_SESSION_TOKEN", "file:/a/key")  # how the app starts it
+    assert not is_desktop_owned_backend(["serve", "--host", "127.0.0.1", "--port", "9119"])
+
+
 # --- The server stays as it was ---
 
 def test_a_server_still_counts_by_the_wall_clock(computer, server, task):
@@ -311,15 +448,16 @@ def test_a_server_still_counts_by_the_wall_clock(computer, server, task):
 
 def test_a_server_never_reads_the_power_file(computer, server, task, monkeypatch):
     monkeypatch.setattr(desktop_power, "_power", lambda: pytest.fail("read"))
-    monkeypatch.setattr(desktop_power, "watch_workers", lambda _conn: pytest.fail("watched"))
+    monkeypatch.setattr(desktop_power, "watch_workers", lambda *_: pytest.fail("watched"))
     monkeypatch.setattr(desktop_power, "_awake_since_seen", lambda *_: pytest.fail("counted"))
     computer.workers.clear()
     computer.runs(2)
     assert card(task).consecutive_failures == 1 and outcomes(task)[0] == "crashed"
 
 
-def test_a_server_claims_with_its_own_host_name(computer, server, task, monkeypatch):
+def test_a_server_claims_with_its_own_host_name(monkeypatch):
     monkeypatch.setattr("socket.gethostname", lambda: "server-1")
+    monkeypatch.setenv("OMA_DESKTOP", "0")
     assert kb._claimer_id() == f"server-1:{os.getpid()}"
     monkeypatch.delenv("OMA_DESKTOP")
     assert kb._claimer_id() == f"server-1:{os.getpid()}"

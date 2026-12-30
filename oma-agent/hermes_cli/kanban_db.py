@@ -305,6 +305,11 @@ USAGE_LIMIT_REQUEUE_ERROR = (
     "Waiting: the AI model plan reached its usage limit. OMA tries this card again by itself "
     "when the limit resets; this does not count as a failure."
 )
+# OMA Desktop: the worker was stopped by the owner's computer, not by its work. Same rules as above.
+COMPUTER_BREAK_REQUEUE_ERROR = (
+    "Waiting: the computer slept, lost the internet, or OMA was closed in the middle of this. OMA goes on "
+    "with it by itself; this does not count as a failure."
+)
 
 # Worker exit "the model provider account may not spend more": an OpenRouter key limit, a 402
 # "insufficient credits", any verified ``billing`` verdict. Booked like a rate-limited exit (requeued
@@ -2411,13 +2416,16 @@ def release_stale_claims(
         # Backstop: a heartbeat older than the max-stale threshold means no
         # observable progress — reclaim even if the PID is alive (logic loop).
         # On the owner's computer only awake time counts: a heartbeat isn't old because the lid was closed.
-        quiet = None if hb is None else desktop_power.quiet_seconds(row) if desktop_power.desktop() else now - hb
+        quiet = None if hb is None else desktop_power.quiet_seconds(conn, row) if desktop_power.desktop() else now - hb
         heartbeat_stale = quiet is not None and quiet > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS
         started_at = _row_get(row, "worker_started_at")
         if (host_local and row["worker_pid"] and _worker_alive(row["worker_pid"], started_at)
                 and not heartbeat_stale):
             _extend_live_stale_claim(conn, row, now)
             continue
+        if (desktop_power.desktop() and host_local and row["worker_pid"]
+                and not _worker_alive(row["worker_pid"], started_at)):
+            continue  # its claim ran out in the sleep: the crash sweep of this tick reads why it ended
 
         termination = _terminate_reclaimed_worker(
             row["worker_pid"], row["claim_lock"], signal_fn=signal_fn, started_at=started_at,
@@ -2467,7 +2475,7 @@ def release_stale_claims(
         _record_task_failure(
             conn, row["id"], error,
             outcome="reclaimed", failure_limit=failure_limit,
-            release_claim=False, end_run=False, infrastructure=desktop_power.stopped_by_break(row["claim_lock"]),
+            release_claim=False, end_run=False,
             event_payload_extra={"worker_pid": _opt_int(row["worker_pid"]), "retry_status": retry_status},
         )
         # Post-commit observer; every non-reclaim branch ``continue``d above.
