@@ -59,20 +59,18 @@ export type OpenConsole = { run: RunAction; url: string; signal: AbortSignal };
 
 export class Owner {
   private current: Saved | undefined;
-  /** The key store has refused once. It may do so again after each update of an app without a company's signature. */
+  /** The key store didn't take the secret. It isn't asked again: a person who said no would get the same question at each start. */
   private refused = false;
 
   constructor(private readonly options: { file: string; keysFile: string; secrets: SecretStore; appVersion: string; log?(text: string): void; request?: typeof fetch }) {}
 
-  private refuse() {
-    this.refused = true;
-    this.options.log?.("The system's key store refused, so OMA keeps this installation's secret in a private file.");
-  }
-
   private save({ installationId, secret }: Saved) {
     let kept: Kept = { plain: { secret } };
     if (!this.refused) {
-      try { kept = { locked: this.options.secrets.encryptString(JSON.stringify({ secret })).toString('base64') }; } catch { this.refuse(); }
+      try { kept = { locked: this.options.secrets.encryptString(JSON.stringify({ secret })).toString('base64') }; } catch {
+        this.refused = true;
+        this.options.log?.("The system's key store refused, so OMA keeps this installation's secret in a private file.");
+      }
     }
     writeJson(this.options.file, { installationId, ...kept });
   }
@@ -88,7 +86,9 @@ export class Owner {
     let secret = plain?.secret;
     this.refused = Boolean(plain);
     if (!plain && locked) {
-      try { ({ secret } = JSON.parse(this.options.secrets.decryptString(Buffer.from(locked, 'base64'))) as Saved); } catch { this.refuse(); }
+      try { ({ secret } = JSON.parse(this.options.secrets.decryptString(Buffer.from(locked, 'base64'))) as Saved); } catch {
+        this.options.log?.("The system's key store didn't give this installation's secret back, so OMA makes a new one.");
+      }
     }
     if (installationId && secret) return this.current = { installationId, secret };
     this.current = { installationId: randomUUID(), secret: randomBytes(32).toString('hex') };

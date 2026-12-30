@@ -12,8 +12,10 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { readJson } from '../shared/files';
 import { layout, markName, processMark } from '../shared/layout';
 
-/** `started` is the system's own text, the same at every look, so a number that another program got since is noticed. */
+/** `started` is the system's own text, in UTC and the same at every look, so a number that another program got since is noticed. */
 export type Running = { pid: number; parent: number; group: number; user: number; started: string; command: string };
+/** That text has no zone in it. Read as local time it would be hours off in a program with a zone of its own, and in the hour that comes twice. */
+export const startOf = ({ started }: Pick<Running, 'started'>) => Date.parse(`${started} UTC`);
 /** Which processes count: `run` keeps it to one start of the helper, its agents' commands too; without it, every one of this folder. */
 export type Scope = { dir: string; run?: string };
 /** Ours by its mark or its program's folder, or as part of a command that an agent started. */
@@ -76,7 +78,7 @@ function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
     const { pid, pgid, startedAt, run: mark } = readJson<{ pid?: unknown; pgid?: unknown; startedAt?: unknown; run?: unknown }>(join(folder, name), {});
     if (run && `${markName}=${mark}` !== processMark(dir, run)) return [];
     if (!Number.isInteger(pid) || pid !== pgid || typeof startedAt !== 'string') return [];
-    const first = byId.get(pid as number), after = first ? Date.parse(startedAt) - Date.parse(first.started) : NaN;
+    const first = byId.get(pid as number), after = first ? Date.parse(startedAt) - startOf(first) : NaN;
     // Both are the system's own time of the start; this list has it without the parts of a second.
     return first && first.group === pid && after >= 0 && after < 1_000 && !appOf(first.command) ? [first.group] : [];
   }));
@@ -110,7 +112,7 @@ export const thisComputer: System = {
   list: pids => new Promise(resolve => {
     const which = pids ? ['-p', pids.join(',')] : ['-ax'];
     try {
-      execFile('/bin/ps', [...which, '-ww', '-E', '-o', fields], { maxBuffer: 64 * 1024 * 1024, env: { LANG: 'C', LC_ALL: 'C' } },
+      execFile('/bin/ps', [...which, '-ww', '-E', '-o', fields], { maxBuffer: 64 * 1024 * 1024, env: { LANG: 'C', LC_ALL: 'C', TZ: 'UTC' } },
         (error, text) => resolve(error ? [] : parseProcesses(text)));
     } catch { resolve([]); } // the system may refuse to start it at all
   }),

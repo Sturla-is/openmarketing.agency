@@ -118,8 +118,10 @@ password that it doesn't keep, and signs the window in at each start. For that i
 the session as the Console's own sign-in does. So the owner may change the email and the password: the app never needs them, and never
 sets them back. A new password ends every connection that the owner made to OMA, so that is only the owner's to do.
 
-The installation's secret (see Keys) is in the system's key store (Electron `safeStorage`). If that refuses once, the secret is kept from then
-on in `.oma/desktop/owner.json`, which only this user can read, like the agents' own keys.
+The installation's secret (see Keys) is in the system's key store (Electron `safeStorage`). The app needs it only until the agents have
+their keys, so later starts don't ask the key store. When the key store doesn't give the secret back, the app makes a new installation and
+asks the key store to keep that one. If it refuses that too, the secret is kept in `.oma/desktop/owner.json`, which only this user can
+read, like the agents' own keys. So after "Deny" the app asks at most once more, and never again at a later start.
 
 ## Stopping
 

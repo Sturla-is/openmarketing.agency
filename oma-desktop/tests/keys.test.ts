@@ -104,7 +104,7 @@ test('the developer file must be private, and the installed app never reads it',
 
 /** A Console with one account, as owner-bootstrap.js and its API answer. */
 function office({ answer = 'agents-configured' } = {}) {
-  const calls: string[] = [], state: { password?: string; given?: object; unreadable?: boolean; status: number } = { status: 200 };
+  const calls: string[] = [], state: { password?: string; given?: object; unreadable?: boolean; forgets?: boolean; asked: number; status: number } = { asked: 0, status: 200 };
   const run: RunAction = async (action, input) => {
     calls.push(action);
     if (action === 'status') return state.password ? 'ready' : 'empty';
@@ -118,8 +118,9 @@ function office({ answer = 'agents-configured' } = {}) {
     return new Response('{}', { status: state.status });
   }) as unknown as typeof fetch;
   const turn = (data: Buffer) => Buffer.from(data.map(byte => byte ^ 0x5a));
-  const locked = () => { if (state.unreadable) throw new Error('locked'); };
-  const secrets = { encryptString: (text: string) => { locked(); return turn(Buffer.from(text)); }, decryptString: (data: Buffer) => { locked(); return turn(data).toString(); } };
+  /** Each use may be a question to the person, as on a Mac after an update. `forgets`: another Mac, or a removed Keychain item. */
+  const locked = () => { state.asked++; if (state.unreadable) throw new Error('locked'); };
+  const secrets = { encryptString: (text: string) => { locked(); return turn(Buffer.from(text)); }, decryptString: (data: Buffer) => { locked(); if (state.forgets) throw new Error('not from here'); return turn(data).toString(); } };
   const console = { run, url: 'http://127.0.0.1:1', signal: new AbortController().signal };
   /** The app after a new start: it knows only what is in its files. */
   const start = () => new Owner({ file: join(dir, 'owner.json'), keysFile: join(dir, 'keys.json'), secrets, appVersion: '1.0.0', request });
@@ -155,14 +156,35 @@ test('the app makes the same session as the Console\'s own sign-in', async () =>
   assert.equal(readAccessToken(sessionToken({ id, version: 0 }, 'another key'), { secretKey }), null);
 });
 
-test('a key store that refuses, from the first start on or after an update, only moves the secret to a private file', () => {
-  const { state, start } = office();
-  state.unreadable = true;
-  const installation = start().installation();
-  assert.deepEqual(start().installation(), installation);
-  assert.equal(statSync(join(dir, 'owner.json')).mode & 0o777, 0o600);
-  state.unreadable = false; // It stays there, whatever the person answers later.
-  assert.deepEqual(start().installation(), installation);
+const kept = () => JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8')) as { locked?: string; plain?: object };
+
+test('a key store that refuses, from the first start on or after an update, moves the secret to a private file and is not asked again', () => {
+  for (const before of [false, true]) {
+    rmSync(join(dir, 'owner.json'), { force: true });
+    const { state, start } = office();
+    if (before) start().installation();
+    state.unreadable = true; // The person says Deny to every question.
+    state.asked = 0;
+    const installation = start().installation(), questions = state.asked;
+    assert.equal(questions, before ? 2 : 1);
+    for (let i = 0; i < 3; i++) assert.deepEqual(start().installation(), installation);
+    state.unreadable = false; // It stays there, whatever the person would answer later.
+    assert.deepEqual(start().installation(), installation);
+    assert.equal(state.asked, questions, 'no later start asks');
+    assert.ok(kept().plain && !kept().locked);
+    assert.equal(statSync(join(dir, 'owner.json')).mode & 0o777, 0o600);
+  }
+});
+
+test('a key store that only lost the old secret keeps the new one, not in plain text', () => {
+  const { state, start } = office(), first = start().installation();
+  state.forgets = true;
+  const second = start().installation();
+  assert.notEqual(second.secret, first.secret);
+  assert.ok(kept().locked && !kept().plain);
+  assert.ok(!readFileSync(join(dir, 'owner.json'), 'utf8').includes(second.secret));
+  state.forgets = false;
+  assert.deepEqual(start().installation(), second);
 });
 
 test('a lost secret comes with a new installation, so the key server never sees an old one with another secret', () => {
@@ -176,8 +198,8 @@ test('a lost secret comes with a new installation, so the key server never sees 
 
 test('what an earlier version of the app saved, with a password, is still the same installation', () => {
   const { start } = office(), turn = (text: string) => Buffer.from(Buffer.from(text).map(byte => byte ^ 0x5a)).toString('base64');
-  for (const kept of [{ locked: turn('{"password":"old","secret":"s"}') }, { plain: { password: 'old', secret: 's' } }]) {
-    writeFileSync(join(dir, 'owner.json'), JSON.stringify({ installationId: 'an-id', ...kept }));
+  for (const saved of [{ locked: turn('{"password":"old","secret":"s"}') }, { plain: { password: 'old', secret: 's' } }]) {
+    writeFileSync(join(dir, 'owner.json'), JSON.stringify({ installationId: 'an-id', ...saved }));
     assert.deepEqual(start().installation(), { id: 'an-id', secret: 's', appVersion: '1.0.0' });
   }
 });

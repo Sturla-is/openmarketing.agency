@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { isOwnFolder, ownProcesses, parseProcesses, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
+import { isOwnFolder, ownProcesses, parseProcesses, startOf, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
 import { consoleCommand } from '../src/shared/console-env';
 import { layout, markName, processMark } from '../src/shared/layout';
 
@@ -21,7 +21,7 @@ const family = () => [process(400, `/bin/zsh ${processMark(dir, 'a')}`), process
 const note = (name: string, value: object) => writeFileSync(join(layout(dir).commands, `${name}.json`), JSON.stringify(value));
 
 /** `ms` after `time`, as the sandbox writes it into a note: the system's own start of the command. */
-const at = (ms: number) => new Date(Date.parse(time) + ms).toISOString();
+const at = (ms: number) => new Date(Date.parse(`${time} UTC`) + ms).toISOString();
 
 /** A computer where a process ends at the first signal it doesn't ignore. */
 function computer(all: Running[], { ignores = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
@@ -122,6 +122,31 @@ test('a note whose number belongs to another program now ends nothing, and holds
   assert.deepEqual(notes, []);
 });
 
+/** The app with a time zone of its own, as after `launchctl setenv TZ`. */
+async function inZone(zone: string, action: () => Promise<void>) {
+  const { TZ } = globalThis.process.env;
+  globalThis.process.env.TZ = zone;
+  try { await action(); } finally { if (TZ === undefined) delete globalThis.process.env.TZ; else globalThis.process.env.TZ = TZ; }
+}
+
+test('an agent\'s command is found in any time zone, also in the hour that comes twice', async () => {
+  // In New York it is 1:30 twice on this day: at 5:30 UTC, and an hour later again.
+  const [once, again] = ['Sun Nov 1 05:30:00 2026', 'Sun Nov 1 06:30:00 2026'], ours = `python3 ${processMark(dir, 'a')}`;
+  for (const zone of ['UTC', 'America/New_York', 'Asia/Kathmandu', 'Pacific/Auckland']) await inZone(zone, async () => {
+    for (const [started, startedAt] of [[time, at(250)], [once, '2026-11-01T05:30:00.250Z'], [again, '2026-11-01T06:30:00.250Z']]) {
+      note('render', { pid: 30, pgid: 30, startedAt });
+      const { stop, signalled } = computer([...family(), process(20, ours), process(30, 'ffmpeg -i a.mp4', { started }), process(31, 'x264', { started, group: 30, parent: 30 })]);
+      assert.equal(await stop(), 3, `${zone}, ${started}`);
+      assert.deepEqual(signalled(), [20, 30, 31]);
+    }
+    // The other half past one is another program that has the number now.
+    note('render', { pid: 30, pgid: 30, startedAt: '2026-11-01T05:30:00.250Z' });
+    const { stop, signalled } = computer([...family(), process(20, ours), process(30, 'python3 backup.py', { started: again })]);
+    assert.equal(await stop(), 1, zone);
+    assert.deepEqual(signalled(), [20]);
+  });
+});
+
 test('nothing gets a signal when most of the account matches, and the log says so', async () => {
   for (const [count, others] of [[61, 0], [266, 0], [370, 100]]) {
     // Processes of other users, such as the system's, say nothing about this account.
@@ -150,8 +175,13 @@ test('among all real programs of this computer it finds the one that has the mar
   // Nothing here sends a signal: `send` only takes notes, and the test ends its own child through its handle.
   const child = spawn(globalThis.process.execPath, [...consoleCommand('').slice(1, 3), '-e', 'process.title = "next-server"; console.log(process.title); setTimeout(() => {}, 20000)'], { env: { [markName]: processMark(dir, 'a').slice(markName.length + 1) }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => child.kill());
+  const began = Date.now();
   assert.equal(String((await once(child.stdout, 'data'))[0]), 'node\n');
   if (!(await thisComputer.list()).length) return t.skip('no process list in the test cage');
+  await inZone('America/New_York', async () => {
+    const [{ started }] = await thisComputer.list([child.pid!]);
+    assert.ok(Math.abs(startOf({ started }) - began) < 3_000, `${started} is not ${new Date(began).toISOString()}`);
+  });
   const sent: number[] = [];
   const list = async (pids?: number[]) => (await thisComputer.list(pids)).filter(one => pids || !sent.includes(one.pid));
   assert.equal(await stopLeftovers({ dir }, text => notes.push(text), { patience: 50, again: 5, system: { list, send: pid => sent.push(pid) } }), 1);
