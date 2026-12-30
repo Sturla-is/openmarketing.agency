@@ -17,7 +17,7 @@ import { audit, summary, table } from './audit.mjs';
 import { forgetBuilt, madeDmg, noteBuilt } from './built.mjs';
 import { run } from './files.mjs';
 import { buildPayload } from './payload.mjs';
-import { whenChanged } from './steps.mjs';
+import { versionIn, whenChanged } from './steps.mjs';
 import { testKeysFile } from './test-keys.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url))), build = join(here, 'build');
@@ -36,7 +36,7 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('
 const revision = await git('rev-parse', '--verify', `${values.source}^{commit}`);
 /** One text for the state of these files in the source: a step with the same text has nothing to do. */
 const stateOf = async (...paths) => (await Promise.all(paths.map(path => git('rev-parse', `${revision}:${path}`)))).join(' ');
-const version = /^version: "(\d+\.\d+\.\d+)"/m.exec(await git('show', `${revision}:oma/versions.yaml`))[1];
+const version = versionIn(await git('show', `${revision}:oma/versions.yaml`), revision);
 
 /** `makes`: what the step fills in the source without emptying it. */
 const step = (name, state, makes, action) => whenChanged({ name, state, mark: join(build, 'done', name), makes: makes.map(path => at(path)), say }, action);

@@ -121,7 +121,8 @@ export function checkBrowsers(source, camofox) {
   return { chromium, ...(camofox && { camoufox }) };
 }
 
-/** The app goes to other people, so no file in it names a folder of whoever built it. None of these is read where the app runs. */
+/** The app goes to other people, so no file in it names a folder of whoever built it. None of these is read where the app runs.
+ * Returns the programs that lost their maker's signature by that, and have an ad hoc one now. */
 export async function forgetBuildFolders(out, home = homedir()) {
   const nothing = error => { if (error.code === 1) return ''; throw error; };
   // Not the start of another folder's name, such as /Users/anna for /Users/ann. In a program any byte can follow a name, so there each one counts.
@@ -129,16 +130,19 @@ export async function forgetBuildFolders(out, home = homedir()) {
   const names = file => { const bytes = readFileSync(file); return bytes.includes(0) || new RegExp(name).test(bytes.toString('latin1')); };
   // In the language C it reads bytes. In others it passes over a file that isn't valid UTF-8.
   const look = async () => (await run('/usr/bin/grep', ['-rlF', home, out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(file => file && names(file));
+  const signedAgain = [];
   for (const file of await look()) {
     if (machO(file)) { // one that was compiled here: the names are in its notes for a debugger
       await run('/usr/bin/strip', ['-S', file]);
       await run('/usr/bin/codesign', ['--force', '--sign', '-', file]);
+      signedAgain.push(relative(out, file));
     } else if (!readFileSync(file).includes(0)) { // only text. As Latin-1 every byte is one letter, so all others stay as they are
       writeFileSync(file, readFileSync(file, 'latin1').replace(new RegExp(name, 'g'), '/build'), 'latin1');
     }
   }
   const left = await look();
   if (left.length) throw new Error(`These files name ${home}:\n${left.join('\n')}`);
+  return signedAgain;
 }
 
 /** `source` is the source tree after its parts were built (build.mjs), `archive` what oma/build-native-agent.sh made. */
@@ -189,5 +193,6 @@ export async function buildPayload({ source, revision, archive, out, cache, say 
   writeFileSync(join(out, 'payload.json'), `${JSON.stringify({ schema: 1, revision,
     agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', sandboxRuntime: at(srt), ca: 'ca/cacert.pem',
     sessionFiles: 'session', tools: ['git', 'ffprobe'], ...(camofox && { browser: 'browser', camofox }), firstStart }, null, 2)}\n`);
-  await forgetBuildFolders(out);
+  const signedAgain = await forgetBuildFolders(out);
+  say(`Signed again here, because they named a folder of this computer: ${signedAgain.join(', ') || 'none'}`);
 }

@@ -149,10 +149,10 @@ The owner has to supply:
 - for Apple's check of the finished app (notarization): an App Store Connect API key with its key id and issuer id;
 - an app icon of 1024 × 1024 pixels. The largest one in this repository has 192, so the app has Electron's for now.
 
-This folder is ready for it: the name is in one place, the programs are normal files in the app (nothing is packed inside another
-archive), `build/programs.tsv` lists each one that needs a signature, and nothing writes into the app. Then the payload's programs have to be
-signed too (now they keep the signatures of their makers), with the hardened runtime and the rights that Node, Python and Bun need for
-code they make while they run.
+This folder is ready for it: the name is in one place, the programs are normal files in the app (nothing is packed inside another archive),
+`build/programs.tsv` lists each one that needs a signature, and nothing writes into the app. Then the payload's programs have to be signed
+too (now they keep the signatures of their makers; the build signs only those again that name a folder of its computer, and lists them),
+with the hardened runtime and the rights that Node, Python and Bun need for code they make while they run.
 
 ## What this can't prove here
 

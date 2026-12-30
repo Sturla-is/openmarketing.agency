@@ -13,14 +13,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { audit } from '../src/audit.mjs';
 import { builtDmg, forgetBuilt, madeDmg, noteBuilt } from '../src/built.mjs';
 import { refusals } from '../src/clean-mac.mjs';
-import { renderInSession, startEach } from '../src/oma.mjs';
+import { renderInSession, startEach, videoIn } from '../src/oma.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
 import { checkBrowsers, forgetBuildFolders, nameRevision } from '../src/payload.mjs';
 import { endChild, faults, servicesOf, untilGone } from '../src/services.mjs';
 import { differences, findTools } from '../src/shipped.mjs';
-import { whenChanged } from '../src/steps.mjs';
+import { versionIn, whenChanged } from '../src/steps.mjs';
 import { testKeysFile } from '../src/test-keys.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -61,6 +61,18 @@ test('a lost download goes on where it stopped', async () => {
     assert.deepEqual(readFileSync(file), body);
     await download({ url, sha256: sha(body), size: body.length }, file); // it is there: nothing is fetched
     assert.equal(sent(), 1000);
+  });
+});
+
+test('a part that has all its bytes is used, when they are the right ones', async () => {
+  const body = Buffer.from('y'.repeat(5000)), file = join(work, 'whole', 'file'), part = `${file}.${sha(body).slice(0, 12)}.part`;
+  mkdirSync(dirname(file));
+  await served(body, async (url, sent) => {
+    const get = async start => { rmSync(file, { force: true }); writeFileSync(part, start); const before = sent(); await download({ url, sha256: sha(body), size: body.length }, file); assert.deepEqual(readFileSync(file), body); return sent() - before; };
+    assert.equal(await get(body), 0); // cut off between the last byte and the new name
+    assert.equal(await get(Buffer.alloc(5000, 'n')), 5000);
+    assert.equal(await get(Buffer.alloc(5001, 'y')), 5000);
+    assert.deepEqual(readdirSync(dirname(file)), ['file']);
   });
 });
 
@@ -306,6 +318,31 @@ test('a DMG with another name, or from before, is an error that names the expect
   assert.equal(madeDmg(dist, '-1.0.0-arm64.dmg', since), old);
 });
 
+test('a program that names the build folder is signed again, and the build says which', mac, async () => {
+  const home = join(work, 'a home'), out = join(work, 'compiled');
+  for (const folder of [home, out]) mkdirSync(folder);
+  writeFileSync(join(home, 'a.c'), 'int main(void) { return 0; }');
+  execFileSync('/usr/bin/cc', ['-g', '-c', join(home, 'a.c'), '-o', join(home, 'a.o')]);
+  execFileSync('/usr/bin/cc', ['-g', join(home, 'a.o'), '-o', join(out, 'program')]); // its notes for a debugger name a.o
+  copyFileSync('/bin/ls', join(out, 'ls'));
+  writeFileSync(join(out, 'text'), `${home}/a`);
+  assert.ok(readFileSync(join(out, 'program')).includes(home));
+  assert.deepEqual(await forgetBuildFolders(out, home), ['program']);
+  assert.ok(!readFileSync(join(out, 'program')).includes(home));
+  assert.deepEqual((await audit(out)).found.map(({ file, signature }) => [file, signature]).sort(), [['ls', 'verifies'], ['program', 'verifies']]);
+});
+
+test('a version line in another form is an error that names the file and the revision', () => {
+  assert.equal(versionIn('name: oma\nversion: "1.20.3"\n', 'abc'), '1.20.3');
+  for (const line of ["version: '1.2.3'", 'version: 1.2.3', 'version: "1.2.3-rc.1"', 'other: "1.2.3"', '']) assert.throws(() => versionIn(line, 'abc'), /oma\/versions\.yaml of abc has no line like: version: "1\.2\.3"/, line);
+});
+
+test('a render that made no real video says so', () => {
+  const picture = { codec_name: 'h264', width: 960, height: 540, nb_frames: '90' };
+  assert.deepEqual(videoIn(JSON.stringify({ streams: [{ codec_name: 'aac' }, picture], format: { duration: '3.000000' } })), { ...picture, seconds: 3 });
+  for (const facts of [{}, { streams: [] }, { streams: [picture] }, { streams: [picture], format: {} }, { streams: [], format: { duration: '3.0' } }, { streams: [picture], format: { duration: '0.1' } }]) assert.throws(() => videoIn(JSON.stringify(facts)), /This is not a video: \{/);
+});
+
 test('a film or a range that the shell would read as more is refused', async () => {
   for (const film of ['a b', 'a;id', '$(id)', "a'b", '']) await assert.rejects(renderInSession({ film }), /--film is the name/, film);
   for (const range of ['0-89 --out x', '0', '0-8;id']) await assert.rejects(renderInSession({ range }), /--range/, range);
@@ -344,7 +381,13 @@ test('the check takes the DMG that was just built, or none', async () => {
 });
 
 test('a test build names its keys from the home folder, and no other build does', () => {
-  for (const path of ['/home/ann/.config/oma/keys.json', '~/.config/oma/keys.json', '.config/oma/keys.json']) assert.equal(testKeysFile(path, '/home/ann'), '.config/oma/keys.json');
+  const home = join(work, 'ann'), keys = join(home, '.config', 'oma', 'keys.json');
+  mkdirSync(dirname(keys), { recursive: true });
+  writeFileSync(keys, '{}', { mode: 0o600 });
+  for (const path of [keys, '~/.config/oma/keys.json', '.config/oma/keys.json']) assert.equal(testKeysFile(path, home), '.config/oma/keys.json');
+  for (const path of ['~/.config/oma/key.json', './keys.json', '~/.config/oma']) assert.throws(() => testKeysFile(path, home), /there is no file .*ann\//, path);
+  chmodSync(keys, 0o644);
+  assert.throws(() => testKeysFile(keys, home), /others can read .*chmod 600/);
   for (const path of ['/etc/keys.json', '../bob/keys.json', '/home/ann', '/home/anna/keys.json', '~', '~/', '~bob/keys.json', '~bob']) assert.throws(() => testKeysFile(path, '/home/ann'), /home folder/);
   const code = `const c = require('./electron-builder.config.cjs'); console.log(JSON.stringify([c.extraMetadata, c.artifactName]))`;
   const app = mkdtempSync(join(work, 'app-'));

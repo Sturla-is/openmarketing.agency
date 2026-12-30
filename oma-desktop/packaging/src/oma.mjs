@@ -104,6 +104,13 @@ async function openSession(root, payload) {
 const WANTED = ['node', 'npm', 'npx', 'python3', 'ffmpeg', 'ffprobe', 'git', 'rg', 'uv', 'chromium'];
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 
+/** The picture of a film and its length, from what ffprobe says about it. */
+export function videoIn(facts) {
+  const { streams = [], format = {} } = JSON.parse(facts), picture = streams.find(stream => stream.codec_name === 'h264'), seconds = Number(format.duration);
+  if (!picture || !(seconds >= 1)) throw new Error(`This is not a video: ${facts}`);
+  return { ...picture, seconds };
+}
+
 /**
  * A short video in a session, as a campaign makes its first one: a new project with OMA's film kit, its packages from npm, a few
  * seconds of film. First it proves that the session has OMA's own programs and none of a developer's. `out` gets film.mp4 and
@@ -129,12 +136,10 @@ export async function renderInSession({ root, payload, own, out, say, film = 'li
     const work = join(session.home, 'oma', 'agents', 'default', 'tmp'), kit = join(session.home, 'oma-bundle', 'skills', 'video', 'cinetic', 'kit', 'scripts', 'new-film.mjs');
     await took('New film project, with its packages', session.run(`cd '${work}' && node '${kit}' 'A Film' --name 'Bluebird Coffee'`, 600));
     await took('Render', session.run(`cd '${work}/A Film' && node scripts/frames.mjs render --film ${film} --range ${range} --out '${work}/film.mp4'`, 600));
-    const facts = JSON.parse(await session.run(`cd '${work}' && ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames:format=duration -of json film.mp4`));
-    await session.run(`cd '${work}' && ffmpeg -v error -y -ss ${Number(facts.format.duration) / 2} -i film.mp4 -frames:v 1 frame.png`);
+    const video = videoIn(await session.run(`cd '${work}' && ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames:format=duration -of json film.mp4`));
+    await session.run(`cd '${work}' && ffmpeg -v error -y -ss ${video.seconds / 2} -i film.mp4 -frames:v 1 frame.png`);
     mkdirSync(out, { recursive: true });
     for (const name of ['film.mp4', 'frame.png']) copyFileSync(join(work, name), join(out, name));
-    const picture = facts.streams.find(stream => stream.codec_name === 'h264');
-    if (!picture || !(Number(facts.format.duration) >= 1)) throw new Error(`This is not a video: ${JSON.stringify(facts)}`);
-    return `${picture.width}x${picture.height}, ${picture.nb_frames} pictures, ${facts.format.duration} s. Look at ${join(out, 'frame.png')}`;
+    return `${video.width}x${video.height}, ${video.nb_frames} pictures, ${video.seconds} s. Look at ${join(out, 'frame.png')}`;
   } finally { await session.close(); }
 }

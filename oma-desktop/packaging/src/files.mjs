@@ -21,7 +21,11 @@ export async function download(pin, file, { onProgress = () => {}, signal, fetch
   mkdirSync(dirname(file), { recursive: true });
   const part = `${file}.${pin.sha256.slice(0, 12)}.part`; // the start of another version is never continued
   let have = existsSync(part) ? statSync(part).size : 0;
-  if (have >= pin.size) { rmSync(part, { force: true }); have = 0; }
+  if (have >= pin.size) {
+    if (have === pin.size && await sha256(part) === pin.sha256) { renameSync(part, file); return file; } // cut off just after the last byte
+    rmSync(part, { force: true });
+    have = 0;
+  }
   const reply = await fetcher(pin.url, { headers: have ? { range: `bytes=${have}-` } : {}, redirect: 'follow', signal });
   if (!reply.ok || !reply.body) throw new Error(`${basename(file)}: the server answered ${reply.status}.`);
   if (reply.status !== 206) have = 0; // it sends the whole file

@@ -18,6 +18,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24 }
+      # One test starts the checks themselves, and the one of the DMG needs a package.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: oma-desktop/packaging
       - run: npm test
         working-directory: oma-desktop/packaging
   dmg:
