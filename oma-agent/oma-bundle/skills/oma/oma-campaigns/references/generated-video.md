@@ -182,7 +182,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 1. **Make one still of a made-up grown-up.** Plain clothes, no logo, no uniform, no likeness to a known person. Never start from a photo of a real person.
 2. **Make one voice sample of 5 to 10 seconds** (`mp3` or `wav`) that says the brand's name right. In Higgsfield: `HIGGSFIELD_MCP_GENERATE_AUDIO` with a voice from `HIGGSFIELD_MCP_LIST_VOICES`. In Kling: a voice from `voice_list`. Elsewhere: the speech of the first good take, cut out by the role with `terminal`. Never a real person's voice.
 3. **Use the same two files in every take of the campaign,** and the same words for the person in every prompt.
-4. **Give the line word for word** at the end of the prompt: `Says, in a calm voice: "..."`. About 5 words in 2 seconds.
+4. **Give the line word for word** at the end of the prompt: `Says, quickly and lively, as to a friend: "..."`. 3 to 3.5 words a second ([How fast people talk](video-builds.md#how-fast-people-talk)).
 5. **The label "AI presenter" is readable from the first frame to the last,** also on the cover. It is set in the finish (`--over`), never asked for in the prompt. Also switch on the channel's AI setting, or write "Made with AI." ([where](social-publishing.md#ai-made-images-and-video)).
 
 - The presenter shows and explains. They are **never a customer**, a member of the team or an expert.

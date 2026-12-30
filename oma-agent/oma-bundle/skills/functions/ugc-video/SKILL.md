@@ -1,6 +1,6 @@
 ---
 name: ugc-video
-version: 2
+version: 3
 description: >-
   Makes a creator-style vertical video of a product, 12 to 60 seconds: hands or a presenter show it and explain one
   true thing, as one whole generated film or from the brand's own clips, with 2 or 3 different openings on the

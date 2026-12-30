@@ -2262,6 +2262,23 @@ def test_every_video_idea_names_types_that_can_make_it():
         assert all((skills / "functions" / function / "references/types" / f"{name}.md").is_file() for function, name in made), row[0]
 
 
+@pytest.mark.parametrize("play_id", ["product-social", "ugc"])
+def test_the_example_script_follows_a_build_and_is_spoken_as_fast_as_people_talk(play_id):
+    """At 2 words a second the scripts came out as labels read aloud, and writers copy the example before the rule."""
+    campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    guide = (campaigns / "references/video-builds.md").read_text(encoding="utf-8")
+    builds = dict(re.findall(r"(?ms)^### `([\w-]+)`\n(.*?)(?=^##)", guide))
+    low, high = map(float, re.search(r"(?m)^\| One person explains.*\| ([\d.]+) to ([\d.]+):", guide).groups())
+    rules = (campaigns / f"plays/{play_id}/rules.md").read_text(encoding="utf-8")
+    assert "Built like: <" in rules and "video-builds.md#how-fast-people-talk" in rules
+    example = (campaigns / f"plays/{play_id}/example.md").read_text(encoding="utf-8")
+    script = re.search(r"```md\n(# Script:.*?)```", example, re.DOTALL)[1]
+    build, link = re.search(r"(?m)^Built like: `([\w-]+)`, after (\S+)$", script).groups()
+    assert link in builds[build] and "Voice: explains" in builds[build]
+    lines = re.findall(r"(?m)^\d+ \((\d+) s\): (.+)$", script)
+    assert low <= sum(len(words.split()) for _, words in lines) / sum(int(seconds) for seconds, _ in lines) <= high
+
+
 def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_reads_them():
     """Strangers' captions reach the scout only. It has no terminal and writes nothing in public; the maker, who has
     one, is told to stay away from its list. OMA can connect its reader without a sign-in, and its reads are capped."""
@@ -2295,6 +2312,7 @@ def test_product_social_links_lead_to_files_and_sections_that_exist():
     sources = [play / "rules.md", play / "example.md", play.parent / "clips/rules.md", play.parent / "tutorials/rules.md",
                skills / "oma/oma-campaigns/references/social-publishing.md", skills / "oma/oma-campaigns/references/video-types.md",
                skills / "oma/oma-campaigns/references/video-ideas.md", skills / "oma/oma-campaigns/references/trend-scouting.md",
+               skills / "oma/oma-campaigns/references/video-builds.md",
                *(folder / "SKILL.md" for folder in functions)]
     for source in sources:
         for target, anchor in re.findall(r"\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)", source.read_text(encoding="utf-8")):

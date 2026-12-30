@@ -64,6 +64,7 @@ In week 3 one video idea is a story, 24 seconds: a paper map rides to work in an
 ```md
 # Script: detail, `physical-product-video`, `hero`, Reel, about 17 s
 Story: You believe the ride home is lost when the sky turns black, but the bag is waxed. Then the rain runs off it, and in the end only you are wet.
+Built like: `hands-on-details`, after https://www.tiktok.com/@owala/video/7525578854929321229
 Point: Rain runs off the bag, and mud wipes off.
 Facts: waxed cotton canvas; rain runs off; clean with a damp cloth (product facts, lines 4, 5, 9)
 Material: roll-olive, roll-buckle, roll-navy, roll-bike, roll-rust, roll-sand
@@ -77,11 +78,11 @@ Voice: a dry, friendly storyteller, the same as always; the thud of the bag in b
 | 4 | Rain runs off the bag | in use, on the bike | roll-bike |
 | 5 | And off you? *Not so much* | changes from olive to rust to sand | roll-olive, roll-rust, roll-sand |
 Spoken:
-1 (3 s): Black sky. Long ride.
-2 (3 s): Your bag doesn't mind.
-3 (3 s): Tomorrow, nobody will know.
-4 (3 s): Rain runs off the bag.
-5 (3 s): And off you? Not so much.
+1 (3 s): You leave work, and the whole sky has gone black.
+2 (3 s): Your bag doesn't mind, because the canvas is waxed.
+3 (3 s): Mud wipes off with a damp cloth, so nobody will know.
+4 (3 s): And the rain just runs off, all the way home.
+5 (3 s): And off you? Not so much, I'm afraid.
 Use: beat 4, roll-bike
 Closing: Roll 18: which is yours? + hobblestow.example
 ```
