@@ -13,7 +13,6 @@ const allowed = new Set(['clipboard-sanitized-write', 'fullscreen']);
 export class MainWindow {
   private window: BrowserWindow | undefined;
   private shown: Page = { page: 'starting', first: false };
-  private signedInAt = 0;
   /** The Console's address, also while it is being started again: a window of its own may still be open then. */
   private origin: string | undefined;
   private over = false;
@@ -22,8 +21,8 @@ export class MainWindow {
     session: Session;
     /** A window opened or the last one closed. */
     visible(shown: boolean): void;
-    /** The Console asked for a sign-in: the session ended or the person signed out. */
-    signIn(): Promise<void>;
+    /** The Console asked for a sign-in: the session ended or the person signed out. False: its own sign-in page stays. */
+    signIn(): Promise<boolean>;
   }) {
     options.session.setPermissionRequestHandler((_, permission, answer) => answer(allowed.has(permission)));
     options.session.setPermissionCheckHandler((_, permission) => allowed.has(permission));
@@ -80,9 +79,7 @@ export class MainWindow {
   }
 
   private async signInAgain() {
-    if (this.shown.page !== 'console' || Date.now() - this.signedInAt < 10_000) return; // never in a circle
-    this.signedInAt = Date.now();
-    await this.options.signIn().then(() => this.load(), () => { /* its own sign-in page stays */ });
+    if (this.shown.page === 'console' && await this.options.signIn()) this.load();
   }
 
   private guard(contents: WebContents, child?: BrowserWindow) {

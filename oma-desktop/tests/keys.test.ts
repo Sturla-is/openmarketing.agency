@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { Engine, NeedsPerson, onlyWithPerson, TryAgain } from '../src/main/engine';
 import { checkSettings, chooseKeySource, fileKeys, serverKeys } from '../src/main/key-source';
-import { Owner, sessionToken, type RunAction } from '../src/main/owner';
+import { Owner, sessionToken, signInAgain, type OpenConsole, type RunAction } from '../src/main/owner';
 
 const key = 'made-up-key-for-a-test', good = { provider: 'anthropic', modelId: 'a-model', modelKey: key, composioKey: 'made-up-tools-key', hostKeys: true };
 const installation = { id: 'an-id', secret: 'made-up-secret', appVersion: '1.0.0' };
@@ -144,6 +144,27 @@ test('the first start makes the account; later ones only sign in, and never need
   assert.equal(await start().signIn(console), 'a-session');
   for (state.status of [400, 401, 403, 429, 503]) await assert.rejects(start().signIn(console), new RegExp(`answered ${state.status}`));
   assert.deepEqual([...new Set(calls)], ['status', 'session']);
+});
+
+test('a window that lost its session does nothing between the end of a Console and the next one, and then signs in at once', async () => {
+  const { console, start } = office(), life = new AbortController(), seen: string[] = [];
+  let running: OpenConsole | undefined, clock = 0;
+  const again = signInAgain({ running: () => running, signIn: async one => { seen.push(one === running ? await start().signIn(one) : 'another'); }, now: () => clock });
+  assert.equal(await again(), false, 'before the first one');
+  running = { ...console, signal: life.signal };
+  assert.equal(await again(), true);
+  clock = 60_000;
+  life.abort(); // The helper ended.
+  assert.equal(await again(), false);
+  assert.deepEqual(seen, ['a-session'], 'nobody asked the Console that is gone');
+  running = { ...console };
+  assert.equal(await again(), true, 'the one before didn\'t count as a try');
+  clock += 9_000;
+  assert.equal(await again(), false, 'never in a circle');
+  clock += 1_000;
+  assert.equal(await again(), true);
+  const broken = signInAgain({ running: () => running, signIn: async () => { throw new Error('no'); } });
+  assert.equal(await broken(), false);
 });
 
 test('the app makes the same session as the Console\'s own sign-in', async () => {

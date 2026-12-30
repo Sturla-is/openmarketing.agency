@@ -4,7 +4,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, realpathSync, renameS
 import { homedir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { platform } from '../platform';
-import { consoleEnv, consoleUrl } from '../shared/console-env';
+import { consoleUrl } from '../shared/console-env';
 import { diskIsFull } from '../shared/disk';
 import { readJson, writeJson } from '../shared/files';
 import { layout } from '../shared/layout';
@@ -13,7 +13,7 @@ import type { StartRequest } from '../shared/protocol';
 import { Engine, onlyWithPerson } from './engine';
 import { dataDirOf } from './data-dir';
 import { chooseKeySource, type AgentSettings } from './key-source';
-import { Owner, ownerBootstrap, type OpenConsole } from './owner';
+import { Owner, ownerBootstrap, signInAgain, type OpenConsole } from './owner';
 import { installCopies, openPayload, payloadSettings } from './payload';
 import { watchPower } from './power';
 import { Quit } from './quit';
@@ -55,7 +55,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
   let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…';
   const firstStart = () => !existsSync(at.file('installed'));
 
-  async function signIn() { if (office) await keep(await owner.signIn(office)); }
+  const signIn = signInAgain({ running: () => office, signIn: async console => keep(await owner.signIn(console)) });
   const readKeys = (stopped: AbortSignal) => onlyWithPerson(() => {
     const source = keySource();
     if (!source) throw new Error('There is no key source.');
@@ -94,7 +94,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
       refresh();
     },
     async ready(request, life) {
-      const next = { url: consoleUrl(request.ports.console), run: ownerBootstrap(request.node, request.consoleDir, consoleEnv(request), life), signal: life };
+      const next = { url: consoleUrl(request.ports.console), run: ownerBootstrap(request, life), signal: life };
       const token = await owner.signIn(next);
       if (keys) await owner.giveKeys(next, keys);
       life.throwIfAborted();

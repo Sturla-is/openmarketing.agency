@@ -32,6 +32,7 @@ export const mac = (assets: string): Platform => ({
       app.setLoginItemSettings({ openAtLogin: on });
       return true;
     },
+    // Electron 45 has this from the event that started the app (keyAELaunchedAsLogInItem), not from the list of login items.
     startedAtLogin: () => app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin,
   },
   menuBar: {

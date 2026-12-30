@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { ownerBootstrap } from '../src/main/owner';
 import { isOwnFolder, ownProcesses, parseProcesses, startOf, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
 import { consoleCommand } from '../src/shared/console-env';
 import { layout, markName, processMark } from '../src/shared/layout';
+import type { StartRequest } from '../src/shared/protocol';
 
 const time = 'Wed Dec 30 15:37:50 2026', self = 500, user = 501;
 let dir: string, notes: string[];
@@ -70,6 +73,25 @@ test('only the processes of this folder get a signal when every process of the u
   assert.equal(await stop(), ours.length);
   assert.deepEqual(signalled().sort(), ours.map(({ pid }) => pid).sort());
   assert.deepEqual(notes, []);
+});
+
+test('a command of the app for the Console, left by a crash, is found by the next start and not by the end of a helper', async () => {
+  // A command that hangs, in the place of the Console's own.
+  const scripts = join(dir, '.owner-bootstrap', 'scripts'), said = join(dir, 'said.json'), life = new AbortController();
+  mkdirSync(scripts, { recursive: true });
+  writeFileSync(join(scripts, 'owner-bootstrap.js'), `require('node:fs').writeFileSync(${JSON.stringify(said)}, JSON.stringify([process.pid, process.env.${markName}])); setTimeout(() => {}, 60_000);`);
+  const run = ownerBootstrap({ dir, consoleDir: dir, node: globalThis.process.execPath, ports: {} as StartRequest['ports'], desktop: { PATH: '/usr/bin:/bin' } }, life.signal);
+  const ended = assert.rejects(run('configure-agents', {}), /could not do configure-agents/);
+  try {
+    for (const end = Date.now() + 10_000; !existsSync(said) || !readFileSync(said, 'utf8').endsWith(']'); await wait(20)) assert.ok(Date.now() < end, 'it did not start');
+    const [pid, mark] = JSON.parse(readFileSync(said, 'utf8')) as [number, string | null];
+    const { stop, signalled } = computer([...family(), process(20, `/payload/bin/node .owner-bootstrap/scripts/owner-bootstrap.js configure-agents ${markName}=${mark}`)]);
+    assert.equal(await stop(), 1);
+    assert.deepEqual(signalled(), [20]);
+    const real = await thisComputer.list(); // Empty in the test cage.
+    if (real.length) assert.deepEqual([ownProcesses(real, { dir }), ownProcesses(real, { dir, run: 'a' })].map(found => found.map(one => one.pid)), [[pid], []]);
+  } finally { life.abort(); }
+  await ended;
 });
 
 const many = (count: number, program: string, mark = ` ${processMark(dir, 'a')}`, first = 1000) =>

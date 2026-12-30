@@ -10,7 +10,10 @@ import { execFile } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { consoleEnv } from '../shared/console-env';
 import { readJson, writeJson } from '../shared/files';
+import { markName, processMark } from '../shared/layout';
+import type { StartRequest } from '../shared/protocol';
 import type { AgentSettings, Installation } from './key-source';
 
 /** Electron's safeStorage: the Keychain on a Mac, DPAPI on Windows. */
@@ -37,8 +40,12 @@ export function sessionToken({ id, version }: { id: string; version: number }, s
   return `${text}.${createHmac('sha256', signingKey).update(text).digest('base64url')}`;
 }
 
-/** Runs the Console's own command for its host, with the input on stdin and never as an argument. It ends with `signal`. */
-export function ownerBootstrap(node: string, consoleDir: string, env: Record<string, string>, signal: AbortSignal): RunAction {
+/**
+ * Runs the Console's own command for its host, with the input on stdin and never as an argument. It ends with `signal`. After a crash of
+ * the app nobody gives that signal, so it has a mark too, and the next start finds it.
+ */
+export function ownerBootstrap(request: Pick<StartRequest, 'dir' | 'ports' | 'desktop' | 'node' | 'consoleDir'>, signal: AbortSignal): RunAction {
+  const { node, consoleDir } = request, env = consoleEnv({ ...request, desktop: { ...request.desktop, [markName]: processMark(request.dir, 'app').slice(markName.length + 1) } });
   const run = (action: string, args: string[], input?: object) => new Promise<string>((resolve, reject) => {
     const child = execFile(node, args, {
       cwd: consoleDir, env, signal, encoding: 'utf8', maxBuffer: 4096, killSignal: 'SIGKILL', timeout: action === 'configure-agents' ? 300_000 : 60_000,
@@ -56,6 +63,20 @@ export function ownerBootstrap(node: string, consoleDir: string, env: Record<str
 
 /** The Console that runs now: its command for the host, and its address. `signal` ends with it. */
 export type OpenConsole = { run: RunAction; url: string; signal: AbortSignal };
+
+/**
+ * For a window whose session has ended: true when it has a new one. Never in a circle, so once in 10 seconds. Between the end of a
+ * helper and the next `ready` no Console runs. Then this does nothing, and that start signs the window in.
+ */
+export function signInAgain({ running, signIn, now = Date.now }: { running(): OpenConsole | undefined; signIn(console: OpenConsole): Promise<void>; now?(): number }) {
+  let last = -Infinity;
+  return async (): Promise<boolean> => {
+    const console = running();
+    if (!console || console.signal.aborted || now() - last < 10_000) return false;
+    last = now();
+    return signIn(console).then(() => true, () => false);
+  };
+}
 
 export class Owner {
   private current: Saved | undefined;
