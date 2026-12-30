@@ -305,7 +305,7 @@ def test_a_recording_that_oma_does_not_know_by_name_is_not_slowed_down(desk):
 
 def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     """Every program of the owner is a busy ffmpeg here, and a command file names it, but one fact is always wrong."""
-    wrong = [{"late": 3600}, {"late": -3600}, {"late": 11}, {"late": -2}, {"startedAt": None}, {"startedAt": "today"},
+    wrong = [{"late": 3600}, {"late": -3600}, {"late": 1}, {"late": -0.001}, {"startedAt": None}, {"startedAt": "today"},
              {"pgid": 0}, {"pgid": 1}, {"pgid": 5}, {"pgid": None}, {"pgid": -1}, {"pid": None}, {"pid": "50"}]
     for pid, fact in enumerate(wrong, 50):
         desk.computer.start(pid, FFMPEG, 8)
@@ -327,10 +327,9 @@ def test_no_stranger_is_ever_touched_though_each_one_looks_like_a_render(desk):
     assert desk.computer.touched == {90, 91}
 
 
-@pytest.mark.parametrize("late", [-0.9, 9])
-def test_the_files_time_may_be_rounded_or_written_a_little_late(desk, late):
+def test_the_files_time_may_have_more_digits_than_the_systems(desk):
     desk.computer.start(90, FFMPEG, 8)
-    desk.record("film", 90, late=late)
+    desk.record("film", 90, late=0.999)
     assert desk.pass_time(5) == {"film": "running None"}
 
 

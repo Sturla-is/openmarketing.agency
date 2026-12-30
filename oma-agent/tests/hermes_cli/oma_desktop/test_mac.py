@@ -95,7 +95,7 @@ def test_this_macs_own_programs_get_no_signal_though_each_one_looks_like_a_rende
     above = mac.off_limits
     for pid, seen in mac.processes().items():
         exact = pid in above or pid == sleeper.pid
-        when = datetime.fromtimestamp(seen.started - (0 if exact else 3600), UTC).isoformat()
+        when = datetime.fromtimestamp(seen.started - (0 if exact else 1), UTC).isoformat()
         atomic_json_write(tmp_path / "commands" / f"{pid}.json", {"pid": pid, "pgid": seen.group, "startedAt": when})
     atomic_json_write(tmp_path / "control.json", {"paused": True})
     watcher = SimpleNamespace(pid=None, watch=lambda all: True, beat=lambda: True, forget=lambda all: None, close=lambda: None)

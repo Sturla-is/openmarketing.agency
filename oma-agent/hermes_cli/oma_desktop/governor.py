@@ -28,7 +28,6 @@ logger = logging.getLogger(__name__)
 _SMALLEST_SHARE = 0.2  # of OMA's share: what commands get when the agents themselves use it all
 _FAST, _SLOW = 0.04, 0.5  # seconds between two looks, with and without work to slow down
 _SCAN = 0.5  # seconds between two looks at which processes there are
-_WRITTEN_LATE, _ROUNDED = 10.0, 1.0  # seconds a command file's time may be after and before the start of its process
 _RENDER_STARTS = 2.0  # CPU seconds: reading a video's length or cutting one sound never waits for a turn
 _SLICE = 5.0  # seconds of running over which steady work is judged
 _BUSY, _IDLE = 0.7, 0.05  # CPUs
@@ -234,7 +233,8 @@ class Governor:
         root = seen.get(command.pid)
         if root is None or command.id in self._refused:
             return None
-        ours = (-_ROUNDED <= command.started - root.started <= _WRITTEN_LATE  # else the number is somebody else's by now
+        # The file has the system's own time of the start. In another second, the number is somebody else's by now.
+        ours = (int(command.started) == int(root.started)
                 and command.pid == command.group == root.group)  # else its group may have others in it
         members = self._members({command.pid}, command.group, seen, children) if ours else None
         if not members:
