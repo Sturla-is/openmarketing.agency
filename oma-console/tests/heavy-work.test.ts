@@ -1,18 +1,18 @@
 /** The desktop app's bar about heavy work: what it says in each state, and how the owner's choice is saved for the app. */
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import fs, { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import Module, { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerenderToNodeStream } from "react-dom/static";
 
 import type { HeavyTask, HeavyWorkRequest, HeavyWorkStatus } from "../lib/desktop/heavy-work";
-import { heavyWorkResponse, owner, readHeavyWork } from "../lib/server/desktop/heavy-work";
+import { heavyWorkResponse, owner, readComputerShare, readHeavyWork } from "../lib/server/desktop/heavy-work";
 
 const require = createRequire(import.meta.url);
 (require as unknown as { extensions: Record<string, () => void> }).extensions[".css"] = () => {};
@@ -168,57 +168,6 @@ test("one bad id or a very long list loses nothing else", async () => {
   assert.equal((await readHeavyWork()).items.length, 1000);
 });
 
-/** Another program that writes the file by the contract: it counts up in its own part, and tells how often its last number was gone. */
-const menuBar = `
-  const { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } = require("node:fs");
-  const [path, times] = process.argv.slice(1), wait = new Int32Array(new SharedArrayBuffer(4));
-  let lost = 0;
-  for (let count = 1; count <= Number(times); count += 1) {
-    for (;;) { try { mkdirSync(path + ".lock"); break; } catch { Atomics.wait(wait, 0, 0, 1); } }
-    const now = JSON.parse(readFileSync(path, "utf8"));
-    if (count > 1 && now.menu !== count - 1) lost += 1;
-    writeFileSync(path + ".menu", JSON.stringify({ ...now, menu: count }));
-    renameSync(path + ".menu", path);
-    rmdirSync(path + ".lock");
-  }
-  process.stdout.write(String(lost));`;
-
-test("two programs that save again and again at the same moment lose none of each other's choices", async () => {
-  running(film);
-  save("control.json", { paused: false, startNow: [], cpuPercent: 100 });
-  const other = spawn(process.execPath, ["-e", menuBar, join(dir, "control.json"), "1500"], { stdio: ["ignore", "pipe", "inherit"] });
-  let said = "", ended = false;
-  other.stdout.on("data", (part) => { said += part; });
-  const end = new Promise<number | null>((done) => other.once("exit", (code) => { ended = true; done(code); }));
-  let lost = 0, saves = 0, last = 100;
-  while (!ended) {
-    const percent = last === 25 ? 75 : 25;
-    if (saves && (control() as { cpuPercent: number }).cpuPercent !== last) lost += 1;
-    assert.equal((await ask({ action: "share", percent })).status, 200);
-    last = percent;
-    saves += 1;
-    await new Promise((done) => setImmediate(done));
-  }
-  assert.equal(await end, 0);
-  assert.ok(saves > 20, `only ${saves} saves met the other program`);
-  assert.deepEqual([lost, said, (control() as { menu: number }).menu], [0, "0", 1500]);
-  assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"]);
-});
-
-test("the turn of a program that died ends by itself", async () => {
-  running(film);
-  mkdirSync(join(dir, "control.json.lock"));
-  const old = new Date(Date.now() - 5_000);
-  utimesSync(join(dir, "control.json.lock"), old, old);
-  assert.equal((await ask({ action: "pause" })).status, 200);
-  // One that has just begun is waited for, not pushed aside.
-  mkdirSync(join(dir, "control.json.lock"));
-  const began = Date.now();
-  assert.equal((await ask({ action: "resume" })).status, 200);
-  assert.ok(Date.now() - began >= 1_900);
-  assert.deepEqual(readdirSync(dir).sort(), ["activity.json", "control.json"]);
-});
-
 /** Runs `meanwhile` once, just before the Console's next file is written, as when the menu bar saves at the same moment. */
 function justBeforeWriting(meanwhile: () => void) {
   const { promises } = fs, real = { now: fs.writeFileSync, later: promises.writeFile };
@@ -251,8 +200,10 @@ test("a control file that is there but can't be read is never replaced", async (
   running(film);
   save("control.json", { paused: false, startNow: ["render-1"], menu: "kept" });
   chmodSync(join(dir, "control.json"), 0o000);
-  const { status } = await ask({ action: "pause" });
+  const { status } = await ask({ action: "pause" }), seen = await ask(), share = await readComputerShare();
   chmodSync(join(dir, "control.json"), 0o600);
+  assert.equal(seen.status, 503, "nobody knows whether it's paused, so the bar keeps what it showed");
+  assert.equal(share, undefined, "Settings doesn't ask what it can't save");
   assert.deepEqual([status, control()], [503, { paused: false, startNow: ["render-1"], menu: "kept" }]);
   // A broken one means the default, as the contract says: Pause must not stay dead because of it.
   save("control.json", "{not json");
@@ -306,7 +257,7 @@ test("only a rejected sign-in is signed out: when nobody could check it, the bar
     () => owner(token, async () => status === 200 ? { ok: true, data: { id: "owner", email: "owner@example.com" } } : { ok: false, error: { status, code: "X", message: "x" } }));
   assert.equal((await answer("token", 200)).status, 200);
   assert.equal((await answer(undefined, 200)).status, 401);
-  assert.equal((await answer("token", 401)).status, 401);
+  for (const status of [401, 403, 404]) assert.equal((await answer("token", status)).status, 401);
   for (const status of [500, 503]) assert.equal((await answer("token", status)).status, 503);
 });
 
@@ -346,4 +297,33 @@ test("a choice that can't be saved is an error, not a silent yes", async () => {
   assert.equal((await ask({ action: "pause" })).status, 503);
   delete process.env.OMA_DESKTOP_STATE_DIR;
   assert.equal((await ask({ action: "pause" })).status, 503);
+});
+
+test("the bar needs nothing from product analytics, and a server's page has no bar", async () => {
+  let analytics: () => Promise<null> = async () => null;
+  const stubs: Record<string, object> = {
+    "next/server": { ...require("next/server") as object, connection: async () => {} },
+    "../components/shell/heavy-work.tsx": { HeavyWork: () => createElement("i", null, "bar") },
+    "../components/shell/product-analytics.tsx": { ProductAnalytics: () => createElement("i", null, "analytics") },
+    "../components/design-system/confirm-dialog.tsx": { ConfirmDialog: () => null },
+    "../lib/server/shared/product-analytics.ts": { browserAnalytics: () => analytics() },
+  };
+  for (const [path, exports] of Object.entries(stubs)) {
+    const stub = new Module(require.resolve(path));
+    stub.exports = exports;
+    stub.loaded = true;
+    require.cache[require.resolve(path)] = stub;
+  }
+  const { default: RootLayout } = require("../app/layout") as { default: (props: object) => ReactElement };
+  const page = async () => {
+    let html = "";
+    for await (const part of (await prerenderToNodeStream(createElement(RootLayout), { onError() {} })).prelude) html += String(part);
+    return html.match(/<i>\w+<\/i>/g)?.join("") ?? "";
+  };
+  assert.equal(await page(), "<i>bar</i><i>analytics</i>");
+  analytics = async () => { throw new Error("The host app manager broke."); };
+  assert.equal(await page(), "<i>bar</i>");
+  analytics = async () => null;
+  delete process.env.OMA_DESKTOP;
+  assert.equal(await page(), "<i>analytics</i>");
 });

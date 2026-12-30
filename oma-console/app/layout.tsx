@@ -16,14 +16,16 @@ export const metadata: Metadata = {
 /** OpenUI mounts its Inspect widget in development unless this flag is already set when its package loads. */
 const disableOpenUIDevtools = 'globalThis[Symbol.for("openui.devtools.autoMount")]=true;';
 
-/**
- * Product analytics follows the installation's live setting, so it is read per request, never baked into a page. The same
- * goes for the desktop app's bar about heavy work.
- */
+/** Product analytics follows the installation's live setting, so it is read per request, never baked into a page. */
+async function AnalyticsBoot() {
+  await connection();
+  return <ProductAnalytics analytics={await browserAnalytics()} />;
+}
+
+/** The desktop app's bar about heavy work is decided per request too, and doesn't wait for that setting. */
 async function LiveParts() {
   await connection();
-  const analytics = <ProductAnalytics analytics={await browserAnalytics()} />;
-  return isDesktop() ? <><HeavyWork />{analytics}</> : analytics;
+  return isDesktop() ? <><HeavyWork /><Suspense fallback={null}><AnalyticsBoot /></Suspense></> : <AnalyticsBoot />;
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

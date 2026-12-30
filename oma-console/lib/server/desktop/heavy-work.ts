@@ -5,7 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -46,47 +46,25 @@ function parsed<T>(content: string | undefined, schema: z.ZodType<T>, empty: T):
   }
 }
 
+/** Only a file that isn't there is missing. What another one says is unknown, so nobody may take it for the default. */
+function missing(error: unknown): undefined {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new ApiError(503, "OMA can’t read what it is working on. Try again.");
+}
+
 async function read<T>(name: string, schema: z.ZodType<T>, empty: T): Promise<T> {
   const dir = stateDir();
-  return parsed(dir ? await readFile(join(dir, name), "utf8").catch(() => undefined) : undefined, schema, empty);
+  return parsed(dir ? await readFile(join(dir, name), "utf8").catch(missing) : undefined, schema, empty);
 }
 
 const nothingAsked: z.infer<typeof control> = { paused: false, startNow: [] };
 const readTasks = async () => (await read("activity.json", activity, { items: [] })).items
   .flatMap((item) => { const checked = task.safeParse(item); return checked.success ? [checked.data] : []; });
 
-const pause = new Int32Array(new SharedArrayBuffer(4));
-
 /**
- * One writer at a time, here and in the menu bar: who can make this folder has the turn, for less than a millisecond. A
- * program that died in its turn leaves the folder behind, so after two seconds it no longer counts.
- */
-function inTurn(path: string, write: () => void) {
-  const turn = `${path}.lock`, end = Date.now() + 4_000;
-  for (;;) {
-    try {
-      mkdirSync(turn);
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || Date.now() > end) throw error;
-      const began = statSync(turn, { throwIfNoEntry: false })?.mtimeMs;
-      if (began !== undefined && Math.abs(Date.now() - began) > 2_000) giveUp(turn);
-      else Atomics.wait(pause, 0, 0, 2);
-    }
-  }
-  try {
-    write();
-  } finally { giveUp(turn); }
-}
-
-function giveUp(turn: string) {
-  try { rmdirSync(turn); } catch { /* The other program did it. */ }
-}
-
-/**
- * Changes what the owner wants, from what is saved at this moment. The menu bar writes the same file. It waits for its turn
- * too, and should the file still change before the new one could take its place, this starts again. Readers never see half
- * a file: it is written beside the old one, then takes its place.
+ * Changes what the owner wants, from what is saved at this moment. The menu bar writes the same file, so when that changed
+ * before the new one could take its place, this starts again. No lock for the 0.1 ms after the last look: only a click of
+ * the owner writes this file, and one person can't click here and in the menu bar at the same moment. Readers never see
+ * half a file: it is written beside the old one, then takes its place.
  */
 function changeControl(change: (saved: z.infer<typeof control>) => z.infer<typeof control>) {
   const dir = stateDir();
@@ -96,20 +74,17 @@ function changeControl(change: (saved: z.infer<typeof control>) => z.infer<typeo
     try {
       return readFileSync(path, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-      throw error; // It is there but can't be read, so it isn't replaced either.
+      return missing(error); // One that is there but can't be read isn't replaced either.
     }
   };
   try {
-    inTurn(path, () => {
-      for (let tries = 0; tries < 10; tries += 1) {
-        const before = saved();
-        writeFileSync(next, JSON.stringify(change(parsed(before, control, nothingAsked))), { mode: 0o600, flag: "wx" });
-        if (saved() === before) return renameSync(next, path);
-        rmSync(next);
-      }
-      throw new Error("The file kept changing.");
-    });
+    for (let tries = 0; tries < 10; tries += 1) {
+      const before = saved();
+      writeFileSync(next, JSON.stringify(change(parsed(before, control, nothingAsked))), { mode: 0o600, flag: "wx" });
+      if (saved() === before) return renameSync(next, path);
+      rmSync(next);
+    }
+    throw new Error("The file kept changing.");
   } catch {
     rmSync(next, { force: true });
     throw new ApiError(503, "OMA couldn’t save this. Try again.");
@@ -121,16 +96,16 @@ export async function readHeavyWork(): Promise<HeavyWorkStatus> {
   return { paused, cpuPercent: cpuPercent.parse(rest.cpuPercent), items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
 }
 
-/** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting. */
+/** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting, and while it can't be read. */
 export async function readComputerShare() {
-  return isDesktop() ? (await readHeavyWork()).cpuPercent : undefined;
+  return isDesktop() ? readHeavyWork().then((status) => status.cpuPercent, () => undefined) : undefined;
 }
 
 /** Who is signed in, or null. When that couldn't be checked it says so: then the bar stays, which it doesn't after signing out. */
 export async function owner(token: string | undefined, check: (token: string) => Promise<Result<ApiUser>>) {
   if (!token) return null;
   const answer = await check(token);
-  if (!answer.ok && answer.error.status !== 401) throw new ApiError(503, "OMA couldn’t check who is signed in. Try again.");
+  if (!answer.ok && answer.error.status >= 500) throw new ApiError(503, "OMA couldn’t check who is signed in. Try again.");
   return answer.ok ? answer.data : null;
 }
 
