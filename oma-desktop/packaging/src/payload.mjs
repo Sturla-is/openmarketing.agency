@@ -121,15 +121,23 @@ export function checkBrowsers(source, camofox) {
   return { chromium, ...(camofox && { camoufox }) };
 }
 
-/** The app goes to other people, so no file in it names a folder of whoever built it. None of these is read where the app runs.
- * Returns the programs that lost their maker's signature by that, and have an ad hoc one now. */
-export async function forgetBuildFolders(out, home = homedir()) {
+/**
+ * The folders that no file in the app may name: the checkout, with all that the build makes, and the home folder. On GitHub's Macs
+ * the makers of our tools build too, so their programs name that home folder themselves, and it says nothing about us. `readyMade` are
+ * programs that the build takes as they are.
+ */
+export const ownFolders = (checkout, home, readyMade) => [checkout, ...(readyMade.some(file => readFileSync(file).includes(`${home}/`)) ? [] : [home])];
+
+/** The app goes to other people, so no file in it names one of these `folders` of whoever built it. None of the files is read where the
+ * app runs. Returns the programs that lost their maker's signature by that, and have an ad hoc one now. */
+export async function forgetBuildFolders(out, folders) {
   const nothing = error => { if (error.code === 1) return ''; throw error; };
   // Not the start of another folder's name, such as /Users/anna for /Users/ann. In a program any byte can follow a name, so there each one counts.
-  const name = `${Buffer.from(home).toString('latin1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-]|\\.\\w)`;
+  const all = folders.toSorted((a, b) => b.length - a.length).map(folder => Buffer.from(folder).toString('latin1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const name = `(?:${all.join('|')})(?![\\w-]|\\.\\w)`;
   const names = file => { const bytes = readFileSync(file); return bytes.includes(0) || new RegExp(name).test(bytes.toString('latin1')); };
   // In the language C it reads bytes. In others it passes over a file that isn't valid UTF-8.
-  const look = async () => (await run('/usr/bin/grep', ['-rlF', home, out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(file => file && names(file));
+  const look = async () => (await run('/usr/bin/grep', ['-rlF', ...folders.flatMap(folder => ['-e', folder]), out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(file => file && names(file));
   const signedAgain = [];
   for (const file of await look()) {
     if (machO(file)) { // one that was compiled here: the names are in its notes for a debugger
@@ -141,7 +149,7 @@ export async function forgetBuildFolders(out, home = homedir()) {
     }
   }
   const left = await look();
-  if (left.length) throw new Error(`These files name ${home}:\n${left.join('\n')}`);
+  if (left.length) throw new Error(`These files name ${folders.join(' or ')}:\n${left.join('\n')}`);
   return signedAgain;
 }
 
@@ -193,6 +201,8 @@ export async function buildPayload({ source, revision, archive, out, cache, say 
   writeFileSync(join(out, 'payload.json'), `${JSON.stringify({ schema: 1, revision,
     agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', sandboxRuntime: at(srt), ca: 'ca/cacert.pem',
     sessionFiles: 'session', tools: ['git', 'ffprobe'], ...(camofox && { browser: 'browser', camofox }), firstStart }, null, 2)}\n`);
-  const signedAgain = await forgetBuildFolders(out);
+  const own = ownFolders(dirname(dirname(here)), homedir(), ['node', 'ffmpeg', 'ffprobe', 'uv', 'rg', 'gh'].map(name => links[name]));
+  say(`Folders of this computer that no file may name: ${own.join(', ')}`);
+  const signedAgain = await forgetBuildFolders(out, own);
   say(`Signed again here, because they named a folder of this computer: ${signedAgain.join(', ') || 'none'}`);
 }

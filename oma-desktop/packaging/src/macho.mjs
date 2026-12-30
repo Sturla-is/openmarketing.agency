@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const THIN = 0xfeedfacf, FAT = 0xcafebabe, FAT64 = 0xcafebabf;
 const PROCESSOR = { 0x0100000c: 'arm64', 0x01000007: 'x86_64' };
-const version = n => `${n >>> 16}.${(n >>> 8) & 255}`;
+const version = n => `${n >>> 16}.${(n >>> 8) & 255}${n & 255 ? `.${n & 255}` : ''}`;
 
 function slice(fd, at) {
   const head = Buffer.alloc(32);
@@ -59,6 +59,6 @@ export function programs(folder) {
 }
 
 export const newer = (a, b) => {
-  const [x, y] = [a, b].map(v => v.split('.').map(Number));
-  return x[0] !== y[0] ? x[0] > y[0] : (x[1] ?? 0) > (y[1] ?? 0);
+  const [x, y] = [a, b].map(v => v.split('.').map(Number)), at = [0, 1, 2].find(i => (x[i] ?? 0) !== (y[i] ?? 0));
+  return at !== undefined && (x[at] ?? 0) > (y[at] ?? 0);
 };

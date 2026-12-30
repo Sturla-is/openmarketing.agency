@@ -19,11 +19,13 @@ const product = JSON.parse(readFileSync(join(here, 'product.json'), 'utf8'));
 export const NEWER = { av: 'reads sound files for voice input', onnxruntime: 'runs speech models for voice input', pyopen_wakeword: 'listens for a wake word' };
 const packageOf = file => /site-packages\/([^/]+)\//.exec(file)?.[1];
 
+/** The lowest macOS of the part that Apple silicon runs, or null when it doesn't say. Another part counts only when there is none. */
+export const minimumOf = parts => (parts.find(part => part.arch === 'arm64') ?? parts[0]).minimum;
+
 /** Apple silicon runs no program without a signature that verifies, so each one is checked. */
 export async function audit(folder) {
   const found = programs(folder).map(({ file, parts, executable }) => {
-    const mac = parts.find(part => part.arch === 'arm64');
-    return { file: relative(folder, file), executable, arches: parts.map(part => part.arch).join(' '), minimum: mac?.minimum ?? parts[0].minimum, arm: Boolean(mac), signature: 'none' };
+    return { file: relative(folder, file), executable, arches: parts.map(part => part.arch).join(' '), minimum: minimumOf(parts), arm: parts.some(part => part.arch === 'arm64'), signature: 'none' };
   });
   const waiting = found.filter(item => item.arm);
   await Promise.all(Array.from({ length: Math.min(6, cpus().length) }, async () => {

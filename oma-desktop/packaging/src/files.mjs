@@ -53,7 +53,7 @@ export function run(program, args, { onOutput = () => {}, ...options } = {}) {
     child.stdout.setEncoding('utf8').on('data', text => { output += text; });
     for (const stream of [child.stdout, child.stderr.setEncoding('utf8')]) stream.on('data', text => { all = (all + text).slice(-2000); onOutput(text); });
     child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve(output) : reject(Object.assign(new Error(`${basename(program)} ${args[0] ?? ''} ended with ${code}:\n${all}`), { code })));
+    child.on('close', (code, signal) => code === 0 ? resolve(output) : reject(Object.assign(new Error(`${basename(program)} ${args[0] ?? ''} ended with ${code ?? signal}:\n${all}`), { code: code ?? signal })));
   });
 }
 

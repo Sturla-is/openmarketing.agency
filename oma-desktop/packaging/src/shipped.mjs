@@ -14,6 +14,12 @@ const FOLDERS = { 'oma-agent/plugins/oma_session_sandbox/desktop': 'agent/oma-ag
 /** Programs that agents' commands need and that the agent itself doesn't bring. Without FFprobe no video renders. */
 const TOOLS = ['chrome-headless-shell', 'git', 'ffprobe'];
 
+/** Which of the `paths` from the top of the repository `revision` doesn't have. `folder` is any folder in it. */
+export async function missingFrom(folder, revision, paths) {
+  const there = (await run('git', ['ls-tree', '-z', '--name-only', '--full-tree', revision, '--', ...paths], { cwd: folder })).split('\0');
+  return paths.filter(path => !there.includes(path));
+}
+
 /** The files in `folder` that are not the ones of `revision`, also when they aren't committed: the build's own scripts and lists come from there. */
 export async function otherFiles(folder, revision) {
   const git = async (...args) => (await run('git', args, { cwd: folder })).split('\0').filter(Boolean);

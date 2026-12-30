@@ -10,16 +10,16 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
 
-import { audit } from '../src/audit.mjs';
+import { audit, minimumOf } from '../src/audit.mjs';
 import { builtDmg, forgetBuilt, madeDmg, noteBuilt } from '../src/built.mjs';
 import { refusals } from '../src/clean-mac.mjs';
 import { freePorts, renderInSession, startEach, videoIn } from '../src/oma.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
-import { checkBrowsers, forgetBuildFolders, nameRevision } from '../src/payload.mjs';
+import { checkBrowsers, forgetBuildFolders, nameRevision, ownFolders } from '../src/payload.mjs';
 import { endChild, faults, servicesOf, untilGone, withoutDownloads } from '../src/services.mjs';
-import { differences, findTools, otherFiles } from '../src/shipped.mjs';
+import { differences, findTools, missingFrom, otherFiles } from '../src/shipped.mjs';
 import { versionIn, whenChanged } from '../src/steps.mjs';
 import { testKeysFile } from '../src/test-keys.mjs';
 
@@ -118,6 +118,9 @@ test('reads what a Mac program needs', mac, () => {
   assert.equal(newer('14.0', '13.5'), true);
   assert.equal(newer('13.5', '13.5'), false);
   assert.equal(newer('9.0', '13.5'), false);
+  assert.equal(newer('13.5.1', '13.5'), true);
+  assert.equal(newer('13.5', '13.5.1'), false);
+  assert.equal(newer('14', '13.5.1'), true);
 });
 
 /** A payload with one small browser in place of the two real ones. */
@@ -255,13 +258,13 @@ test('the build folder is taken out byte by byte, and never out of a binary file
   mkdirSync(out);
   writeFileSync(latin, Buffer.from(`caf\xe9 ${home}/a\nna\xefve ${home}/b\n`, 'latin1')); // not valid UTF-8
   writeFileSync(join(out, 'utf8.txt'), `caf\u00e9 ${home}/c`);
-  await forgetBuildFolders(out, home);
+  await forgetBuildFolders(out, [home]);
   assert.deepEqual(readFileSync(latin), Buffer.from('caf\xe9 /build/a\nna\xefve /build/b\n', 'latin1'));
   assert.equal(readFileSync(join(out, 'utf8.txt'), 'utf8'), 'caf\u00e9 /build/c');
 
   const bytes = Buffer.from(`\0\x01${home}\0`, 'latin1');
   writeFileSync(binary, bytes);
-  await assert.rejects(forgetBuildFolders(out, home), /data\.bin/);
+  await assert.rejects(forgetBuildFolders(out, [home]), /data\.bin/);
   assert.deepEqual(readFileSync(binary), bytes);
 });
 
@@ -271,11 +274,11 @@ test('a folder whose name only starts like the home folder keeps its name', mac,
   const others = '/Users/anna/x /Users/ann-b/x /Users/ann_c /Users/ann.old/x';
   writeFileSync(other, others);
   writeFileSync(text, `${others}\n/Users/ann/x "/Users/ann" /Users/ann:/bin \u201c/Users/ann\u201d It is in /Users/ann.\n/Users/ann`);
-  await forgetBuildFolders(out, home);
+  await forgetBuildFolders(out, [home]);
   assert.equal(readFileSync(other, 'utf8'), others);
   assert.equal(readFileSync(text, 'utf8'), `${others}\n/build/x "/build" /build:/bin \u201c/build\u201d It is in /build.\n/build`);
   writeFileSync(binary, '\0/Users/annz\0'); // a program's text has its length before it, and any byte after it
-  await assert.rejects(forgetBuildFolders(out, home), /data\.bin/);
+  await assert.rejects(forgetBuildFolders(out, [home]), /data\.bin/);
 });
 
 test('the agent in the app names the app\'s revision, also when its archive is older', () => {
@@ -318,6 +321,48 @@ test('a DMG with another name, or from before, is an error that names the expect
   assert.equal(madeDmg(dist, '-1.0.0-arm64.dmg', since), old);
 });
 
+test('a patch release of macOS and the part for Apple silicon count', mac, () => {
+  const folder = join(work, 'a patch release');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'a.c'), 'int main(void) { return 0; }');
+  const lowest = version => { execFileSync('/usr/bin/cc', [`-mmacosx-version-min=${version}`, join(folder, 'a.c'), '-o', join(folder, 'a')]); return machO(join(folder, 'a'))[0].minimum; };
+  assert.deepEqual([lowest('13.5.1'), lowest('13.5')], ['13.5.1', '13.5']);
+  const intel = { arch: 'x86_64', minimum: '10.15' };
+  assert.equal(minimumOf([intel, { arch: 'arm64', minimum: '14.0' }]), '14.0');
+  assert.equal(minimumOf([intel, { arch: 'arm64', minimum: null }]), null); // the audit stops at an unknown one
+  assert.equal(minimumOf([intel]), '10.15');
+});
+
+test('a program that a signal ended is named with it', async () => {
+  await assert.rejects(run(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")']), error => error.code === 'SIGTERM' && /ended with SIGTERM/.test(error.message));
+});
+
+test('on a Mac where the makers build too, only our own checkout is looked for', mac, async () => {
+  const home = '/Users/runner', checkout = `${home}/work/oma/oma`, out = join(work, 'on a runner'), theirs = '\0/Users/runner/.cargo/registry/src/x.rs\0', tool = join(out, 'uv'), plain = join(out, 'rg');
+  mkdirSync(out);
+  writeFileSync(tool, theirs);
+  writeFileSync(plain, '\0/Users/runners/x\0');
+  assert.deepEqual(ownFolders(checkout, home, [plain, tool]), [checkout]);
+  assert.deepEqual(ownFolders(checkout, home, [plain]), [checkout, home]);
+  const own = ownFolders(checkout, home, [tool]);
+  writeFileSync(join(out, 'manual.txt'), `${home}/x ${checkout}/oma-desktop ${checkout}-b/x`);
+  assert.deepEqual(await forgetBuildFolders(out, own), []);
+  assert.equal(readFileSync(tool, 'utf8'), theirs);
+  assert.equal(readFileSync(join(out, 'manual.txt'), 'utf8'), `${home}/x /build/oma-desktop ${checkout}-b/x`);
+  writeFileSync(join(out, 'leak.bin'), `\0${checkout}/oma-desktop/packaging/build\0`);
+  await assert.rejects(forgetBuildFolders(out, own), error => /name \/Users\/runner\/work\/oma\/oma:/.test(error.message) && /leak\.bin/.test(error.message) && !/on a runner\/uv/.test(error.message));
+});
+
+test('a checkout outside the home folder is found as well', mac, async () => {
+  const out = join(work, 'outside'), folders = ['/Users/ann', '/Volumes/dev/oma'], file = join(out, 'a.txt');
+  mkdirSync(out);
+  writeFileSync(file, '/Volumes/dev/oma/build/source /Users/ann/x /Volumes/dev/other');
+  await forgetBuildFolders(out, folders);
+  assert.equal(readFileSync(file, 'utf8'), '/build/build/source /build/x /Volumes/dev/other');
+  writeFileSync(join(out, 'leak.bin'), '\0/Volumes/dev/oma/x\0');
+  await assert.rejects(forgetBuildFolders(out, folders), /leak\.bin/);
+});
+
 test('a program that names the build folder is signed again, and the build says which', mac, async () => {
   const home = join(work, 'a home'), out = join(work, 'compiled');
   for (const folder of [home, out]) mkdirSync(folder);
@@ -327,7 +372,7 @@ test('a program that names the build folder is signed again, and the build says 
   copyFileSync('/bin/ls', join(out, 'ls'));
   writeFileSync(join(out, 'text'), `${home}/a`);
   assert.ok(readFileSync(join(out, 'program')).includes(home));
-  assert.deepEqual(await forgetBuildFolders(out, home), ['program']);
+  assert.deepEqual(await forgetBuildFolders(out, [home]), ['program']);
   assert.ok(!readFileSync(join(out, 'program')).includes(home));
   assert.deepEqual((await audit(out)).found.map(({ file, signature }) => [file, signature]).sort(), [['ls', 'verifies'], ['program', 'verifies']]);
 });
@@ -479,6 +524,15 @@ test('the build sees each file of its own folder that is not the one of the revi
   assert.deepEqual(await otherFiles(here, first), ['src/first-start.mjs', 'src/new.mjs']); // an older --source
   git('commit', '-q', '--allow-empty', '-m', 'a join with the same folder');
   assert.deepEqual(await otherFiles(here, 'HEAD'), []);
+});
+
+test('a revision without all parts of the app is named with what it lacks', async () => {
+  const { folder } = repository('parts', folder => {
+    mkdirSync(join(folder, 'oma-desktop', 'packaging'), { recursive: true });
+    for (const name of ['package.json', 'packaging/pins.json']) writeFileSync(join(folder, 'oma-desktop', name), '');
+  }), here = join(folder, 'oma-desktop', 'packaging');
+  assert.deepEqual(await missingFrom(here, 'HEAD', ['oma-desktop/package.json', 'oma-desktop/packaging']), []);
+  assert.deepEqual(await missingFrom(here, 'HEAD', ['oma-desktop/package.json', 'oma/images/session', 'oma-cli']), ['oma/images/session', 'oma-cli']);
 });
 
 test('a download that a start wanted is seen, also when it goes on without', async () => {
