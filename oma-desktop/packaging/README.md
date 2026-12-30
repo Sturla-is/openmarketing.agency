@@ -25,7 +25,7 @@ Then prove it:
 ```sh
 npm run check            # every part starts on a Mac without developer tools, and all of OMA without a network
 npm run check:render     # a real short video, with OMA's film kit
-npm run check:dmg        # opens the DMG, checks every signature, starts the app and its agents' browser
+npm run check:dmg        # opens the DMG of the last build, checks every signature, starts the app and its agents' browser
 npm test                 # the scripts themselves
 ```
 
@@ -39,7 +39,7 @@ npm test                 # the scripts themselves
 
 ## What is in the app, and what is not
 
-**In the app** (2.1 GB on the disk, 746 MB as a DMG):
+**In the app** (2.1 GB on the disk, about 745 MB as a DMG):
 
 | What | Size | Why it is in the app |
 | --- | --- | --- |
