@@ -1,15 +1,29 @@
 ---
 name: story-video
-version: 1
+version: 2
 description: >-
-  Makes a short drawn story film (vertical, 20 to 60 s) with one to three characters, a problem, a turn
-  and an ending, in which the brand's product or service helps. It does not post.
+  Makes a short story film (vertical, 20 to 60 s) with one to three characters, a problem, a turn and an
+  ending, by a video tool or drawn in code, in which the brand's product or service helps. It does not post.
 humanize: false
 ---
 
-# Story video (v1)
+# Story video (v2)
 
-A small film with somebody in it. They want something, it goes wrong, the product or service helps, and the ending makes people smile. Every picture is drawn in code from shapes, so a character looks the same in every scene. No video model draws anything.
+A small film with somebody in it. They want something, it goes wrong, the product or service helps, and the ending makes people smile.
+
+## Who draws it
+**A connected video tool, when the budget holds the film.** It makes the whole story in one job ([The whole film in one job](../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job)), so a character keeps its face and the movement is real animation. Otherwise the film is drawn in code from shapes.
+
+| | The video tool | Drawn in code |
+|---|---|---|
+| Steps below | 1 and 2, the four here, then 8 and 9 | All |
+| Best length | 20 to 30 seconds, one job | 20 to 30 seconds |
+| Look | One style, said once in the prompt: soft 3D animation, stop motion, paper, or live action with made-up people | Flat shapes |
+
+1. **One sheet for the characters:** the writer makes one picture of each character, from the front, whole, on a plain ground, and looks at it. These pictures and 1 to 4 real photos of the product are the references.
+2. **One prompt for the whole story,** shot by shot, with the beats of the script: the style, the characters and the place once at the start, then what happens in each shot, and what the face shows. The turn gets the longest shot. The storyteller, the words on screen, the music and the last shot are in it too ([The prompt is the whole script](../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script)). The characters don't speak: only the storyteller does. The video maker sends it.
+3. **The check, shot by shot,** from the picture sheet: the same characters from start to end, hands and faces whole, the product as in the photos, every word as in the script. The transcript matches the lines. A wrong shot is cut out or made once more.
+4. **The finish** is one command, `finish_film.py` ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)): the logo, the address and the cover, over the tool's own sound. The real photo or screen before the ending: ask for the product from its photos in that shot. Must a real screen or clip go in full frame, or did the tool's words or voice fail: make a small Cinetic film with step 3, without `rig.tsx`, with the tool's film as `<Footage>`, the words, `<Music>` and the last line. `lay_voice.py` then lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. Both ways end with the check and `CREDITS.md` of step 8, and step 9.
 
 ## When to use it
 - The product solves a problem that everybody knows, and you can tell it in two sentences.
@@ -44,7 +58,7 @@ How to write each: [references/story.md](references/story.md). A finished one: [
 - **No real person**, and nobody who looks like one. A character is never called a customer, and the story is never shown as a real case or a real result.
 - **The product is true.** It has the shape, colours and parts of the real photos, and does only what the facts say.
 - **The real thing is in the film once, before the ending:** the real photo of the product, the real screen, or a real picture of the work. A drawn phone or computer shows only light. The real screen comes in the next scene, large.
-- It counts as a `2d` video and as a `cinetic` video in the play's limits.
+- Drawn in code, it counts as a `2d` video and as a `cinetic` video in the play's limits.
 
 ## Steps
 In the `product-social` play, the writer does steps 1 and 2 and the video maker does the rest. Without a finished script the video maker stops and says so.
@@ -54,12 +68,12 @@ In the `product-social` play, the writer does steps 1 and 2 and the video maker 
 3. **The project.** Load `cinetic` and `cinetic-studio`. In your scratch folder run `node <cinetic>/kit/scripts/new-film.mjs film --name "<brand>"`. Copy `kit/rig.tsx` of this skill to `film/src/films/main/`. The film is vertical: add `width: 1080, height: 1920` to `main` in `src/films.ts`. Put the real photo or capture in `public/img/`. When this skill and `cinetic` say different things, follow [What to take from Cinetic](#what-to-take-from-cinetic).
 4. **The character sheet.** Draw every character and prop once, as in [references/characters.md](references/characters.md), and look at the sheet with `vision_analyze` before anything moves. Two rounds at most. When the sheet still does not pass, make the characters simpler: a thing with a face instead of a person.
 5. **The scenes.** Build all scenes without fine movement, then look at one still for each, together: `node scripts/frames.mjs sheet --grid 4 --frames <up to 16 frames>`. Correct places, sizes and words now. This is the cheapest moment.
-6. **The voice, only when the script asks for one:** [below](#the-voice).
+6. **The voice:** [below](#the-voice).
 7. **The animation.** Work scene by scene, by the [rules for movement](#movement). Then make a half-size preview (`node scripts/frames.mjs render`) and look at it in strips and at every join.
 8. **The final and the checks.** `CINETIC_CONCURRENCY=2 node scripts/frames.mjs final` writes `out/main.mp4`. Two finals at most.
    - Copy it to `video.mp4`, and write `CREDITS.md` with `node scripts/sfx.mjs credits`. Take the cover from the film, at a second with a large face and short words: `ffmpeg -v error -y -ss <second> -i video.mp4 -frames:v 1 -q:v 2 cover.jpg`.
    - `check_video.py video.mp4 --format reel|short --credits CREDITS.md --cover cover.jpg`, in the scripts of `physical-product-video`. For a FAIL, change the film.
-   - With a voice: `python3 -I <this skill>/scripts/voice.py check video.mp4 <film folder>`. It fails a line that the music or an effect covers.
+   - With a voice in a film drawn in code: `python3 -I <this skill>/scripts/voice.py check video.mp4 <film folder>`. It fails a line that the music or an effect covers.
    - Make the frame sheets, and the joins and the closing with `check_video.py video.mp4 --looks <folder>`. Look at every row ([looking at the joins](../../oma/oma-campaigns/references/video-types.md#looking-at-the-joins)).
    - Watch it as a stranger, on the frame sheets without the script: who is it about, what do they want, what helped? When one answer is missing, change the pictures, not the words.
 9. **Hand over** `video.mp4`, `cover.jpg`, `CREDITS.md`, the character sheet, the frame sheets, `joins-*.jpg`, `closing.jpg` and the path of every original file the film shows. This function does not post.
@@ -75,10 +89,10 @@ In the `product-social` play, the writer does steps 1 and 2 and the video maker 
 - **A change that people must see gets its own second** without new words.
 
 ## The voice
-Leave it out when the words on screen are enough. Add it when somebody in the film speaks, or when a storyteller makes it warmer.
+**Every story has a storyteller.** Leave the voice out only for a reason that stands on the card ([when nobody speaks](../../oma/oma-campaigns/references/video-types.md#about-something-told-by-a-voice)).
 
 - **It says the words on screen, and nothing else.** One storyteller, and one voice for each character who speaks. Never the voice of a real person.
-- It is made on this computer, free, with the kit of `screen-tutorial`: `bash <screen-tutorial>/scripts/setup.sh <campaign work folder>/tutorial-kit`, once. No such skill, or a line that starts with `MISSING`: make the film without a voice and say so on the card.
+- It is made on this computer, free, with the kit of `screen-tutorial`: `bash <screen-tutorial>/scripts/setup.sh saves/tutorial-kit`, once, in the video maker's own folder. All voices of the campaign come from this one kit. No such skill, or a line that starts with `MISSING`: make the film without a voice and say so on the card.
 - Write `voice/<id>/script.json` in that kit. A name that is read wrong gets its sound in `say`:
   ```json
   { "voice": "bf_emma", "speed": 0.95, "say": { "Sipling": "Sip-ling" }, "lines": [
@@ -88,7 +102,7 @@ Leave it out when the words on screen are enough. Add it when somebody in the fi
   `at` is the second in the film where the line starts. `who` is the character whose mouth moves.
 - From the kit folder: `node voice.mjs voice/<id>/script.json voice/<id>`. Then `python3 -I <this skill>/scripts/voice.py lay <kit>/voice/<id>/script.json <kit>/voice/<id> <film folder>`. It cuts the silence, makes all lines equally loud and writes the mouth shapes to `voice.json`. It prints where each line ends: a scene lasts at least half a second longer than its line. After a change of `at`, run only `lay` again.
 - In the film: `<Voice>` plays the lines, `mouthOf(voice, 'gus', frame)` moves the mouth, `<Bed>` lowers the music while somebody talks.
-- You can't hear it. Write on the card that the voice is made by a computer and that nobody has listened to it yet.
+- You can't hear it: check it with the transcript ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). Write on the card that the voice is made by a computer.
 
 ## Sound
 - **Licensed music always,** never silence: `node scripts/sfx.mjs shortlist --mood "playful light"`, then `music <id> --as bed`. Not one of the last three tracks.
@@ -104,7 +118,7 @@ Leave it out when the words on screen are enough. Add it when somebody in the fi
 - `<Push>` is built for landscape films. Move the two scenes yourself.
 
 ## Never
-- A generated picture or clip of a character: the next one has another face.
+- Separate generated clips of one character, each from words alone: the next one has another face. One job, or the same sheet as a reference in both.
 - A real person, a famous character, or a mascot that looks like another brand's.
 - A made-up screen, customer, review, number or result.
 - A product that is prettier, larger or cleverer in the drawing than in the photo.

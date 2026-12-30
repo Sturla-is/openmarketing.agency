@@ -35,8 +35,8 @@ plans:
 |---|---|---|---|
 | orchestrator | the next 3 days reserved, booked and queued, one question to the owner, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting |
 | scout | trends.md with up to 5 openings or formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | ugc-video, trend-jacking, hook-writer |
-| writer | one script with its price, the checked takes of one idea, or one saved post | file, web, vision, skills, memory, kanban, integrations | ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer |
-| video-maker | the cuts on the card, each passed by the check, or the updated ad files | file, terminal, vision, skills, memory, kanban | ugc-video, physical-product-video, brand-look, cinetic, cinetic-studio, thumbnail-design |
+| writer | one complete script with its price, the verdict on a film, or one saved post | file, web, vision, skills, memory, kanban, integrations | ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer |
+| video-maker | the film of one idea from its script, the cuts on the card, each passed by the check, or the updated ad files | file, terminal, vision, skills, memory, kanban, integrations | ugc-video, physical-product-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design |
 | publisher | each approved video live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
 ## The trial (made-up output)
@@ -85,7 +85,7 @@ Openings: beat 1, 3 s each. From beat 2 everything is the same.
 Price: 2 takes for the trial, $1.84. Opening b is a third take, $0.92, made after the choice.
 ```
 
-The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated.
+The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated. Una's own clips carry half of this film. A brand without clips gets [one whole film](../../references/generated-video.md#the-whole-film-in-one-job) from the tool instead, with every beat as a shot of the same job.
 
 ## First two weeks (made-up output)
 | Day | Post | Opening |

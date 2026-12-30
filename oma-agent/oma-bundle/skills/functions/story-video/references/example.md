@@ -15,6 +15,7 @@ Basil, a plant on a window sill, wants a drink, but nobody has thought of him fo
 ## The script
 ```md
 # Script: use, `story-video`, `rescue`, Reel, about 27 s
+Story: Basil wants a drink, but nobody has thought of him for six days. Then a phone lights up, and in the end even Gus blooms.
 Point: Your plants get their water on the right day.
 Facts: a reminder on the day; one tap when it is done; each plant has its own rhythm (product facts, lines 2, 3, 5)
 Material: sheet-basil, sheet-gus, sheet-props, cap-today, cap-done
@@ -29,6 +30,7 @@ Mood: playful friendly acoustic
 | 6 | Basil: water today | the real screen, one tap on Done | cap-today, then cap-done |
 | 7 | One drink later | a can leans in, water runs, his leaves shoot up | sheet-basil, sheet-props, the can |
 | 8 | “Still fine.” | a drop lands on Gus, he waits, a flower pops open | sheet-gus, close |
+Spoken: the words on screen; a storyteller, and a second voice for Gus in beats 4 and 8
 Use: beat 6, cap-today, the real screen
 Closing: Is your plant okay? + sipling.example
 ```
