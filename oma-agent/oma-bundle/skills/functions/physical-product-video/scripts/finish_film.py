@@ -12,7 +12,7 @@ Usage:
   --patch  the picture of a shot that was made again, laid over the film from that second. The film's sound goes on.
   --track  a licensed track in place of all the film's sound, for a film whose own voice failed. lay_voice.py comes next.
   --under  a licensed track under the film's own sound, for a film whose voice is right and whose music is thin or stops
-  --cover  the second of the finished film that becomes cover.jpg beside OUT
+  --cover  the second of the finished film that becomes cover.jpg beside OUT: give each post a folder of its own
 
 Exit 0: done. 2: wrong usage, a missing tool or a file that doesn't fit; nothing is written.
 Needs ffmpeg, ffprobe and numpy.
@@ -20,6 +20,7 @@ Needs ffmpeg, ffprobe and numpy.
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,7 +102,7 @@ def track(text, seconds):
     music = read(file, 2, "Take another track.")[round(number(start or "0", "--track") * RATE):][:round(seconds * RATE)]
     if len(music) < round(seconds * RATE):
         stop(f"{file} is shorter than the film from there: start it earlier or take another track.")
-    size = int(TRACK_OUT * RATE)
+    size = min(int(TRACK_OUT * RATE), len(music))
     music[-size:] *= np.linspace(1, 0, size)[:, None]
     return music
 
@@ -170,14 +171,19 @@ def main(argv=None):
         music = track(args.under, seconds)
         sound = sound + music * 10 ** ((level(sound) - UNDER - level(music)) / 20)
     with tempfile.TemporaryDirectory() as folder:
-        silent = Path(folder) / "picture.mp4"
+        silent, still = Path(folder) / "picture.mp4", Path(folder) / "cover.jpg"
         picture(args, parts, total, silent)
+        if args.cover is not None:
+            run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(args.cover), "-i", str(silent), "-frames:v", "1", "-q:v", "2",
+                                  str(still)], check=False, capture_output=True, text=True)
+            if run.returncode or not still.is_file():
+                stop(f"--cover {args.cover}: ffmpeg could not take that frame. {run.stderr[-300:]}")
         loud, peak = master(silent, sound, args.out)
-    print(f"wrote {args.out}: {W}x{H}, {seconds:.2f} s, {loud:.1f} LUFS, peak {peak:.1f} dB")
-    if args.cover is not None:
-        cover = Path(args.out).with_name("cover.jpg")
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(args.cover), "-i", args.out, "-frames:v", "1", "-q:v", "2", str(cover)], check=True)
-        print(f"wrote {cover}")
+        print(f"wrote {args.out}: {W}x{H}, {seconds:.2f} s, {loud:.1f} LUFS, peak {peak:.1f} dB")
+        if args.cover is not None:
+            cover = Path(args.out).with_name("cover.jpg")
+            shutil.move(still, cover)
+            print(f"wrote {cover}")
     return 0
 
 

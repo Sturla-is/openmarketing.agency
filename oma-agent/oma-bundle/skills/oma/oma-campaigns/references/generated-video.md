@@ -1,6 +1,6 @@
 # Generated video
 
-How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. Kling 4.0 was paid for on 30 December 2026: two films of 15 seconds and five shots without sound, from photos of a shoe (150 credits, 2 to 4 minutes each), and one test of 5 seconds with everything in one job: an English storyteller, two lines of words on screen, music and an effect (50 credits, 2 minutes). In that test every spoken and written word was right. No other tool was paid for. "Not confirmed" means: don't build on it, test it first with the cheapest job.
+How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. Kling 4.0 was paid for on 30 December 2026: two films of 15 seconds and five shots without sound, from photos of a shoe (150 credits, 2 to 4 minutes each), and two with everything in one job: an English storyteller, words on screen, music and effects, 5 seconds with one shoe (50 credits) and 15 seconds with five shots (150 credits, 2 to 3 minutes each). In both every spoken word was right. On screen one full stop was missing. The music had gaps in both, and in the long one two shots had a small part in the wrong place or twice. No other tool was paid for. "Not confirmed" means: don't build on it, test it first with the cheapest job.
 
 - **When the budget holds it, the tool makes the whole film,** from the first second to the last, with its voice, words on screen, music and effects: [The whole film in one job](#the-whole-film-in-one-job). Short takes with photos between them are the fallback.
 - **One take is one paid job,** whether it is a whole film or one shot. Open the tool's schema before the first call, and use only the names it shows.
@@ -64,7 +64,7 @@ Turn the script into one prompt, in this order, and leave nothing of it out:
 2. **Shot by shot,** in the order of the script: `Shot 1 (0 to 3 s), wide: ...`. Each shot has one action and its own view: close, wide, from above, in use. Where the tool has a field for each shot (`multi_prompt` for Kling 4.0 on fal), use it. On `kling`, leave `prefer_multi_shots` on.
 3. **Words on screen,** in quotes, with their shot: `Words on screen, in the empty upper part, large bold black sans-serif letters, spelled exactly like this, nothing else written anywhere: in shot 1 "This lamp had a problem."` Name the weight and colour of the brand's type. At most 6 words at a time.
 4. **The voice:** who speaks, the tone and the language, then each line in quotes with its shot, and "No other speech": `One off-screen storyteller, a warm, dry British man, close to the microphone, says in English exactly: "This lamp had a problem." in shot 1.` The same description, or the same voice ID, in every film of the campaign.
-5. **Sound:** the kind of music, "from the first second to the last without a pause, quiet under the voice", and the one or two effects that matter. Without those words the music stopped between the lines, and the check failed. Name no artist and no song.
+5. **Sound:** the kind of music, "quiet under the voice", and the one or two effects that matter. Name no artist and no song. **Kling 4.0 let the music stop between the lines in both tests,** also when the prompt asked for "no pause". So have a licensed track ready for the finish (`--under`).
 6. **The last shot:** the last line, and a calm place for the logo and the address.
 7. **What must not be there:** "No logos, no other words, no other people", whatever fits.
 
@@ -73,6 +73,8 @@ Switch the sound on (`enable_audio` on `kling`, `generate_audio` elsewhere).
 - **Something happens in every shot.** The product is picked up, turned, put on, opened, carried, used. A finger that points at a thing on a table is not a film.
 - **Say how many, and say what is not there:** "exactly two shoes in the whole picture, one pair, nothing else on the floor". The model likes to add one more of whatever the photo shows.
 - **A change needs a photo of each end:** the plain product and the finished one, with "image 1 is the end, image 2 is the start", and what comes in which order.
+- **Small parts that come one by one go wrong most.** In the test the film was right for three shots, then one part landed in the wrong place and the last shot had one twice. Name the place of each part in every shot that shows it, let at most three things arrive, and count them in the last shot first: it is the one people remember.
+- **Words land on the product in a close view,** whatever the prompt says. Where that matters, keep the top of that shot free in the shot's own sentence, or give the words to a wide shot.
 - **Never let the tool write** the web address, a price, a number from the facts, the logo or the "AI presenter" label. One wrong letter there costs a customer. They are set in the finish.
 - **A new tool or model:** first one job of 4 to 5 seconds with one spoken line and one line on screen, when the limit holds the test and the film. What it can't do goes the way of the table below.
 
@@ -88,7 +90,7 @@ Keep the file as it came. Then, in this order:
 
 | What is wrong | Do this |
 |---|---|
-| One shot: the picture or a word on it | Cut the shot out (`film.mp4@0-6 film.mp4@9-`) when the story still makes sense. Else make only that shot again, as one short job with its words and without sound, and lay it over the film: `--patch shot.mp4=6`. The film's voice and music go on |
+| One shot: the picture or a word on it | Cut the shot out (`film.mp4@0-6 film.mp4@9-`) when the story still makes sense. Else make only that shot again, as one short job with its words and without sound, and lay it over the film: `--patch shot.mp4=6`. It covers the shot from its first frame to its last (`check_video.py film.mp4 --looks <folder>` prints the times of the cuts); look at both joins frame by frame, because one frame of the wrong shot shows as a flash. The film's voice and music go on |
 | The music is thin or stops, and the voice is right | Lay a licensed track under the film's own sound: `--under track.mp3`. `CREDITS.md` names it too |
 | The voice says something else | Take a licensed track in place of the sound (`--track`), then the voice kit and `lay_voice.py` ([Making the voice](video-types.md#making-the-voice)). The picture is paid for and stays |
 | The tool can't speak, or not this language | Ask for the film without speech, then the same way |
@@ -110,7 +112,7 @@ Keep the file as it came. Then, in this order:
 - This order is our starting point, not a test result. Follow the campaign's own take ledger once it has one.
 - **Ask for `9:16` in the setting,** not only in the prompt. Crop a first picture to 9:16 before you use it: Seedance 2.5 copies its shape, and Kling 3 Pro on fal has no setting for the shape.
 - **Set the length yourself:** the length of the film, or the beat plus 1 second for a single shot. Never leave it on `auto` or `-1`: length is price.
-- **Sound:** on for a whole film, off for a single shot that goes into another film. On Seedance and Kling 4.0 it costs the same either way; on Kling 3 Pro sound costs more.
+- **Sound:** on for a whole film, and for another opening that has its own spoken line (with "no music" in its prompt). Off only for a shot that is laid over a film with `--patch`, because the film's sound goes on there. On Seedance and Kling 4.0 it costs the same either way; on Kling 3 Pro sound costs more.
 - On BytePlus and fal, a Seedance job takes a first picture or reference photos, never both.
 
 ## Making a take

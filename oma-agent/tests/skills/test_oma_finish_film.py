@@ -69,10 +69,11 @@ def test_another_opening_comes_with_its_own_sound_and_a_patch_changes_only_the_p
     assert _pitch(work, 0.5, 2.5) == 880 and _pitch(work, 3.5, 5.5) == 330
 
 
-def test_a_track_takes_the_place_of_a_sound_that_failed(work):
-    run = _finish(work, "film.mp4@0-2.5", "--track", "other.mp4@0.2")
+@pytest.mark.parametrize("seconds", ["2.5", "1"])  # the second one is shorter than the track's fade
+def test_a_track_takes_the_place_of_a_sound_that_failed(work, seconds):
+    run = _finish(work, f"film.mp4@0-{seconds}", "--track", "other.mp4@0.2")
     assert run.returncode == 0, run.stderr
-    assert _pitch(work, 0.2, 1.2) == 880
+    assert _pitch(work, 0.2, 0.8) == 880
 
 
 def test_a_track_under_the_film_leaves_its_own_sound_in_front(work):

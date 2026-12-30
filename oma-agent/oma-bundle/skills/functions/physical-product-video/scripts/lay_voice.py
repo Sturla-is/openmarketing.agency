@@ -142,7 +142,7 @@ def master(film, sound, out):
             f.writeframes((sound * room * 32767).astype("<i2").tobytes())
         gain, ceiling, loud, peak = LOUD - loudness(["-i", str(wav)])[0], 0.75, 0.0, 0.0
         for _ in range(8):
-            run = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-i", str(wav), "-filter_complex",
+            run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(film), "-i", str(wav), "-filter_complex",
                                   f"[1:a]volume={gain:.2f}dB,aresample=192000,alimiter=limit={ceiling:.3f}:attack=2:release=80:level=false,aresample=48000[mix]",
                                   "-map", "0:v:0", "-map", "[mix]", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "aac",
                                   "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", str(made)], check=False, capture_output=True, text=True)

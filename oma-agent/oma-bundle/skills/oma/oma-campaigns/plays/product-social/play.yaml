@@ -91,7 +91,7 @@ jobs:
     cadence: 2/day
     checks:
       - Planned posts of the next 3 days against the tier's weekly numbers, and each video's day booked on the shelf
-      - Every video card on the board has the orchestrator's go-ahead as its parent, every go-ahead a finished script card, and every post card its media card
+      - Every card for a Reel, Short or TikTok video has the orchestrator's go-ahead as its parent, every go-ahead a finished script card, every carousel its script card, and every post card its media card
       - Publications refused, waiting or failed since the last review, and posts past their go-live time
       - Facts that changed since the last review (price, stock, counts, features, hours, offers, whether ordering or booking is open)
       - "What is new since the last review in the places named in `news_sources`: products, features, releases, services. Each goes under New in the facts file, with its picture or a card to get one (rules, What is new)"
