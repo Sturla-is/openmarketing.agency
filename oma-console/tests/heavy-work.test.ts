@@ -211,6 +211,19 @@ test("a control file that is there but can't be read is never replaced", async (
   assert.deepEqual(control(), { paused: true, startNow: [] });
 });
 
+test("a choice doesn't fail because the list of tasks can't be read", async () => {
+  running(film);
+  save("control.json", { paused: false, startNow: [], cpuPercent: 75 });
+  chmodSync(join(dir, "activity.json"), 0o000);
+  const seen = await ask(), share = await readComputerShare(), start = await ask({ action: "start", id: film.id });
+  const chosen = await ask({ action: "share", percent: 25 }), paused = await ask({ action: "pause" });
+  chmodSync(join(dir, "activity.json"), 0o600);
+  assert.equal(share, 75, "Settings asks its question, which needs no tasks");
+  assert.deepEqual([chosen.status, (await chosen.json() as HeavyWorkStatus).cpuPercent, paused.status], [200, 25, 200], "what was saved counts as saved");
+  assert.deepEqual(control(), { paused: true, startNow: [], cpuPercent: 25 });
+  assert.deepEqual([seen.status, start.status], [503, 503], "nobody knows what runs, so the bar keeps what it showed");
+});
+
 test("the owner's share of the computer is saved beside everything else, and a bad one means half", async () => {
   const share = async () => (await (await ask()).json() as HeavyWorkStatus).cpuPercent;
   assert.equal(await share(), 50, "nothing was chosen yet");

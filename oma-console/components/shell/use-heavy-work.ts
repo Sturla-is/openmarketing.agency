@@ -33,6 +33,11 @@ export function useHeavyWork() {
   const [failed, setFailed] = useState(false);
   const any = Boolean(status?.items.length);
 
+  // The first look. After it only the clock and coming back to the window ask, not each new answer.
+  useEffect(() => {
+    if (document.visibilityState === "visible") void askHeavyWork().then((answer) => setStatus((last) => nextStatus(last, answer)));
+  }, []);
+
   useEffect(() => {
     if (sending) return;
     let stale = false;
@@ -40,7 +45,6 @@ export function useHeavyWork() {
       if (document.visibilityState !== "visible") return;
       void askHeavyWork().then((answer) => { if (!stale) setStatus((last) => nextStatus(last, answer)); });
     };
-    read();
     const timer = window.setInterval(read, any ? busy : quiet);
     document.addEventListener("visibilitychange", read);
     return () => { stale = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", read); };

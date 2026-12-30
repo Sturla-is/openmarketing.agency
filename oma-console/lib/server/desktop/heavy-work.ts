@@ -59,6 +59,7 @@ async function read<T>(name: string, schema: z.ZodType<T>, empty: T): Promise<T>
 const nothingAsked: z.infer<typeof control> = { paused: false, startNow: [] };
 const readTasks = async () => (await read("activity.json", activity, { items: [] })).items
   .flatMap((item) => { const checked = task.safeParse(item); return checked.success ? [checked.data] : []; });
+const readControl = () => read("control.json", control, nothingAsked);
 
 /**
  * Changes what the owner wants, from what is saved at this moment. The menu bar writes the same file, so when that changed
@@ -91,14 +92,14 @@ function changeControl(change: (saved: z.infer<typeof control>) => z.infer<typeo
   }
 }
 
-export async function readHeavyWork(): Promise<HeavyWorkStatus> {
-  const [tasks, { paused, startNow, ...rest }] = await Promise.all([readTasks(), read("control.json", control, nothingAsked)]);
+export async function readHeavyWork(reading = readTasks()): Promise<HeavyWorkStatus> {
+  const [tasks, { paused, startNow, ...rest }] = await Promise.all([reading, readControl()]);
   return { paused, cpuPercent: cpuPercent.parse(rest.cpuPercent), items: tasks.map((item) => ({ ...item, starting: item.state !== "running" && startNow.includes(item.id) })) };
 }
 
 /** How much of the computer OMA may use, for Settings; undefined outside the desktop app, which has no such setting, and while it can't be read or saved. */
 export async function readComputerShare() {
-  return isDesktop() && stateDir() ? readHeavyWork().then((status) => status.cpuPercent, () => undefined) : undefined;
+  return isDesktop() && stateDir() ? readControl().then((saved) => cpuPercent.parse(saved.cpuPercent), () => undefined) : undefined;
 }
 
 /** Who is signed in, or null. When that couldn't be checked it says so: then the bar stays, which it doesn't after signing out. */
@@ -126,6 +127,8 @@ export function heavyWorkResponse(call: Request, signedIn: () => Promise<unknown
         changeControl((saved) => ({ ...saved, startNow: [...new Set([...saved.startNow.filter((old) => tasks.some((item) => item.id === old)), wanted])] }));
       } else if (data.action === "share") changeControl((saved) => ({ ...saved, cpuPercent: data.percent }));
       else changeControl((saved) => ({ ...saved, paused: data.action === "pause" }));
+      // It is saved, so a list of tasks that can't be read doesn't make it a failure.
+      return json(await readHeavyWork(readTasks().catch(() => [])));
     }
     return json(await readHeavyWork());
   });
