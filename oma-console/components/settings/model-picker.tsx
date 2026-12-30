@@ -7,6 +7,7 @@ import { catalogRowFor, modelCatalog, type ModelCatalog, type ModelCatalogProvid
 import type { ProviderAuthStarted, ProviderAuthStatus } from "@/lib/settings/provider-auth";
 import { Button } from "@/components/ui/button";
 import { ClaudeSubscriptionGuide } from "@/components/settings/claude-subscription";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 
@@ -102,6 +103,7 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
   claudeKey?: string;
   onClaudeKey?: (reference: string) => void;
 }) {
+  const desktop = useDesktopMode();
   const row = catalog ? catalogRowFor(catalog, value) : undefined;
   // Every listed model shows in a select; a saved ID the list lacks, or "Other", keeps free text.
   const listed = row?.models ?? [];
@@ -137,7 +139,7 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
   return (
     <>
       <Field id={`${idPrefix}-provider`} label="Provider"
-        hint={failed ? "Couldn’t load the agent’s provider list. Enter a Hermes provider ID." : undefined}>
+        hint={failed ? `Couldn’t load the agent’s provider list. Enter a ${desktop ? "" : "Hermes "}provider ID.` : undefined}>
         {catalog ? (
           <>
             <NativeSelect id={`${idPrefix}-provider`} value={selected} required={!optional}
@@ -148,7 +150,7 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
                 {named.map((item) => <NativeSelectOption key={item.id} value={item.id}>{providerLabel(item)}</NativeSelectOption>)}
               </NativeSelectOptGroup>
               {custom.length > 0 && (
-                <NativeSelectOptGroup label="Hermes custom providers">
+                <NativeSelectOptGroup label={desktop ? "Your own providers" : "Hermes custom providers"}>
                   {custom.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
                 </NativeSelectOptGroup>
               )}
@@ -193,7 +195,7 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
       </Field>
       {showBaseUrl ? (
         <Field id={`${idPrefix}-base-url`} label="Provider base URL" wide
-          hint={fromHermes ? `From the Hermes custom provider “${row.name}”.`
+          hint={fromHermes ? `From ${desktop ? "your own" : "the Hermes custom"} provider “${row.name}”.`
             : baseUrlRequired ? undefined : "Optional. Leave blank for the provider’s standard endpoint."}>
           <Input id={`${idPrefix}-base-url`} name="baseUrl" type="url" value={value.baseUrl} required={baseUrlRequired}
             readOnly={fromHermes} onChange={(event) => onChange({ ...value, baseUrl: event.target.value })}

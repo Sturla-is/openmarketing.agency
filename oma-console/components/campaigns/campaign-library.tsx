@@ -11,6 +11,7 @@ import { campaignWord } from "@/app/onboarding/campaign-look";
 import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { campaignSetupPath } from "@/lib/shared/console-links";
 import { platformName, platformTile } from "@/lib/brand/platform-look";
@@ -68,6 +69,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
   saved?: SavedCampaignSummary[];
   changeRun?: ChangeRun;
 }) {
+  const desktop = useDesktopMode();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const progress = useOnboardingProgress(Boolean(onboarding));
@@ -131,7 +133,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
       ) : (
         <div className="empty-state campaign-empty">
           <h3>Campaign workspace unavailable</h3>
-          <p role={error ? "alert" : undefined}>{error ?? "Start the full Docker stack to access saved campaigns."}</p>
+          <p role={error ? "alert" : undefined}>{error ?? (desktop ? "OMA isn’t ready yet. Reload in a moment." : "Start the full Docker stack to access saved campaigns.")}</p>
         </div>
       )}
     </div>

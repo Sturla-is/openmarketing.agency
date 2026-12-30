@@ -14,6 +14,7 @@ import { finishInstructionsAction, finishStepAction, goBackAction, pickCampaignA
 import { leaveSetup } from "@/app/actions/leave-setup";
 import { CampaignChatContext, type ChatGuide } from "@/components/chat/campaign-chat-context";
 import { HermesChat } from "@/components/chat/hermes-chat";
+import { DesktopMode } from "@/components/shell/desktop-mode";
 import type { AgentStatus, ChatHistory } from "@/lib/chat/agent-chat";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
 import { missingNeeds, planConnections } from "@/lib/campaigns/campaign-tools-view";
@@ -63,7 +64,9 @@ function useFollow(version: string, waiting: boolean) {
   }, [router, version, looking]);
 }
 
-export function GuideView({ screen, version, status, history, tools, appLogin, badges, revision, instructions }: {
+export function GuideView({ desktop, screen, version, status, history, tools, appLogin, badges, revision, instructions }: {
+  /** This Console runs inside the desktop app. */
+  desktop: boolean;
   screen: FirstCampaign;
   /** What the screen was drawn from; another one means there is something new to show. */
   version: string;
@@ -214,7 +217,7 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
         <CampaignChatContext.Provider value={{
           crew: [], expanded: false, toggleExpanded: () => {}, side: { mode: "page", chatsHref: "" }, guide: steps,
         }}>
-          <HermesChat status={status} history={history} />
+          <DesktopMode.Provider value={desktop}><HermesChat status={status} history={history} /></DesktopMode.Provider>
         </CampaignChatContext.Provider>
       </main>
       {sailing && <ChartingRoute count={open.length} onDone={() => setSailing(false)} />}

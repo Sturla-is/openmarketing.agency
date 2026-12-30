@@ -13,6 +13,7 @@ import { readCampaignInstructions, refreshCampaignToolConnections, workspaceId, 
 import { loadChatHistory } from "@/lib/server/chat/chat-history";
 import { readFirstCampaign, screenVersion } from "@/lib/server/onboarding/first-campaign";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 import { GuideView } from "./guide-view";
 import "./guide.css";
@@ -55,7 +56,7 @@ async function Setup({ searchParams }: { searchParams: Search }) {
   const record = records.campaigns.find(({ id }) => id === campaign?.id);
   const configuration = record?.configuration;
   return (
-    <GuideView key={guide.chat} screen={screen} version={screenVersion(screen)} status={status} history={history}
+    <GuideView key={guide.chat} desktop={isDesktop()} screen={screen} version={screenVersion(screen)} status={status} history={history}
       tools={tools} appLogin={record?.appLogin} revision={configuration?.revision}
       badges={configuration?.asksBadges ? { mode: configuration.mode ?? "approve", chosen: configuration.badges ?? null } : undefined}
       instructions={instructions && { text: instructions.text, maxLength: instructions.maxLength }} />

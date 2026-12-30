@@ -4,6 +4,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { claudeKeyReference, claudeSignInUrl, onAgentComputer, type ClaudeSignIn } from "@/lib/settings/claude-sign-in";
@@ -51,6 +52,7 @@ export function ClaudeSubscriptionGuide({ id, keyField = "below", intro = true, 
   claudeKey: string;
   onClaudeKey: (reference: string) => void;
 }) {
+  const desktop = useDesktopMode();
   const [session, setSession] = useState<ClaudeSignIn>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -188,7 +190,7 @@ export function ClaudeSubscriptionGuide({ id, keyField = "below", intro = true, 
           <Button type="button" size="sm" variant="ghost" onClick={cancel}>{busy ? "Cancel" : "Close"}</Button>
         </div>
       </dialog>
-      <details>
+      {!desktop && <details>
         <summary>Use a terminal instead</summary>
         <ol>
           <li>Install Claude Code on your computer, if you don’t have it:
@@ -200,7 +202,7 @@ export function ClaudeSubscriptionGuide({ id, keyField = "below", intro = true, 
           <li>Copy the long-lived token it prints. It starts with <code>{CLAUDE_TOKEN_PREFIX}</code>.</li>
           <li>Paste it into the key field {keyField}, then save.</li>
         </ol>
-      </details>
+      </details>}
     </div>
   );
 }
