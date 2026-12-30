@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
 import { checkBrowsers, forgetBuildFolders } from '../src/payload.mjs';
 import { endChild, faults, servicesOf } from '../src/services.mjs';
+import { differences, findTools } from '../src/shipped.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const work = mkdtempSync(join(tmpdir(), 'oma packaging '));
@@ -242,6 +243,31 @@ test('a child that a signal ended counts as finished', { timeout: 20_000 }, asyn
   await once(deaf.stdout, 'data');
   assert.equal(await within(endChild(deaf, 200), 5000), 'ended');
   assert.equal(deaf.signalCode, 'SIGKILL');
+});
+
+test('a file of the revision that is missing or different in the app is found', () => {
+  const folder = join(work, 'part'), listing = "100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpart/a.mjs\n100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpart/preload/b.cjs\n100644 blob ce013625030ba8dba906f756967f9e9ca394464a\tpartner/c.py\n";
+  mkdirSync(join(folder, 'preload'), { recursive: true });
+  writeFileSync(join(folder, 'a.mjs'), 'hello\n'); // git's own number for these bytes is above
+  assert.deepEqual(differences(listing, 'part', folder), ['part/preload/b.cjs is missing']);
+  writeFileSync(join(folder, 'preload', 'b.cjs'), 'hello');
+  assert.deepEqual(differences(listing, 'part', folder), ['part/preload/b.cjs is another one']);
+  writeFileSync(join(folder, 'preload', 'b.cjs'), 'hello\n');
+  assert.deepEqual(differences(listing, 'part', folder), []);
+});
+
+test('a program that agents\' commands need and don\'t get is an error', () => {
+  const folders = ['one', join('two', 'bin'), 'three'].map(name => join(work, 'tools', name));
+  for (const folder of folders) mkdirSync(folder, { recursive: true });
+  const [chromium, git, ffprobe] = [join(folders[0], 'chrome-headless-shell'), join(folders[1], 'git'), join(folders[2], 'ffprobe')];
+  writeFileSync(chromium, '', { mode: 0o755 });
+  writeFileSync(git, '', { mode: 0o755 });
+  const list = [folders[0], join(work, 'tools', 'two'), folders[2]].join(':');
+  assert.throws(() => findTools(list), /has no ffprobe/);
+  writeFileSync(ffprobe, '', { mode: 0o644 });
+  assert.throws(() => findTools(list), /EACCES/);
+  chmodSync(ffprobe, 0o755);
+  assert.deepEqual(findTools(list), { 'chrome-headless-shell': chromium, git, ffprobe });
 });
 
 test('a program with a changed byte can\'t be in the app', mac, async () => {

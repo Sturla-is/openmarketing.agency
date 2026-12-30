@@ -24,8 +24,8 @@ Then prove it:
 
 ```sh
 npm run check            # every part starts on a Mac without developer tools, and all of OMA without a network
-npm run check:render     # a real short video, with OMA's film kit
-npm run check:dmg        # opens the DMG of the last build, checks every signature, starts the app and its agents' browser
+npm run check:render     # a real short video with OMA's film kit, in a real session of an agent
+npm run check:dmg        # opens the DMG of the last build, checks every signature, starts the app, renders in it too
 npm test                 # the scripts themselves
 ```
 

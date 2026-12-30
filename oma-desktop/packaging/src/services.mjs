@@ -38,7 +38,7 @@ export function servicesOf(root) {
   if (!pids.length) return [];
   const list = (...more) => new Map(ps([...more, '-o', 'pid=,command=', '-p', pids.join(',')]).map(line => /^\s*(\d+) (.*)$/.exec(line)).filter(Boolean).map(([, pid, text]) => [pid, text]));
   const commands = list(), all = list('-E');
-  return [...commands].map(([pid, command]) => ({ command, environment: (all.get(pid) ?? '').slice(command.length) }));
+  return [...commands].map(([pid, command]) => ({ pid: Number(pid), command, environment: (all.get(pid) ?? '').slice(command.length) }));
 }
 
 /** Opens a page in the agents' browser as an agent does, and returns its title. */

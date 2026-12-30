@@ -6,19 +6,19 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, constants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { cleanMac } from './clean-mac.mjs';
-import { files } from './macho.mjs';
-import { endChild, faults, openPage, servicesOf } from './services.mjs';
 import { run } from './files.mjs';
+import { files } from './macho.mjs';
+import { clone, freePort, startOma } from './oma.mjs';
+import { endChild, faults, openPage, servicesOf } from './services.mjs';
+import { checkShipped, findTools } from './shipped.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
-const clone = (from, to) => cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
 // A short path: the broker's socket has to fit in 103 characters.
 const work = realpathSync(mkdtempSync('/private/tmp/oma-check-')), payload = join(work, 'My Apps', 'payload'), home = join(work, 'home');
 const data = resolve(values.data ?? join(work, 'browsers')), dir = join(work, 'OMA Data');
@@ -37,8 +37,8 @@ async function check(name, action) {
   process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name} (${((Date.now() - start) / 1000).toFixed(1)} s) ${note}\n`);
 }
 const expect = (value, message) => { if (!value) throw new Error(message); return value; };
-const freePort = () => new Promise(done => { const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)); }); });
 
+await check('the sandbox part and the session files are the ones of its revision', () => checkShipped(payload));
 const { prepare } = await import(pathToFileURL(at('start/first-start.mjs')).href);
 let ready;
 await check('first start: the downloads', async () => { ready = await prepare({ payload, data }); return Object.keys(info.firstStart).join(', '); });
@@ -54,6 +54,11 @@ const tool = (name, ...args) => mac.run(at(`bin/${name}`), args, options);
 for (const [name, argument] of [['node', '--version'], ['npm', '--version'], ['npx', '--version'], ['python3', '--version'], ['ffmpeg', '-version'], ['ffprobe', '-version'], ['uv', '--version'], ['rg', '--version'], ['gh', '--version']]) {
   await check(`starts: ${name}`, () => tool(name, argument));
 }
+await check('agents\' commands get Chromium, git and FFprobe', async () => {
+  const found = findTools(ready.env.OMA_DESKTOP_TOOLS);
+  for (const [name, file] of Object.entries(found)) await mac.run(file, [name === 'ffprobe' ? '-version' : '--version'], options);
+  return Object.keys(found).join(', ');
+});
 await check('starts: the agent', () => mac.run(at('agent/bin/hermes'), ['--version'], { ...options, env: { ...env, HERMES_HOME: join(home, 'h') } }));
 await check('the agent\'s Python packages load', () => mac.run(at('bin/python3'), ['-c',
   'import ssl, sqlite3, numpy, PIL, lxml, cryptography, uvloop, tornado.speedups; numpy.linalg.inv(numpy.eye(3)); print("numpy", numpy.__version__, "and 7 more")'],
@@ -101,33 +106,14 @@ print(listener.getsockname()[1], flush=True); sys.stdin.read(); running.close()`
 // The whole of OMA, as the app starts it: its helper, with the agent and the Console copied to the data folder. It gets no
 // network, so whatever it still wanted to download or update would fail here.
 await check('OMA starts without any network', async () => {
-  const names = ['gateway', 'workspace', 'dashboard', 'console', 'appManager', 'camofox'], ports = Object.fromEntries(await Promise.all(names.map(async name => [name, await freePort()])));
-  const agentDir = join(dir, '.oma', 'agent-runtime', 'releases', 'check'), consoleDir = join(dir, '.oma', 'console-runtime', 'check'), start = Date.now();
-  for (const [from, to] of [[at(info.agent), agentDir], [at(info.console), consoleDir]]) { mkdirSync(join(to, '..'), { recursive: true, mode: 0o700 }); clone(from, to); }
-  const copied = Date.now() - start;
-  const helper = mac.startOffline(at('helper/oma-helper'), [], { env: { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' }, cwd: dir, stdio: 'pipe' });
-  const ended = new Promise(done => helper.once('close', done));
-  let log = '';
-  helper.stderr.on('data', text => { log += text; });
+  const oma = await startOma({ payload, tools: ready.env, dir, home, start: mac.startOffline });
   try {
-    await new Promise((done, fail) => {
-      let lines = '';
-      helper.stdout.on('data', text => { lines += text; if (lines.includes('"event":"ready"')) done(); });
-      ended.then(() => fail(new Error(`The helper ended.\n${lines}\n${log.slice(-1500)}`)));
-      setTimeout(() => fail(new Error(`Not ready after 5 minutes.\n${lines}\n${log.slice(-1500)}`)), 300_000).unref();
-      helper.stdin.write(`${JSON.stringify({ dir, agentDir, consoleDir, ...(info.browser && { browserDir: at(info.browser) }), node: at(info.node), ports, maxAgents: 2, desktop: { ...ready.env, OMA_DESKTOP: '1', OMA_DESKTOP_DIR: dir, OMA_DESKTOP_STATE_DIR: join(dir, '.oma', 'desktop'), OMA_SANDBOX_BACKEND: 'desktop' } })}\n`);
-    });
-    const seconds = ((Date.now() - start) / 1000).toFixed(0), page = await fetch(`http://127.0.0.1:${ports.console}/`);
+    const page = await fetch(`http://127.0.0.1:${oma.ports.console}/`);
     expect(page.ok && (await page.text()).includes('<html'), `The Console answered ${page.status}.`);
-    const missing = faults(servicesOf(helper.pid), join(dir, '.oma', 'desktop'));
+    const missing = faults(servicesOf(oma.pid), join(dir, '.oma', 'desktop'));
     expect(!missing.length, `${missing.join('\n')}`);
-    return `ready after ${seconds} s, ${(copied / 1000).toFixed(0)} s of it for the copies; the gateway and the broker have their settings`;
-  } finally {
-    helper.stdin.write('{"do":"stop"}\n'); // it stops every part itself, and then ends
-    const late = setTimeout(() => helper.kill('SIGKILL'), 90_000);
-    await ended;
-    clearTimeout(late);
-  }
+    return `ready after ${oma.seconds.toFixed(0)} s, ${oma.copied.toFixed(0)} s of it for the copies; the gateway and the broker have their settings`;
+  } finally { await oma.stop(); }
 });
 await check('nothing wrote into the app\'s own folder', () => {
   const after = state(), changed = [...new Set([...before.keys(), ...after.keys()])].filter(file => before.get(file) !== after.get(file));
