@@ -69,6 +69,7 @@ if ! runs || ! cmp -s "$here/requirements.txt" "$kit/.installed"; then
   fi
   cp "$here/requirements.txt" "$kit/.installed"
 fi
+cd "$kit"                                         # macOS's bash keeps the next lines for a moment in the folder it is in
 cat > "$kit/run" <<RUN
 #!/bin/sh
 # ./run <tool> [arguments]: one of the clip tools with its own packages
