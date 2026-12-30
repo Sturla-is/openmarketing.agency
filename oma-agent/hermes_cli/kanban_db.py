@@ -1017,6 +1017,9 @@ def _new_task_id() -> str:
 
 def _claimer_id() -> str:
     """Return a ``host:pid`` string that identifies this claimer."""
+    if os.environ.get("OMA_DESKTOP") == "1":
+        # A Mac takes another host name in another network, and OMA would no longer know its own workers.
+        return f"this-computer:{os.getpid()}"
     import socket
     try:
         host = socket.gethostname() or "unknown"
@@ -2398,6 +2401,7 @@ def release_stale_claims(
         "WHERE status = 'running' AND claim_expires IS NOT NULL "
         "  AND claim_expires < ?", (now,),
     ).fetchall()
+    from hermes_cli import desktop_power
     from hermes_cli.kanban_owner_recovery import owner_reclaim_blocked, owner_reclaim_blocked_after_kill, reclaim_error
     for row in stale:
         if owner_reclaim_blocked(conn, row["id"]):
@@ -2406,7 +2410,9 @@ def release_stale_claims(
         hb = _to_epoch(row["last_heartbeat_at"])
         # Backstop: a heartbeat older than the max-stale threshold means no
         # observable progress — reclaim even if the PID is alive (logic loop).
-        heartbeat_stale = hb is not None and (now - hb) > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS
+        # On the owner's computer only awake time counts: a heartbeat isn't old because the lid was closed.
+        quiet = None if hb is None else desktop_power.quiet_seconds(row) if desktop_power.desktop() else now - hb
+        heartbeat_stale = quiet is not None and quiet > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS
         started_at = _row_get(row, "worker_started_at")
         if (host_local and row["worker_pid"] and _worker_alive(row["worker_pid"], started_at)
                 and not heartbeat_stale):
@@ -2461,7 +2467,7 @@ def release_stale_claims(
         _record_task_failure(
             conn, row["id"], error,
             outcome="reclaimed", failure_limit=failure_limit,
-            release_claim=False, end_run=False,
+            release_claim=False, end_run=False, infrastructure=desktop_power.stopped_by_break(row["claim_lock"]),
             event_payload_extra={"worker_pid": _opt_int(row["worker_pid"]), "retry_status": retry_status},
         )
         # Post-commit observer; every non-reclaim branch ``continue``d above.

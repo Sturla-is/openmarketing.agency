@@ -25,6 +25,7 @@ from typing import Mapping
 from typing import Optional
 from typing import TYPE_CHECKING
 
+from hermes_cli import desktop_power
 from hermes_cli.quiet_single_query import KANBAN_WORKER_EXIT_TRAILER
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_host_storage import is_host_storage_output
@@ -675,7 +676,8 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
             continue
         # Runtime is per attempt: ``tasks.started_at`` records the FIRST start,
         # so retries must be measured from the active task_runs row.
-        elapsed = now - (_kb._to_epoch(row["active_started_at"]) or now)  # unreadable clock: never kill
+        elapsed = (desktop_power.run_seconds(row) if desktop_power.desktop()  # there, only awake time counts
+                   else now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable clock: never kill
         limit = int(row["max_runtime_seconds"])
         if elapsed < limit:
             continue
@@ -787,12 +789,14 @@ def detect_stale_running(
             continue
         if row["active_started_at"] is None:
             continue
-        elapsed = now - (_kb._to_epoch(row["active_started_at"]) or now)  # unreadable clock: never reclaim
+        elapsed = (desktop_power.run_seconds(row) if desktop_power.desktop()  # there, only awake time counts
+                   else now - (_kb._to_epoch(row["active_started_at"]) or now))  # unreadable clock: never reclaim
         if elapsed < stale_timeout_seconds:
             continue
 
         last_hb = _kb._to_epoch(row["last_heartbeat_at"])
-        hb_age = (now - last_hb) if last_hb is not None else None
+        hb_age = (None if last_hb is None else desktop_power.quiet_seconds(row) if desktop_power.desktop()
+                  else now - last_hb)
         if hb_age is not None and hb_age < _STALE_HEARTBEAT_GAP_SECONDS:
             continue
 
@@ -1151,6 +1155,12 @@ def _classify_dead_worker(
         # A worker or owner that predates the exit code (or could not record it) still said
         # in its own words that the host's disk refused the write.
         return _host_storage_dead_worker(pid, claimer, dead.code)
+    if not dead.rate_limited and desktop_power.stopped_by_break(claimer):
+        # The owner's computer slept, had no internet or closed OMA: requeue and count nothing, as for an unreachable
+        # AI service.
+        return _DeadWorker(dead.kind, dead.code, _kb.RATE_LIMITED_REQUEUE_ERROR, "rate_limited",
+                           {"pid": pid, "claimer": claimer, "exit_code": dead.code, "computer_break": True},
+                           rate_limited=True)
     if task_id and not dead.rate_limited:
         worker_output = _worker_final_output(task_id, board=board)
         if worker_output:
@@ -1286,7 +1296,10 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
             # Launch-window grace so a freshly-spawned worker isn't reclaimed
             # before its PID is visible on /proc.
             started_at = _kb._to_epoch(_kb._row_get(row, "started_at"))
-            if started_at is not None and time.time() - started_at < _kb._resolve_crash_grace_seconds():
+            age = None if started_at is None else time.time() - started_at
+            if age is not None and age < 0 and desktop_power.desktop():
+                age = desktop_power.run_seconds(row)  # the computer's clock was set back
+            if age is not None and age < _kb._resolve_crash_grace_seconds():
                 continue
             if _worker_alive(row["worker_pid"], _kb._row_get(row, "worker_started_at")):
                 continue
@@ -2334,6 +2347,8 @@ def _run_reclaim_phase(
     board: Optional[str] = None,
 ) -> None:
     """Reclaim stale/orphaned/crashed/timed-out running tasks, then promote."""
+    if desktop_power.desktop():
+        desktop_power.watch_workers(conn)
     reap_worker_zombies()
     result.reaped_terminal_workers = reap_terminal_workers(conn)
     result.reclaimed = _kb.release_stale_claims(conn, failure_limit=failure_limit)
@@ -2513,6 +2528,8 @@ def _dispatch_once_locked(
         conn, result, stale_timeout_seconds=stale_timeout_seconds,
         failure_limit=failure_limit, reconcile_orphans=reconcile_orphans, board=board,
     )
+    if desktop_power.on_break():
+        return result  # the computer sleeps or has no internet: a new worker could only fail
     may_spawn, spawn_budget = _tick_spawn_budget(
         conn, result, max_spawn=max_spawn, max_in_progress=max_in_progress, board=board,
     )
