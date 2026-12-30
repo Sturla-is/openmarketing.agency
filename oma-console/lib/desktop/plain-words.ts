@@ -28,6 +28,8 @@ const whole: [RegExp, string][] = [
   // OMA answered here. Only its channels don't run, and that can stay so: it isn't "still starting".
   [/^the gateway is offline\. saved changes/i, "Channels aren’t running yet. Saved changes apply when they start."],
   [/^gateway offline$/i, "Not running yet"],
+  // An agent without channels: trying again doesn't bring them.
+  [/^(?:channels|linking whatsapp) requires an? .*running OMA Agent/i, "Update OMA to use Channels."],
   ...notAnswering.map((pattern): [RegExp, string] => [pattern, stillStarting]),
   [/^publication reviews require oma-agent/i, "Update OMA to review publications here."],
   [/account requires a passkey/i, "This account needs a passkey, so OMA can’t link it."],

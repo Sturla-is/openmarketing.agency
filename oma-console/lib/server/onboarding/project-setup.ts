@@ -116,6 +116,9 @@ export async function sendProjectSetup(userId: string, answers: CompletedAnswers
   return { ...result, error: `${started} ${link ?? "your earlier details"}. Reload this page to carry on with ${link ? "it" : "them"}.` };
 }
 
+// Outside `plain`, which may replace all of a message: the owner needs no second try at the link.
+const linkSaved = "Your link is saved. ";
+
 async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: string): Promise<Delivery> {
   const url = setup.websiteUrl ?? setup.githubUrl;
   const files = setup.files?.length ? { files: setup.files.map(({ id }) => id) } : {};
@@ -126,11 +129,11 @@ async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: str
     const board = z.object({ state: z.literal("ready") }).safeParse(
       await workspaceRequest("/workspace/onboarding/start", start, "POST"),
     );
-    if (!board.success) return { ok: false, error: plain("Your link is saved. oma-agent returned an invalid onboarding board.") };
+    if (!board.success) return { ok: false, error: linkSaved + plain("oma-agent returned an invalid onboarding board.") };
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
     return { ok: false, status: error.status,
-      error: [409, 422].includes(error.status) ? error.message : plain("Your link is saved. Check oma-agent and try again.", error) };
+      error: [409, 422].includes(error.status) ? error.message : linkSaved + plain("Check oma-agent and try again.", error) };
   }
 
   getDb().prepare(`

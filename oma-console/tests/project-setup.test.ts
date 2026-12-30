@@ -27,6 +27,7 @@ const requests: {
   path: string | undefined; method: string | undefined; url: string; description?: string; files?: string[]; saved: boolean;
 }[] = [];
 let responseStatus = 200;
+let board: object = { state: "ready" };
 const server = createServer(async (request, response) => {
   const parts: Buffer[] = [];
   for await (const part of request) parts.push(part);
@@ -36,7 +37,7 @@ const server = createServer(async (request, response) => {
     saved: Boolean(db.prepare("SELECT 1 FROM users WHERE json_extract(onboarding_state, '$.delivery.turnId') IS NOT NULL").get()),
   });
   response.writeHead(responseStatus, { "Content-Type": "application/json" });
-  response.end(JSON.stringify(responseStatus === 200 ? { state: "ready" } : { message: "Workspace unavailable" }));
+  response.end(JSON.stringify(responseStatus === 200 ? board : { message: "Workspace unavailable" }));
 });
 
 before(async () => {
@@ -53,6 +54,7 @@ beforeEach(() => {
   db.exec("DELETE FROM users");
   requests.length = 0;
   responseStatus = 200;
+  board = { state: "ready" };
 });
 
 after(async () => {
@@ -185,6 +187,24 @@ test("the desktop app names OMA in that message and leaves the owner's own link 
     const changed = await sendProjectSetup(id, { ...started, githubUrl: "https://github.com/example/other" });
     assert.equal(changed.ok ? "" : changed.error,
       `${by} already started from https://github.com/example/oma-agent. Reload this page to carry on with it.`);
+  }
+});
+
+test("the owner reads that the link is saved, whatever goes wrong after it", async (t) => {
+  t.after(() => { delete process.env.OMA_DESKTOP; });
+  board = { state: "unknown" };
+  for (const [desktop, status, words] of [
+    [true, 200, "Your link is saved. Something went wrong. Try again."],
+    [true, 503, "Your link is saved. OMA is still starting. Try again in a moment."],
+    [false, 200, "Your link is saved. oma-agent returned an invalid onboarding board."],
+    [false, 503, "Your link is saved. Check oma-agent and try again."],
+  ] as const) {
+    if (desktop) process.env.OMA_DESKTOP = "1"; else delete process.env.OMA_DESKTOP;
+    db.exec("DELETE FROM users");
+    db.prepare("INSERT INTO users (id, email, hashed_password) VALUES ('owner', 'owner@example.test', 'fixture-hash')").run();
+    responseStatus = status;
+    const delivery = await sendProjectSetup("owner", { status: "done", websiteUrl: "https://bluebird.test/", githubUrl: null });
+    assert.equal(delivery.ok ? "" : delivery.error, words);
   }
 });
 

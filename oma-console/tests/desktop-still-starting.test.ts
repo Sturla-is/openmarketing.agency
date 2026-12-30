@@ -44,7 +44,7 @@ const { Problem, StillStarting } = require("../components/shell/still-starting")
 const { CampaignLibrary } = require("../components/campaigns/campaign-library") as typeof import("../components/campaigns/campaign-library");
 const { ApprovalQueue } = require("../app/(console)/(workspace)/approvals/approval-queue") as typeof import("../app/(console)/(workspace)/approvals/approval-queue");
 const { CampaignOverviewPanel } = require("../components/campaigns/campaign-overview") as typeof import("../components/campaigns/campaign-overview");
-const { HermesChat } = require("../components/chat/hermes-chat") as typeof import("../components/chat/hermes-chat");
+const { ChatProblem, HermesChat } = require("../components/chat/hermes-chat") as typeof import("../components/chat/hermes-chat");
 const { ChannelsSettings } = require("../components/channels/channels-settings") as typeof import("../components/channels/channels-settings");
 const { HomeView } = require("../app/(console)/(workspace)/home/home-view") as typeof import("../app/(console)/(workspace)/home/home-view");
 const { plain } = require("../lib/server/desktop/plain") as typeof import("../lib/server/desktop/plain");
@@ -94,6 +94,8 @@ test("messages for someone who runs a server become plain ones", () => {
     ["Couldn’t read campaign activity from oma-agent. Try refreshing.", stillStarting],
     ["This account requires a passkey. Use the local Hermes WhatsApp setup to link it.", "This account needs a passkey, so OMA can’t link it."],
     ["Couldn’t check whether Maintenance asked to change the host. Reload the page to try again.", stillStarting],
+    ["Channels requires a running OMA Agent with channel settings support.", "Update OMA to use Channels."],
+    ["Linking WhatsApp requires an updated, running OMA Agent.", "Update OMA to use Channels."],
     ["Publication reviews require oma-agent 20.", "Update OMA to review publications here."],
     ["The gateway could not start this channel. Check the credentials and agent logs.", "OMA could not start this channel. Check the credentials."],
   ]) assert.equal(plainWords(text), plain);
@@ -177,6 +179,23 @@ test("the chat says it once, with Try again", async () => {
   const server = await chat(false);
   assert.ok(server.includes("Couldn’t load conversation history from oma-agent.") && server.includes("Check connection</button>"));
   assert.ok(!server.includes(stillStarting));
+});
+
+test("while OMA isn't ready, the chat still says what happened to the person's own message", () => {
+  const problem = (desktop: boolean, props: Partial<Parameters<typeof ChatProblem>[0]>, message = stillStarting) =>
+    render(desktop, createElement(ChatProblem, { error: "", status: { ready: false, message }, unsent: false, ...props }));
+  const line = (text: string) => `<p class="form-error chat-error" role="alert">${text}</p>`;
+  const failed = "Maintenance is busy. Your draft is still in the composer.";
+  assert.equal(problem(true, { error: failed, history: stillStarting }), line(failed));
+  assert.equal(problem(true, { history: stillStarting }), "", "the composer says that already");
+  // The send itself failed because OMA wasn't ready: not the same line twice, but that the message still waits here.
+  assert.equal(problem(true, { error: stillStarting, unsent: true }), line("Your message wasn’t sent. You can retry it when OMA is ready."));
+  assert.equal(problem(true, { error: stillStarting }), "");
+  const ready = { status: { ready: true } } as const;
+  assert.equal(problem(true, { ...ready, error: failed, history: stillStarting }), line(failed));
+  assert.equal(times(problem(true, { ...ready, history: stillStarting }), "Try again</button>"), 1);
+  const offline = "Couldn’t reach oma-agent.";
+  for (const props of [{ error: offline, unsent: true }, { history: offline }]) assert.equal(problem(false, props, offline), line(offline), "a server says it as before");
 });
 
 test("Approvals says it once, however many of its reads fail", async () => {

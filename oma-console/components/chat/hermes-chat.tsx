@@ -212,6 +212,25 @@ const subscribeToTab = (notify: () => void) => {
   return () => window.removeEventListener("storage", notify);
 };
 
+/** What went wrong here. While OMA isn't ready, the desktop app's composer says so once; the person's own turn still counts. */
+export function ChatProblem({ error, history, status, unsent }: {
+  /** The turn's own error. */
+  error: string;
+  /** Why the saved chat couldn't be read. */
+  history?: string;
+  status: AgentStatus;
+  /** A message waits here that OMA didn't get. */
+  unsent: boolean;
+}) {
+  const desktop = useDesktopMode();
+  if (desktop && !status.ready) {
+    const own = error !== status.message ? error : unsent ? "Your message wasn’t sent. You can retry it when OMA is ready." : "";
+    return own && <p className="form-error chat-error" role="alert">{own}</p>;
+  }
+  return (error || history) && <Problem error={error ? undefined : history}>
+    <p className="form-error chat-error" role="alert">{error || history}</p></Problem>;
+}
+
 export function HermesChat({
   status, history, campaignId, asset, notifyChannels, onboarding,
 }: {
@@ -825,8 +844,7 @@ export function HermesChat({
         {!handle && " This chat will resume when the results arrive."}
       </p>}
       {unavailable && !error && <p className="runtime-progress" role="status">Couldn’t refresh session activity.</p>}
-      {(error || history.error) && (status.ready || !desktop) && <Problem error={error ? undefined : history.error}>
-        <p className="form-error chat-error" role="alert">{error || history.error}</p></Problem>}
+      <ChatProblem error={error} history={history.error} status={status} unsent={Boolean(pending && !handle && !sending)} />
       {guidanceError && <p className="form-error chat-error" role="status">{guidanceError}</p>}
       {!status.ready ? (
         <div className="runtime-composer runtime-chat-offline" data-starting={desktop || undefined}>
