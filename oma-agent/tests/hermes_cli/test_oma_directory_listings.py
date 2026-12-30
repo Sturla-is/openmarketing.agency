@@ -1684,10 +1684,8 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
     sent, window, tabs = [], {"state": "closed"}, [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
 
     class Reply:
-        ok = True
-
         def __init__(self, body, status_code=200):
-            self._body, self.status_code = body, status_code
+            self._body, self.status_code, self.ok = body, status_code, status_code < 400
 
         def json(self):
             return self._body
@@ -1700,6 +1698,8 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
         if path == "/oma/window":
             if window["state"] == "unknown":
                 return Reply({"error": "Not found"}, 404)
+            if window["state"] == "busy":
+                return Reply({"error": "The browser didn't start."}, 503)
             if method == "POST":
                 window["state"] = "opening" if kwargs["json"]["open"] else "done"
             return Reply(dict(window))
@@ -1760,7 +1760,11 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
                  lambda: campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": True})):
         with pytest.raises(WorkspaceError, match="Restart OMA") as broken:
             call()
-        assert broken.value.status == 503
+        assert broken.value.status == 502  # it will not pass, so Approvals shows the words
+    window["state"] = "busy"
+    with pytest.raises(WorkspaceError, match="did not answer") as passing:
+        campaign_live_screen(root, "demo", publication_id)
+    assert passing.value.status == 503
     window["state"] = "closed"
     tabs[:] = [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
     window["error"] = "spawn failed"
@@ -1768,6 +1772,60 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
     for wrong in ({"type": "window"}, {"type": "window", "open": "yes"}, {"type": "window", "open": True, "url": "x"}):
         with pytest.raises(WorkspaceError, match="Open the window"):
             campaign_live_browser(root, "demo", publication_id, wrong)
+
+
+def test_on_the_desktop_done_on_one_card_leaves_the_window_to_the_card_the_person_still_works_on(tmp_path, monkeypatch):
+    from hermes_cli.oma_campaigns import directory_live
+
+    window, waiting, told = {"state": "closed"}, {"card-a", "card-b", "card-c"}, []
+
+    class Browser(directory_live._Camofox):
+        def __init__(self, *_):
+            self._user = "oma-demo__publisher"
+
+        def window(self, opened=None):
+            if opened is not None:
+                told.append(opened)
+                window["state"] = "open" if opened else "done"
+            return dict(window)
+
+    def step(_home, _campaign, card):
+        if card not in waiting:
+            raise directory_live.LiveBrowserError(409, "This listing is not waiting for you in the browser.")
+        return {"url": f"https://{card}.example/submit", "reason": "Sign in"}
+
+    def press(card, opened):
+        return directory_live.act(tmp_path, "demo", card, {"type": "window", "open": opened})["state"]
+
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    monkeypatch.setattr(directory_live, "_Camofox", Browser)
+    monkeypatch.setattr(directory_live, "_CamofoxTab", lambda *_: None)
+    monkeypatch.setattr(directory_live, "_step", step)
+    monkeypatch.setattr(directory_live, "keep_open", lambda *_: True)
+    monkeypatch.setattr(directory_live, "real_browser", lambda *_: False)
+
+    # Opened from B. A never opened it, but its Done says so too.
+    assert press("card-b", True) == "open"
+    assert press("card-a", False) == "open"
+    assert told == [True]
+    # Both are on the person's screen. Done on both at once, before OMA knows that either step is over.
+    assert directory_live.screen(tmp_path, "demo", "card-a")["state"] == "open"
+    assert press("card-b", False) == "open"
+    assert press("card-a", False) == "done"
+    # C waits too, but nobody has looked at it: the window doesn't stay on the screen for that.
+    assert press("card-a", True) == "open"
+    assert press("card-a", False) == "done"
+    # B is over from elsewhere, such as the chat.
+    assert press("card-b", True) == "open"
+    assert press("card-a", True) == "open"
+    waiting.remove("card-b")
+    assert press("card-a", False) == "done"
+    # The person has closed the window, so what they looked at in it doesn't count for the next one.
+    waiting.add("card-b")
+    assert press("card-b", True) == "open"
+    window["state"] = "closed"
+    assert press("card-a", True) == "open"
+    assert press("card-a", False) == "done"
 
 
 def test_asking_a_person_closes_finished_cards_tabs_but_keeps_every_asked_page(directory_campaign, monkeypatch):

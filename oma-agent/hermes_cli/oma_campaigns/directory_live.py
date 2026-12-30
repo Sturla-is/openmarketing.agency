@@ -262,6 +262,8 @@ class _Camofox:
                                     **loopback_request_kwargs(url), **kwargs)
         if response.status_code == 404:
             raise _TabGone(410, f"The publisher's tab on {self._asked} is no longer open.")
+        if response.status_code == 503 and _desktop():  # it still starts, or it is busy with a move
+            raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.")
         if not response.ok:
             raise LiveBrowserError(502, "The browser refused that action.")
         return response
@@ -277,7 +279,7 @@ class _Camofox:
                 return self._call("GET", "/oma/window", params={"userId": self._user}).json()
             return self._call("POST", "/oma/window", json={"userId": self._user, "open": opened}).json()
         except _TabGone as exc:  # not the app's own browser: no page is gone, so OMA must not open it again
-            raise LiveBrowserError(503, "OMA's browser can't open a window. Restart OMA.") from exc
+            raise LiveBrowserError(502, "OMA's browser can't open a window. Restart OMA.") from exc
 
     def _with_person(self) -> bool:
         """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
@@ -507,7 +509,7 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
     if real_browser(home, campaign_id):
         raise LiveBrowserError(409, "The publisher uses your Chrome here: use the picture below.")
     if _desktop():
-        return _window(home, campaign_id, step)
+        return _window(home, campaign_id, publication_id, step)
     try:
         with _CamofoxTab(home, campaign_id, step) as tab:
             shown = tab.screen()
@@ -520,10 +522,22 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
         raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.") from exc
 
 
-def _window(home: Path, campaign_id: str, step: dict, opened: bool | None = None) -> dict:
+# By publisher: the cards a person has looked at while its window is open. The window is one for all of them.
+_at_work: dict[str, set[str]] = {}
+
+
+def _waits(home: Path, campaign_id: str, card: str) -> bool:
+    try:
+        return bool(_step(home, campaign_id, card))
+    except LiveBrowserError:
+        return False
+
+
+def _window(home: Path, campaign_id: str, card: str, step: dict, opened: bool | None = None) -> dict:
     """The publisher's browser as a normal window on the person's own computer, in place of its screen.
 
-    Opening takes some seconds, so this answers at once with the state and the Console asks again.
+    Opening takes some seconds, so this answers at once with the state and the Console asks again. Done on one card
+    leaves the window with the person while they are at work for another: its sign-in may be half done.
     """
     try:
         with _Camofox(home, campaign_id) as browser:
@@ -532,8 +546,15 @@ def _window(home: Path, campaign_id: str, step: dict, opened: bool | None = None
             if opened is not False and shown["state"] in ("closed", "open", "done"):
                 _CamofoxTab(home, campaign_id, step)  # a tab that is gone says so, and OMA opens its page again
                 keep_open(home, campaign_id, step)
-            if opened is not None:
+            cards = _at_work.setdefault(browser._user, set())
+            if shown["state"] not in ("opening", "open"):
+                cards.clear()
+            if opened is False:
+                cards.discard(card)  # before the look at the others: of two at once, the last one ends it
+            if opened or opened is False and not any(_waits(home, campaign_id, other) for other in list(cards)):
                 shown = browser.window(opened)
+            if opened is not False and shown["state"] in ("opening", "open"):
+                cards.add(card)
         return {"mode": "window", "state": shown["state"], "failed": bool(shown.get("error")), "url": step["url"],
                 "reason": step["reason"]}
     except (OSError, TimeoutError, ValueError, KeyError) as exc:
@@ -554,7 +575,7 @@ def act(home: Path, campaign_id: str, publication_id: str, action: object) -> di
     if _desktop() and isinstance(action, dict) and action.get("type") == "window":
         if set(action) != {"type", "open"} or type(action["open"]) is not bool or real_browser(home, campaign_id):
             raise LiveBrowserError(422, "Open the window, or say you are done with it.")
-        return _window(home, campaign_id, step, action["open"])
+        return _window(home, campaign_id, publication_id, step, action["open"])
     if not isinstance(action, dict) or action.get("type") not in ("click", "drag", "text", "key", "scroll"):
         raise LiveBrowserError(422, "Send a click, drag, text, key or scroll.")
     try:
