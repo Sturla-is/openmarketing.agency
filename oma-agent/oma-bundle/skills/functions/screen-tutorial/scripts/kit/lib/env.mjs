@@ -6,7 +6,7 @@
 //   3200x1800 take takes about 130 MB per thread, and ffmpeg starts 1.5 threads per CPU;
 // - a short temp folder: Chromium puts its singleton socket under TMPDIR, and a socket path over 107 bytes fails
 //   (an OMA agent's TMPDIR is a long path under .oma/agent/...). In a session of OMA's desktop app /tmp is closed, and
-//   its own TMPDIR stays.
+//   its own TMPDIR stays, however long: the kit starts chrome-headless-shell, which has no singleton socket.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 
 export const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

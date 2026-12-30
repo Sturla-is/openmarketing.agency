@@ -112,7 +112,8 @@ node_modules/.bin/playwright install chromium
 # Start it once: a browser that cannot start fails every take later. On a server without the NSS libraries,
 # use a copy that another installed browser brings (Firefox, Thunderbird) when there is one.
 ld_extra=""
-short=/tmp; [ -w /tmp ] || short="${TMPDIR:-/tmp}"  # a session of OMA's desktop app has only its own temporary folder
+# As lib/env.mjs does: /tmp, or where no folder can be made there (OMA's desktop app), the session's own temporary folder.
+if probe="$(mktemp -d /tmp/oma-tut-XXXXXX 2>/dev/null)"; then short=/tmp; rmdir "$probe"; else short="${TMPDIR:-/tmp}"; fi
 try_browser() { local ld="${LD_LIBRARY_PATH:-}"; [ -z "$1" ] || ld="$1${ld:+:$ld}"
   LD_LIBRARY_PATH="$ld" TMPDIR="$short" node -e "require('playwright').chromium.launch().then(b => b.close()).catch(e => { console.error(String(e.message).split('\n').slice(0, 6).join('\n')); process.exit(1) })"; }
 if ! err="$(try_browser "" 2>&1)"; then
