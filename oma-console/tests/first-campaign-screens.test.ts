@@ -43,6 +43,21 @@ const tools = (integrations: ToolIntegration[], connections: Record<string, bool
 const connect = (setup: Parameters<typeof campaign>[0], initial?: CampaignToolConnections, props: Partial<ComponentProps<typeof ConnectStep>> = {}) =>
   render(createElement(ConnectStep, { campaign: campaign(setup), initial, revision: "a".repeat(64), retrying: false, onSetUpAgain: noop, onReady: noop, ...props }));
 
+test("an app that OMA installs itself is not the owner's to connect while the plan is written", () => {
+  const app = (state?: string): ToolIntegration => ({ ...row("wordpress", "WordPress"), local: true, local_status: state ?? "missing",
+    deployments: state ? [{ instance_id: "inst_0123456789ab", app_id: "wordpress", deployment_id: "74f98ef1-888f-4fb8-ad4e-89eb1c38ff1c", state, url: "http://wordpress.localhost:3000" }] : [] });
+  const questions = [{ id: "own", ask: "Install one?", multiple: false, suggested: [], options: [
+    { id: "yes", label: "Yes", alone: false, tool: true, install: "wordpress" }, { id: "no", label: "No", alone: false, tool: false }] }];
+  const show = (answer: string, shown: ToolIntegration, more: ToolIntegration[] = [row("gmail", "Gmail")]) =>
+    connect("planning", tools([...more, shown], { gmail: false }, { early: true }), { campaign: { ...campaign("planning"), questions, answers: { own: [answer] } } });
+  const ready = show("yes", app("running"));
+  assert.match(text(ready), /always uses Gmail, so you can connect it now\..*Installed\. I’ll connect it once the plan is ready\./);
+  assert.doesNotMatch(ready, /aria-label="Connect: WordPress"/);
+  assert.match(text(show("yes", app())), /I’ll connect it once it’s installed and the plan is ready\./);
+  assert.match(text(show("yes", app("running"), [])), /Last step\. I connect its apps once the plan is ready\./);
+  assert.match(show("no", app("running")), /aria-label="Connect: WordPress"/, "their own blog is still theirs to connect");
+});
+
 test("OMA suggests the first campaign, and leaves the choice of a later one to the owner", () => {
   const pick = (later: boolean) => render(createElement(PickStep, {
     ideas, pick: ideas[0], chosen: "idea-1", done: false, later, revising: false, onChoose: noop,
