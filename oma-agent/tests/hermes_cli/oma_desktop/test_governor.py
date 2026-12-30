@@ -480,13 +480,15 @@ def test_a_film_that_somebody_stopped_stays_stopped_after_a_pause(desk):
     assert not desk.computer.stopped
 
 
-def test_a_held_command_that_is_being_ended_may_clean_up(desk):
+@pytest.mark.parametrize("held", [0.1, 5])  # before and after the governor has looked at it again
+def test_a_held_command_that_is_being_ended_may_clean_up(desk, held):
     """Who ends it wakes it first, or it wouldn't hear that it shall end."""
     desk.run("first", 10, FFMPEG, 8)
     desk.run("second", 20, ["node", "render.mjs"], 0.5)
     desk.computer.start(21, FFMPEG, 8, parent=20)
-    desk.pass_time(5)
-    assert {20, 21} <= desk.computer.stopped
+    while not {20, 21} <= desk.computer.stopped:
+        desk.pass_time(0.01)
+    desk.pass_time(held)
     desk.computer.stopped -= {20, 21}
     desk.computer.frozen.clear()
     desk.pass_time(3)
@@ -505,19 +507,15 @@ def test_what_the_helper_woke_after_a_hang_is_held_again_at_once(desk):
     assert 20 in desk.computer.stopped
 
 
-def test_a_program_that_did_not_stop_is_stopped_again(desk, monkeypatch):
-    stop, late = desk.computer.stop, []
-
-    def first_time_too_late(process):
-        if process.pid in late:
-            return stop(process)
-        late.append(process.pid)
-        return True
-    monkeypatch.setattr(desk.computer, "stop", first_time_too_late)
-    desk.run("a", 10, FFMPEG, 4)
-    desk.run("b", 20, FFMPEG, 4)
+def test_what_somebody_woke_during_a_shorter_hang_may_clean_up(desk):
+    """The helper wakes nothing before ten seconds."""
+    desk.run("a", 10, FFMPEG, 8)
+    desk.run("b", 20, FFMPEG, 8)
     desk.pass_time(5)
-    assert 20 in late and 20 in desk.computer.stopped
+    desk.computer.stopped.clear()
+    desk.computer.wait(8)
+    desk.pass_time(3)
+    assert 20 not in desk.computer.stopped
 
 
 def test_all_runs_again_when_a_look_fails(desk, monkeypatch):
@@ -535,6 +533,32 @@ def test_the_helper_knows_a_process_before_its_first_freeze(desk):
     desk.run("b", 20, FFMPEG, 8)
     desk.pass_time(5)
     assert Process(20, born(20)) in desk.guard.known
+
+
+@pytest.mark.parametrize("slowed_before", [True, False])
+def test_the_helper_does_not_know_what_somebody_else_stopped(desk, monkeypatch, slowed_before):
+    """It would wake that too, when the governor ends or hangs."""
+    film, stop = Process(10, born(10)), desk.computer.stop
+
+    def only_what_the_helper_knows(process):
+        assert process in desk.guard.known
+        return stop(process)
+    monkeypatch.setattr(desk.computer, "stop", only_what_the_helper_knows)
+    desk.say("control", cpuPercent=50 if slowed_before else 100)
+    desk.run("film", 10, FFMPEG, 8)
+    desk.computer.start(11, NODE, 0.5, parent=10)
+    desk.pass_time(5)
+    assert (film in desk.guard.known) is slowed_before
+    desk.say("control", cpuPercent=100)
+    desk.pass_time(3)
+    desk.computer.stopped = {10}
+    desk.pass_time(1)
+    desk.say("control", paused=True)
+    desk.pass_time(3)
+    assert desk.computer.stopped == {10, 11} and desk.guard.known == {Process(11, born(11))}
+    desk.computer.stopped = {11}
+    desk.pass_time(3)
+    assert desk.computer.stopped == {10, 11} and film in desk.guard.known
 
 
 def test_goes_on_when_the_computer_gives_no_answer(desk):

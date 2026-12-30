@@ -49,14 +49,18 @@ class Guard:
             return False
         new = set(processes) - self._watched
         self._watched |= new
-        return self._tell(new)
+        return self._tell("watch", new)
 
     def beat(self) -> bool:
         """At least every few seconds. False when there is no helper: whatever is frozen must be woken."""
         return self.alive and self._say("\n")
 
-    def forget(self, alive: set[Process]) -> None:
-        self._watched &= alive
+    def forget(self, all_but: set[Process]) -> None:
+        """The helper too, or it would also wake what somebody else has stopped since."""
+        others = self._watched - all_but
+        self._watched -= others
+        if others and self.alive:
+            self._tell("forget", others)
 
     def close(self) -> None:
         """Wakes everything it watched."""
@@ -70,8 +74,8 @@ class Guard:
             except subprocess.TimeoutExpired:
                 pass  # its input has ended, so it still wakes everything and then ends by itself
 
-    def _tell(self, processes: Iterable[Process]) -> bool:
-        return self._say("".join(f"{process.pid} {process.started!r}\n" for process in processes))
+    def _tell(self, what: str, processes: Iterable[Process]) -> bool:
+        return self._say("".join(f"{what} {process.pid} {process.started!r}\n" for process in processes))
 
     def _say(self, text: str) -> bool:
         try:
@@ -87,7 +91,7 @@ class Guard:
         if time.monotonic() < self._next_start:
             return False
         self._helper = _started()
-        if self._helper and self._tell(self._watched):  # the last helper took its list with it
+        if self._helper and self._tell("watch", self._watched):  # the last helper took its list with it
             return True
         logger.warning("The helper that wakes held commands does not start, so OMA holds none.")
         self._next_start = time.monotonic() + _RETRY  # don't try at each look
@@ -100,7 +104,7 @@ def _started() -> subprocess.Popen[str] | None:
     paths = os.pathsep.join(path for path in sys.path if path)
     try:
         helper = subprocess.Popen(
-            [sys.executable, "-m", __name__], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            [sys.executable, "-P", "-m", __name__], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
             env=os.environ | {"PYTHONPATH": paths},
             start_new_session=True)  # detached-spawn: ok — must outlive a killed governor, and ends when its input ends
     except OSError:
@@ -145,7 +149,8 @@ def main() -> None:
                 time.sleep(0.1)
             return
         if words := line.split():
-            watched.add(Process(int(words[0]), float(words[1])))
+            what, pid, started = words
+            (watched.add if what == "watch" else watched.discard)(Process(int(pid), float(started)))
 
 
 def _wake(machine, watched: set[Process]) -> set[Process]:

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from functools import lru_cache
 
 from hermes_cli.oma_desktop.machine import Machine, Memory, this_machine
+
+logger = logging.getLogger(__name__)
 
 _KIB_PER_AGENT = 2 * 1024 * 1024
 _MOST_AGENTS = 10
@@ -21,9 +24,13 @@ def _machine() -> Machine | None:
 
 
 def system_memory() -> Memory | None:
-    """``None`` off the desktop, and on a system OMA can't read yet."""
+    """``None`` off the desktop, on a system OMA can't read yet, and when the system gives no answer."""
     machine = _machine() if on_desktop() else None
-    return machine.memory() if machine else None
+    try:
+        return machine.memory() if machine else None
+    except OSError:
+        logger.debug("The system did not tell its memory.", exc_info=True)
+        return None
 
 
 def agent_cap(total_kib: int | None = None) -> int:

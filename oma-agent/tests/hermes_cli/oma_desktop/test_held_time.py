@@ -2,7 +2,7 @@
 
 import subprocess
 import sys
-import time
+from threading import Event
 
 import pytest
 
@@ -24,9 +24,16 @@ def test_only_the_desktop_asks_for_it(monkeypatch):
     assert _held_seconds(object()) == 0.0
 
 
-@pytest.mark.parametrize(("held", "timed_out"), [(None, True), (lambda: 5.0, False)])
-def test_the_hard_limit_moves_back_too(held, timed_out):
-    assert run_bounded_sync(lambda: time.sleep(0.6), 0.2, held=held).timed_out is timed_out
+@pytest.mark.parametrize("held", [True, False])
+def test_the_hard_limit_moves_back_too(held):
+    asked = Event()  # not before the limit has passed
+
+    def seconds():
+        asked.set()
+        return 30.0
+    result = run_bounded_sync(lambda: asked.wait(60), 2, held=seconds if held else None)
+    asked.set()
+    assert result.timed_out is not held
 
 
 def fails():
@@ -34,8 +41,9 @@ def fails():
 
 
 def test_the_hard_limit_stays_when_nobody_can_say_how_long_it_was_held():
-    ended = []
-    result = run_bounded_sync(lambda: time.sleep(0.6), 0.1, held=fails, on_timeout=lambda: ended.append(True))
+    ended, over = [], Event()
+    result = run_bounded_sync(lambda: over.wait(60), 2, held=fails, on_timeout=lambda: ended.append(True))
+    over.set()
     assert result.timed_out and ended == [True]
 
 
@@ -47,24 +55,29 @@ def test_a_handle_that_fails_was_not_held(monkeypatch):
 
 
 class HeldCommand(subprocess.Popen):
+    """It runs until somebody asks how long it was held, so always longer than its limit."""
+
+    def __init__(self):
+        super().__init__([sys.executable, "-c", "import sys; sys.stdin.read(); print('done')"], text=True, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
     def held_seconds(self):
+        self.stdin.close()
         return 30.0
 
 
 @pytest.mark.parametrize(("desktop", "code"), [("1", 0), ("0", 124)])
 def test_a_command_that_was_held_gets_that_time_back(monkeypatch, desktop, code):
     monkeypatch.setenv("OMA_DESKTOP", desktop)
-    command = HeldCommand([sys.executable, "-c", "import time; time.sleep(1.5); print('done')"], text=True,
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-    result = LocalEnvironment()._wait_for_process(command, timeout=1)
+    with HeldCommand() as command:
+        result = LocalEnvironment()._wait_for_process(command, timeout=2)
     assert result["returncode"] == code
     assert ("done" in result["output"]) is (code == 0)
 
 
 def test_the_agent_reads_that_the_command_was_held(monkeypatch):
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    command = HeldCommand(["sleep", "30"], text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, start_new_session=True)
     monkeypatch.setattr(HeldCommand, "held_seconds", lambda self: 1.4)
-    output = LocalEnvironment()._wait_for_process(command, timeout=1)["output"]
-    assert output == "[OMA held this command for 1s. That time doesn't count.]\n[Command timed out after 1s]"
+    with HeldCommand() as command:
+        output = LocalEnvironment()._wait_for_process(command, timeout=2)["output"]
+    assert output == "[OMA held this command for 1s. That time doesn't count.]\n[Command timed out after 2s]"

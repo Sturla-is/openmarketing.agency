@@ -1,11 +1,14 @@
 """Real processes on a real Mac: what the governor froze runs again, however the governor ends."""
 
 from datetime import UTC, datetime
+import io
+import itertools
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+from threading import Event
 import time
 from types import SimpleNamespace
 
@@ -15,17 +18,11 @@ import pytest
 from hermes_cli.oma_desktop import governor, guard as guard_module, machine as machine_module
 from hermes_cli.oma_desktop.guard import Guard
 from hermes_cli.oma_desktop.machine import Process, this_machine
+from tests.waiting import wait_until
 from utils.files import atomic_json_write
 
 pytestmark = pytest.mark.platforms("macos")
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def until(true, seconds=8.0):
-    end = time.monotonic() + seconds
-    while not true() and time.monotonic() < end:
-        time.sleep(0.02)
-    return true()
 
 
 @pytest.fixture
@@ -39,7 +36,7 @@ def sleeper():
 def test_counts_time_exactly_and_with_ended_children():
     mac, burn = this_machine(), "import time\nwhile time.process_time() < 0.5: pass"
     before = mac.cpu_seconds(os.getpid())
-    subprocess.run([sys.executable, "-c", burn], check=True)
+    subprocess.run([sys.executable, "-c", burn], check=True, timeout=30)
     assert mac.cpu_seconds(os.getpid()) - before == pytest.approx(0.5, abs=0.2)
 
 
@@ -58,11 +55,11 @@ def test_a_killed_governor_leaves_nothing_frozen(sleeper, number):
     bare = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
     killed = subprocess.Popen([sys._base_executable, "-I", "-c", code], env=bare)
     try:
-        assert until(lambda: mac.processes()[sleeper.pid].stopped)
+        wait_until(lambda: mac.processes()[sleeper.pid].stopped)
     finally:
         killed.send_signal(number)
-        killed.wait()
-    assert until(lambda: not mac.processes()[sleeper.pid].stopped)
+        killed.wait(timeout=30)
+    wait_until(lambda: not mac.processes()[sleeper.pid].stopped)
 
 
 @pytest.fixture
@@ -99,9 +96,9 @@ def test_this_macs_own_programs_get_no_signal_though_each_one_looks_like_a_rende
         atomic_json_write(tmp_path / "commands" / f"{pid}.json", {"pid": pid, "pgid": seen.group, "startedAt": when})
     atomic_json_write(tmp_path / "control.json", {"paused": True})
     watcher = SimpleNamespace(pid=None, alive=True, watch=lambda all: True, beat=lambda: True, forget=lambda all: None, close=lambda: None)
-    one = governor.Governor(governor.StateFolder(tmp_path), mac, watcher)
+    one = governor.Governor(governor.StateFolder(tmp_path), mac, watcher, clock=itertools.count().__next__)
     for _ in range(3):
-        time.sleep(one.step())
+        one.step()
     one.close()
     assert len(list((tmp_path / "commands").iterdir())) > 5
     assert set(sent) == {sleeper.pid}
@@ -126,6 +123,77 @@ def test_the_helper_forgets_only_what_is_gone():
     assert watched == {Process(10, 1.0), Process(30, 1.0)}
 
 
+def test_the_helper_never_wakes_what_it_was_told_to_forget(monkeypatch):
+    """Not when the governor says nothing for a while, not when its input ends, and not when it tries again."""
+    stopped_by_others, ours = Process(10, 1.0), Process(20, 1.0)
+    guard, said, woken, silence = Guard(), io.StringIO(), [], Event()
+    guard._helper = SimpleNamespace(stdin=said, poll=lambda: None)
+    guard.watch([stopped_by_others, ours])
+    guard.forget({ours})
+
+    def resume(process):
+        woken.append(process)
+        silence.set()
+        return len(woken) > 6  # the system gives no answer at first
+
+    def governor_that_hangs_and_ends():
+        yield from said.getvalue().splitlines(keepends=True)
+        assert silence.wait(30)
+    machine = SimpleNamespace(off_limits=frozenset(), resume=resume, gone=lambda process: False)
+    monkeypatch.setattr(guard_module, "this_machine", lambda: machine)
+    monkeypatch.setattr(guard_module, "SILENT", 2)
+    monkeypatch.setattr(sys, "stdin", governor_that_hangs_and_ends())
+    guard_module.main()
+    assert set(woken) == {ours} and len(woken) > 6
+
+
+CLEANS_UP = """
+import signal, sys, time
+def end(*_):
+    for _ in range(12):
+        time.sleep(0.1)
+    print("clean", flush=True)
+    sys.exit(7)
+signal.signal(signal.SIGTERM, end)
+print("ready", flush=True)
+while True:
+    time.sleep(0.05)
+"""
+
+
+def test_a_command_that_is_ended_right_after_a_hold_began_cleans_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(governor, "is_render", lambda arguments: True)
+    monkeypatch.setattr(governor, "_RENDER_STARTS", 0.0)
+    mac, guard = this_machine(), Guard()
+    with subprocess.Popen([sys.executable, "-c", CLEANS_UP], stdout=subprocess.PIPE, encoding="utf-8", start_new_session=True) as command:
+        try:
+            assert command.stdout.readline() == "ready\n"
+            when = datetime.fromtimestamp(mac.processes()[command.pid].started, UTC).isoformat()
+            atomic_json_write(tmp_path / "commands" / "film.json", {"pid": command.pid, "pgid": command.pid, "startedAt": when})
+            atomic_json_write(tmp_path / "control.json", {"paused": True})
+            one = governor.Governor(governor.StateFolder(tmp_path), mac, guard)
+            wait_until(lambda: one.step() and mac.processes()[command.pid].stopped)
+            held = time.monotonic()
+            wait_until(lambda: one.step() and time.monotonic() > held + 0.1)
+            command.send_signal(signal.SIGCONT)
+            command.send_signal(signal.SIGTERM)
+            wait_until(lambda: one.step() and command.poll() is not None)
+            assert command.returncode == 7 and command.stdout.read() == "clean\n"
+        finally:
+            guard.close()
+            command.kill()
+
+
+def test_the_helper_starts_from_omas_own_code(sleeper, monkeypatch, tmp_path):
+    """The governor's own folder can have other files with the same names."""
+    (tmp_path / "hermes_cli").mkdir()
+    (tmp_path / "hermes_cli" / "__init__.py").write_text("raise SystemExit", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    guard = Guard()
+    assert guard.watch([sleeper])
+    guard.close()
+
+
 def test_a_new_helper_knows_what_the_last_one_knew(sleeper):
     mac, guard = this_machine(), Guard()
     assert guard.watch([sleeper]) and mac.stop(sleeper)
@@ -133,7 +201,7 @@ def test_a_new_helper_knows_what_the_last_one_knew(sleeper):
     guard._helper.wait()
     assert guard.watch([])
     guard.close()
-    assert until(lambda: not mac.processes()[sleeper.pid].stopped)
+    wait_until(lambda: not mac.processes()[sleeper.pid].stopped)
 
 
 def test_a_slow_helper_is_no_error_and_goes_on_waking(monkeypatch):

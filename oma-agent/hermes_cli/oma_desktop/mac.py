@@ -10,6 +10,8 @@ import signal
 from functools import cached_property
 from typing import TypeVar
 
+import psutil
+
 from hermes_cli.oma_desktop.machine import Memory, Pressure, Process, Seen
 from hermes_platform.host.facts import ram_total_bytes
 
@@ -55,8 +57,6 @@ class Mac:
 
     @cached_property
     def off_limits(self) -> frozenset[int]:
-        import psutil
-
         return frozenset({0, 1, os.getpid(), *(process.pid for process in psutil.Process().parents())})
 
     @cached_property
@@ -118,8 +118,6 @@ class Mac:
         return (usage.user + usage.system + ended) * self._seconds_per_tick
 
     def arguments(self, pid: int) -> list[str]:
-        import psutil
-
         try:
             return psutil.Process(pid).cmdline()
         except (psutil.Error, OSError):

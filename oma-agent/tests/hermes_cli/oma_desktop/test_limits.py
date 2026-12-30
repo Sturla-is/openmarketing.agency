@@ -58,6 +58,14 @@ def computer(monkeypatch):
     return has
 
 
+def test_a_computer_that_does_not_tell_its_memory_gets_one_agent(desktop, monkeypatch):
+    def fails():
+        raise OSError("no answer")
+    monkeypatch.setattr(limits, "_machine", lambda: SimpleNamespace(memory=fails))
+    assert agent_cap() == 1
+    assert "system_pressure" not in lifecycle_ledger.sample_memory()
+
+
 def test_the_ledger_reads_the_computer_only_on_the_desktop(desktop, computer, monkeypatch):
     computer(4, "elevated")
     sample = lifecycle_ledger.sample_memory()

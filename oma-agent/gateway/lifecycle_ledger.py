@@ -83,7 +83,7 @@ def sample_memory() -> dict[str, Any]:
 def _sample_desktop_memory() -> dict[str, Any]:
     """The same keys on the owner's own computer, and ``system_pressure``: what the system itself says. ``{}`` when it
     doesn't answer, and on a system that ``oma_desktop`` can't read yet."""
-    import psutil
+    import psutil  # not at the top: a server's ledger never comes here, and would load it for nothing
 
     try:
         if (memory := system_memory()) is None:

@@ -36,7 +36,6 @@ _BUSY, _IDLE = 0.7, 0.05  # CPUs
 _BUSY_SLICES, _IDLE_SLICES = 4, 6
 _SAME_START = 0.002  # seconds: the command file has the system's own time, perhaps rounded
 _CLEANS_UP = 5.0  # seconds for a command that is being ended. The sandbox forces it after one
-_HUNG = 5.0  # seconds without a look, after which the helper may have woken all
 _KEPT = 60.0  # seconds a command's held time stays after its end: its caller still reads its output against the limit
 
 
@@ -110,7 +109,7 @@ class Governor:
         self._app = os.getppid() if app is None else app  # its other processes count too
         self._jobs: dict[str, _Job] = {}
         self._refused: set[str] = set()
-        self._stopped: dict[Process, bool] = {}  # all that stand still because of OMA, and whether a look has seen that
+        self._stopped: set[Process] = set()  # all that stand still because of OMA
         self._stopped_by_others: set[Process] = set()  # OMA never wakes these
         self._turn: str | None = None
         self._budget = Budget(machine.cores * folder.cpu_share())
@@ -165,7 +164,7 @@ class Governor:
             if stands:
                 still |= job.members
             elif job.on_hold:
-                self._wake(job.members & self._stopped.keys(), gap=min(0.1, 1 / max(1, len(job.members))))
+                self._wake(job.members & self._stopped, gap=min(0.1, 1 / max(1, len(job.members))))
             job.on_hold = stands and (job.on_hold or held)
         self._keep_still(still)
         self._write(now, holds)
@@ -242,9 +241,9 @@ class Governor:
         self._first_look = False
         self._check_stopped(now, passed, seen)
         members = {process for job in self._jobs.values() for process in job.members}
-        self._stopped_by_others = {process for process in members - self._stopped.keys()
+        self._stopped_by_others = {process for process in members - self._stopped
                                    if process.pid in seen and seen[process.pid].stopped}
-        self._guard.forget(members | self._stopped.keys())
+        self._guard.forget((members | self._stopped) - self._stopped_by_others)
         self._count_others(passed, seen, children)
 
     def _found(self, command: Command, seen: Mapping[int, Seen], children: Mapping[int, list[int]]) -> _Job | None:
@@ -262,7 +261,7 @@ class Governor:
         if self._first_look:  # it ran before this governor did, so what it has used isn't from now
             job.used = job.spent = sum(self._machine.cpu_seconds(process.pid) for process in members)
             # If the last governor and its helper were both killed, nobody else would ever wake what they stopped.
-            self._stopped |= {process: True for process in members if seen[process.pid].stopped}
+            self._stopped |= {process for process in members if seen[process.pid].stopped}
         return job
 
     def _members(self, roots: set[int], group: int | None, seen: Mapping[int, Seen],
@@ -303,12 +302,10 @@ class Governor:
     # --- how it is done
     def _keep_still(self, still: set[Process]) -> None:
         """These and no others, and none while there is no helper, also not while a new one starts."""
-        self._wake(self._stopped.keys() - still if self._guard.alive else self._stopped)
+        still = still - self._stopped_by_others
+        self._wake(self._stopped - still if self._guard.alive else self._stopped)
         if still and self._guard.watch(still):
-            for process in still - self._stopped.keys() - self._stopped_by_others:
-                self._stopped[process] = False
-                if not self._machine.stop(process):
-                    del self._stopped[process]
+            self._stopped |= {process for process in still - self._stopped if self._machine.stop(process)}
         else:
             self._wake(self._stopped)
         for job in self._jobs.values():
@@ -320,24 +317,20 @@ class Governor:
         One for which the system gives no answer stays in the list, so the next step tries again."""
         for process in sorted(processes, key=lambda process: process.started, reverse=True):
             if self._machine.resume(process) or self._machine.gone(process):
-                del self._stopped[process]
+                self._stopped.discard(process)
             time.sleep(gap)
 
     def _check_stopped(self, now: float, passed: float, seen: Mapping[int, Seen]) -> None:
-        """Whoever ends a command wakes it first, or it wouldn't hear that. So OMA lets one go on that somebody else woke."""
-        woken = set()
-        for process, sure in self._stopped.items():
-            there = seen.get(process.pid)
-            if there and there.started == process.started:
-                if there.stopped:
-                    self._stopped[process] = True
-                elif sure and passed < _HUNG:
-                    woken.add(process)
-                else:  # the system is slow, or the helper woke it
-                    self._machine.stop(process)
-        for job in self._jobs.values():
-            if job.members & woken:
-                job.ended_until = now + _CLEANS_UP
+        """Whoever ends a command wakes it first, or it wouldn't hear that. So OMA lets one go on that somebody else woke.
+
+        macOS shows a stop at once, so one that runs was woken: by the helper after a hang, else by somebody who ends it."""
+        woken = {process for process in self._stopped
+                 if (there := seen.get(process.pid)) and there.started == process.started and not there.stopped}
+        self._stopped -= woken
+        if passed < SILENT:
+            for job in self._jobs.values():
+                if job.members & woken:
+                    job.ended_until = now + _CLEANS_UP
 
     def _lower(self, job: _Job) -> None:
         """Not the shell around the render: what it starts next would inherit this for good, also a live recording."""
