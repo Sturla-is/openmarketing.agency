@@ -37,8 +37,9 @@ function main() {
   // The environment decides nothing about the installed app's programs or keys.
   const packaged = app.isPackaged, env = packaged ? {} : process.env;
   const payload = openPayload(packaged ? join(process.resourcesPath, 'payload') : env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources'));
-  const keySource = chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? readJson<{ keyServer?: string }>(join(root, 'package.json'), {}).keyServer,
-    file: env.OMA_DESKTOP_DEV_SETTINGS });
+  const built = readJson<{ keyServer?: string; testKeysFile?: string }>(join(root, 'package.json'), {});
+  const keySource = chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? built.keyServer, file: env.OMA_DESKTOP_DEV_SETTINGS,
+    testFile: built.testKeysFile });
   const windowSession = session.defaultSession;
   const owner = new Owner({ file: at.file('owner'), keysFile: at.file('keys'), secrets: safeStorage, appVersion: app.getVersion(), log });
   let office: OpenConsole | undefined, keys: AgentSettings | undefined, status = 'OMA is starting…', quitting = false;

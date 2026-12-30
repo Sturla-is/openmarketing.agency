@@ -4,6 +4,8 @@
  * The app passes it on to the agents and keeps no copy.
  */
 import { lstatSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 export type AgentSettings = Record<string, string | boolean>;
 export type Installation = { id: string; secret: string; appVersion: string };
@@ -43,7 +45,7 @@ export function serverKeys(address: string, request: typeof fetch = fetch): KeyS
   };
 }
 
-/** Development only: a file that nobody else on this computer can read. */
+/** Development and test builds only: a file that nobody else on this computer can read. */
 export function fileKeys(path: string): KeySource {
   return {
     async read() {
@@ -54,8 +56,13 @@ export function fileKeys(path: string): KeySource {
   };
 }
 
-/** The installed app only knows its server. */
-export function chooseKeySource({ packaged, server, file }: { packaged: boolean; server?: string; file?: string }): KeySource | undefined {
+/**
+ * The installed app only knows its server. A test build (packaging/README.md) has `testKeysFile` in its package.json instead: a
+ * file in the home folder of the person who tests it. So the app has no key in it, and on any other Mac it doesn't open.
+ */
+export function chooseKeySource({ packaged, server, file, testFile, home = homedir() }:
+  { packaged: boolean; server?: string; file?: string; testFile?: string; home?: string }): KeySource | undefined {
   if (file && !packaged) return fileKeys(file);
+  if (testFile) return fileKeys(join(home, testFile));
   return server ? serverKeys(server) : undefined;
 }

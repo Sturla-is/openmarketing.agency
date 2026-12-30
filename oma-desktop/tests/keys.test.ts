@@ -40,6 +40,9 @@ test('the developer file must be private, and the installed app never reads it',
   assert.deepEqual(await chooseKeySource({ packaged: false, file, server: 'https://keys.example' })!.read(installation), good);
   assert.equal(chooseKeySource({ packaged: true, file }), undefined);
   assert.equal(chooseKeySource({ packaged: false, server: '' }), undefined);
+  // A test build names a file in the home folder of the one person who tests it. That comes before any server.
+  assert.deepEqual(await chooseKeySource({ packaged: true, home: dir, testFile: 'settings.json', server: 'https://keys.example' })!.read(installation), good);
+  await assert.rejects(chooseKeySource({ packaged: true, home: join(dir, 'another'), testFile: 'settings.json' })!.read(installation));
   symlinkSync(file, join(dir, 'link.json'));
   await assert.rejects(fileKeys(join(dir, 'link.json')).read(installation), /private file/);
   chmodSync(file, 0o644);
