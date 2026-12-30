@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppDomainsView } from "../components/apps/app-domains";
-import { cleanDomain, domainsMoving, domainView, recordName } from "../lib/apps/app-domains";
+import { afterLook, checkAnswer, checkResult, checkText, cleanDomain, domainsMoving, domainView, lastLook, recordName, type DomainCheck } from "../lib/apps/app-domains";
 import { appDomainsStatus, type AppDomains, type AppDomainsStatus, type AppDomainStatus } from "../lib/apps/apps";
 
 const HOST = "blog.example.test", SERVER = "console.example.test", GIVEN = "wordpress-k3x9.apps.example.test", REVISION = "a".repeat(64);
@@ -11,7 +11,7 @@ type Mode = AppDomainsStatus["mode"];
 const domain = (extra: Partial<AppDomainStatus>): AppDomainStatus => ({ route: "web", host: HOST, url: `https://${HOST}`, state: "waiting", ...extra });
 const status = (mode: Mode, domains: AppDomainStatus[], extra: Partial<AppDomainsStatus> = {}) => appDomainsStatus.parse({ mode, server: SERVER, domains, ...extra });
 const listed = (domains: string[], editable?: boolean): AppDomains => ({ routes: [{ name: "web", host: "wordpress.localhost", domains }], ...(editable === undefined ? {} : { editable }) });
-const render = (domains: AppDomains, looked?: AppDomainsStatus, extra: { failed?: boolean; stopped?: boolean } = {}) => renderToStaticMarkup(
+const render = (domains: AppDomains, looked?: AppDomainsStatus, extra: { failed?: boolean; stopped?: boolean; disabled?: boolean; check?: DomainCheck } = {}) => renderToStaticMarkup(
   createElement(AppDomainsView, { app: "WordPress", domains, status: looked, onCheck: () => {}, onChange: async () => true, ...extra }));
 const one = (mode: Mode, item: AppDomainStatus, extra: Partial<AppDomainsStatus> = {}) => render(listed([item.host]), status(mode, [item], extra));
 const record = (value: string) => [{ type: "CNAME" as const, name: HOST, value }];
@@ -47,6 +47,116 @@ test("on a hosting service the app's own address is there for good, and the owne
   // Neither the private address nor what the owner of a server would do is of use here.
   assert.doesNotMatch(html, /wordpress\.localhost|It opens for me/);
   assert.match(render(listed([GIVEN]), status("cloud", [given], { own: { limit: 3, used: 0 } })), /Use your own domain/);
+});
+
+/** The steps as a screen reader has them: "DNS record, done". */
+const stepsIn = (html: string) => [...html.matchAll(/<li data-state="(\w+)"[^>]*>(.*?)<\/li>/g)].map(([, state, inner]) => [state, inner.replace(/<[^>]+>/g, "")]);
+
+test("a hosting service's domain shows the way to live, one step after the other", () => {
+  const cloud = (extra: Partial<AppDomainStatus>) => one("cloud", domain(extra), { own: { limit: 3, used: 1 } });
+  const at = (extra: Partial<AppDomainStatus>) => stepsIn(cloud(extra)).map(([state]) => state).join(" ");
+  assert.deepEqual(stepsIn(cloud({ state: "connecting", step: "certificate" })),
+    [["done", "DNS record, done"], ["now", "Secure connection, in progress"], ["next", "Open WordPress, to come"]]);
+  assert.equal(at({ problem: "record_missing", records: record(GIVEN) }), "now next next");
+  // A controller that doesn't name the step.
+  assert.equal(at({ state: "connecting" }), "done now next");
+  assert.equal(at({ state: "connecting", step: "app" }), "done done now");
+  assert.match(cloud({ state: "connecting", step: "certificate" }), /usually takes 1 to 2 minutes/);
+  assert.match(cloud({ state: "connecting", step: "app" }), /The connection is secure\. OMA is opening WordPress/);
+  // Nothing goes on by itself while the owner has to add the record.
+  assert.doesNotMatch(cloud({ problem: "record_missing" }), /domain-spin/);
+  assert.match(cloud({ state: "connecting" }), /domain-spin/);
+  for (const extra of [{ state: "live" }, { state: "connecting", problem: "caa" }, { state: "connecting", given: true }, { problem: "bare_domain" }, { paused: true }, { state: "broken", problem: "machine" }] as const) {
+    assert.equal(at(extra), "", JSON.stringify(extra));
+  }
+});
+
+test("Cloudflare's proxy is named, with what to switch", () => {
+  const html = one("cloud", domain({ problem: "record_hidden", proxied: true, found: "104.21.3.4", records: record(GIVEN) }));
+  assert.match(html, /Turn off the proxy/);
+  assert.match(html, /switch “Proxied” to “DNS only”/);
+  assert.doesNotMatch(html, /Remove this domain’s other records/);
+  assert.match(one("cloud", domain({ problem: "record_hidden", found: "192.0.2.9" })), /Remove this domain’s other records/);
+});
+
+test("a check says on the domain's own card that it runs, and then what it found", () => {
+  const missing = domain({ problem: "record_missing", records: record(GIVEN), checkedAgo: 130 });
+  const card = (check?: DomainCheck, item = missing) => render(listed([HOST]), status("cloud", [item]), { check, disabled: check?.state === "running" });
+  assert.match(card(), /Last checked 2 minutes ago\. OMA keeps checking by itself/);
+  const running = card({ host: HOST, state: "running" });
+  assert.match(running, /aria-busy="true"[^>]*>.*Checking…/);
+  assert.match(running, /role="status">Looking up your domain/);
+  assert.doesNotMatch(running, /Check now|Last checked/);
+  const found = checkAnswer(missing, 0, 5_000);
+  assert.match(card(found), /role="status">Checked just now: the record isn’t there yet/);
+  // It has got on since: what was found then is over.
+  const on = card(found, domain({ state: "connecting", step: "certificate" }));
+  assert.doesNotMatch(on, /isn’t there yet/);
+  assert.match(on, /Your record is right/);
+  assert.match(card({ host: HOST, state: "failed", since: 0, at: 0 }), /data-tone="warn" role="status">OMA didn’t get an answer\. Try again in a minute/);
+  assert.match(card({ host: HOST, state: "refused", text: "That domain was already removed.", at: 0 }), /data-tone="warn" role="status">That domain was already removed/);
+  assert.doesNotMatch(card({ host: "other.example.test", state: "refused", text: "Not this one.", at: 0 }), /Not this one/);
+});
+
+test("every answer to a check is a sentence of its own", () => {
+  const words = (extra: Partial<AppDomainStatus>) => checkResult(domain(extra));
+  assert.match(words({ problem: "record_elsewhere", found: "192.0.2.9" }), /still leads to 192\.0\.2\.9/);
+  assert.match(words({ problem: "record_hidden", proxied: true }), /proxy is still on/);
+  assert.match(words({ state: "connecting" }), /your record is right/);
+  assert.match(words({ state: "live" }), /it’s live/);
+  assert.equal(lastLook(domain({ checkedAgo: 20 })), "Last checked less than a minute ago. OMA keeps checking by itself.");
+  assert.equal(lastLook(domain({ checkedAgo: 1800 })), "Last checked 30 minutes ago. OMA keeps checking by itself.");
+  assert.equal(lastLook(domain({ checkedAgo: 3540 })), "Last checked 59 minutes ago. OMA keeps checking by itself.");
+  assert.equal(lastLook(domain({ checkedAgo: 3600 })), "Last checked about an hour ago. OMA keeps checking by itself.");
+  assert.equal(lastLook(domain({ checkedAgo: 7200 })), "Last checked about 2 hours ago. OMA keeps checking by itself.");
+  assert.equal(lastLook(domain({ looking: true })), "OMA is looking at your record now.");
+  for (const extra of [{}, { state: "live", checkedAgo: 5 }, { paused: true, checkedAgo: 5 }] as const) assert.equal(lastLook(domain(extra)), undefined);
+});
+
+test("a domain nobody looks for any more doesn't say that the window can be closed", () => {
+  const waiting = { problem: "record_missing", records: record(GIVEN) } as const;
+  assert.match(one("cloud", domain(waiting)), /You can close this window/);
+  const paused = one("cloud", domain({ ...waiting, paused: true }));
+  assert.match(paused, /Add it, then press Check now/);
+  assert.doesNotMatch(paused, /You can close this window|by itself/);
+});
+
+test("a check without its answer is waited for, and ends with a result or a plain failure", () => {
+  const asked = 1_000_000, late: DomainCheck = { host: HOST, state: "late", since: asked };
+  const after = (extra: Partial<AppDomainStatus>, seconds: number, check: DomainCheck = late) => afterLook(check, [domain({ problem: "record_missing", ...extra })], asked + seconds * 1000);
+  // The look took too long for the answer: nothing is said about the record yet.
+  assert.deepEqual(checkAnswer(domain({ problem: "record_missing", looking: true }), asked, asked + 9_000), late);
+  assert.match(checkText(late, domain({})) ?? "", /The result shows here by itself/);
+  // A look from before the click isn't the answer, however recent, nor is a list that doesn't say.
+  for (const extra of [{ checkedAgo: 28 }, { checkedAgo: 900 }, { looking: true }, {}, { paused: true }] as const) assert.equal(after(extra, 5), late);
+  // The one after it is, also when it comes with a later reading.
+  for (const [ago, seconds] of [[3, 5], [5, 5], [20, 40]] as const) assert.match(checkText(after({ checkedAgo: ago }, seconds), domain({ problem: "record_missing" })) ?? "", /^Checked just now: the record isn’t there yet/);
+  assert.equal(after({ state: "live", problem: undefined }, 5)?.state, "done");
+  // It isn't waited for without end, and a failure still gives way to a result that comes after all.
+  const failed = after({ paused: true }, 61);
+  assert.deepEqual(failed, { host: HOST, state: "failed", since: asked, at: asked + 61_000 });
+  assert.equal(after({ paused: true }, 100, failed), failed);
+  assert.equal(after({ checkedAgo: 2 }, 100, failed)?.state, "done");
+  // What was said just now is over after a minute, and with the domain itself.
+  for (const check of [failed, { host: HOST, state: "refused", text: "No.", at: asked }, checkAnswer(domain({}), asked, asked)] as DomainCheck[]) {
+    assert.equal(after({}, 30 + (check === failed ? 61 : 0), check), check);
+    assert.equal(after({}, 130, check), undefined);
+    assert.equal(afterLook(check, [], asked), undefined);
+  }
+  const running: DomainCheck = { host: HOST, state: "running" };
+  assert.equal(after({ checkedAgo: 0 }, 500, running), running);
+});
+
+test("a self-hosted OMA's window stays as it was", () => {
+  // Nothing of a hosting service's shows there, even if a field of one came along.
+  const extra = { step: "certificate", checkedAgo: 4 } as const;
+  for (const mode of ["local", "direct", "external", "tunnel", "oma-tunnel", "controller", "public-http"] as const) {
+    for (const state of ["waiting", "connecting", "broken", "live"] as const) {
+      const html = one(mode, domain({ state, ...extra }));
+      assert.doesNotMatch(html, /domain-steps|domain-checked|domain-spin|role="status"/, `${mode}/${state}`);
+    }
+    assert.match(one(mode, domain({ state: "connecting", ...extra })), /which takes a few minutes/);
+  }
 });
 
 test("a hosting service's limit replaces the field, and says what to do", () => {
