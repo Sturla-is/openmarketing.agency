@@ -79,7 +79,8 @@ function commandGroups(all: Running[], { dir, run }: Scope): Set<number> {
     if (run && `${markName}=${mark}` !== processMark(dir, run)) return [];
     if (!Number.isInteger(pid) || pid !== pgid || typeof startedAt !== 'string') return [];
     const first = byId.get(pid as number), after = first ? Date.parse(startedAt) - startOf(first) : NaN;
-    // Both are the system's own time of the start; this list has it without the parts of a second.
+    // Both are the system's own time of the start; this list has it without the parts of a second. The sandbox writes that time and not
+    // the moment of its note (`desktop/records.py`), so there is nothing to allow for, and a wider margin would weaken the proof.
     return first && first.group === pid && after >= 0 && after < 1_000 && !appOf(first.command) ? [first.group] : [];
   }));
 }
@@ -105,6 +106,7 @@ function prove(all: Running[], { dir, run }: Scope, self = process.pid): Map<Run
 export type System = {
   /** Every process, or only these. Empty when the system gives no answer. */
   list(pids?: number[]): Promise<Running[]>;
+  /** Throws when the system doesn't allow it. A process that is gone is no error. */
   send(pid: number, name: NodeJS.Signals): void;
 };
 
@@ -125,9 +127,12 @@ export const thisComputer: System = {
 export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   { system = thisComputer, patience = 8_000, again = 700, self = process.pid } = {}): Promise<number> {
   if (process.platform !== 'darwin') return 0; // Windows: a job object ends every process with the app (WINDOWS.md).
+  /** What we may not send a signal to isn't ours after all. So nobody waits for it, and it gets no other one. */
+  const refused = new Set<string>(), refuses = ({ pid, started }: Running) => refused.has(`${pid} ${started}`);
   async function look() {
     const all = await system.list(), user = all.find(({ pid }) => pid === self)?.user;
-    return { found: prove(all, scope, self), account: all.filter(process => process.user === user) };
+    const found = new Map([...prove(all, scope, self)].filter(([process]) => !refuses(process)));
+    return { found, account: all.filter(process => process.user === user) };
   }
   /**
    * Looks at each process once more right before each signal: the same one as before, and not a number with a special meaning. One look is
@@ -139,9 +144,14 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
       const some = real.slice(from, from + 20);
       for (const name of names) {
         const now = await system.list(some.map(({ pid }) => pid));
-        for (const { pid, started, command } of some) {
-          const [one, ...more] = now.filter(process => process.pid === pid);
-          if (one && !more.length && one.started === started && one.command === command) system.send(pid, name);
+        for (const process of some) {
+          const { pid, started, command } = process, [one, ...more] = now.filter(process => process.pid === pid);
+          if (refuses(process) || !one || more.length || one.started !== started || one.command !== command) continue;
+          // One that fails must not keep the others from theirs, or OMA from its start.
+          try { system.send(pid, name); } catch (error) {
+            refused.add(`${pid} ${started}`);
+            log(`Left process ${pid} alone, as it can't get a signal: ${(error as NodeJS.ErrnoException).code}.`);
+          }
         }
       }
     }
@@ -168,8 +178,8 @@ export async function stopLeftovers(scope: Scope, log: (text: string) => void,
       log(`Left ${found.size} processes alone, as they can't all be OMA's own: ${wrong}.`);
       break;
     }
-    count += found.size;
     await stop([...found.keys()]);
+    count += [...found.keys()].filter(process => !refuses(process)).length;
     await wait(again);
   }
   return count;

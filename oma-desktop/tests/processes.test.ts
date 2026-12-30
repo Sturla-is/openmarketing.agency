@@ -27,7 +27,7 @@ const note = (name: string, value: object) => writeFileSync(join(layout(dir).com
 const at = (ms: number) => new Date(Date.parse(`${time} UTC`) + ms).toISOString();
 
 /** A computer where a process ends at the first signal it doesn't ignore. */
-function computer(all: Running[], { ignores = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
+function computer(all: Running[], { ignores = new Set<number>(), refuses = new Set<number>(), late = [] as Running[], look = (_: number, found: Running[]) => found } = {}) {
   const sent: [number, string][] = [], looks: number[] = [];
   const system: System = {
     list: async pids => {
@@ -35,6 +35,7 @@ function computer(all: Running[], { ignores = new Set<number>(), late = [] as Ru
       return pids ? pids.flatMap(pid => look(pid, all.filter(process => process.pid === pid))) : [...all];
     },
     send(pid, name) {
+      if (refuses.has(pid)) throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
       sent.push([pid, name]);
       if (name === 'SIGKILL' || (name === 'SIGTERM' && !ignores.has(pid))) all = [...all.filter(process => process.pid !== pid), ...late.splice(0)];
     },
@@ -220,6 +221,15 @@ test('a number that another program got since the list, or that is gone, gets no
       : pid === 24 && ++looks > 1 ? found.map(one => ({ ...one, ...later })) : found }); // 24 ends between its two signals
   await stop();
   assert.deepEqual(sent, [[24, 'SIGCONT'], [25, 'SIGCONT'], [25, 'SIGTERM']], 'the others get none because 25 does');
+});
+
+test('one that may not get a signal keeps no other from its signals, and nobody waits for it', async () => {
+  const [first, ...others] = [20, 21, 22].map(pid => process(pid, `python3 ${processMark(dir, 'a')}`)), began = performance.now();
+  const { sent, stop } = computer([...family(), first, ...others], { refuses: new Set([first.pid]) });
+  assert.equal(await stop(), 2);
+  assert.deepEqual(sent, [[21, 'SIGCONT'], [22, 'SIGCONT'], [21, 'SIGTERM'], [22, 'SIGTERM']]);
+  assert.deepEqual(notes, ['Left process 20 alone, as it can\'t get a signal: EPERM.']);
+  assert.ok(performance.now() - began < 2_000);
 });
 
 test('no answer, half an answer or a strange answer of the system means that nothing is ours', async () => {

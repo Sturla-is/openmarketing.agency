@@ -41,6 +41,9 @@ npm run stage -- --agent <unpacked bundle> --console ../oma-console
 OMA_DESKTOP_DIR=/private/tmp/oma-dev OMA_DESKTOP_DEV_SETTINGS=<private JSON file> npm start
 ```
 
+OMA copies the agent and the Console once for each build of them. After a change of something else in them, such as only
+`.owner-bootstrap`, start with a new `OMA_DESKTOP_DIR`, or the old copy runs.
+
 `npm test` runs the unit tests. `npm run test:app` starts the real app with made-up keys in its own folder, ends a part, the helper and
 the app as a crash does, and checks that no process is left.
 
