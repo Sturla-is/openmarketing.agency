@@ -772,6 +772,13 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     ("terminal", {"command": "cat <<'EOF' | hermes --run-module hermes_cli.oma_campaigns.publications finish a 1 2>&1\n"
                              "{\"error\": \"git and curl; both $(failed)\"}\nEOF"}, False),
     ("terminal", {"command": "cd /work && hermes --run-module hermes_cli.oma_campaigns.publications finish a 1 < result.json"}, False),
+    # A program that nobody knows costs a look, never a second post.
+    *(("terminal", {"command": command}, True) for command in (
+        "npx some-cli post Hello", "bunx some-cli post Hello", "uvx some-cli post Hello", "/work/bin/poster Hello", "$HOME/bin/poster Hello",
+        "KEY=x ./post.sh", "nohup ./post.sh", "poster Hello", "ls && poster Hello", "hermes send Hello")),
+    *(("terminal", {"command": command}, False) for command in (
+        "cd /work && ls -la | head -5", "cat post.md | wc -c", "mkdir -p out && cp a.png out/a.png 2>/dev/null", "KEY=x echo hi > note.txt",
+        "/opt/oma/bin/hermes --run-module hermes_cli.oma_campaigns.publications show a")),
     ("something_new", {}, True),
 ])
 def test_what_counts_as_a_call_that_could_send(tool, args, sends):

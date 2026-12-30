@@ -49,18 +49,19 @@ _PREPARES = re.compile(r"^(?!.*(?:SLACK|DISCORD|TELEGRAM|WHATSAPP|CHANNEL|CHAT|M
 _TERMINAL = re.compile(r"^(?:terminal|bash|shell)$", re.IGNORECASE)
 # A command of OMA itself takes its JSON as text, which may name any program: only then the quoted text doesn't count.
 _OMA = "hermes_cli.oma_campaigns"
-_TEXT_PROGRAMS = {"echo", "printf", "cat", "jq", "head", "tail", "grep", "sed", "cd", "ls", "pwd", "date", "test", "true",
-                  "sleep", "export", "set"}
+# Programs that only handle text and files of this computer.
+_LOCAL_PROGRAMS = {"echo", "printf", "cat", "jq", "head", "tail", "grep", "sed", "cd", "ls", "pwd", "date", "test", "true",
+                   "sleep", "export", "set", "mkdir", "cp", "mv", "rm", "touch", "wc", "sort", "uniq", "cut", "tr", "diff",
+                   "stat", "file", "du", "basename", "dirname", "realpath", "which"}
 # What a shell takes as text and not as a program, from left to right: an escaped sign, a comment, quotes, a heredoc.
 _TEXT = re.compile(r"\\.|(?<![^\s;|&(])#[^\n]*|'[^']*'|\"(?P<open>(?:\\.|[^\"\\])*)\"|"
                    r"<<-?[ \t]*(?P<quote>['\"]?)(?P<end>\w+)(?P=quote)(?P<rest>[^\n]*)\n(?P<body>.*?)^[ \t]*(?P=end)[ \t]*$",
                    re.DOTALL | re.MULTILINE)
 _SUBSTITUTES = re.compile(r"\$\(|`|[<>]\(")
 _REDIRECT = re.compile(r"\d*[<>]+&?\s*[^\s;|&]*")
-# Programs in a command that could reach a platform, or hide one that does, such as a script started by its own path.
+# Names of programs that could reach a platform. Such a name counts anywhere in a command, also in what another one starts.
 _NETWORK = re.compile(r"\b(?:curl|wget|https?ie|xh|ncat|nc|ssh|scp|telnet|python[\d.]*|node|deno|bun|perl|ruby|php|composio|"
-                      r"gh|git|sendmail|mail|eval|xargs|bash|zsh|sh|osascript|open|dev/(?:tcp|udp))\b|"
-                      r"(?:^|[;&|(\n])\s*(?:\.{1,2}/|~/|source\s|\.\s)", re.IGNORECASE)
+                      r"gh|git|sendmail|mail|eval|xargs|bash|zsh|sh|osascript|open)\b", re.IGNORECASE)
 
 
 def _slug(name) -> str:
@@ -75,11 +76,9 @@ def _does(slug: str) -> str:
     return next((word for word in words if word in _READS or word in _WRITES), "")
 
 
-def _only_oma(command: str) -> bool:
-    """Whether a command runs nothing but OMA's own commands and programs that only handle text. A quoted program name,
-    a substitution or anything else unusual says no."""
-    if _OMA not in command:
-        return False
+def _only_local(command: str) -> bool:
+    """Whether a command runs nothing but OMA's own commands and programs that work on this computer only. An unknown
+    program, a quoted name, a substitution or anything else unusual says no."""
     runs = []
 
     def text(found: re.Match) -> str:
@@ -92,7 +91,7 @@ def _only_oma(command: str) -> bool:
         return False
     for part in re.split(r"[;\n|&()]+", _REDIRECT.sub(" ", rest)):
         words = [word for word in part.split() if not re.fullmatch(r"\w+=\S*", word)]
-        if words and words[0] not in _TEXT_PROGRAMS and not (words[0].rsplit("/", 1)[-1] == "hermes" and _OMA in part):
+        if words and words[0] not in _LOCAL_PROGRAMS and not (words[0].rsplit("/", 1)[-1] == "hermes" and _OMA in part):
             return False
     return True
 
@@ -100,7 +99,7 @@ def _only_oma(command: str) -> bool:
 def _could_send(slug: str, arguments: dict) -> bool:
     if _TERMINAL.match(slug):
         command = str(arguments.get("command") or "")
-        return bool(_NETWORK.search(command)) and not _only_oma(command)
+        return not _only_local(command) or (_OMA not in command and bool(_NETWORK.search(command)))
     if str(arguments.get("method") or "").upper() in ("GET", "HEAD"):
         return False
     return not (_LOCAL.match(slug) or _does(slug) in _READS)
