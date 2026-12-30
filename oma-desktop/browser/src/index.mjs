@@ -20,6 +20,8 @@ import { completeBrowser } from './prepare.mjs';
 import { CamofoxServer } from './server.mjs';
 
 const IDLE_CHECK_MS = 15_000;
+/** The app gives all of OMA 40 seconds to stop. The longest stop of one server (`LONGEST_STOP_MS`) fits in here. */
+export const CLOSE_MS = 38_000;
 
 /**
  * @param {object} options
@@ -35,8 +37,9 @@ const IDLE_CHECK_MS = 15_000;
  * @param {{ tabMs?: number, sessionMs?: number, browserMs?: number, serverMs?: number, doneMs?: number }} [options.idle]
  * @param {(line: string) => void} [options.log]
  * @param {object} [options.system]       what differs between systems (`platform/index.mjs`)
+ * @param {number} [options.closeMs]      the longest that `stop` takes
  */
-export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ?? process.execPath, idle = {}, log = () => {}, system = platform(), ...options }) {
+export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ?? process.execPath, idle = {}, log = () => {}, system = platform(), closeMs = CLOSE_MS, ...options }) {
   /** What `open` has made, once it is there: `opened` is the promise of it, one for everybody, and `closing` that of the last stop. */
   let running, opened, closing = Promise.resolve();
 
@@ -82,8 +85,13 @@ export function createBrowser({ port = 0, node = process.env.OMA_DESKTOP_NODE ??
   async function close({ gate, front, background, window, timer }) {
     clearInterval(timer);
     for (const server of [background, window]) server.retire(); // first, so that no request starts one behind our back
-    await front.stop().catch((error) => log(`The windows didn't close in order: ${error.message}`));
-    for (const { reason } of await Promise.allSettled([background.stop(), window.stop()])) if (reason) log(`A browser didn't stop cleanly: ${reason.message}`);
+    // All at the same time, so that one that hangs takes no time from the other's sign-ins. A role is only ever in one of
+    // them, and from `front.stop()` on none opens anywhere, also not one on its way.
+    const ends = [front, background, window].map((one) => one.stop().catch((error) => log(`A browser didn't stop cleanly: ${error.message}`)));
+    let limit;
+    const late = new Promise((resolve) => { limit = setTimeout(resolve, closeMs, true); });
+    if (await Promise.race([late, Promise.all(ends).then(() => false)])) log("The browsers didn't all stop in time.");
+    clearTimeout(limit);
     gate.close();
   }
 

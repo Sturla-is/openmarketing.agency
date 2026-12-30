@@ -3,7 +3,8 @@
 import type { LiveBrowserWindow } from "@/lib/server/agent/agent-live-browser";
 import { IN_APP } from "@/lib/publications/live-browser";
 
-const GONE = 410, OWN_CHROME = 409;
+// OWN_CHROME: the publisher uses the person's own Chrome, which has only the picture. No other failure has this status.
+const GONE = 410, OWN_CHROME = 406;
 // The browser still starts, or a page is on its way between the background and the window.
 const PASSING = [503, 504];
 

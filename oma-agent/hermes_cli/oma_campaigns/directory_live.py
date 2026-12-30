@@ -281,19 +281,27 @@ class _Camofox:
         except _TabGone as exc:  # not the app's own browser: no page is gone, so OMA must not open it again
             raise LiveBrowserError(502, "OMA's browser can't open a window. Restart OMA.") from exc
 
-    def _with_person(self) -> bool:
-        """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
+    def _state(self) -> str:
+        """The state of this publisher's window in OMA Desktop. Empty where there are no windows."""
         try:
-            return _desktop() and self.window()["state"] in ("opening", "open")
+            return self.window()["state"] if _desktop() else ""
         except LiveBrowserError as exc:
             if exc.status == 503:
                 raise  # that passes, and until then nobody may close or reload what the person might be working in
-            return False  # a browser that knows no windows has none to work in
+            return ""
+
+    def _with_person(self) -> bool:
+        """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
+        return self._state() in ("opening", "open")
+
+    def on_the_way(self) -> bool:
+        """The pages move between the browsers now. A question about them would wait until they are there."""
+        return self._state() in ("opening", "closing")
 
     def close_tabs_except(self, sites: set[str]) -> int:
         """Close the session's tabs on any other site; the number closed."""
-        if self._with_person():
-            return 0  # the person may be signing in on another site right now
+        if self._state() in ("opening", "open", "closing"):
+            return 0  # the person may be signing in on another site right now, or the pages are on their way back
         closed = 0
         for tab in self._tabs():
             host = urlsplit(str(tab.get("url", ""))).hostname or ""
@@ -462,6 +470,8 @@ def keep_asked_pages_open(home: Path) -> None:
         if not step["waits"]:
             continue
         try:
+            if _desktop() and _Camofox(home, campaign_id).on_the_way():
+                continue  # every campaign waits for this look, so it never waits for one publisher's pages
             with _tab(home, campaign_id, step) as tab:
                 tab.touch()
         except LiveBrowserError as exc:
@@ -512,7 +522,8 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
     """
     step = _step(home, campaign_id, publication_id)
     if real_browser(home, campaign_id):
-        raise LiveBrowserError(409, "The publisher uses your Chrome here: use the picture below.")
+        # In OMA Desktop only this one becomes the picture, so it has a status of its own there.
+        raise LiveBrowserError(406 if _desktop() else 409, "The publisher uses your Chrome here: use the picture below.")
     if _desktop():
         return _window(home, campaign_id, publication_id, step)
     try:

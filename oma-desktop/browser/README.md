@@ -43,7 +43,7 @@ Nothing else of the environment reaches the browser.
    - `CAMOFOX_API_KEY` = what is in `camofox.key`
 
    Do it again when the port or the key has changed. So keep the port from one start to the next.
-5. **Stop** with `SIGTERM`: it saves every sign-in and ends, usually in about a second, at most in 25. Its browsers are in process groups of
+5. **Stop** with `SIGTERM`: it saves every sign-in and ends, usually in about a second, at most in 38. Its browsers are in process groups of
    their own, so a signal to the service's group reaches only the starter, which stops them in order. On Windows, close its input
    instead; elsewhere that works with `--stdin`. A stop also ends a start that is still under way, and nothing starts after it.
 
@@ -115,6 +115,7 @@ OMA_TEST_BROWSER_DIR=/some/folder/camoufox OMA_TEST_PYTHON=<oma-agent's python> 
 ```
 
 `npm run test:live` opens real browsers on public pages, with made-up roles and no account. Its checks come with a control that shows
-that the same page does reach the target without the lock.
+that the same page does reach the target without the lock. This and every run from source need a Node without shared libraries in other
+folders, such as the one from nodejs.org: the closed-off server can't read them, so Homebrew's Node doesn't start there.
 
 Windows: `src/platform/win32.mjs` says what is missing. Until the browser can be closed off there, it refuses to start.

@@ -14,6 +14,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A server and its browser have a few dozen processes. More than this means that the proof is wrong. */
 export const MOST = 100;
+/** How long `endLeft` waits in each of its three rounds. */
+export const PATIENCE_MS = 3000;
 
 /** The lines of `ps -axo pid=,ppid=,lstart=,comm=`. Nothing at all when one of them isn't as expected. */
 export function parse(text) {
@@ -95,7 +97,7 @@ export async function signal(noted, name, { processes, send = toSystem, self = p
  * nothing is left. False when it isn't after three times `patience`, because something still runs or no list was clear.
  * Then nobody may go on as if it were gone: who needs that asks again.
  */
-export async function endLeft(noted, { patience = 3000, program, processes, log = () => {}, ...how }) {
+export async function endLeft(noted, { patience = PATIENCE_MS, program, processes, log = () => {}, ...how }) {
   const many = noted.length > MOST;
   if (many) log(`${noted.length} processes were left alone: so many can't be the browser's.`);
   for (const name of [undefined, 'SIGTERM', 'SIGKILL']) {

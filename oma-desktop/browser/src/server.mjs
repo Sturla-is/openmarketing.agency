@@ -8,11 +8,12 @@ import { createServer } from 'node:net';
 import { totalmem } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { listen } from './gate.mjs';
-import { clear, endLeft, familyOf, listed, stillRunning } from './processes.mjs';
+import { clear, endLeft, familyOf, listed, PATIENCE_MS, stillRunning } from './processes.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
-// The app gives all of OMA 40 seconds to stop.
 const START_MS = 45_000, STOP_MS = 25_000, WATCH_MS = 15_000, NOTE_MS = 1000, LIST_MS = 3000;
+/** The longest that one server takes to stop: a last look at its processes, its own time to save, and the three rounds of `endLeft`. */
+export const LONGEST_STOP_MS = LIST_MS + STOP_MS + 3 * PATIENCE_MS;
 // More than this many crashes in a minute: wait for the next request, and at least this long.
 const CRASHES = 3, CRASH_WINDOW_MS = 60_000, REST_MS = 30_000;
 const GIB = 1024 ** 3;
@@ -37,7 +38,7 @@ export class CamofoxServer {
   #left; #clearing;
   port; error; onCrash = () => {};
 
-  /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function, patience?: number }} options */
+  /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function, stopMs?: number, patience?: number }} options */
   constructor(options) {
     this.options = options;
   }
@@ -210,7 +211,7 @@ export class CamofoxServer {
     const ended = new Promise((resolve) => { for (const event of ['exit', 'close']) child.once(event, resolve); });
     child.stdin.end();
     if (process.platform !== 'win32') child.kill('SIGTERM');
-    if (!await Promise.race([ended.then(() => true), pause(STOP_MS)])) {
+    if (!await Promise.race([ended.then(() => true), pause(this.options.stopMs ?? STOP_MS)])) {
       child.kill('SIGKILL');
       await ended;
     }

@@ -69,7 +69,8 @@ test("in OMA Desktop a first look that fails is made again, and a server falls b
   assert.deepEqual(view(200, screen), ["screen", "screen"]);
   for (const passing of [500, 502, 503]) assert.deepEqual(view(passing), ["picture", "again"], String(passing));
   assert.deepEqual(view(410), ["picture", "gone"], "a page that is gone is no reason to show the picture's buttons in the app");
-  assert.deepEqual(view(409), ["picture", "picture"], "the person's own Chrome has no window of its own");
+  assert.deepEqual(view(406), ["picture", "picture"], "the person's own Chrome has no window of its own");
+  assert.deepEqual(view(409), ["picture", "again"], "a step that waits for nobody, or a publisher without a browser, has no picture either");
   assert.equal(browserView(undefined, {}), "picture", "no answer at all doesn't say where it is");
 });
 

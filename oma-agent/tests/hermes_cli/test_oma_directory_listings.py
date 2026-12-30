@@ -1779,11 +1779,33 @@ def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directo
     assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
     window["state"] = "closed"
     tabs[:] = [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
+    # While the pages are on the way, a question about them waits until they are there, and every campaign waits with it.
+    (home / "oma" / "campaigns" / "demo" / publications.BROWSER_STEPS).touch()
+    monkeypatch.setattr(directory_live, "_closed", set())
+    with monkeypatch.context() as patched:
+        patched.setattr(publications, "open_browser_steps", lambda *_: [
+            {**step, "waits": True, "asked_at": "2026-12-31T04:00:00Z", "task_id": "t_0123abcd", "board": "campaign-demo"}])
+        for state in ("opening", "closing", "open", "done", "closed"):
+            window["state"] = state
+            sent.clear()
+            directory_live.keep_asked_pages_open(home)
+            assert (("GET", "/tabs", None) in sent) is (state in ("open", "done", "closed")), state
+            sent.clear()
+            assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
+            assert (("GET", "/tabs", None) in sent) is (state in ("done", "closed")), state
+    assert not directory_live._closed
     window["error"] = "spawn failed"
     assert campaign_live_screen(root, "demo", publication_id) == shown("closed", failed=True)
     for wrong in ({"type": "window"}, {"type": "window", "open": "yes"}, {"type": "window", "open": True, "url": "x"}):
         with pytest.raises(WorkspaceError, match="Open the window"):
             campaign_live_browser(root, "demo", publication_id, wrong)
+    # Only the person's own Chrome has the picture there. Approvals knows it by its status, which nothing else has.
+    atomic_config_replace(profile / "config.yaml", {**read_mapping(profile / "config.yaml"), "browser": {"use_real_profile": True}})
+    for status in (406, 409):
+        with pytest.raises(WorkspaceError, match="uses your Chrome") as chrome:
+            campaign_live_screen(root, "demo", publication_id)
+        assert chrome.value.status == status
+        monkeypatch.delenv("OMA_DESKTOP", raising=False)  # and on a server as before
 
 
 def test_on_the_desktop_done_on_one_card_leaves_the_window_to_the_card_the_person_still_works_on(tmp_path, monkeypatch):
