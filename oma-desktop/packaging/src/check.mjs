@@ -16,12 +16,13 @@ import { cleanMac } from './clean-mac.mjs';
 import { run } from './files.mjs';
 import { files } from './macho.mjs';
 import { clone, freePort, startOma } from './oma.mjs';
-import { endChild, faults, openPage, servicesOf, untilGone } from './services.mjs';
+import { endChild, faults, openPage, sayWhatIsLeft, servicesOf, untilGone } from './services.mjs';
 import { checkShipped, findTools } from './shipped.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string' } } });
 // A short path: the broker's socket has to fit in 103 characters.
 const work = realpathSync(mkdtempSync('/private/tmp/oma-check-')), payload = join(work, 'My Apps', 'payload'), home = join(work, 'home');
+sayWhatIsLeft(work);
 const data = resolve(values.data ?? join(work, 'browsers')), dir = join(work, 'OMA Data');
 for (const folder of [join(work, 'My Apps'), home, data]) mkdirSync(folder, { recursive: true });
 clone(resolve(positionals[0] ?? 'build/payload'), payload);
@@ -37,13 +38,19 @@ async function check(name, action) {
   results.push(ok);
   process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name} (${((Date.now() - start) / 1000).toFixed(1)} s) ${note}\n`);
 }
+function end() {
+  const passed = results.filter(Boolean).length, all = passed === results.length;
+  process.stdout.write(`${passed} of ${results.length} passed\n`);
+  if (all) rmSync(work, { recursive: true, force: true });
+  process.exit(all ? 0 : 1);
+}
 const expect = (value, message) => { if (!value) throw new Error(message); return value; };
 
 await check('the sandbox part and the session files are the ones of its revision', () => checkShipped(payload));
 const { prepare } = await import(pathToFileURL(at('start/first-start.mjs')).href);
 let ready;
 await check('first start: the downloads', async () => { ready = await prepare({ payload, data }); return Object.keys(info.firstStart).join(', '); });
-if (!ready) process.exit(1);
+if (!ready) end(); // nothing below works without it
 await check('second start: nothing to download', async () => {
   const real = globalThis.fetch;
   globalThis.fetch = () => { throw new Error('It wanted to download something.'); };
@@ -131,7 +138,4 @@ await check('nothing wrote into the app\'s own folder', () => {
   const after = state(), changed = [...new Set([...before.keys(), ...after.keys()])].filter(file => before.get(file) !== after.get(file));
   expect(!changed.length, `Changed: ${changed.slice(0, 5).map(file => relative(payload, file)).join(', ')}`);
 });
-const passed = results.filter(Boolean).length;
-process.stdout.write(`${passed} of ${results.length} passed\n`);
-if (passed === results.length) rmSync(work, { recursive: true, force: true }); else process.stdout.write(`Left for a look: ${work}\n`);
-process.exit(passed === results.length ? 0 : 1);
+end();

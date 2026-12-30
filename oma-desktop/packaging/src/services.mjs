@@ -4,6 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const NEEDED = ['OMA_DESKTOP', 'OMA_DESKTOP_STATE_DIR'];
@@ -41,6 +42,9 @@ export function servicesOf(root) {
   const commands = list(), all = list('-E');
   return [...commands].map(([pid, command]) => ({ pid: Number(pid), command, environment: (all.get(pid) ?? '').slice(command.length) }));
 }
+
+/** A check that fails, however it ends, says where its files are: they can be gigabytes. */
+export const sayWhatIsLeft = folder => process.once('exit', code => { if (code && existsSync(folder)) process.stdout.write(`Left for a look: ${folder}\n`); });
 
 /**
  * Waits until no program names `folder` any more, in its command or its settings: OMA has stopped, so nothing of it may run on.

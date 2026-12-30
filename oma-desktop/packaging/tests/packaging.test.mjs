@@ -1,24 +1,26 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import { audit } from '../src/audit.mjs';
-import { builtDmg, forgetBuilt, noteBuilt } from '../src/built.mjs';
+import { builtDmg, forgetBuilt, madeDmg, noteBuilt } from '../src/built.mjs';
 import { refusals } from '../src/clean-mac.mjs';
-import { startEach } from '../src/oma.mjs';
+import { renderInSession, startEach } from '../src/oma.mjs';
 import { download, run, unpack } from '../src/files.mjs';
 import { prepare } from '../src/first-start.mjs';
 import { machO, newer } from '../src/macho.mjs';
-import { checkBrowsers, forgetBuildFolders } from '../src/payload.mjs';
+import { checkBrowsers, forgetBuildFolders, nameRevision } from '../src/payload.mjs';
 import { endChild, faults, servicesOf, untilGone } from '../src/services.mjs';
 import { differences, findTools } from '../src/shipped.mjs';
+import { whenChanged } from '../src/steps.mjs';
 import { testKeysFile } from '../src/test-keys.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -115,10 +117,11 @@ function tryPayload(name, url, body) {
     firstStart: { chromium: pin('.oma/chromium'), camoufox: pin('.oma/camofox/browser', { files: { 'version.json': '{"version":"1.0"}' } }) } }));
   return { payload, data };
 }
-function browserZip() {
+function browserZip(more = '') {
   const folder = mkdtempSync(join(work, 'zip-'));
   mkdirSync(join(folder, 'in', 'Browser.app'), { recursive: true });
   writeFileSync(join(folder, 'in', 'Browser.app', 'browser'), 'browser');
+  writeFileSync(join(folder, 'in', 'Browser.app', 'more'), more);
   execFileSync('tar', ['-czf', join(folder, 'browser.tgz'), '-C', join(folder, 'in'), '.']);
   return readFileSync(join(folder, 'browser.tgz'));
 }
@@ -162,6 +165,44 @@ test('the progress ends at 100 percent when a download was already there', async
     await prepare({ payload, data, onProgress: step => steps.push(step) });
     assert.deepEqual(steps, [], 'nothing to download, so nothing to show');
   });
+});
+
+test('when one download fails, the other stops too, and the next try goes on with its part', { timeout: 20_000 }, async () => {
+  const body = browserZip(randomBytes(400_000)), asked = [];
+  let broken = true, sent = 0;
+  const server = createServer(async (request, reply) => {
+    const from = Number(/bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0);
+    asked.push([request.url, from]);
+    if (request.url === '/one' && broken) { while (sent < 60_000) await wait(5); reply.writeHead(500).end(); return; }
+    reply.writeHead(from ? 206 : 200);
+    for (let at = from; at < body.length && !reply.destroyed; at += 20_000) { reply.write(body.subarray(at, at + 20_000)); sent += 20_000; if (broken) await wait(25); }
+    reply.end();
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`, { payload, data } = tryPayload('one fails', `${base}/two`, body), file = join(payload, 'payload.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(`${base}/two`, `${base}/one`)); // the first of the two is Chromium
+    const folder = join(data, '.oma', 'camofox', 'browser'), had = () => readdirSync(folder).map(name => statSync(join(folder, name)).size);
+    await assert.rejects(prepare({ payload, data }), /the server answered 500/);
+    const part = had();
+    assert.ok(part.length === 1 && part[0] > 0 && part[0] < body.length, `${part}`);
+    await wait(200);
+    assert.deepEqual(had(), part, 'nothing writes into it any more');
+    broken = false;
+    const { chromium, camoufox } = await prepare({ payload, data });
+    for (const program of [chromium, camoufox]) assert.equal(readFileSync(program, 'utf8'), 'browser');
+    assert.deepEqual(asked.filter(([url]) => url === '/two').at(-1), ['/two', part[0]]);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('a first start that is stopped ends with the reason, and both downloads end', { timeout: 20_000 }, async () => {
+  const server = createServer((request, reply) => { reply.writeHead(200); reply.write('x'); }); // it never ends
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  try {
+    const { payload, data } = tryPayload('stopped', `http://127.0.0.1:${server.address().port}/`, Buffer.from('xyz')), stop = new AbortController(), steps = new Set();
+    const both = prepare({ payload, data, signal: stop.signal, onProgress: ({ step }) => { steps.add(step); if (steps.size === 2) stop.abort(new Error('the person quit')); } });
+    await assert.rejects(both, /the person quit/);
+  } finally { server.closeAllConnections(); server.close(); }
 });
 
 test('an app without the browser part gets no Camoufox', async () => {
@@ -212,6 +253,80 @@ test('the build folder is taken out byte by byte, and never out of a binary file
   assert.deepEqual(readFileSync(binary), bytes);
 });
 
+test('a folder whose name only starts like the home folder keeps its name', mac, async () => {
+  const home = '/Users/ann', out = join(work, 'names'), text = join(out, 'names.txt'), other = join(out, 'other.txt'), binary = join(out, 'data.bin');
+  mkdirSync(out);
+  const others = '/Users/anna/x /Users/ann-b/x /Users/ann_c /Users/ann.old/x';
+  writeFileSync(other, others);
+  writeFileSync(text, `${others}\n/Users/ann/x "/Users/ann" /Users/ann:/bin \u201c/Users/ann\u201d It is in /Users/ann.\n/Users/ann`);
+  await forgetBuildFolders(out, home);
+  assert.equal(readFileSync(other, 'utf8'), others);
+  assert.equal(readFileSync(text, 'utf8'), `${others}\n/build/x "/build" /build:/bin \u201c/build\u201d It is in /build.\n/build`);
+  writeFileSync(binary, '\0/Users/annz\0'); // a program's text has its length before it, and any byte after it
+  await assert.rejects(forgetBuildFolders(out, home), /data\.bin/);
+});
+
+test('the agent in the app names the app\'s revision, also when its archive is older', () => {
+  const agent = join(work, 'an agent');
+  mkdirSync(agent);
+  writeFileSync(join(agent, 'manifest.json'), JSON.stringify({ schema: 1, target: 'darwin-arm64', runtime: { repoDir: 'oma-agent' }, ref: 'older' }));
+  writeFileSync(join(agent, 'oma-source-revision'), 'older\n');
+  nameRevision(agent, 'newer');
+  assert.equal(readFileSync(join(agent, 'oma-source-revision'), 'utf8'), 'newer\n');
+  assert.deepEqual(JSON.parse(readFileSync(join(agent, 'manifest.json'), 'utf8')), { schema: 1, target: 'darwin-arm64', runtime: { repoDir: 'oma-agent' }, ref: 'newer' });
+});
+
+test('a step runs again for another source, without what the last one left', async () => {
+  const folder = join(work, 'a step'), makes = [join(folder, 'dist')], said = [], runs = [];
+  const go = (state, ...files) => whenChanged({ name: 'app', mark: join(folder, 'done', 'app'), state, makes, say: text => said.push(text) }, () => {
+    runs.push(state);
+    mkdirSync(makes[0], { recursive: true });
+    for (const file of files) { if (file === 'broken') throw new Error(file); writeFileSync(join(makes[0], file), ''); }
+  });
+  await go('one', 'main.js', 'removed.js');
+  await go('one', 'main.js');
+  assert.deepEqual([runs, readdirSync(makes[0])], [['one'], ['main.js', 'removed.js']]);
+  assert.equal(said.at(-1), 'app: nothing changed');
+  await go('two', 'main.js');
+  assert.deepEqual(readdirSync(makes[0]), ['main.js']);
+  await assert.rejects(go('three', 'broken'), /broken/);
+  await go('two', 'main.js'); // it was cut off in between, so its files are not those of `two` any more
+  assert.deepEqual(runs, ['one', 'two', 'three', 'two']);
+});
+
+test('a DMG with another name, or from before, is an error that names the expected one', () => {
+  const dist = join(work, 'made'), since = Date.now() - 1000, old = join(dist, 'OMA-1.0.0-arm64.dmg');
+  assert.throws(() => madeDmg(dist, '-1.0.0-arm64.dmg', since), /ends with -1\.0\.0-arm64\.dmg\. In .*: nothing/);
+  mkdirSync(dist);
+  writeFileSync(old, '');
+  utimesSync(old, new Date(since - 60_000), new Date(since - 60_000));
+  writeFileSync(join(dist, 'OMA_1.0.0.dmg'), '');
+  assert.throws(() => madeDmg(dist, '-1.0.0-arm64.dmg', since), /ends with -1\.0\.0-arm64\.dmg\. In .*OMA_1\.0\.0\.dmg/);
+  writeFileSync(old, 'new');
+  assert.equal(madeDmg(dist, '-1.0.0-arm64.dmg', since), old);
+});
+
+test('a film or a range that the shell would read as more is refused', async () => {
+  for (const film of ['a b', 'a;id', '$(id)', "a'b", '']) await assert.rejects(renderInSession({ film }), /--film is the name/, film);
+  for (const range of ['0-89 --out x', '0', '0-8;id']) await assert.rejects(renderInSession({ range }), /--range/, range);
+});
+
+test('a check that can\'t go on says how many passed and where its files are', mac, () => {
+  const payload = join(work, 'broken payload');
+  for (const name of ['agent', 'start']) mkdirSync(join(payload, name), { recursive: true });
+  writeFileSync(join(payload, 'payload.json'), JSON.stringify({ firstStart: {} }));
+  writeFileSync(join(payload, 'agent', 'manifest.json'), JSON.stringify({ runtime: {} }));
+  writeFileSync(join(payload, 'start', 'first-start.mjs'), 'export async function prepare() { throw new Error("no network"); }');
+  writeFileSync(join(work, 'no.dmg'), 'no DMG');
+  for (const [check, args, says] of [['check.mjs', [payload], /^0 of 2 passed$/m], ['check-render.mjs', [payload, '--data', join(work, 'no browsers')], /^/], ['check-dmg.mjs', [join(work, 'no.dmg')], /^/]]) {
+    const { status, stdout } = spawnSync(process.execPath, [join(here, 'src', check), ...args], { encoding: 'utf8' }), left = /^Left for a look: (\/private\/tmp\/oma-[a-z]+-\w+)$/m.exec(stdout)?.[1];
+    assert.equal(status, 1, check);
+    assert.match(stdout, says, check);
+    assert.ok(left && existsSync(left), `${check} doesn't say where its files are:\n${stdout}`);
+    rmSync(left, { recursive: true });
+  }
+});
+
 test('the check takes the DMG that was just built, or none', async () => {
   const build = join(work, 'build'), dist = join(build, 'dist'), names = ['OMA-0.10.0-arm64.dmg', 'OMA-0.9.0-arm64.dmg'];
   mkdirSync(dist, { recursive: true });
@@ -230,7 +345,7 @@ test('the check takes the DMG that was just built, or none', async () => {
 
 test('a test build names its keys from the home folder, and no other build does', () => {
   for (const path of ['/home/ann/.config/oma/keys.json', '~/.config/oma/keys.json', '.config/oma/keys.json']) assert.equal(testKeysFile(path, '/home/ann'), '.config/oma/keys.json');
-  for (const path of ['/etc/keys.json', '../bob/keys.json', '/home/ann', '/home/anna/keys.json']) assert.throws(() => testKeysFile(path, '/home/ann'), /home folder/);
+  for (const path of ['/etc/keys.json', '../bob/keys.json', '/home/ann', '/home/anna/keys.json', '~', '~/', '~bob/keys.json', '~bob']) assert.throws(() => testKeysFile(path, '/home/ann'), /home folder/);
   const code = `const c = require('./electron-builder.config.cjs'); console.log(JSON.stringify([c.extraMetadata, c.artifactName]))`;
   const app = mkdtempSync(join(work, 'app-'));
   writeFileSync(join(app, 'package.json'), JSON.stringify({ devDependencies: { electron: '1.0.0' } }));

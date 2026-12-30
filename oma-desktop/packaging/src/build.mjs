@@ -8,16 +8,17 @@
  * It works in its own copy of the source (build/source), so nothing in this folder's branch changes and nothing that isn't
  * committed gets into the app. A step whose source didn't change is skipped.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { audit, summary, table } from './audit.mjs';
-import { forgetBuilt, noteBuilt } from './built.mjs';
+import { forgetBuilt, madeDmg, noteBuilt } from './built.mjs';
 import { run } from './files.mjs';
-import { testKeysFile } from './test-keys.mjs';
 import { buildPayload } from './payload.mjs';
+import { whenChanged } from './steps.mjs';
+import { testKeysFile } from './test-keys.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url))), build = join(here, 'build');
 const source = join(build, 'source'), payload = join(build, 'payload'), cache = join(build, 'cache');
@@ -37,17 +38,8 @@ const revision = await git('rev-parse', '--verify', `${values.source}^{commit}`)
 const stateOf = async (...paths) => (await Promise.all(paths.map(path => git('rev-parse', `${revision}:${path}`)))).join(' ');
 const version = /^version: "(\d+\.\d+\.\d+)"/m.exec(await git('show', `${revision}:oma/versions.yaml`))[1];
 
-async function whenChanged(name, state, action) {
-  const mark = join(build, 'done', name);
-  if (existsSync(mark) && readFileSync(mark, 'utf8') === state) { say(`${name}: nothing changed`); return; }
-  const begin = Date.now();
-  say(`${name} ...`);
-  rmSync(mark, { force: true }); // a step that is cut off has to run again
-  await action();
-  mkdirSync(dirname(mark), { recursive: true });
-  writeFileSync(mark, state);
-  say(`${name}: ${Math.round((Date.now() - begin) / 1000)} s`);
-}
+/** `makes`: what the step fills in the source without emptying it. */
+const step = (name, state, makes, action) => whenChanged({ name, state, mark: join(build, 'done', name), makes: makes.map(path => at(path)), say }, action);
 
 const agents = join(build, 'agent'), archive = join(agents, `oma-agent-v${version}-darwin-arm64.tar.gz`);
 const steps = {
@@ -61,15 +53,16 @@ const steps = {
     await run('git', ['clean', '-fdq', '-e', '.owner-bootstrap'], { cwd: source });
     if (!existsSync(at('oma-desktop', 'package.json'))) throw new Error(`${values.source} has no oma-desktop/package.json: take a revision with the app in it.`);
   },
-  agent: async () => whenChanged('agent', `${version} ${await stateOf('oma-agent', 'oma/build-native-agent.sh')}`, () =>
+  agent: async () => step('agent', `${version} ${await stateOf('oma-agent', 'oma/build-native-agent.sh')}`, [], () =>
     run(at('oma', 'build-native-agent.sh'), [version, agents], { cwd: source, env: { ...environment, UV_CACHE_DIR: join(cache, 'uv') }, ...show })),
-  console: async () => whenChanged('console', await stateOf('oma-console'), async () => {
+  console: async () => step('console', await stateOf('oma-console'), ['oma-console/.owner-bootstrap'], async () => {
     await npmCi('oma-console');
     await inSource('oma-console', 'npm', ['run', 'build'], { OMA_DESKTOP: '1' });
     await inSource('oma-console', at('oma-console', 'node_modules', '.bin', 'tsc'), ['--project', 'tsconfig.owner-bootstrap.json', '--outDir', '.owner-bootstrap']);
   }),
-  app: async () => whenChanged('app', await stateOf('oma-desktop', 'oma-cli', 'oma-captcha'), async () => {
-    await Promise.all([npmCi('oma-desktop'), inSource('oma-cli', 'bun', ['install', '--frozen-lockfile'])]);
+  app: async () => step('app', await stateOf('oma-desktop', 'oma-cli', 'oma-captcha'), ['oma-desktop/dist', 'oma-desktop/resources/helper'], async () => {
+    await npmCi('oma-desktop');
+    await inSource('oma-cli', 'bun', ['install', '--frozen-lockfile']);
     await inSource('oma-desktop', 'npm', ['run', 'build']);
     await inSource('oma-desktop', 'npm', ['run', 'helper']);
     if (!existsSync(at('oma-desktop', 'browser'))) return;
@@ -84,9 +77,10 @@ const steps = {
     if (problems.length) throw new Error(`These programs can't be in the app:\n${problems.join('\n')}`);
   },
   async dmg() {
+    const begin = Date.now();
     await run(process.execPath, [join(here, 'node_modules', 'electron-builder', 'cli.js'), '--mac', 'dmg', '--arm64', '--config', join(here, 'electron-builder.config.cjs')],
       { cwd: here, env: { ...environment, OMA_DESKTOP_APP: at('oma-desktop'), OMA_DESKTOP_VERSION: version, OMA_DESKTOP_TEST_KEYS: testKeys || '' }, ...show });
-    const file = join(build, 'dist', readdirSync(join(build, 'dist')).find(name => name.endsWith(`-${version}-arm64${testKeys ? '-test' : ''}.dmg`)));
+    const file = madeDmg(join(build, 'dist'), `-${version}-arm64${testKeys ? '-test' : ''}.dmg`, begin);
     const built = await noteBuilt(build, file, revision);
     say(`\n${file}\n${(built.size / 1e6).toFixed(0)} MB, sha256 ${built.sha256}\nMade from ${revision}`);
     if (testKeys) say(`A TEST BUILD, for this Mac only: it has no keys in it and reads ~/${testKeys}. Don't give it to anybody.`);
@@ -95,7 +89,7 @@ const steps = {
 if (!(values.until in steps)) throw new Error(`There is no step ${values.until}: ${Object.keys(steps).join(', ')}.`);
 environment.PATH = [dirname(process.execPath), process.env.PATH].join(delimiter); // npm's scripts get this Node too
 forgetBuilt(build);
-for (const [name, step] of Object.entries(steps)) {
-  await step();
+for (const [name, action] of Object.entries(steps)) {
+  await action();
   if (name === values.until) break;
 }

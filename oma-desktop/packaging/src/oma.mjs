@@ -110,6 +110,8 @@ const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
  * frame.png. `own` are the folders that programs may come from.
  */
 export async function renderInSession({ root, payload, own, out, say, film = 'library-type', range = '0-89' }) {
+  // Both go into a command of the session's shell.
+  if (!/^[\w-]+$/.test(film) || !/^\d+-\d+$/.test(range)) throw new Error('--film is the name of a film, such as library-type, and --range its first and last picture, such as 0-89.');
   const session = await openSession(root, payload), took = async (name, work) => { const began = Date.now(), done = await work; say(`${name}: ${((Date.now() - began) / 1000).toFixed(0)} s`); return done; };
   try {
     const tools = findTools(session.tools);

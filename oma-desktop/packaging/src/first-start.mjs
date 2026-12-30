@@ -41,16 +41,21 @@ export async function prepare({ payload, data, onProgress = () => {}, signal }) 
     if (bavail * bsize < NEED) throw Object.assign(new Error('The first start needs 3 GB of free space.'), { code: 'OMA_DISK_FULL' });
   }
   const all = missing.reduce((sum, [, pin]) => sum + pin.size, 0), got = {}, programs = {};
-  // Both at once: they come from different servers.
-  await Promise.all(pins.map(async ([step, pin]) => {
+  // Both at once: they come from different servers. When one fails, the other stops too and keeps what it has, and only then this
+  // ends. So nothing still writes into a part when the person tries again.
+  const failed = new AbortController(), either = signal ? AbortSignal.any([signal, failed.signal]) : failed.signal;
+  await Promise.allSettled(pins.map(async ([step, pin]) => {
     const report = bytes => {
       if (got[step] === bytes) return;
       got[step] = bytes;
       onProgress({ step, done: Object.values(got).reduce((sum, part) => sum + part, 0) / all });
     };
-    programs[step] = await browser(pin, data, { signal, onProgress: report });
-    if (missing.some(([name]) => name === step)) report(pin.size); // its download may have been there already
+    try {
+      programs[step] = await browser(pin, data, { signal: either, onProgress: report });
+      if (missing.some(([name]) => name === step)) report(pin.size); // its download may have been there already
+    } catch (error) { failed.abort(error); }
   }));
+  if (failed.signal.aborted) throw failed.signal.reason; // what failed first
   // The browser part adds what else has to be in its folder: its ad blocker (5 MB, checked there). OMA works without it too.
   const complete = info.browser && programs.camoufox && join(root, info.browser, 'src', 'prepare.mjs');
   if (complete && existsSync(complete)) {

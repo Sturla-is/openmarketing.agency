@@ -11,12 +11,13 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { clone, renderInSession, startOma } from './oma.mjs';
-import { untilGone } from './services.mjs';
+import { sayWhatIsLeft, untilGone } from './services.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { data: { type: 'string', default: 'build/data' }, out: { type: 'string', default: 'build/render' }, film: { type: 'string' }, range: { type: 'string' } } });
 const say = text => process.stdout.write(`${text}\n`);
 // A short path, as the broker's socket has to fit in 103 characters, and one with a space, as on a person's Mac.
 const work = realpathSync(mkdtempSync('/private/tmp/oma-render-')), payload = join(work, 'My Apps', 'payload'), dir = join(work, 'OMA Data'), home = join(work, 'home');
+sayWhatIsLeft(work);
 for (const folder of [join(work, 'My Apps'), dir, home, resolve(values.data)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
 clone(resolve(positionals[0] ?? 'build/payload'), payload);
 const data = realpathSync(resolve(values.data)), { prepare } = await import(pathToFileURL(join(payload, 'start', 'first-start.mjs')).href);

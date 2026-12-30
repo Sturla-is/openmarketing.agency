@@ -36,12 +36,20 @@ async function unpackTo(archive, to) {
   remove(fresh);
 }
 
-async function putAgent(out, archive, cache) {
+/** The archive is from the revision that last changed the agent. The app's own revision has the same agent, so both name that one. */
+export function nameRevision(agent, revision) {
+  const file = join(agent, 'manifest.json');
+  writeFileSync(file, `${JSON.stringify({ ...json(file), ref: revision }, null, 2)}\n`);
+  writeFileSync(join(agent, 'oma-source-revision'), `${revision}\n`);
+}
+
+async function putAgent(out, archive, revision, cache) {
   if (await sha256(archive) !== readFileSync(`${archive}.sha256`, 'utf8').trim().split(/\s+/)[0]) throw new Error(`${archive} doesn't match its .sha256 file.`);
   const agent = join(out, 'agent');
   await unpackTo(archive, agent);
   const { target, runtime } = json(join(agent, 'manifest.json'));
   if (target !== 'darwin-arm64') throw new Error(`The agent's archive is for ${target}.`);
+  nameRevision(agent, revision);
   const tools = join(agent, runtime.toolsDir), factsFile = join(tools, 'facts.json'), facts = json(factsFile);
   remove(...readdirSync(tools).filter(name => LEFT_OUT.test(name)).map(name => join(tools, name)));
   for (const name of Object.keys(facts.packages).filter(name => LEFT_OUT.test(name))) delete facts.packages[name];
@@ -116,14 +124,17 @@ export function checkBrowsers(source, camofox) {
 /** The app goes to other people, so no file in it names a folder of whoever built it. None of these is read where the app runs. */
 export async function forgetBuildFolders(out, home = homedir()) {
   const nothing = error => { if (error.code === 1) return ''; throw error; };
+  // Not the start of another folder's name, such as /Users/anna for /Users/ann. In a program any byte can follow a name, so there each one counts.
+  const name = `${Buffer.from(home).toString('latin1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-]|\\.\\w)`;
+  const names = file => { const bytes = readFileSync(file); return bytes.includes(0) || new RegExp(name).test(bytes.toString('latin1')); };
   // In the language C it reads bytes. In others it passes over a file that isn't valid UTF-8.
-  const look = async () => (await run('/usr/bin/grep', ['-rlF', home, out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(Boolean);
+  const look = async () => (await run('/usr/bin/grep', ['-rlF', home, out], { env: { LC_ALL: 'C' } }).catch(nothing)).trim().split('\n').filter(file => file && names(file));
   for (const file of await look()) {
     if (machO(file)) { // one that was compiled here: the names are in its notes for a debugger
       await run('/usr/bin/strip', ['-S', file]);
       await run('/usr/bin/codesign', ['--force', '--sign', '-', file]);
     } else if (!readFileSync(file).includes(0)) { // only text. As Latin-1 every byte is one letter, so all others stay as they are
-      writeFileSync(file, readFileSync(file, 'latin1').replaceAll(Buffer.from(home).toString('latin1'), '/build'), 'latin1');
+      writeFileSync(file, readFileSync(file, 'latin1').replace(new RegExp(name, 'g'), '/build'), 'latin1');
     }
   }
   const left = await look();
@@ -138,7 +149,7 @@ export async function buildPayload({ source, revision, archive, out, cache, say 
   const at = path => relative(out, path);
 
   say('The agent and its tools');
-  const { runtime, tool } = await putAgent(out, archive, cache);
+  const { runtime, tool } = await putAgent(out, archive, revision, cache);
   say('The Console, the helper and the browser part');
   putConsole(out, join(source, 'oma-console'));
   copy(join(source, 'oma-desktop', 'resources', 'helper'), join(out, 'helper'));

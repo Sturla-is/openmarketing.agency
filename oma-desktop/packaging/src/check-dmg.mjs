@@ -22,7 +22,7 @@ import { audit } from './audit.mjs';
 import { builtDmg } from './built.mjs';
 import { run } from './files.mjs';
 import { clone, programsOf, renderInSession, startEach, startOma } from './oma.mjs';
-import { faults, openPage, servicesOf, untilGone } from './services.mjs';
+import { faults, openPage, sayWhatIsLeft, servicesOf, untilGone } from './services.mjs';
 import { checkShipped } from './shipped.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -30,6 +30,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: { d
 const product = JSON.parse(readFileSync(join(here, 'product.json'), 'utf8'));
 const dmg = positionals[0] ? resolve(positionals[0]) : await builtDmg(join(here, 'build'));
 const work = realpathSync(mkdtempSync('/private/tmp/oma-dmg-')), volume = join(work, 'volume'), app = join(work, 'My Apps', `${product.name}.app`), dir = join(work, 'OMA Data'), home = join(work, 'home');
+sayWhatIsLeft(work);
 const payload = join(app, 'Contents', 'Resources', 'payload'), MARK = 'com.apple.quarantine';
 const pass = text => process.stdout.write(`PASS ${text}\n`);
 const verify = () => run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
