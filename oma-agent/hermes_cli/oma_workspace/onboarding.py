@@ -15,6 +15,7 @@ from agent.redact import redact_credential_shapes
 from hermes_cli import kanban_db
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_campaigns import setup_questions
 from hermes_yaml import YAMLError, safe_load
 from pm.environments import project_python
 
@@ -280,6 +281,49 @@ def steer_plan_revision(author: str, text: str) -> dict:
     except (OSError, sqlite3.Error):
         raise WorkspaceError(503, "Could not update the onboarding board.") from None
     return {"steered": True}
+
+
+def answer_setup_questions(home: Path, author: str, campaign_id: object, answers: object) -> dict:
+    """Save what the owner answered for a campaign they picked, and pass it on to the card that writes its plan. When that
+    plan is written already, the campaign's tools follow the answers at the next look, and its plan at the first start."""
+    setup = next((entry for entry in onboarding_progress(home)["setup"] if entry["campaignId"] == campaign_id), None)
+    if setup is None:
+        raise WorkspaceError(409, "Pick this campaign first, then answer its questions.")
+    try:
+        with open_directory(managed_path(home, "oma", "campaigns", setup["campaignId"])) as folder:
+            config = safe_load(read_file(folder)[0])
+    except (OSError, ValueError, YAMLError, RecursionError):
+        raise WorkspaceError(503, "Could not read the campaign. Try again.") from None
+    if not isinstance(config, dict) or config.get("kickoff_queued_at") or config.get("lifecycle_state") == "resumed":
+        raise WorkspaceError(409, "This campaign already started. Change its tools or its instructions instead.")
+    try:
+        checked = setup_questions.checked(setup_questions.play_questions(home, config), answers)
+    except ValueError as error:
+        raise WorkspaceError(422, str(error)) from None
+    setup_questions.save(home, setup["campaignId"], checked)
+    waiting = setup_questions.unused(home, config, "planned")
+    if (waiting or setup_questions.withdrawn(home, config)) and _tell_planner(
+            setup["card"], author, setup_questions.as_lines(setup_questions.described(home, config, waiting))
+            or "Every question is open again."):
+        setup_questions.mark(home, setup["campaignId"], "planned", waiting)
+    return {"saved": True}
+
+
+def _tell_planner(card: str, author: str, answers: str) -> bool:
+    """Add the answers to the card that writes the campaign's plan; False once it is done."""
+    try:
+        with connect_closing(board=BOARD) as conn:
+            task = next((task for task in kanban_db.list_tasks(conn) if task.created_by == BOARD
+                         and task.idempotency_key == f"onboarding:{card}" and task.status not in ("done", "archived")), None)
+            if task is None:
+                return False
+            # A worker skips notes of its own profile, so this one is the owner's.
+            kanban_db.add_comment(conn, task.id, f"{_text(author, 100) or 'someone'} (owner)",
+                                  f"Setup answers. They replace any earlier ones.\n\n{answers}",
+                                  user_summary="What you answered for this campaign's plan")
+    except (OSError, sqlite3.Error):
+        raise WorkspaceError(503, "Could not update the onboarding board.") from None
+    return True
 
 
 def confirm_onboarding(home: Path, leave_out: object = ()) -> dict:

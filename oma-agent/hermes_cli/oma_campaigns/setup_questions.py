@@ -1,0 +1,297 @@
+"""The questions a play asks its owner when they set a campaign up, their answers, and what those do to its tools.
+
+A play lists its ``questions``, each with options to pick from. An option names the tools it stands for, so an answer
+decides about every tool its question names: the picked ones are part of the campaign and the others are not. A question
+left open changes nothing. The answers are saved beside the campaign in ``setup-answers.json``, which only the Workspace
+API writes.
+
+The campaign's plan can be written before, while or after the owner answers, so two markers beside the answers say which
+of them were used: ``applied`` by the campaign's tools, ``planned`` by its plan. Each holds the digest of those answers,
+so newer answers are never taken for used ones.
+"""
+
+from collections.abc import Iterable, Mapping
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from hermes_cli.oma_campaigns import tool_groups
+from hermes_cli.oma_campaigns.connection_state import (
+    CONNECTIONS, IDENTIFIER, matches, pack_bindings, saved_bindings, selected_ids,
+)
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
+from hermes_cli.oma_campaigns.kickoff import play_field, play_groups
+from hermes_cli.oma_campaigns.source import _member, read_mapping
+from utils import atomic_write_text
+
+FIELD = "questions"
+FILE = "setup-answers.json"
+MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned"}
+MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
+_QUESTION_KEYS = {"id", "ask", "multiple", "after", "options"}
+_OPTION_KEYS = {"id", "label", "tools", "optional", "alone"}
+
+Answers = dict[str, list[str]]
+
+
+# --- The play's questions -------------------------------------------------------------------------------------------
+
+
+def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
+    if not isinstance(option, Mapping):
+        return [f"{where}: must be a mapping {{id, label, tools, optional, alone}}"]
+    found = [f"{where}: unknown field {key!r}" for key in option if key not in _OPTION_KEYS]
+    ident, label, tools = option.get("id"), option.get("label"), option.get("tools", [])
+    if not isinstance(ident, str) or not matches(IDENTIFIER, ident) or ident in seen:
+        found.append(f"{where}: id must be a lowercase, hyphen-separated slug that no other option of the question has")
+    else:
+        seen.add(ident)
+    if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL:
+        found.append(f"{where}: label must be a short text of at most {MAX_LABEL} characters")
+    if not isinstance(tools, list) or any(
+            not isinstance(tool, str) or canonical_integration_id(tool) not in integration_catalog() for tool in tools):
+        found.append(f"{where}: tools must list IDs of the integration catalog")
+    found += [f"{where}: {key} must be true or false" for key in ("optional", "alone")
+              if key in option and not isinstance(option[key], bool)]
+    if option.get("optional") and not tools:
+        found.append(f"{where}: optional is about the option's tools, and it has none")
+    return found
+
+
+def problems(value: object) -> list[str]:
+    """What is wrong with a play's authored questions."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_QUESTIONS:
+        return [f"{FIELD} must be a list of 1 to {MAX_QUESTIONS} questions"]
+    found, ids = [], set()
+    for index, question in enumerate(value):
+        where = f"{FIELD}[{index}]"
+        if not isinstance(question, Mapping):
+            found.append(f"{where}: must be a mapping {{id, ask, multiple, after, options}}")
+            continue
+        found += [f"{where}: unknown field {key!r}" for key in question if key not in _QUESTION_KEYS]
+        ident, ask, options = question.get("id"), question.get("ask"), question.get("options")
+        if "after" in question and question["after"] not in ids:
+            found.append(f"{where}: after must be the id of an earlier question")
+        if not matches(IDENTIFIER, ident) or ident in ids:
+            found.append(f"{where}: id must be a lowercase, hyphen-separated slug that no other question has")
+        else:
+            ids.add(ident)
+        if not isinstance(ask, str) or not ask.strip() or len(ask) > MAX_ASK:
+            found.append(f"{where}: ask must be a question of at most {MAX_ASK} characters")
+        if "multiple" in question and not isinstance(question["multiple"], bool):
+            found.append(f"{where}: multiple must be true or false")
+        if not isinstance(options, list) or not 2 <= len(options) <= MAX_OPTIONS:
+            found.append(f"{where}: options must list 2 to {MAX_OPTIONS} options")
+            continue
+        seen: set[str] = set()
+        for number, option in enumerate(options):
+            found += _option_problems(f"{where} options[{number}]", option, seen)
+    return found
+
+
+def play_questions(home: Path, config: dict) -> list[dict]:
+    """The questions of the campaign's play, with canonical tool IDs. Ones that are out of order are not asked."""
+    authored = play_field(home, config, FIELD)
+    if not isinstance(authored, list) or problems(authored):
+        return []
+    return [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
+             **({"after": question["after"]} if "after" in question else {}),
+             "options": [{"id": option["id"], "label": option["label"].strip(),
+                          "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
+                          "optional": option.get("optional", False), "alone": option.get("alone", False)}
+                         for option in question["options"]]} for question in authored]
+
+
+# --- The owner's answers --------------------------------------------------------------------------------------------
+
+
+def _picked(question: dict, answers: Mapping) -> list[dict]:
+    chosen = answers.get(question["id"], ())
+    return [option for option in question["options"] if option["id"] in chosen]
+
+
+def _asked(question: dict, questions: list[dict], answers: Mapping) -> bool:
+    """A question that comes ``after`` another is asked once that one's answer brings a tool."""
+    first = next((item for item in questions if item["id"] == question.get("after")), None)
+    return first is None or any(option["tools"] for option in _picked(first, answers))
+
+
+def checked(questions: list[dict], answers: object) -> Answers:
+    """The owner's answers in the order of the questions, without the open ones and those not asked after all."""
+    known = {question["id"]: {option["id"] for option in question["options"]} for question in questions}
+    if not isinstance(answers, Mapping) or any(
+            key not in known or not isinstance(chosen, list) or any(not isinstance(item, str) for item in chosen)
+            or not set(chosen) <= known[key] for key, chosen in answers.items()):
+        raise ValueError("These questions changed. Reload the page and answer them again.")
+    found: Answers = {}
+    for question in questions:
+        picked = _picked(question, answers)
+        if len(picked) > 1 and (not question["multiple"] or any(option["alone"] for option in picked)):
+            raise ValueError(f"Pick one answer to “{question['ask']}”")
+        if picked and _asked(question, questions, found):
+            found[question["id"]] = [option["id"] for option in picked]
+    return found
+
+
+def _folder(home: Path, campaign_id: str) -> Path:
+    path = home
+    for name in ("oma", "campaigns", campaign_id):
+        path = _member(path, name)
+    return path
+
+
+def _read(path: Path) -> str:
+    try:
+        return _member(path.parent, path.name).read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return ""
+
+
+def _digest(answers: Answers) -> str:
+    return sha256(json.dumps(answers, sort_keys=True).encode()).hexdigest()
+
+
+def saved(home: Path, config: dict) -> Answers | None:
+    """The saved answers that its play still asks for, or None when the owner has not gone through the questions."""
+    try:
+        answers = json.loads(_read(_folder(home, str(config.get("id"))) / FILE) or "null")
+    except ValueError:
+        return None
+    if not isinstance(answers, dict):
+        return None
+    questions = play_questions(home, config)
+    try:
+        # A play that changed since keeps the answers to what it still asks.
+        return checked(questions, {
+            question["id"]: [option["id"] for option in _picked(question, answers)]
+            for question in questions if isinstance(answers.get(question["id"]), list)})
+    except ValueError:
+        return {}
+
+
+def save(home: Path, campaign_id: str, answers: Answers) -> None:
+    atomic_write_text(_folder(home, campaign_id) / FILE, json.dumps(answers, indent=2) + "\n")
+
+
+def unused(home: Path, config: dict, marker: str) -> Answers:
+    """The answers that the campaign's tools (``applied``) or its plan (``planned``) don't follow yet."""
+    answers = saved(home, config) or {}
+    return answers if answers and _marked(home, config, marker) != _digest(answers) else {}
+
+
+def withdrawn(home: Path, config: dict) -> bool:
+    """Whether the owner took back every answer that the plan was told about."""
+    return saved(home, config) == {} and _marked(home, config, "planned") not in ("", _digest({}))
+
+
+def _marked(home: Path, config: dict, marker: str) -> str:
+    return _read(_folder(home, str(config.get("id"))) / MARKERS[marker]).strip()
+
+
+def mark(home: Path, campaign_id: str, marker: str, answers: Answers) -> None:
+    atomic_write_text(_folder(home, campaign_id) / MARKERS[marker], _digest(answers) + "\n")
+
+
+def described(home: Path, config: dict, answers: Answers) -> list[dict]:
+    """The answers in words: each question with what the owner picked."""
+    return [{"question": question["ask"], "answer": ", ".join(option["label"] for option in _picked(question, answers))}
+            for question in play_questions(home, config) if question["id"] in answers]
+
+
+def as_lines(described_answers: Iterable[dict]) -> str:
+    return "\n".join(f"- {item['question']} {item['answer']}" for item in described_answers)
+
+
+# --- What the answers do to the campaign's tools --------------------------------------------------------------------
+
+
+def _own_group(record: dict, question: dict, tool: str) -> None:
+    """Make *tool* optional: a group of its own that nobody has to connect."""
+    raw = [dict(group) for group in record.get(tool_groups.FIELD) or [] if isinstance(group, Mapping)]
+    raw.append({"id": f"{question['id']}-{tool}"[:64].rstrip("-"), "name": integration_catalog()[tool]["name"],
+                "needed": "none", "integrations": [tool]})
+    record[tool_groups.FIELD] = raw
+
+
+def _leave_own_group(record: dict, questions: list[dict], tool: str) -> None:
+    """Undo ``_own_group`` for a tool that the owner now says they use."""
+    own = {f"{question['id']}-{tool}"[:64].rstrip("-") for question in questions}
+    raw = record.get(tool_groups.FIELD)
+    if isinstance(raw, list):
+        kept = [group for group in raw if not (isinstance(group, Mapping) and group.get("id") in own)]
+        if kept:
+            record[tool_groups.FIELD] = kept
+        else:
+            del record[tool_groups.FIELD]
+
+
+def apply(home: Path, record: dict, answers: Answers) -> None:
+    """Change the record's tools, their groups and their connections to what the owner answered."""
+    questions = play_questions(home, record)
+    named: set[str] = set()
+    wanted: dict[str, dict | None] = {}  # each picked tool, with the question that leaves it optional
+    for question in questions:
+        picked = _picked(question, answers)
+        if not picked:
+            continue
+        named.update(tool for option in question["options"] for tool in option["tools"])
+        for option in picked:
+            for tool in option["tools"]:
+                if not option["optional"]:
+                    wanted[tool] = None
+                else:
+                    wanted.setdefault(tool, question)
+    if not named:
+        return
+    before = selected_ids(record)
+    offered = play_groups(home, record)
+    kept = [tool for tool in before if tool not in named or tool in wanted]
+    tool_groups.reselect(record, [*kept, *(tool for tool in wanted if tool not in kept)], offered)
+    for tool, optional_for in wanted.items():
+        tool_groups.rejoin(record, tool, offered)
+        if optional_for is None:
+            _leave_own_group(record, questions, tool)
+        elif tool not in tool_groups.members(record):
+            _own_group(record, optional_for, tool)
+    if CONNECTIONS in record:
+        now = set(selected_ids(record))
+        record[CONNECTIONS] = pack_bindings({key: value for key, value in saved_bindings(record).items() if key in now})
+
+
+# --- What the Console shows -----------------------------------------------------------------------------------------
+
+
+def _observed(home: Path) -> set[str]:
+    """The tools the brand's own public pages show it uses."""
+    try:
+        record = read_mapping(_member(_member(_member(home, "oma"), "brand"), "config.yaml"))
+    except (OSError, ValueError):
+        return set()
+    integrations, channels = record.get("integrations"), record.get("channels")
+    social = channels.get("social") if isinstance(channels, dict) else None
+    found = {key for key, row in (integrations if isinstance(integrations, dict) else {}).items()
+             if isinstance(row, dict) and row.get("status") == "observed"}
+    found |= {str(row.get("platform")) for row in (social if isinstance(social, list) else [])
+              if isinstance(row, dict) and row.get("status") == "verified"}
+    return {canonical_integration_id(key.replace("_", "-")) for key in found}
+
+
+def _suggested(question: dict, observed: set[str]) -> list[str]:
+    """The options the brand research already answers; the first one where only one can be picked."""
+    found = [option["id"] for option in question["options"]
+             if option["tools"] and not option["optional"] and set(option["tools"]) <= observed]
+    return found if question["multiple"] else found[:1]
+
+
+def projection(home: Path, config: dict) -> dict:
+    """The questions for the setup screen with the owner's answers, or what the research suggests before they answer."""
+    questions = play_questions(home, config)
+    if not questions:
+        return {}
+    answers, observed = saved(home, config), _observed(home)
+    return {"questions": [
+        {**{key: question[key] for key in ("id", "ask", "multiple", "after") if key in question},
+         "suggested": _suggested(question, observed),
+         "options": [{"id": option["id"], "label": option["label"], "alone": option["alone"], "tool": bool(option["tools"])}
+                     for option in question["options"]]} for question in questions],
+        **({"answers": answers} if answers is not None else {})}

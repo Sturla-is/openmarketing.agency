@@ -6,7 +6,7 @@
 # comment-reply answers in a founder's voice and
 # gives prices in public; weekly-review reads founder-posts metrics.
 play: product-social
-play_version: 15
+play_version: 16
 functions:
   physical-product-video: 8   # also has the check, the licensed music and the pictures of all photos and clips for the other two
   digital-product-video: 4

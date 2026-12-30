@@ -1021,7 +1021,8 @@ def _campaign(home: Path, *args: str) -> dict:
     return json.loads(done.stdout or "{}")
 
 
-def _promote_campaign_draft(record: Path, definition: Path) -> None:
+def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
+    from hermes_cli.oma_campaigns import setup_questions
     from hermes_cli.oma_campaigns.install import _install_lock
 
     # Campaign Tools can save a source after the plan was staged. Read the draft
@@ -1039,7 +1040,13 @@ def _promote_campaign_draft(record: Path, definition: Path) -> None:
             staged["integrations"] = list(dict.fromkeys(item for items in declared for item in items))
         if "integration_connections" in draft:
             staged["integration_connections"] = draft["integration_connections"]
+        # What the owner answered decides about the tools the questions name, whatever the plan declares.
+        answers = setup_questions.saved(home, staged)
+        if answers:
+            setup_questions.apply(home, staged, answers)
         _dump(record, staged)
+        if answers:
+            setup_questions.mark(home, staged["id"], "applied", answers)
 
 
 def _install(graph: Graph, cid: str) -> dict:
@@ -1064,7 +1071,7 @@ def _install(graph: Graph, cid: str) -> dict:
                     "error": f"{definition} is missing; its card did not enrich it"}
         if draft:
             try:
-                _promote_campaign_draft(record, definition)
+                _promote_campaign_draft(home, record, definition)
             except YAMLError:
                 return {"id": cid, "state": "draft", "error": "The draft and staged campaign must contain valid YAML."}
             except (OSError, ValueError) as error:

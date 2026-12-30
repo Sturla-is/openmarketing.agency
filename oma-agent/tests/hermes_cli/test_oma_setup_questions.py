@@ -1,0 +1,273 @@
+"""A play's setup questions: what the owner answers decides about the campaign's tools and reaches its plan, whether the
+plan is still being written, is being installed, or was finished before they answered."""
+
+from hashlib import sha256
+from http.client import HTTPConnection
+import importlib.util
+import json
+from pathlib import Path
+import sys
+from threading import Lock, Thread
+
+import pytest
+
+from hermes_cli import kanban_db
+from hermes_cli.config import atomic_config_replace, atomic_config_write
+from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_campaigns import plan_review, setup_questions
+from hermes_cli.oma_campaigns.schema import validate_record
+from hermes_cli.oma_campaigns.source import read_mapping
+from hermes_cli.oma_workspace import onboarding, server
+from hermes_cli.oma_workspace.errors import WorkspaceError
+from tests import oma_campaign_fixtures
+
+bundle = oma_campaign_fixtures.bundle
+SKILLS = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma"
+PLAYS = SKILLS / "oma-campaigns/plays"
+VIDEO = ["fal-ai", "higgsfield-mcp", "kling", "byte-plus-ark", "openrouter"]
+CODE, SYSTEM = "site-code", "site-system"
+
+
+def play(name):
+    return read_mapping(PLAYS / name / "play.yaml")
+
+
+@pytest.fixture
+def campaign(bundle, monkeypatch):
+    """The demo campaign, made from a bundled play and still to be planned unless a test says otherwise."""
+    home, source, main = bundle
+    path = source / "campaigns/demo/config.yaml"
+    state = {"setup": "planning"}
+    monkeypatch.setattr(onboarding, "setup_states", lambda _home: {"demo": state["setup"]})
+    monkeypatch.setattr(server, "query_campaign_composio", lambda _root, slugs, **_: (True, dict.fromkeys(slugs, False), None))
+
+    def make(name, **fields):
+        atomic_config_write(home / "oma/plays/demo/play.yaml", {**play(name), "id": "demo"})
+        atomic_config_replace(path, {**read_mapping(path), "model": "provider/test-model", **fields})
+        return home, source, path, main, state
+
+    return make
+
+
+@pytest.fixture
+def plan_card(monkeypatch):
+    """The onboarding board with the card that writes the demo campaign's plan."""
+    kanban_db.create_board(onboarding.BOARD)
+    with connect_closing(board=onboarding.BOARD) as conn:
+        card = kanban_db.create_task(conn, title="Campaign 1", created_by=onboarding.BOARD, idempotency_key="onboarding:campaign-1")
+    monkeypatch.setattr(onboarding, "onboarding_progress", lambda _home: {
+        "setup": [{"campaignId": "demo", "card": "campaign-1", "state": "planning"}], "campaignIds": ["demo"], "cards": []})
+
+    def status(value):
+        with connect_closing(board=onboarding.BOARD) as conn:
+            conn.execute("UPDATE tasks SET status = ? WHERE id = ?", (value, card))
+
+    def comments():
+        with connect_closing(board=onboarding.BOARD) as conn:
+            return [(comment.author, comment.body) for comment in kanban_db.list_comments(conn, card)]
+
+    return status, comments
+
+
+def tools_after(home, record, answers):
+    setup_questions.apply(home, record, setup_questions.checked(setup_questions.play_questions(home, record), answers))
+    return record["integrations"]
+
+
+@pytest.mark.parametrize("name", sorted(path.parent.name for path in PLAYS.glob("*/play.yaml") if "questions" in read_mapping(path)))
+def test_the_bundled_plays_ask_questions_the_console_can_show(name):
+    data = play(name)
+    assert setup_questions.problems(data["questions"]) == []
+    # Every video tool the play offers can be picked, or an answer would take away one nobody could choose.
+    offered = {tool for group in data.get("integration_groups", []) for tool in group["integrations"]}
+    named = {tool for question in data["questions"] for option in question["options"] for tool in option.get("tools", [])}
+    assert offered <= named
+
+
+def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
+    home, _, path, *_ = campaign("technical-seo-sweep")
+    [first, second] = play("technical-seo-sweep")["questions"]
+    yes, no = {"id": "yes", "label": "Yes", "tools": ["github"]}, {"id": "no", "label": "No"}
+    for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second],
+                   [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
+                   [{**first, "hint": "x"}]):
+        assert setup_questions.problems(broken), broken
+    atomic_config_replace(home / "oma/plays/demo/play.yaml", {"questions": [{**first, "options": [yes]}]})
+    assert setup_questions.projection(home, read_mapping(path)) == {}
+
+
+def test_only_the_picked_video_tools_are_left(campaign):
+    home, _, path, *_ = campaign("ugc")
+    [group] = play("ugc")["integration_groups"]
+    record = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": [group],
+              "integration_connections": {"composio": {"source": "composio", "integrations": ["fal-ai", "youtube"]}}}
+    assert tools_after(home, record, {"video-tool": ["kling"], "video-limit": ["usd-40"]}) == ["youtube", "kling"]
+    assert record["integration_groups"] == [{**group, "integrations": ["kling"]}], "still the one tool the start needs"
+    assert record["integration_connections"] == {"composio": {"source": "composio", "integrations": ["youtube"]}}
+    validate_record("campaign", record, path)
+    # Another answer brings its tool back in the same group, and one left open changes nothing.
+    assert tools_after(home, record, {"video-tool": ["fal-ai"]}) == ["youtube", "fal-ai"]
+    assert record["integration_groups"] == [{**group, "integrations": ["fal-ai"]}]
+    assert tools_after(home, record, {}) == ["youtube", "fal-ai"]
+
+
+def test_no_video_tool_leaves_none(campaign):
+    home, _, path, *_ = campaign("product-social")
+    record = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": play("product-social")["integration_groups"]}
+    assert tools_after(home, record, {"video-tool": ["none"]}) == ["youtube"]
+    assert "integration_groups" not in record
+
+
+def test_a_private_repository_brings_github_and_an_unsure_owner_is_not_held_back(campaign):
+    home, _, path, *_ = campaign("technical-seo-sweep")
+    record = {**read_mapping(path), "integrations": ["google-search-console", "wordpress"]}
+    assert tools_after(home, record, {CODE: ["unsure"]}) == ["google-search-console", "wordpress", "github"]
+    [group] = record["integration_groups"]
+    assert (group["needed"], group["integrations"]) == ("none", ["github"])
+    validate_record("campaign", record, path)
+    tools_after(home, record, {CODE: ["unsure"]})
+    assert record["integration_groups"] == [group], "asked twice, offered once"
+    assert "github" in tools_after(home, record, {CODE: ["yes"]}) and "integration_groups" not in record
+    assert tools_after(home, record, {CODE: ["no"], SYSTEM: ["own-code"]}) == ["google-search-console"]
+
+
+def test_answers_are_checked_against_what_was_asked(campaign):
+    home, _, path, *_ = campaign("product-social")
+    questions = setup_questions.play_questions(home, read_mapping(path))
+    # The limit is only asked with a tool to spend it on.
+    assert setup_questions.checked(questions, {"video-limit": ["usd-10"], "video-tool": ["none"]}) == {"video-tool": ["none"]}
+    assert setup_questions.checked(questions, {"video-tool": []}) == {}
+    for wrong in ({"video-tool": ["none", "kling"]}, {"video-tool": ["kling"], "video-limit": ["usd-10", "usd-25"]},
+                  {"video-tool": ["sora"]}, {"colour": ["red"]}, {"video-tool": "kling"}, ["kling"]):
+        with pytest.raises(ValueError):
+            setup_questions.checked(questions, wrong)
+
+
+def test_the_research_picks_answers_ahead_until_the_owner_gives_theirs(campaign):
+    home, source, path, *_ = campaign("technical-seo-sweep")
+    record = read_mapping(path)
+
+    def shown():
+        view = setup_questions.projection(home, record)
+        return {question["id"]: question["suggested"] for question in view["questions"]}, view.get("answers")
+
+    assert shown() == ({CODE: [], SYSTEM: []}, None)
+    (source / "brand").mkdir(exist_ok=True)
+    atomic_config_write(source / "brand/config.yaml", {
+        "integrations": {"wordpress": {"status": "observed"}, "webflow": {"status": "not_detected"}},
+        "channels": {"social": [{"platform": "github", "status": "verified"}]}})
+    assert shown() == ({CODE: ["yes"], SYSTEM: ["wordpress"]}, None)
+    setup_questions.save(home, "demo", {})
+    assert shown()[1] == {}, "they went on without an answer"
+
+
+def test_answers_reach_the_plan_while_it_is_written_and_show_only_the_picked_tools(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    _, comments = plan_card
+    before = path.read_bytes()
+    answers = {"video-tool": ["kling"], "video-limit": ["usd-80"]}
+    assert onboarding.answer_setup_questions(home, "the console user", "demo", answers) == {"saved": True}
+    [(author, body)] = comments()
+    assert author == "the console user (owner)" and body.startswith("Setup answers")
+    assert "- Which video tool do you want to use? Kling\n- What is the most it may cost in a month? $80" in body
+    assert setup_questions.unused(home, read_mapping(path), "planned") == {}
+    onboarding.answer_setup_questions(home, "the console user", "demo", answers)
+    assert len(comments()) == 1, "the same answers again say nothing new"
+    onboarding.answer_setup_questions(home, "the console user", "demo", {})
+    onboarding.answer_setup_questions(home, "the console user", "demo", {})
+    assert [body.rpartition("\n")[2] for _, body in comments()[1:]] == ["Every question is open again."], "taken back, once"
+    onboarding.answer_setup_questions(home, "the console user", "demo", answers)
+    assert len(comments()) == 3 and "Kling" in comments()[-1][1]
+
+    early = server.campaign_tool_connections(source, "demo", Lock())
+    assert early["early"] and [row["id"] for row in early["integrations"] if row.get("group")] == ["kling"]
+    assert path.read_bytes() == before, "nothing is saved on a campaign without a plan"
+
+    with pytest.raises(WorkspaceError) as unknown:
+        onboarding.answer_setup_questions(home, "the console user", "other", answers)
+    assert unknown.value.status == 409
+
+
+def test_the_finished_plan_takes_the_answers_as_it_replaces_the_draft(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"video-tool": ["kling"]})
+    spec = importlib.util.spec_from_file_location("oma_board_script", SKILLS / "oma-onboarding/scripts/board.py")
+    board = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = board  # its dataclasses look their module up
+    try:
+        spec.loader.exec_module(board)
+        staged = source / "staging/demo.yaml"
+        # The planner left the group out and kept a tool the owner didn't pick.
+        atomic_config_write(staged, {**read_mapping(path), "integrations": ["youtube", "fal-ai"]})
+        board._promote_campaign_draft(home, path, staged)
+    finally:
+        del sys.modules[spec.name]
+    saved = read_mapping(path)
+    assert saved["integrations"] == ["youtube", "kling"]
+    assert saved["integration_groups"][0]["integrations"] == ["kling"]
+    assert setup_questions.unused(home, saved, "applied") == {}
+
+
+def test_answers_after_the_plan_was_written_change_the_tools_once_and_its_plan_at_the_start(campaign, plan_card, capsys):
+    home, source, path, main, state = campaign("technical-seo-sweep", integrations=["google-search-console"])
+    status, comments = plan_card
+    status("done")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {CODE: ["yes"], SYSTEM: ["own-code"]})
+    assert comments() == [], "nobody reads a finished card"
+    state["setup"] = "installing"
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert read_mapping(path)["integrations"] == ["google-search-console"], "its installation is not disturbed"
+
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    result = server.campaign_tool_connections(source, "demo", Lock())
+    assert [row["id"] for row in result["integrations"]] == ["google-search-console", "github"]
+    # What the owner changes by hand afterwards stays.
+    server.update_campaign_integrations(source, "demo", {
+        "revision": sha256(path.read_bytes()).hexdigest(), "integration_id": "github", "action": "remove"}, Lock())
+    assert [row["id"] for row in server.campaign_tool_connections(source, "demo", Lock())["integrations"]] == ["google-search-console"]
+
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    with connect_closing(board="campaign-demo") as conn:
+        [card] = [task for task in kanban_db.list_tasks(conn) if task.created_by == plan_review.AUTHOR]
+    assert "What does your site run on? Our own code" in card.body and "tools changed" not in card.body
+    assert plan_review.plan_tools(home, "demo")["setup_answers"][1] == {
+        "question": "What does your site run on?", "answer": "Our own code"}
+    with pytest.raises(WorkspaceError) as started:
+        onboarding.answer_setup_questions(home, "the console user", "demo", {CODE: ["no"]})
+    assert started.value.status == 409
+
+
+def test_the_console_reads_the_questions_and_sends_the_answers(campaign, plan_card):
+    _, source, *_ = campaign("technical-seo-sweep")
+    key = "a" * 64
+    with server.WorkspaceHTTPServer(("127.0.0.1", 0), source, key) as http:
+        worker = Thread(target=http.serve_forever)
+        worker.start()
+
+        def request(method, where, body=None):
+            conn = HTTPConnection(*http.server_address, timeout=10)
+            try:
+                conn.request(method, where, None if body is None else json.dumps(body),
+                             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                response = conn.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                conn.close()
+
+        def shown():
+            return request("GET", "/workspace")[1]["campaigns"][0]
+
+        try:
+            assert [question["id"] for question in shown()["questions"]] == [CODE, SYSTEM] and "answers" not in shown()
+            send = "/workspace/onboarding/answers"
+            assert request("POST", send, {"campaignId": "demo", "answers": {CODE: ["yes"]}}) == (200, {"saved": True})
+            assert shown()["answers"] == {CODE: ["yes"]}
+            assert request("POST", send, {"campaignId": "demo", "answers": {CODE: ["maybe"]}})[0] == 422
+            assert request("POST", send, {"campaignId": "demo"})[0] == 422
+            assert shown()["answers"] == {CODE: ["yes"]}
+        finally:
+            http.shutdown()
+            worker.join()
