@@ -13,7 +13,7 @@ import { readTasks, setPaused, startNow } from '../src/main/tasks';
 import { menuLines } from '../src/platform/menu';
 import type { MenuActions, PowerChange } from '../src/platform/types';
 import { windows } from '../src/platform/windows';
-import { readJson, writeJson } from '../src/shared/files';
+import { changeJson, readJson, writeJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
 import { choosePorts } from '../src/shared/ports';
 import { portNames } from '../src/shared/protocol';
@@ -91,6 +91,20 @@ test('the menu shows the heavy work and holds it', () => {
   writeJson(at.file('control'), { paused: true, startNow: [], share: 0.25, by: { console: 1 } });
   setPaused(at, false); startNow(at, 'c');
   assert.deepEqual(readJson(at.file('control'), {}), { paused: false, startNow: ['c'], share: 0.25, by: { console: 1 } });
+});
+
+test('a choice made in the Console at the same moment as one in the menu bar is not lost', () => {
+  const file = join(dir, 'control.json');
+  writeJson(file, { paused: false, cpuPercent: 50 });
+  let looks = 0;
+  changeJson<Record<string, unknown>>(file, {}, now => {
+    if (++looks === 1) writeJson(file, { paused: false, cpuPercent: 75 }); // the Console, after this has read the file
+    return { ...now, paused: true };
+  });
+  assert.deepEqual([looks, readJson(file, {})], [2, { paused: true, cpuPercent: 75 }]);
+  let more = 0;
+  changeJson<Record<string, unknown>>(file, {}, now => { writeJson(file, { n: more++ }); return { ...now, paused: false }; });
+  assert.equal(readJson<{ paused?: boolean }>(file, {}).paused, false, 'the owner\'s click counts, also when the file never rests');
 });
 
 test('only the local Console opens inside', () => {

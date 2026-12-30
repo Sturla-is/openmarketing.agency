@@ -118,7 +118,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
-    host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey });
+    host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey, desktop });
 
     say({ event: 'stage', stage: 'agents' });
     await agent.start();

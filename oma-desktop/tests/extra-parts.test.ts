@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { browserPart, limitsPart } from '../helper/extra-parts';
+import { browserPart, limitsPart, sandboxState } from '../helper/extra-parts';
 import type { StartRequest } from '../src/shared/protocol';
 
 let root: string, request: StartRequest, desktop: Record<string, string>;
@@ -43,4 +43,11 @@ test('the limits run in the agent, with its folder', () => {
   assert.ok('argv' in part);
   assert.deepEqual(part.argv, [join(root, 'agent', 'bin', 'hermes'), '--run-module', 'hermes_cli.oma_desktop']);
   assert.deepEqual(part.env, { ...desktop, LANG: 'C', HOME: home, HERMES_HOME: home });
+});
+
+test('without the sandbox runtime the Console hears that agents can\'t run commands', () => {
+  assert.deepEqual(sandboxState({ OMA_DESKTOP: '1', OMA_DESKTOP_SRT: '/payload/sandbox' }), { enabled: true });
+  const { available, reason } = sandboxState({ OMA_DESKTOP: '1' }) as { available?: boolean; reason?: string };
+  assert.equal(available, false);
+  assert.match(reason!, /no sandbox/);
 });

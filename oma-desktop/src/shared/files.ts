@@ -10,11 +10,25 @@ export function readJson<T>(path: string, fallback: T): T {
   } catch { return fallback; }
 }
 
-export function writeJson(path: string, value: unknown) {
+export function writeJson(path: string, value: unknown) { replace(path, value, () => true); }
+
+const text = (path: string) => { try { return readFileSync(path, 'utf8'); } catch { return undefined; } };
+
+/** For a file that another process changes too: when it changed while this made the new one, this starts again from what is there then. */
+export function changeJson<T>(path: string, fallback: T, change: (now: T) => T) {
+  for (let left = 10; left > 0; left--) {
+    const before = text(path);
+    if (replace(path, change(readJson(path, fallback)), () => left === 1 || text(path) === before)) return;
+  }
+}
+
+function replace(path: string, value: unknown, still: () => boolean) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const next = `${path}.${randomUUID()}`;
   try {
     writeFileSync(next, `${JSON.stringify(value)}\n`, { mode: 0o600, flag: 'wx' });
+    if (!still()) return false;
     renameSync(next, path);
+    return true;
   } finally { rmSync(next, { force: true }); }
 }

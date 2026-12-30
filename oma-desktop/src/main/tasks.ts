@@ -1,5 +1,5 @@
 /** The heavy work in the menu bar: read from `activity.json`, held or let go through `control.json` (the shared contract). */
-import { readJson, writeJson } from '../shared/files';
+import { changeJson, readJson } from '../shared/files';
 import type { HeavyTask } from '../platform/types';
 import type { Layout } from '../shared/layout';
 
@@ -18,9 +18,11 @@ export function readTasks(at: Layout): { tasks: HeavyTask[]; paused: boolean } {
 
 /** The Console writes this file too, so each change starts from what is there now, and keeps what the app doesn't know. */
 function change(at: Layout, use: (now: { paused: boolean; startNow: string[] }) => Control) {
-  const current = readJson<Control>(at.file('control'), {}), { paused, startNow } = current;
-  const now = { paused: paused === true, startNow: Array.isArray(startNow) ? startNow.filter(id => typeof id === 'string') : [] };
-  writeJson(at.file('control'), { ...current, ...now, ...use(now) });
+  changeJson<Control>(at.file('control'), {}, current => {
+    const { paused, startNow } = current;
+    const now = { paused: paused === true, startNow: Array.isArray(startNow) ? startNow.filter(id => typeof id === 'string') : [] };
+    return { ...current, ...now, ...use(now) };
+  });
 }
 export const setPaused = (at: Layout, paused: boolean) => change(at, () => ({ paused }));
 export const startNow = (at: Layout, id: string) => change(at, now => ({ startNow: [...new Set([...now.startNow, id])] }));

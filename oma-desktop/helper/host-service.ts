@@ -4,6 +4,7 @@
  * agents' commands are isolated (always), and for changes to this computer (refused). It also holds the port, so no other
  * program can stand there and collect OMA's keys.
  */
+import { sandboxState } from './extra-parts';
 import { AppBridgeError, reply, serveHostAppManager, type AppManagerBackend } from '../../oma-cli/src/host-app-manager';
 import type { BrokerHostService } from '../../oma-cli/src/broker-host-service';
 
@@ -28,11 +29,11 @@ const noHost: BrokerHostService = {
   async close() { /* nothing is open */ },
 } as unknown as BrokerHostService;
 
-export function serveHost({ port, credentials, brokerKey }: {
-  port: number; brokerKey: string;
+export function serveHost({ port, credentials, brokerKey, desktop }: {
+  port: number; brokerKey: string; desktop: Record<string, string>;
   credentials: { operatorKey: string; inventoryKey: string; provisionKey: string };
 }) {
   const { operatorKey, inventoryKey, provisionKey } = credentials;
   return serveHostAppManager({ port, operatorKey, inventoryKey, provisionKey, adapter: noApps,
-    broker: { key: brokerKey, service: noHost }, sandbox: () => ({ enabled: true }) });
+    broker: { key: brokerKey, service: noHost }, sandbox: () => sandboxState(desktop) });
 }
