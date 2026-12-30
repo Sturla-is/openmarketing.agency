@@ -94,13 +94,11 @@ def saves(mounts="/proc/self/mounts"):
     """The agent's own ``saves`` folder, or None outside a session. Teammates' folders are there too, but read-only."""
     if proxy() is None:
         return None
-    named = Path(os.environ.get(NAMED, ""))
-    if named.is_absolute() and named.is_dir() and os.access(named, os.W_OK):
-        return named
     try:
         rows = [row.split(" ") for row in Path(mounts).read_text(encoding="utf-8").splitlines()]
-    except OSError:
-        return None
+    except OSError:  # no list of mounts, as on a Mac
+        named = Path(os.environ.get(NAMED, ""))
+        return named if named.is_absolute() and named.is_dir() and os.access(named, os.W_OK) else None
     for _, path, _, options, *_ in rows:
         if _SAVES.search(path) and "rw" in options.split(","):
             return Path(re.sub(r"\\([0-7]{3})", lambda found: chr(int(found[1], 8)), path))  # \\040 is a space

@@ -173,22 +173,22 @@ def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path
                       "disk /srv/my\\040oma/oma/agents/shop__lead/saves ext4 rw,relatime 0 0\n", encoding="utf-8")
     listed = Path("/srv/my oma/oma/agents/shop__lead/saves")
     assert helper.saves(mounts) == listed
-    named = tmp_path / "OMA data" / "saves"  # a Mac has no list, so OMA names the folder
+    named, missing = tmp_path / "OMA data" / "saves", tmp_path / "missing"  # a Mac has no list, so OMA names the folder
     named.mkdir(parents=True)
     monkeypatch.setenv("OMA_SAVES", str(named))
-    assert helper.saves(mounts) == helper.saves(tmp_path / "missing") == named
+    assert helper.saves(mounts) == listed and helper.saves(missing) == named
     with monkeypatch.context() as closed:
         closed.setattr(helper.os, "access", lambda path, mode: False)
-        assert helper.saves(mounts) == listed  # it can't be written to
+        assert helper.saves(missing) is None  # it can't be written to
     monkeypatch.chdir(tmp_path)
     for wrong in ("", "OMA data/saves", str(tmp_path / "gone")):
         monkeypatch.setenv("OMA_SAVES", wrong)
-        assert helper.saves(mounts) == listed
-    mounts.write_text("overlay / overlay rw 0 0\n", encoding="utf-8")
-    assert helper.saves(mounts) is None
+        assert helper.saves(missing) is None
     monkeypatch.setenv("OMA_SAVES", str(named))
+    mounts.write_text("overlay / overlay rw 0 0\n", encoding="utf-8")
+    assert helper.saves(mounts) is None  # a server's list without the folder: the name doesn't count there
     monkeypatch.setenv("NO_PROXY", "localhost")
-    assert helper.saves(mounts) is None  # only in a session
+    assert helper.saves(missing) is None  # only in a session
 
 
 # --- site health

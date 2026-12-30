@@ -68,7 +68,7 @@ for lock in "$here/kit/package-lock.json" ${motion:+"$here/kit/motion/package-lo
 done
 # As lib/env.mjs does: /tmp, or where no folder can be made there (OMA's desktop app), the session's own temporary folder.
 if probe="$(mktemp -d /tmp/oma-tut-XXXXXX 2>/dev/null)"; then short=/tmp; rmdir "$probe"
-elif [ -d "${TMPDIR:-}" ] && [ -w "$TMPDIR" ]; then short="$TMPDIR"
+elif [ -d "${TMPDIR:-}" ] && [ -w "$TMPDIR" ]; then short="$(cd "$TMPDIR" && pwd)"
 else echo "MISSING: a folder for temporary files (neither /tmp nor the one in TMPDIR can be written to)"; missing=1; fi
 [ "$missing" = 0 ] || { echo "Install the missing tools on the machine that runs OMA, then run this again."; exit 3; }
 
