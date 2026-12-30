@@ -62,6 +62,9 @@ class Machine(Protocol):
     def gone(self, process: Process) -> bool:
         """True only when the system says that it has ended."""
 
+    def unreaped(self, process: Process) -> bool:
+        """It has ended, but its parent hasn't taken over its CPU time yet."""
+
     def lower_priority(self, process: Process) -> None: ...
 
 

@@ -28,6 +28,7 @@ class Computer:
         self.work, self.words, self.used, self.stopped, self.parents, self.groups = {}, {}, {}, set(), {}, {}
         self.touched, self.frozen, self.lowered = set(), set(), set()  # since the test last cleared them
         self.silent, self.hidden = False, set()  # it says nothing, or nothing about these
+        self.ended = set()  # their parents haven't taken them over yet
         self.start(3, ["login"], 0.0)  # a computer always runs something
 
     def start(self, pid, words, cpus, parent=1, group=None):
@@ -37,6 +38,15 @@ class Computer:
     def end(self, pid):
         del self.work[pid]
         self.stopped.discard(pid)
+
+    def end_before_its_parent_looks(self, pid):
+        self.work[pid] = 0.0
+        self.ended.add(pid)
+
+    def take_over(self, pid):
+        self.used[self.parents[pid]] += self.used[pid]
+        self.ended.discard(pid)
+        self.end(pid)
 
     def wait(self, seconds):
         for pid, cpus in self.work.items():
@@ -51,7 +61,7 @@ class Computer:
 
     def processes(self):
         return {} if self.silent else {pid: Seen(self.parents[pid], self.groups[pid], born(pid), pid in self.stopped)
-                                       for pid in self.work if pid not in self.hidden}
+                                       for pid in self.work.keys() - self.hidden - self.ended}
 
     def cpu_seconds(self, pid, *, children=True):
         return self.used[pid] if pid in self.work else 0.0
@@ -73,7 +83,10 @@ class Computer:
         return True
 
     def gone(self, process):
-        return process.pid not in self.work
+        return process.pid not in self.work or process.pid in self.ended
+
+    def unreaped(self, process):
+        return process.pid in self.ended
 
     def lower_priority(self, process):
         self.touched.add(process.pid)
@@ -630,6 +643,20 @@ def test_the_next_governor_goes_on_where_the_last_one_was_killed(desk):
     assert held_seconds("a") > held > 5
 
 
+def test_what_an_ended_program_used_counts_only_once(desk):
+    """Its parent takes over its CPU time when it asks for its end, perhaps seconds later."""
+    desk.run("film", 10, NODE, 0.1)
+    desk.computer.start(11, FFMPEG, 4, parent=10)
+    desk.pass_time(20)
+    desk.computer.end_before_its_parent_looks(11)
+    desk.pass_time(2)
+    desk.computer.take_over(11)
+    desk.computer.work[10] = 4
+    desk.computer.frozen.clear()
+    desk.pass_time(3)
+    assert desk.computer.used[10] > 80 and not desk.computer.frozen
+
+
 def test_what_a_film_used_before_this_governor_slows_nobody_down(desk):
     desk.run("film", 10, FFMPEG, 4)
     desk.run("small", 20, NODE, 0.1)
@@ -709,13 +736,41 @@ def test_held_time_is_the_real_time_when_the_looks_come_late(desk, late, stood_s
     assert StateFolder(desk.path).activity().held["film"] - before == pytest.approx(5 * stood_still, abs=1.1)
 
 
-def test_a_command_that_does_not_stop_was_not_held(desk, monkeypatch):
-    monkeypatch.setattr(desk.computer, "stop", lambda process: False)
+@pytest.mark.parametrize("why", ["it does not stop", "no helper", "somebody else stopped it"])
+def test_the_bar_does_not_say_paused_when_oma_holds_nothing(desk, monkeypatch, why):
+    desk.run("film", 10, FFMPEG, 4)
+    desk.pass_time(4)
+    if why == "it does not stop":
+        monkeypatch.setattr(desk.computer, "stop", lambda process: False)
+    elif why == "no helper":
+        desk.guard.works = False
+    else:
+        desk.computer.stopped = {10}
+        desk.pass_time(1)
+    desk.say("control", paused=True)
+    assert desk.pass_time(30) == {"film": "running None"}
+    assert StateFolder(desk.path).activity().held == {} and held_seconds("film") == 0.0
+
+
+def test_the_bar_says_paused_only_while_the_film_stands_still(desk, monkeypatch):
+    shown, write = [], StateFolder.write_activity
+
+    def note(folder, items, held):
+        shown.extend(item.state for item in items if not shown or item.state != shown[-1])
+        write(folder, items, held)
+    monkeypatch.setattr(StateFolder, "write_activity", note)
     desk.run("film", 10, FFMPEG, 8)
     desk.pass_time(4)
     desk.say("control", paused=True)
-    desk.pass_time(30)
-    assert StateFolder(desk.path).activity().held == {} and held_seconds("film") < 2
+    desk.pass_time(10)
+    assert shown == ["running", "paused"]
+    desk.computer.stopped.clear()  # somebody ends it
+    desk.pass_time(2)
+    assert shown == ["running", "paused", "running"] and held_seconds("film") == desk.bar()["film"]["heldSeconds"]
+    desk.pass_time(10)  # it didn't end
+    desk.say("control", paused=False)
+    desk.pass_time(4)
+    assert shown == ["running", "paused"] * 2 + ["running"]
 
 
 @pytest.mark.parametrize("item", ["film", {"id": 5, "state": "paused"}, {"id": "film"}, {"id": "film", "state": "flying"},

@@ -43,6 +43,7 @@ _KEPT = 60.0  # seconds a command's held time stays after its end: its caller st
 class _Job:
     command: Command
     members: set[Process] = field(default_factory=set)
+    ended: set[Process] = field(default_factory=set)  # their CPU time moves to their parents later, so it still counts here
     used: float = 0.0  # CPU seconds of all members at the last look
     spent: float = 0.0  # since it began, or since it was last idle
     render: bool = False
@@ -146,7 +147,7 @@ class Governor:
             self._scan(now)
         used, taken = 0.0, self._others * passed
         for job in self._jobs.values():
-            total = sum(self._machine.cpu_seconds(process.pid) for process in job.members)
+            total = sum(self._machine.cpu_seconds(process.pid) for process in job.members | job.ended)
             now_used, job.used = max(0.0, total - job.used), total
             job.add(now_used, really_passed)
             job.judge()
@@ -273,6 +274,7 @@ class Governor:
         return {Process(pid, seen[pid].started) for pid in found}
 
     def _refresh(self, job: _Job, seen: Mapping[int, Seen], children: Mapping[int, list[int]]) -> None:
+        before = job.members | job.ended
         alive = {process.pid for process in job.members if (now := seen.get(process.pid)) and now.started == process.started}
         root = job.command.pid
         group = root if root in alive and seen[root].group == root else None
@@ -283,6 +285,7 @@ class Governor:
             job.members = set()
         else:  # the system can leave one out of a list
             job.members = members | {process for process in job.members if process.pid not in seen and not self._machine.gone(process)}
+        job.ended = {process for process in before - job.members if self._machine.unreaped(process)}
         started = {process.pid: self._machine.arguments(process.pid) for process in job.members}
         job.recording = any(map(is_recording, started.values()))
         renders = _tree({pid for pid, words in started.items() if is_render(words)}, None, seen, children)
@@ -360,7 +363,7 @@ class Governor:
 
     @staticmethod
     def _item(job: _Job, hold: tuple[State, Reason] | None) -> Item:
-        state, reason = hold or ("running", None)
+        state, reason = hold if hold and job.frozen else ("running", None)
         return Item(job.command.id, "Making a video" if job.render else "Doing a large task", job.command.campaign,
                     state, reason, job.command.progress, job.command.started, job.held)
 

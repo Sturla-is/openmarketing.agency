@@ -17,6 +17,7 @@ from hermes_platform.host.facts import ram_total_bytes
 
 _T = TypeVar("_T")
 _ALL_PROCESSES, _BASIC_INFO, _USAGE_V1 = 1, 3, 1
+_ALSO_ENDED = ctypes.c_uint64(1)
 _STOPPED, _ENDED = 4, 5
 # kern.memorystatus_vm_pressure_level. A busy Mac spends hours at 2: it swaps, but works.
 _PRESSURE: dict[int, Pressure] = {1: "ok", 2: "elevated", 4: "critical"}
@@ -97,11 +98,15 @@ class Mac:
             return ctypes.get_errno() in (errno.ESRCH, errno.EPERM)  # no such process, or its number is another account's
         return info.status == _ENDED or _started(info) != process.started
 
+    def unreaped(self, process: Process) -> bool:
+        info = self._answer(process.pid)
+        return info is not None and info.status == _ENDED and _started(info) == process.started
+
     def _answer(self, pid: int) -> _BasicInfo | None:
         info = _BasicInfo()
         size = ctypes.sizeof(info)
         ctypes.set_errno(0)
-        return info if self._system.proc_pidinfo(pid, _BASIC_INFO, ctypes.c_uint64(0), ctypes.byref(info), size) == size else None
+        return info if self._system.proc_pidinfo(pid, _BASIC_INFO, _ALSO_ENDED, ctypes.byref(info), size) == size else None
 
     def _basic(self, pid: int) -> _BasicInfo | None:
         info = self._answer(pid)

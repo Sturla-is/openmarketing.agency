@@ -116,6 +116,19 @@ def test_a_program_is_gone_only_when_the_system_says_so(sleeper, monkeypatch):
     assert not mac.gone(sleeper) and not mac.resume(sleeper)
 
 
+def test_an_ended_program_keeps_its_time_until_its_parent_takes_it_over():
+    mac, burn = this_machine(), "import time\nwhile time.process_time() < 0.5: pass"
+    with subprocess.Popen([sys.executable, "-c", burn]) as child:
+        process, before = Process(child.pid, mac.processes()[child.pid].started), mac.cpu_seconds(os.getpid())
+        assert not mac.unreaped(process)
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+        assert mac.unreaped(process) and mac.cpu_seconds(child.pid) >= 0.5
+        assert not mac.unreaped(Process(child.pid, process.started - 5)) and child.pid not in mac.processes()
+        assert not mac.stop(process)
+    assert not mac.unreaped(process) and mac.cpu_seconds(child.pid) == 0.0
+    assert mac.cpu_seconds(os.getpid()) - before >= 0.5
+
+
 def test_the_helper_forgets_only_what_is_gone():
     machine = SimpleNamespace(resume=lambda process: process.pid == 10, gone=lambda process: process.pid == 20)
     watched = {Process(10, 1.0), Process(20, 1.0), Process(30, 1.0)}
