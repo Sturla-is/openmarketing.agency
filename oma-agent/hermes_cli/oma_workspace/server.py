@@ -2270,8 +2270,9 @@ def preflight_integration_binding(root, campaign, key, binding, check_current):
     catalog = integration_catalog().get(key, {})
     try:
         if source == "oma-managed":
-            if (key not in connection_state.CONNECTORS or not catalog.get("local") or not hosts_apps()
-                    or binding["app_id"] != key):
+            if not hosts_apps():
+                raise ValueError(f"OMA can’t host {catalog.get('name', key)} on this computer.")
+            if key not in connection_state.CONNECTORS or not catalog.get("local") or binding["app_id"] != key:
                 raise ValueError("This integration does not have an OMA-managed connector for that app.")
             preflight = {"wordpress": bindings.preflight_wordpress, "ghost": bindings.preflight_ghost, "listmonk": bindings.preflight_listmonk,
                          "openscreen": bindings.preflight_openscreen, "shlink": bindings.preflight_shlink,

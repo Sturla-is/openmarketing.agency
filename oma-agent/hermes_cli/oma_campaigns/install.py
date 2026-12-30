@@ -853,7 +853,7 @@ def create(home: Path, definition: Path) -> dict:
     if "kickoff" not in config and (items := play_kickoff(home, str(config.get("play") or config.get("id", "")))):
         # A definition staged before kickoff existed (an older onboarding draft) still gets its play's first tasks.
         config = {**config, "kickoff": items}
-    if tool_groups.FIELD not in config and (offered := play_groups(home, config)):
+    if tool_groups.FIELD not in config and (offered := _hostable(play_groups(home, config))):
         # Left out of the definition, the play's alternatives would not be offered, and a named Instant one would link itself.
         config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
             [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
@@ -872,7 +872,8 @@ def create(home: Path, definition: Path) -> dict:
             also = f"The owner can't connect {others} either. " if others else ""
             raise ValueError(
                 f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
-                "`integrations`, also when the play names them, and plan those steps with a tool the owner can connect.")
+                "`integrations` and from their `integration_groups` group, also when the play names them, and drop a group "
+                "with one tool left. Plan those steps with a tool the owner can connect.")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "
@@ -908,6 +909,13 @@ def _gendered_words(home: Path, config: dict) -> list[str]:
         if soul.is_file():
             scan(f"{agent_id} SOUL.md", soul.read_text(encoding="utf-8-sig"))
     return found
+
+
+def _hostable(groups: list[dict]) -> list[dict]:
+    """A play's tool groups without the apps that only OMA could host here, and without a group that offers no choice then."""
+    catalog = integration_catalog()
+    left = [{**group, "integrations": [tool for tool in group["integrations"] if not hosted_only(catalog.get(tool, {}))]} for group in groups]
+    return [group for before, group in zip(groups, left) if group == before or len(group["integrations"]) > 1]
 
 
 def _unconnectable_tools(config: dict) -> list[str]:
