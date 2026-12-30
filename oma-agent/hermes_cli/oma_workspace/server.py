@@ -1162,7 +1162,7 @@ def update_campaign_configuration(root, campaign_id, update):
         if integrations is not None:
             before = connection_state.selected_ids(document)
             if hosted := [key for key in integrations if key not in before and hosted_only(integration_catalog()[key])]:
-                raise WorkspaceError(422, _cant_host(hosted[0]))
+                raise WorkspaceError(422, _cant_host(*hosted))
             tool_groups.reselect(document, integrations, play_groups(root.parent, document))
             if connection_state.CONNECTIONS in document:
                 try:
@@ -2161,8 +2161,9 @@ def composio_instant(slugs):
     return {slug: True for slug in slugs if slug.lower() in instant}
 
 
-def _cant_host(key):
-    return f"OMA can’t host {integration_catalog().get(key, {}).get('name', key)} on this computer."
+def _cant_host(*keys):
+    names = ", ".join(integration_catalog().get(key, {}).get("name", key) for key in keys)
+    return f"OMA can’t host {names} on this computer."
 
 
 def update_campaign_integrations(root, campaign_id, request, edit_lock):

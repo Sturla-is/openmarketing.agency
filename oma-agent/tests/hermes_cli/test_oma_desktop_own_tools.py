@@ -10,7 +10,7 @@ from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable,
 from hermes_cli.oma_workspace import app_installs, default_tools, server
 from hermes_cli.oma_workspace.errors import WorkspaceError
 
-HOSTED = {"ghost", "listmonk", "openscreen", "shlink", "umami"}
+HOSTED = {"ghost", "listmonk", "openscreen", "shlink", "umami", "wordpress"}
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +37,7 @@ def _connectable():
 def test_only_the_apps_that_oma_would_host_lose_their_connection(monkeypatch):
     server = _connectable()
     monkeypatch.setenv("OMA_DESKTOP", "1")
-    assert server - _connectable() == HOSTED | {"wordpress"} and _connectable() < server
+    assert server - _connectable() == HOSTED and _connectable() < server
     assert {key for key, row in integration_catalog().items() if hosted_only(row)} == HOSTED
 
 
@@ -46,7 +46,7 @@ def test_nothing_waits_for_a_wordpress_that_the_owner_cant_connect(monkeypatch):
     assert install._unconnectable_tools(alone) == []
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert install._unconnectable_tools(alone) == ["wordpress"]
-    assert install._unconnectable_tools({**alone, "integration_groups": [choice]}) == [], "one of several choices"
+    assert install._unconnectable_tools({**alone, "integration_groups": [choice]}) == ["wordpress"], "nor as one of several choices"
 
 
 def test_a_hosted_app_in_a_group_beside_a_connectable_tool_is_refused_too(monkeypatch):
@@ -61,7 +61,7 @@ def test_a_hosted_app_in_a_group_beside_a_connectable_tool_is_refused_too(monkey
 def test_omas_own_tools_page_offers_no_hosted_app(tmp_path, monkeypatch):
     monkeypatch.setattr(default_tools.bindings, "load_inventory", lambda: None)
     monkeypatch.setattr(default_tools.bindings, "local_status", lambda *_: ("missing", []))
-    assert HOSTED < {app["id"] for app in default_tools._local_apps(tmp_path, {})}
+    assert HOSTED == {app["id"] for app in default_tools._local_apps(tmp_path, {})}
     monkeypatch.setenv("OMA_DESKTOP", "1")
     assert default_tools._local_apps(tmp_path, {}) == []
 
@@ -73,10 +73,10 @@ def test_no_app_is_suggested_for_a_missing_blog_newsletter_or_analytics(tmp_path
     assert brand_candidates(tmp_path / "nobody")["local_apps"] == []
 
 
-def test_the_brands_own_wordpress_needs_its_own_credentials_and_its_umami_has_no_connection(tmp_path, desktop):
+def test_the_brands_own_wordpress_and_umami_have_no_connection(tmp_path, desktop):
     seen = {"status": "observed", "evidence": "research/website-integrations.md"}
     result = brand_candidates(_brand(tmp_path, integrations={"wordpress": seen, "umami": seen}))
-    assert result["candidates"] == [] and result["unmapped"] == ["umami"] and result["own_credentials"] == ["wordpress"]
+    assert result["candidates"] == result["own_credentials"] == [] and result["unmapped"] == ["umami", "wordpress"]
 
 
 def test_a_plan_with_a_hosted_app_is_refused_with_the_reason(tmp_path, monkeypatch):
@@ -133,7 +133,8 @@ def test_a_plays_group_loses_only_the_app_that_oma_would_host(tmp_path, created,
     assert created(["github"], play="rotafox-play")["integrations"] == ["github", "google-analytics", "umami"]
     monkeypatch.setenv("OMA_DESKTOP", "1")
     left = created(["github"], play="rotafox-play")
-    assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [_group("google-analytics")]
+    assert left["integrations"] == ["github", "google-analytics"] and left["integration_groups"] == [
+        {**_group("google-analytics"), "needed": "none"}], "and the campaign doesn't wait for the one that is left"
     assert kickoff.play_tools(tmp_path, {"play": "rotafox-play"}) == ["google-analytics"], "also before the plan is written"
     _play(tmp_path, "wordpress", "ghost")
     assert "integration_groups" not in created(["github"], play="rotafox-play"), "nothing of it can be connected there"
@@ -161,8 +162,8 @@ def test_the_campaigns_settings_add_no_hosted_app_and_keep_an_old_one(tmp_path, 
             "revision": revision, "provider": "", "modelId": "", "baseUrl": "", "setModelKey": False,
             "integrations": list(tools)})
 
-    with pytest.raises(WorkspaceError, match="can’t host Umami"):
-        save("github", "ghost", "umami")
+    with pytest.raises(WorkspaceError, match="can’t host Umami, WordPress on"):
+        save("github", "ghost", "umami", "wordpress")
     save("github", "ghost", "linkedin")
     assert "umami" not in (text := (home / "config.yaml").read_text()) and "linkedin" in text
 

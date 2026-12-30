@@ -39,9 +39,9 @@ def one_click(row: dict) -> bool:
 
 
 def hosted_only(row: dict) -> bool:
-    """Whether OMA Desktop has no way to a catalog tool, because only OMA could host it. Always False on a server.
-    WordPress has another way, its Composio toolkit, which needs the operator's own developer credentials."""
-    return bool(not hosts_apps() and row.get("local") and not row.get("composio") and not row.get("external_mcp"))
+    """Whether the operator has no way to a catalog tool on OMA Desktop, because OMA's own app was the way. Always False on
+    a server. WordPress counts too: its Composio toolkit needs the operator's own developer credentials."""
+    return bool(row.get("local") and not connectable(row))
 
 
 def connectable(row: dict) -> bool:
@@ -141,8 +141,8 @@ def brand_candidates(home: Path) -> dict:
                     if row["status"] == "verified")
     canonical = {aliases.get(key, key.replace("_", "-")) for key in observed}
     known = canonical & (composio_integration_ids(catalog)
-                         | {key for key, row in catalog.items()
-                            if (row.get("local") and not hosted_only(row)) or row.get("external_mcp")})
+                         | {key for key, row in catalog.items() if row.get("local") or row.get("external_mcp")})
+    known = {key for key in known if not hosted_only(catalog.get(key, {}))}
     supported = {key for key in known if connectable(catalog[key])}
     return {"candidates": sorted(supported), "unmapped": sorted(canonical - known),
             "own_credentials": sorted(known - supported),

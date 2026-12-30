@@ -187,16 +187,19 @@ def play_tools(home: Path, config: dict) -> list[str]:
 
 def play_groups(home: Path, config: dict) -> list[dict]:
     """The play's ``integration_groups``: alternative tools for one job, all shown to the owner from the start. OMA
-    Desktop leaves out OMA's own apps, also WordPress, because the owner can't connect them there."""
+    Desktop leaves out the apps that only OMA could host, and what is left of such a group is the owner's to skip."""
     from hermes_cli.oma_campaigns import tool_groups
-    from hermes_cli.oma_campaigns.integrations import canonical_integration_id, connectable, integration_catalog
+    from hermes_cli.oma_campaigns.integrations import canonical_integration_id, hosted_only, integration_catalog
 
     groups = _play(home, config).get(tool_groups.FIELD)
     listed = [tool for group in (groups if isinstance(groups, list) else []) if isinstance(group, dict)
               for tool in (group.get("integrations") if isinstance(group.get("integrations"), list) else [])
-              if isinstance(tool, str) and (row := integration_catalog().get(canonical_integration_id(tool))) is not None
-              and (connectable(row) or not row.get("local"))]
-    return tool_groups.groups({"integrations": listed, tool_groups.FIELD: groups})
+              if isinstance(tool, str) and canonical_integration_id(tool) in integration_catalog()]
+    offered = tool_groups.groups({"integrations": listed, tool_groups.FIELD: groups})
+    hosted = {tool for group in offered for tool in group["integrations"] if hosted_only(integration_catalog()[tool])}
+    left = [group if hosted.isdisjoint(group["integrations"]) else
+            {**group, "needed": "none", "integrations": [tool for tool in group["integrations"] if tool not in hosted]} for group in offered]
+    return [group for group in left if group["integrations"]]
 
 
 def play_kickoff(home: Path, play_id: str) -> list[dict]:
