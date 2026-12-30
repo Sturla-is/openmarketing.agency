@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hermes_cli.oma_broker.protocol import (
-    CONTROL_SOCKET, ENV_GATE_PORT, ENV_IMAGE, ENV_INSTALL, ENV_PROXY_PORT, ENV_RUN_DIR, GATE_SOCKET,
+    CONTROL_SOCKET, ENV_GATE_PORT, ENV_IMAGE, ENV_INSTALL, ENV_MEMORY, ENV_PROXY_PORT, ENV_RUN_DIR, GATE_SOCKET,
 )
 from terminal_backends.environment import EnvironmentConnectionError
 
@@ -34,6 +34,7 @@ class Settings:
     install: str
     gate_port: int | None = None  # both set where a socket can't be mounted into the gate (macOS)
     proxy_port: int | None = None
+    memory_mb: int | None = None  # the owner's limit for each session container
     prefix: str = "oma"  # of every container and network name
 
     @property
@@ -54,6 +55,15 @@ def _port(env: Mapping[str, str], name: str) -> int | None:
     return int(text)
 
 
+def _memory(env: Mapping[str, str]) -> int | None:
+    text = env.get(ENV_MEMORY, "").strip()
+    if not text:
+        return None
+    if not text.isdecimal() or not int(text):
+        raise SandboxError(f"The session sandbox is set up wrong: {ENV_MEMORY} is not a size in MB. Restart OMA.")
+    return int(text)
+
+
 def read_settings(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     missing = [name for name in (ENV_RUN_DIR, ENV_IMAGE, ENV_INSTALL) if not env.get(name, "").strip()]
@@ -68,4 +78,4 @@ def read_settings(env: Mapping[str, str] | None = None) -> Settings:
     run_dir = Path(env[ENV_RUN_DIR].strip())
     if not run_dir.is_absolute():
         raise SandboxError(f"The session sandbox is set up wrong: {ENV_RUN_DIR} is not a full path. Restart OMA.")
-    return Settings(run_dir, env[ENV_IMAGE].strip(), install, gate_port, proxy_port)
+    return Settings(run_dir, env[ENV_IMAGE].strip(), install, gate_port, proxy_port, _memory(env))

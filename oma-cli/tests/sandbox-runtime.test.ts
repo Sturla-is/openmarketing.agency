@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 const mode = (path: string) => statSync(path).mode & 0o777;
-const prepare = (at = oma, callerOwned = true) => prepareSandbox({ oma: at, install, image: 'example/session@sha256:1', identity: { uid: process.getuid!(), gid: process.getgid!() }, callerOwned,
-  dockerHost: 'unix:///docker.sock', dockerFolder: '/opt/docker/bin', takenPorts: [3000], link: join(root, 'link') });
+const prepare = (at = oma, callerOwned = true, memoryMb?: number) => prepareSandbox({ oma: at, install, image: 'example/session@sha256:1', identity: { uid: process.getuid!(), gid: process.getgid!() }, callerOwned,
+  dockerHost: 'unix:///docker.sock', dockerFolder: '/opt/docker/bin', takenPorts: [3000], memoryMb, link: join(root, 'link') });
 
 test('prepares the broker folder, a new host key and the managed settings, and names them for the services', async () => {
   const sandbox = await prepare(), home = join(oma, 'sandbox');
@@ -45,8 +45,9 @@ test('prepares the broker folder, a new host key and the managed settings, and n
 test('every name matches the ones the agent side reads', async () => {
   const protocol = readFileSync(join(import.meta.dir, '../../oma-agent/hermes_cli/oma_broker/protocol.py'), 'utf8');
   const names = [...protocol.matchAll(/^ENV_[A-Z_]+ = "([A-Z_]+)"/gm)].map(match => match[1]);
-  expect(names).toHaveLength(7);
-  const { broker } = await prepare();
+  expect(names).toHaveLength(8);
+  expect((await prepare()).services).not.toHaveProperty('OMA_SESSION_MEMORY_MB'); // The launcher has the default.
+  const { broker } = await prepare(oma, true, 6144);
   const macOnly = ['OMA_BROKER_GATE_PORT', 'OMA_BROKER_PROXY_PORT'];
   expect(Object.keys(broker).sort()).toEqual([...names.filter(name => process.platform === 'darwin' || !macOnly.includes(name)), 'HERMES_MANAGED_DIR'].sort());
   expect(protocol).toContain('BACKEND = "oma_session"');

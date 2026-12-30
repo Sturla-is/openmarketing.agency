@@ -56,8 +56,11 @@ export type StackRow = { name: string; state: string; health: string };
 export type StackStatus = { version: string | null; ready: boolean; services: StackRow[]; credentials?: Record<string, string>;
   incidents?: { open: number; pending: number; enabled: boolean; maintenance: boolean } | { unavailable: true };
   sandbox?: SandboxStatus };
-/** `active` is what runs now; `enabled` what the owner chose, which applies at the next start. */
-export type SandboxStatus = { enabled: boolean; active: boolean; sessions?: number; problem?: string };
+/**
+ * `active` is what runs now; `enabled` what the owner chose, which applies at the next start. `memory_mb` is the memory limit
+ * the owner chose for each container, and `memory_waiting` says that the running sandbox still uses another one.
+ */
+export type SandboxStatus = { enabled: boolean; active: boolean; memory_mb?: number; memory_waiting?: true; sessions?: number; problem?: string };
 /** What an upgrade is doing, for the Console. OMA works normally until `switching`. */
 export const upgradeStages = ['downloading', 'preparing', 'switching', 'console', 'finishing'] as const;
 export type UpgradeStage = typeof upgradeStages[number];
@@ -227,6 +230,11 @@ function sandboxRelease(oma: string, version: string, checkout: boolean, pin?: P
   const image = checkout ? checkoutSessionImage() : installedSessionImage(oma, version, pin);
   if (!image) throw new Error(`OMA ${version} has no session image. Run oma upgrade, or leave the sandbox off (oma sandbox disable).`);
   return { image, folder };
+}
+/** The Docker this installation is pinned to. */
+export function sandboxDocker(dir: string) {
+  const oma = join(dir, '.oma');
+  return installedDocker(lstatSync(configPath(oma), { throwIfNoEntry: false }) ? readPin(oma).docker : undefined);
 }
 /** For `oma sandbox enable`: everything it checks belongs to this installation and its pinned Docker. */
 export function sandboxTarget(dir: string) {
@@ -559,7 +567,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     const ended = new Promise<void>(done => abort.signal.addEventListener('abort', () => done(), { once: true }));
     const close = await serveAgentSupervisor(agentSocket, () => ({ version, phase, credentialsChanged,
       services: { gateway: supervisor.state('gateway'), kanban: supervisor.state('kanban'), workspace: supervisor.state('workspace') },
-      ...(sandbox ? { broker: supervisor.state('broker') } : {}),
+      ...(sandbox ? { broker: supervisor.state('broker'), sessionMemoryMb: sandbox.memoryMb } : {}),
     }), stop, watch ? setWatch : undefined);
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
@@ -769,7 +777,8 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       catch (error) { warning(`The network of agent commands was not checked. (${error instanceof Error ? error.message : String(error)})`); } // The launcher refuses it by itself.
       if (open) throw new Error(open);
       return prepareSandbox({ oma, install: project, image, identity: pin.identity, callerOwned, dockerHost: docker.pin.host,
-        dockerFolder: dirname(docker.pin.binary), takenPorts: Object.values(pin.settings.ports) });
+        dockerFolder: dirname(docker.pin.binary), takenPorts: Object.values(pin.settings.ports),
+        memoryMb: readSandboxSetting(oma).memory_mb });
     }
     if (!hasSandboxFiles(oma)) return;
     await removeSessionContainers(hostDocker(), project);
@@ -1279,17 +1288,21 @@ export function nativeStack(dir: string, project: string, checkout = false) {
       docker: catalogDocker,
     });
   }
-  async function sandboxStatus(version: string, pin: NativePin, active: boolean, doctor: boolean): Promise<SandboxStatus> {
-    let enabled = true, problem: string | undefined;
+  async function sandboxStatus(version: string, pin: NativePin, running: AgentSupervisorStatus | null, doctor: boolean): Promise<SandboxStatus> {
+    const active = running?.broker !== undefined;
+    let enabled = true, problem: string | undefined, memory: number | undefined, waiting = false;
     // Commands stay refused while the setting is damaged, so it counts as on.
-    try { enabled = sandboxOn(oma, version, Boolean(checkout), pin); }
-    catch (error) { problem = error instanceof Error ? error.message : String(error); }
+    try {
+      enabled = sandboxOn(oma, version, Boolean(checkout), pin);
+      memory = readSandboxSetting(oma).memory_mb;
+      waiting = active && memory !== running?.sessionMemoryMb;
+    } catch (error) { problem = error instanceof Error ? error.message : String(error); }
     if (enabled && !problem) {
       try { problem = await sandboxProblem(hostDocker(), sandboxRelease(oma, version, checkout, pin).image, doctor); }
       catch (error) { problem = error instanceof Error ? error.message : String(error); }
     }
     const sessions = active ? await countSessions(hostDocker(), project).catch(() => undefined) : undefined;
-    return { enabled, active, ...(sessions === undefined ? {} : { sessions }), ...(problem ? { problem } : {}) };
+    return { enabled, active, ...(memory ? { memory_mb: memory } : {}), ...(waiting ? { memory_waiting: true } : {}), ...(sessions === undefined ? {} : { sessions }), ...(problem ? { problem } : {}) };
   }
   async function status(manifest: RuntimeArtifacts, doctor = false): Promise<StackStatus> {
     const pin = checkout && !hasPin() ? checkoutInitialPin(false) : readPin(oma);
@@ -1298,9 +1311,9 @@ export function nativeStack(dir: string, project: string, checkout = false) {
     const [workers, probes, credentials] = await Promise.all([agent.status(), agent.readiness(), doctor ? agent.credentialDiagnostics() : undefined]);
     const services: StackRow[] = [{ name: 'agent', state: probes.ready || Object.values(workers).some(active) ? 'running' : 'stopped', health: probes.ready ? 'healthy' : 'not ready' },
       ...nativeAgentServices.map(name => ({ name, state: workers[name], health: probes.services[name] ? 'healthy' : 'not ready' }))];
-    const broker = (await supervisorStatus(manifest.version))?.broker;
+    const running = await supervisorStatus(manifest.version), broker = running?.broker;
     if (broker) services.push({ name: 'broker', state: broker, health: await brokerReady(controlSocket(oma, project)) ? 'healthy' : 'not ready' });
-    const sandbox = await sandboxStatus(manifest.version, pin, broker !== undefined, doctor);
+    const sandbox = await sandboxStatus(manifest.version, pin, running, doctor);
     let items: Container[] | undefined;
     try { items = containers(); } catch (error) { if (!doctor) throw error; }
     for (const name of ['console', ...(browser() ? ['camofox'] : [])]) {

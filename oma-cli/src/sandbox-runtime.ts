@@ -22,6 +22,8 @@ export type SandboxRuntime = {
   socket: string;
   /** What `host.key` holds, for the host service. */
   hostKey: string;
+  /** The owner's memory limit for each session container, when there is one. */
+  memoryMb?: number;
 };
 
 export const sandboxFolder = (oma: string) => join(oma, 'sandbox');
@@ -105,9 +107,9 @@ async function gatePorts(taken: readonly number[]) {
 }
 
 /** Writes everything the broker and the agent services need. Called before they start; a restart writes it all again. */
-export async function prepareSandbox({ oma, install, image, identity, callerOwned, dockerHost, dockerFolder, takenPorts, link = socketLink(install) }: {
+export async function prepareSandbox({ oma, install, image, identity, callerOwned, dockerHost, dockerFolder, takenPorts, memoryMb, link = socketLink(install) }: {
   oma: string; install: string; image: string; identity: NativeAgentIdentity; callerOwned: boolean;
-  dockerHost: string; dockerFolder: string; takenPorts: readonly number[]; link?: string;
+  dockerHost: string; dockerFolder: string; takenPorts: readonly number[]; memoryMb?: number; link?: string;
 }): Promise<SandboxRuntime> {
   assertNoOtherManagedSettings();
   const admin = { uid: process.geteuid!(), gid: identity.gid }, home = sandboxFolder(oma);
@@ -122,8 +124,9 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
   const [gate, proxy] = process.platform === 'darwin' ? await gatePorts(takenPorts) : [];
   // The names are in oma-agent/hermes_cli/oma_broker/protocol.py.
   const shared = { OMA_SESSION_SANDBOX: 'required', OMA_BROKER_DIR: run, OMA_SESSION_IMAGE: image, OMA_INSTALL_ID: install, HERMES_MANAGED_DIR: managed,
+    ...(memoryMb ? { OMA_SESSION_MEMORY_MB: String(memoryMb) } : {}),
     ...(gate ? { OMA_BROKER_GATE_PORT: String(gate), OMA_BROKER_PROXY_PORT: String(proxy) } : {}) };
-  return { hostKey, socket: join(run, 'control.sock'), broker: { ...shared, OMA_BROKER_HOST_KEY_FILE: key },
+  return { hostKey, memoryMb, socket: join(run, 'control.sock'), broker: { ...shared, OMA_BROKER_HOST_KEY_FILE: key },
     services: { ...shared, DOCKER_HOST: dockerHost }, dockerFolder };
 }
 
