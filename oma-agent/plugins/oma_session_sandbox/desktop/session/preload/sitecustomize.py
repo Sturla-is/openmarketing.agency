@@ -5,6 +5,8 @@ asks for all addresses gets that one. The system's service for names is closed t
 
 import os
 
+import oma_folder  # ty: ignore[unresolved-import]  # beside this file
+
 _HOST = "127.0.0.1"
 _first, _, _last = os.environ.get("OMA_LOCAL_PORTS", "").partition("-")
 

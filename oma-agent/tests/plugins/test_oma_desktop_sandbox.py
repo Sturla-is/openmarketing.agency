@@ -156,9 +156,11 @@ class Mac:
         patch.setenv("OPENAI_API_KEY", SECRET)
         patch.setattr(tempfile, "tempdir", str(self.temp))
         self.asked: list[tuple[str, list[str]]] = []
+        self.asked_from: list[str] = []
 
         def run(caller, request):
             self.asked.append((caller.session.profile, [request.program, *request.argv]))
+            self.asked_from.append(request.cwd)
             return iter([Output("stdout", b"from the broker\n"), Exit(0)])
 
         table = SimpleNamespace(run=run)
@@ -345,6 +347,24 @@ def test_what_is_not_the_sessions_own_can_not_be_read(mac, shell, name):
         code, said = run(shell, f"cat '{way}'; echo; python3 -c 'print(open(\"{way}\").read())'")
         assert code != 0 and SECRET not in said
     assert "ENV" not in run(shell, f"ls -la '{path.parent}'; stat '{path}'")[1]
+
+
+@pytest.mark.parametrize(("place", "listed"), [("the agent's home", False), ("around its work folders", False), ("a work folder", True),
+                                               ("the temporary folder", True), ("the root", True)])
+def test_hermes_and_python_work_in_every_folder_and_its_names_stay_closed(mac, shell, place, listed):
+    """A container shows only the mounts there. Here the owner's other files are beside them, so nobody may list those."""
+    own = mac.root / "oma" / "agents" / "default"
+    folder = {"the agent's home": mac.root, "around its work folders": own, "a work folder": own / "saves",
+              "the temporary folder": backend(shell)._box.temp, "the root": Path("/")}[place]
+    ask = "python3 -c 'import os; print(os.getcwd())'"
+    code, said = run(shell, f"cd '{folder}' && pwd -P && {ask} && hermes --run-module hermes_cli.oma_campaigns --help")
+    assert (code, said.splitlines()) == (0, [str(folder), str(folder), "from the broker"])
+    assert mac.asked_from[-1] == str(folder)
+    if not listed:
+        assert next(folder.iterdir())  # the control
+        names = "ls -A; python3 -c 'import os; print(os.listdir(chr(46)), [one.name for one in os.scandir()])'; echo *; echo .[a-z]*"
+        assert run(shell, f"cd '{folder}'; ({names}) 2>/dev/null")[1].split() == ["*", ".[a-z]*"]
+        assert run(shell, f"cd '{folder}'; PWD=/ {ask}")[0] != 0  # it only counts when it is this folder
 
 
 def test_links_moves_and_copies_lead_nowhere(mac, shell):

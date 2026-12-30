@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import socket
 import sys
 import threading
@@ -229,3 +230,18 @@ def test_inside_a_program_that_the_system_does_not_confirm_never_gets_its_word(m
     assert not ran.exists()
     here.close()
     there.close()
+
+
+def test_the_shell_names_a_folder_that_the_system_will_not_name(monkeypatch, tmp_path):
+    def refused():
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "getcwd", refused)  # as macOS does in a folder that may not be listed
+    runpy.run_path(str(Path(channel_module.__file__).parent / "session" / "preload" / "oma_folder.py"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PWD", str(tmp_path))
+    assert os.getcwd() == str(tmp_path.resolve())
+    for wrong in (str(tmp_path.parent), str(tmp_path / "gone"), ".", ""):
+        monkeypatch.setenv("PWD", wrong)
+        with pytest.raises(PermissionError):
+            os.getcwd()
