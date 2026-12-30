@@ -37,7 +37,7 @@ export function WindowStep({ window: { shown, opened, silent, problem, setShown,
   }
 
   return <>
-    <p className="live-browser-hint" role="status">{busy ? "Opening the window…"
+    <p className="live-browser-hint" role="status">{state === "closing" ? "Putting the window away…" : busy ? "Opening the window…"
       : opened ? "Did you finish in the window?" : "This opens in its own window. Come back here when you are done."}</p>
     {(problem || !shown.failed) && <NoAnswer problem={problem} silent={silent} />}
     {shown.failed && !busy && !problem && <p role="alert" className="ds-problem">The window didn’t open. Try again.</p>}

@@ -15,8 +15,8 @@ const owners = new Map();
 class Fake {
   /** `refuse` says which requests fail, as `METHOD /path`. A tab then leaves its session open; a session stays open, or with 'after' closes and doesn't say so. */
   constructor(name) { Object.assign(this, { name, running: false, pid: 1, tabs: new Map(), starts: 0, seen: [], refuse: () => false, tabMs: 0 }); }
-  get gone() { return !this.running && !this.starting; }
-  ensure() { return this.starting ??= this.start().finally(() => { this.starting = undefined; }); }
+  get gone() { return !this.running && !this.starting && !this.ending; }
+  ensure() { return this.starting ??= Promise.resolve(this.ending).then(() => this.start()).finally(() => { this.starting = undefined; }); }
   async start() {
     if (this.running) return;
     await pause(this.startMs ?? 0);
@@ -67,7 +67,12 @@ class Fake {
     Object.assign(this, { port: this.server.address().port, running: true, starts: this.starts + 1 });
   }
   async health() { return (await fetch(`http://127.0.0.1:${this.port}/health`)).json(); }
-  async stop() { if (!this.running) return; this.running = false; for (const [id, name] of owners) if (name === this.name) owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
+  stop() {
+    if (!this.running) return this.ending;
+    this.running = false;
+    return this.ending = pause(this.stopMs ?? 0).then(() => this.close()).finally(() => { this.ending = undefined; });
+  }
+  close() { for (const [id, name] of owners) if (name === this.name) owners.delete(id); this.tabs.clear(); this.server.closeAllConnections(); this.server.close(); }
 }
 
 let front, background, window, shown, ask;
@@ -667,4 +672,24 @@ test('a browser that no longer answers holds up no window for long', { timeout: 
   await front.close(user);
   assert.ok(Date.now() - began < 20_000, `${Date.now() - began} ms`);
   assert.equal(await on(user, mine), 'background');
+});
+
+test('a window waits for a background server that still stops and saves', async () => {
+  await open(user);
+  background.stopMs = 800;
+  const stopping = background.stop();
+  await pause(50);
+  const opening = front.open(user, 'https://sign-in.example/');
+  await pause(400);
+  assert.equal(owners.get(user), 'background', 'it still writes the profile');
+  assert.equal(window.tabs.size, 0);
+  await opening; await stopping;
+  assert.deepEqual([owners.get(user), window.tabs.get(user).length, window.tabs.get(user)[0].url], ['window', 1, 'https://sign-in.example/']);
+  // The other way: the window's server still stops, and the agent asks.
+  window.stopMs = 800;
+  const closing = front.close(user);
+  await pause(50);
+  assert.equal((await ask('POST', '/tabs', { userId: user, sessionKey: 'work', url: 'https://agent.example/' })).status, 200);
+  assert.equal(owners.get(user), 'background');
+  await closing;
 });

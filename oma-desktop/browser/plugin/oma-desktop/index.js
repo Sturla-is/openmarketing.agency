@@ -9,6 +9,8 @@
  *   and Camofox saves only when it closes a session itself.
  */
 
+import { readFile } from 'node:fs/promises';
+
 /** `gate` is the local port that leads to OMA's web proxy, the only address the browser can reach. */
 export const webSettings = (gate) => ({
   'network.proxy.type': 1,
@@ -44,15 +46,17 @@ export function trueInnerSize(env) {
   return kept;
 }
 
-const SAVE_EVERY_MS = 2000;
+const SAVE_EVERY_MS = 2000, READ_MS = 1000;
 
 /** The storage of the pages open now, over what was saved before, without opening a page to read it. */
 async function storage(context, saved) {
   const origins = new Map((saved?.origins ?? []).map((item) => [item.origin, item]));
   for (const page of context.pages()) {
-    const found = await page.evaluate(() => ({ origin: location.origin,
-      localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) })).catch(() => null);
-    if (found?.localStorage.length) origins.set(found.origin, { ...origins.get(found.origin), ...found });
+    const found = await Promise.race([page.evaluate(() => ({ origin: location.origin,
+      localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) })).catch(() => null),
+    new Promise((resolve) => { setTimeout(resolve, READ_MS); })]); // a page that hangs holds up no other
+    // Also an empty one, when there was something before: the person has signed out there.
+    if (found && (found.localStorage.length || origins.has(found.origin))) origins.set(found.origin, { ...origins.get(found.origin), ...found });
   }
   return { cookies: await context.cookies(), origins: [...origins.values()] };
 }
@@ -70,15 +74,17 @@ export async function register(_app, { events, log }) {
   process.stdin.once('close', () => process.emit('SIGTERM'));
 
   if (process.env.CAMOFOX_INTERACTIVE !== 'desktop') return;
-  const open = new Map();
-  events.on('session:created', ({ userId, context }) => {
-    const session = { last: '', state: undefined, busy: false };
+  const open = new Map(), beginnings = new Map();
+  // Camofox puts what was saved before into these options, for the new session. An export takes the place of all of it.
+  events.on('session:creating', ({ userId, contextOptions }) => { beginnings.set(userId, contextOptions); });
+  events.on('session:created', async ({ userId, context }) => {
+    const session = { last: '', state: undefined, busy: true };
     session.timer = setInterval(async () => {
       if (session.busy) return;
       session.busy = true;
       try {
         const state = await storage(context, session.state), now = JSON.stringify(state);
-        if (now !== session.last && open.has(userId)) {
+        if (now !== session.last && open.get(userId) === session) {
           Object.assign(session, { last: now, state });
           await events.emitAsync('session:storage:export', { userId, storageState: state });
         }
@@ -89,6 +95,14 @@ export async function register(_app, { events, log }) {
       }
     }, SAVE_EVERY_MS);
     open.set(userId, session);
+    const { storageState } = beginnings.get(userId) ?? {};
+    beginnings.delete(userId);
+    try {
+      session.state = typeof storageState === 'string' ? JSON.parse(await readFile(storageState, 'utf8')) : storageState;
+      session.busy = false;
+    } catch (error) { // then only Camofox saves, when it closes the session: better than half of it now
+      log('warn', 'oma-desktop: the window is not saved while it is open', { error: error.message });
+    }
   });
   for (const name of ['session:destroying', 'session:destroyed']) events.on(name, ({ userId }) => {
     clearInterval(open.get(userId)?.timer);

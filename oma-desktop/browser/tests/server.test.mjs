@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -150,4 +151,21 @@ test("a stop ends the server also when the system doesn't tell its processes", {
   await server.ensure();
   assert.equal(server.running, true);
   await server.stop();
+});
+
+test('a port that another program takes first costs one more try, not more', { timeout: 20_000 }, async (t) => {
+  for (const [taken, tries] of [[1, 2], [9, 2]]) {
+    const ports = [], others = [];
+    const server = make({}, { spawn: (command, args, how) => {
+      ports.push(Number(how.env.CAMOFOX_PORT));
+      if (ports.length <= taken) others.push(createServer().listen(ports.at(-1), '127.0.0.1').unref());
+      return spawn(command, args, how);
+    } });
+    t.after(async () => { await server.stop(); for (const other of others) other.close(); });
+    const began = Date.now(), result = await server.ensure().then(() => 'runs', (error) => error.message);
+    assert.equal(result, taken === 1 ? 'runs' : "OMA's browser could not start.");
+    assert.ok(Date.now() - began < 4000, `${Date.now() - began} ms`);
+    assert.equal(new Set(ports).size, tries);
+    assert.equal(server.running, taken === 1);
+  }
 });

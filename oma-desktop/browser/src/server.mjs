@@ -45,6 +45,8 @@ export class CamofoxServer {
   /** Nothing of it is there: not one that starts, and not one that still saves and ends. */
   get gone() { return !this.#child && !this.#starting && !this.#ending; }
   get pid() { return this.#child?.pid; }
+  /** The stop under way, if there is one: until then it may still write profiles, although it doesn't count as `running`. */
+  get ending() { return this.#ending; }
 
   /** Starts the server unless it runs, after a stop that is under way. Resolves when it answers. A `stop` after this ends it. */
   ensure() {
@@ -59,7 +61,7 @@ export class CamofoxServer {
     return mine.ready;
   }
 
-  async #start(signal) {
+  async #start(signal, tries = 2) {
     const stopped = new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error(STOPPED)), { once: true }); });
     stopped.catch(() => {});
     const goesOn = () => { if (signal.aborted) throw new Error(STOPPED); };
@@ -102,11 +104,17 @@ export class CamofoxServer {
     child.once('error', (error) => { this.error = error.message; });
     child.once('close', () => file.end());
     // A failed start has no `exit`, and `close` waits for whoever still holds the output.
-    for (const event of ['exit', 'close']) child.once(event, (code, signal) => this.#ended(child, code ?? signal));
+    const ended = new Promise((resolve) => {
+      for (const event of ['exit', 'close']) child.once(event, (code, signal) => { this.#ended(child, code ?? signal); resolve(); });
+    });
     for (const end = Date.now() + START_MS; Date.now() < end; await step(pause(150))) {
-      if (this.#child !== child) throw new Error("OMA's browser could not start.");
+      if (this.#child !== child) {
+        // Another program can take the port before the server does. Then it ends at once, and the next port is free.
+        if (tries > 1) return this.#start(signal, tries - 1);
+        throw new Error("OMA's browser could not start.");
+      }
       // Until its first browser is up, Camofox answers some requests with "retry shortly".
-      const health = await this.health();
+      const health = await Promise.race([this.health(), ended]); // another program at this port may never answer
       goesOn();
       if (health?.ok && health.browserRunning) return step(this.#look(child));
     }

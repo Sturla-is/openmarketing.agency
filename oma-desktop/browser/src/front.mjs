@@ -312,6 +312,7 @@ export class Front {
     let made;
     try {
       if (!await this.#drained(identity, this.busyMs)) throw new Error(BUSY); // better no window than a page cut off
+      await this.background.ending; // it may still save this role's sign-ins, and the window must begin with those
       await this.#look(identity, this.background, { mover: true });
       if (this.background.running) {
         await this.#read(identity, this.background);

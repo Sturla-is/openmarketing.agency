@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { answersInTurn, browserView, endWindow, lastingProblem } from "../app/(console)/(workspace)/approvals/browser-view";
+import { WindowStep } from "../app/(console)/(workspace)/approvals/live-browser-window";
 import { IN_APP } from "../lib/publications/live-browser";
 import { actInLiveBrowser, liveBrowserHeaders, readLiveScreen } from "../lib/server/agent/agent-live-browser";
 
@@ -107,4 +110,16 @@ test("Done tells the window first, and says when that failed, but never holds a 
   assert.deepEqual(done.splice(0), ["window false"], "the step waits, because nobody can ask the window once it is over");
   assert.deepEqual(await end(false, failed), { message: "Done." });
   assert.deepEqual(await end(false, { error: "Couldn’t reach OMA. Try again." }), failed, "another problem is not this one");
+});
+
+test("the card says whether the window opens or goes away, and nobody can press meanwhile", () => {
+  const card = (state: "opening" | "closing" | "open", opened: boolean) => renderToStaticMarkup(createElement(WindowStep, { paused: false,
+    window: { shown: { ...shown, mode: "window", state }, opened, silent: false, problem: "", inApp: true, setShown: () => {}, heard: () => {}, ask: async () => true } }));
+  assert.match(card("opening", false), /Opening the window…/);
+  for (const opened of [false, true]) {
+    assert.match(card("closing", opened), /Putting the window away…/);
+    assert.doesNotMatch(card("closing", opened), /Opening/);
+    assert.match(card("closing", opened), /<button[^>]* disabled/);
+  }
+  assert.match(card("open", true), /Did you finish in the window\?/);
 });

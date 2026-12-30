@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { platform } from '../../src/platform/index.mjs';
 import { familyOf, signal } from '../../src/processes.mjs';
+import { CamofoxServer } from '../../src/server.mjs';
 import { asker, evaluate, pause, skip, start } from './support.mjs';
 
 const site = 'https://example.com/', form = 'http://late-form.example/', user = 'oma-demo__publisher', other = 'oma-demo__writer';
@@ -182,6 +183,51 @@ test('a person who quits the browser instead of closing the window keeps the sig
     const [open] = (await ask('GET', `/tabs?userId=${user}`)).body.tabs;
     assert.equal(await evaluate(ask, user, open.tabId, signedIn), 'session=four|four');
   } finally { await end(); }
+});
+
+test('a window that shows one site loses no sign-in of another, when the person quits the browser', { skip, timeout: 110_000 }, async () => {
+  const { browser, folder, key, servers, ask, end } = await start();
+  const profile = () => readdirSync(join(folder, 'camofox/profiles'), { recursive: true }).filter((name) => name.endsWith('storage-state.json'))
+    .map((name) => readFileSync(join(folder, 'camofox/profiles', name), 'utf8')).join('');
+  try {
+    const first = await tab(ask, user), second = await tab(ask, user, form);
+    await evaluate(ask, user, first, signIn('seven'));
+    await evaluate(ask, user, second, `localStorage.setItem('old', 'signed-in-before')`);
+    await ask('DELETE', `/tabs/${first}?userId=${user}`);
+    await browser.openWindow(user);
+    assert.equal((await ask('GET', `/tabs?userId=${user}`)).body.tabs.length, 1, 'the window shows only the second site');
+    await evaluate(ask, user, second, `localStorage.clear(); document.cookie = 'here=seven; max-age=86400'`);
+    await until('saving while the window is open', () => profile().includes('"here"') && !profile().includes('signed-in-before'));
+    await quit(servers.at(-1));
+    await until('noticing it', () => browser.status().windows.length === 0);
+    await browser.stop();
+    const again = asker((await browser.start()).port, key);
+    assert.equal(await evaluate(again, user, await tab(again, user), signedIn), 'session=seven|seven');
+    assert.equal(await evaluate(again, user, await tab(again, user, form), 'document.cookie + localStorage.length'), 'here=seven0', 'and who signed out there stays signed out');
+  } finally { await end(); }
+});
+
+test('a window that opens while the background still stops and saves has the latest sign-in', { skip, timeout: 110_000 }, async () => {
+  const { ensure } = CamofoxServer.prototype;
+  let background;
+  CamofoxServer.prototype.ensure = function () { background ??= this; return ensure.call(this); };
+  const { browser, servers, ask, end } = await start();
+  try {
+    await evaluate(ask, user, await tab(ask, user), signIn('eight'));
+    const [saves] = servers, resume = setTimeout(() => saves.kill('SIGCONT'), 7000);
+    saves.kill('SIGSTOP'); // a busy computer: it saves a few seconds later
+    const stopping = background.stop();
+    await browser.openWindow(user, { url: site });
+    const { tabId } = (await ask('GET', `/tabs?userId=${user}`)).body.tabs[0];
+    assert.equal(await evaluate(ask, user, tabId, signedIn), 'session=eight|eight');
+    await browser.closeWindow(user);
+    await stopping; clearTimeout(resume);
+    assert.equal(await evaluate(ask, user, await tab(ask, user), signedIn), 'session=eight|eight');
+  } finally {
+    CamofoxServer.prototype.ensure = ensure;
+    servers[0].kill('SIGCONT');
+    await end();
+  }
 });
 
 test('a stop while the browser still starts leaves nothing behind', { skip, timeout: 60_000 }, async () => {
