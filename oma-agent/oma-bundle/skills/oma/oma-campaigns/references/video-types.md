@@ -73,7 +73,7 @@ The role with `terminal` makes it, free, on this machine. "Nobody can hear" is n
 5. **Lay it over the finished film,** whatever made it (the scenes, `cinetic`, or the video tool's film after the edit). The film has its music already:
    `python3 -I <physical-product-video>/scripts/lay_voice.py film.mp4 <kit>/voice/<id>/script.json <kit>/voice/<id> video.mp4`
    It puts each line on its `at`, lowers the music under it and brings the film to -14 LUFS. When a line has no room it says which one, and writes nothing. (`narration.wav` is only for step 4: its lines follow each other without the film's times.) Only a film whose drawn mouths move takes [its own way](../../../functions/story-video/SKILL.md#the-voice).
-6. **Check the finished film** with `words.py video.mp4 words.json`: every line is still understood over the music. Then run the play's other checks on this file.
+6. **Check the finished film** with `words.py video.mp4 words.json` (and the language code of the lines, when it is not English): every line is still understood over the music. Then run the play's other checks on this file.
 7. **A presenter who is seen speaking** has the voice of the video tool, made in the same job ([A presenter](generated-video.md#a-presenter)). Never lay another voice over a mouth that moves.
 
 **The kit speaks English only.** For another language a connected voice service speaks: the writer makes one file for each line and puts the links on the card, and the video maker saves them as `voice/<id>/lines/<line id>.mp3`. Check each file with `words.py <file> words.json <language code>`, such as `de`. Without such a service, make the film with the words on screen, and tell the owner once what to connect.

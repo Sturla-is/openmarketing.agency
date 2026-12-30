@@ -15,6 +15,7 @@ Needs ffmpeg and numpy.
 """
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,14 +49,14 @@ def stop(message) -> NoReturn:
     sys.exit(2)
 
 
-def read(path, channels):
+def read(path, channels, advice):
     try:
         run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", str(channels), "-ar", str(RATE), "-f", "f32le", "-"],
                              check=False, capture_output=True)
     except FileNotFoundError:
         stop("ffmpeg is not on the PATH.")
     if run.returncode or not run.stdout:
-        stop(f"{path} has no sound that can be read. A film gets its music first. {run.stderr.decode(errors='replace')[-300:]}")
+        stop(f"{path} has no sound that can be read. {advice} {run.stderr.decode(errors='replace')[-300:]}")
     return np.frombuffer(run.stdout, np.float32).astype(np.float64).reshape(-1, channels)
 
 
@@ -66,26 +67,38 @@ def level(sound):
     return float(10 * np.log10(np.mean(parts[parts > parts.max() / 100])))
 
 
-def trimmed(sound):
+def trimmed(sound, file):
     """The line without the silence around it, so that it starts on the second it is given."""
     size = RATE // 100
     parts = np.array([np.abs(sound[a:a + size]).max() for a in range(0, len(sound), size)])
+    if parts.max() < 0.001:  # -60 dB
+        stop(f"{file} is silent: make that line again.")
     heard = np.flatnonzero(parts > parts.max() / 100)
     return sound[max(0, heard[0] - 3) * size:(heard[-1] + 6) * size]
 
 
+def placed(script):
+    """The lines of the script in the order of the film, each with a name and a second."""
+    try:
+        lines = json.loads(Path(script).read_text(encoding="utf-8"))["lines"]
+        for line in lines:
+            if not isinstance(line["id"], str) or isinstance(line["at"], bool) or not isinstance(line["at"], (int, float)) or not line["at"] >= 0:
+                raise ValueError(f"id {line['id']!r}, at {line['at']!r}")
+        return sorted(lines, key=lambda line: line["at"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        stop(f'{script} can\'t be read as a script whose lines all have an "id" and an "at" of 0 or more seconds: {error!r}')
+
+
 def spoken(script, voice, seconds):
     """[(id, first sample, sound)] in the order of the film. Stops when a line has no place."""
-    try:
-        lines = sorted(json.loads(Path(script).read_text(encoding="utf-8"))["lines"], key=lambda line: line["at"])
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        stop(f'{script} can\'t be read as a script whose lines all have an "at": {error}')
     out = []
-    for line in lines:
-        file = next((f for f in (Path(voice) / "lines" / f"{line['id']}{kind}" for kind in (".wav", ".mp3")) if f.is_file()), None)
-        if file is None:
+    for line in placed(script):
+        files = [f for f in (Path(voice) / "lines" / f"{line['id']}{kind}" for kind in (".wav", ".mp3")) if f.is_file()]
+        if not files:
             stop(f"{voice}/lines has no {line['id']}.wav: make the voice first.")
-        sound = trimmed(read(file, 1)[:, 0])
+        if len(files) > 1:
+            stop(f"{voice}/lines has {files[0].name} and {files[1].name}: delete the one that is not this film's voice.")
+        sound = trimmed(read(files[0], 1, "Make that line again.")[:, 0], files[0])
         out.append((line["id"], round(line["at"] * RATE), sound * 10 ** ((SPEECH - level(sound)) / 20)))
     ends = [(start + len(sound)) / RATE for _, start, sound in out]
     for (name, *_), end, (after, start, _) in zip(out, ends, out[1:]):
@@ -112,15 +125,15 @@ def lowered(music, lines):
     step = size // 20
     coarse = np.array([gain[max(0, a - size):a + size + step].min() for a in range(0, len(gain), step)])
     smooth = np.interp(np.arange(len(gain)), np.arange(len(coarse)) * step, coarse)
-    kernel = np.ones(size) / size
     padded = np.pad(smooth, (size // 2, size - size // 2 - 1), mode="edge")
-    return music * (10 ** (np.convolve(padded, kernel, mode="valid") / 20))[:, None]
+    total = np.cumsum(np.insert(padded, 0, 0.0))  # a moving average: a convolution takes minutes on a long film
+    return music * (10 ** ((total[size:] - total[:-size]) / size / 20))[:, None]
 
 
 def master(film, sound, out):
-    """Write the film with this sound at -14 LUFS. Returns (LUFS, dBTP) of the file."""
+    """Write the film with this sound at -14 LUFS. Returns (LUFS, dBTP) of the file. OUT appears only when it is right."""
     with tempfile.TemporaryDirectory() as folder:
-        wav = Path(folder) / "mix.wav"
+        wav, made = Path(folder) / "mix.wav", Path(folder) / "film.mp4"
         room = 0.9 / max(0.9, np.abs(sound).max())
         with wave.open(str(wav), "wb") as f:
             f.setnchannels(2)
@@ -128,21 +141,22 @@ def master(film, sound, out):
             f.setframerate(RATE)
             f.writeframes((sound * room * 32767).astype("<i2").tobytes())
         gain, ceiling, loud, peak = LOUD - loudness(["-i", str(wav)])[0], 0.75, 0.0, 0.0
-        for _ in range(6):
+        for _ in range(8):
             run = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-i", str(wav), "-filter_complex",
                                   f"[1:a]volume={gain:.2f}dB,aresample=192000,alimiter=limit={ceiling:.3f}:attack=2:release=80:level=false,aresample=48000[mix]",
                                   "-map", "0:v:0", "-map", "[mix]", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "aac",
-                                  "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", str(out)], check=False, capture_output=True, text=True)
+                                  "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", str(made)], check=False, capture_output=True, text=True)
             if run.returncode:
-                stop(f"ffmpeg could not write {out}: {run.stderr[-400:]}")
-            loud, peak = loudness(["-i", str(out)])
+                stop(f"ffmpeg could not write the film: {run.stderr[-400:]}")
+            loud, peak = loudness(["-i", str(made)])
             if abs(loud - LOUD) <= 0.8 and peak <= TRUE_PEAK:
-                break
+                shutil.move(made, out)
+                return loud, peak
             if peak > TRUE_PEAK:
                 ceiling *= 10 ** ((TRUE_PEAK - 0.4 - peak) / 20)
             else:
                 gain += LOUD - loud
-    return loud, peak
+    stop(f"The film stays at {loud:.1f} LUFS with a peak of {peak:.1f} dB, not {LOUD:.0f} and {TRUE_PEAK}: take another track or make the lines again.")
 
 
 def main(argv=None):
@@ -152,7 +166,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if Path(args.film).resolve() == Path(args.out).resolve():
         stop("OUT has to be another file than FILM: keep the film without the voice.")
-    music = read(args.film, 2)
+    music = read(args.film, 2, "A film gets its music first.")
     lines = spoken(args.script, args.voice, len(music) / RATE)
     if not lines:
         stop(f"{args.script} has no lines.")

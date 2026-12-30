@@ -1,5 +1,6 @@
 """Behaviour contracts of ``lay_voice.py``: a voice over any finished film, each line on its second and above the music."""
 
+import importlib.util
 import json
 import math
 import shutil
@@ -73,10 +74,32 @@ def test_each_line_is_on_its_second_and_above_the_music_and_the_film_has_the_rig
     assert abs(float(level.rsplit("I:", 1)[1].split("LUFS")[0]) + 14) <= 1
 
 
-@pytest.mark.parametrize(("one", "two", "says"), [(1.0, 2.0, "one ends at"), (1.0, 7.5, "two ends at")])
-def test_a_line_without_room_is_refused_and_nothing_is_written(work, one, two, says):
+@pytest.mark.parametrize(("one", "two", "says"), [(1.0, 2.0, "one ends at"), (1.0, 7.5, "two ends at"), (-0.5, 5.0, "0 or more seconds"),
+                                                  ("1.5", 5.0, "0 or more seconds")])
+def test_a_line_without_room_or_a_real_second_is_refused_and_nothing_is_written(work, one, two, says):
     run = _lay(work, one, two)
     assert run.returncode == 2 and says in run.stderr and not (work / "out.mp4").exists()
+
+
+def test_a_silent_line_and_two_files_for_one_line_are_named(work):
+    _line(work / "voice/lines/two.wav", 0, 900)
+    run = _lay(work)
+    assert run.returncode == 2 and "two.wav is silent" in run.stderr
+    shutil.copy(work / "voice/lines/one.wav", work / "voice/lines/one.mp3")
+    run = _lay(work)
+    assert run.returncode == 2 and "one.wav and one.mp3" in run.stderr
+
+
+def test_a_film_that_misses_its_loudness_is_not_handed_over(work, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    spec = importlib.util.spec_from_file_location("lay_voice", SCRIPT)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "loudness", lambda args: (-17.0, -3.0))
+    with pytest.raises(SystemExit) as stopped:
+        module.master(work / "film.mp4", np.zeros((8 * RATE, 2)), work / "out.mp4")
+    assert stopped.value.code == 2 and "-17.0 LUFS" in capsys.readouterr().err and not (work / "out.mp4").exists()
 
 
 def test_a_film_without_music_is_sent_back(work):
