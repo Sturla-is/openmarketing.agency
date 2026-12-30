@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
@@ -138,7 +139,7 @@ def launcher() -> Launcher:
 _started = threading.Event()
 
 
-def clean_up_once() -> None:
+def clean_up_once(get: Callable[[], Launcher] = launcher) -> None:
     """At the first chat of this process, so leftovers of a crash don't wait for the first command."""
     if _started.is_set():
         return
@@ -146,7 +147,7 @@ def clean_up_once() -> None:
 
     def work() -> None:
         try:
-            launcher().clean_up()
+            get().clean_up()
         except SandboxError as error:
             logger.warning("Leftover session containers were not checked: %s", error)
 

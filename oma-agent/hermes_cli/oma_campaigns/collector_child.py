@@ -23,6 +23,8 @@ from hermes_cli.oma_campaigns.collectors import ALLOWED_IMPORTS, BLOCKED_NAMES
 
 TOOL_TIMEOUT = 60
 BROKER, BROKER_TIMEOUT = ("oma-gate", 8080), 100  # the broker's own limits are shorter
+if _own_way := os.environ.get("OMA_BROKER_ADDRESS"):  # in OMA Desktop, where every session has a port of its own
+    BROKER = (_own_way.rpartition(":")[0], int(_own_way.rpartition(":")[2]))
 _BROKER_ERRORS = {"invalid": ValueError, "refused": PermissionError, "tool": RuntimeError, "unavailable": ConnectionError}
 
 
