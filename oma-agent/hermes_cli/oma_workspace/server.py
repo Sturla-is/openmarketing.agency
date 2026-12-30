@@ -35,7 +35,7 @@ from hermes_yaml import YAMLError, roundtrip_yaml, safe_load
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
-from hermes_cli.oma_campaigns import connection_state, error_reports, tool_groups, workspace_tools
+from hermes_cli.oma_campaigns import connection_state, error_reports, setup_questions, tool_groups, workspace_tools
 from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, hosted_only, hosts_apps, integration_catalog, one_click
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
 from tools.mcp_approved_http import DIRECT_MCP_ENV_PREFIX, POLICY_KEY, load_endpoints
@@ -58,7 +58,7 @@ from .kanban_projection import progress_content, progress_task, progress_text, p
 from .model_catalog import MODEL_KEY
 from .monitoring_plan import MonitoringPlanWorker, plan_in_background, read_campaign_plan
 from .onboarding import (
-    confirm_onboarding, onboarding_activity, onboarding_post_media, onboarding_posts, onboarding_progress,
+    answer_setup_questions, confirm_onboarding, onboarding_activity, onboarding_post_media, onboarding_posts, onboarding_progress,
     onboarding_search, onboarding_thinking, request_plan_changes, require_plan, setup_campaign, setup_states, start_onboarding,
     steer_plan_revision, unwritten_plan,
 )
@@ -540,6 +540,8 @@ def project(collection, source, directory, record_id=None, *, home, setups=None)
             # How far OMA's setup of a campaign of the onboarding plan is, until it first runs: ``idea`` while nobody picked it.
             **({"setup": setup} if (setup := (setups or {}).get(record_id))
                and (installation != "installed" or kickoff_pending(data)) else {}),
+            # What OMA asks the owner about the tools they use, for as long as it takes their answers.
+            **(setup_questions.projection(home, data) if record_id in (setups or {}) and setup_questions.is_open(home, data) else {}),
         }
     jobs = data.get("jobs")
     return {
@@ -2003,9 +2005,14 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
     With ``edit_lock``, an integration that has no saved source and whose Composio toolkit has an
     active connection defaults to Composio: the binding is saved like a Change source choice. A tool of a group never
     does: the owner chooses among its alternatives, and an Instant one would spend their Composio balance.
+    An app that the owner asked OMA to install for this campaign is connected once it runs.
     While the campaign's own plan is being written the answer is ``early``, and nothing is saved.
     """
+    if edit_lock is not None:
+        settle_setup_answers(root, campaign_id, edit_lock)
     result = _campaign_tool_connections(root, campaign_id, fresh=fresh)
+    if edit_lock is not None and not result.get("early") and connect_installed_apps(root, campaign_id, result, edit_lock):
+        result = _campaign_tool_connections(root, campaign_id)
     if edit_lock is None or not result["configured"] or result.get("early"):
         return result
     defaults = [row["id"] for row in result["integrations"]
@@ -2014,6 +2021,54 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
     if defaults and default_composio_bindings(root, campaign_id, defaults, edit_lock):
         result = _campaign_tool_connections(root, campaign_id, probe=(True, result["connections"], None))
     return result
+
+
+def settle_setup_answers(root, campaign_id, edit_lock):
+    """Bring an installed campaign's tools in line with what the owner answered while or after it was installed. Answers
+    given earlier are in its plan already. Once done it is not done again, so the owner's later changes to the tools stay."""
+    home = root.parent
+    data = read_saved_campaign(root, campaign_id)
+    answers = setup_questions.unused(home, data, "applied")
+    if not answers or data.get("installation_state") != "installed" or unwritten_plan(home, campaign_id) is not None:
+        return
+
+    def revised(source):
+        proposed = parse_record(source, campaign_id)
+        try:
+            setup_questions.apply(home, proposed, answers)
+            connection_state.validate_routing(proposed)
+        except ValueError as error:
+            raise WorkspaceError(422, str(error)) from None
+        # An empty list, or no connection, drops the saved field; a missing one would keep it.
+        return {connection_state.CONNECTIONS: {}, tool_groups.FIELD: [], **proposed}
+
+    try:
+        persist_integration_connection(root, campaign_id, edit_lock, revised, None, None, None, None)
+    except WorkspaceError as error:
+        # Another operation can change the campaign now, such as its installation; the next look applies them.
+        if error.status == 422:
+            print(f"OMA workspace: the setup answers of {campaign_id} can't be applied: {error}", file=sys.stderr)
+        return
+    setup_questions.mark(home, campaign_id, "applied", answers)
+
+
+def connect_installed_apps(root, campaign_id, result, edit_lock):
+    """Connect the apps that the owner said yes to installing when they set the campaign up. A connection they chose, or
+    took away, stays as it is. One that can't be connected yet keeps its Connect button."""
+    wanted = setup_questions.installs(root.parent, read_saved_campaign(root, campaign_id))
+    revision, connected = result["revision"], False
+    for row in result["integrations"]:
+        ready = [item for item in row["deployments"] if item["state"] == "running" and item["url"]]
+        if row["id"] not in wanted or row["explicit"] or len(ready) != 1:
+            continue
+        binding = {"source": "oma-managed", **{key: ready[0][key] for key in ("instance_id", "app_id", "deployment_id")}}
+        try:
+            revision = update_campaign_integration_connection(
+                root, campaign_id, {"revision": revision, "integration_id": row["id"], "binding": binding}, edit_lock)["revision"]
+            connected = True
+        except WorkspaceError:
+            continue
+    return connected
 
 
 def default_composio_bindings(root, campaign_id, keys, edit_lock):
@@ -2052,6 +2107,7 @@ def _campaign_tool_connections(root, campaign_id, *, probe=None, fresh=False):
     early = unwritten_plan(root.parent, campaign_id) is not None
     if early and not connection_state.selected_ids(data):
         data = {**data, "integrations": play_tools(root.parent, data), tool_groups.FIELD: play_groups(root.parent, data)}
+        setup_questions.apply(root.parent, data, setup_questions.saved(root.parent, data) or {})
     groups, group_of = tool_groups.groups(data), tool_groups.members(data)
     try:
         saved = connection_state.saved_bindings(data)
@@ -3108,6 +3164,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             "/workspace/onboarding/setup": self.post_onboarding,
             "/workspace/onboarding/changes": self.post_onboarding,
             "/workspace/onboarding/steer": self.post_onboarding,
+            "/workspace/onboarding/answers": self.post_onboarding,
             "/workspace/channels/whatsapp": self.post_whatsapp_link,
             "/workspace/apps/wordpress/brand": self.post_wordpress_brand,
         }.get(self.path)
@@ -3265,6 +3322,10 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                     raise WorkspaceError(422, "Pick a campaign that is in the plan.")
                 result = setup_campaign(home, request["campaignId"])
                 campaign_installs.look_again(picked=True)
+            elif self.path.endswith("/answers"):
+                if not isinstance(request, dict) or set(request) != {"campaignId", "answers"}:
+                    raise WorkspaceError(422, "Answer the questions of a campaign that is being set up.")
+                result = answer_setup_questions(home, "the console user", request["campaignId"], request["answers"])
             else:
                 if (not isinstance(request, dict) or request.keys() - {"startCampaigns", "leaveOut"}
                         or request.get("startCampaigns", False) is not False):

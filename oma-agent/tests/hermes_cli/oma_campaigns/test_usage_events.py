@@ -91,6 +91,7 @@ ROUTES = [
     ("PUT", "/workspace/brands/acme/knowledge", {"text": "Acme"}, ("record_edited", {"record": "brand", "knowledge": True})),
     ("POST", "/workspace/chat-files", {"name": "acme.pdf", "content": "acme"}, ("file_uploaded", {"area": "chat"})),
     ("POST", "/workspace/onboarding/steer", {"text": "Acme"}, ("onboarding_plan_steered", {})),
+    ("POST", "/workspace/onboarding/answers", {"campaignId": "acme", "answers": {"acme": ["acme"]}}, ("campaign_setup_answered", {})),
     ("POST", "/workspace/campaigns/acme/analytics/refresh", None, None),
     ("PUT", "/workspace/acme/acme", {"text": "Acme"}, None),
 ]

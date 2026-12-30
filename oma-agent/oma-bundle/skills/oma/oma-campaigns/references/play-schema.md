@@ -19,6 +19,7 @@ A play is a folder with a `play.yaml`, a `rules.md` and an `example.md`. Bundled
 | `requires` | yes | Channels the play reads or writes. See below. |
 | `tools` | no | Extra capabilities such as `video_render`. |
 | `integration_groups` | no | Alternative tools for one job, such as video generation. See below. |
+| `questions` | no | What the owner is asked when they set the campaign up, such as which video tool they want. See below. |
 | `roster` | yes | Roles. Must include `orchestrator` and `publisher`. See below. |
 | `deliverables` | yes | What the campaign ships and how often. See below. |
 | `jobs` | yes | Scheduled work. Must include `campaign-review` owned by the orchestrator. |
@@ -60,6 +61,30 @@ integration_groups:
 - List 2 or more tools by their IDs in the integration catalog. A tool is in one group at most.
 - A tool that needs the owner's own key, such as `byte-plus-ark`, may be in a group when another tool of it can be connected without one.
 - Write no keys or accounts here. A tool's own MCP address and sign-in are in the catalog (`external_mcp`), not in the play.
+
+## `questions`
+
+```yaml
+questions:
+  - id: site-code                # lowercase, hyphen-separated slug
+    ask: Is your site’s code on GitHub? A private repository is fine.   # at most 100 characters
+    options:                     # 2 to 8; labels of at most 30 characters
+      - {id: "yes", label: "Yes", tools: [github]}
+      - {id: "no", label: "No"}
+      - {id: unsure, label: Not sure, tools: [github], optional: true}
+  - id: site-system
+    ask: What does your site run on?
+    multiple: true
+    options: [{id: wordpress, label: WordPress, tools: [wordpress]}, {id: other, label: Something else}]
+```
+
+The Console asks these right after the owner picks the campaign, while OMA writes its plan. Ask 1 to 6 questions, and only what changes the tools or the plan and can't be read from public pages, such as a private repository or a tool they pay for.
+
+- **`tools`** of an option: catalog IDs. The answer decides about every tool the question names: OMA puts the picked ones in the campaign's `integrations` and takes the others out, whatever the plan declares. A question left open changes nothing. A tool that is in an `integration_groups` group stays in that group.
+- **`optional: true`**: the option's tools are offered and never hold back the start.
+- **`multiple: true`**: several options can be picked. `alone: true` marks one that excludes the others, such as "None".
+- **`after: <question id>`**: asked only once the answer to that earlier question brings a tool.
+- An option without tools only informs the plan. The planner gets every answer in words, and `plan-tools` returns them as `setup_answers`.
 
 ## `roster`
 
@@ -160,6 +185,7 @@ Additions can't redefine existing values. For new channels, use `write_policy: a
 | `plan` with slots filled | `plans` |
 | `deliverables` | Outcomes to ship in `plans` and outputs in the owning agent's SOUL |
 | `requires` (minus unused optional channels) | Declared connector IDs in `integrations` (also each Composio toolkit a `requires` note names as the way to read or write, such as `getanyapi`), catalog category labels in `integration_categories`, prerequisites in `plans` |
+| `questions` | Nothing to copy: OMA applies the answers to `integrations` itself, and the plan follows them in words |
 | `integration_groups` | The same `integration_groups`, copied whole, with every tool of each group in `integrations` too |
 | `roster` | One existing agent record per role: verified toolsets and skill IDs, plus a SOUL with the role, per-run output, applicable rules and business limits, and saves path |
 | `jobs` | The owning agent's `jobs` list, drafted with `scripts/plays.py jobs` |

@@ -74,7 +74,7 @@ Any other code comes from the command itself.
 
 | Part | Where | Job |
 | --- | --- | --- |
-| Switch | `oma-cli/src/sandbox-*.ts` | `oma sandbox`, the Docker checks, and the files and settings each start needs. The choice is in `.oma/session-sandbox.json`; without that file, a release with a session image has the sandbox on. For the Console's switch, `sandbox-switch.ts` starts a separate process that checks, saves and restarts the agents. |
+| Switch | `oma-cli/src/sandbox-*.ts` | `oma sandbox`, the Docker checks, and the files and settings each start needs. The choice and the memory limit are in `.oma/session-sandbox.json`; without a choice there, a release with a session image has the sandbox on. For the Console's switch, which the host operator has to allow, `sandbox-switch.ts` starts a separate process that checks, saves and restarts the agents. |
 | Refusals | `oma-agent/terminal_backends/sandbox_required.py` | Reads `OMA_SESSION_SANDBOX=required` once, at launch. Code that would start something on the host calls `refuse_if_required()`. |
 | Launcher | `oma-agent/plugins/oma_session_sandbox/` | A terminal backend named `oma_session`. Makes, uses and removes the two containers and their networks. |
 | Broker | `oma-agent/hermes_cli/oma_broker/` | A process under the supervisor. Decides what a session may see and run. Also holds the web proxy, the approvals and the audit log. |

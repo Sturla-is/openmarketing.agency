@@ -187,11 +187,11 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
 }
 
 /** Several tools for one job, such as video generation, of which one is enough. */
-function Alternatives({ group: { id, name, needed }, children }: { group: ToolGroup; children: ReactNode }) {
+function Alternatives({ group: { id, name, needed, rows }, children }: { group: ToolGroup; children: ReactNode }) {
   return (
     <section className="fc-group" aria-labelledby={`fc-group-${id}`}>
       <h3 id={`fc-group-${id}`}>{name}</h3>
-      <p>{needed === "one" ? "Connect one or more. You can skip the rest." : "Optional."}</p>
+      <p>{needed === "none" ? "Optional." : rows.length > 1 ? "Connect one or more. You can skip the rest." : "Connect it, or add another tool."}</p>
       <div className="fc-tools">{children}</div>
     </section>
   );

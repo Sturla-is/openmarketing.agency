@@ -1,6 +1,6 @@
 /**
- * The steps that take the owner from the finished plan to a running campaign, in one chat: pick a campaign, look at its
- * plan and its team, add instructions, connect its tools, start it. oma-agent knows how far the campaign is. The Console keeps,
+ * The steps that take the owner from the finished plan to a running campaign, in one chat: pick a campaign, answer what its
+ * play asks, look at its plan and its team, add instructions, connect its tools, start it. oma-agent knows how far the campaign is. The Console keeps,
  * for each person, only the chat and which steps they were shown (`lib/server/onboarding/first-campaign.ts`).
  */
 
@@ -9,16 +9,20 @@ import { z } from "zod";
 import type { HarborTone } from "@/components/design-system";
 import { agentLabel } from "@/lib/campaigns/campaign-agents";
 import type { CampaignSetup } from "./onboarding-progress";
+import type { SetupAnswers, SetupQuestion } from "./setup-questions";
 import { readSavedPlanFlow, type PlanFlow } from "@/lib/campaigns/plan-flow";
 
+/** The numbered steps. The questions come before them, and only for a campaign whose play asks some. */
 export const guideSteps = ["plan", "agents", "instructions", "connect"] as const;
-export type GuideStep = (typeof guideSteps)[number];
+export type GuideStep = "questions" | (typeof guideSteps)[number];
 
 const guide = z.object({
   /** The chat the steps are shown in. */
   chat: z.uuid(),
   /** The campaign being set up; none while the person still picks one. */
   campaign: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64).optional(),
+  /** How many messages the person had sent when the questions were shown; none for a campaign that asks nothing. */
+  asked: z.number().int().min(0).max(9999).optional(),
   /** How many messages the person had sent when each step was shown, and then when they started the campaign: that is where it stands in the chat. */
   shown: z.array(z.number().int().min(0).max(9999)).max(guideSteps.length + 1),
 });
@@ -29,14 +33,22 @@ export function readGuide(value: string | undefined): Guide | undefined {
   if (!value) return undefined;
   try {
     const saved = guide.safeParse(JSON.parse(value));
-    return saved.success && Boolean(saved.data.campaign) === saved.data.shown.length > 0 ? saved.data : undefined;
+    if (!saved.success) return undefined;
+    const { campaign, asked, shown } = saved.data;
+    return Boolean(campaign) === (shown.length > 0 || asked !== undefined) ? saved.data : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function currentStep({ shown }: Guide): GuideStep | undefined {
+export function currentStep({ asked, shown }: Guide): GuideStep | undefined {
+  if (!shown.length) return asked === undefined ? undefined : "questions";
   return guideSteps[Math.min(shown.length, guideSteps.length) - 1];
+}
+
+/** Where a campaign's steps begin once it was picked: with its questions, or with its plan when it asks nothing. */
+export function openingSteps({ questions }: { questions?: SetupQuestion[] }, sent: number): Pick<Guide, "asked" | "shown"> {
+  return questions?.length ? { asked: sent, shown: [] } : { shown: [sent] };
 }
 
 /**
@@ -46,16 +58,17 @@ export function currentStep({ shown }: Guide): GuideStep | undefined {
 export function afterStep(current: Guide, step: GuideStep, sent: number): Guide {
   if (currentStep(current) !== step) return current;
   const shown = current.shown.slice(0, guideSteps.length);
-  return { ...current, shown: [...shown, Math.max(sent, shown.at(-1) ?? 0)] };
+  return { ...current, shown: [...shown, Math.max(sent, shown.at(-1) ?? current.asked ?? 0)] };
 }
 
 /**
  * The guide once the person went back from `step`: the one before it is shown again, below what they said meanwhile.
- * Nothing comes before the plan, as picking its campaign has set it up already.
+ * Only the questions come before the plan, as picking its campaign has set it up already.
  */
 export function beforeStep(current: Guide, step: GuideStep, sent: number): Guide {
+  if (step === "questions" || currentStep(current) !== step) return current;
   const at = guideSteps.indexOf(step);
-  if (at < 1 || currentStep(current) !== step) return current;
+  if (at === 0) return current.asked === undefined ? current : { ...current, asked: Math.max(sent, current.asked), shown: [] };
   return { ...current, shown: [...current.shown.slice(0, at - 1), Math.max(sent, current.shown[at - 1])] };
 }
 
@@ -76,7 +89,7 @@ export function placeSteps<Step extends { after: number }>(steps: Step[], messag
 type Saved = {
   id: string; name: string; description: string; tone?: HarborTone; orchestrator: string; agentIds: string[]; flow?: unknown; playFlow?: unknown;
   requiredIntegrations?: { id: string; name: string; slug: string | null }[]; notice?: string; configuration?: { mode?: string };
-  installationState?: string; lifecycleState?: string;
+  installationState?: string; lifecycleState?: string; questions?: SetupQuestion[]; answers?: SetupAnswers;
 };
 
 /** A campaign of the plan: one to pick, or one that was. */
@@ -98,6 +111,8 @@ export type GuidedCampaign = {
   /** Nothing it makes goes out before the owner approves it, as every campaign starts out. */
   approves: boolean;
   running: boolean;
+  /** What its play asks before the plan, with the owner's answers once they went through them. */
+  questions?: SetupQuestion[]; answers?: SetupAnswers;
 };
 
 /** The plan's campaigns in its order: the first one nobody picked yet is what OMA suggests. */
@@ -134,10 +149,12 @@ export function guidedCampaign(saved: Saved, setup: CampaignSetup["state"]): Gui
     tools: (saved.requiredIntegrations ?? []).map(({ id, name, slug }) => ({ id, name, slug })),
     approves: saved.configuration?.mode !== "yolo",
     running: installed && (saved.lifecycleState ?? "resumed") === "resumed",
+    ...(saved.questions?.length ? { questions: saved.questions, ...(saved.answers ? { answers: saved.answers } : {}) } : {}),
   };
 }
 
 const seen: Record<GuideStep, string> = {
+  questions: "a few questions about what I use",
   plan: "its plan", agents: "its team", instructions: "the step for my instructions", connect: "the tools it needs",
 };
 

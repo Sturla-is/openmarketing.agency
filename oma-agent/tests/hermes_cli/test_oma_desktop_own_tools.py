@@ -2,13 +2,15 @@
 
 import json
 from hashlib import sha256
+from pathlib import Path
 from threading import Lock
 
 import pytest
 
 from agent import prompt_builder
-from hermes_cli.oma_campaigns import install, kickoff
+from hermes_cli.oma_campaigns import install, kickoff, setup_questions
 from hermes_cli.oma_campaigns.integrations import brand_candidates, connectable, hosted_only, integration_catalog
+from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_workspace import app_installs, default_tools, server
 from hermes_cli.oma_workspace.errors import WorkspaceError
 
@@ -188,6 +190,27 @@ def test_the_campaigns_settings_add_no_hosted_app_and_keep_an_old_one(tmp_path, 
 def test_an_oma_managed_app_is_refused_with_the_reason(tmp_path, desktop):
     with pytest.raises(Exception, match="can’t host Umami on this computer"):
         server.preflight_integration_binding(tmp_path / "oma", "rotafox-posts", "umami", {"source": "oma-managed", "app_id": "umami"}, lambda: None)
+
+
+def test_no_question_at_a_campaigns_setup_offers_to_install_an_app(monkeypatch):
+    plays = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns/plays"
+    asked = {path.parent.name: read_mapping(path) for path in plays.glob("*/play.yaml")}
+    asked = {name: play["questions"] for name, play in asked.items() if "questions" in play}
+    monkeypatch.setattr(setup_questions, "play_field", lambda _home, config, _field: asked[config["play"]])
+
+    def questions(play):
+        return {row["id"]: row["options"] for row in setup_questions.play_questions(Path(), {"play": play})}
+
+    before = {name: questions(name) for name in asked}
+    assert any("install" in option for rows in before.values() for options in rows.values() for option in options)
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    for name, rows in before.items():
+        here = questions(name)
+        assert not [option for options in here.values() for option in options if "install" in option or HOSTED & set(option["tools"])], name
+        assert list(here) == [key for key, options in rows.items() if not any("install" in option for option in options)], name
+    blog = questions("seo-blog-engine")["blog-home"]
+    assert [option["id"] for option in blog] == ["wordpress", "github", "other", "none-yet"], "where the blog is still matters for its plan"
+    assert [option["tools"] for option in blog] == [[], ["github"], [], []]
 
 
 def test_oma_never_asks_the_host_to_install_an_app(monkeypatch):

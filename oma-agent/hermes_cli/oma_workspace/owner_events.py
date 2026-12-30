@@ -297,6 +297,7 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
         ("POST", rf"{_CAMPAIGN}/monitoring", _play_only("monitoring_plan_requested")),
         ("POST", r"/workspace/tasks/([a-z0-9_-]+)/[a-z0-9_-]+", _task),
         ("POST", r"/workspace/onboarding/steer", _plain("onboarding_plan_steered")),
+        ("POST", r"/workspace/onboarding/answers", _plain("campaign_setup_answered")),
         ("POST", r"/workspace/onboarding/files", _plain("file_uploaded", area="onboarding")),
         ("POST", r"/workspace/chat-files", _plain("file_uploaded", area="chat")),
         ("POST", r"/workspace/apps/wordpress/brand", _plain("wordpress_brand_applied")),
