@@ -10,9 +10,10 @@ import { z } from "zod";
 
 import { phaseHome } from "@/lib/onboarding/onboarding-progress";
 import { planFiles, planRequest } from "@/lib/onboarding/onboarding-attachments";
+import { setupAnswers } from "@/lib/onboarding/setup-questions";
 import { AgentChatError, answerAgentPrompt, getAgentRunProgress } from "@/lib/server/agent/agent-chat";
 import { loadAgentWorkspace, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
-import { pickFirstCampaign, readFirstCampaign } from "@/lib/server/onboarding/first-campaign";
+import { answerFirstCampaign, pickFirstCampaign, readFirstCampaign } from "@/lib/server/onboarding/first-campaign";
 import {
   beginOnboarding, completeOnboarding, readOnboarding as readLegacyOnboarding, refreshOnboarding, skipOnboarding,
   submitOnboardingAnswer,
@@ -381,7 +382,8 @@ const readFirstCampaignTool = defineTool({
   title: "Read first campaign setup",
   description: "Read the steps that follow a finished plan, as the Console's setup chat shows them: the campaign ideas still "
     + "open (OMA's suggestion first), and the campaign being set up with its short plan, its team, how far its setup is "
-    + "(planning, blocked, installing, installed, failed) and whether it runs. Pick an idea with set_up_campaign.",
+    + "(planning, blocked, installing, installed, failed) and whether it runs. Pick an idea with set_up_campaign. The campaign "
+    + "can have questions for the owner; answers is there once they went through them.",
   access: "read",
   input: {},
   covers: ["page:app/onboarding/plan/page.tsx", "route:app/api/first-campaign/route.ts#GET"],
@@ -408,7 +410,8 @@ const setUpCampaignTool = defineTool({
   description: "Set up one campaign of the onboarding plan, as picking it in the Console does (campaignIds in "
     + "read_onboarding_progress, or ideas in read_first_campaign). OMA writes a plan of its own for it and installs it; it "
     + "isn't started. The first one confirms the plan, and the others stay in it as ideas to set up any time later. Call it "
-    + "again for a campaign whose setup stopped. Then add instructions with save_campaign_instructions, connect its tools, "
+    + "again for a campaign whose setup stopped. When it has questions (read_first_campaign), ask the owner and send their "
+    + "answers with answer_campaign_questions right away, while the plan is written. Then add instructions with save_campaign_instructions, connect its tools, "
     + "and start it with set_campaign_run_state.",
   access: "write",
   idempotent: true,
@@ -423,6 +426,32 @@ const setUpCampaignTool = defineTool({
     }
     refreshConsole("/home", "/campaigns", "/onboarding/plan");
     return { settingUp: campaignId, next: "/onboarding/plan" };
+  },
+});
+
+const answerCampaignQuestionsTool = defineTool({
+  name: "answer_campaign_questions",
+  title: "Answer campaign questions",
+  description: "Save the owner's answers to the questions of a campaign being set up (questions in read_first_campaign), such as "
+    + "which video tool to use or whether the site's code is on GitHub. The campaign then has the tools they picked and not the "
+    + "others, and its plan follows the answers. Ask the owner; don't choose for them. Leave out a question they left open. "
+    + "suggested is only what OMA's research found. The answers replace earlier ones, until the campaign first starts.",
+  access: "write",
+  idempotent: true,
+  input: {
+    campaignId: workspaceId.describe("The campaign being set up (campaign in read_first_campaign)."),
+    answers: setupAnswers.describe("The ids of the picked options by question id. Several only where the question says multiple."),
+  },
+  covers: ["action:app/actions/first-campaign.ts#finishQuestionsAction"],
+  run: async ({ campaignId, answers }, context) => {
+    await requireLinkedProject(context.user.id);
+    try {
+      await answerFirstCampaign(context.user.id, campaignId, answers, 0);
+    } catch (error) {
+      actionFailure(error, "Couldn’t save the answers. Try again.", "Campaign answers failed");
+    }
+    refreshConsole("/campaigns", "/onboarding/plan");
+    return { answered: campaignId, next: "/onboarding/plan" };
   },
 });
 
@@ -661,7 +690,7 @@ export const area: ToolArea = {
   tools: [
     readOnboardingStatus, readOnboardingProgressTool, readOnboardingReportTool, readOnboardingPostImage,
     startProjectSetup, retryProjectSetup, answerProjectSetupQuestion, skipProjectSetup,
-    readFirstCampaignTool, setUpCampaignTool, readCampaignThinkingTool, confirmOnboardingPlan, requestOnboardingPlanChanges,
+    readFirstCampaignTool, setUpCampaignTool, answerCampaignQuestionsTool, readCampaignThinkingTool, confirmOnboardingPlan, requestOnboardingPlanChanges,
     steerOnboardingPlanRevision,
     uploadOnboardingFile, startOnboardingFileUpload, uploadOnboardingFilePart,
     readLegacyOnboardingTool, startLegacyOnboarding, refreshLegacyOnboarding, answerLegacyOnboardingQuestion,

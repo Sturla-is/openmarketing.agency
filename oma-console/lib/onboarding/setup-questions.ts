@@ -1,0 +1,57 @@
+/**
+ * What OMA asks right after a campaign was picked, such as which video tool to use. The questions come from the campaign's
+ * play. oma-agent keeps the answers, and changes the campaign's tools and its plan by them.
+ */
+
+import { z } from "zod";
+
+const text = z.string().min(1);
+
+export const setupQuestion = z.object({
+  id: text, ask: text,
+  /** Several options can be picked. */
+  multiple: z.boolean(),
+  /** Asked only once the answer to this earlier question brings a tool. */
+  after: z.string().optional(),
+  /** What OMA's research found out already, picked ahead for the owner to check. */
+  suggested: z.array(z.string()),
+  options: z.array(z.object({
+    id: text, label: text,
+    /** Excludes the others, such as "None". */
+    alone: z.boolean(),
+    /** Whether it stands for a tool to connect. */
+    tool: z.boolean(),
+  })).min(1),
+});
+export type SetupQuestion = z.infer<typeof setupQuestion>;
+
+/** The picked options by question. One the owner left open has none. */
+export const setupAnswers = z.record(z.string().max(64), z.array(z.string().max(64)).max(16));
+export type SetupAnswers = z.infer<typeof setupAnswers>;
+
+/** What the page opens with: the owner's own answers, and before they gave any, what the research suggests. */
+export function openingAnswers({ questions = [], answers }: { questions?: SetupQuestion[]; answers?: SetupAnswers }): SetupAnswers {
+  return answers ?? Object.fromEntries(questions.flatMap(({ id, suggested }) => suggested.length ? [[id, suggested]] : []));
+}
+
+/** The questions to ask now: one that follows another waits until that one's answer brings a tool. */
+export function askedQuestions(questions: SetupQuestion[], answers: SetupAnswers) {
+  return questions.filter(({ after }) => {
+    const first = after === undefined ? undefined : questions.find(({ id }) => id === after);
+    return !first || first.options.some(({ id, tool }) => tool && answers[first.id]?.includes(id));
+  });
+}
+
+/** The answers once an option was pressed. Pressing a picked one again leaves the question open. */
+export function pressOption({ id, multiple, options }: SetupQuestion, answers: SetupAnswers, option: string): SetupAnswers {
+  const picked = answers[id] ?? [];
+  const alone = (key: string) => options.find((item) => item.id === key)?.alone;
+  const next = picked.includes(option) ? picked.filter((key) => key !== option)
+    : !multiple || alone(option) ? [option] : [...picked.filter((key) => !alone(key)), option];
+  return { ...answers, [id]: next };
+}
+
+/** What is sent: the questions the owner saw and answered. */
+export function givenAnswers(questions: SetupQuestion[], answers: SetupAnswers): SetupAnswers {
+  return Object.fromEntries(askedQuestions(questions, answers).flatMap(({ id }) => answers[id]?.length ? [[id, answers[id]]] : []));
+}

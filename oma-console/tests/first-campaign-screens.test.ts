@@ -68,6 +68,8 @@ test("the row under a step leads back to the one before it, which the plan has n
   assert.deepEqual(guideSteps.map((step) => foot({ step, back: { press: noop }, next: { label: "Continue", press: noop } })), [
     "Step 1 of 4 Continue", "Back to plan Step 2 of 4 Continue", "Back to agents Step 3 of 4 Continue", "Back to instructions Step 4 of 4 Continue",
   ]);
+  assert.equal(foot({ step: "plan", asked: true, back: { press: noop }, next: { label: "Continue", press: noop } }), "Back to questions Step 1 of 4 Continue");
+  assert.equal(foot({ step: "questions", asked: true, next: { label: "Continue", press: noop } }), "Continue", "the questions come before the numbered steps");
   assert.equal(foot({ custom: { press: noop }, next: { label: "Start Founder Posts", press: noop } }), "Custom campaign Start Founder Posts");
 });
 

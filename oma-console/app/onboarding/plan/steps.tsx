@@ -18,10 +18,11 @@ import { PERSON } from "@/lib/campaigns/plan-flow";
 
 import { campaignWord } from "../campaign-look";
 
-const stepNames: Record<GuideStep, string> = { plan: "Plan", agents: "Agents", instructions: "Instructions", connect: "Connect" };
+type NumberedStep = (typeof guideSteps)[number];
+const stepNames: Record<NumberedStep, string> = { plan: "Plan", agents: "Agents", instructions: "Instructions", connect: "Connect" };
 
 /** Where the person is in the four steps. */
-export function Stepper({ step }: { step: GuideStep }) {
+export function Stepper({ step }: { step: NumberedStep }) {
   const at = guideSteps.indexOf(step);
   return (
     <ol className="fc-steps" aria-label={`Step ${at + 1} of ${guideSteps.length}: ${stepNames[step]}`}>
@@ -41,19 +42,22 @@ export function Stepper({ step }: { step: GuideStep }) {
 export type StepMove = { label: string; busy?: boolean; disabled?: boolean; quiet?: boolean; press?: () => void };
 
 /** The row under a step: the way back, or a campaign of the owner's own to ask for, then where they are and the way on. */
-export function StepFoot({ step, back, custom, next }: {
+export function StepFoot({ step, asked, back, custom, next }: {
   /** None while the owner picks a campaign, and once it runs. */
   step?: GuideStep;
+  /** The campaign had questions, so the plan leads back to them. */
+  asked?: boolean;
   back?: Omit<StepMove, "label">;
   custom?: Omit<StepMove, "label">;
   next?: StepMove;
 }) {
-  const at = step ? guideSteps.indexOf(step) : -1;
+  const at = guideSteps.findIndex((name) => name === step);
+  const before = at > 0 ? guideSteps[at - 1] : at === 0 && asked ? "questions" : undefined;
   return (
     <div className="fc-foot">
-      {at > 0 && back && (
+      {before && back && (
         <button type="button" className="fc-foot-link" disabled={back.disabled} onClick={back.press}>
-          <ChevronLeft size={16} strokeWidth={2.1} aria-hidden="true" />Back to {guideSteps[at - 1]}
+          <ChevronLeft size={16} strokeWidth={2.1} aria-hidden="true" />Back to {before}
         </button>
       )}
       {custom && (

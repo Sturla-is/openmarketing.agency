@@ -6,11 +6,12 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
-  afterStep, beforeStep, currentStep, guidedCampaign, planIdeas, readGuide, type Guide, type GuidedCampaign, type GuideStep, type Idea,
+  afterStep, beforeStep, currentStep, guidedCampaign, openingSteps, planIdeas, readGuide, type Guide, type GuidedCampaign, type GuideStep, type Idea,
 } from "@/lib/onboarding/first-campaign";
 import { phaseHome } from "@/lib/onboarding/onboarding-progress";
+import type { SetupAnswers } from "@/lib/onboarding/setup-questions";
 import { changeCampaignRunState, WorkspaceRequestError, type AgentWorkspace } from "@/lib/server/agent/agent-workspace";
-import { readOnboarding, setUpCampaign } from "./onboarding-progress";
+import { answerSetupQuestions, readOnboarding, setUpCampaign } from "./onboarding-progress";
 import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 import { readUserMarks, setUserMark } from "./user-marks";
 
@@ -46,8 +47,11 @@ function saveGuide(userId: string, guide: Guide) {
   for (const mark of [guideMark, ...(guide.campaign ? [placeMark(guide.campaign)] : [])]) setUserMark(userId, mark, JSON.stringify(guide));
 }
 
-/** The steps from their start, in a chat of their own: from the plan of the campaign, or from picking one. */
-const newGuide = (campaign?: string): Guide => ({ chat: randomUUID(), ...(campaign ? { campaign } : {}), shown: campaign ? [0] : [] });
+type SavedCampaign = AgentWorkspace["campaigns"][number];
+
+/** The steps from their start, in a chat of their own: from the first one of the campaign, or from picking one. */
+const newGuide = (campaign?: Pick<SavedCampaign, "id" | "questions">): Guide =>
+  ({ chat: randomUUID(), ...(campaign ? { campaign: campaign.id, ...openingSteps(campaign, 0) } : { shown: [] }) });
 
 /**
  * The steps as the person left them, or the address they belong on instead. `wanted` names the campaign to go on with or
@@ -69,7 +73,7 @@ Promise<{ screen: FirstCampaign; records: AgentWorkspace } | { next: string }> {
   const idea = ideas.find(({ id, picked }) => id === wanted && !picked);
   const other = asked ?? elsewhere;
   const guide = idea ? (known && !known.campaign ? known : newGuide())
-    : other ? savedGuide(userId, placeMark(other.id)) ?? newGuide(other.id) : known ?? newGuide();
+    : other ? savedGuide(userId, placeMark(other.id)) ?? newGuide(other) : known ?? newGuide();
   const current = picked.find(({ id }) => id === guide.campaign);
   if (!current && ideas.every(({ picked }) => picked)) return { next: "/home" };
   if (guide !== saved) saveGuide(userId, guide);
@@ -89,18 +93,29 @@ Promise<{ screen: FirstCampaign; records: AgentWorkspace } | { next: string }> {
  * another campaign, the next one gets a chat of its own. Picking it again tries a setup that stopped again.
  */
 export async function pickFirstCampaign(userId: string, campaignId: string, sent: number) {
-  const { progress } = await readOnboarding(userId);
+  const { progress, records } = await readOnboarding(userId);
   const others = progress.campaignIds.filter((id) => id !== campaignId && !progress.setup.some((entry) => entry.campaignId === id));
   await setUpCampaign(campaignId);
   // The first pick confirms the plan; the other ideas stay in it.
   if (!progress.setup.length) void captureServerEvent("onboarding_plan_confirmed", { campaigns_left_out: others.length });
   const guide = savedGuide(userId);
   if (guide?.campaign === campaignId) return;
-  saveGuide(userId, guide && !guide.campaign ? { ...guide, campaign: campaignId, shown: [sent] } : newGuide(campaignId));
+  const campaign: Pick<SavedCampaign, "id" | "questions"> = records.campaigns.find(({ id }) => id === campaignId) ?? { id: campaignId };
+  saveGuide(userId, guide && !guide.campaign ? { ...guide, campaign: campaignId, ...openingSteps(campaign, sent) } : newGuide(campaign));
+}
+
+/**
+ * The person went through the campaign's questions. oma-agent keeps the answers: the plan it is writing follows them, and
+ * the campaign has the tools they picked. They can come back and answer again until the campaign starts.
+ */
+export async function answerFirstCampaign(userId: string, campaignId: string, answers: SetupAnswers, sent: number) {
+  await answerSetupQuestions(campaignId, answers);
+  const guide = savedGuide(userId);
+  if (guide?.campaign === campaignId) saveGuide(userId, afterStep(guide, "questions", sent));
 }
 
 /** The person is done with a step before the last one. */
-export async function finishGuideStep(userId: string, step: Exclude<GuideStep, "connect">, sent: number) {
+export async function finishGuideStep(userId: string, step: Exclude<GuideStep, "questions" | "connect">, sent: number) {
   const guide = savedGuide(userId);
   if (!guide?.campaign) throw new WorkspaceRequestError(409, "Pick a campaign first. Reload the page to see where you are.");
   if (currentStep(guide) === step) saveGuide(userId, afterStep(guide, step, sent));
