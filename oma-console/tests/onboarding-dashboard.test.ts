@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { draftCampaigns } from "../components/campaigns/campaign-library";
+import { draftCampaigns, draftOf } from "../components/campaigns/campaign-library";
 import { setupMovedOn } from "../components/campaigns/use-onboarding-progress";
 import type { LaunchStep } from "../lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
@@ -45,6 +45,15 @@ test("setting up one campaign leaves the cards of the others as they are", () =>
   for (const stopped of ["blocked", "failed"] as const) {
     assert.deepEqual(drafts({ launch: "installed", social: stopped }), {}, `${stopped}: OMA isn't working on it`);
   }
+});
+
+test("a campaign that started is no draft, whatever an older look at the setup said", () => {
+  const before = draftCampaigns(picked({ launch: "installing", social: "planning" }));
+  assert.equal(before?.get("launch"), "preparing");
+  assert.equal(draftOf({ id: "launch", installed: true }, before), undefined);
+  assert.equal(draftOf({ id: "launch", installed: false, setup: "installing" }, before), "preparing");
+  assert.equal(draftOf({ id: "social", installed: false, setup: "planning" }, before), "preparing");
+  assert.equal(draftOf({ id: "seo", installed: false, setup: "idea" }, new Map([["seo", "waiting"]])), undefined);
 });
 
 test("the page reads the campaigns again when the setup of one moves on, whatever the others wait for", () => {

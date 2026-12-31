@@ -122,7 +122,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
           <div id="campaign-cards" className="camp-grid" role={saved.length ? "tabpanel" : undefined}>
             {shown.map((campaign) => (
               <CampaignCard key={campaign.id} campaign={campaign} changeRun={changeRun}
-                draft={campaign.setup === "idea" ? undefined : drafts?.get(campaign.id)} />
+                draft={draftOf(campaign, drafts)} />
             ))}
             {saved.length === 0 && <Link href={newCampaign} scroll={false} className="camp-new">
               <span className="camp-new-icon"><OmaIcon name="plus" /></span>
@@ -167,6 +167,14 @@ export function draftCampaigns(progress: OnboardingProgress | undefined) {
     drafts.set(id, state === "running" || installing ? "preparing" : state === "done" ? "briefed" : "waiting");
   }
   return drafts;
+}
+
+/**
+ * How far OMA is with a campaign that isn't ready yet. Its own record goes first: the progress is polled, and right
+ * after coming back to the page it can still be from before the campaign was installed and started.
+ */
+export function draftOf({ id, setup, installed }: Pick<SavedCampaignSummary, "id" | "setup" | "installed">, drafts?: Map<string, Draft>) {
+  return setup === "idea" || (installed && !setup) ? undefined : drafts?.get(id);
 }
 
 /** Every one of the campaign's agents as its mascot, overlapping, the lead first, each titled with its role. */
