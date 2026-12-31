@@ -212,6 +212,13 @@ test("alternatives for one job stand together, and one of them is enough", () =>
   assert.match(text(ready), /Everything the campaign needs is connected\. Start the campaign when you’re ready\./);
   assert.match(text(connect("installed", tools([github, kling], { github: true }, { groups: [{ ...video, needed: "none" }] }))), /Everything the campaign needs is connected\./);
 
+  // The one tool the owner picked in the setup questions holds back the start; one that doesn't isn't called optional.
+  const one = (needed: "one" | "none", binding: typeof github.binding) => text(connect("installed",
+    tools([github, { ...higgsfield, binding }], { github: true, higgsfield: true }, { groups: [{ ...video, needed }] })));
+  assert.match(one("one", null), /Once you connect one tool for Video generation, you can start the campaign\.[^]*Video generation Connect it for this campaign\./);
+  assert.match(one("one", { source: "composio" }), /Everything is connected\.[^]*Video generation Connected\./);
+  assert.match(one("none", null), /Start the campaign when you’re ready\.[^]*Video generation Connect it for this campaign, or skip it\./);
+
   // Before the plan is written only a sign-in can be done; the choices that have to be saved wait for it.
   const early = connect("planning", tools([row("gmail", "Gmail"), fal, higgsfield, kling], { gmail: false }, { early: true, groups: [video] }));
   assert.match(text(early), /This campaign always uses Gmail, so you can connect it now\./);

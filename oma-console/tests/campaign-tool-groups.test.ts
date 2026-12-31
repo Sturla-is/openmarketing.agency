@@ -112,7 +112,7 @@ test("the connect step gives each group its own section and counts it once", () 
   assert.match(ready, />Connect Kling</, "the others stay on offer");
 
   const optional = connect(status([fal, kling], [{ ...video, needed: "none" }]));
-  assert.match(optional, /class="cnx-group-line">Optional\.<\/p>/);
+  assert.match(optional, /class="cnx-group-line">Connect one or more for this campaign, or skip them\.<\/p>/);
   assert.doesNotMatch(optional, /Needed to start/);
   assert.match(optional, /<span>All set<\/span>/);
 });

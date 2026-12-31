@@ -22,7 +22,7 @@ import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-a
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { anotherAccount, campaignNeeds, choosesAccount, localAppPreview, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, toolWay, type ToolWay } from "@/lib/campaigns/campaign-tools-view";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
-import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
+import { groupLine, toolGroups, ungroupedTools } from "@/lib/campaigns/tool-groups";
 import { readToolsLaterCookie, toolsLaterCookieValue } from "@/lib/campaigns/tools-later";
 import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
 import type { BadgeHandling, CampaignAppLogin, CampaignConfigurationResult, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -37,9 +37,6 @@ export type ConnectCampaign = { id: string; name: string; revision?: string; ins
 
 /** Each card's ring, in turn. */
 const tones: HarborTone[] = ["peach", "lilac", "sky", "mint", "lemon"];
-
-/** What a group of alternatives asks of the owner, in one line. */
-const groupLines: Record<ToolGroup["needed"], string> = { one: "Connect one or more. You can skip the rest.", none: "Optional." };
 
 export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadges, save, signIn, remove, startRun, updateAppLogin }: {
   campaign: ConnectCampaign;
@@ -121,7 +118,7 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
         {data && groups.map((group) => (
           <section key={group.id} className="cnx-group" aria-labelledby={`cnx-group-${group.id}`} aria-describedby={`cnx-line-${group.id}`}>
             <h2 id={`cnx-group-${group.id}`}>{group.name}</h2>
-            <p id={`cnx-line-${group.id}`} className="cnx-group-line">{groupLines[group.needed]}</p>
+            <p id={`cnx-line-${group.id}`} className="cnx-group-line">{groupLine(group, group.rows.some((row) => toolConnected(row, data)))}</p>
             <div className="cnx-cards">{cards(group.rows, data, rows.length)}</div>
           </section>
         ))}

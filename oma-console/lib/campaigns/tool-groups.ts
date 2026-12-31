@@ -20,6 +20,14 @@ export function toolGroups({ integrations = [], groups = [] }: Status): ToolGrou
   });
 }
 
+/** What a group still asks of the owner, in one line. `connected`: whether one of its tools is. */
+export function groupLine({ needed, rows }: Pick<ToolGroup, "needed" | "rows">, connected: boolean) {
+  const several = rows.length > 1;
+  if (connected) return several ? "You can connect more, or skip the rest." : "Connected.";
+  if (needed === "none") return several ? "Connect one or more for this campaign, or skip them." : "Connect it for this campaign, or skip it.";
+  return several ? "Connect one or more. You can skip the rest." : "Connect it for this campaign.";
+}
+
 /** The tools that stand on their own. One that names a group nobody described does too, so it is never overlooked. */
 export function ungroupedTools(status: Status) {
   const grouped = new Set(toolGroups(status).flatMap(({ rows }) => rows.map(({ id }) => id)));
