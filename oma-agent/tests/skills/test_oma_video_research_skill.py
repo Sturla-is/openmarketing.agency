@@ -119,7 +119,7 @@ def test_a_creator_who_posts_all_day_is_compared_with_the_new_videos(tool, tmp_p
     assert [(v["times"], v["compared_with_new_ones"]) for v in result["videos"]] == [(4400.0, True)]
 
 
-def test_a_new_short_without_a_count_on_its_page_takes_the_one_from_the_search(tool, tmp_path, capsys):
+def test_a_new_short_without_a_count_on_its_page_takes_the_one_from_the_search(tool, tmp_path, monkeypatch, capsys):
     web = FakeWeb(tool, {
         "results?": shorts(("newshort001", "They called it trash, then this, 66 thousand views, 10 hours ago - play Short"),
                            ("oldshort001", "Old one, 5 million views, 8 months ago - play Short"),
@@ -129,6 +129,12 @@ def test_a_new_short_without_a_count_on_its_page_takes_the_one_from_the_search(t
     assert [(v["id"], v["views"], v["usual"], v["times"], v["creator"]) for v in result["videos"]] == [("newshort001", 66_000, 1_200, 55.0, "@ana")]
     assert result["steps"]["too_old"] == 1 and result["steps"]["too_few_views"] == 1
     assert not any("oldshort001" in url for url in web.asked), "a video that can't count costs no request"
+
+    web.files = {"oar2.jpg": b"half"}
+    monkeypatch.setattr(tool.shutil, "which", lambda name: None)  # YouTube's pictures need no ffmpeg
+    assert tool.main(["watch", str(tmp_path / "work"), "newshort001", "https://www.tiktok.com/@ana/video/" + tiktok_id(5)], web=web, now=NOW) == 0
+    seen = json.loads(capsys.readouterr().out)
+    assert [item["views"] for item in seen["watched"]] == [66_000] and "needs ffmpeg" in seen["failed"][0]
 
 
 def test_a_page_without_data_is_read_again_and_then_named_as_failed(tool, tmp_path, capsys):
@@ -140,6 +146,14 @@ def test_a_page_without_data_is_read_again_and_then_named_as_failed(tool, tmp_pa
 
     code, result = run_find(tool, tmp_path, capsys, FakeWeb(tool, {}), "--search", "clogs")
     assert code == 1 and result["failed"], "nothing could be read: that is not an empty answer"
+
+
+def test_a_page_in_an_unknown_form_ends_neither_the_run_nor_silently(tool, tmp_path, capsys):
+    good = tiktok("ana", [(30, 40_000), *((n, 1_000) for n in range(3, 13))])
+    pages = {"@ana": good, "@words": good.replace('"playCount": 40000', '"playCount": "1.2K"'), "@noid": good.replace('"id": ', '"other": ')}
+    code, result = run_find(tool, tmp_path, capsys, FakeWeb(tool, pages), *(part for name in ("ana", "words", "noid") for part in ("--creator", name)))
+    assert code == 0 and [v["creator"] for v in result["videos"]] == ["@ana"]
+    assert len(result["failed"]) == 2 and "words" in result["failed"][0] and "noid" in result["failed"][1]
 
 
 def test_a_tag_gives_creators_and_a_file_of_handles_is_read(tool, tmp_path, capsys):
@@ -264,9 +278,30 @@ def test_paid_reads_find_by_words_and_are_judged_by_the_same_rule(tool, tmp_path
     assert "tiktokcdn" not in (tmp_path / "work/find.json").read_text(encoding="utf-8")
 
 
+def test_a_reel_takes_its_clip_link_from_its_creators_list_when_the_search_has_none(tool, tmp_path, monkeypatch, capsys):
+    def link_in_the_list_only(name, asked):
+        rows, error = paid_reads(name, asked)
+        if "REELS_SEARCH" in name:
+            rows = [{key: value for key, value in each.items() if key != "videoUrl"} for each in rows]
+        if "USER_REELS" in name:
+            rows[0]["videoUrl"] = "https://x.cdninstagram.com/list.mp4"
+        return rows, error
+
+    run_cell(tool, monkeypatch, capsys, tmp_path, link_in_the_list_only, "--search", "clogs")
+    clips = {video["id"]: video["clip"] for video in json.loads((tmp_path / "reads.json").read_text(encoding="utf-8"))["videos"]}
+    assert clips["DhGRx"] == "https://x.cdninstagram.com/list.mp4"
+
+
+@pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="needs ffmpeg")
+def test_a_clip_that_cannot_be_opened_is_not_called_silent(tool, tmp_path):
+    broken = tmp_path / "broken.mp4"
+    broken.write_bytes(b"half a clip")
+    assert tool.speech([broken])[0].startswith("not read: ffmpeg")
+
+
 def test_a_wrong_reads_file_is_noticed_before_anything_is_read(tool, tmp_path):
     web = FakeWeb(tool, {})
-    for text in (None, "<html>expired</html>", "{}"):
+    for text in (None, "<html>expired</html>", "{}", '{"videos": [], "accounts": {}}', '{"videos": [{"id": "1"}], "accounts": {}, "calls": 1, "cost_usd": 0, "failed": []}'):
         if text:
             (tmp_path / "reads.json").write_text(text, encoding="utf-8")
         with pytest.raises(SystemExit, match="isn't the file"):
@@ -393,6 +428,6 @@ def test_an_answer_that_is_cut_off_is_unread(tool, monkeypatch):
 
 @pytest.mark.parametrize("boards", [None, "https://i.ytimg.com/sb|48#x", "https://i.ytimg.com/sb|a#b#c#d#e#f#g#h"])
 def test_preview_pictures_in_an_unknown_form_leave_the_large_ones(tool, tmp_path, monkeypatch, boards):
-    monkeypatch.setattr(tool, "check_short", lambda web, video: {"id": video, "seconds": 9, "boards": boards})
+    monkeypatch.setattr(tool, "check_short", lambda web, video, views: {"id": video, "seconds": 9, "boards": boards})
     item = tool.watch_short(FakeWeb(tool, {}, {"oar2.jpg": b"picture"}), "abcdefghijk", tmp_path)
     assert list(item["pictures"]) == ["moment-2.jpg"]

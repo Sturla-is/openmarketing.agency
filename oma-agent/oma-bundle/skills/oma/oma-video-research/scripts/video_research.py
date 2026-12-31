@@ -38,6 +38,7 @@ from urllib.request import Request, urlopen
 AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 GAP = {"www.tiktok.com": 1.5, "www.youtube.com": 0.3}  # seconds between two requests to a site
 WAITS = (5, 15)  # seconds before the next try, after "too many requests" or a broken connection
+ODD = (AttributeError, IndexError, KeyError, TypeError, ValueError)  # what a page or file in an unknown form ends in
 REFUSALS = 3  # pages in a row that a site refuses before the rest of them is left alone
 PAGE, CLIP = 8 << 20, 80 << 20  # the most bytes of a page and of a clip
 OTHERS = 8  # fewer other videos than this say nothing about what is usual for a creator
@@ -113,7 +114,7 @@ class Web:
         if not shutil.which("uv"):
             raise Unread(f"{url}: uv is not installed")
         try:
-            run = subprocess.run(["uv", "tool", "run", "-q", "yt-dlp", "-q", "--no-warnings", "--no-playlist", "--force-overwrites", "--max-filesize",
+            run = subprocess.run(["uv", "tool", "run", "-q", "--from", "yt-dlp>=2026,<2028", "yt-dlp", "-q", "--no-warnings", "--no-playlist", "--force-overwrites", "--max-filesize",
                                   str(CLIP), "-f", "mp4/best", "-o", str(path), url], capture_output=True, text=True, check=False, timeout=120)
         except subprocess.TimeoutExpired:
             raise Unread(f"{url}: took too long") from None
@@ -254,12 +255,15 @@ def handles(names):
 
 
 def read_before(path, now):
-    """The videos that a workbench cell found, each beside the newest others of its creator."""
     try:
         reads = json.loads(path.read_text(encoding="utf-8"))
-        videos, accounts = reads["videos"], reads["accounts"]
-    except (OSError, ValueError, KeyError, TypeError):
+        return beside_their_creators(reads["videos"], reads["accounts"], now), {key: reads[key] for key in ("calls", "cost_usd", "failed")}
+    except (OSError, *ODD):
         raise SystemExit(f"{path} isn't the file that the cell's link gives") from None
+
+
+def beside_their_creators(videos, accounts, now):
+    """The videos that a workbench cell found, each beside the newest others of its creator."""
     items = []
     for video in videos:
         rows = accounts.get(f"{video['platform']}:{video['creator'].lower()}")
@@ -273,7 +277,7 @@ def read_before(path, now):
                 else f"https://www.instagram.com/reel/{video['id']}/")
         items.append({**video, "url": video.get("url") or link, "creator": f"@{video['creator']}", "posted": day, "usual": usual, "times": often, "compared_with": len(others),
                       "creator_read": rows is not None})
-    return items, reads
+    return items
 
 
 def find(args, web, now):
@@ -289,8 +293,8 @@ def find(args, web, now):
                 print(f"{what}: {number} of {len(jobs)}", file=sys.stderr, flush=True)
             try:
                 yield job.result()
-            except Unread as error:
-                failed.append(str(error))
+            except (Unread, *ODD) as error:
+                failed.append(str(error) if isinstance(error, Unread) else f"{what}, {str(things[number - 1])[:80]}: a form that we don't know ({error!r})")
                 steps["unreadable"] += work is check
 
     def check(seen):
@@ -422,9 +426,9 @@ def watch_reel(web, video, folder, before):
     return pictures_of(folder / "clip.mp4", dict(before))
 
 
-def watch_short(web, video, folder):
+def watch_short(web, video, folder, before=None):
     """YouTube gives servers no clip. Its own preview pictures show the whole Short, small, and three moments large."""
-    item, pictures = check_short(web, video), {}
+    item, pictures = check_short(web, video, (before or {}).get("views")), {}
     spec = (item.pop("boards") or "").split("|")
     try:
         _, high, count, across, down, every, name, sign = spec[-1].split("#")[:8]
@@ -452,6 +456,12 @@ def watch_short(web, video, folder):
     return {**item, "pictures": pictures, "speech": "not read: YouTube gives no sound"}
 
 
+def silent(clip):
+    run = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(clip)],
+                         capture_output=True, text=True, check=False)
+    return not run.returncode and not run.stdout.strip()
+
+
 def speech(clips):
     """What is said in each clip, by a free model on this machine. The first run downloads it (about 500 MB)."""
     said = {}
@@ -462,8 +472,8 @@ def speech(clips):
             try:
                 ffmpeg("-i", clip, "-vn", "-ac", 1, "-ar", 16000, "-f", "s16le", sound)
                 sounds[clip] = str(sound)
-            except Unread:
-                said[clip] = "nothing: the clip has no sound"
+            except Unread as error:
+                said[clip] = "nothing: the clip has no sound" if silent(clip) else f"not read: {error}"
         if sounds and not shutil.which("uv"):
             said |= dict.fromkeys(sounds, "not read: uv is not installed")
         elif sounds:
@@ -492,16 +502,19 @@ def watch(args, web, now):
         if not (tiktok or youtube or reel):
             failed.append(f"{name}: not an id from find.json, and no link to a TikTok, a Reel or a Short")
             continue
+        if not (youtube or (shutil.which("ffmpeg") and shutil.which("ffprobe"))):
+            failed.append(f"{name}: a TikTok or a Reel needs ffmpeg and ffprobe")
+            continue
         video = tiktok[2] if tiktok else (youtube or reel)[1]
         before = {**known[video], "clip": clips.get(video)} if video in known else None
         folder = args.folder / "watch" / video
         folder.mkdir(parents=True, exist_ok=True)
         try:
             item = (watch_tiktok(web, *tiktok.groups(), folder, now, before) if tiktok
-                    else watch_short(web, video, folder) if youtube else watch_reel(web, video, folder, before))
+                    else watch_short(web, video, folder, before) if youtube else watch_reel(web, video, folder, before))
             done.append({**item, "folder": str(folder)})
-        except Unread as error:
-            failed.append(str(error))
+        except (Unread, *ODD) as error:
+            failed.append(str(error) if isinstance(error, Unread) else f"{video}: a form that we don't know ({error!r})")
     heard = [item for item in done if item.get("clip")]
     if args.speech and heard:
         for item, said in zip(heard, speech([Path(item["folder"]) / "clip.mp4" for item in heard]), strict=True):
@@ -542,8 +555,6 @@ def main(argv=None, web=None, now=None):
         parser.error("find needs --reads, a --search, a --tag, a --creator or --creators")
     if args.command == "find" and args.creators and not args.creators.is_file():
         parser.error(f"{args.creators} is not there")
-    if args.command == "watch" and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        parser.error("watch needs ffmpeg and ffprobe")
     args.folder.mkdir(parents=True, exist_ok=True)
     web, now = web or Web(), now or dt.datetime.now(dt.UTC)
     if args.command == "watch":
