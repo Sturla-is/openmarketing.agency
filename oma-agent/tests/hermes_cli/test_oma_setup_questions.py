@@ -134,8 +134,9 @@ def test_a_picked_tool_of_an_optional_group_is_needed_before_the_start(campaign)
     assert [item["needed"] for item in record["integration_groups"]] == ["one"]
     # BytePlus alone takes the owner's own key, which they may have no way to add here, so it holds nothing back.
     alone = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": [group]}
-    tools_after(home, alone, {"video-tool": ["byteplus"]})
-    assert alone["integration_groups"] == [{**group, "integrations": ["byte-plus-ark"]}]
+    for changed in (record, alone):
+        tools_after(home, changed, {"video-tool": ["byteplus"]})
+        assert changed["integration_groups"] == [{**group, "integrations": ["byte-plus-ark"]}]
     # The screen shown while the plan is being written says the same.
     setup_questions.save(home, "demo", {"video-tool": ["higgsfield"]})
     early = server.campaign_tool_connections(source, "demo", Lock())

@@ -215,7 +215,7 @@ test("alternatives for one job stand together, and one of them is enough", () =>
   // The one tool the owner picked in the setup questions holds back the start; one that doesn't isn't called optional.
   const one = (needed: "one" | "none", binding: typeof github.binding) => text(connect("installed",
     tools([github, { ...higgsfield, binding }], { github: true, higgsfield: true }, { groups: [{ ...video, needed }] })));
-  assert.match(one("one", null), /Once you connect one tool for Video generation, you can start the campaign\.[^]*Video generation Connect it, or add another tool\./);
+  assert.match(one("one", null), /Once you connect one tool for Video generation, you can start the campaign\.[^]*Video generation Connect it for this campaign\./);
   assert.match(one("one", { source: "composio" }), /Everything is connected\.[^]*Video generation Connected\./);
   assert.match(one("none", null), /Start the campaign when you’re ready\.[^]*Video generation Connect it for this campaign, or skip it\./);
 

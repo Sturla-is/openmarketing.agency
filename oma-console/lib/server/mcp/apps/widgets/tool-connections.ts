@@ -189,7 +189,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     var several = group.rows.length > 1;
     if (group.rows.some(function (row) { return connected(row, data); })) return several ? "You can connect more, or skip the rest." : "Connected.";
     if (group.needed === "none") return several ? "Connect one or more for this campaign, or skip them." : "Connect it for this campaign, or skip it.";
-    return several ? "Connect one or more. You can skip the rest." : "Connect it, or add another tool.";
+    return several ? "Connect one or more. You can skip the rest." : "Connect it for this campaign.";
   }
   function groupOf(row, data) {
     return toolGroups(data).filter(function (group) { return group.rows.some(function (item) { return item.id === row.id; }); })[0];
