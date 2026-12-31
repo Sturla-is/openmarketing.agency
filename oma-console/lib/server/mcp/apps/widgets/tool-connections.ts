@@ -184,6 +184,13 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
   function waits(group, data) {
     return group.needed !== "none" && !group.rows.some(function (row) { return connected(row, data); });
   }
+  // Console's groupLine.
+  function groupLine(group, data) {
+    var several = group.rows.length > 1;
+    if (group.rows.some(function (row) { return connected(row, data); })) return several ? "You can connect more, or skip the rest." : "Connected.";
+    if (group.needed === "none") return several ? "Connect one or more for this campaign, or skip them." : "Connect it for this campaign, or skip it.";
+    return several ? "Connect one or more. You can skip the rest." : "Connect it, or add another tool.";
+  }
   function groupOf(row, data) {
     return toolGroups(data).filter(function (group) { return group.rows.some(function (item) { return item.id === row.id; }); })[0];
   }
@@ -453,7 +460,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
         var waiting = waits(group, data);
         return h("div", { class: "tc-group", role: "group", "aria-labelledby": "tc-group-" + index, "data-group": group.id, "data-waits": waiting ? "true" : null }, [
           h("h3", { class: "tc-overline", id: "tc-group-" + index, text: group.name }),
-          h("p", { class: "tc-fine", text: group.needed === "none" ? "Optional." : waiting ? "Connect one or more. You can skip the rest." : "You can connect more, or skip the rest." }),
+          h("p", { class: "tc-fine", text: groupLine(group, data) }),
           h("ul", { class: "tc-list" }, group.rows.map(function (item) { return row(item, data); }))
         ]);
       }),

@@ -16,7 +16,7 @@ import { SuggestedTools } from "@/components/campaigns/campaign-suggested-tools"
 import { Cushion } from "@/components/design-system";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { askedTools, connectParam, toolConnected } from "@/lib/campaigns/campaign-tools-view";
-import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
+import { groupLine, toolGroups, ungroupedTools } from "@/lib/campaigns/tool-groups";
 import { useCampaignToolsContext } from "@/lib/campaigns/use-campaign-tools-state";
 import type { CampaignToolsStatus } from "@/lib/campaigns/use-campaign-tools";
 import type { CampaignConfigurationResult, CampaignToolConnections, SavedCampaign, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -31,12 +31,6 @@ export function CampaignTools({ campaign, disabled }: { campaign: SavedCampaign;
 }
 
 const nameList = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
-/** What a group of alternatives still asks for: one of them until one is connected, and nothing when it is optional. */
-function groupLine({ needed, rows }: ToolGroup, status: CampaignToolConnections) {
-  if (needed === "none") return "Optional.";
-  return rows.some((row) => toolConnected(row, status)) ? "You can connect more, or skip the rest." : "Connect one or more. You can skip the rest.";
-}
 
 export function CampaignIntegrations({ campaign, status, disabled, refresh, expectSignIn }: {
   campaign: SavedCampaign;
@@ -96,7 +90,7 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
       {data && groups.map((group) => (
         <div key={group.id} className="set-group" role="group" aria-labelledby={`set-group-${group.id}`}>
           <h3 id={`set-group-${group.id}`} className="set-overline">{group.name}</h3>
-          <p className="set-fine">{groupLine(group, data)}</p>
+          <p className="set-fine">{groupLine(group, group.rows.some((row) => toolConnected(row, data)))}</p>
           {list(group.rows, data)}
         </div>
       ))}

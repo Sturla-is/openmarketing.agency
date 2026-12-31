@@ -24,7 +24,7 @@ import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/campai
 import {
   anotherAccount, appHost, choosesAccount, connectsByMcp, isAlternative, localAppPreview, missingNeeds, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
 } from "@/lib/campaigns/campaign-tools-view";
-import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
+import { groupLine, toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
 import { appsToInstall } from "@/lib/onboarding/setup-questions";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
@@ -112,7 +112,7 @@ function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; se
         <>
           {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} desktop={data.desktop} />}
           {alone.length > 0 && <div className="fc-tools">{tiles(alone, data)}</div>}
-          {groups.map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
+          {groups.map((group) => <Alternatives key={group.id} group={group} connected={group.rows.some((row) => signedIn(row, data))}>{tiles(group.rows, data)}</Alternatives>)}
         </>
       )}
       <Thinking campaignId={campaign.id} setup={setup} />
@@ -181,7 +181,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
           </button>
         </div>
       )}
-      {data && toolGroups(data).map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
+      {data && toolGroups(data).map((group) => <Alternatives key={group.id} group={group} connected={group.rows.some((row) => toolConnected(row, data))}>{tiles(group.rows, data)}</Alternatives>)}
       {adding && (
         <HarborDialog title="Add tools" description="Search for an app, add it to the campaign, then connect it here." width="wide" onClose={() => setAdding(false)}>
           <CampaignToolPicker campaignId={campaign.id} revision={revision} added={new Set(rows.map(({ id }) => id))} disabled={status.loading} hostKeys={data?.hostKeys}
@@ -193,11 +193,12 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
 }
 
 /** Several tools for one job, such as video generation, of which one is enough. */
-function Alternatives({ group: { id, name, needed, rows }, children }: { group: ToolGroup; children: ReactNode }) {
+function Alternatives({ group, connected, children }: { group: ToolGroup; connected: boolean; children: ReactNode }) {
+  const { id, name } = group;
   return (
     <section className="fc-group" aria-labelledby={`fc-group-${id}`}>
       <h3 id={`fc-group-${id}`}>{name}</h3>
-      <p>{needed === "none" ? "Optional." : rows.length > 1 ? "Connect one or more. You can skip the rest." : "Connect it, or add another tool."}</p>
+      <p>{groupLine(group, connected)}</p>
       <div className="fc-tools">{children}</div>
     </section>
   );
