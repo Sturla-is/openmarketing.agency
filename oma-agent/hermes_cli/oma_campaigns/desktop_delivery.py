@@ -486,9 +486,14 @@ def note_answer(home: Path, campaign_id: str, task_id: str, run_id: int, call: t
 
 
 def run_is_over(home: Path, campaign_id: str, task_id: str, run_id: int) -> bool:
-    """Whether this card delivers a publication and no longer belongs to this run, which OMA took for dead."""
-    board = pubs._campaign(home, campaign_id)[1].get("kanban_board")
-    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
+    """Whether this card delivers a publication and no longer belongs to this run, which OMA took for dead. Never for one
+    that keeps no record: a busy board must not stop the many clicks of its form."""
+    directory, config = pubs._campaign(home, campaign_id)
+    with connect_campaign_data(directory) as conn:
+        row = conn.execute(pubs._SELECT + " WHERE p.task_id = ?", (task_id,)).fetchone() if conn else None
+    if row and not keeps_record(row):
+        return False
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=config.get("kanban_board")) as cards:
         card = cards.execute("SELECT status, current_run_id FROM tasks WHERE id = ? AND created_by = 'oma-publications'",
                              (task_id,)).fetchone()
     return card is not None and (card["status"] != "running" or card["current_run_id"] != run_id)
@@ -536,12 +541,14 @@ def claim(conn: sqlite3.Connection, home: Path, campaign_id: str, config: dict, 
 
 def ask_if_unsure(conn: sqlite3.Connection, home: Path, board: str, row: sqlite3.Row, result: dict) -> dict | None:
     """An error never settles a delivery that may be out already: it keeps its claim, and the publisher blocks its card with
-    one question for the owner. None when the result settles it."""
+    one question for the owner, and its own ones after it. None when the result settles it."""
     if ("error" not in result or result.get("dropped") or not row["task_id"] or not keeps_record(row)
             or _surely_not_out(conn, row, result["error"])):
         return None
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as cards:
         block = ask_owner(conn, cards, row)
+    if own := result.get("questions"):
+        block["reason"] += f" If it did not go out, OMA needs to know this too: {' '.join(own)}"
     return {**pubs._view(row), "block_card": {"tool": "kanban_block", "task_id": row["task_id"], **block}}
 
 
@@ -618,8 +625,16 @@ def follow_up(home: Path, campaign_id: str, config: dict, view: dict) -> None:
 
 
 def follow_up_later(unlocked: ExitStack, home: Path, campaign_id: str, config: dict, view: dict) -> None:
-    """``follow_up`` once the campaign lock is free, and only when the receipt was really saved."""
-    unlocked.push(lambda failed, *_: None if failed else follow_up(home, campaign_id, config, view))
+    """``follow_up`` once the campaign lock is free, and only when the receipt was really saved. ``ExitStack`` gives an
+    error to the ones after it, so one that breaks keeps it to itself."""
+    def run(failed, *_) -> None:
+        try:
+            if not failed:
+                follow_up(home, campaign_id, config, view)
+        except Exception:  # health: allow BLE001 -- it is out and saved; whatever broke must not stop the next one's
+            _LOG.warning("Could not do all that follows on publication %s.", view["id"], exc_info=True)
+
+    unlocked.push(run)
 
 
 def _published_by_owners_word(conn: sqlite3.Connection, row: sqlite3.Row, seen: dict) -> None:
@@ -669,16 +684,23 @@ def settle_stopped(conn: sqlite3.Connection, home: Path, config: dict, row: sqli
 
 
 def _who_looks(home: Path, config: dict) -> str | None:
-    """The publisher that takes a new card. None while the campaign isn't whole, such as without one of its agents: then
-    only this claim can't go on, and the others still settle."""
+    """The publisher that takes a new card. None while the campaign isn't whole, such as in an update: then only this claim
+    can't go on, the others still settle, and the next pass tries again."""
     try:
         return pubs._publisher(home, config)[0]
     except pubs.PublicationError:
         return None
 
 
+def _publisher_is_gone(home: Path, config: dict) -> bool:
+    """Whether the campaign is installed and has no publisher any more, so nobody will ever look."""
+    with bind_profile_scope(home, hydrate_secrets=False):
+        roles = pubs._status(home, config["id"], config)["required_roles"]
+    return config.get("installation_state") == "installed" and roles["publisher"]["state"] != "ready"
+
+
 def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sqlite3.Row, home: Path, config: dict,
-                   *, archived: bool) -> str:
+                   *, archived: bool) -> str | None:
     state, answer = send_state(conn, row), _answer(conn, cards, row)
     if seen := _seen(row, answer):
         _published_by_owners_word(conn, row, seen)
@@ -690,7 +712,7 @@ def _settle_closed(conn: sqlite3.Connection, cards: sqlite3.Connection, row: sql
         if event and question(pubs._view(row)) in (event["payload"] or ""):
             return "unknown"
     if (publisher := _who_looks(home, config)) is None:
-        return "unknown"
+        return "unknown" if _publisher_is_gone(home, config) else None
     return _new_card(conn, cards, row, publisher, config, ask=state in (LOOKING, ASKED))
 
 

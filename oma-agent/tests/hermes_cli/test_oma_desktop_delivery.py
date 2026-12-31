@@ -16,7 +16,9 @@ from hermes_cli import kanban_db, plugins
 from hermes_cli.config import atomic_config_write
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.kanban_db_dispatch import dispatch_once
-from hermes_cli.oma_campaigns import desktop_delivery, product_analytics, publication_retry, publications, send_guard
+from hermes_cli.oma_campaigns import (
+    desktop_delivery, launch_film, product_analytics, publication_retry, publications, send_guard,
+)
 from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_campaigns.storage import connect_campaign_data
 from hermes_cli.oma_workspace.blocked_tasks import answer_blocked_task
@@ -568,6 +570,24 @@ def test_a_yes_counts_once_it_is_really_saved_and_is_never_lost(home, clock, run
     assert sorted(followed) == sorted(post["id"] for post in posts) and run() == []
 
 
+def test_what_one_yes_starts_never_stops_what_another_starts(home, clock, run, monkeypatch, caplog):
+    clock[0] = START + timedelta(minutes=1)
+    posts = [asked(home, clock, run, text, f"acct-{text}") for text in ("one", "two", "three")]
+    for post in posts:
+        answer(home, post, YES)
+    started = []
+
+    def breaks_once(_home, _campaign, view):
+        started.append(view["id"])
+        if len(started) == 1:
+            raise OSError("disk I/O error")
+
+    monkeypatch.setattr(launch_film, "finish_page", breaks_once)
+    recover_publication_handoffs(home)
+    assert sorted(started) == sorted(post["id"] for post in posts) and f"publication {started[0]}" in caplog.text
+    assert [item(home, post)["status"] for post in posts] == ["published"] * 3
+
+
 @pytest.mark.parametrize("forgot", ["UPDATE delivery_sends SET state = 'unsure'", "DELETE FROM delivery_sends"])
 def test_a_yes_to_a_question_that_the_campaign_forgot_still_counts(home, clock, run, forgot):
     clock[0] = START + timedelta(minutes=1)
@@ -606,6 +626,21 @@ def test_a_yes_keeps_the_time_it_went_out_and_holds_up_no_other_post(home, clock
     assert out["status"] == "published" and out["result"]["published_at"] == (START + timedelta(minutes=1)).isoformat()
     [publisher] = run()
     assert publisher.id == late["id"]
+
+
+def test_the_owner_sees_the_publishers_own_questions_too(home, clock, run):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    tool_answers(CLICK, {"ref": "e1"}, {"success": True})  # nobody can tell what a click did
+    publisher.finish({"error": "The form asks for more.", "next_step": "needs_input",
+                      "questions": ["Which phone number may it show?", "Who is the contact?"]})
+    assert question(post)["options"] == [YES, NO] and question(post)["reason"] == (
+        "Did this post go out? OMA stopped while it sent it. Open X and look for it. If it did not go out, OMA needs to know "
+        "this too: Which phone number may it show? Who is the contact?")
+    # OMA still knows that it asked: when the owner closes the card, it doesn't ask again.
+    publisher.complete()
+    recover_publication_handoffs(home)
+    assert item(home, post)["result"]["error"] == desktop_delivery.UNKNOWN and run() == []
 
 
 @pytest.mark.parametrize("settles_first", [True, False])
@@ -725,9 +760,10 @@ def test_send_it_now_on_a_check_card_still_says_how_to_send_it(home, clock, run,
     assert card(post).body in words and all(words.count(one) == 1 for one in told)
 
 
-@pytest.mark.parametrize("gone", ["publisher", "installation"])
+@pytest.mark.parametrize("gone", ["publisher", "worker", "installation"])
 def test_a_claim_without_a_publisher_holds_up_no_other_claim(home, clock, run, gone):
-    """Nobody can look any more whether the first one went out. The others still settle, and nothing is sent again."""
+    """Nobody can look now whether the first one went out. The others still settle, and nothing is sent again. Only when the
+    campaign has no publisher any more, OMA gives the first one up."""
     clock[0] = START + timedelta(minutes=1)
     posts = {}
     for text in ("lost", "seen", "waits", "idle"):
@@ -750,21 +786,25 @@ def test_a_claim_without_a_publisher_holds_up_no_other_claim(home, clock, run, g
     lost, seen, waits, idle = posts.values()
     answer(home, seen, YES)
     config = home / "oma" / "campaigns" / "demo" / "config.yaml"
-    profile, away = home / "profiles" / "demo__publisher", home / "publisher-away"
+    profile, away = home / "profiles" / f"demo__{gone}", home / "agent-away"
     installed = read_mapping(config)
-    if gone == "publisher":
-        profile.rename(away)
-    else:
+    if gone == "installation":  # an update runs right now
         atomic_config_write(config, {**installed, "installation_state": "installing"})
+    else:
+        profile.rename(away)
     for _ in range(2):
         recover_publication_handoffs(home)
     first = item(home, lost)
-    assert (first["status"], first["result"]["error"]) == ("failed", desktop_delivery.UNKNOWN)
+    if gone == "publisher":
+        assert (first["status"], first["result"]["error"]) == ("failed", desktop_delivery.UNKNOWN)
+    else:
+        assert (first["status"], first["result"], first["task_id"]) == ("publishing", None, lost["task_id"])
     assert [item(home, post)["status"] for post in (seen, idle, waits)] == ["published", "approved", "publishing"]
     assert card(waits).status == "scheduled"  # it isn't lost: OMA looks for it when the campaign is whole again
-    away.rename(profile) if gone == "publisher" else atomic_config_write(config, installed)
+    atomic_config_write(config, installed) if gone == "installation" else away.rename(profile)
     recover_publication_handoffs(home)
-    assert item(home, waits)["task_id"] != waits["task_id"] and card(item(home, waits)).status == "ready"
+    for post in [waits] if gone == "publisher" else [waits, lost]:
+        assert item(home, post)["task_id"] != post["task_id"] and card(item(home, post)).status == "ready"
     assert run.accounts.sends() == Counter(lost=1, seen=1, waits=1)
 
 
@@ -1303,6 +1343,27 @@ def form(home, monkeypatch, publication_id):
     return publisher
 
 
+def test_a_busy_board_never_stops_a_form(directory_campaign, monkeypatch):
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    home, _path = directory_campaign
+    publication_id = listings._prepare(home, {**listings.DRAFT, "platform": "tracxn-com"})
+
+    def locked(*_args, **_kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    def clicks():
+        with monkeypatch.context() as patch:
+            patch.setattr(desktop_delivery, "connect_closing", locked)
+            return plugins._dispatch_pre_tool_call_hooks(CLICK, {"ref": "e4"})[0]
+
+    with connect_closing(board="campaign-demo") as conn:
+        [held] = kanban_db.list_tasks(conn, status="running", assignee="demo__publisher")
+    Publisher(home, monkeypatch, Accounts(), held.id, held.current_run_id)
+    assert clicks() is None
+    form(home, monkeypatch, publication_id)
+    assert clicks() is None
+
+
 @pytest.mark.parametrize("crashes", [False, True])
 def test_a_whole_directory_listing_goes_out(directory_campaign, monkeypatch, crashes):
     monkeypatch.setenv("OMA_DESKTOP", "1")
@@ -1310,13 +1371,10 @@ def test_a_whole_directory_listing_goes_out(directory_campaign, monkeypatch, cra
     publication_id = listings._prepare(home, {**listings.DRAFT, "platform": "tracxn-com"})
     publisher = form(home, monkeypatch, publication_id)
     if crashes:
-        old = publisher.task, os.environ["HERMES_KANBAN_RUN_ID"]
         stop_run(publisher.task)
         recover_publication_handoffs(home)
         tick()
         publisher = form(home, monkeypatch, publication_id)  # it looks for the product first, as its card says
-        monkeypatch.setenv("HERMES_KANBAN_RUN_ID", old[1])
-        assert plugins._dispatch_pre_tool_call_hooks("browser_click", {"ref": "e4"})[0] == send_guard.NOT_YOURS
     assert publisher.finish({"provider_id": "tracxn-com:demo", "url": "https://tracxn.com/d/demo"})["status"] == "published"
 
 
