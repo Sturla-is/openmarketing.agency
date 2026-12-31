@@ -32,9 +32,9 @@ function browserPath(campaignId: string, id: string) {
 }
 
 /** What the owner's own browser needs on a site: the `pages` they can pass its `check` on, the best one first, and whether that
- *  one shows them the check's `box`. */
+ *  one shows them the check's `box`. `tried`: it came up on each of them when OMA tried; otherwise the site kept OMA out. */
 export const onSite = z.object({
-  pages: z.array(z.string().regex(/^https?:\/\//)).min(1), box: z.boolean(),
+  pages: z.array(z.string().regex(/^https?:\/\//)).min(1), box: z.boolean(), tried: z.boolean(),
   check: z.object({ kind: z.enum(["turnstile", "recaptcha", "hcaptcha"]), sitekey: z.string(), action: z.string(), cdata: z.string(),
     enterprise: z.boolean(), invisible: z.boolean(), score: z.boolean() }),
 });

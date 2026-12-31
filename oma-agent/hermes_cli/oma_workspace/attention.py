@@ -239,10 +239,10 @@ def _asked_tick(conn: sqlite3.Connection, task: kanban_db.Task) -> dict:
     """The site whose check this publisher card waits for the owner to tick, as ``AttentionItem`` says it."""
     if not (task.assignee or "").endswith("__publisher"):
         return {}
-    from hermes_cli.oma_campaigns.owner_tick import asked_on, site_of
+    from hermes_cli.oma_campaigns.owner_tick import asked_on, only_press, site_of
 
     step = asked_on(conn, task.id)
-    return {"tick": _chat_text(site_of(step["url"]), 100), "press": step["check"].get("score") is True} if step else {}
+    return {"tick": _chat_text(site_of(step["url"]), 100), "press": only_press(step["check"])} if step else {}
 
 
 def _task_item(conn: sqlite3.Connection, board: dict, task: kanban_db.Task, ask: sqlite3.Row | None = None) -> AttentionItem:

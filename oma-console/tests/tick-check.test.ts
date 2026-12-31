@@ -11,8 +11,9 @@ import { tickAddress, type OnSite, type SiteCheck } from "../lib/publications/se
 
 const own = "https://toolhub.example/submit", plain = "https://toolhub.example/robots.txt";
 const check: SiteCheck = { kind: "hcaptcha", sitekey: "c184", action: "", cdata: "", enterprise: false, invisible: false, score: false };
-const withBox: OnSite = { pages: [own, plain], box: true, check }, noBox: OnSite = { ...withBox, box: false };
-const plainFirst: OnSite = { pages: [plain, own], box: false, check }, score: OnSite = { ...noBox, check: { ...check, kind: "recaptcha", invisible: true, score: true } };
+const withBox: OnSite = { pages: [own, plain], box: true, tried: true, check }, noBox: OnSite = { ...withBox, box: false };
+const plainFirst: OnSite = { ...noBox, pages: [plain, own] }, score: OnSite = { ...noBox, check: { ...check, kind: "recaptcha", invisible: true, score: true } };
+const invisible: OnSite = { ...noBox, check: { ...check, kind: "turnstile", invisible: true } };
 
 /** The card as the owner first gets it: the words of each step, and where its links lead. */
 function card(onSite: OnSite) {
@@ -25,7 +26,7 @@ function card(onSite: OnSite) {
 }
 
 test("the card opens the best page first and leads to the other one", () => {
-  for (const onSite of [withBox, noBox, plainFirst, score]) {
+  for (const onSite of [withBox, noBox, plainFirst, score, invisible]) {
     assert.deepEqual(card(onSite).links, onSite.pages.map((page) => tickAddress(page, onSite.check)));
   }
   assert.equal(card({ ...plainFirst, pages: [plain] }).links.length, 1, "a site with one page has no other to try");
@@ -39,22 +40,35 @@ test("an owner who sees no CAPTCHA or Turnstile is told to press the bookmark", 
 
 test("where the form's own page shows the box, the owner ticks first and leaves the form alone", () => {
   const { step } = card(withBox);
-  assert.match(step(/^Open toolhub\.example/), /form there is empty\. Leave it/);
+  assert.match(step(/^Open toolhub\.example/), /empty form there, leave it/);
   assert.match(step(/^Tick the box, then press “Send to OMA”/), /on the page.*ticks itself, just press “Send to OMA”/);
 });
 
 test("without a box on the page, pressing comes first", () => {
-  assert.match(card(noBox).step(/^Open toolhub\.example/), /form there is empty\. Leave it/);
+  assert.match(card(noBox).step(/^Open toolhub\.example/), /empty form there, leave it/);
   // The plain page says why it opens: it has no form, and it looks odd.
   assert.match(card(plainFirst).step(/^Open toolhub\.example/), /robots\.txt/);
   assert.match(card({ ...plainFirst, pages: ["https://toolhub.example/", own] }).step(/^Open toolhub\.example/), /front page/);
   for (const onSite of [noBox, plainFirst]) assert.ok(card(onSite).step(/^Press “Send to OMA” there and tick the box/));
 });
 
-test("a check that only scores asks for no tick", () => {
-  const { step, markup } = card(score);
-  assert.match(step(/^Press “Send to OMA” there/), /nothing to tick/i);
-  assert.doesNotMatch(markup, /Verify you are human|No CAPTCHA or Turnstile|tick the box/i);
+test("the owner reads whether OMA saw the box on that page", () => {
+  for (const onSite of [withBox, noBox, plainFirst]) {
+    assert.match(card(onSite).step(/^Open toolhub\.example/), /OMA tried this page first, and the box came up/);
+    const guessed = card({ ...onSite, tried: false }).step(/^Open toolhub\.example/);
+    assert.match(guessed, /couldn’t try this page first/);
+    assert.doesNotMatch(guessed, /came up/);
+  }
+  for (const onSite of [score, invisible]) assert.match(card(onSite).step(/^Open toolhub\.example/), /OMA tried this page first, and it works/);
+});
+
+test("a check without a box asks for no tick", () => {
+  for (const onSite of [score, invisible]) {
+    const { step, markup } = card(onSite);
+    assert.match(step(/^Press “Send to OMA” there/), /nothing to tick/i);
+    assert.doesNotMatch(markup, /Verify you are human|No CAPTCHA or Turnstile|tick the box|no box/i);
+  }
+  assert.match(card(invisible).step(/^Press “Send to OMA” there/), /pictures/);
 });
 
 test("a form on another site's address says so", () => {
