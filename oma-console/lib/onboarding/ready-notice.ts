@@ -46,7 +46,8 @@ export function sendNotice(title: string, body: string, last: boolean) {
   if (readyNotice() !== "on") return;
   if (document.hidden) {
     try {
-      const notice = new Notification(title, { body, tag: "oma-onboarding" });
+      // No shared tag: a browser swaps a tagged notification for the last one without showing it again.
+      const notice = new Notification(title, { body });
       notice.onclick = () => { window.focus(); notice.close(); };
     } catch { /* This browser shows notifications another way; the tab's title still says it. */ }
   }
