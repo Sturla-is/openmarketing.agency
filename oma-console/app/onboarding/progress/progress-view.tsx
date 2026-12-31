@@ -6,7 +6,7 @@
 
 "use client";
 
-import { ArrowRight, Heart, Image as ImageIcon, MessageCircle, TriangleAlert, X, Zap } from "lucide-react";
+import { ArrowRight, FileText, Globe, Heart, Image as ImageIcon, MessageCircle, Search, Sparkles, TriangleAlert, X, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -19,7 +19,9 @@ import {
 import { captureUsage } from "@/components/shell/product-analytics";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding/onboarding-findings";
-import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
+import {
+  latestActions, mergeActivity, workDone, type ActivityKind, type FeedItem, type ResearchStep, type StepId,
+} from "@/lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 import { DesktopMode, useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
 import { stillStarting } from "@/lib/desktop/plain-words";
@@ -53,9 +55,7 @@ const typicalMs: Record<Exclude<StepId, "campaigns">, number> = {
   brand: 4 * minute, market: 4 * minute, search: 6 * minute, posts: 3.5 * minute, playbook: 5 * minute,
 };
 
-const shownThoughts = 6;
-/** Beside the coffee card, which takes the room of the others. */
-const shownThoughtsWaiting = 3;
+const actionIcons: Record<ActivityKind, LucideIcon> = { page: Globe, search: Search, file: FileText, image: ImageIcon, step: Sparkles };
 const shownPosts = 3;
 const shownChannels = 6;
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -132,9 +132,12 @@ function TopBar({ progress, steps, ready, now }: {
 }) {
   const done = steps.filter(({ state }) => state === "done").length;
   const running = steps.filter(({ state }) => state === "running" && now !== null);
-  // The bar fills as the running steps near their usual length, and never claims to be finished.
-  const fill = ready || !running.length ? 0 : Math.min(0.92, Math.max(0.04, running.reduce((sum, step) =>
-    sum + (now! - (step.startedAt ?? now!)) / typicalMs[step.id === "campaigns" ? "playbook" : step.id], 0) / running.length));
+  // The bar slows down as it fills: half way at a real run's length, about twice the usual one, and never full before the
+  // step is done, so a slow step still moves and doesn't look finished.
+  const fill = ready || !running.length ? 0 : Math.max(0.04, running.reduce((sum, step) => {
+    const spent = Math.max(0, now! - (step.startedAt ?? now!));
+    return sum + spent / (spent + 2 * typicalMs[step.id === "campaigns" ? "playbook" : step.id]);
+  }, 0) / running.length);
   const label = ready ? "Plan ready" : !progress || progress.phase === "starting" ? "Getting started"
     : steps.some(({ state }) => state === "blocked") ? "Needs a look" : `${done} of ${steps.length} done`;
   const upcoming = ready ? 0 : Math.max(0, steps.length - done - 1);
@@ -171,14 +174,12 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
   const waiting = !ready && !offline && !steps.some(({ state }) => state === "blocked")
     && !(progress?.phase === "starting" && ["question", "stopped", "finished"].includes(progress.setupRun ?? ""));
 
+  const doing = !progress ? "Connecting to OMA…" : progress.phase === "starting" ? `Getting ready to read ${site}…`
+    : running?.now ?? (waiting ? "Lining up the next step…" : "");
   const thoughts: { id: string; text: string }[] = ready
     ? [...(progress?.feed ?? []).filter(({ tone }) => tone === "done").slice(-5).map(({ id, text }) => ({ id, text })),
       { id: "ready", text: "Your plan is ready. Next, I’ll turn it into campaign ideas for you to pick and draft." }]
-    : (progress?.activity?.items ?? []).slice(waiting ? -shownThoughtsWaiting : -shownThoughts).map(({ id, text }) => ({ id, text }));
-  if (!ready && !thoughts.length) {
-    thoughts.push({ id: "doing", text: !progress ? "Connecting to OMA…" : progress.phase === "starting" ? `Getting ready to read ${site}…`
-      : running?.now ?? "Lining up the next step…" });
-  }
+    : [];
 
   const log = ready ? mergeActivity(progress?.feed ?? [], progress?.activity) : [];
 
@@ -191,16 +192,9 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
         </p>
         {log.length > 0 && <ActivityLog items={log} showTimes={now !== null} />}
       </div>
+      {!ready && <Working doing={doing} activity={progress?.activity} live={waiting} />}
       <ol className="flow-thoughts" aria-live="polite">
-        {thoughts.map(({ id, text }, index) => {
-          const live = !ready && index === thoughts.length - 1;
-          return (
-            <li key={id} className="flow-thought" data-live={live || undefined}>
-              <span>{text}</span>
-              {live && <span className="flow-typing" aria-hidden="true"><i /><i /><i /></span>}
-            </li>
-          );
-        })}
+        {thoughts.map(({ id, text }) => <li key={id} className="flow-thought"><span>{text}</span></li>)}
         <Alerts progress={progress} offline={offline} problem={problem} look={look} site={site} />
       </ol>
       {ready && (
@@ -209,6 +203,32 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
         </Cushion>
       )}
     </aside>
+  );
+}
+
+/** The research in one card: what OMA is after now, its latest actions on a line each, and how much it has done. */
+function Working({ doing, activity, live }: { doing: string; activity: OnboardingProgress["activity"]; live: boolean }) {
+  const actions = latestActions(activity);
+  const total = workDone(activity);
+  if (!doing && !actions.length) return null;
+  return (
+    <div className="flow-work" data-live={live || undefined}>
+      {doing && <p className="flow-work-doing">{doing}</p>}
+      {actions.length > 0 && (
+        <ol className="flow-work-trail" aria-label="Latest actions">
+          {actions.map(({ id, kind, verb, subject }) => {
+            const Icon = actionIcons[kind];
+            return (
+              <li key={id} title={`${verb} ${subject}`.trim()}>
+                <Icon size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{verb && <span className="sr-only">{verb} </span>}{subject}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {total && <p className="flow-work-total">{total}</p>}
+    </div>
   );
 }
 
