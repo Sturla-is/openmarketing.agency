@@ -108,7 +108,8 @@ def _send(home: Path, tick: _Tick, code: str) -> None:
                           "was sent. Open the page, fill it in again, make sure its button can be pressed, and ask again the "
                           "same way.", "OMA couldn't send the form with it. It fills in the page again and asks you once more.")
         owner_tick.mark_sent(home, tick.campaign, tick.step)
-        return _again(home, tick, owner_tick.UNSURE, "OMA's browser stopped answering. OMA now looks whether the form went out.")
+        return _again(home, tick, f"{owner_tick.passed(tick.step)} {owner_tick.UNSURE}",
+                      "OMA got no answer after sending the form. It now looks whether the form went out.")
     owner_tick.settle(home, tick.campaign, tick.step["task_id"], owner_tick.comment(tick.step, answer))
     if answer.get("sent"):
         return tick.now("refused" if answer.get("asked_again") else "sent")

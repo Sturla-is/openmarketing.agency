@@ -389,7 +389,7 @@ def test_a_form_that_may_have_gone_out_is_never_sent_twice(home, browser, ends, 
     card_id = _asked_sign_up(home)
     browser.refuse = {"captcha/handover/finish": ends}
     assert _tick(home)["state"] == "again"
-    assert words in _card(card_id)[1][-1]
+    assert words in _card(card_id)[1][-1] and "The owner ticked the check on toolhub.example" in _card(card_id)[1][-1]
     step = json.loads((home / "oma/campaigns/demo" / publications.BROWSER_STEPS).read_text(encoding="utf-8"))[card_id]
     assert bool(step.get("sent_at")) is sent
 
@@ -400,6 +400,23 @@ def test_a_form_that_went_out_is_over_even_when_its_card_cannot_go_on(home, brow
     assert _tick(home)["state"] == "sent"
     monkeypatch.setattr(owner_ticks, "_ticks", {})  # OMA restarted
     assert _card(card_id)[0] == "blocked" and owner_ticks.listing(home) == {"ticks": []}
+
+
+def test_a_card_that_went_on_meanwhile_still_reads_that_its_form_is_out(home, browser, monkeypatch):
+    # Somebody retried the card while OMA was sending its form. Without a word its next run would send the form again.
+    card_id = _asked_sign_up(home)
+
+    def retried(method, url, **more):
+        if url.endswith("/handover/finish"):
+            with connect_closing(board=BOARD) as conn:
+                assert kanban_db.unblock_task(conn, card_id)
+        return browser.request(method, url, **more)
+
+    monkeypatch.setattr(requests, "request", retried)
+    assert _tick(home)["state"] == "sent" and browser.codes == [CODE]
+    status, comments = _card(card_id)
+    assert status == "ready" and "OMA sent the form with it" in comments[-1]
+    assert "Don't fill it in or send it again" in comments[-1]
 
 
 def test_the_site_asking_again_is_not_a_success(home, browser):

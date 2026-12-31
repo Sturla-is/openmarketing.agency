@@ -197,11 +197,27 @@ test('a press that sends the form without asking for its check counts as sent', 
   const done = await handovers.finish({ page, userId: 'publisher', id: 'h1', code });
   assert.deepEqual([done.sent, done.taken, done.asked_again, page.presses], [true, false, false, 1]);
   assert.match(done.page.text, /Thanks, we have it\.$/);
-  // Nothing happened at the press: then nothing went out.
-  const stuck = fakePage({ checks: [check({ score: true, shown: false, asked: false })], button: { text: 'Submit', off: false }, answers: [''] });
-  const again = desk();
-  await again.prepare({ page: stuck, userId: 'publisher' });
-  await assert.rejects(again.finish({ page: stuck, userId: 'publisher', id: 'h1', code }), { statusCode: 409 });
+});
+
+test('a form whose button was pressed is never called unsent', async () => {
+  // Any 4xx tells OMA that nothing went out: the form is then filled in and sent once more.
+  const pressed = async (answers, widget = check({ kind: 'turnstile', shown: false, asked: false })) => {
+    const handovers = desk(), page = fakePage({ checks: [widget], button: { text: 'Submit', off: false }, answers, coded: (own) => { own.says = 'Sent.'; } });
+    await handovers.prepare({ page, userId: 'publisher' });
+    Object.assign(page, { presses: 0, looks: 0 });
+    return handovers.finish({ page, userId: 'publisher', id: 'h1', code }).finally(() => assert.equal(page.presses, 1));
+  };
+  // The site answers long after the press.
+  const slow = await pressed([...Array(12).fill(''), 'Thanks, we have it.']);
+  assert.deepEqual([slow.sent, slow.taken], [true, false]);
+  assert.match(slow.page.text, /Thanks, we have it\.$/);
+  // It never answers. The form can have gone out all the same.
+  await assert.rejects(pressed(['']), (error) => error.statusCode === 504 && /pressed the Submit button/.test(error.message));
+  // The page looks at the form first and asks for its check late: it still gets the code.
+  let reads = 0;
+  const late = { ...check({ kind: 'turnstile', shown: false }), get asked() { return reads > 24; }, get n() { reads += 1; return 0; } };
+  const done = await pressed([''], late);
+  assert.deepEqual([done.sent, done.taken], [true, true]);
 });
 
 test("a check in another site's frame is ticked on that site", async () => {

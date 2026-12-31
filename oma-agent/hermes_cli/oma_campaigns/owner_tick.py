@@ -46,8 +46,8 @@ _PLAIN = "/robots.txt"
 LOST = ("OMA's browser lost the filled page before it could use the owner's tick (it restarted, or the site changed the page). "
         "Look on the site for the listing or account first. When it isn't there, open the page, fill it in again and ask "
         "again the same way.")
-UNSURE = ("The owner ticked the check and OMA was sending the form with it, but its browser stopped answering, so the form "
-          "may have gone out. Look on the site for the listing or account first, and only fill it in again when it isn't there.")
+UNSURE = ("and OMA was sending the form with it, but got no answer, so the form may have gone out. Look on the site for the "
+          "listing or account first, and only fill it in again when it isn't there.")
 
 
 class PageLost(LiveBrowserError):
@@ -358,13 +358,14 @@ def paused(home: Path, campaign_id: str) -> bool:
 
 
 def settle(home: Path, campaign_id: str, task_id: str, text: str) -> bool:
-    """Put the outcome on the card and let it run again, next. False when it can't go on now; the comment stays on it."""
+    """Put the outcome on the card and let it run again, next. False when it can't go on now; the comment stays on it, so
+    that no run sends the form twice."""
     board = _board(home, campaign_id)
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
         kanban_db.edit_task(conn, task_id, priority=TICKED_PRIORITY)
         with kanban_db.write_txn(conn):
-            event = kanban_db.latest_block_event(conn, task_id)
-            if event is None or event["kind"] != "blocked":
-                return False
             kanban_db.add_comment(conn, task_id, AUTHOR, text)
+            event = kanban_db.latest_block_event(conn, task_id)
+            if event is None or event["kind"] != "blocked":  # somebody let it go on meanwhile
+                return False
             return bool(kanban_db.unblock_task(conn, task_id, expected_block_event_id=event["id"]))

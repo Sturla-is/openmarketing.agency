@@ -695,11 +695,17 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
     let press = await button(page, item.submit), pressed = false, before = await outcome(page);
     // A check that runs on demand (the invisible kinds) is asked for by the press itself: the page then waits for the code.
     if (check && !check.asked && send && press) {
+      const theirs = async () => { const found = chosen(await asked(page), item); return found?.asked ? found : null; };
       await press.element.click({ timeout: 8000 });
-      check = await until(page, 8000, async () => { const found = chosen(await asked(page), item); return found?.asked ? found : null; });
+      check = await until(page, 8000, theirs);
       pressed = true;
-      // The press can send the form without asking for the check. It went out then, whatever the site makes of it.
-      if (!check && (page.url() !== start || words(await outcome(page)) !== words(before))) return sent(page, item, pending);
+      if (!check) {
+        const went = await until(page, RESULT_TIMEOUT_MS, async () => (check = await theirs()) || page.url() !== start || words(await outcome(page)) !== words(before));
+        // Not a 4xx: the form can have gone out all the same, and those say that nothing did.
+        if (!went) throw fail(504, `OMA pressed the ${item.submit || 'send'} button, and nothing on the page changed`);
+        // The press can send the form without asking for the check. It went out then, whatever the site makes of it.
+        if (!check) return sent(page, item, pending);
+      }
     }
     if (!check) throw fail(409, 'the page asks for no check now');
     const again = async () => (await asked(page)).find((other) => other.kind === check.kind && other.n === check.n);
