@@ -1,5 +1,5 @@
-"""A publisher card that delivers no listing (reading a form behind a sign-in) stops on a mail OMA can't trust: OMA
-writes the owner's question itself, always with a yes, and only the owner's own click lets the mail be read."""
+"""A publisher card that asked about a directory's mail before OMA read such mail itself still takes the owner's answer,
+and only their own click lets that mail be read."""
 
 from base64 import urlsafe_b64encode
 import json
@@ -23,7 +23,6 @@ from tools.registry import registry
 bundle = oma_campaign_fixtures.bundle
 BOARD, PUBLISHER = "campaign-demo", "demo__publisher"
 DIRECTORY, EMAIL = "saasaitools-com", "listings@demo.example"
-MAIL = {"directory_id": DIRECTORY, "email": EMAIL}
 ANSWERS = ["Yes, open it", "No, skip SaaS AI Tools", "I confirmed it myself"]
 
 
@@ -72,7 +71,7 @@ def card(bundle, monkeypatch):
 def _block(**extra):
     return json.loads(registry.dispatch("kanban_block", {
         "reason": "Drop SaaS AI Tools or try once more?", "user_summary": "The code came from sam@maker.example.",
-        "kind": "needs_input", "mail": MAIL, **extra}))
+        "kind": "needs_input", **extra}))
 
 
 def _shown(task_id):
@@ -86,66 +85,41 @@ def _choose(task_id, option):
                                                   "blockEvent": _shown(task_id)[0]["block"]["event"]})
 
 
-def test_the_owners_yes_on_a_form_read_lets_oma_sign_in_with_a_new_code(card):
+def _asked_before(task_id, at):
+    """The card as the version before left it: the answers, and on its event the mail they settle."""
+    assert "error" not in _block(options=ANSWERS)
+    with connect_closing(board=BOARD) as conn:
+        event = kb.latest_block_event(conn, task_id)
+        payload = {**json.loads(event["payload"]), "mail": {
+            "from": "sam@maker.example", "received_at": at, "why": "other_sender", "inbox": EMAIL,
+            "directory": DIRECTORY, "email": EMAIL, "name": "SaaS AI Tools", "answers": ["open", "stop", "confirmed"]}}
+        conn.execute("UPDATE task_events SET payload = ? WHERE id = ?", (json.dumps(payload), event["id"]))
+        conn.commit()
+
+
+def test_a_yes_from_before_lets_oma_sign_in_with_a_new_code(card):
     home, start = card
     task_id, asked_at = start(), int(time()) - 5 * 3600
-    inbox = lambda since, *mails: web.directory_inbox(home, DIRECTORY, EMAIL, since, gmail=Gmail(*mails))
-    old = _code_mail("551122", asked_at)
-    refused = inbox(asked_at - 60, old)
-    assert refused["mismatch"] and "551122" not in str(refused)
-    assert "`kanban_block`" in refused["hint"] and json.dumps(MAIL) in refused["hint"], "a form read has no listing to finish"
-
-    assert "error" not in _block()
-    shown, comments = _shown(task_id)
-    assert shown["block"]["options"] == ANSWERS
-    question = shown["blockReason"]
-    assert question.startswith("Is this mail really from SaaS AI Tools?") and "sam@maker.example" in question
-    # The owner can look at the mail before they answer.
-    assert question.endswith(f"\n\n[See this mail in Gmail](https://mail.google.com/mail/?authuser=listings%40demo.example"
-                             f"#search/in%3Aanywhere+rfc822msgid%3Am{asked_at}%40maker.example)")
-    assert "try once more" not in question and comments[-1].user_summary == question, "OMA's words, not the agent's"
-    with connect_closing(board=BOARD) as conn:
-        assert not [task for task in kb.list_tasks(conn) if task.created_by == TRIAGE_AUTHOR], "it is the owner's to say"
-
+    inbox = lambda since, *mails: web.directory_inbox(home, DIRECTORY, EMAIL, since, gmail=Gmail(*mails),
+                                                      policy=lambda sender, domain: None)
+    _asked_before(task_id, asked_at)
+    with pytest.raises(ValueError, match="owner's own click"):
+        waiting.answer(home, "demo", task_id, _shown(task_id)[0]["block"]["event"], ANSWERS[0], "OMA")
     assert _choose(task_id, 0)["status"] == "ready"
     assert "sam@maker.example is real" in _shown(task_id)[1][-1].body
-    # The code died while the card waited: OMA asks the site for a new one instead of typing it, and asks nobody again.
+    # The code died while the card waited: OMA asks the site for a new one instead of typing it.
+    old = _code_mail("551122", asked_at)
     stale = inbox(asked_at - 60, old)
-    assert not stale["found"] and "mismatch" not in stale and "new code" in stale["hint"]
+    assert not stale["found"] and "mails" not in stale and "new code" in stale["hint"]
     now = int(time())
     fresh = inbox(now - 30, old, _code_mail("908172", now))
     assert fresh["owner_approved"] and fresh["code"] == "908172"
-    # A mail that only claims the sender's address is still refused.
-    assert not inbox(now - 30, old, _code_mail("666666", now, dmarc="fail")).get("code")
+    # A mail that only claims the sender's address doesn't pass as the one they said yes to.
+    assert "owner_approved" not in inbox(now - 30, old, _code_mail("666666", now, dmarc="fail"))
 
 
-def test_only_the_owners_click_opens_the_mail(card):
-    home, start = card
-    at = int(time()) - 60
-    read = lambda *mails: web.directory_inbox(home, DIRECTORY, EMAIL, at - 60, gmail=Gmail(*mails))
-    task_id = start()
-    assert "nothing to ask" in _block()["error"]
-    assert read(_code_mail("551122", at))["mismatch"]
-    assert "leave out options" in _block(options=["Yes"])["error"]
-    assert "error" not in _block()
-    event = _shown(task_id)[0]["block"]["event"]
-    with pytest.raises(ValueError, match="owner's own click"):
-        waiting.answer(home, "demo", task_id, event, "Yes, open it", "OMA")
+def test_a_no_from_before_stops_the_directory(card):
+    task_id = card[1]()
+    _asked_before(task_id, int(time()) - 60)
     assert _choose(task_id, 1)["status"] == "ready"
     assert "directory-existing skip saasaitools-com" in _shown(task_id)[1][-1].body
-    assert read(_code_mail("551122", at))["mismatch"], "a no leaves it closed"
-
-    with connect_closing(board=BOARD) as conn:
-        assert kb.complete_task(conn, task_id, summary="Skipped.")
-    # A listing's own card asks through its publication, and a fake is never offered to open.
-    fake = start()
-    with connect_closing(board=BOARD) as conn:
-        conn.execute("UPDATE tasks SET created_by = 'oma-publications' WHERE id = ?", (fake,))
-        conn.commit()
-    assert "sender_mismatch" in _block()["error"]
-    with connect_closing(board=BOARD) as conn:
-        conn.execute("UPDATE tasks SET created_by = 'orchestrator' WHERE id = ?", (fake,))
-        conn.commit()
-    assert read(_code_mail("551122", at, dmarc="fail"))["mismatch"][0]["why"] == web.FAKE
-    assert "error" not in _block()
-    assert _shown(fake)[0]["block"]["options"] == [ANSWERS[1], ANSWERS[2]]

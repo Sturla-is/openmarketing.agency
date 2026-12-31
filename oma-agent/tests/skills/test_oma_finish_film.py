@@ -69,6 +69,95 @@ def test_another_opening_comes_with_its_own_sound_and_a_patch_changes_only_the_p
     assert _pitch(work, 0.5, 2.5) == 880 and _pitch(work, 3.5, 5.5) == 330
 
 
+def _brand(work, logo="#171717", url="https://www.lamplight.example/"):
+    """A brand record with a logo of one colour, or with none."""
+    folder = work / "brand"
+    (folder / "logos").mkdir(parents=True)
+    if logo:
+        picture = Image.new("RGBA", (600, 200), (0, 0, 0, 0))
+        for left in (100, 250, 400):  # three letters: a full block would count as a tile, which stands on the brand's paper
+            picture.paste(logo, (left, 50, left + 90, 150))
+        picture.save(folder / "logos/wordmark.png")
+    (folder / "config.yaml").write_text(json.dumps({"name": "Lamplight", "website": {"url": url}, "palette": {"accent": "#2255ff", "ink": "#101010", "paper": "#ffffff"},
+                                                    "logos": {"wordmark": "logos/wordmark.png"} if logo else {}}), encoding="utf-8")
+
+
+def _frame(work, second):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(second), "-i", str(work / "out.mp4"), "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(1920, 1080, 3).astype(int)
+
+
+@pytest.mark.parametrize("logo", ["#171717", None])  # without a logo file the name stands in letters
+def test_the_brand_is_on_the_film_and_on_a_card_after_it(work, logo):
+    _brand(work, logo)
+    run = _finish(work, "film.mp4", "--brand", "brand", "--line", "Join the club")
+    assert run.returncode == 0, run.stderr
+    assert "lamplight.example" in run.stdout and "www." not in run.stdout and ("name in letters" in run.stdout) == (logo is None)
+    for second in (0.1, 3, 5.8):
+        frame = _frame(work, second)
+        changed = np.argwhere(np.abs(frame - frame[1500, 540]).sum(2) > 90)
+        assert len(changed) and changed[:, 1].min() > 800 and changed[:, 0].max() < 400, "the small logo stands at the top right only"
+    card = _frame(work, 7.2)
+    assert card[100, 100].argmax() == 2 and card[100, 100].min() < 90, "the card is in the brand's colour"
+    assert np.abs(card[700:1300] - card[100, 100]).sum(2).max() > 300, "with the logo and the words on it"
+    assert _pitch(work, 1, 5) == 330
+
+
+def test_the_small_logo_can_be_left_out_and_the_card_stays(work):
+    _brand(work)
+    run = _finish(work, "film.mp4", "--brand", "brand", "--watermark", "off")
+    assert run.returncode == 0, run.stderr
+    film, card = _frame(work, 3), _frame(work, 7.2)
+    assert np.abs(film - film[1500, 540]).max() < 12 and card[100, 100].argmax() == 2
+
+
+def test_the_small_logo_goes_under_words_at_the_top_and_the_label_stays_to_the_last_frame(work):
+    _brand(work)
+    label = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+    label.paste((255, 255, 255, 255), (40, 372, 300, 436))
+    label.save(work / "label.png")
+    run = _finish(work, "film.mp4", "--brand", "brand", "--watermark", "low", "--over", "label.png")
+    assert run.returncode == 0, run.stderr
+    film, card = _frame(work, 3), _frame(work, 7.7)
+    assert film[400, 100].min() > 200 and card[400, 100].min() > 200 and card[100, 100].min() < 90
+    logo = np.argwhere(np.abs(film[:, 700:] - film[1500, 540]).sum(2) > 90)
+    assert len(logo) and logo[:, 0].min() > 350
+
+
+@pytest.mark.parametrize("logo", ["#171717", "#e02020"])  # one that may take any ink, and one that keeps its colour
+def test_each_account_gets_a_card_of_its_own_with_a_logo_that_can_be_seen(work, logo):
+    _brand(work, logo)
+    cards = []
+    for kind in ("1", "2", "3"):
+        run = _finish(work, "film.mp4@0-1", "--brand", "brand", "--card", kind)
+        assert run.returncode == 0, run.stderr
+        cards.append(_frame(work, 2.2))
+        middle = cards[-1][700:1100, 200:880]
+        assert np.abs(middle - cards[-1][500, 100]).sum(2).max() > 250
+    for one, two in ((0, 1), (0, 2), (1, 2)):
+        assert np.abs(cards[one] - cards[two]).sum(2).max() > 100
+
+
+def test_the_card_of_a_short_film_that_ends_quietly_is_not_silent(work):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(work / "film.mp4"), "-t", "5", "-af", "afade=t=out:st=4.2:d=0.6", "-c:v", "copy", str(work / "fades.mp4")], check=True)
+    _brand(work)
+    run = _finish(work, "fades.mp4", "--brand", "brand")
+    assert run.returncode == 0, run.stderr
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(work / "out.mp4"), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"], check=True, capture_output=True).stdout
+    sound = np.frombuffer(raw, np.float32)[round(5.05 * RATE):round(6.7 * RATE)]
+    tenths = [20 * np.log10(np.sqrt(np.mean(part ** 2)) + 1e-9) for part in np.array_split(sound, 16)]
+    assert -50 < min(tenths) and max(tenths) < -20, "heard, and far under the film"
+
+
+def test_a_record_without_an_address_and_a_second_ending_are_refused(work):
+    _brand(work, url="")
+    for args, says in ((["--brand", "brand"], "no website url"), (["--brand", "nowhere"], "no brand record"), (["--brand", "brand", "--end", "end.png@4"], "give one of them"),
+                       (["--line", "Join the club"], "belong to --brand")):
+        run = _finish(work, "film.mp4", *args)
+        assert run.returncode == 2 and says in run.stderr and not (work / "out.mp4").exists(), run.stderr
+
+
 @pytest.mark.parametrize("seconds", ["2.5", "1"])  # the second one is shorter than the track's fade
 def test_a_track_takes_the_place_of_a_sound_that_failed(work, seconds):
     run = _finish(work, f"film.mp4@0-{seconds}", "--track", "other.mp4@0.2")

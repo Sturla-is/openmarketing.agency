@@ -96,7 +96,7 @@ export function secureConsoleStartup(dir: string) {
 export function checkoutCaptchaPlugin(dir: string): string | undefined {
   const path = join(dir, 'oma-captcha', 'camofox-plugin', 'oma-captcha');
   const owner = process.geteuid?.();
-  for (const file of [path, join(path, 'index.js'), join(path, 'plugin.json'), join(path, 'enable.cjs')]) {
+  for (const file of [path, ...['index.js', 'handover.js', 'plugin.json', 'enable.cjs'].map(name => join(path, name))]) {
     const entry = stat(file);
     if (!entry || entry.uid !== owner || (entry.mode & 0o022) || realpathSync(file) !== file) return undefined;
     if (file === path ? !entry.isDirectory() : !entry.isFile()) return undefined;

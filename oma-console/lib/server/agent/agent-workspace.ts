@@ -9,6 +9,7 @@ import { z } from "zod";
 import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
 import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
+import { setupAnswers, setupQuestion } from "../../onboarding/setup-questions";
 import { endpointAt, signedInToMcp } from "../../settings/external-mcp";
 import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
@@ -201,6 +202,9 @@ const campaign = record.extend({
   playFlow: z.unknown().optional(),
   /** How far the setup of a campaign of the onboarding plan is, until it first runs. An `idea`, which nobody picked yet, has no plan of its own. */
   setup: z.enum(["idea", "planning", "blocked", "installing", "failed", "installed"]).optional().catch(undefined),
+  /** What its play asks the owner until it first runs, and what they answered. An agent from before the questions sends none. */
+  questions: z.array(setupQuestion).optional().catch(undefined),
+  answers: setupAnswers.optional().catch(undefined),
   /** What the team lead learned running the campaign: its `learnings.md`, as Markdown. */
   learnings: z.string().optional(),
   /**

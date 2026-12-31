@@ -661,6 +661,11 @@ def test_captcha_directories_are_tried_first_and_wait_for_the_end_only_after_fai
         # Clearing it is part of the job: a fresh tab and a later second round come before any person or skip.
         assert "not a reason to stop" in card and "new Camofox tab" in card
         assert card.index("Retrying the CAPTCHA on") < card.index("Only when the second round fails")
+        # Neither a cookie bar over the check nor a check that asks later is a refusal: no step of the round is spent on it.
+        assert "when it is `covered`, close what lies over the check" in card
+        assert "when it is `not_shown`, nothing was refused" in card
+        # A box that never loads for OMA is no reason to look for it round after round (index.dodopayments.com).
+        assert "still shows no box, go to the fallback at once" in card
         # Terms that ban bots are no reason to stop either: neither a skip nor a question to the owner.
         assert publication_tasks.VENUE_TERMS_GUIDANCE in card
     claim = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)
@@ -1692,9 +1697,9 @@ def test_asking_a_person_closes_finished_cards_tabs_but_keeps_every_asked_page(d
         def json(self):
             return self._body
 
-    def fake(method, url, *, headers, timeout, **kwargs):
+    def fake(method, url, *, headers, timeout, params=None, json=None, **_):
         path = url.removeprefix("http://127.0.0.1:9377")
-        assert kwargs["params"] == {"userId": "oma-demo__publisher"}
+        assert (params or json)["userId"] == "oma-demo__publisher"  # the add-on takes the session in the body
         if method == "DELETE":
             tabs[:] = [tab for tab in tabs if f"/tabs/{tab['tabId']}" != path]
         return Reply({"tabs": list(tabs)})
@@ -1776,7 +1781,8 @@ def test_the_page_behind_a_blocked_card_stays_open_until_the_person_comes(direct
             return {"tabs": [{"tabId": "t-1", "url": "https://alternativeto.net/account/signup"}]}
 
     def fake(method, url, **_):
-        if method == "POST":
+        # Asking first looks for a check the owner can tick in their own browser; this page has another kind.
+        if method == "POST" and not url.endswith("/captcha/handover"):
             used.append(url.removeprefix("http://127.0.0.1:9377"))
         return Reply()
 
@@ -1973,15 +1979,14 @@ def test_a_publisher_asks_the_owner_before_it_resets_a_directory_password():
         assert body.index("`account_password`") < body.index("the owner said yes") < body.index("--mark reset")
 
 
-def test_a_publisher_leaves_mail_from_an_untrusted_sender_to_the_owner():
+def test_a_publisher_decides_about_mail_from_another_address_itself():
     from hermes_cli.oma_campaigns.launches import _listing_stage
-    from hermes_cli.oma_campaigns.publication_tasks import FINAL_STEPS, NEXT_STEPS, _web_launch_body, _web_listing_body
+    from hermes_cli.oma_campaigns.publication_tasks import NEXT_STEPS, _web_launch_body, _web_listing_body
 
     for body in (_web_listing_body("p1", 1), _web_launch_body("p1", 1, "peerlist")):
-        assert "answers with `mismatch`" in body and "never open that mail" in body
-        assert "`next_step` `sender_mismatch`" in body
-    # The owner decides on the same approved copy: it waits for them, it is not final.
-    assert "sender_mismatch" in NEXT_STEPS and "sender_mismatch" not in FINAL_STEPS
+        assert "answers with `mails`" in body and "Never ask the owner about a mail" in body
+    # No delivery stops on a mail any more; one that did before still waits for the owner's answer.
+    assert "sender_mismatch" not in NEXT_STEPS
     assert _listing_stage("failed", None, {"error": "x", "next_step": "sender_mismatch"}, False) == "parked"
 
 
@@ -1993,16 +1998,19 @@ def test_the_owners_answer_about_a_mail_reaches_the_publisher_on_the_same_card(d
     directory = "saasaitools-com"
     draft = {**DRAFT, "platform": directory, "target": {"id": "demo.example", "url": PRODUCT}}
     mailbox = draft["account"]["id"].lower()
-    mail = {"from": "hello@saasgems.com", "received_at": 2051222400, "why": directory_web.OTHER_SENDER}
+    mail = {"from": "hello@saasgems.com", "received_at": 2051222400, "why": "other_sender"}
     publication_id = _prepare(home, draft)
     claim = publications.claim_publication(home, "demo", PUBLISHER, publication_id, 1)
-    directory_web._keep_question(home, f"{directory}:{mailbox}", mail)
-    result = {"error": "OMA isn't sure who sent the mail from SaaS AI Tools.", "next_step": "sender_mismatch"}
-    finish = (home, "demo", PUBLISHER, publication_id, 1, claim["claim_token"], result)
-    finished = publications.finish_publication(*finish)
-    # Approvals gets who sent it, when, and why it stayed closed; a replayed receipt is the same one.
-    assert finished["result"]["mail"] == mail and publications.finish_publication(*finish)["result"] == finished["result"]
-    block = finished["block_card"]
+    error = "OMA isn't sure who sent the mail from SaaS AI Tools."
+    finish = lambda step: publications.finish_publication(home, "demo", PUBLISHER, publication_id, 1,
+                                                          claim["claim_token"], {"error": error, "next_step": step})
+    with pytest.raises(publications.PublicationError, match="next_step must be one of"):
+        finish("sender_mismatch")
+    block = finish("manual")["block_card"]
+    # What the version before recorded: Approvals shows who sent the mail, when, and why it stayed closed.
+    with publications.connect_campaign_data(home / "oma" / "campaigns" / "demo", write=True) as conn:
+        conn.execute("UPDATE publications SET result = ? WHERE id = ?",
+                     (json.dumps({"error": error, "next_step": "sender_mismatch", "mail": mail}), publication_id))
     with connect_closing(board="campaign-demo") as conn:
         run = kanban_db.get_task(conn, block["task_id"]).current_run_id
         assert kanban_db.block_task(conn, block["task_id"], kind=block["kind"], reason=block["reason"], expected_run_id=run)

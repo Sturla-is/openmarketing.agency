@@ -141,6 +141,10 @@ sequenceDiagram
     User->>Next: Pick a campaign
     Next->>WS: POST /workspace/onboarding/setup
     WS->>Agent: Write its plan, then install it paused
+    Next-->>User: Ask what its play wants to know, such as which video tool to use
+    User->>Next: Answer the questions
+    Next->>WS: POST /workspace/onboarding/answers
+    WS->>Agent: Pass the answers to the plan, and keep only the picked tools
     Next-->>User: Show its plan and its agents
     User->>Next: Save the instructions
     User->>Next: Connect its tools

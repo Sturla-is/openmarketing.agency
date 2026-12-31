@@ -53,7 +53,7 @@ TOP_REQUIRED = [
     "requires", "roster", "deliverables", "jobs", "kpis", "limits", "slots", "kickoff",
     "plan", "rules",
 ]
-TOP_OPTIONAL = ["notice", "tools", "integration_groups", "flow", "pairs_with", "based_on", "example", "ideas", "results"]
+TOP_OPTIONAL = ["notice", "tools", "integration_groups", "questions", "flow", "pairs_with", "based_on", "example", "ideas", "results"]
 NOTICE_LENGTH = 160
 FITS_KEYS = {"product_types", "stages", "best_when", "avoid_when"}
 REQUIRE_KEYS = {"channel", "mode", "fallback", "optional", "note"}
@@ -411,6 +411,16 @@ def _check_integration_groups(data, where, rep):
     from hermes_cli.oma_campaigns.tool_groups import problems
 
     for problem in problems(data["integration_groups"]):
+        rep.err(where, problem)
+
+
+def _check_questions(data, where, rep):
+    """The questions the owner answers when they set up a campaign of this play."""
+    if "questions" not in data:
+        return
+    from hermes_cli.oma_campaigns.setup_questions import problems
+
+    for problem in problems(data["questions"]):
         rep.err(where, problem)
 
 
@@ -932,6 +942,7 @@ def validate_play(pid: str, info: dict, vocab: dict, rep: Report, skill_ids):
     _check_fit(data, vocab, where, rep)
     read_req, write_req = _check_requirements(data, vocab, where, rep)
     _check_integration_groups(data, where, rep)
+    _check_questions(data, where, rep)
     roles = _check_roster(data, info, vocab, where, rep, skill_ids, read_req, write_req)
     cadence_re = re.compile(vocab["cadence_pattern"])
     _check_deliverables(data, vocab, where, rep, roles, cadence_re)

@@ -32,8 +32,9 @@ def tile_boxes(items: list[dict]) -> list[Box]:
     return boxes
 
 
-def classify_tiles(ctx: Context, target: str, tiles: list[Box], name: str) -> list[int]:
-    """0-based indexes of the tiles that show the target, asked as one multi-image question."""
+def classify_tiles(ctx: Context, target: str, tiles: list[Box], name: str, above: Box | None = None) -> list[int]:
+    """0-based indexes of the tiles that show the target, asked as one multi-image question. `above` is the top of a puzzle
+    that can hold an example to compare the tiles with."""
     if ctx.vision is None or not tiles:
         return []
     screen, scale = ctx.screen()
@@ -42,7 +43,11 @@ def classify_tiles(ctx: Context, target: str, tiles: list[Box], name: str) -> li
                  max(t.x + t.width for t in tiles) - min(t.x for t in tiles),
                  max(t.y + t.height for t in tiles) - min(t.y for t in tiles))
     ctx.save(name, imaging.numbered(imaging.crop(screen, origin, scale), tiles, origin, scale))
-    numbers = ctx.vision.matching_tiles(target, [imaging.to_jpeg(crop) for crop in crops])
+    top = None
+    if above is not None:
+        ctx.save(f"{name}-top", head := imaging.crop(screen, above, scale))
+        top = imaging.to_png(head)
+    numbers = ctx.vision.matching_tiles(target, [imaging.to_jpeg(crop) for crop in crops], top)
     return [n - 1 for n in numbers]
 
 

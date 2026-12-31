@@ -12,7 +12,7 @@ import { nativeStack } from '../src/native-stack';
 import * as control from '../src/native-supervisor';
 import * as release from '../src/release';
 import { runSandbox, sandboxText } from '../src/sandbox-command';
-import { readSandboxSetting, setSandboxEnabled } from '../src/sandbox-setting';
+import { readSandboxSetting, setSandboxEnabled, setSandboxMemory } from '../src/sandbox-setting';
 
 const test = anyTest.skipIf(process.geteuid?.() === 0);
 const version = '1.2.3', digest = 'ab'.repeat(32), image = `${release.sessionImageRepository}@sha256:${digest}`;
@@ -56,6 +56,7 @@ const fakeDocker = `#!/bin/sh
 cd "$(dirname "$0")"
 echo "$*" >> docker.log
 case "$1 $2" in
+  "info "*) echo $((8 * 1024 * 1024 * 1024)) ;;
   "version "*) [ -f down ] && { echo 'Cannot connect to the Docker daemon' >&2; exit 1; }; cat version ;;
   "run "*) for last; do :; done
     case "$*" in
@@ -404,6 +405,44 @@ test('a change on a running stack asks for a restart', async () => {
   expect(sandboxText({ enabled: true, active: true, sessions: 2, problem: 'Docker is gone.' }, true)).toBe(
     'Session sandbox: on. Agent commands run in containers. Running now: 2.\nSession sandbox problem: Docker is gone.');
 }, 20_000);
+
+test('a release that would ignore a memory limit refuses one, and never reports it as used', async () => {
+  await expect(runSandbox('memory', dir, '6g')).rejects.toThrow('Run oma upgrade first');
+  expect(readSandboxSetting(oma)).toEqual({});
+  await setSandboxMemory(oma, 6144); // As after going back to an older release.
+  await start();
+  expect(serviceEnv('gateway')).not.toHaveProperty('OMA_SESSION_MEMORY_MB');
+  expect((await runSandbox('status', dir)).text).toContain('up to 6 GB for each container. Not used yet.');
+  // Turned off: a restart would not use the limit, so nothing says it would.
+  const { result, text } = await runSandbox('disable', dir);
+  expect(result).toMatchObject({ enabled: false, memory_mb: 6144, restart_needed: true });
+  expect(text).toContain('Session memory: up to 6 GB for each container, once the sandbox is on.');
+  expect(text).not.toContain('Not used yet');
+}, 20_000);
+
+test('a memory limit fits in Docker, waits for a restart, and then reaches the launcher', async () => {
+  put(`${repo}/hermes_cli/oma_broker/protocol.py`, 'ENV_MEMORY = "OMA_SESSION_MEMORY_MB"\n');
+  await expect(runSandbox('memory', dir, '9g')).rejects.toThrow('Docker has 8192 MB of memory, less than 9 GB');
+  put('down', '');
+  await expect(runSandbox('memory', dir, '6g')).rejects.toThrow("Docker can't be reached");
+  fs.rmSync('down');
+  expect(readSandboxSetting(oma)).toEqual({});
+  await start();
+  expect(serviceEnv('gateway')).not.toHaveProperty('OMA_SESSION_MEMORY_MB');
+
+  const { result, text } = await runSandbox('memory', dir, '6g');
+  expect(result).toEqual({ enabled: true, active: true, memory_mb: 6144, sessions: 0, restart_needed: true });
+  expect(text).toContain('Session memory: up to 6 GB for each container. Not used yet. Run oma restart agent.');
+  expect((await runSandbox('status', dir)).result.restart_needed).toBe(true);
+
+  await stop();
+  await start();
+  for (const service of ['gateway', 'broker']) expect(serviceEnv(service).OMA_SESSION_MEMORY_MB).toBe('6144');
+  expect((await runSandbox('status', dir)).result).toEqual({ enabled: true, active: true, memory_mb: 6144, sessions: 0, restart_needed: false });
+  const back = await runSandbox('memory', dir, 'default');
+  expect(back.result).toEqual({ enabled: true, active: true, sessions: 0, restart_needed: true });
+  expect(back.text).toContain('Session memory: the default limit for each container. Not used yet.');
+}, 40_000);
 
 test('a running Camofox gets the closed network with `oma restart agent`, its usual one back when the sandbox is off, and nothing before', async () => {
   const manifest = JSON.parse(read('.oma/oma-native-stack.json')), pin = JSON.parse(read('.oma/native-install.json')), compose = '.oma/compose.native.yaml';

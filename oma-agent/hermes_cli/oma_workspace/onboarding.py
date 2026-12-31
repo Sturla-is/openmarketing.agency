@@ -15,6 +15,7 @@ from agent.redact import redact_credential_shapes
 from hermes_cli import kanban_db
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_db_connect import connect_closing
+from hermes_cli.oma_campaigns import setup_questions
 from hermes_yaml import YAMLError, safe_load
 from pm.environments import project_python
 
@@ -37,6 +38,10 @@ MAX_FILES = 10  # board.py's limit on files given at onboarding
 # Installing a campaign waits up to four minutes for its agents' browser alone, and board.py bounds each of its steps. The
 # minute a request gets would stop it halfway.
 INSTALL_SECONDS = 60 * 60
+
+
+class _CutOff(WorkspaceError):
+    """The onboarding script ran out of the time it was given."""
 
 
 def revision_keys(cards: list[dict]) -> tuple[str, ...]:
@@ -71,7 +76,7 @@ def _block_reason(conn: sqlite3.Connection, task: kanban_db.Task) -> str:
     return ""
 
 
-def _cards() -> tuple[bool, list[dict]]:
+def _cards(archived: bool = False) -> tuple[bool, list[dict]]:
     board = kanban_db.board_dir(BOARD)
     files = (board, board / "board.json", kanban_db.kanban_db_path(board=BOARD))
     if any(path.is_symlink() for path in files):
@@ -81,7 +86,7 @@ def _cards() -> tuple[bool, list[dict]]:
             return False, []
         with connect_closing(board=BOARD) as conn:
             cards = []
-            for task in kanban_db.list_tasks(conn):
+            for task in kanban_db.list_tasks(conn, include_archived=archived):
                 key = KEY.fullmatch(task.idempotency_key or "")
                 if task.created_by == BOARD and key:
                     cards.append({"key": key[1], "status": task.status, "startedAt": task.started_at,
@@ -117,17 +122,54 @@ def _setups(state: dict, ids: list[str], cards: list[dict]) -> list[dict]:
     return setups
 
 
+def _plan(state: dict) -> list[str]:
+    """The IDs of the plan's campaigns, in its order."""
+    plan = state.get("campaigns")
+    return [cid for cid in plan if isinstance(cid, str) and len(cid) <= 64 and CAMPAIGN_ID.fullmatch(cid)] if isinstance(plan, list) else []
+
+
 def onboarding_progress(home: Path) -> dict:
     exists, cards = _cards()
     state = _state(home) if exists else {}
-    plan = state.get("campaigns")
-    ids = [cid for cid in plan if isinstance(cid, str) and len(cid) <= 64 and CAMPAIGN_ID.fullmatch(cid)] if isinstance(plan, list) else []
+    ids = _plan(state)
     setups = _setups(state, ids, cards)
     return {"state": "ready" if exists else "missing", "cards": cards, "campaignIds": ids, "setup": setups,
             "confirmed": bool(state.get("provisioning_job")) or isinstance(state.get("provisioned"), dict),
             # Of the campaigns the user picked: the ideas they left for later are not being set up.
             "provisioningComplete": bool(setups) and all(entry["state"] == "installed" for entry in setups),
             "provisioningFailed": any(entry["state"] == "failed" for entry in setups)}
+
+
+@contextmanager
+def _at_rest(home: Path):
+    """Whether no run of board.py is changing the plan, in any process; a new one waits meanwhile. A run holds this lock
+    until it ends, and the system frees it when the run is killed."""
+    import fcntl  # OMA runs on Linux and macOS; this module still imports on Windows.
+
+    path = managed_path(home, "oma", "brand", ".onboarding.lock")
+    if not path.is_file():  # no run yet, or the folder was restored without it
+        yield True
+        return
+    with path.open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+def cut_off_setups(home: Path) -> list[str]:
+    """The picked campaigns whose setup ended halfway. A pick is saved first; then the card that writes its plan is made, and
+    its installation is scheduled. A time limit or a restart can come in between, and no plan is written until OMA goes on."""
+    with _at_rest(home) as at_rest:
+        if not at_rest:  # a setup that is still under way isn't cut off
+            return []
+        exists, cards = _cards(archived=True)  # a card that was archived was made, and isn't made again
+        state = _state(home) if exists else {}
+    made, scheduled = {card["key"] for card in cards}, bool(state.get("provisioning_job"))
+    return [entry["campaignId"] for entry in _setups(state, _plan(state), cards)
+            if entry["state"] in ("planning", "blocked") and not (scheduled and entry["card"] in made)]
 
 
 _UNPLANNED = {
@@ -177,8 +219,9 @@ def _run(home: Path, action: str, *args: str, timeout: int = 60) -> dict:
         python = str(interpreter) if interpreter.is_file() else sys.executable
         run_campaign_command(home / "oma", [python, str(script), action, str(home), *args],
                              {"HERMES_HOME": str(home)}, timeout=timeout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise WorkspaceError(502, "oma-agent couldn’t update onboarding. Try again.") from None
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        failure = _CutOff if isinstance(error, subprocess.TimeoutExpired) else WorkspaceError
+        raise failure(502, "oma-agent couldn’t update onboarding. Try again.") from None
     return onboarding_progress(home)
 
 
@@ -282,6 +325,49 @@ def steer_plan_revision(author: str, text: str) -> dict:
     return {"steered": True}
 
 
+def answer_setup_questions(home: Path, author: str, campaign_id: object, answers: object) -> dict:
+    """Save what the owner answered for a campaign they picked, and pass it on to the card that writes its plan. When that
+    plan is written already, the campaign's tools follow the answers at the next look, and its plan at the first start."""
+    setup = next((entry for entry in onboarding_progress(home)["setup"] if entry["campaignId"] == campaign_id), None)
+    if setup is None:
+        raise WorkspaceError(409, "Pick this campaign first, then answer its questions.")
+    try:
+        with open_directory(managed_path(home, "oma", "campaigns", setup["campaignId"])) as folder:
+            config = safe_load(read_file(folder)[0])
+    except (OSError, ValueError, YAMLError, RecursionError):
+        raise WorkspaceError(503, "Could not read the campaign. Try again.") from None
+    if not isinstance(config, dict) or not setup_questions.is_open(home, config):
+        raise WorkspaceError(409, "This campaign already started. Change its tools or its instructions instead.")
+    try:
+        checked = setup_questions.checked(setup_questions.play_questions(home, config), answers)
+    except ValueError as error:
+        raise WorkspaceError(422, str(error)) from None
+    setup_questions.save(home, setup["campaignId"], checked)
+    waiting = setup_questions.unused(home, config, "planned")
+    if (waiting or setup_questions.withdrawn(home, config)) and _tell_planner(
+            setup["card"], author, setup_questions.as_lines(setup_questions.described(home, config, waiting))
+            or "Every question is open again."):
+        setup_questions.mark(home, setup["campaignId"], "planned", waiting)
+    return {"saved": True}
+
+
+def _tell_planner(card: str, author: str, answers: str) -> bool:
+    """Add the answers to the card that writes the campaign's plan; False once it is done."""
+    try:
+        with connect_closing(board=BOARD) as conn:
+            task = next((task for task in kanban_db.list_tasks(conn) if task.created_by == BOARD
+                         and task.idempotency_key == f"onboarding:{card}" and task.status not in ("done", "archived")), None)
+            if task is None:
+                return False
+            # A worker skips notes of its own profile, so this one is the owner's.
+            kanban_db.add_comment(conn, task.id, f"{_text(author, 100) or 'someone'} (owner)",
+                                  f"Setup answers. They replace any earlier ones.\n\n{answers}",
+                                  user_summary="What you answered for this campaign's plan")
+    except (OSError, sqlite3.Error):
+        raise WorkspaceError(503, "Could not update the onboarding board.") from None
+    return True
+
+
 def confirm_onboarding(home: Path, leave_out: object = ()) -> dict:
     """Confirm the plan, leaving out the campaigns the user unticked; the rest are set up paused."""
     progress = _plan_cards(home)
@@ -305,6 +391,19 @@ def setup_campaign(home: Path, campaign_id: object) -> dict:
     progress = _plan_cards(home)
     if not isinstance(campaign_id, str) or campaign_id not in progress["campaignIds"]:
         raise WorkspaceError(422, "Pick a campaign that is in the plan.")
+    try:
+        return _run(home, "setup", campaign_id)
+    except _CutOff:
+        # Once the pick is saved, the install worker makes what is missing: for its owner, OMA is setting it up.
+        progress = onboarding_progress(home)
+        if any(entry["campaignId"] == campaign_id and entry["state"] != "failed" for entry in progress["setup"]):
+            return progress
+        raise
+
+
+def finish_setup(home: Path, campaign_id: str) -> dict:
+    """Go on with a setup that was cut off: what was made stays, and what is missing is added. It gets no more time than a
+    request, because the owner's next pick waits until it ends. What it makes in that time stays for the next try."""
     return _run(home, "setup", campaign_id)
 
 
