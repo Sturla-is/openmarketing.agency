@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, suppress
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from hmac import compare_digest
@@ -22,7 +22,7 @@ from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing, write_txn
 from hermes_cli.oma_campaigns import (
-    account_choice, directory_ledger, launch_campaign, launch_film, mail_guard, platform_rules, product_analytics,
+    account_choice, desktop_delivery, directory_ledger, launch_campaign, launch_film, mail_guard, platform_rules, product_analytics,
     reply_targets, website_changes,
 )
 from hermes_cli.oma_campaigns.directory_catalog import directory_names, get_directory, has_captcha
@@ -1099,6 +1099,7 @@ def approve_publication(home: Path, campaign_id: str, publication_id: str, revis
 def _store_schedule(conn: sqlite3.Connection, publication_id: str, scheduled_at: str | None) -> dict:
     conn.execute("UPDATE publications SET scheduled_at = ?, schedule_version = schedule_version + 1, "
                  "updated_at = ? WHERE id = ?", (scheduled_at, _now(), publication_id))
+    desktop_delivery.forget_move(conn, publication_id)
     return _view(_row(conn, publication_id))
 
 
@@ -1456,6 +1457,17 @@ def _try_enqueue(home: Path, directory: Path, config: dict, record: dict) -> dic
     return record
 
 
+def card_body(config: dict, view: dict) -> str:
+    """What a delivery card tells its publisher about sending this publication."""
+    listing, media = view["kind"] in SUBMISSION_KINDS, view["content"].get("media") or []
+    return _task_body(view["id"], view["revision"], directory_listing=listing, web_listing=listing and not _routed_listing(view),
+                      launch_platform=view["platform"] if view["kind"] == LAUNCH_KIND else None, listing_platform=view["platform"],
+                      captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
+                      pull_request=view["kind"] == PULL_REQUEST_KIND, message=mail_guard.route(view),
+                      film_upload=launch_film.film_item(view) is not None, film_cover=any(item.get("role") == "cover" for item in media),
+                      campaign_files=any(item.get("preview") for item in media))
+
+
 def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, revision: int) -> dict:
     # Serialize attempts for this revision across processes. If Kanban committed before we
     # did, its idempotency key lets us link the original card instead of creating another.
@@ -1468,13 +1480,10 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
             return _view(row)
         publisher, board = _publisher(home, config)
         view = _view(row)
-        directory_listing = view["kind"] in SUBMISSION_KINDS
-        launch = view["platform"] if view["kind"] == LAUNCH_KIND else None
-        web_listing = directory_listing and not _routed_listing(view)
-        if launch:
+        if view["kind"] == LAUNCH_KIND:
             title, summary = (f"Launch product {publication_id}",
                               "Launch the approved product on its board and keep the launch page.")
-        elif directory_listing:
+        elif view["kind"] in SUBMISSION_KINDS:
             title, summary = (f"Submit directory listing {publication_id}",
                               "Submit the approved directory listing and record the result.")
         elif mail_guard.is_message(view):
@@ -1490,14 +1499,7 @@ def _enqueue(home: Path, directory: Path, config: dict, publication_id: str, rev
             task_id = kanban_db.create_task(
                 board_conn, board=board, assignee=publisher, created_by="oma-publications",
                 title=title,
-                body=_task_body(publication_id, revision, directory_listing=directory_listing, web_listing=web_listing,
-                                launch_platform=launch, listing_platform=view["platform"],
-                                captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
-                                pull_request=view["kind"] == PULL_REQUEST_KIND,
-                                message=mail_guard.route(view),
-                                film_upload=launch_film.film_item(view) is not None,
-                                film_cover=any(item.get("role") == "cover" for item in view["content"].get("media") or []),
-                                campaign_files=any(item.get("preview") for item in view["content"].get("media") or [])),
+                body=card_body(config, view),
                 user_summary=summary,
                 idempotency_key=f"oma-publication:{publication_id}:{revision}",
                 publication_hold=_waiting(_schedule(row)),
@@ -1546,7 +1548,7 @@ def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_i
     publisher, board = _publisher(home, config)
     if agent_id != publisher:
         raise PublicationError(403, "Only the campaign publisher can claim publications.")
-    with connect_campaign_data(directory, write=True) as conn:
+    with ExitStack() as unlocked, connect_campaign_data(directory, write=True) as conn:
         row = _row(conn, publication_id)
         _check_revision(row, revision)
         _validate_publish_authority(config, row)
@@ -1559,6 +1561,8 @@ def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_i
             # first step searches the directory for the product, so a form that did go out is not sent twice.
             _active_publisher_task(home, board, publisher, row)
             return {**_with_delivery(config, _view(row)), "claim_token": row["claim_token"]}
+        if desktop_delivery.keeps_record(row):
+            return desktop_delivery.claim(conn, home, campaign_id, config, row, unlocked)
         if row["status"] != "approved":
             raise PublicationError(409, "This revision is not available to publish.")
         if is_listing or _schedule_version(row):
@@ -1582,14 +1586,6 @@ def _missing_comment(draft: dict, result: dict) -> dict:
     note = f"The post is live, but {name} did not take its first comment. Copy that comment from here and add it yourself."
     return {**{key: value for key, value in result.items() if key != "first_comment_error"},
             "note": " ".join(filter(None, (result.get("note"), note)))}
-
-
-def claimed_draft(home: Path, campaign_id: str, task_id: str) -> dict | None:
-    """The approved draft that this delivery card has claimed and not finished yet."""
-    with connect_campaign_data(_campaign(home, campaign_id)[0]) as conn:
-        row = conn.execute(_SELECT + " WHERE p.task_id = ? AND p.status = 'publishing' AND p.approved_at IS NOT NULL",
-                           (task_id,)).fetchone() if conn else None
-        return _view(row) if row else None
 
 
 def linked_publication_task(directory: Path, task_id: str, *, require_human: bool = False,
@@ -1656,6 +1652,7 @@ def retry_publication(home: Path, campaign_id: str, agent_id: str, publication_i
         _check_revision(row, revision)
         if row["status"] != "publishing" or not compare_digest(row["claim_token"] or "", token):
             raise PublicationError(409, "The publisher does not own this claim.")
+        desktop_delivery.check_may_wait(conn, row, reason)
         # Waiting on a person's step (a CAPTCHA only they can clear) is not a platform limit: it never uses up the
         # holds, so a listing is never given up just because nobody was there to answer yet.
         waits = _column(row, "delivery_attempts", 0) + (0 if _person_step(row) else 1)
@@ -1747,6 +1744,8 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
         else:
             if row["status"] != "publishing" or not compare_digest(row["claim_token"] or "", token):
                 raise PublicationError(409, "The publisher does not own this claim.")
+            if asked := desktop_delivery.ask_if_unsure(conn, home, board, row, result):
+                return asked
             _check_first_comment(_chosen(row, json.loads(row["draft"])), result)
             if "account" in result:
                 draft = _chosen(row, json.loads(row["draft"]))
@@ -1771,7 +1770,7 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
                     raise PublicationError(409, "Nobody answered on this card, so only the owner can drop it: ask them "
                                                 "on the card first, or record the error without dropped.")
                 result = {**recorded, "dropped_by": owner, "dropped_at": at}
-            result = {**result, "published_at": at} if status == "published" else result
+            result = {**result, "published_at": desktop_delivery.found_from(conn, row) or at} if status == "published" else result
             # Keep only the digest on a settled claim so a receipt can be replayed, but the token cannot be read back.
             conn.execute("UPDATE publications SET status = ?, claim_token = ?, result = ?, updated_at = ? WHERE id = ?",
                          (status, receipt_key, json.dumps(result), at, publication_id))
@@ -1788,11 +1787,9 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
     if result.get("next_step") in SKIP_STEPS and view.get("kind") == "directory-listing":
         from .directory_existing import ExistingListingError, skip
 
-        try:
+        with suppress(ExistingListingError):
             skip(home, campaign_id, view["platform"], SKIP_STEPS[result["next_step"]], detail=result["error"][:500],
                  how="publisher")
-        except ExistingListingError:
-            pass
     return {**_with_block_card(product_analytics.publication_finished(home, view)), **launch_page}
 
 

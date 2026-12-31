@@ -24,7 +24,7 @@ from urllib.parse import quote, urljoin, urlsplit
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
-from hermes_cli.oma_campaigns import publications
+from hermes_cli.oma_campaigns import desktop_delivery, publications
 from hermes_cli.oma_campaigns.directory_live import LiveBrowserError, _Camofox, _same_site, real_browser
 
 _LOG = logging.getLogger(__name__)
@@ -176,8 +176,9 @@ def on_site(step: dict) -> dict:
 def prepare(home: Path, campaign_id: str, url: str, submit: str = "") -> dict | None:
     """Keep the filled page on ``url`` for the owner's tick: its check as the add-on saw it, or ``status`` and ``message``
     when the publisher has something to do first. None when a tick elsewhere can't work, because the page has another kind
-    of check or this browser has no add-on; the page is then as the publisher left it, for a person to work in."""
-    if real_browser(home, campaign_id):
+    of check or this browser has no add-on; the page is then as the publisher left it, for a person to work in. Nor on the
+    owner's own computer: the Console is only in OMA's window there, so their browser has no bookmark and no sign-in for it."""
+    if desktop_delivery.desktop() or real_browser(home, campaign_id):
         return None
     try:
         browser = _Page(home, campaign_id)

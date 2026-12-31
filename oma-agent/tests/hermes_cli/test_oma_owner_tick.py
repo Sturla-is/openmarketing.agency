@@ -349,6 +349,20 @@ def test_any_other_check_is_still_solved_in_the_publishers_page(home, browser, r
     assert browser.kept == {}
 
 
+def test_on_the_owners_own_computer_every_check_is_solved_in_oma_s_window(home, browser, monkeypatch):
+    # The Console is only in the app's window there: the owner's browser has no bookmark for it and isn't signed in to it.
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    publication_id, token = _claimed_browser_listing(home)
+    browser.tabs = {"t-1": SUBMIT}
+    answer = publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Solve the CAPTCHA on Tracxn", "Submit", wait=0)
+    assert answer["status"] == "waiting" and browser.tabs == {"t-1": SUBMIT} and browser.kept == {}
+    assert publications.get_publication(home, "demo", PUBLISHER, publication_id)["status"] == "publishing"
+    browser.tabs = {"t-1": SIGN_UP}
+    asked = publications.ask_browser_step(home, "demo", PUBLISHER, _sign_up_card(), SIGN_UP, "Solve the Turnstile", "Create account")
+    assert "OMA's browser is open on toolhub.example" in asked["block_card"]["reason"]
+    assert browser.tabs == {"t-1": SIGN_UP} and browser.kept == {} and _states(home) == []
+
+
 def test_a_step_from_before_oma_restarted_gives_way_to_the_tick(home, browser):
     # Index by Dodo Payments, 29 December: OMA was updated while the owner was asked in its own page. The card's next run
     # asked again, and Approvals kept showing that page instead of the bookmark.

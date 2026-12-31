@@ -1,5 +1,7 @@
 """Read the OMA lifecycle latch at the native admission boundaries."""
 
+from contextlib import AbstractContextManager, nullcontext
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -42,10 +44,23 @@ def _blocked(home: Path, campaign: str, *, profile: str | None = None,
         # A pull request's merge card is created blocked and runs only once a person unblocks it with their decision.
         return False
     if task_id is not None and (mode == "control" or publication_task):
+        # Not at the top: they load 500 more modules, and every process asks here whether its profile is paused.
+        from hermes_cli.oma_campaigns import desktop_delivery
         from hermes_cli.oma_campaigns.publications import linked_publication_task
-        return not linked_publication_task(path.parent, task_id, require_human=mode != "yolo", config=run,
-                                           require_unclaimed=mode == "control" or publication_release)
+        control, desktop = mode == "control", desktop_delivery.desktop()
+        linked = linked_publication_task(path.parent, task_id, require_human=mode != "yolo", config=run,
+                                         require_unclaimed=publication_release or (control and not desktop))
+        return not linked or (desktop and not desktop_delivery.may_run(path.parent, task_id, control=control))
     return False
+
+
+def one_pass() -> AbstractContextManager[None]:
+    """Around one pass over a board: on the owner's computer its checks share one look at the late posts."""
+    if os.environ.get("OMA_DESKTOP") != "1":
+        return nullcontext()
+    from hermes_cli.oma_campaigns import desktop_delivery
+
+    return desktop_delivery.one_look()
 
 
 def profile_work_paused(home: Path, *, cron: bool = False) -> bool:

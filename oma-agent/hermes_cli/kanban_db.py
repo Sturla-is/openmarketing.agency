@@ -38,6 +38,7 @@ from hermes_cli.kanban_constants import (
     VALID_STATUSES,
 )
 from hermes_cli.kanban_db_project_link import board_project_link, lookup_project, project_from_source_task
+from hermes_cli.oma_campaigns.admission import one_pass
 from tools.toolsets import get_toolset_names
 from utils import unlink_files_older_than
 
@@ -2060,7 +2061,7 @@ def recompute_ready(conn: sqlite3.Connection, failure_limit: int | None = None) 
     if failure_limit is None:
         failure_limit = DEFAULT_FAILURE_LIMIT
     promoted = 0
-    with write_txn(conn):
+    with write_txn(conn), one_pass():
         promoted += _release_held_publications(conn)
         # Before the todo scan so a wake landing in ``todo`` is promoted this call.
         promoted += wake_due_scheduled(conn, int(time.time()))
@@ -4012,10 +4013,9 @@ def hold_publication_task(
         return True
 
 
-def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> bool:
-    """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the
-    caller's board transaction: its approval was undone, so it never runs, and archiving starts no follow-up. False
-    when it is running, closed or claimed meanwhile."""
+def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str, *, reason: str = "publication approval undone") -> bool:
+    """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the caller's
+    board transaction, without a follow-up. ``reason``: why it never runs. False when it is running, closed or claimed."""
     with write_txn(conn, allow_nested=True):
         cur = conn.execute(
             """
@@ -4031,7 +4031,7 @@ def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> boo
         )
         if cur.rowcount != 1:
             return False
-        _append_event(conn, task_id, "archived", {"reason": "publication approval undone"})
+        _append_event(conn, task_id, "archived", {"reason": reason})
         return True
 
 
