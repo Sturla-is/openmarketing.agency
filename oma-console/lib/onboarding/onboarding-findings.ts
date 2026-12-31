@@ -172,6 +172,13 @@ function paragraphs(lines: string[]) {
 const numbering = /^(\d+(\.\d+)*[.)]|\d+(\.\d+)+|[IVX]+\.)\s+/;
 const skipHeadings = /^(sources?|references?|method(ology)?|notes?|appendix|open questions|contents|estimates?|coverage|limits|conflicts|caveats)\b/i;
 
+/** Where a report sums itself up, such as "At a glance". */
+const overview = /^(at a glance|in brief|in short|highlights|key (facts|findings|points|takeaways)|(executive )?summary|tl;?dr)\b/i;
+/** Links in brackets after a claim, "([IAB, Jan 2026](https://…); [Statista](https://…))": the full report has them. */
+const citations = /\s*\((?:\[[^\]]+\]\([^()\s]*\)[\s;,]*)+\)/g;
+/** A sub-heading that states something. A short one without a figure, such as "Cost pressure", only names a topic. */
+const states = (heading: string) => /\d/.test(heading) || heading.split(/\s+/).length > 5;
+
 const implications = /what (this|it) means|implications?|so what|takeaways?|recommendations?|for (the )?campaigns?/i;
 
 /** Market highlights: the report's headline facts, and what they mean for the brand. */
@@ -181,13 +188,15 @@ export function marketFinding(markdown: string): Finding | null {
   const meaning = usable.filter(({ heading }) => implications.test(heading));
   const evidence = usable.filter((section) => !meaning.includes(section));
   // Reports headline findings as sub-headings, or as a bold lead on each bullet.
-  const subheadings = evidence.filter(({ level }) => level === 3).map(({ heading }) => heading.replace(numbering, "").trim());
+  const subheadings = evidence.filter(({ level }) => level === 3).map(({ heading }) => heading.replace(numbering, "").trim()).filter(states);
   const leads = evidence.flatMap(({ body }) => rawBullets(body).filter((raw) => /^\*\*/.test(raw.trim())).map(highlight));
-  const facts = [...new Set([...(subheadings.length >= 2 ? subheadings : []), ...leads])].filter(Boolean).slice(0, 3);
-  const means = [...new Set(meaning.flatMap(({ body }) => rawBullets(body).map(highlight)))].filter(Boolean).slice(0, 3);
+  const glance = usable.filter(({ heading }) => overview.test(heading.replace(numbering, ""))).flatMap(({ body }) => rawBullets(body));
+  const facts = [...new Set(glance.length ? glance.map((raw) => highlight(raw.replace(citations, ""))) : [...(subheadings.length >= 2 ? subheadings : []), ...leads])].filter(Boolean).slice(0, 3);
+  const means = [...new Set([...meaning.flatMap(({ body }) => rawBullets(body).map(highlight)), ...(meaning.length ? [] : tableMeanings(markdown))])]
+    .filter(Boolean).slice(0, 3);
   const takeaway = all.flatMap(({ body }) => paragraphs(body))
     .find((text) => /^(read|takeaway|so what|bottom line|summary|key takeaway)\s*[:—–-]/i.test(text));
-  const summary = capitalized(takeaway?.replace(/^[^:—–-]+[:—–-]\s*/, "") ?? labelled(usable) ?? "");
+  const summary = capitalized(takeaway?.replace(/^[^:—–-]+[:—–-]\s*/, "") ?? labelled(usable) ?? evidenceOf(glance[0]) ?? "");
   const groups = [
     { label: "Key facts", items: facts },
     { label: "What it means for you", items: means },
@@ -196,6 +205,28 @@ export function marketFinding(markdown: string): Finding | null {
   const stats = sized.length ? sized : measuredStats(markdown);
   if (!groups.length && !summary && !stats.length) return null;
   return { step: "market", title: "Your market", summary: clip(summary, maxSummary), tags: [], groups, stats, report: true };
+}
+
+/** What an overview's bullet says after its bold lead, without the citations: the sentence with the figures. */
+function evidenceOf(raw: string | undefined) {
+  const text = raw && plainText(raw.replace(/^\*\*.+?\*\*\s*/, "").replace(citations, ""));
+  return text ? firstSentence(text) : undefined;
+}
+
+/** "Marketing agencies: Highest willingness to pay." from the first table with a "What it means for …" column. */
+function tableMeanings(markdown: string) {
+  const lines = markdown.split(/\r?\n/);
+  const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => plainText(cell));
+  const start = lines.findIndex((line, index) => /^\s*\|.*what (this|it) means/i.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[index + 1] ?? ""));
+  if (start < 0) return [];
+  const at = cells(lines[start]).findIndex((cell) => /what (this|it) means/i.test(cell));
+  const rest = lines.slice(start + 2);
+  const end = rest.findIndex((line) => !/^\s*\|/.test(line));
+  return (end < 0 ? rest : rest.slice(0, end)).flatMap((line) => {
+    const row = cells(line);
+    const name = row[0].replace(/\s*\([^)]*\)\s*$/, "");
+    return at > 0 && name && row[at] ? [clip(`${name}: ${firstSentence(row[at])}`, maxPoint)] : [];
+  });
 }
 
 const capitalized = (text: string) => text && text[0].toUpperCase() + text.slice(1);
@@ -244,7 +275,7 @@ function measuredStats(markdown: string): MarketStat[] {
   return stats;
 }
 
-const money = /(?:USD|US\$|\$|€|EUR|£|GBP)\s?([\d,]+(?:\.\d+)?)\s?(trillion|billion|million|bn|tn|[TBMK])\b/i;
+const money = /(?:USD|US\$|\b[A-Z]{1,2}\$|\$|€|EUR|£|GBP)\s?([\d,]+(?:\.\d+)?)\s?(trillion|billion|million|bn|tn|[TBMK])\b/i;
 const growth = /(\d+(?:\.\d+)?)(?:\s?[–-]\s?(\d+(?:\.\d+)?))?\s?%/;
 const scale: Record<string, string> = { trillion: "T", tn: "T", t: "T", billion: "B", bn: "B", b: "B", million: "M", m: "M", k: "K" };
 
@@ -252,7 +283,9 @@ const scale: Record<string, string> = { trillion: "T", tn: "T", t: "T", billion:
 function amount(text: string) {
   const match = money.exec(text);
   if (!match) return "";
-  const sign = /€|EUR/i.test(match[0]) ? "€" : /£|GBP/i.test(match[0]) ? "£" : "$";
+  // "R$42.7B" and "A$3B" are not US dollars.
+  const dollar = /^([A-Z]{1,2})\$/i.exec(match[0])?.[1].toUpperCase();
+  const sign = dollar && dollar !== "US" ? `${dollar}$` : /€|EUR/i.test(match[0]) ? "€" : /£|GBP/i.test(match[0]) ? "£" : "$";
   const value = Number(match[1].replace(/,/g, ""));
   if (!Number.isFinite(value)) return "";
   const shown = value >= 100 ? Math.round(value).toString() : Number(value.toFixed(1)).toString();
@@ -266,7 +299,7 @@ export function marketStats(markdown: string): MarketStat[] {
     if (!/^\s*\|/.test(lines[start]) || !/^\s*\|[\s:|-]+\|\s*$/.test(lines[start + 1] ?? "")) continue;
     const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => plainText(cell));
     const header = cells(lines[start]).map((cell) => cell.toLowerCase());
-    const valueAt = header.findIndex((cell) => /value|size|market|revenue|sales|2025|2026/.test(cell) && !/forecast|source|type/.test(cell));
+    const valueAt = header.findIndex((cell, index) => index > 0 && /value|size|figure|market|revenue|sales|2025|2026/.test(cell) && !/forecast|source|type/.test(cell));
     const growthAt = header.findIndex((cell) => /cagr|growth/.test(cell));
     if (valueAt <= 0) continue;
     const rows = [];
@@ -285,6 +318,26 @@ export function marketStats(markdown: string): MarketStat[] {
     return picked.map(({ value, label, note }) => ({ value, label, note }));
   }
   return [];
+}
+
+/** The agent's own files, by the address its reports give them: `research/website.md`, `../knowledge-base.md`. */
+const ownFile = String.raw`(?:\.{1,2}/)*(?:(?:research|search|design)/[\w./-]*|knowledge-base\.md)`;
+const ownLink = new RegExp(String.raw`\[([^\]]+)\]\((?:\.{1,2}/)*(?:research|search|design|knowledge-base)\b[^)\s]*\)`, "g");
+const ownCode = new RegExp("`(" + ownFile + ")`", "g");
+// Written without code marks, only a file counts, and never the end of a web address.
+const ownPlain = /(?<![\w/.-])(?<!\]\()(?:\.{1,2}\/)*(?:(?:research|search|design)\/[\w./-]*?|knowledge-base)\.(?:md|ya?ml|json)\b/g;
+const fileNames: Record<string, string> = {
+  "knowledge-base": "brand profile", market: "market report", search: "search report", creatives: "social analysis", design: "the design guide",
+};
+
+/** A report for reading in the Console: files only the agent can open go by what they hold, such as "website notes". */
+export function readableReport(markdown: string) {
+  const named = (path: string) => {
+    const file = path.replace(/\/+$/, "").split("/").at(-1)!.replace(/\.\w+$/, "").toLowerCase();
+    return fileNames[file] ?? `${file.replace(/[-_]+/g, " ")} notes`;
+  };
+  return markdown.replace(ownLink, (_, label: string) => new RegExp(`^${ownFile}$`).test(label.replace(/`/g, "")) ? named(label.replace(/`/g, "")) : label)
+    .replace(ownCode, (_, path: string) => named(path)).replace(ownPlain, named);
 }
 
 /** Social highlights from the creatives summary: what was collected, where, and what is working. */

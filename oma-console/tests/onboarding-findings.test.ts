@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  brandFinding, clip, marketFinding, marketStats, platformName, plainText, playbookFinding, postsFinding, searchFinding,
+  brandFinding, clip, marketFinding, marketStats, platformName, plainText, playbookFinding, postsFinding, readableReport, searchFinding,
 } from "../lib/onboarding/onboarding-findings";
 import { phaseHome } from "../lib/onboarding/onboarding-progress";
 
@@ -119,6 +119,50 @@ test("without a takeaway or size table, the lead is the first labelled point and
     { value: "40%", label: "fully electronic", note: "" },
   ]);
   assert.deepEqual(finding.groups, [{ label: "Key facts", items: ["A new procedure review or a recurring resubmission."] }]);
+});
+
+test("a report that sums itself up gives its figures, and its topic headings are no findings", () => {
+  const finding = marketFinding(`# Acme market research
+
+## At a glance
+
+- **Spend is large and still growing.** U.S. ad revenue reached $294.6B in 2025, up 13.9% ([IAB, 16 Apr 2026](https://a.example/r.pdf)), and is still rising. More.
+- **Costs keep rising.** The average lead costs $27.66 ([B](https://b.example); [C](https://c.example)).
+
+## Segments
+
+| Segment | Evidence | What it means for Acme | Type |
+| --- | --- | --- | --- |
+| Small businesses (SMBs) | 36 million | Largest pool by count. Mostly low budget. | Fact |
+| Agencies | 7,463 | Highest willingness to pay. | Fact |
+
+## Demand
+
+### Ad market size
+
+| Market | Figure | Source |
+| --- | --- | --- |
+| United States | $294.6B in 2025 | IAB |
+| Brazil | R$42.7B in 2025 | IAB |
+
+### Cost pressure
+`)!;
+  assert.equal(finding.summary, "U.S. ad revenue reached $294.6B in 2025, up 13.9%, and is still rising.");
+  assert.deepEqual(finding.groups, [
+    { label: "Key facts", items: ["Spend is large and still growing.", "Costs keep rising."] },
+    { label: "What it means for you", items: ["Small businesses: Largest pool by count.", "Agencies: Highest willingness to pay."] },
+  ]);
+  assert.deepEqual(finding.stats, [{ value: "$295B", label: "United States", note: "" }, { value: "R$42.7B", label: "Brazil", note: "" }]);
+  assert.equal(marketFinding("# Market\n\n### Cost pressure\n\n### AI creative adoption\n"), null);
+});
+
+test("a report names what the agent's files hold, and leaves the site's own addresses", () => {
+  assert.equal(readableReport("Detail: `research/website.md`, `research/website-integrations.md`. See `knowledge-base.md`, [knowledge-base.md](../knowledge-base.md) and [the data](search/queries.json)."),
+    "Detail: website notes, website integrations notes. See brand profile, brand profile and the data.");
+  assert.equal(readableReport("A design system in design/DESIGN.md, and the sample (research/search.md) and research/market.md."),
+    "A design system in the design guide, and the sample (search report) and market report.");
+  const kept = "https://a.example/research/x.md, search/seo tips. Free tools (`/ad-copy-analyzer`), `robots.txt`, [research](https://a.example/research/x.md).";
+  assert.equal(readableReport(kept), kept);
 });
 
 test("a labelled point keeps its label when the text only continues it, and source marks stay in the report", () => {

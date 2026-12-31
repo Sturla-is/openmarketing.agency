@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import {
-  brandFinding, marketFinding, playbookFinding, postsFinding, searchFinding,
+  brandFinding, marketFinding, playbookFinding, postsFinding, readableReport, searchFinding,
   type CampaignPreview, type Finding, type FindingStep, type PostPreview, type SearchFoundation,
 } from "@/lib/onboarding/onboarding-findings";
 import { agentRole, onboardingView, phaseHome, siteLabel, type OnboardingView, type ResearchActivity } from "@/lib/onboarding/onboarding-progress";
@@ -255,18 +255,20 @@ function reportDocument(brand: SavedBrand, step: "market" | "search" | "posts") 
     : step === "search" ? title === "Search foundation" || path === "research/search.md" : path === "research/own/creatives.md");
 }
 
+const readable = (markdown: string | undefined) => readableReport(markdown ?? "").trim() || null;
+
 /** The full report a finished step saved, as Markdown, or null when it isn't there yet. */
 export async function readOnboardingReport(step: FindingStep): Promise<string | null> {
   const workspace = await loadAgentWorkspace();
   if (workspace.error || !workspace.records) throw new WorkspaceRequestError(503, workspace.error ?? "Connect oma-agent to read the report.");
-  if (step === "playbook") return playbookOf(workspace.records)?.strategy.trim() || null;
+  if (step === "playbook") return readable(playbookOf(workspace.records)?.strategy);
   const brand = workspace.records.brands[0];
   if (!brand) return null;
-  if (step === "brand") return brand.knowledge.trim() || null;
+  if (step === "brand") return readable(brand.knowledge);
   const document = reportDocument(brand, step);
   if (!document) return null;
   const loaded = await loadBrandDocument(brand.id, document.id);
-  return loaded.document?.content.trim() || null;
+  return readable(loaded.document?.content);
 }
 
 /** One collected post image, as bytes and media type. */

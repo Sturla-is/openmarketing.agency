@@ -74,11 +74,13 @@
   justify-content: flex-end;
   gap: 10px;
   min-height: 0;
-  margin-bottom: var(--boat-clear);
+  /* Room at the sides and below for shadows and the next button's ring, which the clipping would cut. */
+  --room: 16px;
+  margin: 0 calc(-1 * var(--room)) calc(var(--boat-clear) - var(--room));
   /* A long stream gives up its oldest thoughts at the top rather than pushing the boat's place. */
   overflow: hidden;
   mask-image: linear-gradient(180deg, transparent 0, #000 24px);
-  padding-top: 24px;
+  padding: 24px var(--room) var(--room);
 }
 .flow-think > * { flex: none; }
 .flow-think-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -118,6 +120,10 @@
 }
 .flow-coffee p { margin: 0; color: #4d4d4d; font-size: 14px; font-weight: 500; line-height: 15px; letter-spacing: -0.01em; }
 .flow-coffee strong { display: block; margin-bottom: 4px; color: #7f614a; font-size: 16px; font-weight: 800; line-height: 18px; }
+.flow-notice { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; padding: 0; border: 0; background: none; color: #7f614a; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.25; text-align: left; }
+.flow-notice svg { flex: none; }
+button.flow-notice { cursor: pointer; }
+button.flow-notice:hover { text-decoration: underline; }
 .flow-coffee-cup { position: relative; flex: none; width: 68px; height: 60px; }
 .flow-coffee-mug { position: absolute; inset: 0; animation: flow-coffee-sway 2s ease-in-out infinite; }
 .flow-coffee-mug img { display: block; }
@@ -153,7 +159,17 @@
 .flow-thought[data-tone="warning"] svg { flex: none; margin-top: 3px; }
 .flow-thought[data-tone="warning"] p, .flow-thought[data-tone="warning"] form { margin: 0; }
 .flow-thought[data-tone="warning"] a, .flow-thought[data-tone="warning"] button { color: inherit; font-weight: 700; text-decoration: underline; }
-.flow-think-next { box-sizing: border-box; width: 280px; height: 38px; border-radius: 12px; }
+/* The way on, once the plan is ready: larger than the page's other buttons, with a ring that keeps calling. */
+.flow-think-next.ds-cushion {
+  box-sizing: border-box;
+  width: 280px;
+  height: 50px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  animation: flow-next-ring 2s ease-out infinite;
+}
+.flow-think-next svg { animation: flow-next-arrow 2s ease-in-out infinite; }
 .flow-log-open {
   padding: 0;
   border: 0;
@@ -396,6 +412,7 @@
   background: var(--harbor-sky-top);
   color: var(--ds-label);
 }
+.flow-post-words { display: -webkit-box; overflow: hidden; margin: 6px; color: var(--ds-ink); font-size: 11px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .flow-post-media img { width: 100%; height: 100%; object-fit: cover; }
 .flow-post-top { position: absolute; top: 4px; left: 4px; padding: 1px 5px; border-radius: 4px; background: #000; color: #fff; font-size: 9px; }
 .flow-post-title { overflow: hidden; color: var(--ds-ink); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -420,6 +437,7 @@
 .flow-campaigns .flow-channels { gap: 6px; }
 .flow-report { max-height: min(70vh, 720px); overflow-y: auto; }
 .flow-read[data-tint] { background: var(--harbor-deep); }
+.flow-report-at { color: var(--ds-label); font-size: 13px; }
 .flow-log-scroll { max-height: min(60vh, 520px); overflow-y: auto; }
 /* How far it is read, along the dialog's top edge; the dialog's corners clip it. */
 .flow-read { position: absolute; top: 0; left: 0; width: 100%; height: 5px; background: var(--ds-ink); transform: scaleX(var(--read)); transform-origin: 0 50%; pointer-events: none; }
@@ -432,6 +450,8 @@
 .flow-research-page[data-sail-in] :is(.flow-think, .flow-cards) { animation: ds-rise 0.6s var(--out) 4.2s both; }
 
 @keyframes flow-think-pulse { 50% { opacity: 0.25; } }
+@keyframes flow-next-ring { from { box-shadow: 0 0 0 0 rgba(27, 27, 34, 0.45); } 70%, to { box-shadow: 0 0 0 12px rgba(27, 27, 34, 0); } }
+@keyframes flow-next-arrow { 50% { transform: translateX(4px); } }
 @keyframes flow-coffee-sway { 50% { translate: 0 -2px; } }
 @keyframes flow-coffee-steam {
   0% { opacity: 0; translate: 0 4px; animation-timing-function: ease-out; }
@@ -489,7 +509,7 @@
   /* Content scrolls past the boat here, so the boat goes back behind it. */
   .ds-sea.flow-calm-boat-layer { z-index: 0; }
   .flow-research { grid-template-columns: minmax(0, 1fr); row-gap: 28px; padding: 24px 24px 200px; }
-  .flow-think { margin-bottom: 0; overflow: visible; mask-image: none; padding-top: 0; }
+  .flow-think { margin: 0; overflow: visible; mask-image: none; padding: 0; }
   .flow-board { max-width: none; padding-top: 0; overflow: visible; }
   .flow-thoughts { flex-direction: row; flex-wrap: wrap; }
   .flow-think[data-ready] .flow-thought:not([data-tone="warning"]):nth-last-child(n + 4) { display: none; }
@@ -506,5 +526,6 @@
   .flow-research-page[data-sail-in] :is(.flow-topbar, .flow-board h1, .flow-think, .flow-cards) { animation: none; }
   .flow-party-stage, .flow-party-win, .flow-party-art, .flow-party-art img { animation: none; }
   .flow-party-paper { display: none; }
+  .flow-think-next.ds-cushion, .flow-think-next svg { animation: none; }
   .flow-meter-bar > span, .flow-slot { transition: none; }
 }

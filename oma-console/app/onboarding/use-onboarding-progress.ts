@@ -1,4 +1,4 @@
-/** Live onboarding progress for the research and plan screens: polled every few seconds, paused in background tabs. */
+/** Live onboarding progress for the research and plan screens: polled every few seconds, paused in background tabs unless asked not to. */
 
 "use client";
 
@@ -8,8 +8,12 @@ import { useEffect, useState } from "react";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 
 const pollMs = 3_000;
+const backgroundPollMs = 15_000;
 
-export function useOnboardingProgress(initial?: OnboardingProgress) {
+export function useOnboardingProgress(initial?: OnboardingProgress, { background = false }: {
+  /** Keep reading while the tab is in the background, for a notification. */
+  background?: boolean;
+} = {}) {
   const router = useRouter();
   const [progress, setProgress] = useState(initial);
   const [offline, setOffline] = useState(!initial);
@@ -22,7 +26,7 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
     async function poll() {
       clearTimeout(timer);
       if (disposed) return;
-      if (!document.hidden) {
+      if (!document.hidden || background) {
         try {
           const response = await fetch("/api/onboarding", { cache: "no-store" });
           if (response.status === 401) return router.replace("/login");
@@ -41,7 +45,7 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
           }
         }
       }
-      if (!disposed) timer = setTimeout(poll, pollMs);
+      if (!disposed) timer = setTimeout(poll, document.hidden ? backgroundPollMs : pollMs);
     }
     timer = setTimeout(poll, looks ? 0 : pollMs);
     const resume = () => { if (!document.hidden) void poll(); };
@@ -51,7 +55,7 @@ export function useOnboardingProgress(initial?: OnboardingProgress) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [router, looks]);
+  }, [router, looks, background]);
 
   /** `problem`: what the Console says is wrong while `offline`. `look` reads again at once. */
   return { progress, offline, problem, look: () => setLooks((value) => value + 1) };

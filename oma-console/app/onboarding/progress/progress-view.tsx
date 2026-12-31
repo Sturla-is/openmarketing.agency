@@ -6,10 +6,10 @@
 
 "use client";
 
-import { ArrowRight, Heart, Image as ImageIcon, MessageCircle, TriangleAlert, X, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, BellRing, Heart, Image as ImageIcon, MessageCircle, TriangleAlert, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import { leaveSetup } from "@/app/actions/leave-setup";
 import { retryProjectSetup } from "@/app/actions/project-setup";
@@ -19,9 +19,10 @@ import {
 import { captureUsage } from "@/components/shell/product-analytics";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import { markCelebrated, wasCelebrated, winOf } from "@/lib/onboarding/celebration";
-import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding/onboarding-findings";
+import { platformName, type CampaignPreview, type Finding, type FindingStep, type MarketStat, type PostPreview } from "@/lib/onboarding/onboarding-findings";
 import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
 import { plainActions } from "@/lib/onboarding/plain-actions";
+import { askForNotice, readyNotice, sendNotice, subscribeToNotice, type ReadyNotice } from "@/lib/onboarding/ready-notice";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 import { DesktopMode, useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
 import { stillStarting } from "@/lib/desktop/plain-words";
@@ -95,7 +96,8 @@ export function ProgressView({ initial, site, desktop = false }: {
   desktop?: boolean;
 }) {
   const router = useRouter();
-  const { progress, offline, problem, look } = useOnboardingProgress(initial);
+  const notice = useSyncExternalStore<ReadyNotice>(subscribeToNotice, readyNotice, () => "unsupported");
+  const { progress, offline, problem, look } = useOnboardingProgress(initial, { background: notice === "on" });
   const now = useNow();
   const ready = progress?.phase === "review";
   const confirmed = progress?.phase === "launching" || progress?.phase === "saved";
@@ -115,7 +117,21 @@ export function ProgressView({ initial, site, desktop = false }: {
   const name = progress?.brandName ?? site;
   useTabTitle(ready ? `✓ Your plan is ready · ${name}` : `(${done}/${steps.length}) Researching ${name}`);
 
+  // An owner who asked is told when the plan is ready or a step stops, not what was so when the page opened.
+  const stuck = steps.find(({ state }) => state === "blocked")?.label ?? "";
+  const known = useRef<{ ready: boolean; stuck: string } | null>(null);
+  const loaded = progress !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
+    const before = known.current;
+    known.current = { ready, stuck };
+    if (!before) return;
+    if (ready && !before.ready) sendNotice("Your marketing plan is ready", `Open OMA to pick campaigns for ${name}.`, true);
+    else if (stuck && stuck !== before.stuck) sendNotice("OMA needs you", `${stuck} needs attention before the research can go on.`, false);
+  }, [loaded, ready, stuck, name]);
+
   const found = new Map((progress?.findings ?? []).map((finding) => [finding.step, finding]));
+  const reports = steps.flatMap(({ id, state }) => id !== "campaigns" && state === "done" && found.get(id)?.report ? [id] : []);
   // Opened from the start form, the top bar and the plan fade in as the sea settles (the sea is the page's).
   const sailing = useSailIn();
 
@@ -123,7 +139,7 @@ export function ProgressView({ initial, site, desktop = false }: {
     <DesktopMode.Provider value={desktop}><div className="flow-research-page" data-sail-in={sailing || undefined}>
       <TopBar progress={progress} steps={steps} ready={ready} now={now} />
       <div className="flow-research">
-        <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} site={site} />
+        <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} site={site} notice={notice} />
         <main id="main-content" tabIndex={-1} className="flow-board" aria-labelledby="flow-board-title">
           <h1 id="flow-board-title">{ready ? "Your marketing plan" : `Researching ${name}`}</h1>
           <ol className="flow-cards">
@@ -134,7 +150,7 @@ export function ProgressView({ initial, site, desktop = false }: {
           </ol>
         </main>
       </div>
-      {report && <FullReport step={report} onClose={() => setReport(null)} />}
+      {report && <FullReport step={report} reports={reports} onStep={openReport} onClose={() => setReport(null)} />}
     </div>
     {!confirmed && <Celebration steps={steps} findings={found} paused={report !== null} onReport={openReport} />}</DesktopMode.Provider>
   );
@@ -148,7 +164,7 @@ function TopBar({ progress, steps, ready, now }: {
   const running = steps.filter(({ state }) => state === "running" && now !== null);
   // The bar slows down as it fills: half way at a real run's length, about twice the usual one, and never full before the
   // step is done, so a slow step still moves and doesn't look finished.
-  const fill = ready || !running.length ? 0 : Math.max(0.04, running.reduce((sum, step) => {
+  const fill = ready ? 1 : !running.length ? 0 : Math.max(0.04, running.reduce((sum, step) => {
     const spent = Math.max(0, now! - (step.startedAt ?? now!));
     return sum + spent / (spent + 2 * typicalMs[step.id === "campaigns" ? "playbook" : step.id]);
   }, 0) / running.length);
@@ -174,9 +190,9 @@ function TopBar({ progress, steps, ready, now }: {
 }
 
 /** OMA's thoughts: what the research workers are doing, then what they found, then the way on. */
-function Thinking({ progress, steps, ready, offline, problem, look, now, site }: Lost & {
+function Thinking({ progress, steps, ready, offline, problem, look, now, site, notice }: Lost & {
   progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null;
-  site: string;
+  site: string; notice: ReadyNotice;
 }) {
   const starts = steps.flatMap(({ startedAt }) => startedAt === null ? [] : [startedAt]);
   const ends = steps.flatMap(({ completedAt }) => completedAt === null ? [] : [completedAt]);
@@ -200,7 +216,7 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
 
   return (
     <aside className="flow-think" aria-label="What OMA is doing" data-ready={ready || undefined}>
-      {waiting && <Coffee />}
+      {waiting && <Coffee notice={notice} />}
       <div className="flow-think-top">
         <p className="flow-think-head" data-ready={ready || undefined}>
           <span className="flow-think-dot" aria-hidden="true" />{ready ? "Plan ready" : "Thinking"}{time && <>&nbsp;&nbsp;·&nbsp;&nbsp;{time}</>}
@@ -256,8 +272,10 @@ function Celebration({ steps, findings, paused, onReport }: {
       if (document.visibilityState !== "visible") { caughtUp.current = false; return; }
       timer = setTimeout(() => {
         const news = finished.split(" ").filter((key) => !wasCelebrated(key));
-        const next = caughtUp.current ? news[0] : news.at(-1);
-        for (const key of caughtUp.current ? news.slice(0, 1) : news) markCelebrated(key);
+        // The playbook and the campaigns can finish together: the finished plan is then the one moment.
+        const finale = news.find((key) => key.startsWith("campaigns:"));
+        const next = finale ?? (caughtUp.current ? news[0] : news.at(-1));
+        for (const key of caughtUp.current && !finale ? news.slice(0, 1) : news) markCelebrated(key);
         caughtUp.current = true;
         if (next) setShowing(next.split(":")[0] as StepId);
       }, 700);
@@ -304,7 +322,7 @@ function Celebration({ steps, findings, paused, onReport }: {
 }
 
 /** The wait is long enough for a coffee: a steaming cup, and that nobody has to sit and watch. */
-function Coffee() {
+function Coffee({ notice }: { notice: ReadyNotice }) {
   return (
     <div className="flow-coffee">
       <span className="flow-coffee-cup" aria-hidden="true">
@@ -319,7 +337,18 @@ function Coffee() {
           </svg>
         ))}
       </span>
-      <p><strong>Grab a coffee.</strong> This takes a while. OMA keeps working if you leave this page.</p>
+      <div>
+        <p><strong>Grab a coffee.</strong> This takes a while. OMA keeps working if you leave this page.</p>
+        {notice === "off" && (
+          <button type="button" className="flow-notice" onClick={() => void askForNotice()}>
+            <Bell size={13} strokeWidth={2.2} aria-hidden="true" />Tell me when it’s ready
+          </button>
+        )}
+        <span role="status">
+          {notice === "on" && <span className="flow-notice"><BellRing size={13} strokeWidth={2.2} aria-hidden="true" />I’ll tell you. Keep this tab open.</span>}
+          {notice === "blocked" && <span className="flow-notice">Your browser blocks notifications from this page.</span>}
+        </span>
+      </div>
     </div>
   );
 }
@@ -561,17 +590,19 @@ function CampaignRows({ campaigns }: { campaigns: CampaignPreview[] }) {
 
 function PostTile({ post }: { post: PostPreview }) {
   const [broken, setBroken] = useState(false);
+  // A post without a picture, such as one on X, shows its words instead.
+  const pictured = Boolean(post.media) && !broken;
   const body = (
     <>
       <span className="flow-post-media">
-        {post.media && !broken
+        {pictured
           // Same-origin images from the agent's research folder; next/image would add nothing here.
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={post.media} alt="" loading="lazy" onError={() => setBroken(true)} />
-          : <ImageIcon size={18} aria-hidden="true" />}
+          ? <img src={post.media!} alt="" loading="lazy" onError={() => setBroken(true)} />
+          : post.title ? <span className="flow-post-words">{post.title}</span> : <ImageIcon size={18} aria-hidden="true" />}
         {post.winner && <span className="flow-post-top">Top post</span>}
       </span>
-      <span className="flow-post-title" title={post.title}>{post.title || "Untitled post"}</span>
+      <span className="flow-post-title" title={post.title}>{!pictured ? platformName(post.platform) : post.title || "Untitled post"}</span>
       <span className="flow-post-metrics">
         {post.likes !== null && <span><Heart size={10} aria-hidden="true" />{post.likes}<span className="sr-only"> likes</span></span>}
         {post.comments !== null && <span><MessageCircle size={10} aria-hidden="true" />{post.comments}<span className="sr-only"> comments</span></span>}
@@ -598,7 +629,7 @@ function DialogScroll({ className, tone, children }: { className: string; tone?:
 }
 
 /** A step's whole report, loaded when it opens. */
-function FullReport({ step, onClose }: { step: FindingStep; onClose: () => void }) {
+function ReportText({ step }: { step: FindingStep }) {
   const [report, setReport] = useState<{ markdown?: string; error?: string } | null>(null);
   useEffect(() => {
     let current = true;
@@ -612,12 +643,34 @@ function FullReport({ step, onClose }: { step: FindingStep; onClose: () => void 
     return () => { current = false; };
   }, [step]);
   return (
+    <DialogScroll className="flow-report" tone={looks[step].tone}>
+      {report === null ? <p className="flow-card-quiet"><span className="ds-ring" style={{ "--ring-size": "13px" } as CSSProperties} aria-hidden="true" /> Opening…</p>
+        : report.error ? <p className="flow-card-quiet">{report.error}</p>
+          : <MarkdownContent text={report.markdown!} />}
+    </DialogScroll>
+  );
+}
+
+/** The finished reports in one dialog, a step at a time. */
+function FullReport({ step, reports, onStep, onClose }: {
+  step: FindingStep; reports: FindingStep[]; onStep: (step: FindingStep) => void; onClose: () => void;
+}) {
+  const at = reports.indexOf(step);
+  const [previous, next] = [reports[at - 1], at < 0 ? undefined : reports[at + 1]];
+  // Kept focusable at either end, so the keyboard doesn't lose its place on the last report.
+  const turn = (to: FindingStep | undefined, children: ReactNode) => (
+    <Cushion size="control" aria-disabled={!to} onClick={() => { if (to) onStep(to); }}>{children}</Cushion>
+  );
+  return (
     <HarborDialog title={reportTitle[step]} onClose={onClose} width="wide">
-      <DialogScroll className="flow-report" tone={looks[step].tone}>
-        {report === null ? <p className="flow-card-quiet"><span className="ds-ring" style={{ "--ring-size": "13px" } as CSSProperties} aria-hidden="true" /> Opening…</p>
-          : report.error ? <p className="flow-card-quiet">{report.error}</p>
-            : <MarkdownContent text={report.markdown!} />}
-      </DialogScroll>
+      <ReportText key={step} step={step} />
+      {reports.length > 1 && (
+        <div className="ds-dialog-foot">
+          <span role="status" className="flow-report-at">{at + 1} of {reports.length}</span>
+          {turn(previous, <><ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />Previous</>)}
+          {turn(next, <>Next<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></>)}
+        </div>
+      )}
     </HarborDialog>
   );
 }
