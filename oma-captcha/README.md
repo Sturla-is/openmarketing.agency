@@ -11,10 +11,20 @@ oma-captcha solve [--tab ID | --url TEXT] [--timeout 150] [--kind K]...
 oma-captcha doctor [--fetch-models]                            browser, plugin, model, OCR and speech in place?
 ```
 
-`solve` prints a JSON report: `status` (`solved`, `no_captcha`, `score_only`, `unsolved`), what it found, what each
-solver did, the evidence folder (one picture per round) and `next`, a plain instruction for the agent ("Submit the
-form now: a solved check expires in about two minutes"). Exit code 0 means cleared or nothing to clear, 2 not cleared,
-1 could not run.
+`solve` prints a JSON report: `status`, what it found, what each solver did, the evidence folder (one picture per round)
+and `next`, a plain instruction for the agent ("Submit the form now: a solved check expires in about two minutes"). Exit
+code 0 means cleared or nothing to clear, 2 not cleared, 1 could not run.
+
+| `status` | What it means |
+|---|---|
+| `solved` | Every check is cleared. A text CAPTCHA's answer is typed in, and the site checks it as the form is sent |
+| `no_captcha`, `score_only` | Nothing to clear |
+| `not_shown` | A check is there but not on show yet (a closed tab, or a widget that asks as the form is sent). Nothing was refused |
+| `covered` | Something of the page lies over the check, and it has no close button the solver may press |
+| `refused` | The check said no to this browser itself, twice in a row (Cloudflare's code is in the attempt's detail) |
+| `blocked` | The site's firewall turned the browser away, with nothing to solve |
+| `page_closed` | The browser restarted. Nothing was refused |
+| `unsolved` | It tried and could not clear what is left |
 
 ## What it covers
 
@@ -23,9 +33,9 @@ form now: a solved check expires in about two minutes"). Exit code 0 means clear
 | Cloudflare Turnstile and the full-page "Just a moment" check | Waited out first (managed checks pass alone in a trusted browser), then a humanized click on the checkbox inside the widget, up to three times |
 | Google reCAPTCHA v2 (checkbox, and the invisible badge once it opens a puzzle) | Tick → audio challenge transcribed offline with faster-whisper → picture grid classified tile by tile by the vision model, including the "until none are left" grids that refill |
 | reCAPTCHA v3 / Enterprise (score only) | Reported: there is no puzzle. The page scores the browser when the form is sent |
-| hCaptcha | Tick → picture grids classified tile by tile; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
-| GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged along a hand-like path (ease-out, small overshoot, wobble). Icon and word-order variants use the vision loop |
-| Text CAPTCHAs (distorted characters next to a field) | Offline OCR (ddddocr), with the vision model as a second reading; the answer is typed and the form's own submit checks it |
+| hCaptcha | Tick → picture grids classified tile by tile, together with the top of the puzzle and the example it can show; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
+| GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged like a hand would: a little too far, then back onto the spot. Icon and word-order variants use the vision loop |
+| Text CAPTCHAs (distorted characters next to a field, or a sum such as "8 + 3 =") | Read by offline OCR (ddddocr) and by the vision model, whose second look decides when they differ; the answer, or the sum's result, is typed and the form's own submit checks it |
 | HUMAN / PerimeterX press-and-hold | A trusted press held 10–15 s |
 | Friendly Captcha, ALTCHA, Cap (proof of work) | Started when needed, then waited for |
 | Arkose/FunCaptcha, AWS WAF, DataDome, Yandex SmartCaptcha, Tencent, Lemin, Procaptcha, MTCaptcha, generic sliders and unknown widgets | The vision loop: the puzzle is shown to the model with 0–1000 rulers, its pointer actions (clicks, drags, typing, the confirm button) are carried out, and the page is checked again, for up to six rounds |
@@ -47,7 +57,11 @@ agent terminal ── oma-captcha solve ──► Camofox core API (screenshot, 
   Camoufox humanizes. It is enabled with `OMA_CAPTCHA_PLUGIN=1` and sits behind Camofox's API key.
 * **Detection** (`detect.py`) turns those facts into challenges: the kind (by frame address, widget class or page
   facts), the frame to act in, the box on screen, and the state (`checkbox`, `open`, `waiting`, `score`, `solved`). A
-  filled response token counts as solved.
+  filled response token counts as solved; on a page without that field, Turnstile's own word to its page does. A widget
+  that left the page does not: Cloudflare takes a refused Turnstile down for a moment and draws a new one.
+* **Presses land.** A check is scrolled into the visible page before it is pressed, and a cookie bar or dialog over it is
+  closed with its own close or reject button. A press outside the visible page, or on something else, is an error and
+  never a silent miss: it would read like a refusal.
 * **Engine** (`engine.py`) works the most blocking unsolved check first (page-wide checks, then open puzzles, then
   checkboxes, then widgets), runs its solver, scans again, and stops when everything is clear or the time is spent.
   Each kind is tried at most two or three times in one run.
@@ -63,11 +77,17 @@ No solver clears every check on its own, and this one says so in its report rath
 * **Score-based checks** (reCAPTCHA v3/Enterprise, Turnstile's invisible mode) have no puzzle. They pass when the
   browser looks trustworthy, which is why OMA keeps each role's sign-ins on the `camofox-profiles` volume and never
   rushes repeated attempts.
+* **A Turnstile that refuses the browser.** Cloudflare judges the browser and the visit, not only the click. It tells its
+  page the code of a refusal (`600010`) and draws a fresh box, which gets the same answer. The solver reads that code,
+  so it stops after the second one with `refused` instead of clicking on.
+* **The browser restarted.** Camofox restarts when its memory runs high and closes every role's tabs. The report says
+  `page_closed`: nothing was refused, so the agent opens the page again and runs the solver again.
 * **"Try again later"** from reCAPTCHA means Google stopped serving this browser puzzles for a while. The agent holds
   the task and a later run passes.
 * **Picture sets change.** The vision loop adapts to new layouts, but a model can misread a puzzle or decline to
-  answer. Then the report says `unsolved`, and the agent follows the CAPTCHA steps' fallback: hold and retry, then
-  the person's live browser in Approvals.
+  answer. Then the report says `unsolved`, and the agent follows the CAPTCHA steps' fallback: hold and retry, then the
+  owner. They tick Turnstile, reCAPTCHA and hCaptcha in their own browser, and any other check in the publisher's live
+  browser in Approvals.
 
 ## Developing
 

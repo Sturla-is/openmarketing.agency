@@ -1,5 +1,6 @@
 """Readers and helpers that need no browser: instructions, drag paths, gap finding, OCR, vision replies, config."""
 
+import base64
 import io
 import json
 import random
@@ -23,16 +24,18 @@ def test_what_to_look_for(instruction, target):
     assert target_of(instruction) == target
 
 
-def test_a_drag_starts_pressed_ends_released_and_lands_on_the_distance():
-    steps = readers.drag_path((100, 200), 187, seed=7)
+def test_a_drag_takes_hold_goes_a_little_too_far_and_lets_go_on_the_spot():
+    steps = readers.drag_path((100, 200), (340, 300), seed=7)
     kinds = [step["type"] for step in steps]
     assert kinds.index("down") < kinds.index("up") == len(kinds) - 1
-    moves = [step for step in steps if step["type"] == "move"]
-    assert moves[0]["x"] == 100 and abs(moves[-1]["x"] - 287) < 0.2
-    assert max(step["x"] for step in moves) > 287          # overshoots, then comes back
-    assert all(abs(step["y"] - 200) < 3.5 for step in moves[1:])
-    xs = [step["x"] for step in moves[:-1]]
-    assert xs == sorted(xs)                                  # forward only until the correction
+    start, far, end = [(step["x"], step["y"]) for step in steps if step["type"] == "move"]
+    assert start == (100, 200) and end == (340, 300)
+    assert 340 < far[0] < 348 and 300 < far[1] < 304        # along the same line
+
+
+def test_a_short_drag_goes_straight_to_its_spot():
+    moves = [(step["x"], step["y"]) for step in readers.drag_path((100, 200), (120, 200)) if step["type"] == "move"]
+    assert moves == [(100, 200), (120, 200)]
 
 
 def png(image):
@@ -75,11 +78,12 @@ def test_the_gap_is_found_from_the_piece():
     assert gap is not None and abs(gap - 180) <= 3
 
 
-def test_text_captcha_ocr_reads_plain_characters():
+def test_text_captcha_ocr_reads_plain_characters_and_the_signs_of_a_sum():
     pytest.importorskip("ddddocr")
-    image = Image.new("RGB", (160, 60), "white")
-    ImageDraw.Draw(image).text((18, 10), "7K3P9", fill="black", font=ImageFont.load_default(size=36))
-    assert readers.read_text(png(image)).upper() == "7K3P9"
+    for text in ("7K3P9", "8+3="):
+        image = Image.new("RGB", (160, 60), "white")
+        ImageDraw.Draw(image).text((18, 10), text, fill="black", font=ImageFont.load_default(size=36))
+        assert readers.read_text(png(image)).upper() == text
 
 
 @pytest.mark.parametrize("reply, expected", [
@@ -135,6 +139,15 @@ def test_tile_answers_are_kept_inside_the_grid():
     vision = Scripted('{"match": [2, "3", 9, 0, "x"]}')
     assert vision.matching_tiles("buses", [b"a"] * 4) == [2, 3]
     assert vision.asked[0][1] == 4 and "buses" in vision.asked[0][0]
+
+
+def test_the_top_of_a_puzzle_comes_first_and_is_not_one_of_its_tiles():
+    vision, sent = _vision([{"choices": [{"finish_reason": "stop", "message": {
+        "content": '{"example": "a van", "match": [1, 3, 4]}'}}]}])
+    assert vision.matching_tiles("Pick things like the example", [b"tile"] * 3, b"top") == [1, 3]
+    question, *images = sent[0]["messages"][1]["content"]
+    assert "numbered 1 to 3" in question["text"] and len(images) == 4
+    assert base64.b64decode(images[0]["image_url"]["url"].split(",")[1]) == b"top"
 
 
 def test_a_declining_model_yields_no_answer():

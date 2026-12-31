@@ -27,7 +27,7 @@ const ROUTE_WORDS = new Set(("account activity agent agent-setup agents analytic
   "external-mcps files health history home hosting incidents jobs layouts lifecycle login logos lookup maintenance mcp mcp-apps " +
   "mcp-keys media model-catalog monitoring oauth onboarding onboarding-backup passwords plan playbook preview-files previews privacy progress " +
   "provider-auth publications read ready register report research resources screen secrets settings static tasks time-zone tools updates uploads " +
-  "v1 waiting whatsapp work workspace overview setup new edit start ideas").split(" "));
+  "v1 waiting whatsapp work workspace overview setup new edit start ideas tick ticks").split(" "));
 // Query keys that only switch a view; their values are fixed words too.
 const VIEW_KEYS = new Set(["view", "tab", "status", "step", "panel", "group"]);
 

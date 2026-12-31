@@ -1,0 +1,5 @@
+/* A tick on its way to OMA: what it waits for turns, and the ways on sit side by side. */
+.tick-arrival h1 { display: flex; align-items: center; gap: 10px; }
+.tick-arrival h1 .spin { flex: none; }
+.tick-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 20px; }
+.tick-ways > a:not(.ds-cushion) { color: var(--ds-neutral); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }

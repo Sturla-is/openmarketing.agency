@@ -283,15 +283,6 @@ KANBAN_BLOCK_SCHEMA = _schema(
             ),
         },
         "tools": _TOOLS_PROP,
-        "mail": {
-            "type": "object",
-            "properties": {"directory_id": {"type": "string"}, "email": {"type": "string"}},
-            "required": ["directory_id", "email"],
-            "description": (
-                "Only when `directory-inbox` said to: asks the owner whether the mail it left closed is real. OMA "
-                "writes the question and its answers, so leave out options."
-            ),
-        },
         "password_reset": {
             "type": "object",
             "properties": {"directory_id": {"type": "string"}, "email": {"type": "string"}},

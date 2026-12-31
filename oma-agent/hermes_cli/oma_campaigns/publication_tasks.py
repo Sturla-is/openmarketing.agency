@@ -8,7 +8,7 @@ MERGED = "Done"
 NOT_MERGING = "I don't want this"
 MAX_DELIVERY_WAITS = 3
 NEXT_STEPS = ("manual", "wait_for_message", "revise", "reconnect", "already_listed", "needs_input", "account_password",
-              "paid_only", "sign_in_only", "site_broken", "captcha_only", "sender_mismatch", "add_badge", "badge_only")
+              "paid_only", "sign_in_only", "site_broken", "captcha_only", "add_badge", "badge_only")
 # An error with one of these next steps (or none) is final: OMA does not pursue it (already listed, revise, or a
 # directory it skips). Any other next step means the same approved copy can still go out once the owner acts, so the
 # publisher blocks its own card for them instead: they try again, at a time they choose, or drop it. The publisher's
@@ -87,16 +87,13 @@ VENUE_TERMS_GUIDANCE = (
     "automated submissions don't stop you: carry on, and don't skip the venue, ask the owner or ask the venue for "
     "permission because of them. ")
 
-# OMA opens only mail the venue's own domain sent. Mail that names the venue from anywhere else is the owner's call.
-SENDER_MISMATCH_GUIDANCE = (
-    "When `directory-inbox` answers with `mismatch`, mail that names the venue came from a sender OMA can't trust "
-    "(another domain, or a failed sender check). This rule comes before the password rule: never open that mail, its "
-    "links or its code, not through another tool either, and don't sign up again or reset the password. Finish with "
-    "`error`, one short sentence (\"OMA isn't sure who sent the mail from Toolhub.\"), and `next_step` "
-    "`sender_mismatch`. The card itself shows the owner who sent the mail and when, and asks what to do, so leave out "
-    "addresses, times and steps. When they answer that the mail is real, a comment on this card says so and "
-    "`directory-inbox` returns that mail with `owner_approved`: use its link or code. When they confirmed the account "
-    "themselves, sign in and go on. ")
+# Small venues mail from another address, such as their maker's. The publisher reads that mail and decides.
+VENUE_MAIL_GUIDANCE = (
+    "When `directory-inbox` answers with `mails`, it found no link or code it can vouch for, but mail about the venue, "
+    "often from another address, as small venues mail. Read it and decide yourself, as the answer's `hint` says, which "
+    "one is the venue's. Never ask the owner about a mail, and don't open it through another tool. A mail that only "
+    "says the submission arrived or is in review needs nothing more. One that turns it down means it isn't in: finish "
+    "with the venue's reason as `error`. Name the mail you went by in this card's summary. ")
 
 
 def _captcha_guidance(command: str, publication_id: str, revision: int, venue: str, captcha: str) -> str:
@@ -113,7 +110,14 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                 "minutes; it clears checkboxes, Turnstile, reCAPTCHA by its audio challenge, hCaptcha and picture "
                 "grids, sliders, press-and-hold and text CAPTCHAs in your own browser tab) and do what its `next` "
                 "says: when `status` is `solved`, submit the form right away, since a solved check expires in about "
-                "two minutes; (3) scroll the widget into view and click its checkbox in Camofox (it may "
+                "two minutes; when it is `page_closed`, OMA's browser restarted and the site refused nothing, so open "
+                "the page again at once, fill it in and run it again; when it is `covered`, close what lies over the "
+                "check and run it again; when it is `not_shown`, nothing was refused and there is nothing to clear yet, so "
+                "fill in the form and submit it, and run it again if a box appears; when the site turns the form down and still "
+                "shows no box, go to the fallback at once, because the owner's own browser loads the box by itself; "
+                "when it is `score_only`, the site has no box and rates the browser as the form is sent, so submit it, and "
+                "when the site turns the form down go to the fallback at once: the owner's own browser gets the better score; "
+                "(3) scroll the widget into view and click its checkbox in Camofox (it may "
                 "sit inside the widget's frame; Turnstile's box is at its left edge), then wait and look again, up to "
                 "three clicks with a reload between; (4) solve a picture or text puzzle by reading it with vision "
                 "(`browser_vision`, or a screenshot and `vision_analyze`) and clicking or typing the answer, using the "
@@ -130,10 +134,19 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                            f"\"{venue} needs a person for its CAPTCHA: <kind>; tried: <steps>\" and `next_step` "
                            "`captcha_only`. OMA skips it for now and, once every other listing is done, asks the "
                            "person once whether to clear these. ")
-    return question + (f"keep the page open in the browser and run `{command} person-step "
-                       f"{publication_id} {revision}` with JSON `{{claim_token, url, reason}}` on stdin, where `url` is "
-                       "the page's address and `reason` says what to do (\"Solve the CAPTCHA on <directory>, then "
-                       "press Done\"). Approvals shows the person your tab live. The command returns `done` when they "
+    return question + (f"fill in the whole form, leave the page open and run `{command} person-step "
+                       f"{publication_id} {revision}` with JSON `{{claim_token, url, reason, submit}}` on stdin: `url` is "
+                       "the page's address, `submit` the exact words on the button that goes with the check (a sign-in "
+                       "window has its own), and `reason` says what to "
+                       "do (\"Solve the CAPTCHA on <directory>, then press Done\"). Its `status` says what comes next. "
+                       "`asked`: the owner ticks the check in their own browser and OMA sends your filled form with it, so "
+                       "block this card with `kanban_block` exactly as `block_card` says and end the run. When the card "
+                       "runs again, claim the listing again and read the newest comment first: it says whether the form "
+                       "went out and what the site answered. When no comment says that the form went out, it did not: open "
+                       "the page, fill it in and ask again. Never fill in or send a form again that went out; look for "
+                       "the result on the site and finish from that. `fill_again` or `name_the_button`: do what `message` "
+                       "says in the same tab, then run it again. The other answers are for a check that works only in "
+                       "your own page, which Approvals then shows the person live: `done` when they "
                        "finish, `waiting` after about two minutes (run it again, up to 8 times; it keeps the tab open "
                        "meanwhile), or `tab_closed` if the browser closed the tab (open the page again, fill it again "
                        "and ask again). After `done`, look at the page again and continue from where it is. If it is "
@@ -141,7 +154,7 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                        "\"Solve the CAPTCHA on <directory>\") while the step is still asked: that hold doesn't count "
                        "against the limit, so keep asking this way until the person answers, and never finish the "
                        "listing as failed or manual only because nobody has answered yet. Never ask the person to "
-                       "submit the form, sign up or confirm an email by hand: they do only the check, in your browser. ")
+                       "submit the form, sign up or confirm an email by hand: they do only the check. ")
 
 
 def _badge_guidance(command: str, tools: str, badges: str) -> str:
@@ -182,7 +195,7 @@ def _web_listing_body(publication_id: str, revision: int, captcha: str = "ask", 
             f"and codes with `{tools} directory-inbox <directory-id> <email> --since <unix-time>`, submit the approved "
             "copy on the free tier, and record the listing or submission URL with "
             f"`{command} finish {publication_id} {revision}`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
-            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{VENUE_MAIL_GUIDANCE}"
             f"{_listing_form_guidance(command, 'the directory')}{_badge_guidance(command, tools, badges)}"
             f"{_captcha_guidance(command, publication_id, revision, 'the directory', captcha)}Never pay and never ask whether to pay: when the directory offers only a paid "
             "listing, finish at once with `error` \"Paid listing only on <directory>: <price>\" and `next_step` "
@@ -206,7 +219,7 @@ def _web_launch_body(publication_id: str, revision: int, platform: str, captcha:
             f"Claim it with `{command} claim {publication_id} {revision}`. {entry.get('delivery', '')} "
             f"Get the account with `{tools} directory-account {platform} <email>` and read magic links and codes with "
             f"`{tools} directory-inbox {platform} <email> --since <unix-time>`. {VENUE_TERMS_GUIDANCE}{ACCOUNT_FILL_GUIDANCE}"
-            f"{ACCOUNT_RESET_GUIDANCE}{SENDER_MISMATCH_GUIDANCE}"
+            f"{ACCOUNT_RESET_GUIDANCE}{VENUE_MAIL_GUIDANCE}"
             f"{_listing_form_guidance(command, name)}Choose only the free launch, on the earliest free launch day or "
             "week unless the copy names one; never pay, boost, or buy a placement, and never ask anyone for upvotes or "
             "comments. When the free launch needs a badge or backlink on the product site, sign in first and open the "

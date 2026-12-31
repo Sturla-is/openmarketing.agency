@@ -74,7 +74,7 @@ def cmd_solve(args) -> int:
         ctx.note("no vision model configured: picture puzzles can't be read")
     report = run_with_watchdog(ctx, set(args.kind) if args.kind else None, args.timeout)
     print(report.to_json(), flush=True)
-    return 0 if report.status in ("solved", "no_captcha", "score_only") else 2
+    return 0 if report.status in ("solved", "no_captcha", "score_only", "not_shown") else 2
 
 
 def cmd_doctor(args) -> int:

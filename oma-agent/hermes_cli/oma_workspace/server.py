@@ -51,7 +51,7 @@ from .composio_accounts import different
 from .custom_mcp import CHECK_KEY, MCPCheckError, check_tools, toolkit_sign_in_link
 from . import integration_bindings as bindings
 from . import claude_sign_in, composio_status, external_mcp, host_keys, managed_mcp, model_catalog, provider_auth
-from . import campaign_instructions, campaign_installs, default_tools, owner_events, owner_time, plan_flow, planned_posts, previews, sandbox_approvals, saved_accounts, task_trace, team_state, uploads, wordpress_brand
+from . import campaign_instructions, campaign_installs, default_tools, owner_events, owner_ticks, owner_time, plan_flow, planned_posts, previews, sandbox_approvals, saved_accounts, task_trace, team_state, uploads, wordpress_brand
 from .dashboard import request_local_dashboard
 from .errors import WorkspaceError, reply_with
 from .kanban_projection import progress_content, progress_task, progress_text, progress_timestamp
@@ -1833,14 +1833,15 @@ def campaign_live_browser(root, campaign_id, publication_id, action=None):
 
 def campaign_browser_step(root, campaign_id, task_id):
     """The step a blocked publisher card asks of a person in its browser, from campaign data alone (no browser)."""
-    from hermes_cli.oma_campaigns import publications
+    from hermes_cli.oma_campaigns import owner_tick, publications
 
     if not re.fullmatch(r"t_[0-9a-f]{8}", task_id):
         raise WorkspaceError(404, "Task not found.")
     step = _live_browser_call(campaign_id, publications.active_browser_step, root.parent, campaign_id, task_id)
-    if step is None:
+    if step is None or step.get("sent_at"):
         raise WorkspaceError(404, "This task is not waiting for you in the browser.")
-    return {"url": step["url"], "reason": step["reason"], "asked_at": step["asked_at"]}
+    return {"url": step["url"], "reason": step["reason"], "asked_at": step["asked_at"],
+            **({"tick": owner_tick.on_site(step)} if step.get("kind") == owner_tick.KIND else {})}
 
 
 def campaign_live_screen(root, campaign_id, publication_id):
@@ -2893,6 +2894,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         if self.path == "/health":
             return self.reply(200, {"status": "ok"})
         served = {external_mcp.ADMIN_PATH: external_mcp.serve_admin, default_tools.PATH: default_tools.serve,
+                  owner_ticks.PATH: owner_ticks.serve,
                   owner_time.PATH: owner_time.serve}.get(self.path) or campaign_instructions.route(
                       self.path) or sandbox_approvals.route(self.path) or saved_accounts.route(self.path)
         if served:
@@ -3141,6 +3143,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             external_mcp.ADMIN_PATH: lambda: external_mcp.serve_admin(
                 self, lambda: default_tools.reconcile_external(self.server.root, self.server.edit_lock)),
             default_tools.PATH: lambda: default_tools.serve(self),
+            owner_ticks.PATH: lambda: owner_ticks.serve(self),
             owner_time.PATH: lambda: owner_time.serve(self),
             **{sign_in.PATH: lambda update=sign_in.update: reply_with(self, lambda: update(
                 self.server.root.parent, self.read_update(1024))) for sign_in in (provider_auth, claude_sign_in)},

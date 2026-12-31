@@ -92,8 +92,9 @@ See [Agent development](/docs/developer/agent-development) and [Writing plays](/
 | `src/oma_captcha/` | The solver: detection, engine and readers. |
 | `camofox-plugin/oma-captcha/` | Plugin that runs inside the Camofox browser server. |
 | `tests/` | `pytest` suite that uses a simulated browser. |
+| `release-launcher.sh` | Starts the solver in an installed release. |
 
-`make dev-install` builds it into `.oma/captcha-venv`. If that build fails, setup warns and continues, and agents clear checks without it. Its [README](https://github.com/useoma/openmarketing.agency/blob/main/oma-captcha/README.md) explains what it covers.
+An installed release brings the solver along in its Agent archive. In a checkout, `make dev-install` builds it into `.oma/captcha-venv`. If that build fails, setup warns and continues, and agents clear checks without it. Its [README](https://github.com/useoma/openmarketing.agency/blob/main/oma-captcha/README.md) explains what it covers.
 
 ## oma
 
@@ -102,7 +103,7 @@ See [Agent development](/docs/developer/agent-development) and [Writing plays](/
 | `versions.yaml` | Release pins: the stack version, the CLI version, the Camofox image digest and the Node build image. |
 | `manifest.ts` | Checks `versions.yaml` against `oma-cli/package.json` and a release tag. Run it with `oma/build.sh check`. |
 | `build.sh` | Builds the Console image (`console`, `console-dev`), the all-in-one image (`oma`), the OpenScreen image (`openscreen`), the session image (`session`), or runs `check`. |
-| `build-native-agent.sh` | Builds a checksummed native Agent archive. `make build-native-agent` calls it. |
+| `build-native-agent.sh` | Builds a checksummed native Agent archive, with the CAPTCHA solver and the Camofox plugin from `oma-captcha/`. `make build-native-agent` calls it. |
 | `package.ts` | Packages offline stack bundles. |
 | `publish-release.py`, `publish-native-agent.py`, `release-notes-base.sh` | Release publishing helpers. |
 | `dev-foreground.py` | The terminal launcher behind `make dev`. It handles Ctrl+C so the stack shuts down cleanly. |

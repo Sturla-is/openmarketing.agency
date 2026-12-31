@@ -7,7 +7,7 @@ from __future__ import annotations
 import random
 
 from ..browser import BrowserError
-from ..detect import Challenge
+from ..detect import Challenge, turnstile_said
 from ..engine import Context, Outcome
 
 
@@ -28,23 +28,46 @@ def _turnstile_point(ctx: Context, challenge: Challenge) -> tuple[float, float] 
     return box.x + min(30.0, box.width * 0.1) + random.uniform(-3, 3), box.y + box.height / 2 + random.uniform(-3, 3)
 
 
+def _refusals(ctx: Context) -> list[str]:
+    """Its refusals of this browser: 600... and 300... mean it takes the visitor for a bot. The other codes are about the
+    site's own setup, the network or time running out."""
+    return [word for word in turnstile_said(ctx.scan) if word[:3] in ("600", "300")]
+
+
 def turnstile(ctx: Context, challenge: Challenge) -> Outcome:
     # Managed and invisible widgets usually pass alone in a trusted browser: give them a moment first.
     if ctx.wait_until_solved("turnstile", 7):
         return Outcome("turnstile", "solved", "passed by itself")
-    for attempt in range(1, 4):
-        current = ctx.find("turnstile")
+    clicks, looks = 0, 0
+    for _ in range(14):
+        current = ctx.in_view("turnstile")
         if current is None or current.solved:
-            return Outcome("turnstile", "solved", "passed by itself", rounds=attempt)
+            return Outcome("turnstile", "solved", "checkbox" if clicks else "passed by itself", rounds=max(clicks, 1))
+        refused = _refusals(ctx)
+        if len(refused) >= 2:                                  # its second no, on a fresh box: more clicks get the same
+            return Outcome("turnstile", "refused", "checkbox" if clicks else "waited",
+                           f"Cloudflare says no to this browser (code {refused[-1]})", rounds=max(clicks, 1))
+        if refused and turnstile_said(ctx.scan)[-1] != "box":  # "Verification failed" is on show until the next box
+            ctx.wait(3)
+            ctx.rescan()
+            continue
         point = _turnstile_point(ctx, current)
-        if point is None:
+        if point is None:                                      # not drawn yet, or being drawn again after a refusal
+            looks += 1
+            if not clicks and looks > 2:                       # some ask only as the form is sent, and may never show one
+                return Outcome("turnstile", "hidden", "waited", "it shows no box yet")
             ctx.wait(3)
             ctx.rescan()
             continue
         ctx.human_click(*point)
-        if ctx.wait_until_solved("turnstile", 12):
-            return Outcome("turnstile", "solved", "checkbox", rounds=attempt)
-    return Outcome("turnstile", "unsolved", "checkbox", "Cloudflare kept the check after three clicks", rounds=3)
+        clicks += 1
+        if ctx.wait_until_solved("turnstile", 12, unless=lambda: len(_refusals(ctx)) > len(refused)):
+            return Outcome("turnstile", "solved", "checkbox", rounds=clicks)
+        if clicks == 3:
+            return Outcome("turnstile", "unsolved", "checkbox", "Cloudflare kept the check after three clicks", rounds=3)
+    return Outcome("turnstile", "unsolved", "checkbox" if clicks else "waited",
+                   "Cloudflare refused the click and drew no new box" if clicks else "it never showed a box to click",
+                   rounds=max(clicks, 1))
 
 
 def cloudflare(ctx: Context, challenge: Challenge) -> Outcome:
@@ -104,8 +127,8 @@ def press_and_hold(ctx: Context, challenge: Challenge) -> Outcome:
         x = box["x"] + box["width"] * random.uniform(0.4, 0.6)
         y = box["y"] + box["height"] * random.uniform(0.4, 0.6)
         ctx.browser.mouse(ctx.tab, [
-            {"type": "move", "x": x + random.uniform(-60, 60), "y": y + random.uniform(40, 90), "steps": 5},
-            {"type": "move", "x": x, "y": y, "steps": 14},
+            {"type": "move", "x": x + random.uniform(-60, 60), "y": y + random.uniform(40, 90)},
+            {"type": "move", "x": x, "y": y},
             {"type": "wait", "ms": random.randint(150, 300)},
             {"type": "down"}, {"type": "wait", "ms": hold}, {"type": "up"},
         ])

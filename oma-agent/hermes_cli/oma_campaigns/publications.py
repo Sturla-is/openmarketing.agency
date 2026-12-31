@@ -1533,6 +1533,13 @@ def _active_publisher_task(home: Path, board: str, publisher: str, row: sqlite3.
     return task[4]
 
 
+def _run_started_at(home: Path, board: str, run_id: int) -> int:
+    with bind_profile_scope(home, hydrate_secrets=False):
+        path = kanban_db.kanban_db_path(board=board).resolve()
+    with closing(connect_tracked(path.as_uri() + "?mode=ro", uri=True, timeout=0.25, tracking_path=path)) as conn:
+        return conn.execute("SELECT started_at FROM task_runs WHERE id = ?", (run_id,)).fetchone()[0]
+
+
 def claim_publication(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, *,
                       directory_listing: bool = False) -> dict:
     directory, config = _campaign(home, campaign_id)
@@ -1765,13 +1772,6 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
                                                 "on the card first, or record the error without dropped.")
                 result = {**recorded, "dropped_by": owner, "dropped_at": at}
             result = {**result, "published_at": at} if status == "published" else result
-            if result.get("next_step") == "sender_mismatch":
-                from .directory_web import mail_question
-
-                # Who sent the mail, when, and why it stayed closed: Approvals asks the owner with these facts.
-                draft = _view(row)
-                if mail := mail_question(home, str(draft["platform"]), _listing_mailbox(draft)):
-                    result = {**result, "mail": mail}
             # Keep only the digest on a settled claim so a receipt can be replayed, but the token cannot be read back.
             conn.execute("UPDATE publications SET status = ?, claim_token = ?, result = ?, updated_at = ? WHERE id = ?",
                          (status, receipt_key, json.dumps(result), at, publication_id))
@@ -2273,7 +2273,10 @@ def _close_finished_tabs(home: Path, campaign_id: str, directory: Path, config: 
     _, board = _publisher(home, config)
     for task_id, step in _browser_steps(directory).items():
         card, run_id = _publisher_card(home, board, task_id) if TASK_ID.fullmatch(task_id) else (None, None)
-        if card is not None and card[1] == "blocked" and isinstance(step, dict) and run_id == step.get("run_id"):
+        if card is None or not isinstance(step, dict):
+            continue
+        # After the owner's tick the site can go on in that page, which stays open for the card's next run.
+        if (card[1] == "blocked" and run_id == step.get("run_id")) or (card[1] in ("ready", "running") and step.get("sent_at")):
             keep.add(urlsplit(str(step.get("url", ""))).hostname or "")
     with connect_campaign_data(directory) as conn:
         for row in (conn.execute("SELECT * FROM publications WHERE status = 'publishing'") if conn else []):
@@ -2283,12 +2286,49 @@ def _close_finished_tabs(home: Path, campaign_id: str, directory: Path, config: 
     close_finished_tabs(home, campaign_id, keep - {""})
 
 
-def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, token: str,
-               url: str, reason: str, *, wait: float = PERSON_WAIT_SECONDS, sleep=time.sleep) -> dict:
-    """Ask a person to do one step (a CAPTCHA) in the publisher's open browser tab, and wait for them.
+def _ask_for_a_tick(home: Path, campaign_id: str, directory: Path, config: dict, publication_id: str, revision: int,
+                    token: str, url: str, reason: str, submit: str) -> dict | None:
+    """Ask the owner to tick the page's check in their own browser, where its kind allows that (``owner_tick``).
 
-    The tab stays open while this run waits. Approvals shows it live; the person works in it and presses
-    Done. Returns ``done`` once they have, or ``waiting`` after ``wait`` seconds so the publisher can ask again.
+    The claim goes back and the publisher blocks its card, so it is free for its other cards; the card's next run claims
+    the listing again. None when a person has to work in the publisher's own page, as ``ask_person`` then has them do.
+    A step that an earlier run asked for is over: OMA restarted since, for an update say, and nobody works in its page.
+    """
+    from .owner_tick import ask
+
+    publisher, board = _publisher(home, config)
+    with connect_campaign_data(directory, write=True) as conn:
+        row = _owned_claim(conn, publication_id, revision, token)
+    step = _person_step(row)
+    if step and step.get("done_at"):
+        return None  # they are done with the open page
+    try:
+        run_id = _active_publisher_task(home, board, publisher, row)
+        if step and datetime.fromisoformat(step["asked_at"]).timestamp() >= _run_started_at(home, board, run_id):
+            return None  # they are at work in it
+    except (PublicationError, OSError, sqlite3.Error):
+        return None
+    asked = ask(home, campaign_id, directory, row["task_id"], run_id, url, reason, submit)
+    if asked:
+        with connect_campaign_data(directory, write=True) as conn:
+            _owned_claim(conn, publication_id, revision, token)
+            _clear_person_step(conn, publication_id)
+            if asked["status"] == "asked":
+                conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? WHERE id = ?",
+                             (_now(), publication_id))
+    if asked and asked["status"] == "asked":
+        _close_finished_tabs(home, campaign_id, directory, config, url)
+    return asked
+
+
+def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str, revision: int, token: str,
+               url: str, reason: str, submit: str = "", *, wait: float = PERSON_WAIT_SECONDS, sleep=time.sleep) -> dict:
+    """Ask a person to clear a CAPTCHA the publisher can't.
+
+    The owner ticks Turnstile, reCAPTCHA and hCaptcha in their own browser: this then answers ``asked`` and the publisher
+    blocks its card. Any other check they solve in the publisher's open tab, which stays open while this run waits:
+    Approvals shows it live, and they press Done. Returns ``done`` once they have, or ``waiting`` after ``wait`` seconds
+    so the publisher can ask again.
     """
     directory, config = _campaign(home, campaign_id)
     if agent_id != _publisher(home, config)[0]:
@@ -2298,6 +2338,9 @@ def ask_person(home: Path, campaign_id: str, agent_id: str, publication_id: str,
         raise PublicationError(422, "Give the http(s) address of the page the person should work on.")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 300 or not reason.isprintable():
         raise PublicationError(422, "Say what the person should do, in at most 300 characters.")
+    if asked := _ask_for_a_tick(home, campaign_id, directory, config, publication_id, revision, token, url, reason.strip(),
+                                submit):
+        return asked
     with connect_campaign_data(directory, write=True) as conn:
         row = _owned_claim(conn, publication_id, revision, token)
         step = _person_step(row)
@@ -2393,12 +2436,23 @@ def _browser_steps(directory: Path) -> dict:
     return steps if isinstance(steps, dict) else {}
 
 
-def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, url: str, reason: str) -> dict:
-    """Ask a person to do one step (a CAPTCHA) in the publisher's browser for a card with no publication yet.
+def save_browser_step(directory: Path, task_id: str, step: dict) -> None:
+    steps = {key: value for key, value in _browser_steps(directory).items() if TASK_ID.fullmatch(key)}
+    steps[task_id] = step
+    temporary = directory / f".{BROWSER_STEPS}.{uuid4().hex}"
+    temporary.write_text(json.dumps(steps), encoding="utf-8")
+    os.replace(temporary, directory / BROWSER_STEPS)
+
+
+def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, url: str, reason: str,
+                     submit: str = "") -> dict:
+    """Ask a person to clear a CAPTCHA for a card with no publication yet.
 
     The card then blocks (the publisher's own kanban_block, as the answer says) and its run ends, so the publisher
-    works on other cards meanwhile. Approvals shows the blocked card with the publisher's real browser on that page;
-    the person does the step there and answers Done, and the card's next run carries on in the same browser session.
+    works on other cards meanwhile. The owner ticks Turnstile, reCAPTCHA and hCaptcha in their own browser, and OMA sends
+    the form (``owner_tick``). For any other check Approvals shows the blocked card with the publisher's real browser on
+    that page; the person does the step there and answers Done. Either way the card's next run carries on in the same
+    browser session.
     """
     directory, config = _campaign(home, campaign_id)
     publisher, board = _publisher(home, config)
@@ -2416,12 +2470,14 @@ def ask_browser_step(home: Path, campaign_id: str, agent_id: str, task_id: str, 
         raise PublicationError(422, "Give the http(s) address of the page the person should work on.")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 300 or not reason.isprintable():
         raise PublicationError(422, "Say what the person should do, in at most 300 characters.")
+    from .owner_tick import ask
+
+    if asked := ask(home, campaign_id, directory, task_id, run_id, url, reason.strip(), submit):
+        if asked["status"] == "asked":
+            _close_finished_tabs(home, campaign_id, directory, config, url)
+        return asked
     step = {"kind": "captcha", "url": url, "reason": reason.strip(), "asked_at": _now(), "run_id": run_id}
-    steps = {key: value for key, value in _browser_steps(directory).items() if TASK_ID.fullmatch(key)}
-    steps[task_id] = step
-    temporary = directory / f".{BROWSER_STEPS}.{uuid4().hex}"
-    temporary.write_text(json.dumps(steps), encoding="utf-8")
-    os.replace(temporary, directory / BROWSER_STEPS)
+    save_browser_step(directory, task_id, step)
     _close_finished_tabs(home, campaign_id, directory, config, url)
     # A solved check lasts about two minutes and this card resumes later than that, so the person finishes the page's
     # own button too (Create account, Sign up): OMA clicking it on its next run comes too late.
@@ -2551,14 +2607,15 @@ def main(argv=None) -> int:
             result = claim_publication(*scope, args.id, args.revision)
         elif args.command == "person-step":
             data = _input()
-            if not isinstance(data, dict) or set(data) != {"claim_token", "url", "reason"}:
-                raise PublicationError(422, "Supply {claim_token, url, reason} on stdin.")
-            result = ask_person(*scope, args.id, args.revision, data["claim_token"], data["url"], data["reason"])
+            if not isinstance(data, dict) or set(data) - {"submit"} != {"claim_token", "url", "reason"}:
+                raise PublicationError(422, "Supply {claim_token, url, reason, submit} on stdin.")
+            result = ask_person(*scope, args.id, args.revision, data["claim_token"], data["url"], data["reason"],
+                                data.get("submit", ""))
         elif args.command == "browser-step":
             data = _input()
-            if not isinstance(data, dict) or set(data) != {"url", "reason"}:
-                raise PublicationError(422, "Supply {url, reason} on stdin.")
-            result = ask_browser_step(*scope, args.task_id, data["url"], data["reason"])
+            if not isinstance(data, dict) or set(data) - {"submit"} != {"url", "reason"}:
+                raise PublicationError(422, "Supply {url, reason, submit} on stdin.")
+            result = ask_browser_step(*scope, args.task_id, data["url"], data["reason"], data.get("submit", ""))
         elif args.command == "found":
             data = _input()
             if not isinstance(data, dict) or set(data) != {"url"}:

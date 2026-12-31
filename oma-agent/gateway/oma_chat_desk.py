@@ -136,6 +136,9 @@ async def _desk(notifier, runner, target, items, settings, path, receipts, polic
         if task["state"] == "given" and now - task["at"] >= UNDECIDED:
             plain.append(ref)
         elif task["state"] == "new":
+            if by_ref[ref].tick:  # only the owner can tick a site's check: nothing for the agent to solve or hold
+                plain.append(ref)
+                continue
             if now - task["at"] < LEAD and await asyncio.to_thread(chat_desk.lead_still_checks, by_ref[ref].key):
                 continue
             (plain if now - task["at"] >= LEAD + UNDECIDED else ready).append(ref)

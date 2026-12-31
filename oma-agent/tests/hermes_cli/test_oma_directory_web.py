@@ -85,40 +85,91 @@ def test_inbox_returns_link_and_code_only_from_the_authenticated_directory(tmp_p
         web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, 0, gmail=gmail)
 
 
-def test_mail_naming_the_directory_from_another_domain_is_reported_not_opened(tmp_path):
-    since = int(time()) - 60
-    at = int(time())
-    # The directory mails from its parent brand: it names the directory, but its domain isn't the directory's.
-    parent = _message('Confirm your account at SaaS AI Tools: <a href="https://saasgems.com/confirm?k=1">Confirm</a> '
-                      "Your code is 551122", sender="SaaS AI Tools <hello@saasgems.com>", dmarc="saasgems.com",
-                      received=at)
-    gmail = Gmail([parent])
+def _policy(dmarc=None, senders=("sendgrid.net",)):
+    return lambda sender, domain: web_policy.MailPolicy(dmarc, frozenset(senders))
+
+
+MAKER = {"sender": "SaaS AI Tools <hello@send.saasgems.com>", "dmarc": "saasgems.com"}
+
+
+def test_mail_from_another_address_is_read_out_for_the_publisher_to_judge(tmp_path):
+    since, at = int(time()) - 60, int(time())
+    body = ('<html><head><title>Mail</title><style>p{margin:0}</style></head><body>Your SaaS AI Tools listing: one '
+            'more step.&zwnj;&nbsp;&#847;<a href="https://send.saasgems.com/c?id=1&amp;t=2"><img src="x.png" '
+            'alt="Confirm it"></a><a href="https://saasaitools.com/unsubscribe">Stop these mails</a> '
+            '<a href="https://auth.example/verify?t=3">Or here</a> Your code is 551122.</body></html>')
+    # The site mails from its maker's domain. Gmail names the domain that holds the policy, not the subdomain.
+    gmail = Gmail([_message(body, subject="Almost there", received=at, **MAKER)])
     result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=gmail)
-    assert result["found"] is False and result["mismatch"] == [{"from": "hello@saasgems.com", "received_at": at,
-                                                                 "why": web.OTHER_SENDER}]
-    assert "saasgems.com/confirm" not in str(result) and "551122" not in str(result), "never its link or code"
+    assert result["mails"] == [{
+        "from": "SaaS AI Tools <hello@send.saasgems.com>", "subject": "Almost there", "received_at": at,
+        "sender": "It really comes from send.saasgems.com. That isn't saasaitools.com, and OMA can't tell whether they belong together.",
+        "words": "Your SaaS AI Tools listing: one more step. Confirm it [1] Stop these mails Or here [2] "
+                 "Your code is 551122.",
+        "links": ["https://send.saasgems.com/c?id=1&t=2", "https://auth.example/verify?t=3"]}]
+    assert "decide yourself" in result["hint"] and "never ask the owner" in result["hint"]
+    # The API boards, which nobody reads mail for, only take a proven link or code.
+    assert not result["found"] and "code" not in result and "links" not in result
     assert "from:saasaitools.com" in gmail.queries[0]
-    assert gmail.queries[1] == f'{{"SaaS AI Tools" saasaitools.com}} to:"{EMAIL}" after:{since}'
-    # Mail that doesn't name the directory, or that came before the step, is not about it.
-    unrelated = _message("Your code is 551122", sender="Shop <hi@shop.example>", dmarc="shop.example")
-    early = _message("SaaS AI Tools: your code is 551122", sender="SaaS AI Tools <hello@saasgems.com>",
-                     dmarc="saasgems.com", received=since - 10)
-    result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([unrelated, early]))
-    assert result["found"] is False and "mismatch" not in result
-    # Trusted mail still wins, and a sender failing its check on the directory's own domain is reported too.
-    own = _message('SaaS AI Tools <a href="https://saasaitools.com/confirm?k=2">Confirm</a>',
-                   sender="SaaS AI Tools <hi@saasaitools.com>", dmarc="saasaitools.com")
-    assert web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([parent, own]))["links"] \
-        == ["https://saasaitools.com/confirm?k=2"]
-    spoofed = _message('SaaS AI Tools <a href="https://saasaitools.com/confirm?k=3">Confirm</a>',
-                       sender="SaaS AI Tools <hi@saasaitools.com>", dmarc="saasaitools.com", auth=False, received=at)
-    assert web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([spoofed]))["mismatch"] \
-        == [{"from": "hi@saasaitools.com", "received_at": at, "why": web.FAKE}]
-    # So is a look-alike, however well its own domain signs the mail.
-    alike = _message('SaaS AI Tools <a href="https://saasaitools-mail.com/confirm?k=6">Confirm</a>', received=at,
-                     sender="SaaS AI Tools <hi@saasaitools-mail.com>", dmarc="saasaitools-mail.com")
-    assert web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([alike]))["mismatch"] \
-        == [{"from": "hi@saasaitools-mail.com", "received_at": at, "why": web.FAKE}]
+    assert gmail.queries[1] == f'{{"saas ai tools" saasaitools saasaitools.com}} to:"{EMAIL}" after:{since}'
+    # A mail that only has a text part keeps its links too, and a long one is cut.
+    plain = _message("SaaS AI Tools: confirm at <https://saasgems.com/confirm?k=1>. " + "Thanks! " * 500, **MAKER)
+    plain["payload"]["mimeType"] = "text/plain"
+    [mail] = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([plain]))["mails"]
+    assert mail["links"] == ["https://saasgems.com/confirm?k=1"] and "confirm at < [1] >" in mail["words"]
+    assert len(mail["words"]) <= 2000
+
+
+@pytest.mark.parametrize("key, words, shown", [
+    ("messageHtml", 'SaaS AI Tools <a href="https://saasaitools.com/confirm?k=6">Confirm</a>', "SaaS AI Tools Confirm [1]"),
+    ("messageText", 'SaaS AI Tools <a href="https://saasaitools.com/confirm?k=6">Confirm</a>', "SaaS AI Tools Confirm [1]"),
+    ("messageText", "SaaS AI Tools: confirm at https://saasaitools.com/confirm?k=6", "SaaS AI Tools: confirm at [1]"),
+])
+def test_a_mail_whose_words_stand_beside_its_parts_is_read_out_too(tmp_path, key, words, shown):
+    # Gmail's search can answer with a mail's headers and put its text next to them.
+    mail = {**_message("", **MAKER), key: words}
+    del mail["payload"]["body"]
+    [read] = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, int(time()) - 60, gmail=Gmail([mail]))["mails"]
+    assert (read["words"], read["links"]) == (shown, ["https://saasaitools.com/confirm?k=6"])
+
+
+def test_only_mail_about_the_directory_is_read_out(tmp_path):
+    since = int(time()) - 60
+    read = lambda *mails: web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail(mails))
+    shop = {"sender": "Shop <hi@shop.example>", "dmarc": "shop.example"}
+    for private in (_message("Your code is 551122", **shop),
+                    _message("<style>.saasaitools{color:red}</style>Your code is 551122", **shop),
+                    _message("SaaS AI Tools: your code is 551122", received=since - 10, **MAKER)):
+        assert "mails" not in read(private) and "551122" not in str(read(private))
+    # Its name in one word, or only a link to it, is about it as well.
+    assert read(_message("Welcome to SaaSAITools!", **shop))["mails"]
+    assert read(_message('Welcome! <a href="https://www.saasaitools.com/me">Your page</a>', **shop))["mails"]
+    # Its own proven link still wins. Its own mail without one is read out as well, so a notice isn't waited past.
+    own = {"sender": "SaaS AI Tools <hi@saasaitools.com>", "dmarc": "saasaitools.com"}
+    confirm = _message('SaaS AI Tools <a href="https://saasaitools.com/confirm?k=2">Confirm</a>', **own)
+    hello = _message("SaaS AI Tools says hello", **MAKER)
+    assert read(hello, confirm)["links"] == ["https://saasaitools.com/confirm?k=2"]
+    [mail] = read(_message('Anicon is live. <a href="https://saasaitools.com/t/anicon">See it</a>', **own))["mails"]
+    assert (mail["words"], mail["links"]) == ("Anicon is live. See it [1]", ["https://saasaitools.com/t/anicon"])
+    assert mail["sender"] == "It really comes from saasaitools.com."
+
+
+@pytest.mark.parametrize("sender, dmarc, auth", [
+    ("hi@saasaitools.com", "saasaitools.com", False),  # its own address, unproven
+    ("hi@saasaitools-mail.com", "saasaitools-mail.com", True),  # a look-alike
+    ("saas.ai.tools@gmail.com", "gmail.com", True),  # a mailbox anyone can open
+])
+def test_a_sender_nothing_ties_to_the_directory_opens_only_the_directorys_own_pages(tmp_path, sender, dmarc, auth):
+    mail = _message('SaaS AI Tools <a href="https://saasaitools.com/confirm?k=3">Confirm</a> '
+                    '<a href="https://click.example/a">Sign in</a> <a href="https://click.example/b">Log in</a>',
+                    sender=f"SaaS AI Tools <{sender}>", dmarc=dmarc, auth=auth)
+    lead = {"https://click.example/a": "https://saasaitools.com/in?k=4"}
+    result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, int(time()) - 60, gmail=Gmail([mail]),
+                                 policy=_policy("none"), resolve=lambda url, _: lead.get(url))
+    [read] = result["mails"]
+    assert read["links"] == ["https://saasaitools.com/confirm?k=3", "https://saasaitools.com/in?k=4"]
+    assert read["words"] == "SaaS AI Tools Confirm [1] Sign in [2] Log in"
+    assert read["sender"].startswith("Nothing ties it to saasaitools.com")
 
 
 def test_a_reset_mail_stays_closed_until_the_owner_says_yes(tmp_path):
@@ -140,6 +191,13 @@ def test_a_reset_mail_stays_closed_until_the_owner_says_yes(tmp_path):
     assert read(hidden)["password_reset"], "a link that resets is closed whatever the subject says"
     with pytest.raises(ValueError, match="owner didn't say yes"):
         web.record_account(tmp_path, site, EMAIL, "reset")
+    # From another address too: neither such a mail nor such a link is read out.
+    theirs = _message('SaaS AI Tools <a href="https://saasgems.com/new?k=1">Go on</a>', subject="Reset your password",
+                      **MAKER)
+    assert "mails" not in read(theirs)
+    [mail] = read(_message('SaaS AI Tools <a href="https://saasgems.com/in?k=2">Sign in</a> '
+                           '<a href="https://saasgems.com/new?k=3">Forgot your password?</a>', **MAKER))["mails"]
+    assert mail["links"] == ["https://saasgems.com/in?k=2"]
     # A new account's own mail still opens, also next to a reset mail.
     confirm = _message('SaaS AI Tools <a href="https://saasaitools.com/verify?k=9">Set your password</a>', **own)
     assert read(reset, confirm)["links"] == ["https://saasaitools.com/verify?k=9"]
@@ -147,6 +205,7 @@ def test_a_reset_mail_stays_closed_until_the_owner_says_yes(tmp_path):
     save_password(tmp_path, site, EMAIL, None, reset=True)
     assert web.directory_account(tmp_path, site, EMAIL, gmail=Gmail([]))["reset_password"]
     assert read(reset)["code"] == "551122" and "resetPassword" in read(hidden)["links"][0]
+    assert read(theirs)["mails"][0]["links"] == ["https://saasgems.com/new?k=1"]
     web.record_account(tmp_path, site, EMAIL, "reset")
     assert not read(reset)["found"], "one yes is one reset"
 
@@ -156,10 +215,6 @@ CONFIRM = ('Welcome to SaaS AI Tools. <a href="https://saasaitools.com/confirm?k
 OWN = "SaaS AI Tools <hi@saasaitools.com>"
 # What Gmail writes when the site's mail service signs the mail with its own name only.
 BY_SERVICE = "mx.google.com; dkim=pass header.i=@sendgrid.net header.s=s1; spf=pass smtp.mailfrom=b@sendgrid.net"
-
-
-def _policy(dmarc=None, senders=("sendgrid.net",)):
-    return lambda sender, domain: web_policy.MailPolicy(dmarc, frozenset(senders))
 
 
 def test_a_directorys_own_signature_counts_when_it_publishes_no_policy(tmp_path):
@@ -176,23 +231,26 @@ def test_a_directorys_own_signature_counts_when_it_publishes_no_policy(tmp_path)
         assert read(refused)["found"] is False
 
 
-@pytest.mark.parametrize("change, why", [
+@pytest.mark.parametrize("change, instead", [
     ({}, None),
     ({"policy": _policy("none")}, None),
-    # The directory asks to refuse such mail: nobody can have it opened.
-    ({"policy": _policy("quarantine")}, "fake"),
-    ({"policy": _policy("reject")}, "fake"),
-    ({"results": "mx.google.com; dkim=fail header.i=@sendgrid.net; dmarc=fail header.from=saasaitools.com"}, "fake"),
-    # Its DNS doesn't name that service or can't be read, or this isn't the mail the sign-up asked for: the owner decides.
-    ({"policy": _policy(senders=("mailgun.org",))}, "unsure"),
-    ({"policy": lambda sender, domain: None}, "unsure"),
-    ({"results": BY_SERVICE.replace("sendgrid.net", "unknown-mailer.example")}, "unsure"),
-    ({"subject": "Reset your password"}, "unsure"),
-    ({"subject": "Your weekly digest"}, "unsure"),
-    ({"late": 16 * 60}, "unsure"),
-    ({"state": "confirmed"}, "unsure"),
+    # The directory asks to refuse such mail: nobody gets to read it.
+    ({"policy": _policy("quarantine")}, "forged"),
+    ({"policy": _policy("reject")}, "forged"),
+    # It may set a new password, which only the owner allows.
+    ({"subject": "Reset your password"}, "closed"),
+    # Its DNS doesn't name that service or can't be read, or it isn't the mail the sign-up asked for: it is read first.
+    ({"policy": _policy("none"), "results": "mx.google.com; dkim=fail header.i=@sendgrid.net; dmarc=fail "
+                                            "header.from=saasaitools.com"}, "judged"),
+    ({"policy": _policy(senders=("mailgun.org",))}, "judged"),
+    ({"policy": lambda sender, domain: None}, "judged"),
+    ({"results": BY_SERVICE.replace("sendgrid.net", "unknown-mailer.example")}, "judged"),
+    ({"subject": "Your weekly digest"}, "judged"),
+    ({"late": 16 * 60}, "judged"),
+    ({"state": "confirmed"}, "judged"),
 ])
-def test_a_sign_ups_own_confirmation_mail_opens_without_the_directorys_signature(tmp_path, monkeypatch, change, why):
+def test_a_sign_ups_own_confirmation_mail_opens_without_the_directorys_signature(
+        tmp_path, monkeypatch, change, instead):
     start = int(time()) - 3600
     monkeypatch.setattr(web, "time", lambda: start)
     web.directory_account(tmp_path, "saasaitools-com", EMAIL, gmail=Gmail())
@@ -203,23 +261,25 @@ def test_a_sign_ups_own_confirmation_mail_opens_without_the_directorys_signature
                     subject=change.get("subject", "Confirm your email address"))
     result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, start, gmail=Gmail([mail]),
                                  policy=change.get("policy", _policy()))
-    if why is None:  # Its confirmation link only: never its code or its reset link.
+    assert result["found"] is (instead is None) and "reset?k=5" not in str(result)
+    if instead is None:  # Its confirmation link only: never its code or its reset link.
         assert result["links"] == ["https://saasaitools.com/confirm?k=4"] and result["code"] is None
+    elif instead == "judged":
+        assert result["mails"][0]["links"] == ["https://saasaitools.com/confirm?k=4"]
     else:
-        assert result["found"] is False and result["mismatch"][0]["why"] == why
-        assert "confirm?k=4" not in str(result) and "551122" not in str(result)
+        assert "confirm?k=4" not in str(result) and "551122" not in str(result) and "mails" not in result
+        assert result.get("forged") == (["saasaitools.com"] if instead == "forged" else None)
 
 
 def test_only_the_mail_the_owner_says_is_real_is_opened(tmp_path):
     at = int(time()) - 600
     real = {"sender": "SaaS AI Tools <hello@saasgems.com>", "dmarc": "saasgems.com"}
+    question = {"from": "hello@saasgems.com", "received_at": at, "why": "other_sender"}
     asked = _message('SaaS AI Tools: <a href="https://saasgems.com/confirm?k=1">Confirm</a>', received=at, **real)
     other = _message('SaaS AI Tools: <a href="https://elsewhere.example/confirm?k=9">Confirm</a>', received=at + 60,
                      sender="SaaS AI Tools <hi@elsewhere.example>", dmarc="elsewhere.example")
-    read = lambda since, *mails: web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail(mails))
-    assert read(at - 60, asked)["mismatch"]
-    question = web.mail_question(tmp_path, "saasaitools-com", EMAIL)
-    assert question == {"from": "hello@saasgems.com", "received_at": at, "why": web.OTHER_SENDER, "inbox": EMAIL}
+    read = lambda since, *mails: web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail(mails),
+                                                     policy=_policy("none"))
     web.answer_mail(tmp_path, "saasaitools-com", EMAIL, question, "open")
     # The next run started after that mail came, and still gets it, but no other mail.
     result = read(at + 300, other, asked)
@@ -227,38 +287,17 @@ def test_only_the_mail_the_owner_says_is_real_is_opened(tmp_path):
     unproven = _message('SaaS AI Tools: <a href="https://saasgems.com/confirm?k=2">Confirm</a>', received=at + 90,
                         auth=False, **real)
     assert read(at + 60, other, unproven)["found"] is False
+    # Without a link or code it is read out like any other, though it came before this step.
+    notice = _message("SaaS AI Tools: your listing is in review.", received=at, **real)
+    assert read(at + 300, notice)["mails"][0]["words"] == "SaaS AI Tools: your listing is in review."
     # Nobody can have a fake opened; the owner can still confirm the account themselves.
-    fake = {**question, "why": web.FAKE}
+    fake = {**question, "why": "fake"}
     with pytest.raises(ValueError, match="can't open this mail"):
         web.answer_mail(tmp_path, "saasaitools-com", EMAIL, fake, "open")
     web.directory_account(tmp_path, "saasaitools-com", EMAIL, gmail=Gmail())
     web.answer_mail(tmp_path, "saasaitools-com", EMAIL, fake, "confirmed")
     with web._locked_accounts(tmp_path) as accounts:
         assert accounts[f"saasaitools-com:{EMAIL}"]["confirmed_at"]
-    assert web.mail_question(tmp_path, "saasaitools-com", EMAIL) is None
-
-
-def test_the_owner_gets_a_link_to_the_mail_only_when_gmail_can_open_that_one_mail(tmp_path):
-    at = int(time()) - 60
-    settings = {"host": "imap.gmail.com", "port": 993, "username": "owner@demo.example"}
-    link = lambda account: (f"https://mail.google.com/mail/?authuser={account}%40demo.example"
-                            "#search/in%3Aanywhere+rfc822msgid%3Aa%2Bb%2F1%3D%40mail.saasgems.com")
-
-    def kept(message_id, **extra):
-        mail = {**_message("Confirm your account at SaaS AI Tools", sender="Sam <hello@saasgems.com>",
-                           dmarc="saasgems.com", received=at), **extra}
-        mail["payload"]["headers"].append({"name": "Message-ID", "value": message_id})
-        result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, at - 60, gmail=Gmail([mail]))
-        assert "mail.google.com" not in str(result) and "inbox" not in result["mismatch"][0], "for the owner only"
-        question = web.mail_question(tmp_path, "saasaitools-com", EMAIL)
-        assert question["inbox"] == EMAIL
-        return question.get("link")
-
-    assert kept("<a+b/1=@mail.saasgems.com>") == link("listings")
-    assert kept("<a+b/1=@mail.saasgems.com>", _imap=settings) == link("owner"), "Gmail read over IMAP"
-    # Another mail host has no such link, and a Message-ID that could widen the search is not used.
-    assert kept("<a+b/1=@mail.saasgems.com>", _imap={**settings, "host": "imap.demo.example"}) is None
-    assert kept("<a@b.example> OR from:bank.example") is None and kept("") is None
 
 
 def test_the_mail_policy_is_read_from_the_directorys_dns():
@@ -287,6 +326,19 @@ def test_code_extraction_ignores_words_and_ambiguity():
     assert web._code("Enter 123456 is your verification code") == "123456"
     assert web._code("Please CONFIRM your account") is None
     assert web._code("Your code is 111111 or code 222222") is None
+
+
+def test_a_code_is_read_in_the_ways_sites_write_it():
+    # The code only in the subject, before the site's own name.
+    assert web._code("482913 is your WebCatalog verification code\n<p>This code expires in 10 minutes.</p>") == "482913"
+    assert web._code("482913 is your Dev.to sign-in code\n<p>It works for 5 minutes.</p>") == "482913"
+    # In two halves.
+    assert web._code("Your sign-in code is <b>482 913</b>. It works for 10 minutes.") == "482913"
+    # Other numbers near such words are no code.
+    assert web._code("Ticket 48213 is your reference. Enter the code 990011") == "990011"
+    assert web._code("2026 is the year to share our code") is None
+    assert web._code("Lost your code? Call 415 555 0100") is None
+    assert web._code("Confirm your email and join 100 000 makers") is None
 
 
 def test_tracking_links_are_followed_to_the_directory_without_opening_it(tmp_path):
@@ -335,7 +387,8 @@ def test_a_firebase_sign_in_confirmation_is_read_from_the_sites_own_project(tmp_
     # Claiming the project's address without the service's own signature is not trusted.
     for results in (signed.replace("@firebaseapp.com", "@evil.example", 1), signed.replace("dkim=pass", "dkim=fail")):
         forged = Gmail([_message(page, **{**firebase, "results": results})])
-        assert web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=forged)["found"] is False
+        assert web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=forged,
+                                   policy=_policy("none"))["found"] is False
 
 
 def test_a_result_hidden_in_the_senders_own_address_is_not_a_result(tmp_path):
@@ -345,7 +398,8 @@ def test_a_result_hidden_in_the_senders_own_address_is_not_a_result(tmp_path):
     results = (f"mx.google.com; spf=pass (google.com: domain of {hidden} designates 192.0.2.1 as permitted sender) "
                f"smtp.mailfrom={hidden}; dmarc=fail (p=NONE) header.from=dodopayments.com")
     forged = Gmail([_message(page, sender="Dodo <no-reply@dodopayments.com>", results=results)])
-    assert web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=forged)["found"] is False
+    assert web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=forged,
+                               policy=_policy("none"))["found"] is False
     genuine = Gmail([_message(page, sender="Dodo <no-reply@dodopayments.com>",
                               results="mx.google.com; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=dodopayments.com")])
     assert web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=genuine)["code"] == "908172"
@@ -395,10 +449,11 @@ def test_imap_mail_is_trusted_only_by_its_own_servers_checks(tmp_path, host, sta
     message = normalize("\r\n".join(lines).encode(), imap.settings)
     assert "app-password" not in repr(message)
     imap.fetch = lambda since: [message]
-    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, imap=imap)
+    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, imap=imap,
+                                 policy=_policy("none"))
     assert result["found"] is found
-    # Mail that fails the check is still named to the owner, without its code.
-    assert found or (result["mismatch"][0]["from"] == "hello@dodopayments.com" and "908172" not in repr(result))
+    # Mail that fails the check is still read out, as mail nobody vouches for.
+    assert found or result["mails"][0]["sender"].startswith("Nothing ties it to")
 
 
 def test_code_shown_only_as_an_image_is_handed_to_vision(tmp_path):
@@ -409,12 +464,29 @@ def test_code_shown_only_as_an_image_is_handed_to_vision(tmp_path):
                        parts=[{"mimeType": "image/png", "filename": "code.png", "body": {"data": png}},
                               {"mimeType": "image/png", "filename": "x.png", "body": {"attachmentId": "att1"}}])
     result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, since, gmail=Gmail([message]))
-    assert result["code"] is None and "vision_analyze" in result["hint"]
-    images = result["images"]
+    [mail] = result["mails"]
+    assert mail["words"] == "Here is your code:" and "vision_analyze" in result["hint"]
+    images = mail["images"]
     assert images[0] == "https://cdn.dodopayments.com/code.png" and "open.gif" not in "".join(images)
     saved = [path for path in images if path.startswith(str(tmp_path))]
     assert saved and all(Path(path).stat().st_mode & 0o077 == 0 for path in saved)
     assert "https://files.composio.dev/attachment.png" in images
+
+
+def test_a_directorys_answer_is_read_by_its_words_though_it_shows_a_logo(tmp_path):
+    # WebCatalog's own mail, minutes after it took the form.
+    refusal = _message('<img src="https://dodopayments.com/logo.png" alt="Index"><p>After reviewing the app, we are '
+                       "unable to approve it: we do not accept URLs that end with .github.io.</p>",
+                       subject="Anicon was rejected")
+    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, gmail=Gmail([refusal]))
+    [mail] = result["mails"]
+    assert mail["subject"] == "Anicon was rejected" and mail["words"].endswith("URLs that end with .github.io.")
+    assert "turned down" in result["hint"]
+    # A stranger's pictures are not opened.
+    stranger = _message('Index by Dodo Payments <img src="https://dodopayments-mail.com/code.png">',
+                        sender="Dodo <hi@dodopayments-mail.com>", dmarc="dodopayments-mail.com")
+    result = web.directory_inbox(tmp_path, "dodopayments-com", EMAIL, int(time()) - 60, gmail=Gmail([stranger]))
+    assert "images" not in result["mails"][0]
 
 
 def test_imap_inbox_reads_inbox_and_junk_with_the_same_checks(tmp_path):

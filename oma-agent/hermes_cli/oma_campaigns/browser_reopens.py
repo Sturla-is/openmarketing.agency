@@ -24,7 +24,7 @@ EVENT = "browser_page_reopened"
 LIMIT = 3
 _OPEN = ("blocked", "todo", "ready", "running")
 _AGAIN = ("OMA's browser closed this page before the owner came to it, so the step is not done. Open the page again, "
-          "fill it up to the check, and ask again with browser-step.")
+          "fill it up to the check, and ask again the same way.")
 
 
 def open_ask(conn: sqlite3.Connection, task_id: str) -> sqlite3.Row | None:

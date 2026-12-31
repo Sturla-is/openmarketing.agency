@@ -43,6 +43,28 @@ def test_recaptcha_checkbox_then_open_puzzle_then_solved():
     assert kinds(page(ticked, shown)) == [("recaptcha", "solved")]
 
 
+def test_the_same_check_twice_is_worked_where_it_is_on_show():
+    # springwise.com, 29 December: one reCAPTCHA in the form, far below the visible page, and one in a closed dialog.
+    main, form, dialog = page()["frames"][0], frame(1, ANCHOR, box={"x": 974, "y": 6282, "width": 304, "height": 78}), frame(2, ANCHOR)
+    for frames in ([main, form, dialog], [main, dialog, form]):
+        [challenge] = classify({**page(), "frames": frames})
+        assert (challenge.state, challenge.frame, challenge.frames, challenge.box.y) == ("checkbox", 1, {"anchor": 1}, 6282)
+
+
+def test_a_turnstile_without_an_answer_field_goes_by_what_its_widget_said():
+    # siiimple.com, 29 December: the page takes the answer in its own code and keeps no field for it.
+    def state(said, tokens=None):
+        widget = frame(1, "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x", box={"x": 10, "y": 10, "width": 300, "height": 65})
+        [challenge] = classify(page(widget, main_facts={"turnstileSaid": said, "tokens": tokens or {}}))
+        return challenge.state
+
+    assert state(["new", "box"]) == state(["box", "600010"]) == state(["passed", "expired"]) == state(["passed", "new"]) == "checkbox"
+    assert state(["new", "box", "passed"]) == "solved"
+    # Where there is a field, it has the last word: the site reads that one.
+    assert state(["passed"], {"cf-turnstile-response": 0}) == "checkbox"
+    assert state([], {"cf-turnstile-response": 600}) == "solved"
+
+
 def test_a_filled_response_token_means_solved_even_without_the_tick():
     anchor = frame(1, ANCHOR, {"recaptcha": {"anchor": {"checked": False}}}, {"x": 50, "y": 400, "width": 304, "height": 78})
     assert kinds(page(anchor, main_facts={"tokens": {"g-recaptcha-response": 480}})) == [("recaptcha", "solved")]

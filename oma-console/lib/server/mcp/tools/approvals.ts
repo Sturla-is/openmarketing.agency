@@ -723,7 +723,8 @@ const unapprovePublication = defineTool({
 // ---------------------------------------------------------------------------------------------------------------
 
 const browserTarget = z.string().regex(/^(?:[a-f0-9]{32}|t_[0-9a-f]{8})$/)
-  .describe("A publication id whose `personStep` is open, or a publisher task id (t_xxxxxxxx) from a blocked task's `browserStep`.");
+  .describe("A publication id whose `personStep` is open, or a publisher task id (t_xxxxxxxx) from a blocked task's `browserStep`. "
+    + "A `browserStep` with `tick` is not one of these: the owner ticks that check on the site, from its card in Approvals.");
 const browserCovers = [
   "route:app/api/campaigns/[id]/publications/[publicationId]/browser/route.ts#GET",
   "route:app/api/campaigns/[id]/tasks/[taskId]/browser/route.ts#GET",
@@ -1091,6 +1092,12 @@ export const area: ToolArea = {
       "Switching the session sandbox is the owner's own click in Console; an agent holding an MCP key could otherwise take its own protection away.",
     "route:app/api/approvals/waiting/route.ts#GET":
       "Tells the rail whether to draw its red dot on Approvals; list_approvals returns the same rows with everything in them.",
+    "route:app/api/ticks/route.ts#GET":
+      "How the owner's tick on a site's check stands while they do it in their own browser; list_approvals returns the card that waits for it.",
+    "route:app/api/ticks/route.ts#POST":
+      "Takes the one-time code of a check the owner just ticked on the site itself; an agent has no such tick, and must not make one up.",
+    "page:app/tick/page.tsx":
+      "Where the owner's Send to OMA bookmark lands with the tick from their own browser; it shows nothing else.",
     "route:app/api/campaigns/[id]/publications/[publicationId]/browser/screen/route.ts#GET":
       "Returns a loopback noVNC port and VNC password for Console's live screen relay; a remote MCP client can't reach it and should not get the VNC secret. read_publisher_browser and act_in_publisher_browser cover the same step.",
     "route:app/api/campaigns/[id]/tasks/[taskId]/browser/screen/route.ts#GET":

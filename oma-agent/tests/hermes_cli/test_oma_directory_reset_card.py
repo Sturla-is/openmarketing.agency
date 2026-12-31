@@ -11,7 +11,7 @@ from hermes_cli.oma_campaigns.block_triage import TRIAGE_AUTHOR
 from tests.hermes_cli.test_oma_directory_mail_card import BOARD, DIRECTORY, EMAIL, _block, _choose, _shown, bundle, card
 
 __all__ = ["bundle", "card"]
-ASK = {"mail": None, "password_reset": {"directory_id": DIRECTORY, "email": EMAIL}}
+ASK = {"password_reset": {"directory_id": DIRECTORY, "email": EMAIL}}
 
 
 def _account(home: Path):
