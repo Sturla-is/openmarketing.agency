@@ -2,7 +2,8 @@
 
 The installation's choice is the host setting ``.oma/analytics.json`` (``{"enabled", "installId"}``) that the OMA CLI
 writes beside this agent's home (``<installation>/.oma/agent``); ``oma analytics`` and Console Settings → Privacy switch
-it, and it is read on every event, so a change applies at once. Plain Hermes has no such file and never sends;
+it, and it is read on every event, so a change applies at once. An installation the OMA team tests with has a mark
+there (``"environment"``), which its events carry. Plain Hermes has no such file and never sends;
 ``DO_NOT_TRACK=1`` or ``OMA_ANALYTICS=0`` stop it as well. Events carry kinds, counts and outcomes, never content
 (no brand text, drafts, URLs, account names or errors), and use the installation ID as the PostHog distinct ID, so
 the CLI, Console and agent events of one installation belong to one person. ``oma_surface`` says which side sent it.
@@ -31,6 +32,8 @@ SETTING_FILE = "analytics.json"
 
 _INSTALL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 _OPT_OUT = {"DO_NOT_TRACK": {"1", "true", "yes"}, "OMA_ANALYTICS": {"0", "false", "no", "off"}}
+# How the CLI marks an installation the OMA team tests with (``environment`` in the setting).
+_MARKS = ("development", "testing")
 _BUNDLED_PLAYS = Path("oma-bundle") / "skills" / "oma" / "oma-campaigns" / "plays"
 # The roles OMA's plays and its own setup use. A custom campaign can name a role after the brand.
 ROLES = frozenset({"analyst", "auditor", "default", "designer", "engineer", "maintenance", "orchestrator", "producer",
@@ -45,21 +48,27 @@ def _opted_out() -> bool:
     return any(os.environ.get(name, "").strip().lower() in values for name, values in _OPT_OUT.items())
 
 
-def install_id(home: Path) -> str | None:
-    """The installation's anonymous ID when it lets OMA count usage, else None. ``home`` is the agent's HERMES_HOME."""
-    if _opted_out() or home.parent.name != ".oma":
-        return None
+def _setting(home: Path) -> dict:
+    """What the host saved for this installation; empty when there is nothing to read. ``home`` is the agent's HERMES_HOME."""
     path = home.parent / SETTING_FILE
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
-            return None
+            return {}
         setting = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
+        return {}
+    return setting if isinstance(setting, dict) else {}
+
+
+def install_id(home: Path) -> str | None:
+    """The installation's anonymous ID when it lets OMA count usage, else None."""
+    if _opted_out() or home.parent.name != ".oma":
         return None
-    if not isinstance(setting, dict) or setting.get("enabled") is not True:
-        return None
+    setting = _setting(home)
     found = setting.get("installId")
-    return found if isinstance(found, str) and _INSTALL_ID.fullmatch(found) else None
+    if setting.get("enabled") is not True or not isinstance(found, str):
+        return None
+    return found if _INSTALL_ID.fullmatch(found) else None
 
 
 def _release() -> tuple[str, str]:
@@ -97,9 +106,10 @@ def capture_all(home: Path, events: Sequence[tuple[str, dict, datetime | None]])
     distinct = install_id(home) if events else None
     if distinct is None:
         return None
+    mark = _setting(home).get("environment")
     version, environment = _release()
-    common = {"oma_surface": "agent", "install_id": distinct, "oma_version": version, "oma_environment": environment,
-              "$lib": "oma-agent"}
+    common = {"oma_surface": "agent", "install_id": distinct, "oma_version": version,
+              "oma_environment": mark if mark in _MARKS else environment, "$lib": "oma-agent"}
     body = {
         "api_key": os.environ.get("OMA_POSTHOG_KEY", "").strip() or POSTHOG_PROJECT_KEY,
         "batch": [{"event": event, "distinct_id": distinct, "timestamp": (at or datetime.now(UTC)).isoformat(),

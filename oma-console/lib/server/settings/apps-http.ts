@@ -22,7 +22,7 @@ const MAINTENANCE_ERRORS: Record<number, string> = {
   404: "This host doesn’t support switching Maintenance here. Update the OMA host runtime or run oma maintenance enable|disable on the host.",
 };
 const ANALYTICS_PATH = "/analytics";
-const analyticsStatus = z.object({ enabled: z.boolean(), installId: z.uuid() });
+const analyticsStatus = z.object({ enabled: z.boolean(), installId: z.uuid(), environment: z.enum(["production", "development", "testing"]).optional() });
 const ANALYTICS_ERRORS: Record<number, string> = {
   400: "The host rejected this change to product analytics.",
   404: "This host doesn’t support switching product analytics here. Update the OMA host runtime or run oma analytics enable|disable on the host.",

@@ -506,9 +506,12 @@ To stop recording incidents at all, see `maintenance.incidentMonitoring` in the 
 oma analytics enable [--output text|json]
 oma analytics disable [--output text|json]
 oma analytics status [--output text|json]
+oma analytics environment testing|development|default [--output text|json]
 ```
 
 Turns OMA's anonymous product analytics on or off for this installation: the Console, the CLI and your agents. It is on by default. `status` also prints the installation's anonymous ID. Changes apply to a running stack at once; no restart is needed. The setting is stored in `.oma/analytics.json`. `DO_NOT_TRACK=1` or `OMA_ANALYTICS=0` where you run `oma install` or `oma start` saves it as off. See [Privacy and product analytics](/docs/user/privacy).
+
+`environment` is for people who work on OMA. It marks an installation they only test with, so that its events don't count as real use. `testing` and `development` set the mark, and `default` takes it away. `OMA_ANALYTICS=testing` where you run `oma install` or `oma start` sets it too. A source checkout needs no mark.
 
 ## CLI self-management
 

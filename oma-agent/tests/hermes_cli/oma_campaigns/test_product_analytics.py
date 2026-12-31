@@ -57,6 +57,16 @@ def test_an_installation_that_allows_it_sends_labelled_events_as_the_installatio
                                    "oma_version": "source", "oma_environment": "development", "$lib": "oma-agent"}
 
 
+@pytest.mark.parametrize(("mark", "label"), [("testing", "testing"), ("development", "development"), ("acme", "production"),
+                                             (["testing"], "production"), (None, "production")])
+def test_a_release_the_team_tests_with_is_told_apart_from_real_use(tmp_path, sent, monkeypatch, mark, label):
+    monkeypatch.setattr(product_analytics, "_release", lambda: ("1.2.3", "production"))
+    home = _installation(tmp_path, {"enabled": True, "installId": INSTALL_ID, **({"environment": mark} if mark else {})})
+    _join(product_analytics.capture(home, "campaign_started"))
+    [(_, body)] = sent
+    assert body["batch"][0]["properties"]["oma_environment"] == label
+
+
 @pytest.mark.parametrize("setting", [None, {"enabled": False, "installId": INSTALL_ID}, {"enabled": True, "installId": "x"},
                                      {"enabled": "yes", "installId": INSTALL_ID}])
 def test_no_setting_a_disabled_one_or_an_invalid_one_sends_nothing(tmp_path, sent, setting):
