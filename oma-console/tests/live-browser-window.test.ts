@@ -53,7 +53,8 @@ test("the desktop opens the window, hears its state, and says when the person is
   assert.deepEqual(calls.slice(1), [true, false].map((open) => ({ method: "POST", path, body: { type: "window", open } })));
   await assert.rejects(actInLiveBrowser("demo", id, { type: "window", open: true, url: "https://example.com" }), /Send a click/);
   answer = { ...shown, state: "strange" };
-  await assert.rejects(readLiveScreen("demo", id), /invalid browser window/);
+  // By its status: in the app the words can be plainer ones.
+  await assert.rejects(readLiveScreen("demo", id), { status: 502 });
 });
 
 test("each answer about the browser says when it comes from OMA Desktop, and never on a server", () => {
