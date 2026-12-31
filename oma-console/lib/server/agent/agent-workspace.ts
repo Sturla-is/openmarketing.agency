@@ -433,6 +433,7 @@ export async function workspaceRequest(
     : path === "/workspace/agents/model-catalog?refresh=1" ? 60_000
     // Saving a channel waits while the gateway connects it (up to 10 s), so the answer already says Connected.
     : path.endsWith("/tool-connections") || path.endsWith("/tool-sign-in") || path === "/workspace/agents/model-catalog"
+      || path === "/workspace/onboarding/ready"
       || (path === "/workspace/channels" && method === "PUT") ? 25_000 : 6_000;
   return exchange(path, method, timeout, body && { type: "application/json", content: JSON.stringify(body) }, headers);
 }
@@ -640,11 +641,26 @@ export async function prepareStandaloneModel(input: unknown, { requireComposio =
   return { update: checked.update, catalog };
 }
 
+/** What keeps the agents' keys from working, in words for the owner. An older agent doesn't know, and no answer isn't a no. */
+export async function agentKeysProblem(): Promise<string | undefined> {
+  try {
+    const { problem } = z.object({ problem: z.object({ code: z.string(), message: z.string() }).nullable() })
+      .parse(await workspaceRequest("/workspace/onboarding/ready"));
+    return problem && ["model", "composio"].includes(problem.code) ? problem.message : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether oma-agent refused to start onboarding because a key doesn't work, by the code beside its message. */
+export const keysRefused = (code: string | undefined) => code === "not_ready_model" || code === "not_ready_composio";
+
 /**
  * Save the shared model, pass the key only to the two sync calls, and confirm both profiles. `hostKeys` tells the agent
  * the hosting service supplies the keys, so it doesn't ask the owner to look after Composio either.
+ * `tryKeys` then asks the model and Composio whether they accept the keys: a saved key isn't a working one.
  */
-export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean } = {}): Promise<StandaloneModelResult> {
+export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean; tryKeys?: boolean } = {}): Promise<StandaloneModelResult> {
   const checked = await prepareStandaloneModel(input, { requireComposio: options.requireComposio });
   if (!checked.update) return { error: checked.error };
   const { catalog } = checked;
@@ -653,11 +669,19 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
   }
   const { modelKey, composioKey, composioUrl, composioHeader: header, ...settings } = checked.update;
   try {
-    const { revisions } = standaloneRevisions.parse(await workspaceRequest("/workspace/agents/model", {
-      ...settings, ...(composioUrl ? { composioUrl } : {}),
+    const save = (revision: string) => workspaceRequest("/workspace/agents/model", {
+      ...settings, revision, ...(composioUrl ? { composioUrl } : {}),
       ...(modelKey ? { setModelKey: true } : {}), ...(header ? { setComposioKey: header } : {}),
       ...(options.hostKeys ? { hostKeys: true } : {}),
-    }, "POST"));
+    }, "POST");
+    const { revisions } = standaloneRevisions.parse(await save(settings.revision).catch(async (error) => {
+      // In its first minutes oma-agent installs its plugins and notes each in the same file. Setup only replaces its first
+      // values, so there a newer file is no reason to ask for both keys again.
+      const latest = options.requireKey && error instanceof WorkspaceRequestError && error.status === 409
+        ? (await loadAgentWorkspace()).records?.standaloneModels?.revision : undefined;
+      if (!latest || latest === settings.revision) throw error;
+      return save(latest);
+    }));
     for (const id of standaloneIds) {
       // Only the default agent gets the Composio MCP server and its key.
       const env = {
@@ -680,7 +704,8 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
       || models[id].reasoningEffort !== reasoningEffort || (savedSpeed !== undefined && (models[id].speed ?? "") !== savedSpeed))) {
       return { models, error: "Couldn’t confirm the saved settings on both agents. Reload their settings and retry." };
     }
-    return { models };
+    const problem = options.tryKeys ? await agentKeysProblem() : undefined;
+    return problem ? { models, error: problem } : { models };
   } catch (error) {
     const { records } = await loadAgentWorkspace();
     return {

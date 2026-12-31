@@ -102,8 +102,9 @@ function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeo
     title: keys.length > 1 ? "Add your API keys" : "Add your API key", fields: keys.map((key) => fields[key]), refresh: ["/settings", "/campaigns"],
     save: async (values, { user }) => {
       const { completeAgentSetup, needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
+      const setup = needsAgentSetup(user.id);
       const { models, error } = await saveStandaloneModel({ revision, provider, modelId, baseUrl, reasoningEffort, speed, composioUrl,
-        modelKey: values.model ?? "", composioKey: values.composio ?? "" }, { requireKey: needsAgentSetup(user.id), requireComposio: true });
+        modelKey: values.model ?? "", composioKey: values.composio ?? "" }, { requireKey: setup, requireComposio: true, tryKeys: setup });
       if (models && !error) {
         completeAgentSetup(user.id);
         return undefined;
@@ -166,7 +167,7 @@ const saveAgentModel = defineTool({
       if (input.revision !== saved.revision) throw new McpToolError("The agent settings changed. Read them again with read_agent_model.", { status: 409 });
       return askForAgentKeys(context, checked, keys);
     }
-    const result = await saveStandaloneModel(update, { requireKey: setup, requireComposio: true });
+    const result = await saveStandaloneModel(update, { requireKey: setup, requireComposio: true, tryKeys: setup });
     if (result.error || !result.models) throw new McpToolError(result.error ?? "Couldn’t confirm both agent syncs. Reload their settings and retry.");
     completeAgentSetup(context.user.id);
     refreshConsole("/settings", "/campaigns");

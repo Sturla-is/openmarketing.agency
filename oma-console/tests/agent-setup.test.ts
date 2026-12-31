@@ -109,7 +109,9 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
     composioUrl, hasComposioKey: true,
   };
   const native = { ...synced };
-  let failMaintenance = false;
+  let failMaintenance = false, changedSince = "";
+  let ready: { status: number; body: unknown } = { status: 200, body: { problem: null } };
+  const tried: string[] = [];
   const calls: { path?: string; body: unknown }[] = [];
   const server = createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/workspace/agents/model-catalog") {
@@ -121,6 +123,11 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
       ] }));
       return;
     }
+    if (request.method === "GET" && request.url === "/workspace/onboarding/ready") {
+      tried.push(request.url);
+      response.writeHead(ready.status).end(JSON.stringify(ready.body));
+      return;
+    }
     if (request.method === "GET") {
       response.end(JSON.stringify({ brands: [], playbooks: [], campaigns: [], agents: [], skipped: 0, standaloneModels: native }));
       return;
@@ -130,6 +137,11 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
     calls.push({ path: request.url, body: JSON.parse(body) });
     if (request.url === "/workspace/agents/model") {
       const update = JSON.parse(body);
+      if (changedSince && update.revision !== changedSince) {
+        native.revision = changedSince;
+        response.writeHead(409).end(JSON.stringify({ message: "An agent configuration changed." }));
+        return;
+      }
       if (update.composioUrl && !update.setComposioKey && !native.hasComposioKey) {
         response.writeHead(422).end(JSON.stringify({ message: "Enter the Composio API key for this MCP URL." }));
       } else response.end(JSON.stringify({ revisions }));
@@ -196,6 +208,32 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
     { path: "/workspace/agents/default/sync", body: { revision: revisions.default } },
     { path: "/workspace/agents/maintenance/sync", body: { revision: revisions.maintenance } },
   ]);
+
+  // A file that oma-agent changed meanwhile, as in its first minutes, is no reason to ask for the keys again. In Settings it is.
+  changedSince = "d".repeat(64);
+  calls.length = 0;
+  assert.match((await saveStandaloneModel({ ...input, modelKey })).error ?? "", /configuration changed/);
+  native.revision = input.revision;
+  assert.equal((await saveStandaloneModel({ ...input, modelKey, composioKey }, { requireKey: true })).error, undefined);
+  assert.deepEqual(calls.flatMap(({ path, body }) => path === "/workspace/agents/model" ? [(body as { revision: string }).revision] : []),
+    [input.revision, input.revision, changedSince]);
+  changedSince = "";
+  native.revision = synced.revision;
+
+  // Setup also tries the saved keys: a refused one is an error, so onboarding doesn't open. Settings doesn't ask.
+  assert.deepEqual(tried, []);
+  const setup = { requireKey: true, requireComposio: true, tryKeys: true }, keys = { ...input, modelKey, composioKey };
+  assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced });
+  assert.equal(tried.length, 1);
+  for (const code of ["model", "composio"]) {
+    ready = { status: 200, body: { problem: { code, message: "The key was not accepted." } } };
+    assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced, error: "The key was not accepted." });
+  }
+  // Another key doesn't help with these: agents that can't run commands, an older oma-agent, and one that doesn't answer.
+  for (const other of [{ status: 200, body: { problem: { code: "commands", message: "No commands." } } }, { status: 404, body: { message: "Unknown" } }]) {
+    ready = other;
+    assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced });
+  }
 
   // A project key uses x-api-key, and the key still goes only to the default agent's sync.
   calls.length = 0;

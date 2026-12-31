@@ -68,7 +68,7 @@ export function skipSavedProjectSetup(userId: string) {
   `).run(userId).changes === 1;
 }
 
-type Delivery = { ok: true } | { ok: false; error: string; status?: number };
+type Delivery = { ok: true } | { ok: false; error: string; status?: number; code?: string };
 
 /**
  * Save what onboarding starts from and hand it to oma-agent. Until a board has started, other details replace the saved
@@ -132,7 +132,7 @@ async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: str
     if (!board.success) return { ok: false, error: linkSaved + plain("oma-agent returned an invalid onboarding board.") };
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
-    return { ok: false, status: error.status,
+    return { ok: false, status: error.status, code: error.code,
       error: [409, 422].includes(error.status) ? error.message : linkSaved + plain("Check oma-agent and try again.", error) };
   }
 
@@ -144,7 +144,7 @@ async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: str
 }
 
 /** Retry the same link. Let an older setup turn finish before starting its replacement board. */
-export async function retrySavedProjectSetup(userId: string): Promise<{ error?: string }> {
+export async function retrySavedProjectSetup(userId: string): Promise<{ error?: string; code?: string }> {
   const project = readProjectSetup(userId);
   if (project?.setup.status !== "done") return { error: "Add your project links before retrying setup." };
 
@@ -163,7 +163,7 @@ export async function retrySavedProjectSetup(userId: string): Promise<{ error?: 
 
   const delivery = previous ? await deliverBoard(userId, project.setup, previous.turnId)
     : await sendProjectSetup(userId, project.setup);
-  return delivery.ok ? {} : { error: delivery.error };
+  return delivery.ok ? {} : { error: delivery.error, code: delivery.code };
 }
 
 export type ProjectFields = "websiteUrl" | "githubUrl";

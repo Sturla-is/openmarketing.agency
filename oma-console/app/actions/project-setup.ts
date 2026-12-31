@@ -7,11 +7,13 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/auth/dal";
 import { AgentChatError, answerAgentPrompt } from "@/lib/server/agent/agent-chat";
-import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { reopenAgentSetup, requireAgentSetup } from "@/lib/server/agent/agent-setup";
+import { keysRefused } from "@/lib/server/agent/agent-workspace";
 import {
   describesProject, filesOnlySetup, readProjectFiles, readProjectSetup, retrySavedProjectSetup, sendProjectSetup,
   skipSavedProjectSetup, splitProjectLink, validateProjectDescription, validateProjectLinks, type ProjectSetupAnswers,
 } from "@/lib/server/onboarding/project-setup";
+import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 
 export type ProjectSetupFormState = { error?: string; message?: string; saved?: boolean };
@@ -20,6 +22,13 @@ function goToWorkspace(showProgress = false): never {
   revalidatePath("/campaigns");
   revalidatePath("/onboarding");
   redirect(showProgress ? "/onboarding/progress" : "/campaigns", "replace");
+}
+
+/** A key that stopped working is put right on the setup screen, which says what is wrong. A host's keys aren't the owner's. */
+function backToKeys(userId: string, code: string | undefined) {
+  if (!keysRefused(code) || hostSuppliesKeys()) return;
+  reopenAgentSetup(userId);
+  redirect("/agent-setup?keys=refused", "replace");
 }
 
 /** One message for the single field, written for the way it was filled in. */
@@ -52,29 +61,35 @@ export async function submitProjectSetup(
     setup = links.setup;
   }
   if (files.length) setup = { ...setup, files };
+  let delivery;
   try {
-    const delivery = await sendProjectSetup(user.id, setup);
-    if (!delivery.ok) {
-      revalidatePath("/onboarding");
-      return { saved: true, message: delivery.error };
-    }
+    delivery = await sendProjectSetup(user.id, setup);
   } catch (error) {
     console.error("Project setup failed", error instanceof Error ? error.name : "Unknown error");
     return { message: "Something went wrong while starting. Try again." };
+  }
+  if (!delivery.ok) {
+    revalidatePath("/onboarding");
+    backToKeys(user.id, delivery.code);
+    return { saved: true, message: delivery.error };
   }
   void captureServerEvent("onboarding_started", { start: filesOnly ? "files" : described ? "description" : "link", files: files.length, retried: false });
   goToWorkspace(true);
 }
 
-export async function retryProjectSetup() {
+export async function retryProjectSetup(): Promise<{ error?: string }> {
   const user = await requireUser();
   requireAgentSetup(user.id);
+  let result;
   try {
-    const result = await retrySavedProjectSetup(user.id);
-    if (result.error) return result;
+    result = await retrySavedProjectSetup(user.id);
   } catch (error) {
     console.error("Project setup retry failed", error instanceof Error ? error.name : "Unknown error");
     return { error: "Couldn’t retry project setup. Try again." };
+  }
+  if (result.error) {
+    backToKeys(user.id, result.code);
+    return { error: result.error };
   }
   const setup = readProjectSetup(user.id)?.setup;
   if (setup?.status === "done") {

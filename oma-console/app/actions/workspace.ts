@@ -411,13 +411,14 @@ export async function saveStandaloneModelAction(
 ): Promise<StandaloneModelResult> {
   const user = await requireUser();
   if (hostSuppliesKeys()) return { error: hostKeysMessage };
+  const required = setup || needsAgentSetup(user.id);
   const result = await saveStandaloneModel({
     revision: form.get("revision"), provider: form.get("provider"), modelId: form.get("modelId"), baseUrl: form.get("baseUrl"),
     modelKey: form.get("modelKey"),
     reasoningEffort: form.get("reasoningEffort"),
     speed: form.get("speed") ?? undefined,
     composioUrl: form.get("composioUrl") ?? "", composioKey: form.get("composioKey") ?? "",
-  }, { requireKey: setup || needsAgentSetup(user.id), requireComposio: true });
+  }, { requireKey: required, requireComposio: true, tryKeys: required });
   if (result.models && !result.error) {
     completeAgentSetup(user.id);
     revalidatePath("/settings");

@@ -124,6 +124,21 @@ def _router_session(url, headers, transport=None):
     return session()
 
 
+def refuses(url, headers, *, seconds, transport=None) -> bool:
+    """Whether the router says no to these credentials. Without a clear answer it isn't a no."""
+    import httpx2
+
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "oma", "version": "1"}}}
+    try:
+        with httpx2.Client(timeout=seconds, follow_redirects=False, trust_env=False, transport=transport) as client:
+            # Only the status counts, so its body is never read.
+            with client.stream("POST", url, json=hello, headers={**headers, "Accept": "application/json, text/event-stream"}) as response:
+                return response.status_code in (401, 403)
+    except (httpx2.HTTPError, ValueError):
+        return False
+
+
 def composio_link(value):
     """``value`` when it is an https page on Composio's own domain, else None: all a sign-in link may open."""
     from urllib.parse import urlsplit
