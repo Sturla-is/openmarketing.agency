@@ -1672,6 +1672,202 @@ def test_a_person_sees_the_publishers_real_browser_screen_while_they_are_asked(d
         campaign_live_screen(home / "oma", "demo", publication_id)
 
 
+def test_on_the_desktop_a_person_gets_the_publishers_browser_as_a_window(directory_campaign, monkeypatch):
+    import requests
+
+    from hermes_cli.config import atomic_config_replace
+    from hermes_cli.oma_campaigns import directory_live
+    from hermes_cli.oma_workspace.server import WorkspaceError, campaign_live_browser, campaign_live_screen
+
+    home, _ = directory_campaign
+    publication_id, token = _claimed_browser_listing(home)
+    profile = home / "profiles" / PUBLISHER
+    atomic_config_replace(profile / "config.yaml", {**read_mapping(profile / "config.yaml"),
+                                                    "browser": {"camofox": {"user_id": "oma-demo__publisher"}}})
+    with (profile / ".env").open("a", encoding="utf-8") as env:
+        env.write("CAMOFOX_URL=http://127.0.0.1:9377\nCAMOFOX_API_KEY=fixture-camofox-key\n")
+    sent, window, tabs = [], {"state": "closed"}, [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
+
+    class Reply:
+        def __init__(self, body, status_code=200):
+            self._body, self.status_code, self.ok = body, status_code, status_code < 400
+
+        def json(self):
+            return self._body
+
+    def fake(method, url, *, headers, timeout, **kwargs):
+        path = url.removeprefix("http://127.0.0.1:9377")
+        sent.append((method, path, kwargs.get("json")))
+        if path == "/vnc/status":
+            return Reply({}, 404)
+        if path == "/oma/window":
+            if window["state"] == "unknown":
+                return Reply({"error": "Not found"}, 404)
+            if window["state"] == "busy":
+                return Reply({"error": "The browser didn't start."}, 503)
+            if method == "POST":
+                window["state"] = "opening" if kwargs["json"]["open"] else "done"
+            return Reply(dict(window))
+        return Reply({"tabs": list(tabs)} if path == "/tabs" else {"ok": True})
+
+    def shown(state, failed=False):
+        return {"mode": "window", "state": state, "failed": failed, "url": "https://tracxn.com/submit",
+                "reason": "Sign in to Tracxn, then press Done"}
+
+    monkeypatch.setattr(requests, "request", fake)
+    monkeypatch.setattr(directory_live, "_touched", {})
+    publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, "https://tracxn.com/submit",
+                            "Sign in to Tracxn, then press Done", wait=0)
+    root = home / "oma"
+
+    # Without the app nothing knows about windows: this is the server version, whose browser has no such address.
+    monkeypatch.delenv("OMA_DESKTOP", raising=False)
+    sent.clear()
+    with pytest.raises(WorkspaceError, match="no longer open"):
+        campaign_live_screen(root, "demo", publication_id)
+    with pytest.raises(WorkspaceError, match="Send a click, drag, text, key or scroll"):
+        campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": True})
+    assert [path for _, path, _ in sent] == ["/tabs", "/vnc/status"]
+
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    assert campaign_live_screen(root, "demo", publication_id) == shown("closed")
+    assert campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": True}) == shown("opening")
+    # While the page moves to the window, its tabs are left alone: asking about them would wait for the move.
+    sent.clear()
+    assert campaign_live_screen(root, "demo", publication_id) == shown("opening")
+    assert sent == [("GET", "/oma/window", None)]
+    # A sign-in leads over another site. That is no lost page, and nobody closes it as a finished card's page.
+    window["state"], tabs[:] = "open", [{"tabId": "t-2", "url": "https://accounts.google.com/signin"}]
+    assert campaign_live_screen(root, "demo", publication_id) == shown("open")
+    step = directory_live._step(home, "demo", publication_id)
+    directory_live._touched.clear()
+    sent.clear()
+    assert directory_live.keep_open(home, "demo", step) is True
+    # The app keeps the pages of a window awake itself. Asking for one whose window the person closed would open it again.
+    assert not [path for method, path, _ in sent if method == "POST"]
+    sent.clear()
+    assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
+    assert not [method for method, _, _ in sent if method == "DELETE"]
+    assert campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": False}) == shown("done")
+    # Once the person is done, or has closed the window, a page on another site is some other card's: the asked one is
+    # gone, as before, and finished cards' pages are closed again, although the agent may use the window for long.
+    for state in ("done", "closed"):
+        window["state"] = state
+        with pytest.raises(WorkspaceError, match="no longer open") as gone:
+            campaign_live_screen(root, "demo", publication_id)
+        assert gone.value.status == 410
+        directory_live._touched.clear()
+        assert directory_live.keep_open(home, "demo", step) is False
+        assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 1
+    # A browser that knows no windows is a broken setup, not a lost page: OMA must not open the page again and again.
+    window["state"], tabs[:] = "unknown", [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
+    for call in (lambda: campaign_live_screen(root, "demo", publication_id),
+                 lambda: campaign_live_browser(root, "demo", publication_id, {"type": "window", "open": True})):
+        with pytest.raises(WorkspaceError, match="Restart OMA") as broken:
+            call()
+        assert broken.value.status == 502  # it will not pass, so Approvals shows the words
+    # Without a window nobody works in one. So a waiting card's page is still kept awake, and a lost one is still noticed.
+    directory_live._touched.clear()
+    sent.clear()
+    assert directory_live.keep_open(home, "demo", step) is True
+    assert [path for method, path, _ in sent if method == "POST"]
+    tabs[:] = [{"tabId": "t-2", "url": "https://other.example/"}]
+    directory_live._touched.clear()
+    assert directory_live.keep_open(home, "demo", step) is False
+    assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 1
+    window["state"] = "busy"
+    with pytest.raises(WorkspaceError, match="did not answer") as passing:
+        campaign_live_screen(root, "demo", publication_id)
+    assert passing.value.status == 503
+    # That passes, and the person may be working there: nothing is closed, and no page counts as lost.
+    assert directory_live.keep_open(home, "demo", step) is True
+    assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
+    window["state"] = "closed"
+    tabs[:] = [{"tabId": "t-2", "url": "https://tracxn.com/submit"}]
+    # While the pages are on the way, a question about them waits until they are there, and every campaign waits with it.
+    (home / "oma" / "campaigns" / "demo" / publications.BROWSER_STEPS).touch()
+    monkeypatch.setattr(directory_live, "_closed", set())
+    with monkeypatch.context() as patched:
+        patched.setattr(publications, "open_browser_steps", lambda *_: [
+            {**step, "waits": True, "asked_at": "2026-12-31T04:00:00Z", "task_id": "t_0123abcd", "board": "campaign-demo"}])
+        for state in ("opening", "closing", "open", "done", "closed"):
+            window["state"] = state
+            sent.clear()
+            directory_live.keep_asked_pages_open(home)
+            assert (("GET", "/tabs", None) in sent) is (state in ("open", "done", "closed")), state
+            sent.clear()
+            assert directory_live.close_finished_tabs(home, "demo", {"tracxn.com"}) == 0
+            assert (("GET", "/tabs", None) in sent) is (state in ("done", "closed")), state
+    assert not directory_live._closed
+    window["error"] = "spawn failed"
+    assert campaign_live_screen(root, "demo", publication_id) == shown("closed", failed=True)
+    for wrong in ({"type": "window"}, {"type": "window", "open": "yes"}, {"type": "window", "open": True, "url": "x"}):
+        with pytest.raises(WorkspaceError, match="Open the window"):
+            campaign_live_browser(root, "demo", publication_id, wrong)
+    # Only the person's own Chrome has the picture there. Approvals knows it by its status, which nothing else has.
+    atomic_config_replace(profile / "config.yaml", {**read_mapping(profile / "config.yaml"), "browser": {"use_real_profile": True}})
+    for status in (406, 409):
+        with pytest.raises(WorkspaceError, match="uses your Chrome") as chrome:
+            campaign_live_screen(root, "demo", publication_id)
+        assert chrome.value.status == status
+        monkeypatch.delenv("OMA_DESKTOP", raising=False)  # and on a server as before
+
+
+def test_on_the_desktop_done_on_one_card_leaves_the_window_to_the_card_the_person_still_works_on(tmp_path, monkeypatch):
+    from hermes_cli.oma_campaigns import directory_live
+
+    window, waiting, told = {"state": "closed"}, {"card-a", "card-b", "card-c"}, []
+
+    class Browser(directory_live._Camofox):
+        def __init__(self, *_):
+            self._user = "oma-demo__publisher"
+
+        def window(self, opened=None):
+            if opened is not None:
+                told.append(opened)
+                window["state"] = "open" if opened else "done"
+            return dict(window)
+
+    def step(_home, _campaign, card):
+        if card not in waiting:
+            raise directory_live.LiveBrowserError(409, "This listing is not waiting for you in the browser.")
+        return {"url": f"https://{card}.example/submit", "reason": "Sign in"}
+
+    def press(card, opened):
+        return directory_live.act(tmp_path, "demo", card, {"type": "window", "open": opened})["state"]
+
+    monkeypatch.setenv("OMA_DESKTOP", "1")
+    monkeypatch.setattr(directory_live, "_Camofox", Browser)
+    monkeypatch.setattr(directory_live, "_CamofoxTab", lambda *_: None)
+    monkeypatch.setattr(directory_live, "_step", step)
+    monkeypatch.setattr(directory_live, "keep_open", lambda *_: True)
+    monkeypatch.setattr(directory_live, "real_browser", lambda *_: False)
+
+    # Opened from B. A never opened it, but its Done says so too.
+    assert press("card-b", True) == "open"
+    assert press("card-a", False) == "open"
+    assert told == [True]
+    # The person asked for the window on both. Done on both at once, before OMA knows that either step is over.
+    assert press("card-a", True) == "open"
+    assert press("card-b", False) == "open"
+    assert press("card-a", False) == "done"
+    # C waits too, and the person paged past it: the window doesn't stay on the screen for that.
+    assert press("card-a", True) == "open"
+    assert directory_live.screen(tmp_path, "demo", "card-c")["state"] == "open"
+    assert press("card-a", False) == "done"
+    # B is over from elsewhere, such as the chat.
+    assert press("card-b", True) == "open"
+    assert press("card-a", True) == "open"
+    waiting.remove("card-b")
+    assert press("card-a", False) == "done"
+    # The person has closed the window, so what they looked at in it doesn't count for the next one.
+    waiting.add("card-b")
+    assert press("card-b", True) == "open"
+    window["state"] = "closed"
+    assert press("card-a", True) == "open"
+    assert press("card-a", False) == "done"
+
+
 def test_asking_a_person_closes_finished_cards_tabs_but_keeps_every_asked_page(directory_campaign, monkeypatch):
     import requests
 

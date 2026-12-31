@@ -1,11 +1,11 @@
 /** The publisher's open tab for a person's step: a picture to look at, and their clicks and typing to pass on. */
 
 import { getSessionUser } from "@/lib/auth/dal";
-import { actInLiveBrowser, readLiveBrowser } from "@/lib/server/agent/agent-live-browser";
+import { actInLiveBrowser, liveBrowserHeaders, readLiveBrowser } from "@/lib/server/agent/agent-live-browser";
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { sameOriginPost } from "@/lib/server/shared/http";
 
-const headers = { "Cache-Control": "private, no-store" };
+const headers = liveBrowserHeaders();
 type Context = RouteContext<"/api/campaigns/[id]/publications/[publicationId]/browser">;
 
 function failure(error: unknown) {

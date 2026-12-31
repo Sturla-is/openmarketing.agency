@@ -1,6 +1,7 @@
 /** Shows the publisher's open browser tab to a person and passes their clicks and typing to it. */
 
 import { z } from "zod";
+import { IN_APP } from "@/lib/publications/live-browser";
 import { publicationId, workspaceId, workspaceRequest, WorkspaceRequestError } from "./agent-workspace";
 
 const picture = z.object({
@@ -65,7 +66,29 @@ export async function readLiveBrowser(campaignId: string, id: string) {
   return checked(await workspaceRequest(browserPath(campaignId, id)));
 }
 
+// OMA Desktop opens the publisher's browser as a normal window on the person's own computer, in place of its screen.
+const appWindow = z.object({
+  mode: z.literal("window"), state: z.enum(["closed", "opening", "open", "done", "closing"]), failed: z.boolean(),
+  url: z.string(), reason: z.string(),
+});
+export type LiveBrowserWindow = z.infer<typeof appWindow>;
+const windowAction = z.object({ type: z.literal("window"), open: z.boolean() }).strict();
+const onDesktop = () => process.env.OMA_DESKTOP === "1";
+
+/** The headers of each answer about the browser. The page must know that it is in the app also when it hears of no window yet. */
+export const liveBrowserHeaders = (): Record<string, string> => ({ "Cache-Control": "private, no-store", ...(onDesktop() && { [IN_APP]: "1" }) });
+
+function checkedWindow(value: unknown) {
+  const result = appWindow.safeParse(value);
+  if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned an invalid browser window.");
+  return result.data;
+}
+
+export async function actInLiveBrowser(campaignId: string, id: string, input: LiveBrowserAction): Promise<LiveBrowserPicture>;
+export async function actInLiveBrowser(campaignId: string, id: string, input: unknown): Promise<LiveBrowserPicture | LiveBrowserWindow>;
 export async function actInLiveBrowser(campaignId: string, id: string, input: unknown) {
+  const asked = onDesktop() ? windowAction.safeParse(input) : undefined;
+  if (asked?.success) return checkedWindow(await workspaceRequest(browserPath(campaignId, id), asked.data, "POST"));
   const action = liveBrowserAction.safeParse(input);
   if (!action.success) throw new WorkspaceRequestError(422, "Send a click, drag, text, key or scroll.");
   return checked(await workspaceRequest(browserPath(campaignId, id), action.data, "POST"));
@@ -78,7 +101,9 @@ const screen = z.object({
 });
 
 export async function readLiveScreen(campaignId: string, id: string) {
-  const result = screen.safeParse(await workspaceRequest(`${browserPath(campaignId, id)}/screen`));
+  const value = await workspaceRequest(`${browserPath(campaignId, id)}/screen`);
+  if (onDesktop()) return checkedWindow(value);
+  const result = screen.safeParse(value);
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned an invalid browser screen.");
   return result.data;
 }

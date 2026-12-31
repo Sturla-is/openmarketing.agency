@@ -6,12 +6,16 @@ passes the person's clicks, typing and keys back to it, so it works on a server 
 When a campaign has explicitly switched the publisher to a copy of the user's Chrome (``browser.use_real_profile``),
 the same view goes through that Chrome's DevTools port on loopback instead. Either way only a tab on the asked
 page's site is reachable, and only while the publisher waits on that step.
+
+In OMA Desktop (``OMA_DESKTOP=1``) the person sits at the computer that runs the browser. It then opens the same tab as
+a normal window, with the publisher's own sign-ins, and this module only opens it and hears when they are done.
 """
 
 from __future__ import annotations
 
 import base64
 import json
+import os
 import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
@@ -45,6 +49,10 @@ class LiveBrowserError(ValueError):
 
 class _TabGone(LiveBrowserError):
     gone = True
+
+
+def _desktop() -> bool:
+    return os.environ.get("OMA_DESKTOP") == "1"
 
 
 def _publisher_profile(home: Path, campaign_id: str) -> Path:
@@ -254,6 +262,8 @@ class _Camofox:
                                     **loopback_request_kwargs(url), **kwargs)
         if response.status_code == 404:
             raise _TabGone(410, f"The publisher's tab on {self._asked} is no longer open.")
+        if response.status_code == 503 and _desktop():  # it still starts, or it is busy with a move
+            raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.")
         if not response.ok:
             raise LiveBrowserError(502, "The browser refused that action.")
         return response
@@ -262,8 +272,36 @@ class _Camofox:
         tabs = self._call("GET", "/tabs", params={"userId": self._user}).json().get("tabs", [])
         return [tab for tab in tabs if isinstance(tab, dict)] if isinstance(tabs, list) else []
 
+    def window(self, opened: bool | None = None) -> dict:
+        """The state of this publisher's window in OMA Desktop, after opening it or ending the person's part in it."""
+        try:
+            if opened is None:
+                return self._call("GET", "/oma/window", params={"userId": self._user}).json()
+            return self._call("POST", "/oma/window", json={"userId": self._user, "open": opened}).json()
+        except _TabGone as exc:  # not the app's own browser: no page is gone, so OMA must not open it again
+            raise LiveBrowserError(502, "OMA's browser can't open a window. Restart OMA.") from exc
+
+    def _state(self) -> str:
+        """The state of this publisher's window in OMA Desktop. Empty where there are no windows."""
+        try:
+            return self.window()["state"] if _desktop() else ""
+        except LiveBrowserError as exc:
+            if exc.status == 503:
+                raise  # that passes, and until then nobody may close or reload what the person might be working in
+            return ""
+
+    def _with_person(self) -> bool:
+        """The person has the window now. After Done it is the agent's again, however long the agent works in it."""
+        return self._state() in ("opening", "open")
+
+    def on_the_way(self) -> bool:
+        """The pages move between the browsers now. A question about them would wait until they are there."""
+        return self._state() in ("opening", "closing")
+
     def close_tabs_except(self, sites: set[str]) -> int:
         """Close the session's tabs on any other site; the number closed."""
+        if self._state() in ("opening", "open", "closing"):
+            return 0  # the person may be signing in on another site right now, or the pages are on their way back
         closed = 0
         for tab in self._tabs():
             host = urlsplit(str(tab.get("url", ""))).hostname or ""
@@ -282,9 +320,13 @@ class _CamofoxTab(_Camofox):
         self._tab, self._url, self._size = self._find(), "", (0, 0)
 
     def _find(self) -> str:
-        for tab in reversed(self._tabs()):
+        tabs = self._tabs()
+        for tab in reversed(tabs):
             if _same_site(urlsplit(str(tab.get("url", ""))).hostname or "", self._asked) and tab.get("tabId"):
                 return str(tab["tabId"])
+        # A sign-in leads over other sites, such as Google's. While the person has the window, that is no lost tab.
+        if tabs and tabs[-1].get("tabId") and self._with_person():
+            return str(tabs[-1]["tabId"])
         raise _TabGone(410, f"The publisher's tab on {self._asked} is no longer open.")
 
     def _post(self, action: str, body: dict) -> None:
@@ -319,8 +361,10 @@ class _CamofoxTab(_Camofox):
         self._post("mouse-wheel", {"deltaY": dy})
 
     def touch(self) -> None:
-        # Camofox closes a tab nobody uses (30 minutes in OMA); a screenshot does not count, a script call does.
-        self._post("evaluate", {"expression": "document.readyState"})
+        # Camofox closes a tab nobody uses (30 minutes in OMA); a screenshot does not count, a script call does. The app
+        # does that itself for a window, and a page whose window the person has closed must not come up again by this.
+        if not self._with_person():
+            self._post("evaluate", {"expression": "document.readyState"})
 
     def screen(self) -> dict:
         """Bring the asked tab to the front of Camofox's screen and say where the Console can show that screen."""
@@ -430,6 +474,8 @@ def keep_asked_pages_open(home: Path) -> None:
         if not step["waits"]:
             continue
         try:
+            if _desktop() and _Camofox(home, campaign_id).on_the_way():
+                continue  # every campaign waits for this look, so it never waits for one publisher's pages
             with _tab(home, campaign_id, step) as tab:
                 tab.touch()
         except LiveBrowserError as exc:
@@ -480,7 +526,10 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
     """
     step = _step(home, campaign_id, publication_id)
     if real_browser(home, campaign_id):
-        raise LiveBrowserError(409, "The publisher uses your Chrome here: use the picture below.")
+        # In OMA Desktop only this one becomes the picture, so it has a status of its own there.
+        raise LiveBrowserError(406 if _desktop() else 409, "The publisher uses your Chrome here: use the picture below.")
+    if _desktop():
+        return _window(home, campaign_id, publication_id, step)
     try:
         with _CamofoxTab(home, campaign_id, step) as tab:
             shown = tab.screen()
@@ -493,6 +542,47 @@ def screen(home: Path, campaign_id: str, publication_id: str) -> dict:
         raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.") from exc
 
 
+# By publisher: the cards on which a person asked for its window since it is open. The window is one for all of them.
+_at_work: dict[str, set[str]] = {}
+
+
+def _waits(home: Path, campaign_id: str, card: str) -> bool:
+    try:
+        return bool(_step(home, campaign_id, card))
+    except LiveBrowserError:
+        return False
+
+
+def _window(home: Path, campaign_id: str, card: str, step: dict, opened: bool | None = None) -> dict:
+    """The publisher's browser as a normal window on the person's own computer, in place of its screen.
+
+    Opening takes some seconds, so this answers at once with the state and the Console asks again. Done on one card
+    leaves the window with the person while they are at work for another: its sign-in may be half done.
+    """
+    try:
+        with _Camofox(home, campaign_id) as browser:
+            shown = browser.window()
+            # Not while the page moves between the browsers: asking about its tabs would wait for that.
+            if opened is not False and shown["state"] in ("closed", "open", "done"):
+                _CamofoxTab(home, campaign_id, step)  # a tab that is gone says so, and OMA opens its page again
+                keep_open(home, campaign_id, step)
+            cards = _at_work.setdefault(browser._user, set())
+            if shown["state"] not in ("opening", "open"):
+                cards.clear()
+            if opened is False:
+                cards.discard(card)  # before the look at the others: of two at once, the last one ends it
+            if opened or opened is False and not any(_waits(home, campaign_id, other) for other in list(cards)):
+                shown = browser.window(opened)
+            if opened:  # a look alone says nothing: the person may only page past this card
+                cards.add(card)
+        return {"mode": "window", "state": shown["state"], "failed": bool(shown.get("error")), "url": step["url"],
+                "reason": step["reason"]}
+    except (OSError, TimeoutError, ValueError, KeyError) as exc:
+        if isinstance(exc, LiveBrowserError):
+            raise
+        raise LiveBrowserError(503, "The publisher's browser did not answer. Try again.") from exc
+
+
 def _number(value: object, upper: object) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= (upper or 10_000):
         raise LiveBrowserError(422, "Click inside the page.")
@@ -502,6 +592,10 @@ def _number(value: object, upper: object) -> float:
 def act(home: Path, campaign_id: str, publication_id: str, action: object) -> dict:
     """Pass one click, drag, text entry, key or scroll from the person to the tab, then show the result."""
     step = _step(home, campaign_id, publication_id)
+    if _desktop() and isinstance(action, dict) and action.get("type") == "window":
+        if set(action) != {"type", "open"} or type(action["open"]) is not bool or real_browser(home, campaign_id):
+            raise LiveBrowserError(422, "Open the window, or say you are done with it.")
+        return _window(home, campaign_id, publication_id, step, action["open"])
     if not isinstance(action, dict) or action.get("type") not in ("click", "drag", "text", "key", "scroll"):
         raise LiveBrowserError(422, "Send a click, drag, text, key or scroll.")
     try:
