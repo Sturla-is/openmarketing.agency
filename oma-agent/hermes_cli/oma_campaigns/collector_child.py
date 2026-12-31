@@ -26,9 +26,18 @@ BROKER, BROKER_TIMEOUT = ("oma-gate", 8080), 100  # the broker's own limits are 
 _BROKER_ERRORS = {"invalid": ValueError, "refused": PermissionError, "tool": RuntimeError, "unavailable": ConnectionError}
 
 
+def _broker() -> tuple[str, int]:
+    if not (own := os.environ.get("OMA_BROKER_ADDRESS")):
+        return BROKER
+    host, _, port = own.rpartition(":")  # in OMA Desktop, where every session has a port of its own
+    if not host or not port.isdecimal() or not 0 < int(port) < 65536:
+        raise ConnectionError("OMA_BROKER_ADDRESS must be an address and a port, as in 127.0.0.1:50123.")
+    return host, int(port)
+
+
 def _ask_broker(server: str, name: str, arguments: dict) -> object:
     """`oma_broker/connectors.py` has the format."""
-    connection = http.client.HTTPConnection(*BROKER, timeout=BROKER_TIMEOUT)
+    connection = http.client.HTTPConnection(*_broker(), timeout=BROKER_TIMEOUT)
     body = json.dumps({"server": server, "tool": name, "arguments": arguments})
     try:
         connection.request("POST", "/v1/connector", body, {

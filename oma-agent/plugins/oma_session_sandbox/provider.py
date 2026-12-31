@@ -55,7 +55,7 @@ class SessionProvider(TerminalEnvironmentProvider):
     def is_available(self) -> bool:
         """Also true when Docker is down: a command that says why is better than no terminal at all."""
         try:
-            read_settings()
+            self._settings()
         except SandboxError:
             return False
         return True
@@ -65,7 +65,7 @@ class SessionProvider(TerminalEnvironmentProvider):
 
     def probe(self) -> tuple[str, str]:
         try:
-            read_settings()
+            self._settings()
         except SandboxError as error:
             return "needs_setup", error.reason
         return "ready", ""
@@ -73,7 +73,7 @@ class SessionProvider(TerminalEnvironmentProvider):
     def card_places(self) -> int:
         """How many Kanban cards may run at once. The dispatcher asks before it starts one; the rest wait on the board."""
         try:
-            return launcher().card_places()
+            return self._launcher().card_places()
         except SandboxError as error:
             logger.warning("Cards wait: %s", error.reason)
             return 0
@@ -91,14 +91,29 @@ class SessionProvider(TerminalEnvironmentProvider):
         if not who.profile or not who.chat_session_id:
             raise SandboxError("OMA can't tell which agent and chat this command belongs to, so it did not run.")
         kind = kind or ("schedule" if who.turn == "schedule" else "agent")
-        return open_environment(launcher(), who, kind, cwd=cwd, timeout=timeout, fixed_origin=origin is not None)
+        return self._open(who, kind, cwd=cwd, timeout=timeout, fixed_origin=origin is not None)
+
+    # --- what OMA Desktop does in another way
+    def _settings(self) -> object:
+        return read_settings()
+
+    def _launcher(self) -> Launcher:
+        return launcher()
+
+    def _open(self, origin: Origin, kind: str, *, cwd: str, timeout: int, fixed_origin: bool) -> TerminalEnvironment:
+        return open_environment(self._launcher(), origin, kind, cwd=cwd, timeout=timeout, fixed_origin=fixed_origin)
 
 
 def open_environment(shared: Launcher, origin: Origin, kind: str, *, cwd: str, timeout: int,
                      fixed_origin: bool = False) -> TerminalEnvironment:
     backend = SessionBackend(shared, origin, kind, fixed_origin=fixed_origin)
+    return start_shell(backend, origin, kind, cwd=cwd, timeout=timeout, scratch=_SCRATCH)
+
+
+def start_shell(backend: SessionBackend, origin: Origin, kind: str, *, cwd: str, timeout: int,
+                scratch: str) -> TerminalEnvironment:
     try:
-        shell = backend.open(cwd=backend.start_folder(cwd), timeout=timeout, scratch=_SCRATCH)
+        shell = backend.open(cwd=backend.start_folder(cwd), timeout=timeout, scratch=scratch)
         backend.recreated = kind == "agent" and _seen_before(origin.chat_session_id)
     except BaseException:
         backend.close()

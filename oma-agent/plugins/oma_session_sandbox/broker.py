@@ -41,6 +41,7 @@ class Opened:
     web_token: str = field(repr=False)
     mounts: tuple[Mount, ...]
     apps: bool = False  # Maintenance: its web access includes the installed apps on this computer
+    campaign: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,8 +109,10 @@ class Broker:
             raise _unexpected("open a session", status, answer)
         try:
             mounts = tuple(Mount(_text(m["path"]), m["write"] is True) for m in answer["mounts"])
+            campaign = answer.get("campaign_id")
             return Opened(_identifier(answer["session"]), _identifier(answer["web_token"]), mounts,
-                          apps=answer.get("role") == "maintenance")
+                          apps=answer.get("role") == "maintenance",
+                          campaign=campaign if isinstance(campaign, str) else None)
         except (KeyError, TypeError, ValueError) as error:
             raise _unexpected("open a session", status, answer) from error
 

@@ -17,6 +17,7 @@ import base64
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 import fcntl  # windows-footgun: ok — runs only in a Linux container
+import hashlib
 import importlib.util
 import json
 import os
@@ -24,6 +25,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -94,14 +96,24 @@ def start(name: str, workspace: str, chromium: list[str]) -> None:
 
 
 # --- the harness
+def _meeting_place(name: str) -> tuple[Path, str]:
+    """Where the harness and its daemon find each other, and their name there. That is a socket, and a Mac takes at most 103
+    letters for its whole path. In a session's home on a Mac there is no room for one, so there it is in the temporary folder."""
+    if len(os.fsencode(STATE / "run" / f"bu-{name}.sock")) <= 103:
+        return STATE / "run", name
+    return Path(tempfile.gettempdir()), hashlib.sha256(name.encode()).hexdigest()[:8]
+
+
 def _harness_env(name: str) -> dict[str, str]:
-    return {"BU_NAME": name, "BH_HOME": str(STATE / "harness"), "BH_RUNTIME_DIR": str(STATE / "run"),
+    folder, short = _meeting_place(name)
+    return {"BU_NAME": short, "BH_HOME": str(STATE / "harness"), "BH_RUNTIME_DIR": str(folder),
             "BH_UPDATE_CHECK": "0", "ANONYMIZED_TELEMETRY": "false"}
 
 
 def _stop_daemon(name: str) -> None:
     """A daemon keeps the address of the browser it started with, so a new browser needs a new one."""
-    if (STATE / "run" / f"bu-{name}.pid").exists():
+    folder, short = _meeting_place(name)
+    if (folder / f"bu-{short}.pid").exists():
         env = {**_outside_harness(), **_harness_env(name), "PYTHONPATH": str(HERE), "BH_AGENT_WORKSPACE": str(STATE / "none")}
         subprocess.run([sys.executable, "-m", "browser_harness.run", "--reload"], env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)

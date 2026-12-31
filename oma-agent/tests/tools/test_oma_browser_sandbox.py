@@ -159,6 +159,12 @@ def test_a_picture_comes_back_as_bytes_and_only_when_the_code_made_it(box, monke
     assert answer["meta"]["screenshot_path"] == made and seen[0][1] == b"new" and seen[0][0] != made
 
 
+def test_a_picture_is_found_in_a_workspace_with_a_space_in_its_path(box, monkeypatch):
+    monkeypatch.setattr(browser_use_sandbox, "_workspace", lambda task: str(box.work / "OMA data" / task))
+    answer = go("open('a.txt', 'w'); open('new.png', 'wb').write(b'new'); import os; print(os.path.abspath('a.txt'), os.path.abspath('new.png'))")
+    assert answer["screenshot_path"] == str((box.work / "OMA data/chat-1/new.png").resolve())
+
+
 @pytest.fixture
 def asked(monkeypatch):
     """The approval gate: remembers what it was asked and answers with ``answer``."""

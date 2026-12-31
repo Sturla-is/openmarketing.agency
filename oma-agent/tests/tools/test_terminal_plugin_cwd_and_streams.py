@@ -136,6 +136,32 @@ def test_streams_spawn_through_the_plugin_environments_exec_prefix(monkeypatch):
     assert "export DISPLAY=:20;" in spawned[0][6] and "exec cua-driver mcp" in spawned[0][6]
 
 
+def test_an_environment_without_a_prefix_can_open_streams_itself():
+    class _Own(_SpaceEnv):
+        def exec_prefix(self, *, user=None, interactive=True):
+            return []
+
+        def open_stream(self, argv, *, stderr):
+            self.asked = (argv, stderr)
+            self.stream = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
+            return self.stream
+
+    env = _Own()
+    with streams.open_stream(env, ["cat"], child_env={"DISPLAY": ":20"}) as stream:
+        assert stream is env.stream and env.asked == (["bash", "-c", "export DISPLAY=:20; exec cat"], subprocess.DEVNULL)
+        assert stream.communicate(b"in and out")[0] == b"in and out"
+    done = streams.run_in(env, ["bash", "-c", "cat; echo wrong >&2; exit 3"], stdin=b"text")
+    assert (done.returncode, done.stdout, done.stderr) == (3, b"text", b"wrong\n")
+    with pytest.raises(subprocess.TimeoutExpired):
+        streams.run_in(env, ["sleep", "30"], timeout=0.2)
+    assert env.stream.wait(5) != 0  # it was ended
+    env.stream.stdout.close()
+    env.stream.stderr.close()
+    _Own.open_stream = None
+    with pytest.raises(RuntimeError):
+        streams.run_in(env, ["true"])
+
+
 def test_a_declared_home_is_kept_when_terminal_cwd_starts_the_sandbox_elsewhere(monkeypatch):
     env = _create("spacebox", "t1", cwd="/workspace")  # terminal.cwd picked another in-sandbox directory
     assert env._hermes_sandbox_home == "/home/space"

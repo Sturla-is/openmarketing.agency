@@ -224,6 +224,26 @@ def test_a_card_keeps_its_container_when_its_next_turn_has_another_task_id(launc
     assert launcher.created == ["card-session"]
 
 
+def test_a_home_path_is_the_home_of_the_running_session(launcher, monkeypatch):
+    """Also for the file tools' checks that name no task: the running agent says which session it is."""
+    from tools.builtin.files.tool import _is_blocked_device
+
+    with turn("chat-1"):
+        run(task_id="chat-1")
+        assert workspace_paths._expand_tilde("~/notes.txt") == "/home/agent/notes.txt"
+        monkeypatch.setattr(sandbox_required, "desktop", lambda: True)
+        (env,) = terminal_tool._active_environments.values()
+        env._hermes_sandbox_home = "/sessions/one/home"
+        assert workspace_paths._expand_tilde("~/notes.txt") == "/sessions/one/home/notes.txt"
+        assert workspace_paths._expand_tilde("~", "chat-1") == "/sessions/one/home"
+        assert workspace_paths._expand_tilde("~root/x") == "~root/x"
+        assert not _is_blocked_device("~/notes.txt")
+        env._hermes_sandbox_home = None
+        with pytest.raises(ValueError, match="no home folder"):
+            workspace_paths._expand_tilde("~/notes.txt")
+    assert len(launcher.created) == 1
+
+
 def test_python_and_file_tools_use_the_sessions_container(launcher, tmp_path):
     from tools.builtin.files.tool import _get_file_ops
     from tools.code_execution_tool import _get_or_create_env
