@@ -34,7 +34,8 @@ OMA_LEAD_ONLY_SKILLS = frozenset({
 # What a campaign's team lead gets beyond its teammates: talking to other campaigns (which the default agent shares),
 # planning its posts, learning, applying the owner's instructions, its activity watchers and its analytics.
 OMA_LEAD_SKILLS = frozenset({"oma-campaign-comms"}) | OMA_LEAD_ONLY_SKILLS
-# What the scout of a video campaign shares with the default agent.
+# What a scout may share with the default agent. OMA adds it only to scouts that look for trends (``with_role_skills``);
+# any other scout has it only when its own record lists it.
 OMA_SCOUT_SKILLS = frozenset({"oma-video-research"})
 OMA_MAINTENANCE_ONLY_SKILLS = frozenset({"oma-operations"})
 OMA_ANALYST_SKILLS = frozenset({

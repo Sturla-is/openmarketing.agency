@@ -89,7 +89,7 @@ The scout of a creator-style play (`ugc`) looks for four more things beside whol
 | Common questions and mistakes | Public comments under videos in the trade: search GetAnyAPI's tools for the platform's comments | The question or the mistake in our own words, when two or more people have it. No names, no quotes. |
 | Openings that brands keep paying for | `GETANYAPI_TIKTOK_TOP_ADS_SEARCH` | The opening, and how long the ad has run when the tool says so. Weeks on air count more than views. |
 
-The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 3 a day, inside the day's limit. All four fit into the same list, with at most 5 entries under "Use". A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
+The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 2 a day: that is what the day's limit leaves beside the scan. All four fit into the same list, with at most 5 entries under "Use". A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
 - **a fake customer:** somebody who bought it, loves it, unboxes an order or was "sceptical at first";
 - **a fake test or reaction:** a test nobody did, a surprise nobody had, a before and after we don't have;
 - **a claim outside the brand record,** or any promise about health, money or the law.

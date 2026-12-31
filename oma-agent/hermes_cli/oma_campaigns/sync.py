@@ -14,6 +14,7 @@ from pathlib import Path
 
 from agent.runtime_scope import bind_profile_scope
 from agent.secret_scope import load_env_file
+from agent.skill_selection import role_skills
 from hermes_cli.active_sessions import _FileLock
 from hermes_cli.config import (
     atomic_config_replace, atomic_config_write, require_readable_config_before_write,
@@ -168,7 +169,7 @@ def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Ca
     if source_soul is not None and not source_soul.strip():
         raise ValueError(f"{agent_id}: SOUL.md is missing or empty")
     skills = record.get("oma_skills")
-    if campaign and agent_id == campaign.status["orchestrator"] and isinstance(skills, list):
+    if campaign and role_skills(agent_id) and isinstance(skills, list):
         seed_lead_skills(home)
         skills = with_role_skills(agent_id, skills)  # Team leads and scouts installed before these skills shipped get them here.
     elif campaign is None and isinstance(skills, list):

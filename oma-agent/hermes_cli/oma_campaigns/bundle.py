@@ -102,7 +102,7 @@ def seed_humanizer(home: Path) -> None:
 
 
 def seed_lead_skills(home: Path) -> None:
-    """Bring the OMA skills of team leads and scouts into the shared bundle before provisioning or syncing an orchestrator."""
+    """Bring the OMA skills of team leads and scouts into the shared bundle before provisioning or syncing one."""
     shipped = Path(project_root_str()) / "oma-bundle" / "skills" / OMA_SKILL_CATEGORY
     packages = [shipped / name for name in sorted(OMA_LEAD_SKILLS | OMA_SCOUT_SKILLS) if (shipped / name / "SKILL.md").is_file()]
     refresh_oma_skills(home, packages)
