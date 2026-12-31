@@ -1,6 +1,7 @@
-"""Install each picked campaign of the onboarding plan as soon as its own plan is written.
+"""Install each picked campaign of the onboarding plan as soon as its own plan is written, and go on with a setup that was
+cut off before that plan had a card.
 
-The onboarding job does the same every ten minutes, but here the owner is waiting on the screen. A campaign is installed
+The onboarding job installs too, every ten minutes, but here the owner is waiting on the screen. A campaign is installed
 paused: only its owner starts it.
 """
 
@@ -32,14 +33,32 @@ class CampaignInstallWorker:
     def __init__(self, home: Path):
         self._stop = Event()
         self._install_after = 0.0
+        self._setup_after: dict[str, float] = {}
         self._thread = Thread(target=self._loop, args=(home,), name="oma-campaign-installs", daemon=True)
         self._thread.start()
+
+    def _finish_a_setup(self, home: Path) -> None:
+        """Go on with one setup that was cut off, for a minute at most; the others get their turn in the next rounds, after
+        what is ready was installed. Each waits by itself before its next try, so one that can't be finished holds up no
+        other campaign."""
+        now = time.monotonic()
+        for campaign_id in onboarding.cut_off_setups(home):
+            if now < self._setup_after.get(campaign_id, 0.0):
+                continue
+            self._setup_after[campaign_id] = now + _LATER_SECONDS
+            try:
+                onboarding.finish_setup(home, campaign_id)
+            except WorkspaceError:
+                _LOG.warning("Could not finish setting up %s yet.", campaign_id)
+            return
 
     def _install_planned(self, home: Path) -> bool:
         """Install the picked campaigns whose plan is done; true while the owner waits for one."""
         if _PICKED.is_set():
             _PICKED.clear()
             self._install_after = 0.0
+            self._setup_after.clear()
+        self._finish_a_setup(home)
         setups = onboarding.onboarding_progress(home)["setup"]
         if any(entry["state"] == "installing" for entry in setups) and time.monotonic() >= self._install_after:
             try:
