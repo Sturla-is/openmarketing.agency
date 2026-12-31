@@ -72,7 +72,7 @@ The role with a terminal never reads what strangers wrote, and uses connected ap
 
 **`video-maker`** (terminal, vision and the video tool)
 1. **Collect the references** and put them at a public link when the tool needs one ([how](../../oma/oma-campaigns/references/generated-video.md#references-need-a-public-link)). A script with a gap goes back: invent nothing.
-2. **Make the film** with the connected video tool, from the whole script in one job when the budget holds it, else in single takes: [how to write them](references/takes.md), and the shared guide for the tool, the model and the price. Never over the sum on the card. Write each call in the ledger and record what was paid.
+2. **Make the film** with the connected video tool, from the whole script in one job when the budget holds it, else in single takes: [how to write them](references/takes.md), and the shared guide for the tool, the model and the price. **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Never over the sum on the card. Write each call in the ledger and record what was paid.
 3. **Download it** at once into the campaign's `generated/` folder, under its name. Make the sheet with `social_video.py clips <files> --out OUT/clips.jpg`, in the scripts of `physical-product-video`, a full-size frame of each line on screen, and the transcript. Hand them to the writer.
 4. **Finish the film** ([below](#the-film)), once for each opening. Only seconds that the verdict names are used.
 5. **Run the check** on every file and make the frame sheets ([below](#the-check)).

@@ -77,6 +77,7 @@ def test_the_team_lead_revises_goals_with_a_reason_and_keeps_what_they_replaced(
     code, read = run(main, capsys, "plan-tools", "demo")
     assert [change["reason"] for change in read["recent_changes"]] == [reason]
     (path.parent / "learnings.md").write_text("- 2026-12-11 · Comparison pages convert best.\n", encoding="utf-8")
+    (path.parent / "trends.md").write_text("# Trends\n## Use\n### Two in hand, then each one on\n", encoding="utf-8")
     # A state file an older OMA had the team lead keep is ignored; the state is read live from the campaign's records.
     (path.parent / "state.yaml").write_text("done: [Notion page went live.]\ndoing: []\nnext: []\n", encoding="utf-8")
     code, read = run(main, capsys, "plan-tools", "demo")
@@ -92,6 +93,17 @@ def test_the_team_lead_revises_goals_with_a_reason_and_keeps_what_they_replaced(
     assert change["reason"] == reason
     assert change["goals"] == ["Measure demand"] and change["plans"] == ["Review evidence"]
     assert "Comparison pages convert best" in projected["learnings"]
+    # So does the scout's trend list, which the campaign's Assets tab shows.
+    assert "Two in hand" in projected["trends"]["text"] and projected["trends"]["updatedAt"].endswith("+00:00")
+    # A list that can't be read, such as a link, leaves the campaign in the Console, only without its trends.
+    (path.parent / "trends.md").rename(path.parent / "elsewhere.md")
+    (path.parent / "trends.md").symlink_to(path.parent / "elsewhere.md")
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        without = server.project("campaigns", path.read_bytes(), directory, "demo", home=home)
+    finally:
+        os.close(directory)
+    assert "trends" not in without and without["learnings"] == projected["learnings"]
     assert {key: projected["state"][key] for key in ("done", "doing", "next")} == {"done": [], "doing": [], "next": []}
     assert projected["state"]["asOf"] and projected["state"]["awaitingApproval"] == 0
     assert read["state"]["as_of"] and "state_path" not in read

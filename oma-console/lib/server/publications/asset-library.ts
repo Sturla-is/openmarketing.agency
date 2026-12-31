@@ -83,6 +83,23 @@ async function versionFiles(campaign: string, name: string, version: number) {
 /** A video's thumbnail among its files: a picture named for one. */
 const thumbnailOf = (paths: string[]) => paths.filter((path) => imageFile.test(path) && /thumb/i.test(path)).sort().at(-1);
 
+/** The notes the campaigns' agents keep that the owner reads here too: the scout's list of rising formats. */
+function campaignNotes(records: AgentWorkspace | undefined, wanted?: string): LibraryAsset[] {
+  return (records?.campaigns ?? []).flatMap(({ id, trends }) => {
+    if (!trends || (wanted && id !== wanted)) return [];
+    const { name, brand } = campaignContext(records, id);
+    return [{
+      campaign: id, campaignName: name, brand, name: "trends.md", title: "Trends the scout found", type: "doc" as const, kind: "Trends",
+      version: 1, versions: 1, createdAt: trends.updatedAt, status: assetStatus("doc"), note: trends.text,
+    }];
+  });
+}
+
+/** One note of a campaign, such as its `trends.md`; undefined if it has none of that name. */
+export async function loadCampaignNote(campaign: string, name: string) {
+  return campaignNotes((await loadAgentWorkspace()).records, campaign).find((note) => note.name === name);
+}
+
 export type AssetLibrary = { assets: LibraryAsset[]; campaigns: { id: string; name: string }[]; error?: string };
 
 /** Every asset agents made, or only one campaign's when it is named, as the campaign's Assets tab lists them. */
@@ -127,9 +144,10 @@ export async function loadAssetLibrary(campaign?: string): Promise<AssetLibrary>
       ...(type === "video" && { recorded: Boolean(video) }),
     };
   }));
-  const campaigns = ids.map((id) => ({ id, name: campaignContext(records, id).name }))
+  const notes = campaignNotes(records, campaign);
+  const campaigns = [...new Set([...ids, ...notes.map((note) => note.campaign)])].map((id) => ({ id, name: campaignContext(records, id).name }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { assets, campaigns };
+  return { assets: [...assets, ...notes], campaigns };
 }
 
 /** One asset at the version asked for (the newest by default), with what its own page shows; undefined if none. */

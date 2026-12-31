@@ -55,7 +55,7 @@ The rules for prices, connections and credits are in [Money](../../references/ge
 - **Use only what is connected.** With more than one connection, take the one the owner prefers, else one with the owner's own credits, and the Composio wallet last. Credits of one service don't work in another.
 - **Before every paid call:** get the price, and add it to what the video and the month have cost so far. When the sum is over 90 % of a limit (`stop_at_percent_of_budget`), don't make the call.
 - **One line for each paid call** in [the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger), `take-ledger.md` in the campaign folder. The video maker writes it before the call and finishes it after, puts the cost on the card too, and records it with `spend-record`, as the guide says. `spend` gives the month's total in dollars; the total in credits is in the ledger.
-- **The whole film comes first in the budget.** When it doesn't fit the limit: another model in 1080p, then a shorter film, then 720p, then fewer openings. When the story needs more than the limit holds, ask the owner once, with the price ([how long](../../references/generated-video.md#how-long)). Single takes with real photos and clips between them come last. Never make three seconds of footage and fill the rest with photos while the limit holds the film.
+- **The whole film comes first in the budget,** in high quality with the best model that the budget and the plan hold ([The best model first](../../references/generated-video.md#the-best-model-first)). When it doesn't fit the limit: the same model in 720p, then the next model, then a shorter film, then fewer openings. When the story needs more than the limit holds, ask the owner once, with the price ([how long](../../references/generated-video.md#how-long)). Single takes with real photos and clips between them come last. Never make three seconds of footage and fill the rest with photos while the limit holds the film.
 - **Failed calls count** when the service charged for them. A slow take is waited for, never started a second time.
 - **Takes:** at most 8 for one video, second tries counted (`max_takes_per_video`). At most 2 of them are second tries (`max_retakes_per_video`), and never a third try of one shot. Only for a hard fault: a wrong product, a broken hand or face, wrong words, the wrong voice. "Could be nicer" is not a reason.
 - **At the stop:** finish the video from the takes that are good, the brand's own photos and clips. The next idea waits for the new month, or is made from real clips. Tell the owner in the weekly review, not on a card.
@@ -138,7 +138,7 @@ On the planning card, the orchestrator takes the first line that fits:
 1. A product, version or colour that is new in the last 14 days. Look for them on each campaign review: the shop's newest products and the owner's notes. It needs its own real photos; without them, ask once and take the next line. Never call an old thing new.
 2. A question about one product that two or more people asked in the last 30 days.
 3. A mistake people make with one product, when the record has the right way.
-4. An entry under "Use" in the scout's list whose last day has not passed: at most 2 ideas a month (`max_trend_ideas_per_month`).
+4. An entry under "Use" in the scout's list whose last day has not passed: at most 2 ideas a month (`max_trend_ideas_per_month`). When one could be made and isn't taken, say why on the script card and in one line of your summary.
 5. An idea of the ["With a person", "Show it", "Prove it" or "Teach it" lists](../../references/video-ideas.md#the-ideas) that a type of `ugc-video` can make and that waited 14 days.
 6. A product that has had no video yet, or a fact about one that no video has shown.
 
@@ -318,8 +318,8 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 | Failure | Do this |
 |---|---|
 | No video tool is connected any more | Pay for nothing, and make videos from real clips. Say it once in the weekly review. The Tools page already shows the owner what is missing, so make no card. |
-| The connected tool fails or is out of credits | [When it does not work](../../references/generated-video.md#when-it-does-not-work). Another connected tool may take over only when its price fits the limits. |
-| The Composio wallet is empty | The orchestrator asks the owner once, as `channels/README.md` says. Real clips meanwhile. |
+| The connected tool fails | [When it does not work](../../references/generated-video.md#when-it-does-not-work). Another connected tool may take over only when its price fits the limits. |
+| The connected tool or the Composio wallet has no credits for a film the limits hold | Block the card and ask the owner: [Not enough credits](../../references/generated-video.md#not-enough-credits). An idea for the brand's own real clips goes on meanwhile. |
 | Instagram or YouTube is not connected | Make and save the posts as usual. They wait for the connection in Approvals. |
 | The owner picked the Free research level, the month's sum is used up, or GetAnyAPI's reads fail | The scout takes the free way of `oma-video-research` and says so. With nothing found, the ideas file and the types fill the week. |
 | A take holds the product in no shot | The real photo or clip in its place. With neither, drop the idea and log it. |

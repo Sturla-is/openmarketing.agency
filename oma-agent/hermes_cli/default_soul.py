@@ -73,6 +73,7 @@ _PREVIOUS_OMA_SOUL_SHA256 = frozenset({
     "0f5a7cc45a45a2661ab0817f2617350e29548fc6538ce06a3beaacc72f4feabc",  # before drafts come in approval rounds
     "2c01cc934049271d1210ebb0c03c33a75fd171e113b62af8a6d14b2822f19023",  # before the default agent makes changes itself
     "84ee33e1d7c1db1a960ae2d01d4e88f3ee334157a20618e1a83b4515a2e98db3",  # before chats about an open card
+    "4bad9f5fd46d0ace2113479e35276e460a8f4464e0cb66a4fe8d982210b78c96",  # before cards keep to the owner's words
 })
 
 # Auto-seeded SOUL.md content that carries zero user intent, so a matching file is safe to upgrade

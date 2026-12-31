@@ -1402,6 +1402,10 @@ button.agc-face { padding: 0; cursor: pointer; }
 .cas-head p { margin: 0; color: #6b7680; font-size: 13.5px; line-height: 19px; }
 .cas-head a { color: #1f6f8b; text-decoration: none; }
 .cas-head a:hover { text-decoration: underline; }
+.cas-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; color: #1f6f8b; font-size: 13.5px; text-decoration: none; }
+.cas-back:hover { text-decoration: underline; }
+.cas-back:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 2px; }
+.cas-note { padding: 24px 28px; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; font-size: 15px; overflow-wrap: anywhere; }
 .cas-library { display: flex; min-height: 420px; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; }
 .cas-types { display: flex; flex: none; flex-direction: column; gap: 2px; width: 166px; padding: 16px 12px 16px 20px; border-right: 1px solid #ece9e4; }
 .cas-type-item {

@@ -19,7 +19,7 @@ the beat, loudness, cover, credits and checks. You write no code and no coordina
 - An ad, Reel or Short (10 to 60 seconds, as long as the story needs, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
   that has photos in the brand record.
 - For an app, files or a course use `digital-product-video`; for work done for people, `service-video`; for a launch, `short-video` or `launch-film`.
-- **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). Take the type, the music and the check from here. The scenes below are for when there is no such tool or the budget doesn't hold it.
+- **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Take the type, the music and the check from here. The scenes below are for when there is no such tool or the budget doesn't hold it.
 - When the idea needs a shot no scene here can show, build that video with `cinetic`.
 
 ## Video types

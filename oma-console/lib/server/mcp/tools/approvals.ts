@@ -10,7 +10,7 @@ import { z } from "zod";
 import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-queue";
 import { queueRows, type Row } from "@/app/(console)/(workspace)/approvals/queue";
 import { weekGrid, weekParam } from "@/app/(console)/(workspace)/calendar/calendar-range";
-import { approvalPath, blockedTaskPath, previewPath } from "@/lib/shared/console-links";
+import { approvalPath, blockedTaskPath, campaignAssetsPath, previewPath } from "@/lib/shared/console-links";
 import { maintenanceBoard } from "@/lib/settings/incidents";
 import { skippedLine, skipReasonKeys } from "@/lib/publications/skip-reasons";
 import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "@/lib/campaigns/tasks";
@@ -24,7 +24,7 @@ import {
   type CampaignPublication,
 } from "@/lib/server/publications/agent-publications";
 import { listWorkspacePublications, loadAgentWorkspace, publicationRevision, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
-import { loadAsset, loadAssetLibrary } from "@/lib/server/publications/asset-library";
+import { loadAsset, loadAssetLibrary, loadCampaignNote } from "@/lib/server/publications/asset-library";
 import { readBlockedTask, type BlockedTask } from "@/lib/server/campaigns/blocked-tasks";
 import { findPreview, loadPreviewPart, previewFileUrl, previewSandbox, previewToken, validPreviewName } from "@/lib/server/publications/previews";
 import {
@@ -949,7 +949,7 @@ const listAssetLibrary = defineTool({
   title: "List asset library",
   description: "Everything agents made for the owner to review (pages, images, videos, documents), by campaign, newest "
     + "first, as each campaign's Assets tab in Console lists them, with signed links to view each (valid 12 hours, relative to "
-    + "Console). Read one with read_library_asset.",
+    + "Console). Read one with read_library_asset. A note the agents keep, such as the scout's trends.md, has `isNote`: no files, no preview link.",
   access: "read",
   input: { campaign: previewName.optional().describe("Only this campaign's assets (its id).") },
   // A campaign's Assets tab lists what it made; the rail's library of every campaign's assets is gone.
@@ -957,7 +957,10 @@ const listAssetLibrary = defineTool({
   run: async (input) => {
     const library = await loadAssetLibrary(input.campaign);
     if (library.error) throw new McpToolError(library.error);
-    return { ...library, assets: library.assets.map((asset) => ({ ...asset, consolePath: previewPath(asset.campaign, asset.name) })) };
+    // A note's text can be long, so only read_library_asset gives it.
+    return { ...library, assets: library.assets.map(({ note, ...asset }) => note === undefined
+      ? { ...asset, consolePath: previewPath(asset.campaign, asset.name) }
+      : { ...asset, isNote: true, consolePath: campaignAssetsPath(asset.campaign, { note: asset.name }) }) };
   },
 });
 
@@ -965,14 +968,20 @@ const readLibraryAsset = defineTool({
   name: "read_library_asset",
   title: "Read library asset",
   description: "One asset at its newest version (or `version`): its type, files with signed links, the publications that use "
-    + "it and their status, and its versions. Read a file's contents with read_preview_file.",
+    + "it and their status, and its versions. Read a file's contents with read_preview_file. A note comes with its text in `note`.",
   access: "read",
   input: {
-    campaign: assetCampaign, name: assetName,
+    campaign: assetCampaign,
+    name: z.union([previewName, z.literal("trends.md")]).describe("The asset's name, from list_asset_library."),
     version: z.number().int().min(1).max(999999).optional().describe("A version number from `versions`; omit for the newest."),
   },
   covers: ["page:app/(console)/(workspace)/previews/[campaign]/[name]/page.tsx"],
   run: async (input) => {
+    if (input.name === "trends.md") {
+      const note = await loadCampaignNote(input.campaign, input.name);
+      if (!note) throw new McpToolError("This asset was not found.");
+      return { ...note, consolePath: campaignAssetsPath(input.campaign, { note: note.name }) };
+    }
     const asset = await loadAsset(input.campaign, input.name, input.version);
     if (!asset) throw new McpToolError("This asset was not found.");
     const file = (path: string) => previewFileUrl(input.campaign, input.name, asset.shown.version, path);
