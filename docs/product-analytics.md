@@ -78,13 +78,17 @@ A source checkout (`make dev`) is `development` by itself, and everyone else's O
 | --- | --- |
 | You install or start it | `OMA_ANALYTICS=testing oma install`, or `sudo OMA_ANALYTICS=testing oma install`. With the Docker image, `docker run -e OMA_ANALYTICS=testing …` |
 | It is already installed | `oma analytics environment testing`. New events change at once, the Console's within 30 seconds; older ones stay as they are |
-| It is in real use now | `oma analytics environment default` |
+| It is in real use now | `oma analytics environment default`. While `OMA_ANALYTICS=testing` is exported there, the next start marks it again |
 
 The mark is saved in `.oma/analytics.json`, so it outlives restarts and updates, and the CLI, the Console and the agents all
 send `oma_environment = testing`. `development` works the same way. On a machine that only runs tests, put
 `export OMA_ANALYTICS=testing` in the shell profile. The release smoke test (`tests/runtime/smoke-native.sh`) marks its own.
 
 The desktop app needs no setting: a start from the source is marked `development`, and a test build `testing`.
+
+**Older versions.** `oma backup rollback` keeps the installed CLI, so the mark stays. A Console or agents from before the mark
+existed don't know it and say `production`. A CLI from before it can't read a marked file: OMA still starts, but the CLI and
+the Console send nothing. So take the mark away before you install an older CLI.
 
 ## Set up the PostHog project
 

@@ -99,10 +99,11 @@ async function save(oma: string, current: AnalyticsSetting | null, setting: Anal
 }
 
 /** Creates the setting on first use: on, unless the operator's environment opts out, which also turns an existing
- * setting off. OMA_ANALYTICS=testing marks a new or an existing one. `created` says the setting is new. */
-export async function ensureAnalyticsSetting(oma: string, env: Record<string, string | undefined> = process.env) {
+ * setting off. OMA_ANALYTICS=testing marks a new or an existing one, but not with `mark: false`, for a command that only
+ * looks. `created` says the setting is new. */
+export async function ensureAnalyticsSetting(oma: string, env: Record<string, string | undefined> = process.env, { mark = true } = {}) {
   const current = readAnalyticsSetting(oma), off = operatorOptedOut(env);
-  const environment = analyticsMark(env.OMA_ANALYTICS) ?? current?.environment;
+  const environment = (mark ? analyticsMark(env.OMA_ANALYTICS) : undefined) ?? current?.environment;
   if (current && !(off && current.enabled) && environment === current.environment) return { setting: current, created: false };
   const setting = { enabled: !off && (current?.enabled ?? true), installId: current?.installId ?? randomUUID(), environment };
   return { setting: await save(oma, current, setting), created: !current };

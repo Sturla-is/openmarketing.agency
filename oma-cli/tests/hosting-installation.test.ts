@@ -29,9 +29,9 @@ async function project(run: (dir: string, oma: string) => Promise<void>) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-async function invoke(cwd: string, args: string[], input = '') {
+async function invoke(cwd: string, args: string[], input = '', env: Record<string, string> = {}) {
   const child = Bun.spawn([process.execPath, cli, ...args], { cwd, stdin: new Blob([input]), stdout: 'pipe', stderr: 'pipe',
-    env: { ...process.env, DOCKER_HOST: 'tcp://ambient.invalid:2375', DOCKER_CONTEXT: 'ambient', OMA_DOCKER_BIN: '/missing/ambient/docker' } });
+    env: { ...process.env, DOCKER_HOST: 'tcp://ambient.invalid:2375', DOCKER_CONTEXT: 'ambient', OMA_DOCKER_BIN: '/missing/ambient/docker', ...env } });
   const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
   return { exit, stdout, stderr };
 }
@@ -76,7 +76,11 @@ test.skipIf(root)('analytics environment marks an installation, default takes th
   for (const words of [['environment'], ['environment', 'acme'], ['status', 'testing']]) {
     expect(await invoke(dir, ['analytics', ...words])).toMatchObject({ exit: 1, stderr: expect.stringContaining('oma analytics environment testing|development|default') });
   }
-  expect((await analytics('environment', 'default')).environment).toBe('production');
+  // Also where the shell asks for a mark: `default` holds until the next start and says so, and a look at the status marks nothing.
+  const exported = { OMA_ANALYTICS: 'testing' };
+  expect((await invoke(dir, ['analytics', 'environment', 'Default'], '', exported)).stdout).toContain('marks it again at the next oma start');
+  expect((await invoke(dir, ['analytics', 'status'], '', exported)).stdout).not.toContain('marked');
+  expect((await analytics('status')).environment).toBe('production');
   expect(saved()).not.toHaveProperty('environment');
   prepareDevFixture(dir, oma);
   expect((await analytics('status')).environment).toBe('development');

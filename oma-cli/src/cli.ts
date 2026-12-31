@@ -650,27 +650,28 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       return emit(output, result, text);
     }
     case 'analytics': {
-      const [verb, word] = positional;
+      const [verb, given] = positional, word = given?.trim().toLowerCase();
       const usage = 'Usage: oma analytics enable|disable|status [--output text|json]\n' +
         '       oma analytics environment testing|development|default [--output text|json]\n\n' +
         'OMA sends anonymous usage events (which features run, never your content) to help improve it. It is on by default.\n' +
         'DO_NOT_TRACK=1 or OMA_ANALYTICS=0 in the environment also turns it off. Changes apply to a running stack at once.\n\n' +
         'environment marks the events of an installation that the OMA team tests with, so that they don\'t count as real use.\n' +
-        'OMA_ANALYTICS=testing where you run oma install or oma start does the same. default takes the mark away.';
+        'OMA_ANALYTICS=testing where you run oma install or oma start does the same, each time. default takes the mark away.';
       if (positional.length === 1 && ['--help', '-h'].includes(verb)) return console.log(usage);
       const { analyticsMark, analyticsOptedOut, analyticsStatus, ensureAnalyticsSetting, setAnalyticsEnabled, setAnalyticsEnvironment } = await import('./product-analytics');
       const marking = verb === 'environment', mark = analyticsMark(word);
       if (positional.length !== (marking ? 2 : 1) || !['enable', 'disable', 'status', 'environment'].includes(verb) || (marking && !mark && word !== 'default')) throw new Error(usage);
       const { requireHostingInstallation } = await import('./hosting-command');
       const { oma, kind } = requireHostingInstallation(appProject());
-      const setting = verb === 'status' ? (await ensureAnalyticsSetting(oma)).setting
+      const setting = verb === 'status' ? (await ensureAnalyticsSetting(oma, process.env, { mark: false })).setting
         : marking ? await setAnalyticsEnvironment(oma, mark) : await setAnalyticsEnabled(oma, verb === 'enable');
       const result = analyticsStatus(setting, kind === 'dev');
       const overridden = result.enabled && analyticsOptedOut();
       const marked = result.environment === 'production' ? '' : `, marked ${result.environment}`;
-      return emit(output, { ...result, overridden }, !result.enabled ? `Product analytics: off${marked}. OMA sends no usage events.`
+      const again = marking && !mark && analyticsMark(process.env.OMA_ANALYTICS) ? ' OMA_ANALYTICS in this environment marks it again at the next oma start.' : '';
+      return emit(output, { ...result, overridden }, (!result.enabled ? `Product analytics: off${marked}. OMA sends no usage events.`
         : overridden ? `Product analytics: on${marked}, but DO_NOT_TRACK or OMA_ANALYTICS=0 in this environment stops this command from sending.`
-        : `Product analytics: on${marked}. Anonymous installation ID ${result.installId}.`);
+        : `Product analytics: on${marked}. Anonymous installation ID ${result.installId}.`) + again);
     }
     case 'logs': {
       const [target, follow] = positional;
