@@ -18,7 +18,7 @@ from cron.scheduler_oma import managed_job_result
 from hermes_cli import kanban_db as kb
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.kanban_db_dispatch import _lane_rows
-from hermes_cli.oma_campaigns import collectors, watchers, watchers_cron
+from hermes_cli.oma_campaigns import collectors, kickoff, watchers, watchers_cron
 from hermes_cli.oma_campaigns.connection_state import COMPOSIO_ACCOUNTS
 from hermes_cli.oma_workspace import host_keys
 from hermes_yaml import safe_dump, safe_load
@@ -324,11 +324,16 @@ def test_setup_cards_follow_the_connected_tools(home):
     # A used-up quota can make the platform's other calls say "forbidden": the card waits for the reset, it never skips.
     assert "don't skip `listmonk`: park this card with `kanban_schedule` and `SCHEDULED_UNTIL=" in body
 
-    # Watcher setup never starves the campaign's own work: a card queued later still runs first.
+    # What the campaign's other tasks wait for comes first, then the watchers, then the follow-ups and messages.
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=BOARD) as conn:
-        research = kb.create_task(conn, board=BOARD, assignee="news__orchestrator", title="Research the buyers")
-        assert next(row["id"] for row in _lane_rows(conn, "ready")) == research  # Dispatch order.
-        assert {task.priority for task in kb.list_tasks(conn) if task.id != research} == {watchers.SETUP_PRIORITY}
+        message = kb.create_task(conn, board=BOARD, assignee="news__orchestrator", title="Answer another campaign")
+        kickoff._create(conn, {"id": "news", "kickoff": [
+            {"owner": "orchestrator", "task": "Collect the facts."}, {"owner": "orchestrator", "task": "Read the channels."}]},
+            BOARD, key="kickoff")
+        titles = [kb.get_task(conn, row["id"]).title for row in _lane_rows(conn, "ready")]
+        assert titles[0] == "Collect the facts" and set(titles[1:3]) == {task.title for task, _ in _tasks(home) if task.id in created}
+        assert titles[3:] == ["Answer another campaign"], "the second task waits for the first"
+        kb.archive_task(conn, message)
 
     watchers.skip_watcher(home, "news", "listmonk", "Newsletters have no inbound messages.")
     watchers.save_watcher(home, "news", "google-analytics", GOOD)
@@ -415,8 +420,17 @@ def test_only_the_campaign_review_gets_steps_and_learns_and_plans_on_its_first_f
     assert managed_job_result(own, own["id"], "Review", None, None, orchestrator, "SILENT") == (None, None)
 
 
+def test_the_watcher_card_of_a_lookup_tool_waits_behind_all_other_work(home, monkeypatch):
+    connected = watchers.connected_tools
+    monkeypatch.setattr(watchers, "connected_tools", lambda config: {**connected(config), "getanyapi": "g1"})
+    watchers.queue_setup(home, "news")
+    first = {task.title.rsplit(" ", 1)[1]: task.priority for task, _ in _tasks(home)}
+    assert first.pop("getanyapi") < 0 < min(first.values())
+
+
 def test_a_tool_people_send_nothing_through_gets_no_watcher_card(home, monkeypatch):
-    assert watchers.carries_no_activity("gemini") and watchers.carries_no_activity("openai")
+    assert all(watchers.carries_no_activity(tool) for tool in (
+        "gemini", "openai", "kling", "higgsfield-mcp", "fal-ai", "byte-plus-ark", "openrouter"))
     assert not any(watchers.carries_no_activity(tool) for tool in ("linkedin", "x", "listmonk", "getanyapi"))
     connected = watchers.connected_tools
     monkeypatch.setattr(watchers, "connected_tools", lambda config: {**connected(config), "gemini": "g1", "shlink": "s1"})

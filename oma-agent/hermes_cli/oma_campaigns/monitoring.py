@@ -18,6 +18,7 @@ from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns import site_issues
 from hermes_cli.oma_campaigns.connection_state import saved_bindings
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _status
+from hermes_cli.oma_campaigns.kickoff import SETUP_PRIORITY
 from hermes_cli.oma_campaigns.plan_hold import open_review
 from hermes_cli.oma_campaigns.source import _member, campaign_role_id, read_mapping
 from utils import atomic_write_text
@@ -559,12 +560,12 @@ def queue_task(home: Path, campaign_id: str, plan: dict) -> str:
         review = open_review(conn, campaign_role_id(campaign_id, "orchestrator"))
         write = kanban_db.create_task(
             conn, board=board, assignee=analyst, created_by="oma-monitoring",
-            parents=(review,) if review else (), inherit_parent_notifications=False,
+            parents=(review,) if review else (), inherit_parent_notifications=False, priority=SETUP_PRIORITY,
             title="Write the campaign's data collectors",
             body=_task_body(plan, campaign_id, issues=keeps_issue_list(home, campaign_id)),
             user_summary="Set up automatic data collection for the campaign's planned metrics.", idempotency_key=key)
         kanban_db.create_task(
-            conn, board=board, assignee=analyst, created_by="oma-monitoring",
+            conn, board=board, assignee=analyst, created_by="oma-monitoring", priority=SETUP_PRIORITY,
             title="Test the campaign's data collectors", body=_test_body(plan, campaign_id), parents=(write,),
             user_summary="Check the collected numbers against their sources and save the first results.",
             idempotency_key=f"{key}:test")

@@ -30,6 +30,7 @@ from hermes_cli.oma_campaigns.collectors import CollectorError, Run, check_code,
 from hermes_cli.oma_campaigns.connection_state import effective_sources, saved_bindings
 from hermes_cli.oma_campaigns.integrations import integration_catalog
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _status as _install_status
+from hermes_cli.oma_campaigns.kickoff import SETUP_PRIORITY
 from hermes_cli.oma_campaigns.plan_hold import open_review
 from hermes_cli.oma_campaigns.source import _member, read_mapping
 from hermes_cli.oma_workspace import host_keys
@@ -49,8 +50,8 @@ REPAIR_AFTER = 2
 # orchestrator then records how long it lasts (``wait_watcher``), at most this far ahead.
 MAX_OUTAGE = timedelta(hours=48)
 SETUP_AUTHOR, ACTIVITY_AUTHOR, REPAIR_AUTHOR = "oma-activity-setup", "oma-activity", "oma-activity-repair"
-# The board dispatches by priority, then age: setup cards wait behind the campaign's own work (priority 0).
-SETUP_PRIORITY = -1
+# Tools that look up public pages and have no inbox. Their card waits behind all other work: it mostly ends in a skip.
+LOOKUP_TOOLS, LOOKUP_PRIORITY = frozenset({"getanyapi"}), -1
 
 
 class WatcherError(ValueError):
@@ -769,8 +770,8 @@ def setup_body(campaign_id: str, tool: str, changed: bool) -> str:
 # Composio categories whose toolkits only make or answer things (an image model, an LLM): people send the campaign
 # nothing through them, so they get no watcher.
 NO_ACTIVITY_CATEGORIES = frozenset({"artificial intelligence", "media generation"})
-# OMA's own apps with nothing from people in them: Shlink only counts clicks.
-NO_ACTIVITY_APPS = frozenset({"shlink"})
+# Tools outside those categories with nothing from people in them: Shlink only counts clicks, the others only make media.
+NO_ACTIVITY_APPS = frozenset({"shlink", "kling", "higgsfield-mcp", "byte-plus-ark"})
 
 
 @lru_cache(maxsize=1)
@@ -784,7 +785,7 @@ def _toolkit_categories() -> dict[str, frozenset[str]]:
 
 
 def carries_no_activity(tool: str) -> bool:
-    """True for a tool people send nothing through: such an app of OMA's, or a toolkit whose every Composio category
+    """True for a tool people send nothing through: one of those named above, or a toolkit whose every Composio category
     is one of those."""
     if tool in NO_ACTIVITY_APPS:
         return True
@@ -827,6 +828,7 @@ def queue_setup(home: Path, campaign_id: str, *, ask: bool = True) -> list[str]:
         return [kanban_db.create_task(
             conn, board=board, assignee=config["orchestrator"], created_by=SETUP_AUTHOR, workspace_kind="scratch",
             parents=(review,) if review else (), inherit_parent_notifications=False,
-            priority=SETUP_PRIORITY, title=f"Set up the activity watcher for {tool}", body=setup_body(campaign_id, tool, changed),
+            priority=LOOKUP_PRIORITY if tool in LOOKUP_TOOLS else SETUP_PRIORITY,
+            title=f"Set up the activity watcher for {tool}", body=setup_body(campaign_id, tool, changed),
             user_summary=f"Let the campaign notice new messages and comments on {tool} within minutes.",
             idempotency_key=f"{SETUP_AUTHOR}:{campaign_id}:{tool}:{binding}") for tool, binding, changed in needed]

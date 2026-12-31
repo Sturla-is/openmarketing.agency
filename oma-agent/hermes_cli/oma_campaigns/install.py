@@ -613,7 +613,8 @@ def campaign_soul(soul: str, agent_id: str, orchestrator: str, agents: tuple[str
         "comments from a connected tool to you, load `oma-activity-watchers` with `skill_view`.\n"
         "- Analytics: to read the campaign's results or ask for fresh numbers, load `oma-campaign-analytics` with "
         "`skill_view`. For any change to what is measured or how (add, drop or redefine a measure, fix a collector), "
-        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) saying what to change and why; "
+        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) with `priority` 1, so that a busy server "
+        "doesn't start it last, saying what to change and why; "
         "never change it yourself.\n\n"
         if agent_id == orchestrator else ""
     )
