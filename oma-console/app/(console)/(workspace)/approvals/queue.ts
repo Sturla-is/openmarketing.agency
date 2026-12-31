@@ -370,7 +370,8 @@ export function fixLabel(row: Row) {
     const { task } = row;
     if (task.block?.tools?.length && !task.stopped) return "Connect";
     const tick = task.browserStep?.tick;
-    if (tick) return tick.check.score ? "Open the site" : "Tick the box";
+    // `onlyPress` says the same, but it lives with the whole bookmark, and this file is part of every page.
+    if (tick) return tick.check.score || tick.check.invisible ? "Open the site" : "Tick the box";
     if (task.browserStep) return "Open browser";
     return task.stopped ? "See why" : "Open";
   }
