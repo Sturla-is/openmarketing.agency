@@ -41,7 +41,7 @@ from hermes_cli.oma_campaigns.settings import (
     inline_mcp_credential_keys, mcp_toolset_names, settings_from,
 )
 from hermes_cli.oma_campaigns.source import (
-    _member, campaign_role_id, read_mapping, with_lead_skills, without_lead_only_skills,
+    _member, campaign_role_id, read_mapping, with_role_skills, without_lead_only_skills,
 )
 from hermes_cli.oma_workspace import managed_mcp
 from hermes_constants import PROFILE_ID_RE, named_profile_is_live
@@ -170,7 +170,7 @@ def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Ca
     skills = record.get("oma_skills")
     if campaign and agent_id == campaign.status["orchestrator"] and isinstance(skills, list):
         seed_lead_skills(home)
-        skills = with_lead_skills(agent_id, skills)  # Team leads installed before these skills shipped get them here.
+        skills = with_role_skills(agent_id, skills)  # Team leads and scouts installed before these skills shipped get them here.
     elif campaign is None and isinstance(skills, list):
         skills = without_lead_only_skills(skills)  # Default agents seeded while they still had them drop them here.
     rendered = source_soul

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from agent.runtime_scope import bind_profile_scope
 from agent.secret_scope import load_env_file
-from agent.skill_selection import OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_LEAD_SKILLS
+from agent.skill_selection import OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, role_skills
 from agent.skill_utils import parse_config_string_list
 from hermes_cli import kanban_db
 from hermes_cli._startup_fast import project_root_str
@@ -244,7 +244,7 @@ def _readiness(agent: Agent, bundled: set[str]) -> dict:
                 raise ValueError(f"{agent.id}: skills.{field} must be a list of names")
     disabled = set(skills.get("disabled", [])) | {OMA_CAMPAIGN_SKILL}
     needed = set(agent.skills) | set(skills.get("auto_load", []))
-    reserved = (OMA_DEFAULT_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS) - (OMA_LEAD_SKILLS if agent.id.endswith("__orchestrator") else frozenset())
+    reserved = (OMA_DEFAULT_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS) - role_skills(agent.id)
     unavailable = (needed & (disabled | reserved)) | (needed - (bundled | set(agent.skills)))
     if skills.get("enabled") is not None:
         unavailable |= needed - set(skills["enabled"])

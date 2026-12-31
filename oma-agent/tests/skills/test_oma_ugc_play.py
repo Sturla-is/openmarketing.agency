@@ -80,9 +80,11 @@ def test_the_scout_hands_over_ideas_inside_its_caps_and_nothing_waits_for_it():
     guide = (CAMPAIGNS / "references/trend-scouting.md").read_text(encoding="utf-8")
     assert "trend-scouting.md#for-ugc)" in rules and "GETANYAPI_TIKTOK_TOP_ADS_SEARCH" in _section("For UGC", guide)
     assert "trend-scouting.md#two-scouts-in-one-brand)" in rules
-    shared, alone = LIMITS["max_trend_reads_per_day_with_a_shared_list"], LIMITS["max_trend_reads_per_day"]
-    assert 0 < shared < alone
-    assert f"at most {shared} reads" in rules and f"at most {alone} reads" in rules
+    shared, alone, first = (LIMITS[f"max_trend_usd_{name}"] for name in ("per_day_with_a_shared_list", "per_day", "first_research"))
+    assert 0 < shared < alone < first
+    assert all(f"${amount:.2f}" in rules for amount in (shared, alone, first))
+    assert float(re.search(r"--budget (\d\.\d+)", rules)[1]) <= shared
+    assert "oma-video-research" in scout["skills"]
     picking = _section("Picking the idea")
     assert f"at most {LIMITS['max_trend_ideas_per_month']} ideas a month (`max_trend_ideas_per_month`)" in picking
     assert "`max_scout_openings_per_idea`" in picking

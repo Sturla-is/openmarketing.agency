@@ -169,6 +169,17 @@ def test_sync_backfills_the_lead_skills_for_team_leads_installed_before_them(cam
     assert not set(LEAD_SKILLS) & set(read_mapping(source / "agents/demo__worker/config.yaml")["oma_skills"])
 
 
+def test_only_a_scout_that_looks_for_trends_gets_the_video_research_skill():
+    from agent.skill_selection import role_skills
+    from hermes_cli.oma_campaigns.source import with_role_skills
+
+    assert with_role_skills("ugc__scout", ["ugc-video", "trend-jacking"]) == ["ugc-video", "trend-jacking", "oma-video-research"]
+    assert with_role_skills("ugc__scout", ["oma-video-research", "trend-jacking"]) == ["oma-video-research", "trend-jacking"]
+    assert with_role_skills("listening__scout", ["intent-check"]) == ["intent-check"]
+    assert with_role_skills("ugc__writer", ["trend-jacking"]) == ["trend-jacking"]
+    assert role_skills("ugc__writer") == role_skills("scout") == frozenset()
+
+
 def test_sync_drops_the_retired_state_skill_from_team_leads_installed_with_it(campaigns):
     from hermes_cli.config import atomic_config_replace
     from hermes_cli.oma_campaigns.source import read_mapping

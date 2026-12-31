@@ -119,6 +119,16 @@ def test_no_video_tool_leaves_none(campaign):
     assert "integration_groups" not in record
 
 
+@pytest.mark.parametrize("name", ["ugc", "product-social"])
+def test_getanyapi_is_a_tool_of_the_campaign_only_after_a_yes(campaign, name):
+    home, _, path, *_ = campaign(name)
+    record = {**read_mapping(path), "integrations": ["youtube"]}
+    assert tools_after(home, record, {"trend-research": ["no"]}) == ["youtube"]
+    assert tools_after(home, record, {"trend-research": ["yes"]}) == ["youtube", "getanyapi"]
+    assert tools_after(home, record, {}) == ["youtube", "getanyapi"], "an open question changes nothing"
+    assert tools_after(home, record, {"trend-research": ["no"]}) == ["youtube"]
+
+
 def test_a_private_repository_brings_github_and_an_unsure_owner_is_not_held_back(campaign):
     home, _, path, *_ = campaign("technical-seo-sweep")
     record = {**read_mapping(path), "integrations": ["google-search-console", "wordpress"]}

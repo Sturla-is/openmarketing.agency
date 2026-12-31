@@ -1,5 +1,5 @@
 id: ugc
-version: 5
+version: 6
 name: Creator-Style Product Videos
 summary: Make short vertical videos in which hands or a made-up presenter show the product to the camera, for Instagram Reels, TikTok and YouTube Shorts. Each idea is one body with 2 or 3 different openings that go out as separate posts days apart; the review names the opening that held people, and the ideas after it start from it. The first video is a trial in both versions with a written quote, and nothing is paid for before the owner says yes. A folder of finished files is kept for the owner's own ads; the play never buys ads.
 notice: Making the videos costs money. You see a price and set a monthly budget before anything is paid for.
@@ -25,7 +25,7 @@ time_to_signal: Views and watch time from the first week; the first comparison o
 
 requires:
   - {channel: instagram, mode: write, fallback: assisted, note: "Reels with their covers, and comment replies, from a professional account."}
-  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each Reel where the connection gives them. The scout reads public videos, ads and comments of all three platforms through GetAnyAPI in Composio (Instant: no sign-in, about $0.001 a read). Declare `getanyapi` in the campaign's integrations."}
+  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each Reel where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner says yes to the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations: leave it out until then."}
   - {channel: youtube, mode: write, fallback: assisted, note: "Shorts with their covers, and comment replies."}
   - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "New comments, views and average view duration."}
   - {channel: tiktok, mode: write, fallback: assisted, optional: true, note: "Vertical videos. The brand connects its own TikTok app, and TikTok takes files only from a link on the domain verified in that app (rules, TikTok)."}
@@ -55,6 +55,11 @@ questions:
       - {id: usd-40, label: $40}
       - {id: usd-80, label: $80}
       - {id: usd-150, label: $150}
+  - id: trend-research
+    ask: "Use GetAnyAPI to find rising videos? It costs up to $2 a month."
+    options:
+      - {id: "yes", label: "Yes, use it", tools: [getanyapi]}
+      - {id: "no", label: "No, free pages only"}
   - id: visits
     ask: How do you count visits to your site?
     options:
@@ -82,12 +87,12 @@ roster:
     untrusted_input: true
     skills: [ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting]
   - role: scout
-    does: "Every day, finds creator-style videos and ads that are rising in the brand's trade and in 2 or 3 trades beside it, from public TikTok, Reels and Shorts through GetAnyAPI (references/trend-scouting.md): openings of the first 3 seconds, ways to show a product, the questions and mistakes people write in public comments, and the openings that brands keep paying for. When product-social runs for the same brand, starts from its list instead of paying for the same reads twice. Drops every idea that needs a customer, a test or a claim we don't have. Copies nothing, posts nothing, makes nothing."
-    per_run: "trends.md with up to 5 ideas to use, each with its opening, body and ending in our own words, 3 links that were opened with their numbers, the ugc-video type and version, the real product material it needs, and a last day to use it; or an empty list that says what was searched."
+    does: "Every day, finds creator-style videos and ads that are rising in the brand's trade and in 2 or 3 trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md): openings of the first 3 seconds, ways to show a product, the questions and mistakes people write in public comments, and the openings that brands keep paying for. When product-social runs for the same brand, starts from its list instead of paying for the same reads twice. Drops every idea that needs a customer, a test or a claim we don't have. Copies nothing, posts nothing, makes nothing."
+    per_run: "trends.md with up to 5 ideas to use, each with its opening, body and ending in our own words, the links of the videos that were watched with their numbers, the ugc-video type and version, the real product material it needs, and a last day to use it; or an empty list that says what was searched."
     toolsets: [file, web, vision, skills, memory, kanban, integrations]
     reads: [instagram, youtube, tiktok]
     untrusted_input: true
-    skills: [ugc-video, trend-jacking, hook-writer]
+    skills: [oma-video-research, ugc-video, trend-jacking, hook-writer]
   - role: writer
     does: Writes the complete script of every idea before anything is made, its story and its spoken lines first, then one body and 2 or 3 openings with every shot, word on screen, voice, music and the last shot, so that the video tool can make the whole film from it. Finds out the price from the connected video tool and pays for nothing. When the film is made, judges each shot beside the brand's real photos, and its words and voice against the script. When the cuts are back, watches them as a stranger would, writes the caption or title, and saves the post for approval. Answers comments where this campaign is the one that answers.
     per_run: "One finished script with its quote, or a verdict for each take with the seconds to use, or one post saved for approval with its cut, words and AI disclosure, or a reply, a skip or a hand-over for every comment on the card."
@@ -203,8 +208,9 @@ limits:
   max_takes_per_video: 8
   max_retakes_per_video: 2
   days_to_wait_for_the_trial_choice: 3
-  max_trend_reads_per_day: 25
-  max_trend_reads_per_day_with_a_shared_list: 12
+  max_trend_usd_first_research: 0.5
+  max_trend_usd_per_day: 0.05
+  max_trend_usd_per_day_with_a_shared_list: 0.03
   max_trend_ideas_per_month: 2
   max_scout_openings_per_idea: 1
   max_fix_rounds_per_video: 3
@@ -247,7 +253,7 @@ kickoff:
   - {owner: orchestrator, title: "Collect the facts", task: "Copy the selling facts from the brand record into the facts file, each with its source and date. Mark what is missing, and write down what we may not say (rules, Honesty). Set online ordering to no unless the record says yes. List the questions and mistakes people have with the product, each with where it was read. Write brand-voice.md from the brand's own words (rules, The brand's look and voice).", after: []}
   - {owner: video-maker, title: "Collect the material and check the video tools", task: "Run brand-look on the brand folder and save the look in look/. Run the photos and clips commands of physical-product-video on the brand record and look at both pictures. Save the material list: what each photo and clip shows, which sides of the product are there, and who in it has said yes in writing. Say which photos the brand's own site shows at a link, and which photo is missing for a video tool to copy the product. This also installs the video tools once. Install the voice kit and choose the brand's speaking voice (references/video-types.md, Making the voice). Name any tool that is missing.", after: []}
   - {owner: orchestrator, title: "Look at the accounts and agree on the days", task: "List what the Instagram and YouTube accounts already show, and the TikTok account when it is connected, and start the post log. Find the other campaigns that post there, read the booked days, and settle in one message to each which days are ours and who answers comments (rules, Shared accounts). Choose the tier. Say whether TikTok is on (rules, TikTok).", after: [1]}
-  - {owner: scout, title: "Find what is rising in creator-style videos", task: "Do the first scan (rules, The scout's list) and write trends.md. The trial and the first posts do not wait for it.", after: [1, 2]}
+  - {owner: scout, title: "Research which creator-style videos work now", task: "Do the first research with `oma-video-research` (references/trend-scouting.md, The first research): search widely, watch the best videos, group what repeats, and write trends.md with up to 5 openings or formats for this brand, each with its links. Put on this card which way was used, what it cost, how many videos were seen and watched, and what could not be read. The trial and the first posts do not wait for it.", after: [1, 2]}
   - {owner: writer, title: "Write the trial script and its price", task: "Write one script of 12 to 20 seconds with one body and one opening that shows the proof first, so that hands and a presenter can both do it word for word. Then find out which versions the connected video tool can make, and get the price of each as a whole film (references/generated-video.md). Asking for a price is free: make nothing yet. Save the script and the quote (rules, The trial).", after: [1, 2]}
   - {owner: orchestrator, title: "Ask for the budget and the yes to the quote", task: "Ask the owner on this card, in one question: the price of each trial video, the total, what a month could cost at most, which monthly budget they set, and whether the tool may get the photos that are not on the site yet. Block this card with needs_input until they answer. Nothing is paid for before the yes. When the answer is no, write it on the card and follow the rules for a no (rules, The trial).", after: [5]}
   - {owner: video-maker, title: "Make the trial films", task: "Read the owner's answer on the card before this one. Only after a yes: give each photo the script names a public link, then let the video tool make each version they agreed to from the whole script, inside the limits, as one film with its voice, words and music when the limits hold it (rules, The takes). A photo that is not public yet needs the owner's yes. Write each paid call in the take ledger. Download each film at once, and put on this card its picture sheet beside the real photos, a full-size frame of each line on screen, the transcript of the voice and what it cost. After a no: publish nothing, pay for nothing, and complete this card saying so.", after: [6]}

@@ -184,7 +184,7 @@ Additions can't redefine existing values. For new channels, use `write_policy: a
 | `outcome` with slots filled | First entry in `goals` |
 | `plan` with slots filled | `plans` |
 | `deliverables` | Outcomes to ship in `plans` and outputs in the owning agent's SOUL |
-| `requires` (minus unused optional channels) | Declared connector IDs in `integrations` (also each Composio toolkit a `requires` note names as the way to read or write, such as `getanyapi`), catalog category labels in `integration_categories`, prerequisites in `plans` |
+| `requires` (minus unused optional channels) | Declared connector IDs in `integrations` (also each Composio toolkit a `requires` note names as the way to read or write, such as `getanyapi`, unless the note leaves it to a setup question), catalog category labels in `integration_categories`, prerequisites in `plans` |
 | `questions` | Nothing to copy: OMA applies the answers to `integrations` itself, and the plan follows them in words |
 | `integration_groups` | The same `integration_groups`, copied whole, with every tool of each group in `integrations` too |
 | `roster` | One existing agent record per role: verified toolsets and skill IDs, plus a SOUL with the role, per-run output, applicable rules and business limits, and saves path |
