@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { broughtTick, keptBookmark, nextTry, pageAfter, rememberBookmark, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
+import { bookmarkFile, broughtTick, keptBookmark, nextTry, pageAfter, rememberBookmark, sendToOma, tickAddress, tickLine, tickOver, type SiteCheck }
   from "../lib/publications/send-to-oma";
 import { routeShape } from "../lib/shared/product-analytics";
 
@@ -200,6 +200,14 @@ test("the bookmark is one line that any browser keeps", () => {
   const bookmark = sendToOma("https://oma.example");
   assert.match(bookmark, /^javascript:[^\s"<>]+$/);
   assert.doesNotMatch(decodeURIComponent(bookmark), /\n|(?<!:)\/\//, "a comment would swallow the rest of its one line");
+});
+
+test("the file with OMA's logo holds the very same bookmark, the way browsers import one", () => {
+  const logo = "data:image/png;base64,iVBORw0KGgo=", file = bookmarkFile("https://oma.example", logo);
+  assert.match(file, /^<!DOCTYPE NETSCAPE-Bookmark-file-1>\n/, "browsers know a bookmarks file by its first line");
+  const [, address, icon, name] = /^<DT><A HREF="([^"]*)" ICON="([^"]*)">([^<]*)<\/A>$/m.exec(file) ?? assert.fail("the bookmark has a line of its own");
+  assert.equal(address, sendToOma("https://oma.example"), "a logo belongs to an address, so the bookmark that is on the bar already gets it too");
+  assert.deepEqual([icon, name], [logo, "Send to OMA"]);
 });
 
 test("only a tick is taken from the address", () => {

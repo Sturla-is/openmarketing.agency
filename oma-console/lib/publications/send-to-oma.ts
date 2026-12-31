@@ -159,6 +159,14 @@ export function sendToOma(origin: string) {
   return `javascript:${encodeURIComponent(text)}`;
 }
 
+/** The same bookmark as a bookmarks file with OMA's `logo` in it, a picture as a data address. A browser takes a bookmark's
+ *  picture from the page it opens, and this one opens none, so a dragged one gets a globe. Chrome keeps the picture of a file it
+ *  imports, and shows it on every bookmark with that address, but not from 159 until 162 (crbug.com/596801331). Brave 159 drops it. */
+export function bookmarkFile(origin: string, logo: string) {
+  return ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>",
+    "<H1>Bookmarks</H1>", "<DL><p>", `<DT><A HREF="${sendToOma(origin)}" ICON="${logo}">${bookmarkName}</A>`, "</DL><p>", ""].join("\n");
+}
+
 /** `mark` is the version of the bookmark that brought it. The first bookmarks did not say theirs. */
 export type BroughtTick = { page: string; codes: Partial<Record<SiteCheck["kind"], string>>; mark: number };
 
