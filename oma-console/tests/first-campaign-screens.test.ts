@@ -58,6 +58,27 @@ test("an app that OMA installs itself is not the owner's to connect while the pl
   assert.match(show("no", app("running")), /aria-label="Connect: WordPress"/, "their own blog is still theirs to connect");
 });
 
+test("an app that is being installed says so, with nothing to press until it runs", () => {
+  const deployment = { instance_id: "inst_0123456789ab", app_id: "umami", deployment_id: "74f98ef1-888f-4fb8-ad4e-89eb1c38ff1c", url: "http://umami.localhost:3000" };
+  const umami = (state: string): ToolIntegration => ({ ...row("umami", "Umami"), composio: null, local: true, local_status: state, deployments: [{ ...deployment, state }] });
+  const questions = [{ id: "visits", ask: "Install Umami?", multiple: false, suggested: [], options: [
+    { id: "yes", label: "Yes", alone: false, tool: true, install: "umami" }, { id: "no", label: "No", alone: false, tool: false }] }];
+  const show = (state: string, answer = "yes") =>
+    connect("installed", tools([umami(state)], {}), { campaign: { ...campaign("installed"), questions, answers: { visits: [answer] } } });
+  assert.match(text(show("starting")), /Umami Installing… I’ll connect it when it’s ready\./);
+  assert.doesNotMatch(show("starting"), /aria-label="Connect: Umami"/);
+  assert.match(show("starting"), /aria-label="Remove Umami from the campaign"/);
+  assert.match(text(show("starting")), /Once Umami is installed, you can start the campaign\./, "the team would begin without it");
+  assert.doesNotMatch(text(show("starting", "no")), /is installed/);
+  const group = { id: "visits", name: "Umami", needed: "none" as const, integrations: ["umami"] };
+  const optional = (state: string) => text(connect("installed", tools([{ ...umami(state), group: "visits" }], {}, { groups: [group] }),
+    { campaign: { ...campaign("installed"), questions, answers: { visits: ["yes"] } } }));
+  assert.match(optional("starting"), /Once Umami is installed, you can start.*I’m installing it for this campaign\./);
+  assert.match(optional("stopped"), /Start the campaign when you’re ready\./, "an install that stopped holds nothing up");
+  assert.match(text(show("starting", "no")), /Umami Starting… You can connect it in a moment\./);
+  for (const state of ["running", "stopped", "unhealthy"]) assert.match(show(state), /aria-label="Connect: Umami"/, state);
+});
+
 test("OMA suggests the first campaign, and leaves the choice of a later one to the owner", () => {
   const pick = (later: boolean) => render(createElement(PickStep, {
     ideas, pick: ideas[0], chosen: "idea-1", done: false, later, revising: false, onChoose: noop,

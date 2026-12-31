@@ -22,7 +22,7 @@ import { PlanDialog, type PlanDrawing } from "@/components/campaigns/plan/plan-g
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { ToolAccountPicker, ToolFace, useToolAccount } from "@/components/campaigns/tool-account";
 import {
-  anotherAccount, appHost, choosesAccount, connectsByMcp, isAlternative, localAppPreview, missingNeeds, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
+  anotherAccount, appHost, appStarting, choosesAccount, connectsByMcp, isAlternative, localAppPreview, missingNeeds, needsAppLogin, reuseChoices, signInFallback, spendsOwnWallet, toolConnected, toolStep, toolVia, type ToolStep,
 } from "@/lib/campaigns/campaign-tools-view";
 import { groupLine, toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
@@ -138,13 +138,16 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
   const rows = data?.integrations ?? [];
   const revision = data?.revision ?? savedRevision;
   const needs = data ? missingNeeds(data) : [];
-  const tools = needs.filter(({ chooseFrom }) => !chooseFrom).map(({ name }) => name);
+  // Started now, the team would begin without an app the owner asked for, so the start waits while it is installed.
+  const installing = data ? rows.filter((row) => !toolConnected(row, data) && appStarting(row) && installsItself(campaign, row)).map(({ name }) => name) : [];
+  const tools = needs.filter(({ name, chooseFrom }) => !chooseFrom && !installing.includes(name)).map(({ name }) => name);
   const skipped = data && toolGroups(data).some((group) => group.rows.some((row) => !toolConnected(row, data)));
   const tiles = (rows: ToolIntegration[], status: CampaignToolConnections) => rows.map((row) => (
     <ToolTile key={row.id} campaign={campaign} row={row} status={status} revision={revision} checking={loading}
       refresh={refresh} expectSignIn={expectSignIn} />
   ));
   const missing = [
+    ...(installing.length ? [`${names.format(installing)} ${installing.length === 1 ? "is" : "are"} installed`] : []),
     ...(tools.length ? [`${tools.length > 4 ? "they" : names.format(tools)} ${tools.length === 1 ? "is" : "are"} connected`] : []),
     ...needs.flatMap(({ name, chooseFrom }) => chooseFrom ? [`you connect one tool for ${name}`] : []),
     ...(needsAppLogin(appLogin) ? ["you add the test account"] : []), ...(badges && !badges.chosen ? ["you choose what to do with badges"] : []),
@@ -181,7 +184,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
           </button>
         </div>
       )}
-      {data && toolGroups(data).map((group) => <Alternatives key={group.id} group={group} connected={group.rows.some((row) => toolConnected(row, data))}>{tiles(group.rows, data)}</Alternatives>)}
+      {data && toolGroups(data).map((group) => <Alternatives key={group.id} group={group} installing={group.rows.some(({ name }) => installing.includes(name))} connected={group.rows.some((row) => toolConnected(row, data))}>{tiles(group.rows, data)}</Alternatives>)}
       {adding && (
         <HarborDialog title="Add tools" description="Search for an app, add it to the campaign, then connect it here." width="wide" onClose={() => setAdding(false)}>
           <CampaignToolPicker campaignId={campaign.id} revision={revision} added={new Set(rows.map(({ id }) => id))} disabled={status.loading} hostKeys={data?.hostKeys}
@@ -193,20 +196,22 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
 }
 
 /** Several tools for one job, such as video generation, of which one is enough. */
-function Alternatives({ group, connected, children }: { group: ToolGroup; connected: boolean; children: ReactNode }) {
+function Alternatives({ group, connected, installing = false, children }: { group: ToolGroup; connected: boolean; installing?: boolean; children: ReactNode }) {
   const { id, name } = group;
   return (
     <section className="fc-group" aria-labelledby={`fc-group-${id}`}>
       <h3 id={`fc-group-${id}`}>{name}</h3>
-      <p>{groupLine(group, connected)}</p>
+      <p>{installing && !connected ? "I’m installing it for this campaign. You can close this page meanwhile." : groupLine(group, connected)}</p>
       <div className="fc-tools">{children}</div>
     </section>
   );
 }
 
 /** A tile in the design's shape: take off at the top left, connect or connected at the top right, then what it is and why. */
-function Tile({ logo, name, title = name, note, done, action, remove, problem, account }: {
+function Tile({ logo, name, title = name, note, done, working, action, remove, problem, account }: {
   logo: ReactNode; name: string; note?: string; done: boolean;
+  /** OMA is still installing or starting it, which its note says: a turning ring in place of the button. */
+  working?: boolean;
   /** The name of the account a connected tool works on, which it shows in place of its own. */
   title?: string;
   /** The tool's accounts to switch between. */
@@ -218,6 +223,7 @@ function Tile({ logo, name, title = name, note, done, action, remove, problem, a
       {remove && <button type="button" className="fc-tool-remove" aria-label={`Remove ${name} from the campaign`} title="Remove" disabled={remove.busy} onClick={remove.press}>
         <X size={12} strokeWidth={2.2} aria-hidden="true" /></button>}
       {done ? <span className="fc-tool-on"><i aria-hidden="true" /><span className="sr-only">Connected</span></span>
+        : working ? <span className="fc-tool-working" aria-hidden="true"><span className="ds-ring" /></span>
         : action && <button type="button" className="fc-tool-go" aria-label={`${action.label}: ${name}`} disabled={action.busy} onClick={action.press}>{action.label}</button>}
       <span className="fc-tool-logo">{logo}</span>
       <strong title={title}>{title}</strong>
@@ -307,6 +313,9 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
     ...(another ? [way(another, choices.length ? "Connect another account" : undefined)] : []),
     ...(own && !own.unavailable ? [way(own)] : []),
   ];
+  // The host is still busy with it, so there is nothing to press: the page looks again by itself.
+  const installs = installsItself(campaign, row);
+  const working = !done && ways.length < 2 && appStarting(row);
   // A tool that can't be connected here has nothing to press: its tile says so, and it can be removed.
   const unavailable = mine ? (localAppPreview(row).state === "ready" ? "Installed. I’ll connect it once the plan is ready." : "I’ll connect it once it’s installed and the plan is ready.")
     : later ? `You can choose ${name} once the plan is ready.`
@@ -315,13 +324,14 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   const only = ways.length === 1 && !paid ? ways[0].press : undefined;
   // A connected tool says which account it works on; with several, the picker does. A tile has room for four short lines.
   const note = done ? (choosesAccount(row) ? undefined : account?.name ? account.label : toolVia(row, status))
+    : working ? !installs ? "Starting… You can connect it in a moment." : `Installing… I’ll connect it ${early ? "once the plan is ready" : "when it’s ready"}.`
     : unavailable ?? (signingIn ? "Sign in on Composio’s page, then come back here."
       : row.account_missing ? `The chosen account is signed out. ${choosesAccount(row) ? "Choose another or sign in" : "Sign in"} again.`
         : step?.text ?? "For the work in this campaign’s plan.");
   return (
     <>
       <Tile logo={<ToolFace row={row} account={done ? account : undefined} letterClass="fc-tool-letter" />} name={name}
-        title={done ? account?.title : undefined} note={note} done={done} problem={problem}
+        title={done ? account?.title : undefined} note={note} done={done} working={working} problem={problem}
         action={unavailable ? undefined : signingIn ? { label: checking ? "Checking…" : "Check again", busy: checking, press: () => void refresh(true) }
           : { label: busy === "connect" ? "Connecting…" : "Connect", busy: Boolean(busy) || !revision, press: only ?? (() => setChoosing(true)) }}
         remove={early ? undefined : { busy: Boolean(busy) || !revision, press: remove }}

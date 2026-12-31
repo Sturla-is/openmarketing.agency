@@ -304,6 +304,9 @@ export function isAlternative(row: ToolIntegration, status: CampaignToolConnecti
   return toolGroups(status).some(({ rows }) => rows.some(({ id }) => id === row.id));
 }
 
+/** Whether an app of OMA that the campaign can use is being installed or started on the owner's server right now. */
+export const appStarting = (row: ToolIntegration) => localAppPreview(row).state === "starting";
+
 export function toolStep(row: ToolIntegration, status: CampaignToolConnections, campaignId: string, way: ToolWay): ToolStep {
   const name = row.name;
   if (row.hosted_only) return { note: "Not available in the desktop app.", unavailable: true };
