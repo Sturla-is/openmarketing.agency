@@ -2410,6 +2410,9 @@ def test_the_video_tool_gets_the_whole_script_from_the_team_lead_and_makes_all_o
     assert low <= len(example.split()) <= high and "No subtitles" in example and "**always a `duration`:**" in story
     assert "REFERENCE SHEET. The first frame is not part of the film" in story and "generated-video.md#two-ways-to-ask-for-it" in rules
     assert (skills / "functions/physical-product-video/scripts/finish_film.py").is_file() and "finish_film.py" in guide
+    brand = guide.split("### The brand goes in as a reference\n")[1].split("\n### ")[0]
+    assert (skills / "functions/physical-product-video/scripts/brand_refs.py").is_file() and "brand_refs.py" in brand
+    assert all(name in brand for name in ("sheet.png", "card.png", "logo.png", "tail_image")) and "generated-video.md#the-brand-goes-in-as-a-reference" in rules
     play = yaml.safe_load((folder / "play.yaml").read_text(encoding="utf-8"))
     paid = [card for card in play["kickoff"] if "video tool make each version" in card["task"]]
     assert all(card["owner"] == "video-maker" for card in paid) and len(paid) == (play_id == "ugc")

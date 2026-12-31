@@ -1,24 +1,25 @@
-"""Finish a film that a video tool made whole: post size, the brand on it, -14 LUFS. Its voice, words and music stay as
+"""Finish a film that a video tool made whole: post size, -14 LUFS, and the brand on it where the tool missed it. Its voice, words and music stay as
 they are.
 
 Usage:
-  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--card 1|2|3] [--watermark high|low|off]
+  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--card 1|2|3|0@SECOND] [--watermark high|low|off]
                             [--over LABEL.png] [--patch SHOT.mp4[@FROM-TO]=SECOND]
                             [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]] [--cover SECOND]
   python3 -I finish_film.py OUT.mp4 PART [PART ...] --end END.png@SECOND [the others]
 
   PART     a film, or seconds of it: film.mp4, film.mp4@3-, film.mp4@0-9.5. Several follow each other, which cuts a wrong
            shot out or puts another opening in front: opening-b.mp4@0-3 film.mp4@3-
-  --brand  the brand record's folder, with its config.yaml. A small see-through logo stands at the top right while the film
-           runs, and a card with the logo and the address comes after its last picture. Both are made from the record.
+  --brand  only for what the tool missed: it gets the brand as references (brand_refs.py). The brand record's folder. A small see-through logo stands at the top right after the
+           first second, and a card with the logo and the address comes after the film's last picture. Both are made from the record.
   --line   one short line under the address, such as "Join the club". Only what the plan names as the next step.
-  --card   1 (the default), 2 or 3: another look of the card, so that the same film gets a file of its own for each account
+  --card   0@SECOND: no card, because the film ends on the tool's own from that second. 1 (the default), 2 or 3: another look of the card, so that the same film gets a file of its own for each account
   --watermark  high (the default); low, under words that stand at the top of the film; off, when the owner doesn't want it
   --end    in place of --brand: a see-through 1080 x 1920 PNG, shown over the film from that second to the end
   --over   a see-through 1080 x 1920 PNG over the whole film and its card, such as the "AI presenter" label
   --patch  the picture of a shot that was made again, laid over the film from that second. The film's sound goes on.
   --track  a licensed track in place of all the film's sound, for a film whose own voice failed. lay_voice.py comes next.
   --under  a licensed track under the film's own sound, for a film whose voice is right and whose music is thin or stops
+  --test   the film is a test in a small size, never a post. Without it, a film under 720 x 1280 is refused.
   --cover  the second of the finished film that becomes cover.jpg beside OUT: give each post a folder of its own
 
 Exit 0: done. 2: wrong usage, a missing tool or a file that doesn't fit; nothing is written.
@@ -38,8 +39,10 @@ from lay_voice import RATE, UNDER, level, master, np, read, stop
 from sv.sound import NoSound
 
 W, H, FPS = 1080, 1920, 30
+POST_W = 700  # a film from the tool that is narrower than this is a test, not a post
 JOIN = 0.01  # seconds of fade on both sides of a cut, so that it doesn't click
 END_FADE = 0.3  # seconds in which the logo comes in
+MARK_FROM = 1.0  # the second in which the small logo comes in: the opening belongs to the story
 CARD = 1.8  # seconds of the brand's card
 CARD_RISE = 0.25  # seconds in which the card comes up from below
 AIR, AIR_REST = 14.0, 24.0  # dB under the film: the breath of air that comes with the card, and what stays of it to the end
@@ -128,6 +131,14 @@ def air(size, loud):
     return soft * 10 ** ((loud + shape) / 20)[:, None]
 
 
+def which_card(text):
+    """(the kind, the second from which the tool's own card shows) of "2" or "0@13.2"."""
+    found = re.fullmatch(r"([123])|0@(\d+(?:\.\d+)?)", text)
+    if not found:
+        raise argparse.ArgumentTypeError('1, 2, 3, or 0@SECOND with the second from which the tool\'s own card shows, such as 0@13.2')
+    return (int(found[1]), None) if found[1] else (0, float(found[2]))
+
+
 def branded(args, folder):
     """The mark and the card of the brand as files, and the frames the card takes."""
     needs = "--brand needs Pillow and a YAML reader ({}): run it with OMA's own python3."
@@ -148,9 +159,12 @@ def branded(args, folder):
     mark, card = folder / "mark.png", folder / "card.png"
     if args.watermark != "off":
         branding.watermark(record, low=args.watermark == "low").save(mark)
-    branding.card(record, args.line, args.card or 1).save(card)
     print(f"brand: {record.name}, {record.url}, logo: {branding.logo_of(record)[1]}")
-    return None if args.watermark == "off" else mark, card, round(CARD * FPS)
+    shown = None if args.watermark == "off" else mark
+    if args.card[0] == 0:
+        return shown, None, 0
+    branding.card(record, args.line, args.card[0]).save(card)
+    return shown, card, round(CARD * FPS)
 
 
 def picture(args, parts, total, out, mark=None, card=None, held=0):
@@ -173,8 +187,10 @@ def picture(args, parts, total, out, mark=None, card=None, held=0):
         graph.append(f"[v{shown}][s{at}]overlay=0:0:eof_action=pass:enable='between(n,{begin},{begin + count - 1})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
     if mark:
+        until = total if args.card[1] is None else round(args.card[1] * FPS)  # the tool's own card has the logo already
         command += overlay(mark)
-        graph.append(f"[v{shown}][{at}:v]overlay=0:0:enable='lt(n,{total})'[v{shown + 1}]")
+        graph.append(f"[{at}:v]format=rgba,fade=in:st={MARK_FROM}:d={END_FADE}:alpha=1[mark]")
+        graph.append(f"[v{shown}][mark]overlay=0:0:enable='gte(t,{MARK_FROM})*lt(n,{until})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
     if card:
         command += overlay(card)
@@ -207,26 +223,39 @@ def main(argv=None):
     parser.add_argument("parts", nargs="+", metavar="PART")
     parser.add_argument("--brand")
     parser.add_argument("--line", default="")
-    parser.add_argument("--card", type=int, choices=(1, 2, 3))
+    parser.add_argument("--card", type=which_card)
     parser.add_argument("--watermark", choices=("high", "low", "off"))
     parser.add_argument("--end")
     parser.add_argument("--over")
     parser.add_argument("--patch", action="append", default=[])
     parser.add_argument("--track")
     parser.add_argument("--under")
+    parser.add_argument("--test", action="store_true")
     parser.add_argument("--cover", type=float)
     args = parser.parse_args(argv)
     if args.track and args.under:
         stop("--track takes the place of the film's sound and --under keeps it: give one of them.")
     if args.brand and args.end:
         stop("--brand makes the ending from the brand record and --end is one you made: give one of them.")
-    if not args.brand and (args.line or args.card or args.watermark):
+    if args.card and args.card[0] == 0 and (args.line or args.watermark == "off"):
+        stop("--card 0@SECOND adds only the small logo: --line and --watermark off have nothing to do there.")
+    if not args.brand and (args.line or args.card is not None or args.watermark):
         stop("--line, --card and --watermark belong to --brand.")
+    args.card = args.card or (1, None)
     parts = [piece(text) for text in args.parts]
     if Path(args.out).resolve() in {Path(file).resolve() for file, *_ in parts}:
         stop("OUT has to be another file than the tool's film: keep the film as it came.")
+    for file in dict.fromkeys(file for file, *_ in parts):
+        width, height, _ = probe(file)
+        if width < POST_W:
+            says = f"{file} is {width} x {height}: only for a test, never for a post. Making it larger doesn't make it sharp: a post needs 1080p."
+            if not args.test:
+                stop(f"{says} For a test the owner asked for, add --test.")
+            print(f"TEST {says}")
     total = sum(count for *_, count in parts)
     seconds = total / FPS
+    if args.card[1] is not None and not MARK_FROM < args.card[1] < seconds:
+        stop(f"--card 0@{args.card[1]}: the film runs {seconds:.2f} s, and the small logo comes in after {MARK_FROM:.0f} s.")
     if args.cover is not None and not 0 <= args.cover < seconds:
         stop(f"--cover {args.cover}: the film runs {seconds:.2f} s.")
     with tempfile.TemporaryDirectory() as folder:

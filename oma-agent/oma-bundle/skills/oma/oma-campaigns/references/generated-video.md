@@ -34,11 +34,13 @@ A film that one model makes from start to end has one light, one place, one prod
 
 **Price the whole film first:** its seconds times the price of one second ([Money](#money)). Then take the first line that fits the limits of the video and the month:
 
-1. **The whole length in one job,** with the first model for the shot in the next table, at 720p or higher.
+1. **The whole length in one job,** with the first model for the shot in the next table, in 1080p.
 2. The same length in one job with a cheaper model that also takes the product photos.
 3. A shorter film in one job, 12 seconds or longer.
 4. The film is longer than the model allows: two jobs, each as long as it can be, with the same references and the same sentences for place and light.
 5. **Only then** single takes beside the brand's own clips and photos. Write on the card what the whole film would have cost.
+
+**Films for posts are made in high quality: 1080p.** When the limits don't hold that, a shorter film in 1080p comes before the same length in 720p, and 720p is the least. **480p is only for a test that the owner asked for:** it is soft, small parts of the product can't be checked in it, and it is never posted.
 
 | Model | Seconds in one job | Product photos |
 |---|---|---|
@@ -50,6 +52,19 @@ A film that one model makes from start to end has one light, one place, one prod
 | `fal-ai` without a key (Instant) | Too short for a whole film | No |
 
 The tool's own schema wins over this table.
+
+### How long
+**The story decides, up to 60 seconds.** One small joke is told in 12 to 20. A story with a second mishap, an answer with its proof, or three things compared can take 30 to 60. Don't stretch a thin idea, and don't squeeze a rich one into 15 seconds. About every 4 to 5 seconds something new happens, and the first second still opens a question that only the end closes.
+
+| In 1080p with Kling | 15 seconds | 30 | 45 | 60 |
+|---|---|---|---|---|
+| Count until a charge is known | 240 credits | 480 | 720 | 960 |
+| Jobs with Kling 4.5 Preview | 1 | 1 | 1 | 2 |
+| Jobs with Kling 4.0 | 1 | 1 | 2 | 2 |
+
+- **When the story needs more than the limit holds:** ask the owner once, with the length, the reason and the price of the longer and the shorter film. **Their yes to that price raises the limit of one video for this one,** up to the sum on the card, and the month's limit when they say so. The play's numbers are the start, not a ban. Until they answer, make the shorter one.
+- **Two jobs:** split where the place or the time changes, never inside a talk. Both get the same product sheet or photos, and the same sentences for the people, the light and the sound, word for word. Compare the faces and clothes of both before the finish joins them: `film-1.mp4 film-2.mp4`.
+- Nobody has made one longer than 15 seconds with this guide yet. For the first, look twice at the faces, the clothes and the small parts in the second half.
 
 ### Who does what
 1. **The writer writes the complete script,** so that nobody has to invent anything after it: story, spoken lines, every shot with its seconds, words on screen, who speaks and how, music and effects, the last line ([About something, told by a voice](video-types.md#about-something-told-by-a-voice)).
@@ -65,14 +80,14 @@ Both made films that an owner liked, on 30 December 2026. Pick one on the script
 |---|---|---|
 | Take it for | A small everyday story: somebody wants something, the product is why it happens, and it ends on a joke or a look | A presenter who explains, two or three things compared, exact words on screen |
 | Model | Kling 4.5 Preview | Kling 4.0, Seedance |
-| Spoken | 5 to 15 words, only what people would really say | At the pace of the [build](video-builds.md#how-fast-people-talk) |
-| Charged for 15 seconds | 60 credits for a draft of 480p. The step to 1080p costs extra | 150 credits at 720p |
+| Spoken | 5 to 15 words in 15 seconds, only what people would really say | At the pace of the [build](video-builds.md#how-fast-people-talk) |
+| Count for 15 seconds in 1080p | 240 credits, until a charge is known ([Money](#money)) | 240 credits, until a charge is known. 150 were charged at 720p |
 | How | The next section | [The prompt is the whole script](#the-prompt-is-the-whole-script) |
 
-A story comes first when the idea allows it: the draft is cheap, and people act more naturally.
+A story comes first when the idea allows it: people act more naturally, and it feels less like an advert.
 
 ### A story in plain sentences
-Write it as you would tell it to a friend, in 80 to 150 words. The model finds the shots, the angles and the pauses by itself.
+Write it as you would tell it to a friend, in 80 to 150 words for 15 seconds, and more for a longer one. The model finds the shots, the angles and the pauses by itself.
 1. **One sentence for the place and the mood,** as a camera sees it: "a real family home on a sunny Saturday morning". Not "premium" or "cinematic".
 2. **Each person once:** age, hair, clothes from top to socks. What isn't said changes between shots.
 3. **What happens, in order,** one action after another, with the spoken lines in quotes where they are said, and how: "He doesn't look at her, and says, completely innocent: ...".
@@ -81,18 +96,36 @@ Write it as you would tell it to a friend, in 80 to 150 words. The model finds t
 
 - **Say what is there, not what isn't.** Kling's guide warns that a list of don'ts makes mistakes more likely. "No subtitles" and "no background music" are the two it needs.
 - **Room to speak:** a line starts 2 to 3 seconds after its shot does. At most one short sentence a shot.
+- **No view that looks up or across past the product.** "From her clog up to his face" gave a huge, blurred clog that floated before the man for 3 seconds. The product fills a close shot of its own, then comes a cut to the people.
+- **What a line names is large in the picture at that moment,** and nothing else there can be meant by it. In a test a voice asked "Is that a lightning bolt?" about a tiny charm on a shoe, while the woman pointed at a red zigzag chart: it seemed to be about the chart. Give that line a close view, and take the other thing out of the story.
 - **The model decides the details.** In the test an empty doormat that the prompt named was never shown. When one picture carries the joke, give that beat its own sentence, or its seconds (`3-6 s: ...`).
 
 Example, with a made-up brand's bag:
 > A warm, funny moment in a small flat on a rainy Monday morning. Ana, about thirty, short black curls, yellow raincoat, jeans, hangs THE BAG on the hook by the door and goes back for her keys. When she returns, the hook is empty. "Where's my bag?" She looks out of the window. Down in the street her flatmate Tom, tall, red beard, green jumper, cycles off through the rain with THE BAG on his back, singing. We see THE BAG up close, the drops running off it. "Tom! That's my bag!" He waves without turning round: "What bag?" Grey daylight, real skin, relaxed handheld camera. Sound: rain, a bicycle bell, a light piano. No subtitles.
 
 **The product's photos with Kling 4.5 on `kling`:** it takes one first picture, so the photos go on one sheet. Kling's own recipe is in `skill_catalog` under the id `kling-45-preview-multi-image-ref-video-m-kling`.
-1. The role with `terminal` puts 1 to 9 photos on one black picture in the shape of the film (1080 × 1920), without letters, numbers or labels on it. One photo of the whole product was enough in the test.
+1. The role with `terminal` makes the sheet with `brand_refs.py` ([how](#the-brand-goes-in-as-a-reference)): 1 to 8 photos and the logo on one black picture in the shape of the film (1080 × 1920), without numbers or labels. One photo of the whole product was enough in the tests.
 2. The prompt starts with this, then one sentence that says what each panel shows and names it, such as THE BAG, with its colour and parts: `REFERENCE SHEET. The first frame is not part of the film: it is a reference sheet. The sheet is silent and is not shown: the film begins on the very next frame with a hard cut to shot 1, full frame, and never shows the sheet or its panels again. The panels are design reference only. All timings count from the cut.`
-3. `image_to_video` with `kling-video-v4_5_preview`, the sheet as `first_image`, `resolution` `480p`, `aspect_ratio` `9:16`, and **always a `duration`:** without one it makes and charges 30 seconds. Pass the recipe's id as `workflowSource`.
-4. Wait: the draft of 15 seconds took 9 minutes.
-5. Look at the first 12 frames one by one, and cut off those that show the sheet: `film.mp4@0.1-`.
-6. **The draft is not for posting.** When it passes the check, `draft_to_final_video` with its `workRef` makes the 1080p film. Not paid for yet: read the balance first, count four times the draft's price until a charge is known, and stop when that is over the limit. A draft that fails is mended in the prompt, never sent again as it was.
+3. **Upload the sheet and the card to Kling itself,** never as a public link: Kling refused a link that opened in a browser ("Unable to obtain media information"). `file_upload` with `filename`, `contentType` `image/png` and `size` in bytes returns an `uploadUrl` and a `ticket`. Then in `terminal`: `curl -sS -X POST "<uploadUrl>" -F "ticket=<ticket>" -F "file=@sheet.png;type=image/png"`. The answer has the link in `data.url`.
+4. `image_to_video` with `kling-video-v4_5_preview`, the sheet's link as `first_image`, the card's as `tail_image`, `resolution` `1080p`, `aspect_ratio` `9:16`, and **always a `duration`:** without one it makes and charges 30 seconds. Pass the recipe's id as `workflowSource`. A job that was refused before it started, with nothing charged, is no paid job: mend what the answer names and send it once more.
+5. Wait: three films of 15 seconds in 480p took 7 to 17 minutes. 1080p can take longer.
+6. Look at the frames of the first 1.5 seconds one by one, and cut off all that show the sheet, also while it fades out: it stayed for 2, 8 and 20 frames in three films. At 24 frames a second, `film.mp4@0.84-` starts after frame 20.
+7. A film that fails the check is mended in the prompt, never sent again as it was.
+
+**A test in 480p, only when the owner asks for one:** the same job with `resolution` `480p` (60 credits for 15 seconds). `finish_film.py` refuses so small a film without `--test`. When they like it, `draft_to_final_video` with its `workRef` makes that same film in 1080p, with its faults: mend those in a new job instead.
+
+### The brand goes in as a reference
+**The tool gets the brand like it gets the product: as pictures to copy.** Then the logo and the last card belong to the film. By hand comes only what the tool missed or got wrong ([the finish](#checking-and-finishing-it)).
+1. **Make the pictures,** before the job: `python3 -I <physical-product-video>/scripts/brand_refs.py <folder> --brand <brand> --line "..." --photo <photo> --photo <photo>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It makes `card.png`, the film's last picture with the logo, the web address and the line; `logo.png`; and `sheet.png` with the photos and the logo, for a tool that takes one first picture. It prints which picture is where. The line is the plan's next step in the brand's words, such as "Join the club". Never a status note, and "order" or "buy" only when the record says it is open.
+2. **Give them to the tool:**
+   - **Kling 4.5 on `kling`:** `sheet.png` as `first_image`, and `card.png` as `tail_image`: the film then ends on that very picture.
+   - **Kling 4.0 on `kling`, Seedance, fal:** `logo.png` and `card.png` as two more reference images beside the photos. A tool with a field for the last picture gets the card there.
+3. **Say it in the prompt,** as its last two sentences before the light and the sound: `After the first second, THE LOGO from its panel stands small and see-through in the top right corner of every shot, unchanged. The film ends with a cut to the brand card, full frame, exactly as in its picture, and holds it still for 2 seconds.` Those 2 seconds count in the `duration` and the price.
+4. **Check it** from full-size frames, letter by letter: the logo's shape, the web address and the line on the card, and the small logo in every shot.
+
+- The owner doesn't want the small logo: leave its sentence out. The card stays.
+- The "AI presenter" label, a price and a number from the facts are never the tool's: one wrong letter there costs a customer. The label is set in the finish.
+- Nobody has paid for a film with the card as `tail_image` yet. In the first one, look at the last 3 seconds frame by frame: the story must end with a cut and not melt into the card.
 
 ### The prompt is the whole script
 Turn the script into one prompt, in this order, and leave nothing of it out:
@@ -101,8 +134,8 @@ Turn the script into one prompt, in this order, and leave nothing of it out:
 3. **Words on screen,** in quotes, with their shot: `Words on screen, in the empty upper part, large bold black sans-serif letters, spelled exactly like this, nothing else written anywhere: in shot 1 "This lamp had a problem."` Name the weight and colour of the brand's type. At most 6 words at a time.
 4. **The voice:** who speaks, the tone and the language, then each line in quotes with its shot, and "No other speech": `One off-screen storyteller, a warm, dry British man, close to the microphone, says in English exactly: "This lamp had a problem." in shot 1.` The same description, or the same voice ID, in every film of the campaign.
 5. **Sound:** the kind of music, "quiet under the voice", and the one or two effects that matter. Name no artist and no song. **Kling 4.0 let the music stop between the lines in both tests,** also when the prompt asked for "no pause". So have a licensed track ready for the finish (`--under`).
-6. **The last shot:** the last line, and the joke, the look or the product that people remember. The brand's card comes after it, so ask for no logo and no empty place.
-7. **What must not be there:** "No logos, no other words, no other people", whatever fits.
+6. **The last shot:** the last line, and the joke, the look or the product that people remember. Then the brand: the small logo and the card ([how](#the-brand-goes-in-as-a-reference)).
+7. **What must not be there:** "No other logos, no other words, no other people", whatever fits.
 
 Switch the sound on (`enable_audio` on `kling`, `generate_audio` elsewhere).
 
@@ -111,7 +144,7 @@ Switch the sound on (`enable_audio` on `kling`, `generate_audio` elsewhere).
 - **A change needs a photo of each end:** the plain product and the finished one, with "image 1 is the end, image 2 is the start", and what comes in which order.
 - **Small parts that come one by one go wrong most.** In the test the film was right for three shots, then one part landed in the wrong place and the last shot had one twice. Name the place of each part in every shot that shows it, let at most three things arrive, and count them in the last shot first: it is the one people remember.
 - **Words land on the product in a close view,** whatever the prompt says. Where that matters, keep the top of that shot free in the shot's own sentence, or give the words to a wide shot.
-- **Never let the tool write** the web address, a price, a number from the facts, the logo or the "AI presenter" label. One wrong letter there costs a customer. They are set in the finish.
+- **Never let the tool write** a price, a number from the facts or the "AI presenter" label. The logo and the web address are copied from their pictures, never written from the prompt alone.
 - **A new tool or model:** first one job of 4 to 5 seconds with one spoken line and one line on screen, when the limit holds the test and the film. What it can't do goes the way of the table below.
 
 ### Checking and finishing it
@@ -119,15 +152,22 @@ Keep the file as it came. Then, in this order:
 1. **The picture,** shot by shot, beside the real photos ([Checking a take](#checking-a-take)).
 2. **The words on screen,** letter by letter, from full-size frames of each shot.
 3. **The voice,** with the free transcriber of the [voice kit](video-types.md#making-the-voice): `.venv/bin/python -I words.py film.mp4 words.json`, with the language code when it is not English. Every line is there, word for word.
-4. **The finish,** one command: `python3 -I <physical-product-video>/scripts/finish_film.py video.mp4 film.mp4 --brand <brand> --cover <second>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It gives the film the size of a post, brings the sound to -14 LUFS, keeps the tool's voice, words and music, and **puts the brand on it. No film goes out without that:**
-   - **A small see-through logo** at the top right while the film runs. Words that stand at the top of the film can run into it: then `--watermark low` puts it under them. The owner doesn't want it: `--watermark off`, and the card stays.
-   - **The last card,** 1.8 seconds after the film's own last picture, with a soft breath of air: the logo, the web address, and with `--line "..."` one short line. The line is the plan's next step in the brand's words, such as "Join the club". Never a status note, and "order" or "buy" only when the record says it is open.
-   - **The same film on another account** gets another card, `--card 2` or `--card 3`, and another cover. Without that both files are the same, and OMA refuses the second post.
-   - Both come from the brand record: its logo, colours, headline font and address. It prints which logo it took. Without a logo as PNG, WebP or JPG it writes the name in letters: put the real logo in the record first, when there is one.
-   - Look at a frame of the film and at the card: the small logo is readable and covers no face and no word, in every shot with words.
-   - An ending of your own over the last shot, when the script needs one: `--end end.png@<second>` in place of `--brand`. It is 1080 × 1920 and see-through, with the real logo and the address, made from HTML: `$CHROME_PATH --headless --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --window-size=1080,1920 --screenshot=end.png file://<page>.html`.
+4. **The brand:** the logo, the web address and the line on the last card, letter by letter, and the small logo in every shot.
+5. **The finish,** one command: `python3 -I <physical-product-video>/scripts/finish_film.py video.mp4 film.mp4 --cover <second>`. It gives the film the size of a post, brings the sound to -14 LUFS and keeps the tool's voice, words and music. **It adds the brand only where the tool missed it. No film goes out without the logo and the card:**
+
+   | The tool's film | Add |
+   |---|---|
+   | Has the small logo and the right card | Nothing |
+   | Has the right card, no small logo | `--brand <brand> --card 0@<second>`, the second in which the tool's card comes: that card has the logo already |
+   | Has the small logo, no card or a wrong one | Cut a wrong card off (`film.mp4@0-13.2`), then `--brand <brand> --watermark off --line "..."` |
+   | Has neither | `--brand <brand> --line "..."` |
+   | Has a small logo with a wrong shape or letter | A fault of the shot, as with a wrong product: the table below. A second logo over it doesn't hide it |
+
+   - **The same film on another account** needs another ending and another cover, or both files are the same and OMA refuses the second post: cut the tool's card off, then `--brand <brand> --line "..." --card 2`, or `--card 3`, with the same line as on the first card. Add `--watermark off` only when the tool's own small logo is in the film and right.
+   - What it adds comes from the brand record. The small logo stands at the top right after the first second, and `--watermark low` puts it under words at the top. Without a logo as PNG, WebP or JPG in the record it writes the name in letters: put the real logo there first, when there is one.
+   - An ending of your own over the last shot, when the script needs one: `--end end.png@<second>`. It is 1080 × 1920 and see-through, with the real logo and the address, made from HTML: `$CHROME_PATH --headless --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --window-size=1080,1920 --screenshot=end.png file://<page>.html`.
    - The "AI presenter" label is a see-through picture of 1080 × 1920 too, with `--over`. It stands at the top left: the logo has the right.
-5. **`CREDITS.md`** has this line: `Music: made for this film, with its voice and effects, by <tool and model>.` Then run the play's check.
+6. **`CREDITS.md`** has this line: `Music: made for this film, with its voice and effects, by <tool and model>.` Then run the play's check.
 
 | What is wrong | Do this |
 |---|---|
@@ -181,12 +221,12 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 ### `kling`
 1. `who_am_i` lists the models, settings and inputs of this account. Use only what it returns.
 2. Pick the tool: `omni_ref_video` with `kling-video-v4_0` for product photos and a voice; `image_to_video` for a first picture (`first_image`); `text_to_video` for neither.
-3. Give photos and the voice in `inputs`, as public links with the slot names `who_am_i` shows. Give PNG or JPEG: it refused a WebP photo. `file_upload` also exists, but its second step needs a role with `terminal`.
+3. Give photos and the voice in `inputs`, as public links with the slot names `who_am_i` shows. Give PNG or JPEG: it refused a WebP photo. A role with `terminal` uploads them with `file_upload` instead ([how](#a-story-in-plain-sentences), step 3): Kling can refuse a link that works in a browser.
 4. `query_membership_and_credits` directly before the job. Stop when the balance is zero or unknown.
 5. Submit with `model`, and with `prompt`, `duration`, `aspect_ratio` and `resolution` as `{name, value}` pairs in `arguments`. Save `generationId` and `creditsConsumed`.
 6. `query_tasks` with that `generationId`, until `works` has the video. When a link has expired, call it again for a new one.
 
-- Draft: `kling-video-v4_5_preview` at `480p`, then `draft_to_final_video` with the `workRef` for 1080p. Here that model takes a first and last picture; product photos go on [one sheet](#a-story-in-plain-sentences). The 1080p step can need a paid Kling membership.
+- `kling-video-v4_5_preview` makes 1080p directly; `480p` is for a test the owner asked for. Here that model takes a first and last picture; product photos go on [one sheet](#a-story-in-plain-sentences). 1080p with Kling 4.0 needs a paid Kling membership.
 - Voices are still being rolled out by account. When `who_am_i` shows none, make no presenter with Kling.
 
 ### `fal-ai`
@@ -194,7 +234,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 2. `FAL_AI_GET_QUEUE_REQUEST_RESULT` with the same `model_id` and `request_id`. It is free and also tells the status.
 
 - **With the owner's key:** `bytedance/seedance-2.5/reference-to-video` (`image_urls`, `audio_urls`, named `@Image1`, `@Audio1` in the prompt), `kling/v4.5-preview/reference-to-video` (1 to 9 `image_urls`, no voice sample) or `kling/v4/reference-to-video`. Set `aspect_ratio`, `duration` and `resolution`.
-- **Drafts:** Seedance 2.5 with `draft: true`, then `bytedance/seedance-2.5/draft/complete`. Kling 4.5 with `resolution: 480p`, then `kling/v4.5-preview/draft-to-video`. Both take the `draft_id`, for 14 days.
+- **Drafts,** only for a test the owner asked for: Seedance 2.5 with `draft: true`, then `bytedance/seedance-2.5/draft/complete`. Kling 4.5 with `resolution: 480p`, then `kling/v4.5-preview/draft-to-video`. Both take the `draft_id`, for 14 days.
 - **Instant:** copy the full example for the model from the tool's schema, and change only the prompt and the picture link. Any other field is refused. For Kling 3 Pro, `fal-ai/kling-video/v3/pro/image-to-video`, give `start_image_url` cropped to 9:16 and set `generate_audio: false`.
 - Don't use `FAL_AI_RUN_MODEL_SYNC` or `FAL_AI_SUBSCRIBE_ASYNC_JOB`. When they time out, the paid job goes on.
 
@@ -242,7 +282,7 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 | Connection | How to get the price |
 |---|---|
 | `higgsfield-mcp` | `get_cost: true`, in credits |
-| `kling` | It gives no price before the job. Count 10 credits a second for Kling 4.0 at 720p, with or without sound (charged on 29 and 30 December 2026: 40 for 4 seconds, 50 for 5 with sound, 150 for 15), so 180 for a film of 18 seconds. A 480p draft of Kling 4.5 Preview was charged 4 a second. For another model or size, ask the owner for a credit limit. The last `creditsConsumed` per second is your next quote. |
+| `kling` | It gives no price before the job. Count 10 credits a second for Kling 4.0 at 720p, with or without sound (charged on 29 and 30 December 2026: 40 for 4 seconds, 50 for 5 with sound, 150 for 15), so 180 for a film of 18 seconds. A 480p test with Kling 4.5 Preview was charged 4 a second. **No 1080p film was charged yet: count 16 a second** for Kling 4.5 and 4.0, from what fal takes for the same models. For another model, ask the owner for a credit limit. The last `creditsConsumed` per second is your next quote. |
 | `fal-ai` with a key | `FAL_AI_GET_PRICING`, times the seconds |
 | `fal-ai` Instant | From $0.04 a second or $0.19 a clip, **$2 at most for one job**. The price of each model is not listed: count $2 until a charge is known. |
 | `byte-plus-ark`, `openrouter` | The table below, or the model's token price |

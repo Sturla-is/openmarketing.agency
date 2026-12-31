@@ -30,7 +30,7 @@ Write full sentences, in this order. Leave out what a beat doesn't need. A whole
 
 - **Length:** the whole film, or for a single shot the beat plus 1 second, so there is room to cut. 3 to 3.5 spoken words a second when somebody explains, fewer in a sketch or a quiet story.
 - **Keep fingers easy:** a flat hand, a full grip, one hand where one will do. Small buttons, threads, knots and pouring near a label go wrong most. Film those, or use the photo.
-- In a single take ask for no words in the picture. The AI label, the logo and the address are always set later.
+- In a single take ask for no words in the picture. The AI label, the logo and the address are set later. A whole film gets the logo and the last card [as references](../../../oma/oma-campaigns/references/generated-video.md#the-brand-goes-in-as-a-reference).
 
 ### Worked examples
 The products are made up.

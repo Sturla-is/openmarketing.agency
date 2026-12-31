@@ -43,7 +43,7 @@ These are limits, not targets. A story drawn in code also counts as one `cinetic
 - **The character is made up.** It is never a customer, a member of the team or a real person, and no line sounds like a review.
 - **The product keeps its shape and colours in the drawing.** The real thing is in the film once, before the ending: the photo, the file, the screen or a picture of the work.
 - **The shape** (`rescue`, `helper`, `bad-day` or `before`, in the function) stands where other videos have their video type. Never the same shape for two stories in a row.
-- **Length:** 20 to 60 seconds for a Reel, Short or TikTok, best 20 to 30. Over 30 only when the story has a second try or a second mishap.
+- **Length:** 12 to 60 seconds for a Reel, Short or TikTok, as long as the story needs. 12 to 20 hold one small joke, 20 to 30 a mishap and its turn, a minute also a second try or a second mishap.
 - Reserve it 2 days ahead, like every video made with `cinetic`.
 
 ## The week
@@ -104,7 +104,7 @@ Use them for what the brand has no picture of, and wherever one makes the post b
 - `fal-ai` without the owner's key can't make an upright clip from words alone. Use it only for a clip that starts from a picture, and Gemini for the others.
 - It makes no presenter. A presenter belongs to the `ugc` play.
 - Which connection, how to make a take, and how to check it: [Generated video](../../references/generated-video.md).
-- **Money:** at most $10 a month for these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). Only the owner raises the limit; the one they picked at the setup is in the plan and replaces these two. At the limit, the function's scenes make the videos, with Gemini's clips.
+- **Money:** at most $10 a month for these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). Only the owner raises the limit, for the month or with a yes to the price of one longer film ([how long](../../references/generated-video.md#how-long)); the one they picked at the setup is in the plan and replaces these two. At the limit, the function's scenes make the videos, with Gemini's clips.
 
 For every generated picture and single clip, whatever made it:
 
@@ -133,9 +133,9 @@ For every generated picture and single clip, whatever made it:
 - **Something happens to the product:** it is put on, filled, opened, carried, worn on a wet street. People use it as anybody would. Nobody in the film says that they bought or tested it.
 - **The writer** writes the complete script: every shot, spoken line and word on screen, the voice, the music and the last shot. Then the price, from the seconds and the rate in [Money](../../references/generated-video.md#money).
 - **The orchestrator** reads it, looks at what is left of the month, and hands it to the video maker with the most it may cost (card 2).
-- **The video maker** makes the whole film from the script in one job, with the picture, the voice, the music and the effects, in the way the script card names: [a story in plain sentences](../../references/generated-video.md#two-ways-to-ask-for-it), or [the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script) with its words on screen. It compares each shot with the photos, reads each word, checks the voice with a transcript, and finishes the film with one command that adds the brand (`--brand`: the small logo all through, and the last card with the logo and the address) and the cover: [Checking and finishing it](../../references/generated-video.md#checking-and-finishing-it). Nothing else is added. This doesn't count as a `cinetic` video.
+- **The video maker** makes the whole film from the script in one job, with the picture, the voice, the music and the effects, in the way the script card names: [a story in plain sentences](../../references/generated-video.md#two-ways-to-ask-for-it), or [the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script) with its words on screen. It compares each shot with the photos, reads each word, checks the voice with a transcript, and finishes the film with one command that makes the cover: [Checking and finishing it](../../references/generated-video.md#checking-and-finishing-it). The small logo and the last card come from the tool, which gets them [as references](../../references/generated-video.md#the-brand-goes-in-as-a-reference) with the photos: only what it missed is added in the finish. Nothing else is added. This doesn't count as a `cinetic` video.
 - At most 2 paid jobs for one video (`max_paid_jobs_per_whole_film`): the film, and one more for a shot with a hard fault. A film that is longer than the model allows takes both: then a wrong shot is cut out, or the real photo or clip takes its place. Each has its line in `take-ledger.md` ([the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger)) and is recorded with `spend-record`.
-- **One paid film for a Reel and its Short.** The Short is the same film with another last card (`--card 2`) and another cover, and its own title and description. Its order, voice and words stay: they tell one story.
+- **One paid film for a Reel and its Short.** The Short is the same film with another last card (cut the tool's off, then `--brand <brand> --line "..." --card 2`: [how](../../references/generated-video.md#checking-and-finishing-it)) and another cover, and its own title and description. Its order, voice and words stay: they tell one story.
 - **The month's limit doesn't hold a whole film for each idea:** make whole films for the first ideas of the month, new things before others, and the rest with the function's scenes. Never split the money into short clips for all. The weekly review says once what a whole film for every idea would cost.
 
 ## The brand's look and voice
@@ -252,7 +252,7 @@ Spoken: <the line for each beat, with its number and seconds; or "nobody", and w
 Use: <the number of the beat that shows it in real use, and its picture>
 Closing: <one line> + <the site>
 ```
-- A Reel or Short: 10 to 60 seconds, best 10 to 20, with 4 to 8 beats. Over 30 seconds only when each second shows something new, such as a how-to with all its steps: then up to 16 beats.
+- A Reel or Short: 10 to 60 seconds, as long as the story or the answer needs ([how long](../../references/generated-video.md#how-long)), with 4 to 8 beats, and up to 16 over 30 seconds. Each beat shows something new.
 - **Above the script stands the sentence from the card:** who watches to the end, what they get, and whom they send it to. The beats lead there: beat 1 opens a question, and the ending closes it. The writer can't make the sentence true with this material: the card goes back, and no script is written.
 - **The story and the spoken lines are written first,** then the beats: [About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice). Read the spoken lines alone: they tell the story, [as fast as people talk](../../references/video-builds.md#how-fast-people-talk), in whole sentences with a reason, never a name and a feature.
 - **The beats follow a [build that people watched](../../references/video-builds.md#the-builds),** and `Built like:` names it with its links. Not the build of the last three videos on the channel. No presenter: a voice off screen, or people who talk to each other.
@@ -316,7 +316,7 @@ Both are vertical, so one idea works on both. They still go out as two different
 | Link | Not clickable in a caption: "link in bio" | Not clickable in a Short's description: name the site in words |
 | Credit line | In the caption | In the description |
 | Cover | `cover.jpg` from this cut | `cover.jpg` from this cut, as the thumbnail where the channel allows it |
-| Length | 10 to 60 seconds, best 10 to 20 | The same |
+| Length | 10 to 60 seconds, as long as the story needs | The same |
 
 A whole film from the video tool is the same film twice, with another last card and cover ([Whole films](#whole-films)). A `cinetic` film is cut twice from one project: change the opening, the order, the track and one scene, then render again. A story keeps its order: the second cut opens on another moment of the problem, uses another track, and changes one scene.
 
@@ -371,7 +371,7 @@ OMA's watchers bring new comments to the orchestrator's "New activity" card; it 
 
 ## Definition of done
 - **A script:** its story line still says something without the product, every part of the template is filled, it names its function and video type, every fact has its line in the facts file, every beat has a picture that exists (in a story: or is drawn), one beat shows real use (a story: the real thing), and beat 1 has 5 words or fewer.
-- **A video:** made from a finished script, PASS on every line of the check, 10 to 60 seconds (a story: 20 to 60), 9:16, a voice that the transcript matches (or the reason why nobody speaks), sound from start to end, a cover, a `CREDITS.md` that names the music, frame sheets, joins and closing looked at by the video maker, and by the writer next to the original files.
+- **A video:** made from a finished script, PASS on every line of the check, 10 to 60 seconds, 9:16, a voice that the transcript matches (or the reason why nobody speaks), sound from start to end, a cover, a `CREDITS.md` that names the music, frame sheets, joins and closing looked at by the video maker, and by the writer next to the original files.
 - **A still post:** JPEG at 1080 × 1350, alt text for each file, new files that no other post uses. A TikTok photo post uses the site's own photos as they are.
 - **A post:** for a video, its day booked on the shelf; saved with its exact go-live time, account, cover (not on TikTok) and credit line, then live with its URL recorded, or finished with its refusal kind and next step.
 - **A comment:** a reply, a skip or a hand-over, in the reply log.

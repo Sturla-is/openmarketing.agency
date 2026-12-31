@@ -1,6 +1,6 @@
 ---
 name: physical-product-video
-version: 8
+version: 9
 description: >-
   Makes a finished Reel, Short or YouTube video of a physical product from the brand's own photos, with
   generated pictures and clips around it: you pick full-screen scenes and write a few words in a storyboard,
@@ -9,14 +9,14 @@ description: >-
 humanize: false
 ---
 
-# Physical product video (v8)
+# Physical product video (v9)
 
 You choose the scenes and the words. The program does the rest: sets, light, motion, cut-outs, music, effects, cuts on
 the beat, loudness, cover, credits and checks. You write no code and no coordinates.
 
 ## When to use it
 
-- An ad, Reel or Short (10 to 60 seconds, best 10 to 20, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
+- An ad, Reel or Short (10 to 60 seconds, as long as the story needs, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
   that has photos in the brand record.
 - For an app, files or a course use `digital-product-video`; for work done for people, `service-video`; for a launch, `short-video` or `launch-film`.
 - **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). Take the type, the music and the check from here. The scenes below are for when there is no such tool or the budget doesn't hold it.

@@ -97,7 +97,7 @@ Then see whether it is a story: the play says when and how often ([Stories](../p
 A type made with `cinetic` takes one to three hours, a `3d` one the longest. Reserve it 2 days ahead, and keep the play's limits for `cinetic`, `2d` and `3d` videos.
 
 ## What every type keeps
-- **Length:** aim for 10 to 20 seconds. Go longer only when each second shows something new. A Reel, Short or TikTok is never over 60. A story takes 20 to 30, or up to 60 with a second try.
+- **Length:** as long as the story or the answer needs, from 10 seconds up to 60 for a Reel, Short or TikTok ([how long](generated-video.md#how-long)). Every second shows something new: a thin idea stays short, and a rich one isn't squeezed.
 - **First second:** the subject, large, and the point in 5 words or fewer. Not a logo, not half a sentence.
 - **Size:** the subject fills at least half of the frame's width in every scene. No wall of tiny things for more than 2 seconds. No word smaller than 40 px on a 1080 px wide frame.
 - **Words and picture change on the same frame.** A picture shows what its words say. When nothing shows a step, generate a picture of it or change the step, never the truth.
@@ -120,7 +120,7 @@ The video maker runs `brand-look` once for the campaign, on the brand folder, an
 - `cinetic` and `story-video`: put the palette and the type set into the film's own settings before the first scene.
 - The scenes of `physical-product-video`: set `"look"` in the storyboard to that folder.
 - Videos with a creator's look: the takes stay plain, as a phone films them. The words on screen, the label, the closing and the cover have the brand's look.
-- The logo is small in the closing, never in the first second. The subject keeps its own colours.
+- The logo is small, while the film runs and in the closing, and never in the first second. The subject keeps its own colours.
 - `voice` in `look.json` is the brand's speaking voice, the same in every video: [Making the voice](#making-the-voice).
 
 ### The voice
@@ -171,7 +171,7 @@ A film that only shows how a thing looks gives nobody a reason to want it. So ev
 - Cut on the beat: 1.5 to 3 seconds a clip. Big numbers for steps may open as windows onto the footage.
 - A stock clip needs its licence record, and no watermark. Look at a full-size frame: a mark such as "coverr+" means that the clip is not free, whatever the tool says. Do not use it.
 - Every real person who can be recognised has said yes to being shown in ads.
-- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). It brings its own voice, words and music, and `finish_film.py` adds the logo and the address.
+- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). It brings its own voice, words and music, and the logo and the last card, which it gets [as references](generated-video.md#the-brand-goes-in-as-a-reference).
 
 ## 2D
 - Say in one line why this is drawn: it explains something a camera cannot show, or it tells a small story with the brand's own shapes.
