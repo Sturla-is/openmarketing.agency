@@ -7,6 +7,10 @@
 // this file next to its HERMES_HOME) all follow the same file, and every event uses the installId as its
 // PostHog distinct ID, so one installation is one person across every surface.
 //
+// The same file can mark an installation as the OMA team's own, so that trying a release out isn't counted as real use:
+// OMA_ANALYTICS=testing where OMA is installed or started, or `oma analytics environment testing`. Nobody else sets
+// anything: their events say `production`, and a source checkout's say `development`.
+//
 // Events never carry content: no brand text, prompts, URLs, paths, hostnames, emails or error messages.
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
@@ -22,12 +26,19 @@ export const POSTHOG_HOST = 'https://us.i.posthog.com';
 
 const name = 'analytics.json';
 const installId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-const schema = z.strictObject({ enabled: z.boolean(), installId });
+const schema = z.strictObject({ enabled: z.boolean(), installId, environment: z.enum(['development', 'testing']).optional() });
 export type AnalyticsSetting = z.infer<typeof schema>;
+export type AnalyticsMark = NonNullable<AnalyticsSetting['environment']>;
+/** The setting with what `oma_environment` says on this installation's events. */
+export type AnalyticsStatus = Omit<AnalyticsSetting, 'environment'> & { environment: AnalyticsMark | 'production' };
 export type AnalyticsControl = {
-  status(): Promise<AnalyticsSetting>;
-  set(enabled: boolean): Promise<AnalyticsSetting>;
+  status(): Promise<AnalyticsStatus>;
+  set(enabled: boolean): Promise<AnalyticsStatus>;
 };
+
+const markWords = new Map<string, AnalyticsMark>([['development', 'development'], ['dev', 'development'], ['testing', 'testing'], ['test', 'testing']]);
+/** The mark a word stands for, short forms included. Any other word is none. */
+export const analyticsMark = (word: string | undefined) => markWords.get((word ?? '').trim().toLowerCase());
 
 /** The operator's own opt-out: DO_NOT_TRACK=1 or OMA_ANALYTICS=0 where OMA is installed or started. It is saved as the
  * installation's choice, so the Console and the agents follow it too. */
@@ -81,24 +92,44 @@ function assertWriter(oma: string) {
   if (directoryOwner(oma) !== process.geteuid?.()) throw new Error('Change the analytics setting as the owner of this OMA installation.');
 }
 
-/** Creates the setting on first use: on, unless the operator's environment opts out, which also turns an existing
- * setting off. `created` says the setting is new. */
-export async function ensureAnalyticsSetting(oma: string, env: Record<string, string | undefined> = process.env) {
-  const current = readAnalyticsSetting(oma);
-  if (current?.enabled && operatorOptedOut(env)) return { setting: await setAnalyticsEnabled(oma, false), created: false };
-  if (current) return { setting: current, created: false };
+async function save(oma: string, current: AnalyticsSetting | null, setting: AnalyticsSetting) {
   assertWriter(oma);
-  const setting = { enabled: !operatorOptedOut(env), installId: randomUUID() };
-  await writeJson(join(oma, name), setting, 0o644);
-  return { setting, created: true };
+  if (current?.enabled !== setting.enabled || current.environment !== setting.environment) await writeJson(join(oma, name), setting, 0o644);
+  return setting;
+}
+
+/** Creates the setting on first use: on, unless the operator's environment opts out, which also turns an existing
+ * setting off. OMA_ANALYTICS=testing marks a new or an existing one, but not with `mark: false`, for a command that only
+ * looks. `created` says the setting is new. */
+export async function ensureAnalyticsSetting(oma: string, env: Record<string, string | undefined> = process.env, { mark = true } = {}) {
+  const current = readAnalyticsSetting(oma), off = operatorOptedOut(env);
+  const environment = (mark ? analyticsMark(env.OMA_ANALYTICS) : undefined) ?? current?.environment;
+  if (current && !(off && current.enabled) && environment === current.environment) return { setting: current, created: false };
+  const setting = { enabled: !off && (current?.enabled ?? true), installId: current?.installId ?? randomUUID(), environment };
+  return { setting: await save(oma, current, setting), created: !current };
 }
 
 export async function setAnalyticsEnabled(oma: string, enabled: boolean): Promise<AnalyticsSetting> {
-  assertWriter(oma);
   const current = readAnalyticsSetting(oma);
-  const setting = { enabled, installId: current?.installId ?? randomUUID() };
-  if (current?.enabled !== enabled) await writeJson(join(oma, name), setting, 0o644);
-  return setting;
+  return save(oma, current, { enabled, installId: current?.installId ?? randomUUID(), environment: current?.environment });
+}
+
+/** Marks the installation as the OMA team's own, or takes the mark away. */
+export async function setAnalyticsEnvironment(oma: string, environment: AnalyticsMark | undefined): Promise<AnalyticsSetting> {
+  const current = readAnalyticsSetting(oma);
+  return save(oma, current, { enabled: current?.enabled ?? !operatorOptedOut(), installId: current?.installId ?? randomUUID(), environment });
+}
+
+/** The setting with the environment its events carry: the installation's mark, else `development` for a source checkout. */
+export const analyticsStatus = (setting: AnalyticsSetting, checkout: boolean): AnalyticsStatus =>
+  ({ ...setting, environment: setting.environment ?? (checkout ? 'development' : 'production') });
+
+/** The setting for the Console. Only the host knows a checkout: a production build of the Console looks the same there as in a release. */
+export function analyticsControl(oma: string, checkout: boolean): AnalyticsControl {
+  return {
+    status: async () => analyticsStatus(readAnalyticsSetting(oma) ?? (await ensureAnalyticsSetting(oma)).setting, checkout),
+    set: async enabled => analyticsStatus(await setAnalyticsEnabled(oma, enabled), checkout),
+  };
 }
 
 /** Whether the start under way is this installation's first: its Console has never run, so it has no database yet. The
@@ -108,12 +139,12 @@ export function firstStart(oma: string) {
   catch { return false; }
 }
 
-/** Whether this process may send for the installation, and as whom. */
+/** The installation's setting when this process may send for it, else null. */
 export function analyticsIdentity(oma: string, env: Record<string, string | undefined> = process.env) {
   if (analyticsOptedOut(env)) return null;
   try {
     const setting = readAnalyticsSetting(oma);
-    return setting?.enabled ? setting.installId : null;
+    return setting?.enabled ? setting : null;
   } catch { return null; }
 }
 
@@ -125,15 +156,16 @@ export async function sendUsageEvents(oma: string, events: UsageEvent[], context
   { env = process.env, fetcher = fetch, timeoutMs = 2_000 }: {
     env?: Record<string, string | undefined>; fetcher?: typeof fetch; timeoutMs?: number;
   } = {}) {
-  const id = analyticsIdentity(oma, env);
-  if (!id || !events.length) return false;
+  const setting = analyticsIdentity(oma, env);
+  if (!setting || !events.length) return false;
+  const { installId: id, environment } = analyticsStatus(setting, context.checkout);
   const { key, host } = posthogTarget(env);
   const timestamp = new Date().toISOString();
   const batch = events.map(({ event, properties }) => ({
     event, distinct_id: id, timestamp,
     properties: {
       ...properties, oma_surface: 'cli', install_id: id, oma_version: context.version,
-      oma_environment: context.checkout ? 'development' : 'production', os: process.platform, arch: process.arch, $lib: 'oma-cli',
+      oma_environment: environment, os: process.platform, arch: process.arch, $lib: 'oma-cli',
     },
   }));
   try {

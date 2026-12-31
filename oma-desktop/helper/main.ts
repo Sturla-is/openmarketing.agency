@@ -20,6 +20,7 @@ import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
 import { forgetOldCopies } from '../src/shared/old-copies';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../src/shared/protocol';
+import { markUsageData } from './analytics';
 import { browserPart, limitsPart } from './extra-parts';
 import { serveHost } from './host-service';
 
@@ -65,6 +66,8 @@ async function run(request: StartRequest, stopped: AbortSignal) {
   folders(at, identity);
   const old = await stopLeftovers({ dir }, log);
   if (old) log(`Stopped ${old} processes that an earlier run left behind.`);
+  // Before anything of the agents runs: their setup may already send usage data.
+  await markUsageData(at.oma, desktop).catch(error => log(`The usage data isn't marked: ${words(error)}`));
 
   const supervisor = createForegroundSupervisor<Part>();
   let host: ReturnType<typeof serveHost> | undefined, watch: ReturnType<typeof setInterval> | undefined;

@@ -154,19 +154,22 @@ Names starting with `$` are PostHog's own; `posthog-js` sends them. The rest are
 | Property | Values | On | Meaning |
 | --- | --- | --- | --- |
 | `oma_surface` | `cli`, `agent`, `console`, `docs`, `landing` | all | Which side sent it |
-| `oma_environment` | `production`, `development` | all | See below |
+| `oma_environment` | `production`, `development`, `testing` | all | See below |
 | `install_id` | UUID | cli, agent, console | The installation ID, the same as `distinct_id` |
 | `oma_version` | such as `1.2.3`, `dev`, `source` | cli, agent, console | The version of the side that sent it |
 | `$lib` | `oma-cli`, `oma-agent`, `oma-console-server`, `web` | all | What sent it. `web` is `posthog-js` in a browser |
 | `distinct_id` | UUID | all | Who it is counted as |
 | `timestamp` | ISO time | all | When it happened, by the sender's clock |
 
-`oma_environment` is `development` when:
+`oma_environment` tells the OMA team's own installations from everyone else's:
 
-- **cli:** the command or supervisor runs from a source checkout.
-- **agent:** the agent's release name starts with `dev`, or it runs from source.
-- **console:** the Console isn't a released image (it has no `OMA_VERSION`), or its `OMA_ENVIRONMENT` isn't `production`.
-- **docs, landing:** the page is open on `localhost`, `127.0.0.1` or `[::1]`.
+| Value | When |
+| --- | --- |
+| `production` | A released OMA with nothing set, which is what everyone else runs |
+| `development` | **cli, console:** OMA runs from a source checkout; the Console asks the host. **agent:** its release name starts with `dev`, or it runs from source. **docs, landing:** the page is open on `localhost`, `127.0.0.1` or `[::1]`. The desktop app (`oma-desktop`) marks itself when it is started from the source |
+| `testing` | **cli, console, agent:** the installation is [marked as a test](./product-analytics.md#mark-an-installation-you-test-with). A mark can also say `development`. A test build of the desktop app marks itself |
+
+Leave out both `development` and `testing` to see real use only.
 
 ## CLI events
 
@@ -624,7 +627,7 @@ being stored; it is a project setting and nothing in this repo turns it on.
 
 | Where | What | Why |
 | --- | --- | --- |
-| Host, `.oma/analytics.json` | `enabled` and `installId` | The installation's choice and ID |
+| Host, `.oma/analytics.json` | `enabled` and `installId`, and `environment` on a marked installation | The installation's choice, ID and mark |
 | Console browser | Nothing. PostHog keeps its state in memory | |
 | Docs and landing browser | Cookie and local storage `ph_<project key>_posthog`, for up to a year. On the real sites the cookie is shared across `openmarketing.agency` | The visitor and session IDs |
 | | Local storage `__ph_opt_in_out_<project key>` | On or off, for that site |
@@ -667,6 +670,10 @@ Know these gaps before reading a chart:
 - **An incident that stops OMA itself** may not get out before the process ends.
 - **Browsers with Do Not Track on, known bots, and test runs** send nothing. Global Privacy Control doesn't count as Do Not Track.
 - **Events that can't be delivered** are dropped by the CLI, the agent and the Console's server. They don't retry.
+- **Tests in the first events** (from 22 December 2026) are counted too often. Before the `testing` mark, a source checkout with
+  a production build of the Console said `production` on its Console events and `development` on its `cli` and `agent` events,
+  and each release smoke test looked like two new installations. Sent events can't be changed, so leave those out by
+  `install_id`.
 
 ## Adding or changing an event
 

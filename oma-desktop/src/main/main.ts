@@ -84,6 +84,8 @@ function main(onSecondStart: (openWindow: () => void) => void) {
         ...settings, ...('settings' in sandbox ? sandbox.settings : {}),
         OMA_DESKTOP: '1', OMA_DESKTOP_DIR: at.dir, OMA_DESKTOP_STATE_DIR: at.state, OMA_SANDBOX_BACKEND: 'desktop', OMA_DESKTOP_NODE: payload.node,
         OMA_VERSION: app.getVersion(),
+        // The team's own starts aren't somebody's use, so their usage data says so (helper/analytics.ts).
+        ...(!packaged ? { OMA_ANALYTICS: 'development' } : built.testKeysFile ? { OMA_ANALYTICS: 'testing' } : {}),
       } };
     },
     spawn: () => spawn(ownPayload().helper, [], { stdio: 'pipe', cwd: at.dir, env: { HOME: homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' } }),

@@ -34,7 +34,7 @@ import { checkSandboxHost, countSessions, openNetwork, removeSessionContainers, 
 import { webhookNote } from './sandbox-webhooks';
 import { maintenanceEnabled, readMaintenanceSetting, setMaintenanceEnabled } from './maintenance-setting';
 import { bundledCatalogApps } from './app-manager/catalog/bundled';
-import { appEvent, ensureAnalyticsSetting, firstStart, incidentEvent, readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, type UsageEvent } from './product-analytics';
+import { analyticsControl, appEvent, ensureAnalyticsSetting, firstStart, incidentEvent, sendUsageEvents, type UsageEvent } from './product-analytics';
 import { dockerImagePlatform, installedBaseEnv, installedDocker, type NativeDockerPin } from './native-docker';
 import { logDriverQuery } from './container-logs';
 import { runLong } from './docker';
@@ -663,10 +663,7 @@ export function nativeStack(dir: string, project: string, checkout = false) {
         }),
         hosting,
         maintenance: { status: async () => readMaintenanceSetting(oma), set: enabled => setMaintenanceEnabled(oma, enabled) },
-        analytics: {
-          status: async () => readAnalyticsSetting(oma) ?? (await ensureAnalyticsSetting(oma)).setting,
-          set: enabled => setAnalyticsEnabled(oma, enabled),
-        },
+        analytics: analyticsControl(oma, Boolean(checkout)),
         // A checkout updates with git, not from a release.
         updates: checkout ? undefined : (await import('./stack-update')).createUpdateControl(dir, { installed: version, ready: () => phase === 'ready' }),
         // `make dev` holds its terminal, so a checkout uses the command.

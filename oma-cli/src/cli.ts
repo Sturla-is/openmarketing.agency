@@ -41,6 +41,7 @@ const help = `OMA CLI
   oma sandbox enable|disable|status    Run agent commands in containers of their own (default: enabled)
   oma sandbox memory SIZE|default      Set how much memory each of these containers may use
   oma analytics enable|disable|status  Send anonymous usage data to help improve OMA (default: enabled)
+  oma analytics environment testing|development|default  Keep the events of a test installation apart from real use
   oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, broker, console, camofox)
   oma camofox enable|disable|status    Manage the optional browser
   oma dev CONSOLE_SOURCE [IMAGE]       Watch console source in a native dev install
@@ -649,20 +650,28 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
       return emit(output, result, text);
     }
     case 'analytics': {
-      const [verb] = positional;
-      const usage = 'Usage: oma analytics enable|disable|status [--output text|json]\n\n' +
+      const [verb, given] = positional, word = given?.trim().toLowerCase();
+      const usage = 'Usage: oma analytics enable|disable|status [--output text|json]\n' +
+        '       oma analytics environment testing|development|default [--output text|json]\n\n' +
         'OMA sends anonymous usage events (which features run, never your content) to help improve it. It is on by default.\n' +
-        'DO_NOT_TRACK=1 or OMA_ANALYTICS=0 in the environment also turns it off. Changes apply to a running stack at once.';
+        'DO_NOT_TRACK=1 or OMA_ANALYTICS=0 in the environment also turns it off. Changes apply to a running stack at once.\n\n' +
+        'environment marks the events of an installation that the OMA team tests with, so that they don\'t count as real use.\n' +
+        'OMA_ANALYTICS=testing where you run oma install or oma start does the same, each time. default takes the mark away.';
       if (positional.length === 1 && ['--help', '-h'].includes(verb)) return console.log(usage);
-      if (positional.length !== 1 || !['enable', 'disable', 'status'].includes(verb)) throw new Error(usage);
+      const { analyticsMark, analyticsOptedOut, analyticsStatus, ensureAnalyticsSetting, setAnalyticsEnabled, setAnalyticsEnvironment } = await import('./product-analytics');
+      const marking = verb === 'environment', mark = analyticsMark(word);
+      if (positional.length !== (marking ? 2 : 1) || !['enable', 'disable', 'status', 'environment'].includes(verb) || (marking && !mark && word !== 'default')) throw new Error(usage);
       const { requireHostingInstallation } = await import('./hosting-command');
-      const { oma } = requireHostingInstallation(appProject());
-      const { analyticsOptedOut, ensureAnalyticsSetting, setAnalyticsEnabled } = await import('./product-analytics');
-      const result = verb === 'status' ? (await ensureAnalyticsSetting(oma)).setting : await setAnalyticsEnabled(oma, verb === 'enable');
+      const { oma, kind } = requireHostingInstallation(appProject());
+      const setting = verb === 'status' ? (await ensureAnalyticsSetting(oma, process.env, { mark: false })).setting
+        : marking ? await setAnalyticsEnvironment(oma, mark) : await setAnalyticsEnabled(oma, verb === 'enable');
+      const result = analyticsStatus(setting, kind === 'dev');
       const overridden = result.enabled && analyticsOptedOut();
-      return emit(output, { ...result, overridden }, !result.enabled ? 'Product analytics: off. OMA sends no usage events.'
-        : overridden ? 'Product analytics: on, but DO_NOT_TRACK or OMA_ANALYTICS=0 in this environment stops this command from sending.'
-        : `Product analytics: on. Anonymous installation ID ${result.installId}.`);
+      const marked = result.environment === 'production' ? '' : `, marked ${result.environment}`;
+      const again = marking && !mark && analyticsMark(process.env.OMA_ANALYTICS) ? ' OMA_ANALYTICS in this environment marks it again at the next oma start.' : '';
+      return emit(output, { ...result, overridden }, (!result.enabled ? `Product analytics: off${marked}. OMA sends no usage events.`
+        : overridden ? `Product analytics: on${marked}, but DO_NOT_TRACK or OMA_ANALYTICS=0 in this environment stops this command from sending.`
+        : `Product analytics: on${marked}. Anonymous installation ID ${result.installId}.`) + again);
     }
     case 'logs': {
       const [target, follow] = positional;

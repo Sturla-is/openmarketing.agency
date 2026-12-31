@@ -15,7 +15,7 @@ oma-cli:
   OMA_CONSOLE_GID:     # Console container GID; default 1000.
   OMA_R2_PUBLIC_URL:   # Optional HTTPS release base for source tools or builds without an embedded URL; default https://release.openmarketing.agency.
   DO_NOT_TRACK:        # 1 turns off product analytics; at oma install/start it is saved in .oma/analytics.json for the Console and agents too.
-  OMA_ANALYTICS:       # 0 does the same as DO_NOT_TRACK=1.
+  OMA_ANALYTICS:       # 0 does the same as DO_NOT_TRACK=1. testing (or development) marks an installation you only test with; saved the same way.
   OMA_POSTHOG_KEY:     # Optional PostHog project key for a fork's own analytics; default is OMA's project. The Agent and Console read it from their own environments.
   OMA_POSTHOG_HOST:    # Optional HTTPS PostHog ingestion origin; default https://us.i.posthog.com. Same scope as OMA_POSTHOG_KEY.
 

@@ -114,6 +114,9 @@ Settings -> Privacy decides whether OMA sends anonymous usage data. The choice i
 Console and the agents follow it. On a server it is on from the start, and the terminal says so. The app has no such notice, so
 here it is off until the person turns it on (`helper/analytics.ts`).
 
+The OMA team's own starts don't count as somebody's use: usage data from a start of the source says `development`, and from a test build
+`testing`. The app marks the data folder at each such start, and the mark stays there.
+
 ## The account
 
 The computer's login says who the person is. So the app makes the Console's only account by itself, with a random
