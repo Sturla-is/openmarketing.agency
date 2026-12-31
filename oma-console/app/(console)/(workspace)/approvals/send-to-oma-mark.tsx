@@ -5,29 +5,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Bookmark, Check, Copy, Download } from "lucide-react";
 
-import { bookmarkFile, bookmarkName, sendToOma } from "@/lib/publications/send-to-oma";
-
-/** Saves the bookmark as a file with OMA's logo in it, for the browser to import. */
-async function saveWithLogo() {
-  const response = await fetch("/icon.png");
-  if (!response.ok) throw new Error(`OMA's logo didn't load: ${response.status}`);
-  const picture = await response.blob();
-  const logo = await new Promise<string>((done, failed) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result));
-    reader.onerror = () => failed(reader.error);
-    reader.readAsDataURL(picture);
-  });
-  const file = URL.createObjectURL(new Blob([bookmarkFile(window.location.origin, logo)], { type: "text/html" }));
-  Object.assign(document.createElement("a"), { href: file, download: "send-to-oma.html" }).click();
-  window.setTimeout(() => URL.revokeObjectURL(file), 4000);
-}
+import { bookmarkName, saveBookmarkFile, sendToOma } from "@/lib/publications/send-to-oma";
 
 export function SendToOmaMark({ phone }: { phone: boolean }) {
   const mark = useRef<HTMLAnchorElement>(null);
   const [pressed, setPressed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState<boolean>();
+  const [file, setFile] = useState<"saving" | "saved" | "failed">();
+  const save = () => {
+    setFile("saving");
+    saveBookmarkFile().then(() => setFile("saved"), () => setFile("failed"));
+  };
   // React refuses a script as an address. This one is only dragged into the bookmarks or copied, never followed here.
   useEffect(() => mark.current?.setAttribute("href", sendToOma(window.location.origin)), []);
 
@@ -57,12 +45,13 @@ export function SendToOmaMark({ phone }: { phone: boolean }) {
     <details className="tick-more"><summary>Put OMA’s logo on it</summary>
       <p>A bookmark you drag gets a plain globe. Once it’s on your bar, Chrome 162 and newer can take the logo from a file:</p>
       <ol>
-        <li>Save the file. <button type="button" className="cb wh sm q-cush" onClick={() => saveWithLogo().then(() => setSaved(true), () => setSaved(false))}>
-          {saved ? <Check size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{saved ? "Saved" : "Save"}</button>
-          {saved === false && <span role="alert"> That didn’t work. Press it again.</span>}</li>
+        <li>Save the file. <button type="button" className="cb wh sm q-cush" disabled={file === "saving"} onClick={save}>
+          {file === "saved" ? <Check size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{file === "saved" ? "Saved" : "Save"}</button>
+          {file === "failed" && <span role="alert"> That didn’t work. Press it again.</span>}</li>
         <li>Open a new tab, type <kbd>chrome://bookmarks</kbd> in the address bar and press Enter.</li>
-        <li>Press ⋮ at the top right of that page, then “Import bookmarks”, and pick the file. The logo shows up on your bar.</li>
-        <li>You can now delete the folder “Imported”.</li>
+        <li>Press ⋮ at the top right of that page, then “Import bookmarks”, and pick the file.</li>
+        <li>The logo shows up on your bar, and you can delete the folder “Imported”. Still a globe? Then drag “{bookmarkName}” out of that folder
+          onto your bar first, and delete the old one.</li>
       </ol>
     </details>
     <details className="tick-more"><summary>On a phone</summary>{byHand}</details>
