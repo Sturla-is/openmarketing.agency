@@ -15,7 +15,7 @@ import sqlite3
 from ruamel.yaml.comments import CommentedMap
 
 from hermes_cli.oma_campaigns import connection_state
-from hermes_cli.oma_campaigns.integrations import integration_catalog
+from hermes_cli.oma_campaigns.integrations import hosts_apps, integration_catalog
 from hermes_yaml import roundtrip_yaml
 
 # server imports this module for its routes; its names are read at call time, so the cycle is import-safe.
@@ -61,6 +61,8 @@ def reconcile_external(root, edit_lock) -> None:
 
 
 def _local_apps(root, saved: dict) -> list[dict]:
+    if not hosts_apps():
+        return []
     try:
         inventory = bindings.load_inventory()
     except ConnectionError:

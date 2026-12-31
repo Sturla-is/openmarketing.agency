@@ -1035,6 +1035,19 @@ def _embedder_environment_hint() -> str:
         (_config_readonly("agent.environment_hint").get("agent", {}) or {}).get("environment_hint", "")).strip()
 
 
+OMA_DESKTOP_HINT = (
+    "OMA runs as an app on the owner's own computer here, not on a server. It has no public web address, no `oma` command "
+    "and it can't host apps. So its own WordPress, Ghost, Listmonk, Umami, Shlink and OpenScreen apps don't exist here. "
+    "Never plan, list, install or suggest one of them, even when a play, a skill or a reference says so, and never send "
+    "the owner to a page for apps, domains, hosting or updates. Everything else in that play stays as it is.\n"
+    "Use what the brand has already, or a service the owner can sign in to in Campaign → Tools. When nothing fits, go on "
+    "without it and name the gap once. Example (made up): Rotafox has no analytics, and its play says to list `umami`. "
+    "The plan leaves `umami` out, says once that visits to the site can't be counted yet, and offers Google Analytics. "
+    "The posts go on. The brand's own WordPress blog can't be connected here either: finish its articles as steps the "
+    "owner publishes, unless Campaign → Tools shows it connected. The `openscreen-capture` skill's headless recipe works."
+)
+
+
 def build_environment_hints() -> str:
     """Execution-environment block: local backends get host OS/home/cwd; remote/sandbox
     backends get ONLY the backend's own state (the agent's tools cannot touch the host).
@@ -1047,6 +1060,7 @@ def build_environment_hints() -> str:
     if not is_remote_backend:
         hints.append(_bot_screen_hint())
     hints += [WSL_ENVIRONMENT_HINT] if is_wsl() else []
+    hints += [OMA_DESKTOP_HINT] if os.environ.get("OMA_DESKTOP") == "1" else []
     return "\n\n".join(h for h in (*hints, _embedder_environment_hint()) if h)
 
 

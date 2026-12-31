@@ -30,7 +30,7 @@ from hermes_cli.oma_campaigns.bundle import (
 )
 from hermes_cli.oma_campaigns.connection_state import plan_review_fields, role_routing, saved_bindings, selected_ids
 from hermes_cli.oma_campaigns.defaults import agent_defaults, snapshot
-from hermes_cli.oma_campaigns.integrations import connectable, integration_catalog
+from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, hosts_apps, integration_catalog
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.role_skills import write_skill_inventory
 from hermes_cli.oma_campaigns.settings import (
@@ -853,11 +853,13 @@ def create(home: Path, definition: Path) -> dict:
     if "kickoff" not in config and (items := play_kickoff(home, str(config.get("play") or config.get("id", "")))):
         # A definition staged before kickoff existed (an older onboarding draft) still gets its play's first tasks.
         config = {**config, "kickoff": items}
-    if tool_groups.FIELD not in config and (offered := play_groups(home, config)):
+    authored = tool_groups.FIELD in config
+    if not authored and (offered := play_groups(home, config)):
         # Left out of the definition, the play's alternatives would not be offered, and a named Instant one would link itself.
         config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
             [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
-    tool_groups.check(config)
+    # The play's own groups may have one tool left without the apps that only OMA could host (OMA Desktop).
+    tool_groups.check(config, minimum=2 if authored or hosts_apps() else 1)
     validate_record("campaign", config, definition)
     managed = {"installation_state", "lifecycle_state", "kanban_board", "kanban_board_name", "all-keys", "available-keys"}
     if fields := managed & config.keys():
@@ -867,11 +869,19 @@ def create(home: Path, definition: Path) -> dict:
             "OMA doesn't know anyone's pronouns, so a campaign never guesses them from a name. Write the person's "
             f"name or \"they\" in place of: {'; '.join(guessed[:8])}.")
     if blocked := _unconnectable_tools(config):
+        own_key = ("A Composio toolkit that needs the operator's own key can stay only in an `integration_groups` group "
+                   "beside a tool they can connect.")
+        if hosted := [key for key in blocked if hosted_only(integration_catalog().get(key, {}))]:
+            others = ", ".join(key for key in blocked if key not in hosted)
+            also = f"The owner can't connect {others} either. " if others else ""
+            raise ValueError(
+                f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
+                "`integrations` and from their `integration_groups` group, also when the play names them, and drop a "
+                f"group with one tool left. Plan those steps with a tool the owner can connect.{f' {own_key}' if others else ''}")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "
-            "with a connectable or native tool. A Composio toolkit that needs the operator's own key can stay only in "
-            "an `integration_groups` group beside a tool they can connect.")
+            f"with a connectable or native tool. {own_key}")
     created = _install(home, config["id"], definition=config)
     product_analytics.campaign_created(home, config)
     return created
@@ -912,12 +922,13 @@ def _unconnectable_tools(config: dict) -> list[str]:
     from hermes_cli.oma_campaigns import platform_rules
 
     catalog = integration_catalog()
-    routed = {key for key, binding in saved_bindings(config).items() if binding}
+    routed = {key for key, binding in saved_bindings(config).items()
+              if binding and (hosts_apps() or binding.get("source") != "oma-managed")}
     blocked = [key for key in selected_ids(config)
                if key not in routed and not (key in catalog and connectable(catalog[key]))
                and platform_rules.connect_route(key) != "own_app"]
     choices = {tool for group in tool_groups.groups(config) if not set(group["integrations"]) <= set(blocked)
-               for tool in group["integrations"] if tool in catalog}
+               for tool in group["integrations"] if tool in catalog and not hosted_only(catalog[tool])}
     return [key for key in blocked if key not in choices]
 
 

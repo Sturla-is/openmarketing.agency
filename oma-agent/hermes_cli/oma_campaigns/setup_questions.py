@@ -20,7 +20,7 @@ from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.connection_state import (
     CONNECTIONS, CONNECTORS, IDENTIFIER, matches, pack_bindings, saved_bindings, selected_ids,
 )
-from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
+from hermes_cli.oma_campaigns.integrations import canonical_integration_id, hosted_only, hosts_apps, integration_catalog
 from hermes_cli.oma_campaigns.kickoff import play_field, play_groups
 from hermes_cli.oma_campaigns.source import _member, read_mapping
 from utils import atomic_write_text
@@ -104,13 +104,26 @@ def play_questions(home: Path, config: dict) -> list[dict]:
     authored = play_field(home, config, FIELD)
     if not isinstance(authored, list) or problems(authored):
         return []
-    return [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
+    found = [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
              **{key: question[key] for key in ("after", "only") if key in question},
              "options": [{"id": option["id"], "label": option["label"].strip(),
                           "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
                           "optional": option.get("optional", False), "alone": option.get("alone", False),
                           **({"install": option["install"]} if "install" in option else {})}
                          for option in question["options"]]} for question in authored]
+    return found if hosts_apps() else _without_hosting(found)
+
+
+def _without_hosting(questions: list[dict]) -> list[dict]:
+    """The questions on the owner's own computer (OMA Desktop), where OMA can't host an app: no answer installs or brings
+    one, and a question with one answer left isn't asked."""
+    kept: list[dict] = []
+    for question in questions:
+        options = [{**option, "tools": [tool for tool in option["tools"] if not hosted_only(integration_catalog()[tool])]}
+                   for option in question["options"] if "install" not in option]
+        if len(options) > 1 and ("after" not in question or any(item["id"] == question["after"] for item in kept)):
+            kept.append({**question, "options": options})
+    return kept
 
 
 # --- The owner's answers --------------------------------------------------------------------------------------------
