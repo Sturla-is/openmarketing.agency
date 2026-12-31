@@ -83,7 +83,8 @@ needs no developer tools.
 asks macOS if they are there. `npm run check` proves that with macOS's own log.
 
 **Left out on purpose:** the full Chromium (its window can't run in the command sandbox, and nothing else uses it), computer use (off with the
-sandbox on), local models, Node's header files, Git's large-file add-on and sign-in window, and other systems' programs.
+sandbox on), local models, Node's header files, Git's large-file add-on and sign-in window, other systems' programs, and OMA's own CAPTCHA
+solver: 350 MB, and its libraries need macOS 14 and 15. When a CAPTCHA stops an agent, it asks the person to solve it.
 
 **Nothing writes into the app.** The agent and the Console write beside their programs, so the app copies those two into its data
 folder first. On a Mac's disk such a copy takes no space of its own.

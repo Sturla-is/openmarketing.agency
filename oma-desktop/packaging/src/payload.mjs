@@ -54,6 +54,8 @@ async function putAgent(out, archive, revision, cache) {
   remove(...readdirSync(tools).filter(name => LEFT_OUT.test(name)).map(name => join(tools, name)));
   for (const name of Object.keys(facts.packages).filter(name => LEFT_OUT.test(name))) delete facts.packages[name];
   writeFileSync(factsFile, JSON.stringify(facts, null, 2));
+  // OMA's own CAPTCHA solver: its libraries need macOS 14 and 15. The agent then says that it isn't installed, and goes on without it.
+  remove(join(agent, 'captcha'));
 
   // A build computer with a newer macOS picks a numpy that needs macOS 14. The lock file also names one for macOS 11.
   const site = join(agent, runtime.sitePackages);

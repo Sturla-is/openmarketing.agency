@@ -58,7 +58,7 @@ const steps = {
     // Of what the steps make, only this folder of the Console is not in a .gitignore.
     await run('git', ['clean', '-fdq', '-e', '.owner-bootstrap'], { cwd: source });
   },
-  agent: async () => step('agent', `${version} ${await stateOf('oma-agent', 'oma/build-native-agent.sh')}`, [], () =>
+  agent: async () => step('agent', `${version} ${await stateOf('oma-agent', 'oma-captcha', 'oma/build-native-agent.sh')}`, [], () =>
     run(at('oma', 'build-native-agent.sh'), [version, agents], { cwd: source, env: { ...environment, UV_CACHE_DIR: join(cache, 'uv') }, ...show })),
   console: async () => step('console', await stateOf('oma-console'), ['oma-console/.owner-bootstrap'], async () => {
     await npmCi('oma-console');
