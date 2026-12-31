@@ -103,7 +103,7 @@ def test_mail_from_another_address_is_read_out_for_the_publisher_to_judge(tmp_pa
     result = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=gmail)
     assert result["mails"] == [{
         "from": "SaaS AI Tools <hello@send.saasgems.com>", "subject": "Almost there", "received_at": at,
-        "sender": "It really comes from send.saasgems.com.",
+        "sender": "It really comes from send.saasgems.com. That isn't saasaitools.com, and OMA can't tell whether they belong together.",
         "words": "Your SaaS AI Tools listing: one more step. Confirm it [1] Stop these mails Or here [2] "
                  "Your code is 551122.",
         "links": ["https://send.saasgems.com/c?id=1&t=2", "https://auth.example/verify?t=3"]}]
@@ -118,6 +118,19 @@ def test_mail_from_another_address_is_read_out_for_the_publisher_to_judge(tmp_pa
     [mail] = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, since, gmail=Gmail([plain]))["mails"]
     assert mail["links"] == ["https://saasgems.com/confirm?k=1"] and "confirm at < [1] >" in mail["words"]
     assert len(mail["words"]) <= 2000
+
+
+@pytest.mark.parametrize("key, words, shown", [
+    ("messageHtml", 'SaaS AI Tools <a href="https://saasaitools.com/confirm?k=6">Confirm</a>', "SaaS AI Tools Confirm [1]"),
+    ("messageText", 'SaaS AI Tools <a href="https://saasaitools.com/confirm?k=6">Confirm</a>', "SaaS AI Tools Confirm [1]"),
+    ("messageText", "SaaS AI Tools: confirm at https://saasaitools.com/confirm?k=6", "SaaS AI Tools: confirm at [1]"),
+])
+def test_a_mail_whose_words_stand_beside_its_parts_is_read_out_too(tmp_path, key, words, shown):
+    # Gmail's search can answer with a mail's headers and put its text next to them.
+    mail = {**_message("", **MAKER), key: words}
+    del mail["payload"]["body"]
+    [read] = web.directory_inbox(tmp_path, "saasaitools-com", EMAIL, int(time()) - 60, gmail=Gmail([mail]))["mails"]
+    assert (read["words"], read["links"]) == (shown, ["https://saasaitools.com/confirm?k=6"])
 
 
 def test_only_mail_about_the_directory_is_read_out(tmp_path):

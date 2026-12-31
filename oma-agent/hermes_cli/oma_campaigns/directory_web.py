@@ -29,8 +29,8 @@ from . import directory_vault as vault
 from .directory_catalog import excluded, get_directory, load_catalog
 from .directory_imap import ImapMailbox, check_settings
 from .directory_mail_policy import imitates, mail_policy
-from .directory_provider import (DirectoryGmail, DirectoryProviderError, _headers, _message_body, _message_time,
-                                 _public_url, _result_clauses, _text_parts, resolve_tracking_link)
+from .directory_provider import (BODY_KEYS, DirectoryGmail, DirectoryProviderError, _headers, _message_body,
+                                 _message_time, _public_url, _result_clauses, _text_parts, resolve_tracking_link)
 from .directory_routes import DIRECTORY_ROUTES
 from .launch_catalog import browser_launch, get_launch
 from .source import _member
@@ -464,8 +464,9 @@ def _expected(message: dict, address: str, domains: set[str], account: dict, sin
 
 
 def _who_sent(message: dict, domains: set[str], policy) -> str:
-    """How far the address on a mail that names the directory can be believed. ``PROVEN`` is the directory itself or a
-    company of its own, as its maker or mail tool. ``FORGED`` shows an address that asks every inbox to refuse it."""
+    """How far the address on a mail that names the directory can be believed. ``PROVEN`` says that the address is real, not
+    that it is the directory's: its maker or mail tool can write, and so can anybody with a domain. The publisher makes
+    sure of that before it opens a link there. ``FORGED`` shows an address that asks every inbox to refuse it."""
     passed, sender = _auth_domains(message)
     if sender in passed:
         alike = not _on_domain(sender, domains) and imitates(sender, domains)
@@ -567,10 +568,15 @@ def _read_out(message: dict, follow) -> tuple[str, list[str]]:
         return f" [{links.index(found) + 1}] " if found else " "
 
     parts = dict(_text_parts(message))
-    if html := parts.get("text/html"):
+    html, plain = parts.get("text/html"), parts.get("text/plain")
+    if not html and not plain:
+        beside = [message[key][:100_000] for key in BODY_KEYS if isinstance(message.get(key), str)]
+        html = next((words for words in beside if re.search(r"</[a-z]", words, re.IGNORECASE)), None)
+        plain = next(filter(str.strip, beside), "")
+    if html:
         text = _plain(_ANCHOR.sub(lambda link: f"{link[2]}{mark(link[1], _plain(link[2]))}", html))
     else:
-        text = _SHAPELESS.sub("", parts.get("text/plain", ""))
+        text = _SHAPELESS.sub("", plain)
     text = re.sub(r"https?://[^\s<>\"']+", lambda link: mark(link[0]), text)
     return " ".join(text.split()), links
 
@@ -813,11 +819,15 @@ def _read_mail(message: dict, who: str, domains: set[str], *, may_reset: bool, r
         return resolve(url, domains) if _ANCHOR_STEP.search(label) and next(tries, None) is not None else None
 
     words, links = _read_out(message, follow)
-    images = pictures(message) if who == PROVEN else []
+    images, site = pictures(message) if who == PROVEN else [], " or ".join(sorted(domains))
+    if who != PROVEN:
+        known = f"Nothing ties it to {site}, so only its links to that site are here."
+    elif _on_domain(sender, domains):
+        known = f"It really comes from {sender}."
+    else:
+        known = f"It really comes from {sender}. That isn't {site}, and OMA can't tell whether they belong together."
     return {"from": headers.get("from", "")[:200], "subject": headers.get("subject", "")[:200],
-            "received_at": int(_message_time(message, headers)),
-            "sender": f"It really comes from {sender}." if who == PROVEN else
-                      f"Nothing ties it to {' or '.join(sorted(domains))}, so only its links to that site are here.",
+            "received_at": int(_message_time(message, headers)), "sender": known,
             "words": words[:_READ_WORDS], "links": links, **({"images": images} if images else {})}
 
 

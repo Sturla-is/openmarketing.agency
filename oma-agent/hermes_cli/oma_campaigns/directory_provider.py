@@ -213,8 +213,12 @@ def _text_parts(message) -> list[tuple[str, str]]:
     return found
 
 
+# Where Gmail's own search can put a mail's words, beside its parts.
+BODY_KEYS = ("messageText", "message_text", "messageHtml", "messageHTML", "body", "snippet")
+
+
 def _message_body(message):
-    parts = [message.get(key) for key in ("messageText", "message_text", "messageHtml", "messageHTML", "body", "snippet")]
+    parts = [message.get(key) for key in BODY_KEYS]
     parts += [text for _, text in _text_parts(message)]
     return unescape("\n".join(part[:100_000] for part in parts if isinstance(part, str)))
 
