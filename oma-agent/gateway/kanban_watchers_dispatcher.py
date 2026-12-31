@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from gateway.kanban_watchers_common import _board_slugs, _cap_int, _positive_int_setting, logger
+from hermes_cli import desktop_power
 
 
 def _kbc():
@@ -202,6 +203,7 @@ class _KanbanDispatcher:
         self.settings = settings
         self.disabled_corrupt_boards: dict[str, tuple[tuple[str, int | None, int | None], float]] = {}
         self._cap_read_warned = False
+        desktop_power.stays()
 
     def refresh_caps(self, load_config) -> None:
         """Re-read the concurrency caps so a config edit applies on the next tick.

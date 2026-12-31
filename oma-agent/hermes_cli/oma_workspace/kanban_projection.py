@@ -3,6 +3,7 @@
 import re
 
 from agent.redact import redact_credential_shapes
+from hermes_cli.desktop_power import COMPUTER_BREAK_REQUEUE_ERROR
 from hermes_cli.kanban_db import RATE_LIMITED_REQUEUE_ERROR, USAGE_LIMIT_REQUEUE_ERROR
 
 # The text cards got before RATE_LIMITED_REQUEUE_ERROR: still stored on cards that waited then.
@@ -34,12 +35,13 @@ def progress_timestamp(value):
 
 
 def _waiting(failure):
-    """The plain wait text when the failure only says the card waits for the AI service and retries
-    by itself, else ``""``.
+    """The plain wait text when the failure only says the card waits (for the AI service, or for the
+    owner's computer) and retries by itself, else ``""``.
 
     A prefix: the dispatcher may add the owner's note on how the attempt ended ("[...]")."""
-    if failure.startswith(USAGE_LIMIT_REQUEUE_ERROR):
-        return USAGE_LIMIT_REQUEUE_ERROR
+    for text in (USAGE_LIMIT_REQUEUE_ERROR, COMPUTER_BREAK_REQUEUE_ERROR):
+        if failure.startswith(text):
+            return text
     if failure.startswith(RATE_LIMITED_REQUEUE_ERROR) or _OLD_REQUEUE_ERROR.match(failure):
         return RATE_LIMITED_REQUEUE_ERROR
     return ""

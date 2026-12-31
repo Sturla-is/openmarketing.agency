@@ -3,8 +3,10 @@
 Each job may carry ``catch_up``: ``true`` runs ONE catch-up for everything it missed, ``false``
 skips to the next slot. Absent, recurring jobs follow ``cron.catch_up_missed`` (default true)
 and one-shots keep the 120s grace rule (#93526: a stale reminder is skipped unless the job opts
-in). Either way the skipped or collapsed slots are booked as one ``missed ×N`` row in the
-execution ledger, so run history shows the gap instead of nothing.
+in). On the owner's own computer (``OMA_DESKTOP=1``) a one-shot that came due in a break runs once
+after it, however late (``dispatch_hold.came_due_in_a_break``). Either way the skipped or
+collapsed slots are booked as one ``missed ×N`` row in the execution ledger, so run history shows
+the gap instead of nothing.
 
 Called from the due scan in ``cron/jobs.py`` under the store lock; ledger writes ride the
 scan's ``on_saved`` hooks so an unwritable store cannot book the same miss every tick.
@@ -16,6 +18,8 @@ import logging
 from datetime import datetime
 from typing import Any, Optional
 
+from cron.dispatch_hold import came_due_in_a_break, grace_starts_at
+
 logger = logging.getLogger("cron.jobs")
 
 # Counting walks the schedule slot by slot; a once-a-minute job off for a month stops here.
@@ -24,7 +28,8 @@ _MAX_COUNTED_SLOTS = 1000
 
 def job_catches_up(job: dict[str, Any]) -> bool:
     """The job's own ``catch_up`` wins; otherwise one-shots skip, and recurring jobs skip past an
-    explicit ``grace_minutes`` or else follow ``cron.catch_up_missed``."""
+    explicit ``grace_minutes`` or else follow ``cron.catch_up_missed``. Whether a one-shot came due in
+    a break of the owner's computer is asked before this (``retire_expired_oneshot``)."""
     value = job.get("catch_up")
     if isinstance(value, bool):
         return value
@@ -128,14 +133,15 @@ def retire_expired_oneshot(d: Any) -> bool:
     """One-shot grace gate; True when the job must not fire this tick.
 
     A one-shot beyond the grace window fires once late only when the job opted in
-    (``catch_up: true``); otherwise it never fires (create/update/resume reject such schedules and
-    recovery never revives them). With no claim stamped, retire it with a diagnostic and a
-    ``missed ×1`` ledger row (never silently delete). A claim may mean a run is still in flight
-    elsewhere — skip but keep the record so its mark_job_run can land."""
+    (``catch_up: true``), or when it came due while the owner's computer (``OMA_DESKTOP=1``) slept,
+    had no internet or had OMA closed and the job doesn't say ``catch_up: false``; otherwise it never
+    fires (create/update/resume reject such schedules and recovery never revives them). With no
+    claim stamped, retire it with a diagnostic and a ``missed ×1`` ledger row (never silently
+    delete). A claim may mean a run is still in flight elsewhere — skip but keep the record so its
+    mark_job_run can land."""
     from cron import store_health
     from cron.jobs import (
         ONESHOT_GRACE_SECONDS, _current_cron_store, _elapsed_seconds, record_cron_missed)
-    from cron.dispatch_hold import grace_starts_at
     from cron.jobs_oneshot_diagnostics import write_missed
 
     if _elapsed_seconds(d.scan.now, d.next_run_dt) <= ONESHOT_GRACE_SECONDS:
@@ -143,6 +149,11 @@ def retire_expired_oneshot(d: Any) -> bool:
     # Due while a gateway drain held dispatch: its grace counts from the end of the hold. A claimed
     # one-shot already fired once, so it never gets the extension (that would re-dispatch it).
     claimed = d.job.get("run_claim") or d.job.get("fire_claim")
+    if (not claimed and d.job.get("catch_up") is not False
+            and came_due_in_a_break(_current_cron_store().cron_dir, d.next_run_dt.timestamp())):
+        logger.info("Job '%s' was due at %s, while the computer slept or had no internet, or OMA was closed; "
+                    "running it once now.", d.label, d.next_run)
+        return False
     grace_start = d.next_run_dt.timestamp() if claimed else grace_starts_at(
         _current_cron_store().cron_dir, d.next_run_dt.timestamp(), ONESHOT_GRACE_SECONDS)
     if d.scan.now.timestamp() - grace_start <= ONESHOT_GRACE_SECONDS:

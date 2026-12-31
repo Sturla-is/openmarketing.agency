@@ -25,7 +25,9 @@ Hardening invariants — each guards a real failure; don't weaken without answer
   timeout (`_DEFAULT_SCRIPT_TIMEOUT`, 3600s).
 - Catch-up window = half the period, clamped to 120s–2h, or the job's `grace_minutes` when set
   (`0` = never catch up — a real value, never "unset": `0 == False`); 120s grace for missed
-  one-shots.
+  one-shots. Only on the owner's own computer (`OMA_DESKTOP=1`) a one-shot that came due while it slept,
+  had no internet or had OMA closed runs once after that, however late, unless the job says
+  `catch_up: false` (`cron/dispatch_hold.py`).
 - **A pinned `timezone` owns the whole path, not just the compute.** `compute_next_run` resolves
   *job pin → profile zone*, and every `next_run_at` write site must pass the pin (`cron/jobs.py`
   call sites, `quota_hold.plan_hold`, `unreachable_retry.will_retry`, `extra_fire.settle`); one missed site is a burst
