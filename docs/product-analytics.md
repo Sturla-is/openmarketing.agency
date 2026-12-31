@@ -84,6 +84,8 @@ The mark is saved in `.oma/analytics.json`, so it outlives restarts and updates,
 send `oma_environment = testing`. `development` works the same way. On a machine that only runs tests, put
 `export OMA_ANALYTICS=testing` in the shell profile. The release smoke test (`tests/runtime/smoke-native.sh`) marks its own.
 
+The desktop app needs no setting: a start from the source is marked `development`, and a test build `testing`.
+
 ## Set up the PostHog project
 
 In PostHog (project `836393`):

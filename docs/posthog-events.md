@@ -166,8 +166,8 @@ Names starting with `$` are PostHog's own; `posthog-js` sends them. The rest are
 | Value | When |
 | --- | --- |
 | `production` | A released OMA with nothing set, which is what everyone else runs |
-| `development` | **cli, console:** OMA runs from a source checkout; the Console asks the host. **agent:** its release name starts with `dev`, or it runs from source. **docs, landing:** the page is open on `localhost`, `127.0.0.1` or `[::1]` |
-| `testing` | **cli, console, agent:** the installation is [marked as a test](./product-analytics.md#mark-an-installation-you-test-with). A mark can also say `development` |
+| `development` | **cli, console:** OMA runs from a source checkout; the Console asks the host. **agent:** its release name starts with `dev`, or it runs from source. **docs, landing:** the page is open on `localhost`, `127.0.0.1` or `[::1]`. The desktop app (`oma-desktop`) marks itself when it is started from the source |
+| `testing` | **cli, console, agent:** the installation is [marked as a test](./product-analytics.md#mark-an-installation-you-test-with). A mark can also say `development`. A test build of the desktop app marks itself |
 
 Leave out both `development` and `testing` to see real use only.
 

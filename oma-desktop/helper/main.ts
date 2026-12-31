@@ -20,6 +20,7 @@ import { readJson, writeJson } from '../src/shared/files';
 import { installName, layout, markName, processMark } from '../src/shared/layout';
 import { forgetOldCopies } from '../src/shared/old-copies';
 import { lineReader, type Command, type HelperEvent, type StartRequest } from '../src/shared/protocol';
+import { markUsageData } from './analytics';
 import { browserPart, limitsPart } from './extra-parts';
 import { serveHost } from './host-service';
 
@@ -125,6 +126,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
+    await markUsageData(at.oma, desktop).catch(error => log(`The usage data isn't marked: ${words(error)}`)); // Before a part can send any.
     host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey, desktop, oma: at.oma });
 
     say({ event: 'stage', stage: 'agents' });

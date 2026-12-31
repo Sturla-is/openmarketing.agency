@@ -127,10 +127,10 @@ test('the window is signed in and asks for the website', { timeout: 300_000 }, a
   // Settings -> Privacy has an answer, and it is no. Only "no" is saved here: with "yes" this test would send usage data.
   const privacy = (more: { method?: string; body?: string } = {}) => page.evaluate(async init => {
     const answer = await fetch('/api/settings/analytics', { ...init, headers: { 'Content-Type': 'application/json' } });
-    return [answer.status, await answer.json()] as [number, { enabled?: boolean; installId?: string }];
+    return [answer.status, await answer.json()] as [number, { enabled?: boolean; installId?: string; environment?: string }];
   }, more);
   const [asked, choice] = await privacy();
-  assert.deepEqual([asked, choice.enabled], [200, false]);
+  assert.deepEqual([asked, choice.enabled, choice.environment], [200, false, 'development'], 'and it would count as a start from the source');
   assert.deepEqual(await privacy({ method: 'POST', body: '{"enabled":false}' }), [200, choice]);
   assert.deepEqual(readJson(join(at.oma, 'analytics.json'), {}), choice);
   for (const file of ['oma-app.log', 'oma-console.log', 'oma-gateway.log', 'oma-workspace.log', 'oma-broker.log', 'oma-kanban.log']) {
