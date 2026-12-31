@@ -117,6 +117,31 @@ def test_only_the_picked_video_tools_are_left(campaign):
     assert tools_after(home, record, {}) == ["youtube", "fal-ai"]
 
 
+def test_a_picked_tool_of_an_optional_group_is_needed_before_the_start(campaign):
+    home, source, path, *_ = campaign("product-social")
+    [group] = play("product-social")["integration_groups"]
+    assert group["needed"] == "none"
+    record = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": [group]}
+    tools_after(home, record, {})
+    assert record["integration_groups"] == [group], "an open question leaves them all optional"
+    tools_after(home, record, {"video-tool": ["higgsfield"]})
+    assert record["integration_groups"] == [{**group, "needed": "one", "integrations": ["higgsfield-mcp"]}]
+    validate_record("campaign", record, path)
+    # Taken back with None and picked again, it is needed again.
+    tools_after(home, record, {"video-tool": ["none"]})
+    assert "integration_groups" not in record
+    tools_after(home, record, {"video-tool": ["kling", "byteplus"]})
+    assert [item["needed"] for item in record["integration_groups"]] == ["one"]
+    # BytePlus alone takes the owner's own key, which they may have no way to add here, so it holds nothing back.
+    alone = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": [group]}
+    tools_after(home, alone, {"video-tool": ["byteplus"]})
+    assert alone["integration_groups"] == [{**group, "integrations": ["byte-plus-ark"]}]
+    # The screen shown while the plan is being written says the same.
+    setup_questions.save(home, "demo", {"video-tool": ["higgsfield"]})
+    early = server.campaign_tool_connections(source, "demo", Lock())
+    assert early["early"] and [(item["needed"], item["integrations"]) for item in early["groups"]] == [("one", ["higgsfield-mcp"])]
+
+
 def test_no_video_tool_leaves_none(campaign):
     home, _, path, *_ = campaign("product-social")
     record = {**read_mapping(path), "integrations": ["youtube", *VIDEO], "integration_groups": play("product-social")["integration_groups"]}

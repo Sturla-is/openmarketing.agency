@@ -5,7 +5,7 @@ and the others never hold the campaign back. Nothing links a member by itself, b
 Composio balance: a member has no source until the owner chooses it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from hermes_cli.oma_campaigns.connection_state import COMPOSIO, IDENTIFIER, matches, selected_ids
 from hermes_cli.oma_campaigns.integrations import canonical_integration_id, connectable, integration_catalog
@@ -78,6 +78,16 @@ def rejoin(record: dict, tool: str, offered: list[dict]) -> None:
     else:
         mine["integrations"] = [*mine["integrations"], tool]
     record[FIELD] = raw
+
+
+def require(record: dict, tools: Iterable[str]) -> None:
+    """Make the groups of *tools*, which the owner said they use, hold back the start until one is connected. A tool
+    that takes the owner's own key doesn't: they may have no way to connect it here."""
+    catalog, group_of = integration_catalog(), members(record)
+    wanted = {group_of[tool] for tool in tools if tool in group_of and connectable(catalog.get(tool, {}))}
+    if wanted:
+        record[FIELD] = [{**group, "needed": "one"} if isinstance(group, Mapping) and str(group.get("id")) in wanted else group
+                         for group in record[FIELD]]
 
 
 def reselect(record: dict, tools: list[str], offered: list[dict]) -> None:

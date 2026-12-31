@@ -80,7 +80,7 @@ questions:
 
 The Console asks these right after the owner picks the campaign, while OMA writes its plan. Ask 1 to 6 questions, and only what changes the tools or the plan and can't be read from public pages, such as a private repository or a tool they pay for.
 
-- **`tools`** of an option: catalog IDs. The answer decides about every tool the question names: OMA puts the picked ones in the campaign's `integrations` and takes the others out, whatever the plan declares. A question left open changes nothing. A tool that is in an `integration_groups` group stays in that group.
+- **`tools`** of an option: catalog IDs. The answer decides about every tool the question names: OMA puts the picked ones in the campaign's `integrations` and takes the others out, whatever the plan declares. A question left open changes nothing. A tool that is in an `integration_groups` group stays in that group, and picking it makes the group `needed: one`, so the campaign starts once one of the picked tools is connected. A picked tool that needs the owner's own key doesn't change `needed`.
 - **`optional: true`**: the option's tools are offered and never hold back the start.
 - **`multiple: true`**: several options can be picked. `alone: true` marks one that excludes the others, such as "None".
 - **`after: <question id>`**: asked only once the answer to that earlier question brings a tool.

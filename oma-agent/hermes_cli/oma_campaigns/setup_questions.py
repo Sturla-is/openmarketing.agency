@@ -340,6 +340,7 @@ def apply(home: Path, record: dict, answers: Answers) -> None:
             _leave_own_group(record, questions, tool)
         elif tool not in tool_groups.members(record):
             _own_group(record, optional_for, tool)
+    tool_groups.require(record, [tool for tool, optional_for in wanted.items() if optional_for is None])
     if CONNECTIONS in record:
         now = set(selected_ids(record))
         record[CONNECTIONS] = pack_bindings({key: value for key, value in saved_bindings(record).items() if key in now})

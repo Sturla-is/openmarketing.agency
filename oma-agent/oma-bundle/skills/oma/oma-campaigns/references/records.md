@@ -58,7 +58,7 @@ integration_groups:
     integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]
 ```
 
-With `needed: one`, the owner connects at least one of them before the start. With `needed: none`, the whole group is optional. `create` refuses a group with fewer than two tools, a tool that is missing from `integrations`, and a tool in two groups. When the owner removes a tool, OMA takes it out of its group. Leave the field out when no play or plan offers alternatives.
+With `needed: one`, the owner connects at least one of them before the start. With `needed: none`, the whole group is optional, until the owner picks one of its tools in the setup questions: OMA then sets `needed: one` itself. `create` refuses a group with fewer than two tools, a tool that is missing from `integrations`, and a tool in two groups. When the owner removes a tool, OMA takes it out of its group. Leave the field out when no play or plan offers alternatives.
 
 ## Agent record
 
