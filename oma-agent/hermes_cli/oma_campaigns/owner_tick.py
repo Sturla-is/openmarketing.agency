@@ -3,11 +3,11 @@
 Turnstile, reCAPTCHA and hCaptcha give the page a one-time code, and the page sends it with its form. When a check refuses
 OMA's browser, the owner ticks it on the same site in their own browser and their "Send to OMA" bookmark brings the code
 here. The sign-in and the filled form never leave OMA's browser: it puts the code into its own page and presses the form's
-button (``oma-captcha/camofox-plugin/oma-captcha/handover.js`` keeps the form and knows the checks). A check that only
-scores the browser (reCAPTCHA v3) goes the same way, and the owner only presses the bookmark: there is nothing to tick.
+button (``oma-captcha/camofox-plugin/oma-captcha/handover.js`` keeps the form and knows the checks). A check that shows no
+box (``only_press``) goes the same way, and the owner only presses the bookmark: there is nothing to tick.
 
 The publisher asks from its card, which then blocks: the page closes and the run ends, so nothing waits in the browser.
-The owner starts on the form's own page when it has the check for them (``where``), else on a plain page of the site.
+OMA tries the site's pages first and sends the owner only to one on which the check came up for it (``where``).
 ``open_page`` brings the page back when the owner opens the site, ``finish`` gives it their code, and ``settle`` puts what
 the site answered on the card, whose next run carries on from there.
 """
@@ -48,6 +48,12 @@ LOST = ("OMA's browser lost the filled page before it could use the owner's tick
         "again the same way.")
 UNSURE = ("and OMA was sending the form with it, but got no answer, so the form may have gone out. Look on the site for the "
           "listing or account first, and only fill it in again when it isn't there.")
+#: Every page OMA could try keeps the check out, so the owner's browser can't help either.
+NO_PAGE = ("The owner can't pass this check for you. OMA tried to bring it up on the pages of {site} that open without a sign-in, and "
+           "{site} keeps it out of each of them. So nobody is asked, and asking again changes nothing. For a listing, finish with "
+           "`error` \"The CAPTCHA of {site} works on no page the owner could open; tried: <steps>\" and `next_step` `captcha_only`. "
+           "On a card with no listing yet, run `hermes --run-module hermes_cli.oma_campaigns directory-existing skip <directory-id> "
+           "--reason captcha --detail \"<the same in one line>\"` and complete the card with that.")
 
 
 class PageLost(LiveBrowserError):
@@ -122,37 +128,45 @@ class _Visitor(_Page):
             pass  # Camofox closes it as idle
 
 
+def only_press(check: dict) -> bool:
+    """Whether the owner has nothing to tick: the check scores the browser, or looks at it without showing a box."""
+    return check.get("score") is True or check.get("invisible") is True
+
+
+def _to_bring_up(check: dict) -> dict:
+    """What a page needs to have this check come up on it, for OMA's own try and for the owner's bookmark."""
+    return {**{key: str(check.get(key) or "") for key in ("kind", "sitekey", "action", "cdata")},
+            **{key: check.get(key) is True for key in ("enterprise", "invisible", "score")}}
+
+
 def where(home: Path, campaign_id: str, url: str, check: dict, *, refused: bool = False) -> dict:
     """The ``pages`` of the site the owner can pass this check on, the best one first, and whether that one shows its ``box``.
 
-    First comes the page at ``url``, when it has the check for somebody who isn't signed in, as the owner's browser usually
-    isn't: a site can send them to its sign-in instead. The other one is a plain page, where the bookmark brings the box up;
-    a site that lets the check in nowhere else has none.
-    After a tick the site ``refused`` the plain one is first. A site can use a code up as soon as the box on its own page is
-    ticked, and the box the bookmark brings up gives it to OMA alone.
+    ``tried``: the check came up on each of them for OMA, which opened them like somebody who isn't signed in and did what the
+    owner's bookmark does. Otherwise the site kept OMA out or nobody could look, so they are a guess, and the card says that.
+    ``silent``: it works there but showed no box. Without any page the site is known to keep it out everywhere (``NO_PAGE``).
+    After a tick the site ``refused``, the form's own page is last. A site can use a code up as soon as the box on its own page
+    is ticked, and the box the bookmark brings up gives it to OMA alone.
     """
-    seen = {}
     try:
         with _Visitor(home, campaign_id) as browser:
-            seen = browser.post(f"/tabs/{browser.new_tab()}/captcha/handover/look",
-                                {"url": url, "kind": check["kind"], "sitekey": check["sitekey"]})
+            seen = browser.post(f"/tabs/{browser.new_tab()}/captcha/handover/look", {"url": url, "check": _to_bring_up(check)})
     except (LiveBrowserError, OSError, KeyError) as error:
         _LOG.info("Nobody could look at the page for the owner's tick: %s", type(error).__name__)
-    there, plain = seen.get("there") is True, str(seen.get("plain") or urljoin(url, _PLAIN))
-    if there and seen.get("plain") == "":
-        pages = [url]
-    else:
-        pages = list(dict.fromkeys([url, plain] if there and not refused else [plain, url]))
-    return {"pages": pages, "box": there and pages[0] == url and seen.get("shown") is True}
+        seen = {"unsure": [urljoin(url, _PLAIN), url]}
+    tried = bool(seen.get("pages"))
+    pages = list(seen.get("pages") or seen.get("unsure") or [])
+    if refused:
+        pages.sort(key=lambda page: page == url)
+    return {"pages": pages, "box": seen.get("box") is True and pages[:1] == [url], "tried": tried, "silent": seen.get("silent") is True}
 
 
 def on_site(step: dict) -> dict:
-    """What the owner's browser needs for a step: the ``pages`` and ``box`` of ``where``, and the ``check`` itself."""
+    """What the owner's browser needs for a step: the ``pages``, ``box`` and ``tried`` of ``where``, and the ``check`` itself."""
     check = step["check"]
     page = check.get("at") or step["url"]
     return {"pages": step.get("pages") or [urljoin(page, _PLAIN), page], "box": step.get("box") is True,
-            "check": {**{key: str(check.get(key) or "") for key in ("kind", "sitekey", "action", "cdata")},
-                      **{key: check.get(key) is True for key in ("enterprise", "invisible", "score")}}}
+            "tried": step.get("tried") is True, "check": _to_bring_up(check)}
 
 
 def prepare(home: Path, campaign_id: str, url: str, submit: str = "") -> dict | None:
@@ -211,12 +225,17 @@ def ask(home: Path, campaign_id: str, directory: Path, task_id: str, run_id: int
     refused = bool((publications._browser_steps(directory).get(task_id) or {}).get("refused"))
     # A check in another site's frame, such as a form service's, works only on that site.
     ways = where(home, campaign_id, check.get("at") or url, check, refused=refused)
+    if not ways["pages"]:
+        return {"status": "no_page", "message": NO_PAGE.format(site=site_of(check.get("at") or url))}
+    silent = ways.pop("silent")
+    if check["kind"] == "turnstile" and ways["tried"]:
+        check["invisible"] = silent  # its key decides that, whatever the page asks for, and OMA has just seen it
     publications.save_browser_step(directory, task_id, {
         "kind": KIND, "url": url, **ways, "reason": reason, "asked_at": publications._now(), "run_id": run_id,
         "check": {key: check.get(key) for key in _CHECK}})
     words = (f"{site_of(url)} takes the form only with a person's browser behind it. Open it from this card in Approvals and "
              "press Send to OMA there, there is nothing to tick: OMA has filled in the form and sends it right after."
-             if check.get("score") else
+             if only_press(check) else
              f"{site_of(url)} wants a person to tick one box before it takes the form. Tick it from this card in Approvals: "
              "OMA has filled in the form and sends it right after.")
     return {"status": "asked", "block_card": {"tool": "kanban_block", "task_id": task_id, "kind": "needs_input", "reason": words},
@@ -317,7 +336,7 @@ def finish(home: Path, campaign_id: str, step: dict, tab: str, code: str) -> dic
 def passed(step: dict) -> str:
     """What the owner did, as the card says it."""
     site = site_of(step["url"])
-    return (f"The owner's own browser passed the check on {site}" if step["check"].get("score")
+    return (f"The owner's own browser passed the check on {site}" if only_press(step["check"])
             else f"The owner ticked the check on {site}")
 
 

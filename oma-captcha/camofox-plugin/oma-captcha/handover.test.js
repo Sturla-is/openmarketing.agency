@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isWall, letsIn, missingFrom, readChecks, standIn } from './handover.js';
+import { askForBox, bringUp, checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isOurs, isWall, linksOf, missingFrom, readChecks, standIn } from './handover.js';
 
 test("only the checks' own scripts are replaced", () => {
   assert.equal(checkOf('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready'), 'turnstile');
@@ -14,7 +14,7 @@ test("only the checks' own scripts are replaced", () => {
 });
 
 test('what runs in the page is self-contained', () => {
-  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck, letsIn]) {
+  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck, bringUp, askForBox, isOurs, linksOf]) {
     assert.doesNotMatch(fn.toString(), /\bimport\b|\brequire\(/);
     assert.doesNotThrow(() => new Function(`return (${fn})`));
   }
@@ -58,10 +58,8 @@ const [boxWaits, boxDone] = [/textContent = '(The owner ticks[^']+)'/, /textCont
  * form's own one ({ text, off }; off: 'always' stays off with the code too), and `answers` what the page shows at each look
  * after it was pressed. `script`: the page brings the check's script, whatever it asks for. `asks`: the empty fields it then
  * shows. `busy`: at how many looks its request is still out. `coded` and `pressed` run as the code comes and at the press.
- * `sends`: where the site sends whoever opens an address, and `lets`: whether the page there lets a check in.
  */
-function fakePage({ checks = [], wall = false, button = null, answers = [], script = false, asks = [], busy = 0, coded, pressed,
-  sends = (address) => address, lets = () => true } = {}) {
+function fakePage({ checks = [], wall = false, button = null, answers = [], script = false, asks = [], busy = 0, coded, pressed } = {}) {
   const seen = {}, request = { resourceType: () => 'xhr' };
   const tell = (event) => { for (const listener of seen[event] ?? []) listener(request); };
   const frame = { isDetached: () => false, url: () => 'https://tools.example/submit', given: [],
@@ -85,8 +83,8 @@ function fakePage({ checks = [], wall = false, button = null, answers = [], scri
     button, says: '', on: (event, listener) => { (seen[event] ??= new Set()).add(listener); }, off: (event, listener) => { seen[event].delete(listener); },
     heard: () => Object.values(seen).reduce((sum, listeners) => sum + listeners.size, 0), waitForLoadState: async () => {},
     route: async (what, handler) => { page.routes += 1; page.held.push({ what, handler }); }, unroute: async () => { page.routes -= 1; },
-    goto: async (address) => { page.visits += 1; at = sends(address); },
-    waitForTimeout: async () => {}, evaluate: async (fn) => (fn === letsIn ? lets(at) : text()), title: async () => 'Submit' };
+    goto: async (address) => { page.visits += 1; at = address; },
+    waitForTimeout: async () => {}, evaluate: async () => text(), title: async () => 'Submit' };
   return Object.assign(page, { frame });
 }
 
@@ -116,34 +114,145 @@ test("Cloudflare's page in front of the whole site is no check a code can pass",
   assert.equal(page.visits, 2);
 });
 
-const wanted = { kind: 'turnstile', sitekey: '0x4' }, form = 'https://tools.example/submit';
-const look = async (more) => {
-  const handovers = desk(), page = fakePage(more), seen = await handovers.look({ page, url: form, ...wanted });
-  assert.equal(handovers.size(), 0, 'nothing is kept');
-  return seen;
-};
+const wanted = { kind: 'turnstile', sitekey: '0x4', action: 'submit', cdata: '', enterprise: false, invisible: false, score: false };
+const site = 'https://tools.example', form = `${site}/submit`, robots = `${site}/robots.txt`, front = `${site}/`;
 
-test('a visitor finds the check only on a page that has this very one', async () => {
-  assert.deepEqual(await look({ checks: [check(wanted)] }), { there: true, shown: true, plain: 'https://tools.example/robots.txt' });
-  // It is there without a box to see: one that runs by itself, one in a closed window, and a score.
-  for (const other of [{ invisible: true }, { shown: false }, { score: true }]) {
-    const { there, shown } = await look({ checks: [check({ ...wanted, ...other })] });
-    assert.deepEqual([there, shown], [true, false], JSON.stringify(other));
-  }
-  // Nothing at all, and the sign-in's own check.
-  for (const other of [[], [check({ ...wanted, sitekey: '0x9' })], [check({ ...wanted, kind: 'hcaptcha' })]]) assert.equal((await look({ checks: other })).there, false);
-  // The site sends them to another one, whose page has the same check: the owner's code is good only on its own.
-  assert.equal((await look({ checks: [check(wanted)], sends: () => 'https://id.example/login' })).there, false);
-  assert.equal((await look({ checks: [check(wanted)], sends: (address) => address.replace('//', '//www.') })).there, true);
-  await assert.rejects(desk().look({ page: fakePage(), url: 'file:///etc/passwd', ...wanted }), { statusCode: 422 });
+/**
+ * A site as somebody finds it who isn't signed in. For each path: `box`, what comes of the check there (`drawn`, `passed`, `failed`,
+ * `no`, or nothing in time); `barred`, the page forbids what the check needs; `frame: false`, its box stays empty; `silent`, it has none to show; `late`, it shows after that many looks at it; `own`, the site's
+ * own widget of this check, showing its `box` or only `there`, or its frames' addresses; `status`; `to`, where the site sends them; `wall`; `down`; `drops`,
+ * the page puts its own address back; `moves`, it loads once more as it starts; and `links`. A path it doesn't have is a 404.
+ */
+function fakeSite(paths) {
+  let at = 'about:blank', own = {}, looks = 0, sized = 0;
+  const main = { isDetached: () => false, url: () => at };
+  const widget = (ours, size, address = 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/ov2/av0/rch/x1/0x4/auto/fbE/new/normal') => ({
+    isDetached: () => false, url: () => address,
+    frameElement: async () => ({ evaluate: async (fn) => { assert.equal(fn, isOurs); return ours; }, boundingBox: async () => (ours && (sized += 1) <= (own.late ?? 0) ? null : size) }) });
+  const page = { opened: [], routes: 0, url: () => at, mainFrame: () => main, waitForTimeout: async () => {},
+    frames: () => [main, ...(own.box === 'drawn' && own.frame !== false ? [widget(true, own.silent ? null : { width: 300, height: 65 })] : []),
+      ...(Array.isArray(own.own) ? own.own.map((address) => widget(false, { width: 1280, height: 800 }, address))
+        : own.own ? [widget(false, own.own === 'box' ? { width: 300, height: 65 } : null)] : [])],
+    route: async () => { page.routes += 1; }, unroute: async () => { page.routes -= 1; },
+    goto: async (address) => {
+      const { pathname, hash } = new URL(address);
+      own = paths[pathname] ?? { status: 404 };
+      looks = sized = 0;
+      page.opened.push(pathname);
+      if (own.down) throw new Error('page.goto: Timeout 12000ms exceeded.');
+      at = (own.to ?? address.split('#')[0]) + (own.drops ? '' : hash);
+      return { status: () => own.status ?? 200 };
+    },
+    evaluate: async (fn) => {
+      if (fn === isWall) return !!own.wall;
+      if (fn === linksOf) return own.links ?? [];
+      assert.equal(fn, askForBox);
+      looks += 1;
+      if (own.moves && looks === 2) throw new Error('Execution context was destroyed, most likely because of a navigation');
+      return { said: looks < 3 ? 'asked' : own.box ?? 'asked', barred: looks > 3 && !!own.barred, kept: at.includes('#oma=') };
+    } };
+  return page;
+}
+async function look(paths, { url = form, check = wanted } = {}) {
+  const handovers = desk(), page = fakeSite(paths), seen = await handovers.look({ page, url, check });
+  assert.equal(handovers.size(), 0, 'nothing is kept');
+  return { ...seen, opened: page.opened };
+}
+const works = { box: 'drawn' }, forbids = { box: 'failed', barred: true };
+
+test("the owner gets only pages on which OMA saw the site's box come up", async () => {
+  assert.deepEqual(await look({ '/submit': works, '/robots.txt': works, '/': works }),
+    { pages: [form, robots], box: false, silent: false, unsure: [], opened: ['/submit', '/robots.txt'] });
+  // app.innmind.com, 31 December: its robots.txt forbids every script but its own. The owner was sent there, and no box came.
+  assert.deepEqual((await look({ '/submit': works, '/robots.txt': forbids, '/': works })).pages, [form, front]);
+  // A score and an invisible check have no box: their code is the proof.
+  assert.deepEqual((await look({ '/submit': { box: 'passed' }, '/robots.txt': { box: 'passed' } })).pages, [form, robots]);
+  // An app can load its page twice as it starts.
+  assert.deepEqual((await look({ '/submit': { ...works, moves: true }, '/robots.txt': works })).pages, [form, robots]);
 });
 
-test('the plain page is one that lets the check in', async () => {
-  // pypi.org's robots.txt forbids every script, so its box never came up there.
-  const front = 'https://tools.example/';
-  assert.equal((await look({ lets: (address) => address === front })).plain, front);
-  assert.equal((await look({ sends: (address) => (address.endsWith('.txt') ? 'https://help.example/' : address) })).plain, front);
-  assert.equal((await look({ lets: () => false })).plain, '');
+test('a page where the bookmark would show nothing is no page for the owner', async () => {
+  for (const [own, why] of [[forbids, 'the page keeps the script out'], [{ box: 'drawn', frame: false, barred: true }, 'the page keeps the box out'],
+    [{ box: 'no' }, "the check doesn't know this address"], [{}, 'nothing came in time'], [{ ...works, frame: false }, 'an empty box'],
+    [{ ...works, drops: true }, 'the page puts its own address back, and the bookmark needs what is behind the #'],
+    [{ ...works, status: 404 }, 'there is no such page'], [{ ...works, to: 'https://id.example/login' }, 'another site, where the code is worth nothing']]) {
+    assert.deepEqual((await look({ '/submit': own, '/robots.txt': forbids, '/': works })).pages, [front], why);
+  }
+  assert.deepEqual((await look({ '/submit': { ...works, to: 'https://www.tools.example/submit' }, '/robots.txt': works })).pages, [form, robots]);
+});
+
+test("the site's own box on the form's page is the one the owner ticks", async () => {
+  const shows = async (own) => { const seen = await look({ '/submit': own, '/robots.txt': forbids, '/': works }); return [seen.pages, seen.box]; };
+  assert.deepEqual(await shows({ ...works, own: 'box' }), [[form, front], true]);
+  assert.deepEqual(await shows({ ...works, own: 'there' }), [[form, front], false], 'an invisible one');
+  // The site lets in only scripts it marked itself. Its own one is there, so the box works, and so does the bookmark.
+  assert.deepEqual(await shows({ ...forbids, own: 'box' }), [[form, front], true]);
+  // The bookmark takes a ticked box as it is, without what is behind the #.
+  assert.deepEqual(await shows({ ...works, own: 'box', drops: true }), [[form, front], true]);
+  // The form of another page is not what `box` is about.
+  assert.deepEqual((await look({ '/submit': forbids, '/robots.txt': works, '/': { ...works, own: 'box' } })).box, false);
+});
+
+test('a window that waits for its puzzle is no box to tick', async () => {
+  // webdesign-inspiration.com, 31 December: its check is invisible, and the window for the pictures has a size while it is hidden.
+  const google = 'https://www.google.com/recaptcha/api2/', cards = 'https://newassets.hcaptcha.com/captcha/v1/ab12/static/hcaptcha.html#';
+  for (const [kind, frames, box] of [
+    ['recaptcha', [`${google}anchor?ar=1&k=0x4&size=invisible`, `${google}bframe?hl=en&k=0x4`], false],
+    ['recaptcha', [`${google}anchor?ar=1&k=0x4&size=normal`, `${google}bframe?hl=en&k=0x4`], true],
+    ['hcaptcha', [`${cards}frame=checkbox-invisible&sitekey=0x4`, `${cards}frame=challenge&sitekey=0x4`], false],
+    ['hcaptcha', [`${cards}frame=challenge&sitekey=0x4`, `${cards}frame=checkbox&sitekey=0x4`], true]]) {
+    const seen = await look({ '/submit': { ...works, own: frames }, '/robots.txt': works }, { check: { ...wanted, kind } });
+    assert.deepEqual([seen.pages[0], seen.box], [form, box], frames.join(' '));
+  }
+});
+
+test('a check that shows nobody a box is told from one that does', async () => {
+  // nowfound.app, 31 December: its Turnstile looks at the browser by itself. The owner was to be told that a box had come up.
+  const silent = async (paths) => (await look(paths)).silent, none = { ...works, silent: true };
+  assert.equal(await silent({ '/submit': none, '/robots.txt': none }), true);
+  assert.equal(await silent({ '/submit': { box: 'passed' }, '/robots.txt': { box: 'passed' } }), true, 'a score');
+  assert.equal(await silent({ '/submit': none, '/robots.txt': works }), false, 'the first page was only slower');
+  assert.equal(await silent({ '/submit': { ...none, own: 'box' }, '/robots.txt': forbids, '/': forbids }), false);
+  // app.innmind.com asks for an invisible check, which is there at once. Brought up by OMA, the same one shows a box a little later.
+  assert.equal(await silent({ '/submit': { ...works, own: 'there', late: 5 }, '/robots.txt': forbids, '/': forbids }), false);
+});
+
+test('a form behind a sign-in comes after the pages that ask for none', async () => {
+  const signIn = { ...works, to: `${site}/login?next=submit` };
+  assert.deepEqual((await look({ '/submit': signIn, '/robots.txt': works, '/': works })).pages, [robots, front]);
+  assert.deepEqual((await look({ '/submit': signIn, '/robots.txt': works, '/': forbids })).pages, [robots, form]);
+});
+
+test("a site that keeps its check to a few pages is searched for one, and one that has none says so", async () => {
+  const links = [`${site}/login`, `${site}/contact`, `${site}/submit`];
+  const found = await look({ '/submit': forbids, '/robots.txt': forbids, '/': { ...forbids, links }, '/login': forbids, '/contact': works });
+  assert.deepEqual([found.pages, found.opened], [[`${site}/contact`], ['/submit', '/robots.txt', '/', '/login', '/contact']]);
+  // The form can be on the front page, which is then not opened twice.
+  const atFront = await look({ '/': { ...forbids, links }, '/robots.txt': forbids, '/login': works }, { url: `${front}#signup` });
+  assert.deepEqual([atFront.pages, atFront.opened], [[`${site}/login`], ['/', '/robots.txt', '/login']]);
+  assert.deepEqual(await look({ '/submit': forbids, '/robots.txt': forbids, '/': forbids }),
+    { pages: [], box: false, silent: false, unsure: [], opened: ['/submit', '/robots.txt', '/'] });
+});
+
+test('only a page that is known to keep the check out counts against its site', async () => {
+  // The site keeps OMA's browser out, is slow, or the check's company doesn't answer: that says nothing about the owner's browser.
+  for (const own of [{ wall: true }, { down: true }, { status: 403 }, { status: 429 }, { status: 503 }, {}, { box: 'failed' }, { ...works, frame: false }]) {
+    const seen = await look({ '/submit': own, '/robots.txt': own, '/': own });
+    assert.deepEqual([seen.pages, seen.unsure], [[], [form, robots, front]], JSON.stringify(own));
+  }
+  assert.deepEqual((await look({ '/submit': forbids, '/robots.txt': {}, '/': forbids })).unsure, [robots]);
+  const refused = { page: fakeSite({}), url: form };
+  await assert.rejects(desk().look({ ...refused, url: 'file:///etc/passwd', check: wanted }), { statusCode: 422 });
+  await assert.rejects(desk().look({ ...refused, check: { kind: 'arkose' } }), { statusCode: 422 });
+});
+
+test('OMA never looks for longer than its own request takes', async () => {
+  const slow = Object.fromEntries(['/submit', '/robots.txt', '/', '/a', '/b', '/c', '/d'].map((path) => [path, {}]));  // each to the end
+  slow['/'].links = ['/a', '/b', '/c', '/d'].map((path) => site + path);
+  let time = 0;
+  const handovers = createHandovers({ log: () => {}, probe: async () => ({}), now: () => { time += 400; return time; } });
+  await handovers.look({ page: fakeSite(slow), url: form, check: wanted });
+  assert.ok(time < 65000, `${time} ms`);
 });
 
 test('a page with nothing to tick is left as it was', async () => {

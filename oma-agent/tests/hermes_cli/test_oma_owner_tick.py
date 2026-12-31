@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 import requests
@@ -24,6 +25,7 @@ from tests.oma_campaign_fixtures import bundle
 BOARD = "campaign-demo"
 SIGN_UP = "https://toolhub.example/signup"
 PLAIN = "https://toolhub.example/robots.txt"
+FRONT = "https://toolhub.example/"
 SUBMIT = "https://tracxn.com/submit"
 CODE = "0." + "x" * 300
 
@@ -44,8 +46,8 @@ class Browser:
         self.ready = {}   # what the add-on says of the page, beside the usual
         self.refuse = {}  # door -> (status, words) or the error the request ends with
         self.warming = 0  # how often it still answers that it is only starting
-        self.visits = []  # who looked at the form's own page, and at which
-        self.shows = {"there": True, "shown": True, "plain": PLAIN}  # what somebody who isn't signed in finds there
+        self.visits = []  # who looked for a page the owner can pass the check on, from which one, and the check they had come up
+        self.shows = {}  # what somebody who isn't signed in finds, when it isn't a box on the page asked about and on the plain one
         self.answer = {"taken": True, "sent": True, "asked_again": False,
                        "page": {"url": "https://toolhub.example/welcome", "title": "Welcome", "text": "Check your inbox."}}
 
@@ -80,8 +82,9 @@ class Browser:
                           "invisible": False, "submit": json["submit"], "button": json["submit"], "closes": True, "missing": [],
                           **self.ready})
         if door == "captcha/handover/look":
-            self.visits.append((json["userId"], json["url"], json["sitekey"]))
-            return Reply(self.shows)
+            self.visits.append((json["userId"], json["url"], json["check"]))
+            return Reply({"pages": [json["url"], urljoin(json["url"], "/robots.txt")], "box": True, "silent": False, "unsure": [],
+                          **self.shows})
         if door == "captcha/handover/restore":
             if json["id"] not in self.kept:
                 return Reply({"error": "this check is not kept any more"}, 404)
@@ -211,36 +214,49 @@ def _on_site(home, card_id):
     found = campaign_browser_step(home / "oma", "demo", card_id)["tick"]
     [tick] = owner_ticks.listing(home)["ticks"]
     assert {key: tick[key] for key in found} == found  # the card and what the Console asks for later say the same
-    return found["pages"], found["box"]
+    return found["pages"], found["box"], found["tried"]
 
 
-def test_the_owner_starts_on_the_forms_own_page_when_it_shows_them_the_box(home, browser):
+def test_the_owner_gets_only_pages_on_which_the_check_came_up_for_oma(home, browser):
     card_id = _asked_sign_up(home)
-    assert _on_site(home, card_id) == ([SIGN_UP, PLAIN], True)
-    # Somebody without the publisher's sign-ins looked, once, and left nothing open.
-    [(who, url, sitekey)] = browser.visits
-    assert who != "oma-demo__publisher" and (url, sitekey) == (SIGN_UP, "0x4AAA") and browser.tabs == {}
+    assert _on_site(home, card_id) == ([SIGN_UP, PLAIN], True, True)
+    # Somebody without the publisher's sign-ins looked, once, with this very check, and left nothing open.
+    [(who, url, check)] = browser.visits
+    assert who != "oma-demo__publisher" and url == SIGN_UP and browser.tabs == {}
+    assert check == {"kind": "turnstile", "sitekey": "0x4AAA", "action": "signup", "cdata": "", "enterprise": False,
+                     "invisible": False, "score": False}
 
 
-@pytest.mark.parametrize("finds, pages", [
-    ({"there": True, "shown": False, "plain": PLAIN}, [SIGN_UP, PLAIN]),       # the check without a box: the bookmark brings it up
-    ({"there": False, "shown": False, "plain": "https://toolhub.example/"},    # a sign-in, and a robots.txt that lets no check in
-     ["https://toolhub.example/", SIGN_UP]),
-    ({"there": False, "shown": False, "plain": ""}, [PLAIN, SIGN_UP]),
-    ((500, "timed out"), [PLAIN, SIGN_UP]), (requests.ConnectionError(), [PLAIN, SIGN_UP]),  # nobody could look
+@pytest.mark.parametrize("finds, pages, tried", [
+    ({"pages": [SIGN_UP, FRONT], "box": False, "unsure": []}, [SIGN_UP, FRONT], True),  # app.innmind.com: no box shows by itself
+    ({"pages": [PLAIN], "box": False, "unsure": [SIGN_UP]}, [PLAIN], True),             # a page it saw beats one it could not see
+    ({"pages": [], "box": False, "unsure": [SIGN_UP, PLAIN, FRONT]}, [SIGN_UP, PLAIN, FRONT], False),  # the site kept OMA out
+    ((500, "timed out"), [PLAIN, SIGN_UP], False), (requests.ConnectionError(), [PLAIN, SIGN_UP], False),  # nobody could look
 ])
-def test_a_page_without_a_box_for_the_owner_says_so_and_comes_after_a_plain_one_when_it_has_no_check(home, browser, finds, pages):
+def test_the_card_says_when_oma_could_not_try_a_page_first(home, browser, finds, pages, tried):
     if isinstance(finds, dict):
         browser.shows = finds
     else:
         browser.refuse = {"captcha/handover/look": finds}
-    assert _on_site(home, _asked_sign_up(home)) == (pages, False) and browser.tabs == {}
+    assert _on_site(home, _asked_sign_up(home)) == (pages, False, tried) and browser.tabs == {}
 
 
-def test_a_site_that_lets_its_check_in_nowhere_else_gets_one_page(home, browser):
-    # pypi.org, 29 December: its robots.txt and its front page forbid the check's script, so a link there helps nobody.
-    browser.shows = {"there": True, "shown": True, "plain": ""}
-    assert _on_site(home, _asked_sign_up(home)) == ([SIGN_UP], True)
+def test_a_check_that_comes_up_on_no_page_of_its_site_never_reaches_the_owner(home, browser):
+    browser.shows = {"pages": [], "box": False, "unsure": []}
+    publication_id, token = _claimed_browser_listing(home)
+    browser.tabs = {"t-1": SUBMIT}
+    answer = publications.ask_person(home, "demo", PUBLISHER, publication_id, 1, token, SUBMIT, "Tick the Turnstile", "Submit", wait=0)
+    # The publisher keeps its claim and closes the listing itself; nothing waits for the owner.
+    assert answer["status"] == "no_page" and "block_card" not in answer and owner_ticks.listing(home)["ticks"] == []
+    assert "`captcha_only`" in answer["message"] and "directory-existing skip" in answer["message"]
+    done = publications.finish_publication(home, "demo", PUBLISHER, publication_id, 1, token,
+                                           {"error": "Its CAPTCHA comes up on no page of its site.", "next_step": "captcha_only"})
+    assert done["status"] == "failed"
+    # The same on a card that has no listing yet.
+    card_id = _sign_up_card()
+    browser.tabs = {"t-1": SIGN_UP}
+    assert publications.ask_browser_step(home, "demo", PUBLISHER, card_id, SIGN_UP, "Tick it", "Create account")["status"] == "no_page"
+    assert publications.active_browser_step(home, "demo", card_id) is None and owner_ticks.listing(home)["ticks"] == []
 
 
 def test_after_a_refused_tick_the_owner_starts_on_the_plain_page(home, browser):
@@ -253,42 +269,56 @@ def test_after_a_refused_tick_the_owner_starts_on_the_plain_page(home, browser):
     browser.tabs["t-1"] = SIGN_UP
     _block(publications.ask_browser_step(home, "demo", PUBLISHER, card_id, SIGN_UP, "Solve the Turnstile", "Create account"))
     found = campaign_browser_step(home / "oma", "demo", card_id)["tick"]
-    assert (found["pages"], found["box"]) == ([PLAIN, SIGN_UP], False)
+    assert (found["pages"], found["box"], found["tried"]) == ([PLAIN, SIGN_UP], False, True)
 
 
 def test_a_tick_asked_before_an_update_still_names_its_pages(home, browser):
     card_id = _asked_sign_up(home)
     directory = home / "oma/campaigns/demo"
     step = publications._browser_steps(directory)[card_id]
-    for gone in ("pages", "box"):
+    for gone in ("pages", "box", "tried"):
         del step[gone]
     publications.save_browser_step(directory, card_id, step)
-    assert _on_site(home, card_id) == ([PLAIN, SIGN_UP], False)
+    assert _on_site(home, card_id) == ([PLAIN, SIGN_UP], False, False)
 
 
 def test_a_check_in_a_form_services_frame_is_ticked_on_that_service(home, browser):
     # The key of its check works only on the service's own address, not on the directory's that shows the form.
     frame = "https://forms.example/embed/42"
-    browser.ready, browser.shows = {"at": frame}, {"there": True, "shown": True, "plain": "https://forms.example/robots.txt"}
+    browser.ready, browser.shows = {"at": frame}, {"pages": [frame, "https://forms.example/robots.txt"], "box": True, "unsure": []}
     card_id = _asked_sign_up(home)
-    assert _on_site(home, card_id) == ([frame, "https://forms.example/robots.txt"], True) and browser.visits[0][1] == frame
+    assert _on_site(home, card_id) == ([frame, "https://forms.example/robots.txt"], True, True) and browser.visits[0][1] == frame
     with pytest.raises(WorkspaceError, match="No check on toolhub.example waits"):
         _tick(home)
     assert _tick(home, frame)["state"] == "sent" and _states(home) == [("toolhub.example", "sent")]
 
 
-def test_a_check_that_only_scores_asks_for_a_press_and_no_tick(home, browser):
-    browser.ready, browser.shows = {"kind": "recaptcha", "sitekey": "6Lc", "score": True}, {"there": True, "shown": False, "plain": PLAIN}
+def test_a_box_that_came_up_for_oma_is_announced_whatever_the_page_asks_for(home, browser):
+    # app.innmind.com, 31 December: its page asks for an invisible Turnstile, and its key shows a box all the same.
+    browser.ready = {"invisible": True}
     card_id = _asked_sign_up(home)
-    assert _on_site(home, card_id) == ([SIGN_UP, PLAIN], False)
+    assert campaign_browser_step(home / "oma", "demo", card_id)["tick"]["check"]["invisible"] is False
+    assert "tick one box" in _asked_with(card_id)
+
+
+@pytest.mark.parametrize("ready, other", [
+    ({"kind": "recaptcha", "sitekey": "6Lc", "score": True}, "turnstile"),
+    ({"kind": "recaptcha", "sitekey": "6Lc", "invisible": True}, "turnstile"),
+    ({}, "recaptcha"),  # nowfound.app: nothing on the page says that its Turnstile shows no box, but OMA saw that
+])
+def test_a_check_without_a_box_asks_for_a_press_and_no_tick(home, browser, ready, other):
+    browser.ready, browser.shows = ready, {**browser.shows, "box": False, "silent": True}
+    card_id = _asked_sign_up(home)
+    assert _on_site(home, card_id) == ([SIGN_UP, PLAIN], False, True)
+    assert browser.visits[0][2]["score"] is ready.get("score", False)  # a score is asked for in another way
     [item] = [item for item in read_attention(home, "blocker", for_notification=True)[0] if item.key[1] == card_id]
     alert = build_alert("blocker", item, "https://console.example")
     for said in (alert.text, _asked_with(card_id)):
         assert "nothing to tick" in said and "tick one box" not in said and "Send to OMA" in said
     assert alert.text.endswith(f"Open it here: https://console.example{item.path}")
     with pytest.raises(WorkspaceError, match="gave OMA nothing"):
-        _tick(home, turnstile=CODE)
-    assert _tick(home, recaptcha=CODE)["state"] == "sent"
+        _tick(home, **{other: CODE})
+    assert _tick(home, **{ready.get("kind", "turnstile"): CODE})["state"] == "sent"
     assert "The owner's own browser passed the check on toolhub.example and OMA sent the form with it" in _card(card_id)[1][-1]
 
 
@@ -511,9 +541,12 @@ def test_the_publisher_reads_how_a_tick_goes_and_never_sends_a_form_twice():
     assert "never send a form that went out a second time" in readme and "Never send a form that went out a second time" in listings
     for text in (card, readme):
         assert "hen no comment says that the form went out, it did not" in text
-    # The two answers that are for the publisher itself.
+    # The answers that are for the publisher itself.
     for text in (card, listings):
         assert "`fill_again`" in text and "`name_the_button`" in text
+    # A check that comes up nowhere on its site is no question for the owner.
+    for text in (card, listings, readme):
+        assert "`no_page`" in text
     # A site that only scores the browser goes to the owner at once: another try brings the same score.
     assert "when it is `score_only`" in card and "the owner's own browser gets the better score" in card
     assert "`score_only`" in readme and "the owner's own browser gets the better score" in readme

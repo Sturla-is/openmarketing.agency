@@ -11,7 +11,8 @@
  *             that shows its check only after a step answers `later`: the agent takes the step again and asks once more
  *   restore   the same in a new tab, seconds before the owner's code comes. A page can stay closed while it waits for them
  *   finish    give the code to the page the way the real script does, then press the form's own button
- *   look      on which pages of the site the owner can tick a check, asked for somebody who isn't signed in
+ *   look      the pages of the site on which the owner can pass a check: OMA has it come up on each one first, like somebody
+ *             who isn't signed in and with what their bookmark does
  *
  * What was typed (a password too) stays in this process and is never part of an answer. It is gone when the browser server
  * restarts; OMA then has the page filled in again by the agent.
@@ -25,7 +26,13 @@ const ASK_TIMEOUT_MS = 15000;
 const FIELD_TIMEOUT_MS = 4000;
 const RESULT_TIMEOUT_MS = 20000;
 const STEADY_TIMEOUT_MS = 9000;
-const LOOK_TIMEOUT_MS = 12000;
+// Looking for the owner's page: to open one, for the check to come up there, for its box to show, and until no other page is
+// begun. Together they stay below the 90 seconds that OMA waits for the answer.
+const OPEN_TIMEOUT_MS = 12000;
+const BOX_TIMEOUT_MS = 10000;
+const SHOW_TIMEOUT_MS = 3000;
+const LOOK_MS = 40000;
+const LINKS_MOST = 4;
 const NAMED_TIMEOUT_MS = 1500;
 const TEXT_MAX = 1500;
 // The stand-in's own words on the page, which change as the code comes: no part of what the site says.
@@ -37,11 +44,25 @@ const SCRIPTS = {
   hcaptcha: /^https:\/\/(?:js\.|www\.)?hcaptcha\.com\/1\/(?:secure-)?api\.js(?:[?#]|$)/i,
 };
 
-// What a page has to let in for a check: its script, and the frame that holds its box.
-const PARTS = {
-  turnstile: { script: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', frame: 'https://challenges.cloudflare.com/cdn-cgi/oma-look' },
-  recaptcha: { script: 'https://www.google.com/recaptcha/api.js?render=explicit', frame: 'https://www.google.com/recaptcha/oma-look' },
-  hcaptcha: { script: 'https://js.hcaptcha.com/1/api.js?render=explicit', frame: 'https://newassets.hcaptcha.com/captcha/oma-look' },
+// The script a page without the check gets it from, and the frame its box is drawn in.
+const LIBRARY = {
+  turnstile: 'https://challenges.cloudflare.com/turnstile/v0/api.js',
+  recaptcha: 'https://www.google.com/recaptcha/api.js',
+  hcaptcha: 'https://js.hcaptcha.com/1/api.js',
+};
+const ENTERPRISE = 'https://www.google.com/recaptcha/enterprise.js';
+const FRAMES = {
+  turnstile: /^https:\/\/challenges(?:\.fed)?\.cloudflare\.com\//i,
+  recaptcha: /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\//i,
+  hcaptcha: /^https:\/\/(?:[\w-]+\.)*hcaptcha\.com\//i,
+};
+// Of those frames, the one that shows a box. The others are invisible, or wait hidden for a puzzle.
+const BOXES = { turnstile: /./, recaptcha: /\/anchor\?(?!.*\bsize=invisible)/, hcaptcha: /[#&]frame=checkbox(?!-)/ };
+// What a page has to let in for a check. For a frame it forbids, a browser names only the other site.
+const NEEDS = {
+  turnstile: '^https://challenges(\\.fed)?\\.cloudflare\\.com',
+  recaptcha: '^https://(www\\.)?(google\\.com|recaptcha\\.net)(/recaptcha/|/?$)|^https://www\\.gstatic\\.com/recaptcha/',
+  hcaptcha: '^https://([\\w-]+\\.)*hcaptcha\\.com',
 };
 // Pages every site has and shows without a sign-in.
 const PLAIN = ['/robots.txt', '/'];
@@ -364,20 +385,77 @@ export function chosen(checks, { kind = '', sitekey = '', score } = {}) {
     .sort((a, b) => worth(b).map((value, i) => value - worth(a)[i]).find((step) => step !== 0) ?? 0)[0] ?? null;
 }
 
-/** Whether this page lets a check's script and frame in (self-contained). A site can forbid what comes from other companies. */
-export function letsIn({ script, frame }) {
-  return new Promise((done) => {
-    const made = ['script', 'iframe'].map((tag) => document.createElement(tag));
-    const end = (answer) => { for (const el of made) el.remove(); done(answer); };
-    document.addEventListener('securitypolicyviolation', () => end(false), { once: true });
-    made[0].onerror = () => end(false);
-    made[1].style.display = 'none';
+/**
+ * Runs in the page and has a check come up there the way the owner's bookmark does it (`send-to-oma.ts` in oma-console: keep the
+ * two alike), so it must stay self-contained (it is sent as text). What came of it is on <html data-oma-box>: `drawn` for its
+ * box, `passed` for a code, which is dropped, `no` when the check doesn't work at this address, or `failed`.
+ */
+export function bringUp({ kind, sitekey, action, cdata, enterprise, invisible, score }, library) {
+  const root = document.documentElement, say = (word) => root.setAttribute('data-oma-box', word);
+  const place = document.createElement('div');
+  place.id = 'oma-look';
+  place.style.cssText = 'position:fixed;top:8px;left:8px;width:320px;min-height:66px;z-index:1999999999;background:#fff';
+  (kind === 'hcaptcha' ? document.body : root).append(place);
+  const draw = () => {
+    const checks = kind === 'turnstile' ? window.turnstile : kind === 'hcaptcha' ? window.hcaptcha
+      : enterprise ? window.grecaptcha?.enterprise : window.grecaptcha;
+    if (score) {
+      if (!checks?.execute) return false;
+      checks.ready(() => { try { checks.execute(sitekey, action ? { action } : {}).then(() => say('passed'), () => say('failed')); } catch { say('no'); } });
+      return true;
+    }
+    if (!checks?.render) return false;
+    const options = { sitekey, callback: () => say('passed') };
+    if (kind === 'turnstile') {
+      if (action) options.action = action;
+      if (cdata) options.cData = cdata;
+      // It doesn't know this key or this address. Its other errors are about OMA's browser, which it refuses anyway.
+      options['error-callback'] = (code) => { if (/^(110[0-4]|400)/.test(String(code))) say('no'); return true; };
+    } else if (invisible) options.size = 'invisible';
     try {
-      [made[0].src, made[1].src] = [script, frame];
-      document.documentElement.append(...made);
-    } catch { end(false); }                   // a page can also forbid addresses it did not make itself
-    setTimeout(() => end(true), 1500);
-  });
+      const widget = checks.render(place, options);
+      if (widget === undefined) return false;
+      say('drawn');
+      if (options.size) checks.execute(widget);
+      return true;
+    } catch { return false; }
+  };
+  if (draw()) return;
+  const script = document.createElement('script');
+  const look = setInterval(() => { if (draw()) clearInterval(look); }, 250);
+  script.onerror = () => { clearInterval(look); say('failed'); };
+  try { script.src = library; root.append(script); } catch { clearInterval(look); say('no'); }
+}
+
+/** Has the page load `script` once, which brings the check up. `said`: what came of it; `barred`: the page forbids something the
+ *  check `needs`; `kept`: the bookmark still finds what it needs in the page's address (self-contained). */
+export function askForBox({ script, needs }) {
+  const root = document.documentElement, say = (word) => root.setAttribute('data-oma-box', word);
+  if (!root.hasAttribute('data-oma-box')) {
+    say('asked');
+    document.addEventListener('securitypolicyviolation', ({ blockedURI, disposition }) => {
+      if (disposition === 'enforce' && new RegExp(needs, 'i').test(blockedURI)) root.setAttribute('data-oma-barred', '');
+    });
+    const el = document.createElement('script');
+    el.onerror = () => say('failed');
+    try { el.src = script; root.append(el); } catch { say('no'); }
+  }
+  return { said: root.getAttribute('data-oma-box'), barred: root.hasAttribute('data-oma-barred'), kept: location.hash.startsWith('#oma=') };
+}
+
+/** Whether a check's frame is the one `bringUp` had drawn, and not the site's own (self-contained). */
+export function isOurs(frame) {
+  for (let el = frame; el; el = el.parentElement ?? el.getRootNode().host) if (el.id === 'oma-look') return true;
+  return false;
+}
+
+/** The other pages of its site that this one links to, those that often have a check first (self-contained). */
+export function linksOf(most) {
+  const found = new Set(), often = /log-?in|sign-?(?:in|up)|register|join|submit|contact/i;
+  for (const { protocol, hostname, origin, pathname } of document.querySelectorAll('a[href]')) {
+    if (/^https?:$/.test(protocol) && hostname === location.hostname && !/\.\w{2,5}$|(?:log|sign)-?out/i.test(pathname)) found.add(origin + pathname);
+  }
+  return [...found].sort((a, b) => often.test(b) - often.test(a)).slice(0, most);
 }
 
 /**
@@ -389,6 +467,9 @@ export function hasPuzzle({ widgets = [], images = [], inputs = [], phrases = []
   return Boolean(pressHold || geetest.panel || (images.length && inputs.length) || (slider && phrases.some((words) => /^(slide|drag)/.test(words)))
     || widgets.some(({ kind, visible }) => visible && !coded.test(kind)));
 }
+
+// For a script of OMA's own that a page loads from a check's address.
+const SERVED = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'no-store' };
 
 /** `probe` reads a frame's facts. */
 export function createHandovers({ log, probe, now = Date.now, makeId = () => crypto.randomUUID().replace(/-/g, '') }) {
@@ -413,8 +494,7 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
   const isCheck = (url) => checkOf(url.href ?? url) !== null;
   const replace = (route) => {
     const address = route.request().url();
-    return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8',
-      headers: { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'no-store' },
+    return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: SERVED,
       body: `(${standIn.toString()})(${JSON.stringify(checkOf(address))}, ${JSON.stringify(address)});` });
   };
 
@@ -624,33 +704,77 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
   }
 
   /**
-   * On which pages the owner can tick this very check, for whoever opens them in this tab. `there`: the one at `url` has it,
-   * and `shown`: with a box to tick. `plain`: the first other page of the site that lets the check in, or ''. No check runs
-   * for this, and nothing is kept.
+   * The `pages` of its site on which the owner can pass this check, the best one first, for whoever opens them in this tab: on
+   * each of them it came up when OMA had it come up there itself. `box`: the first is the one at `url`, and shows its box by
+   * itself. `silent`: the check works there but never shows a box, so there is nothing to tick. In `unsure` are those that OMA
+   * couldn't tell of, because the site kept this browser out or something was too slow. That says nothing about the owner's
+   * browser, so only without `pages` and `unsure` the check really comes up nowhere.
    */
-  async function look({ page, url, kind, sitekey }) {
-    if (!/^https?:/i.test(String(url)) || !PARTS[kind]) throw fail(422, 'give the address of the page and the kind of its check');
-    await guard(page);
-    await page.route(PARTS[kind].frame, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
-    const site = (address) => new URL(address).hostname.replace(/^www\./, '');
-    // A site key works only on its own site, and a site can send a visitor to another one, such as its sign-in.
-    const opens = (address) => page.goto(address, { waitUntil: 'domcontentloaded', timeout: LOOK_TIMEOUT_MS })
-      .then(() => site(page.url()) === site(url), () => false);
-    const box = (check) => check.shown && !check.invisible && !check.score;
-    let own = null;
-    if (await opens(url)) {
-      await until(page, LOOK_TIMEOUT_MS, async () => {
-        const here = (await asked(page)).filter((check) => check.kind === kind && check.sitekey === sitekey && !check.gone);
-        own = here.find(box) ?? here[0] ?? null;
-        return own && (box(own) || own.invisible || own.score);
-      });
+  async function look({ page, url, check }) {
+    const kind = check?.kind;
+    if (!/^https?:/i.test(String(url)) || !LIBRARY[kind]) throw fail(422, 'give the address of the page and its check');
+    const library = `${check.enterprise && kind === 'recaptcha' ? ENTERPRISE : LIBRARY[kind]}?render=${check.score ? encodeURIComponent(check.sitekey) : 'explicit'}`;
+    // It comes from the check's own address, so a page that keeps that script out keeps this one out as well.
+    const ours = `${library}&oma-look=1`;
+    await page.route((address) => (address.href ?? address) === ours, (route) => route.fulfill({ status: 200,
+      contentType: 'text/javascript; charset=utf-8', headers: SERVED, body: `(${bringUp})(${JSON.stringify(check)}, ${JSON.stringify(library)});` }));
+    const site = (address) => new URL(address).hostname.replace(/^www\./, ''), bare = (address) => address.split('#')[0];
+    const end = now() + LOOK_MS, seen = new Set(), links = [];
+    const found = { yes: [], elsewhere: [], no: [], unsure: [] };
+    let box = false, shows = false;
+
+    const ask = () => page.evaluate(askForBox, { script: ours, needs: NEEDS[kind] }).catch(() => null);  // it can load once more as it starts
+
+    /** This very check on the page, as OMA has it come up (`ours`) and as the site does: `box` when it shows one, else `there`. */
+    async function widgets() {
+      const here = { ours: '', theirs: '' };
+      for (const frame of page.frames()) {
+        if (!FRAMES[kind].test(frame.url()) || !frame.url().includes(check.sitekey)) continue;
+        const el = await frame.frameElement().catch(() => null), mine = await el?.evaluate(isOurs).catch(() => undefined);
+        if (mine === undefined) continue;                                     // gone meanwhile
+        const size = BOXES[kind].test(frame.url()) ? await el.boundingBox().catch(() => null) : null, whose = mine ? 'ours' : 'theirs';
+        here[whose] = size?.width >= 200 && size.height >= 50 ? 'box' : here[whose] || 'there';
+      }
+      return here;
     }
-    let plain = '';
-    for (const path of PLAIN) {
-      const address = new URL(path, url).href;
-      if (!plain && await opens(address) && await page.evaluate(letsIn, PARTS[kind]).catch(() => false)) plain = address;
+    const shown = ({ ours, theirs }) => ours === 'box' || theirs === 'box';
+
+    async function comesUp(address) {
+      const opened = await page.goto(`${bare(address)}#oma=look`, { waitUntil: 'domcontentloaded', timeout: OPEN_TIMEOUT_MS }).catch(() => null);
+      const status = opened?.status() ?? 0;
+      if (!opened || status === 403 || status === 429 || status >= 500 || await page.evaluate(isWall).catch(() => false)) return 'unsure';
+      // A site key works only on its own site, and a site can send a visitor to another one, such as its sign-in.
+      if (status >= 400 || site(page.url()) !== site(url)) return 'no';
+      let failures = 0;
+      const came = await until(page, BOX_TIMEOUT_MS, async () => {
+        const { said, barred } = await ask() ?? {};
+        const drawn = said === 'drawn' && page.frames().some((frame) => FRAMES[kind].test(frame.url()));
+        if (said === 'passed' || drawn || (await widgets()).theirs) return 'yes';
+        if (said === 'no' || barred) return 'no';
+        // Word that the page forbids it can come a moment after the script failed.
+        return said === 'failed' && (failures += 1) > 2 ? 'unsure' : '';
+      }) || 'unsure';
+      if (came !== 'yes') return came;
+      await settle(page, 1500);                                               // an app puts its own address back a little later
+      if (!check.score) shows = await until(page, SHOW_TIMEOUT_MS, async () => shown(await widgets())) || shows;
+      const { theirs } = await widgets();
+      if (address === url) box = theirs === 'box';
+      if (theirs !== 'box' && !(await ask())?.kept) return 'no';
+      // The site shows them another page there, such as its sign-in: one that asks for nothing is easier.
+      return new URL(page.url()).pathname === new URL(address).pathname ? 'yes' : 'elsewhere';
     }
-    return { there: !!own, shown: !!own && box(own), plain };
+
+    async function tryOut(address, enough) {
+      if (seen.has(bare(address)) || found.yes.length >= enough || now() > end) return;
+      seen.add(bare(address));
+      found[await comesUp(address)].push(address);
+      links.push(...await page.evaluate(linksOf, LINKS_MOST).catch(() => []));
+    }
+    for (const address of [url, ...PLAIN.map((path) => new URL(path, url).href)]) await tryOut(address, 2);
+    // Some sites let a check in only where they use it, such as their contact page.
+    if (!found.elsewhere.length) for (const address of links.slice()) await tryOut(address, 1);
+    const pages = [...found.yes, ...found.elsewhere].slice(0, 2);
+    return { pages, box: box && pages[0] === url, silent: pages.length > 0 && !shows, unsure: found.unsure };
   }
 
   /** What the page says now, for the agent that carries on from it. */

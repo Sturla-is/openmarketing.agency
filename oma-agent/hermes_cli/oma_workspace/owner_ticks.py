@@ -166,7 +166,7 @@ def update(home: Path, request: object) -> dict:
     code = request["codes"].get(tick.step["check"]["kind"])
     if not isinstance(code, str) or not _CODE[0] <= len(code) <= _CODE[1]:
         raise WorkspaceError(422, "That page gave OMA nothing. Open it from the card in Approvals, then press Send to OMA there."
-                             if tick.step["check"].get("score") else
+                             if owner_tick.only_press(tick.step["check"]) else
                              "That page's check wasn't ticked yet. Tick the box, then press Send to OMA again.")
     _start(home, tick, "sending", _send, code)
     return _view(tick)
