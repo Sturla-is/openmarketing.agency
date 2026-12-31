@@ -18,7 +18,7 @@ With the `oma-video-research` skill, and only with it: load it with `skill_view`
 | Limit | `max_trend_usd_first_research` | `max_trend_usd_per_day` |
 
 - **The folder:** `<your saves folder>/videos/<date>`. Keep `creators.txt` beside those folders, and delete folders older than 14 days.
-- **Write down what it cost** after each run: `hermes --run-module hermes_cli.oma_campaigns spend-record getanyapi <usd> --key <date>-<time>`. The limits hold for the whole day, all runs counted.
+- **Write down what it cost** after each run: `hermes --run-module hermes_cli.oma_campaigns spend-record getanyapi <usd> --key <YYYY-MM-DD>-<HHMM>` (a colon in the key is refused). The limits hold for the whole day, all runs counted.
 - **Run scripts as the skill writes them.** On a schedule, a heredoc or `python -c` is refused.
 - **Another campaign of this brand has a scout too:** read its list first ([below](#two-scouts-in-one-brand)).
 - One trade a day: the brand's own every second day, the trades beside it on the days between. Don't repeat a search within 7 days. A format that won with dog groomers often works for car cleaners, and there it is still new.
@@ -89,7 +89,7 @@ The scout of a creator-style play (`ugc`) looks for four more things beside whol
 | Common questions and mistakes | Public comments under videos in the trade: search GetAnyAPI's tools for the platform's comments | The question or the mistake in our own words, when two or more people have it. No names, no quotes. |
 | Openings that brands keep paying for | `GETANYAPI_TIKTOK_TOP_ADS_SEARCH` | The opening, and how long the ad has run when the tool says so. Weeks on air count more than views. |
 
-The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 2 a day: that is what the day's limit leaves beside the scan. All four fit into the same list, with at most 5 entries under "Use". A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
+The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 2 a day and none on the day of the first research: that is what the limits leave beside the search. Write each one down too: `spend-record <tool> <usd> --key <its idempotency_key>`. All four fit into the same list, with at most 5 entries under "Use". A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
 - **a fake customer:** somebody who bought it, loves it, unboxes an order or was "sceptical at first";
 - **a fake test or reaction:** a test nobody did, a surprise nobody had, a before and after we don't have;
 - **a claim outside the brand record,** or any promise about health, money or the law.
