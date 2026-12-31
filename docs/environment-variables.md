@@ -52,6 +52,7 @@ oma-session-sandbox:
   OMA_BROKER_DIR:       # Private directory of the broker's sockets, approvals and audit log: ./.oma/sandbox/run, or a short link to it.
   OMA_SESSION_IMAGE:    # Session image, pinned by digest from the release manifest. A checkout uses oma-session:dev, or this variable from your shell.
   OMA_INSTALL_ID:       # Names this installation in the labels of its session containers and networks.
+  OMA_SESSION_MEMORY_MB: # Optional memory limit of each session container, from `oma sandbox memory`. Unset: 4 GB, at most three quarters of Docker's.
   OMA_BROKER_GATE_PORT: # macOS only: loopback port of the broker for the gate containers.
   OMA_BROKER_PROXY_PORT: # macOS only: loopback port of the broker's web proxy.
   HERMES_MANAGED_DIR:   # ./.oma/sandbox/managed, which sets terminal.backend to oma_session.

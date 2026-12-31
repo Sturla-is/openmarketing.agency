@@ -59,9 +59,9 @@ test.each([undefined, true])('agents that do not start again get the old setting
   expect(control(dir).operation()?.message).toContain('Run oma doctor');
 }));
 
-test('only the Console can switch it, never the broker, and the host can turn that off', () => fixture(async dir => {
+test('the Console can switch it only where the host allows that, and the broker never can', () => fixture(async dir => {
   const operator = 'a'.repeat(64), reader = 'b'.repeat(64), broker = 'c'.repeat(64);
-  let policy = {};
+  let policy: Record<string, boolean> = { 'settings.sandbox': true };
   const serve = (sandboxSwitch?: ReturnType<typeof control>) => serveHostAppManager({ port: 0, operatorKey: operator, inventoryKey: reader, adapter: {} as AppManagerBackend,
     sandbox: () => ({ enabled: true }), sandboxSwitch, consolePolicy: () => policy,
     broker: { key: broker, service: { running: () => false, waitFor() {}, async close() {} } as never } });
@@ -75,10 +75,11 @@ test('only the Console can switch it, never the broker, and the host can turn th
     for (const key of [reader, broker]) expect((await call(key, { enabled: false }))[0]).toBe(403);
     expect(await call(operator)).toEqual([200, { enabled: true, editable: true, operation: null }]);
     for (const bad of [{}, { enabled: 'no' }, { enabled: false, more: 1 }]) expect((await call(operator, bad))[0]).toBe(400);
-    policy = { 'settings.sandbox': false };
-    expect((await call(operator, { enabled: false }))[0]).toBe(403);
-    expect((await call(operator))[1]).toMatchObject({ editable: false });
-    policy = {};
+    for (policy of [{}, { 'settings.sandbox': false }]) {
+      expect((await call(operator, { enabled: false }))[0]).toBe(403);
+      expect((await call(operator))[1]).toMatchObject({ editable: false });
+    }
+    policy = { 'settings.sandbox': true };
     expect(await call(operator, { enabled: false })).toEqual([202, expect.objectContaining({ editable: true, operation: expect.objectContaining({ enabled: false, state: 'queued' }) })]);
     expect((await call(operator, { enabled: true }))[0]).toBe(429);
     expect(await call(operator, undefined, checkout.port)).toEqual([200, { enabled: true, editable: false, operation: null }]);

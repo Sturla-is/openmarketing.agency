@@ -137,6 +137,27 @@ test("filters by running and paused, and resumes a paused campaign", () => {
   assert.equal(html.match(/name="state"/g)?.length, 2);
 });
 
+test("a campaign that isn't set up yet is neither running nor paused, and says when its setup stopped or needs its owner", () => {
+  const settingUp = { ...summary, status: "Being set up", installed: false };
+  const html = renderLibrary({
+    changeRun,
+    saved: [
+      { ...summary, id: "a", name: "A", status: "Running", revision: "r1" },
+      { ...summary, id: "b", name: "B", setup: "installed" },
+      { ...settingUp, id: "c", name: "C", setup: "planning" },
+      { ...settingUp, id: "d", name: "D", setup: "failed" },
+      { ...settingUp, id: "e", name: "E", setup: "installing", status: "Setup incomplete" },
+      { ...settingUp, id: "f", name: "F", setup: "idea", status: "Idea" },
+      { ...settingUp, id: "g", name: "G", setup: "blocked" },
+    ],
+  });
+  assert.deepEqual([...html.matchAll(/<span class="camp-count">(\d+)<\/span>/g)].map(([, count]) => count), ["7", "1", "1"]);
+  const cards = new Map(html.split("<article").slice(1).map((card) => [card.match(/<h3><a[^>]*>(\w)</)![1], card]));
+  assert.match(cards.get("D")!, /aria-label="Continue setup of D"[^]*<span>Setup stopped<\/span>/);
+  assert.match(cards.get("G")!, /aria-label="Continue setup of G"[^]*<span>Needs you<\/span>/);
+  for (const name of ["A", "B", "C", "E", "F"]) assert.doesNotMatch(cards.get(name)!, /Setup stopped|Needs you/, name);
+});
+
 test("shows running campaigns first and keeps the saved order within each group", () => {
   const html = renderLibrary({
     saved: [

@@ -8,7 +8,7 @@ import subprocess
 RUNTIME_ENV = ("PATH", "HOME", "USER", "LOGNAME", "HERMES_HOME", "HERMES_DIR", "PYTHONPATH", "LANG",
                "LC_ALL", "XDG_RUNTIME_DIR", "VIRTUAL_ENV", "OMA_EXTERNAL_MCP_ENDPOINTS_FILE",
                "OMA_SESSION_SANDBOX", "OMA_BROKER_DIR", "OMA_SESSION_IMAGE", "OMA_INSTALL_ID", "OMA_BROKER_GATE_PORT",
-               "OMA_BROKER_PROXY_PORT")
+               "OMA_BROKER_PROXY_PORT", "OMA_SESSION_MEMORY_MB")
 
 
 def run_campaign_command(root, command, env, *, payload=None, stdout=subprocess.DEVNULL, returncodes=(0,), timeout=60):

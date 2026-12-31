@@ -7,7 +7,10 @@ import { z } from 'zod';
 import { writeJson } from './app-manager/core/fs';
 
 const name = 'session-sandbox.json';
-const schema = z.strictObject({ enabled: z.boolean() });
+/** The least a session can work with: its shared memory counts too, and may take 1 GB. */
+export const leastMemoryMb = 1536;
+const schema = z.strictObject({ enabled: z.boolean().optional(), memory_mb: z.number().int().min(leastMemoryMb).optional() });
+export type SandboxSetting = z.infer<typeof schema>;
 
 function assertFolder(oma: string) {
   const info = lstatSync(oma, { throwIfNoEntry: false });
@@ -16,11 +19,14 @@ function assertFolder(oma: string) {
   }
 }
 
-/** Whether the owner ever used the switch. */
+/** Whether the owner ever changed a sandbox setting. */
 export const hasSandboxSetting = (oma: string) => Boolean(lstatSync(join(oma, name), { throwIfNoEntry: false }));
 
-/** Without `enabled` the owner never chose: the sandbox is then on in every release that has one (`sandboxOn` in native-stack.ts). */
-export function readSandboxSetting(oma: string): { enabled?: boolean } {
+/**
+ * Without `enabled` the owner never chose: the sandbox is then on in every release that has one (`sandboxOn` in native-stack.ts).
+ * Without `memory_mb` the launcher picks each container's memory limit.
+ */
+export function readSandboxSetting(oma: string): SandboxSetting {
   assertFolder(oma);
   let fd: number;
   try { fd = openSync(join(oma, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
@@ -38,10 +44,21 @@ export function readSandboxSetting(oma: string): { enabled?: boolean } {
   } finally { closeSync(fd); }
 }
 
+async function save(oma: string, setting: SandboxSetting) {
+  if (Object.values(setting).every(value => value === undefined)) rmSync(join(oma, name), { force: true });
+  else await writeJson(join(oma, name), setting, 0o600);
+}
+
 /** Also replaces a damaged setting. Without *enabled* the choice is forgotten, so the default counts again. */
 export async function setSandboxEnabled(oma: string, enabled: boolean | undefined) {
   assertFolder(oma);
-  if (enabled === undefined) rmSync(join(oma, name), { force: true });
-  else await writeJson(join(oma, name), { enabled }, 0o600);
+  let memory_mb: number | undefined;
+  try { ({ memory_mb } = readSandboxSetting(oma)); } catch { /* Damaged: this choice replaces it. */ }
+  await save(oma, { enabled, memory_mb });
   return { enabled };
+}
+
+/** Without *memory_mb* the default counts again. A damaged setting stays an error: it may have said "off". */
+export async function setSandboxMemory(oma: string, memory_mb: number | undefined) {
+  await save(oma, { ...readSandboxSetting(oma), memory_mb });
 }

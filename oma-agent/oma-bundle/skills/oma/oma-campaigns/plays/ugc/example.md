@@ -35,8 +35,8 @@ plans:
 |---|---|---|---|
 | orchestrator | the next 3 days reserved, booked and queued, one question to the owner, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting |
 | scout | trends.md with up to 5 openings or formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | ugc-video, trend-jacking, hook-writer |
-| writer | one script with its price, the checked takes of one idea, or one saved post | file, web, vision, skills, memory, kanban, integrations | ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer |
-| video-maker | the cuts on the card, each passed by the check, or the updated ad files | file, terminal, vision, skills, memory, kanban | ugc-video, physical-product-video, brand-look, cinetic, cinetic-studio, thumbnail-design |
+| writer | one complete script with its price, the verdict on a film, or one saved post | file, web, vision, skills, memory, kanban, integrations | ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer |
+| video-maker | the film of one idea from its script, the cuts on the card, each passed by the check, or the updated ad files | file, terminal, vision, skills, memory, kanban, integrations | ugc-video, physical-product-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design |
 | publisher | each approved video live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
 ## The trial (made-up output)
@@ -57,6 +57,7 @@ Una answers: "Yes, both. Not more than 30 a month." The plan gets $30, because t
 ### The script (made up)
 ```md
 # Script: how-to, `ugc-video`, `mistake`, Reel, about 17 s
+Built like: `hands-on-details`, after https://www.tiktok.com/@skims/video/7657238454173994253
 Point: Cast iron needs no night in water. Hot water and the Links are enough.
 Facts: steel rings; hot water, no soap needed; dry at once and oil lightly; 18 x 18 cm (product facts, lines 3, 6, 7, 2)
 Material: clip-egg, take-soak, take-spread, clip-tap, take-dry, clip-hook
@@ -70,22 +71,22 @@ Version: hands, voice-over
 | 4 | Dry it at once | a cloth goes round the pan | take-dry |
 | 5 | Then a drop of oil | it hangs on its hook, the pan beside it | clip-hook |
 Spoken:
-1 (3 s): Hot water, and no soap.
-2 (3 s): These are steel rings, not a sponge.
-3 (3 s): Rub the pan under hot water.
-4 (3 s): Dry it at once.
-5 (3 s): Then a drop of oil.
+1 (3 s): You can clean cast iron with hot water, no soap.
+2 (3 s): This isn't a sponge, it's a sheet of steel rings.
+3 (3 s): So you just rub the pan under hot water.
+4 (3 s): Then dry it at once, don't leave it standing wet.
+5 (3 s): One small drop of oil, and it goes back up.
 Use: beat 3, clip-tap
 Closing: See the Links + fernrigg.example
 Openings: beat 1, 3 s each. From beat 2 everything is the same.
 | Opening | Words on screen | What happens | Picture | Spoken |
 |---|---|---|---|---|
-| a, `proof-first` | Hot water. *No soap* | burnt egg comes off a pan in one stroke | clip-egg | Hot water, and no soap. |
-| b, `mistake` | Please don't *soak* it | a pan stands under water in the sink | take-soak | Please don't soak it overnight. |
+| a, `proof-first` | Hot water. *No soap* | burnt egg comes off a pan in one stroke | clip-egg | You can clean cast iron with hot water, no soap. |
+| b, `mistake` | Please don't *soak* it | a pan stands under water in the sink | take-soak | Please don't leave your cast iron in water all night. |
 Price: 2 takes for the trial, $1.84. Opening b is a third take, $0.92, made after the choice.
 ```
 
-The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated.
+The egg coming off is Una's own clip, because it proves something. The soaking pan and the cloth only show how, so they are generated. Una's own clips carry half of this film. A brand without clips gets [one whole film](../../references/generated-video.md#the-whole-film-in-one-job) from the tool instead, with every beat as a shot of the same job.
 
 ## First two weeks (made-up output)
 | Day | Post | Opening |

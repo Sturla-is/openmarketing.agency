@@ -20,6 +20,7 @@ ENV_REQUIRED = "OMA_SESSION_SANDBOX"  # "required" while the switch is on; anyth
 ENV_RUN_DIR = "OMA_BROKER_DIR"  # private directory (0700) with both sockets, passes and approvals
 ENV_IMAGE = "OMA_SESSION_IMAGE"  # image reference pinned by digest, or an image ID in development
 ENV_INSTALL = "OMA_INSTALL_ID"  # names this install in container labels
+ENV_MEMORY = "OMA_SESSION_MEMORY_MB"  # the owner's memory limit for each session container; unset for the default
 ENV_GATE_PORT = "OMA_BROKER_GATE_PORT"  # loopback TCP port of the gate listener where sockets can't be mounted (macOS)
 ENV_PROXY_PORT = "OMA_BROKER_PROXY_PORT"  # the same for the web proxy
 ENV_HOST_KEY_FILE = "OMA_BROKER_HOST_KEY_FILE"  # the broker's key for the host service
