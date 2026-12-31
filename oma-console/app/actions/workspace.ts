@@ -11,7 +11,7 @@ import { skippedLine } from "@/lib/publications/skip-reasons";
 import type { ComposioSignIn } from "@/lib/campaigns/campaign-tools-view";
 import { completeAgentSetup, needsAgentSetup, requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-keys";
-import { addCampaignToolWithConnection, applyCampaignInstructions, readInstructionsVersion, requestComposioSignIn, saveCampaignInstructions, saveCampaignIntegrationConnection, undoCampaignInstructions, updateCampaignAppLogin, updateCampaignIntegrations, type CampaignInstructions, type InstructionsVersionDetail, type IntegrationBinding } from "@/lib/server/agent/agent-workspace";
+import { addCampaignToolWithConnection, applyCampaignInstructions, currentCampaign, readInstructionsVersion, requestComposioSignIn, saveCampaignInstructions, saveCampaignIntegrationConnection, undoCampaignInstructions, updateCampaignAppLogin, updateCampaignIntegrations, type CampaignInstructions, type InstructionsVersionDetail, type IntegrationBinding } from "@/lib/server/agent/agent-workspace";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 import { prepareCampaignDashboard } from "@/lib/server/results/analytics";
 import { changeCampaignRunState, saveCampaignPlan, syncCampaignAgents, syncCampaignTools, workspaceId, approveWorkspacePublication, listWorkspacePublications, publicationRevision, brandUpdate, knowledgeUpdate, playbookUpdate, saveCampaignConfiguration, saveCampaignMode, saveStandaloneModel, saveWorkspaceRecord, WorkspaceRequestError, type CampaignConfigurationResult, type StandaloneModelResult, type WorkspaceEdit } from "@/lib/server/agent/agent-workspace";
@@ -86,7 +86,7 @@ export async function saveCampaignIntegrationConnectionAction(
 ) {
   return runCampaignAction(id, () => saveCampaignIntegrationConnection(id, {
     revision, integration_id: integrationId, binding,
-  }));
+  }, { latest: true }));
 }
 
 /** Add a tool the agents asked for and reuse a connection another campaign or OMA has for it. */
@@ -95,7 +95,7 @@ export async function reuseCampaignToolAction(
 ) {
   return runCampaignAction(id, () => addCampaignToolWithConnection(id, {
     revision, integration_id: integrationId, binding,
-  }));
+  }, { latest: true }));
 }
 
 /** A link where the person signs in to one of the campaign's tools, or to `another` account of it, made with OMA's own Composio key. */
@@ -115,7 +115,7 @@ export async function updateCampaignToolAction(
 ) {
   return runCampaignAction(id, () => updateCampaignIntegrations(id, {
     revision, integration_id: integrationId, action,
-  }));
+  }, { latest: true }));
 }
 
 export type AppLoginResult = { error?: string; done?: boolean };
@@ -241,7 +241,9 @@ export async function saveBadgeChoiceAction(
   const user = await requireUser();
   requireAgentSetup(user.id);
   try {
-    await saveCampaignMode(id, { revision: form.get("revision"), mode: form.get("mode"), badges: form.get("badges") });
+    // Only the badges change here: checking the tools may have saved to the campaign since the page read it.
+    const { revision, mode } = await currentCampaign(id);
+    await saveCampaignMode(id, { revision, mode: mode ?? form.get("mode"), badges: form.get("badges") });
     return { saved: true };
   } catch (error) {
     return { error: error instanceof WorkspaceRequestError ? error.message : "Couldn’t save your choice. Try again." };

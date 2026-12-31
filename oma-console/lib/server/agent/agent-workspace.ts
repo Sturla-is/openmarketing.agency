@@ -1140,21 +1140,57 @@ export function applyCampaignInstructions(id: string, version: unknown): Promise
   return changeInstructionsVersion(id, "apply", version, "Couldn’t confirm the version was applied. Reload the instructions.");
 }
 
-/** Add a Composio toolkit to the campaign's tools, or remove a tool and its saved source. */
-export async function updateCampaignIntegrations(id: string, input: unknown): Promise<CampaignConfigurationResult> {
+/** The revision and mode a campaign has now, for an owner's change that doesn't depend on what else changed in it. */
+export async function currentCampaign(id: string) {
+  const { configuration } = await editableCampaign(id);
+  return { revision: configuration.revision, mode: configuration.mode };
+}
+
+/** The waits before each new try of a tool change, in milliseconds. */
+const toolChangeWaits = [0, 300, 800, 1500, 2500];
+
+/**
+ * Make one change to a campaign's tools. Checking the tools saves to the campaign as well (accounts found on Composio,
+ * apps OMA installed), so the revision a page shows is often out of date by the time its button is pressed. With
+ * `latest`, the change is then made to the campaign as it is now: the agent applies it to that one tool and keeps
+ * everything else. Without it, the caller has to read the campaign again.
+ */
+async function changeCampaignTools<T>(id: string, seen: string, latest: boolean, change: (revision: string) => Promise<T>): Promise<T> {
+  let at = seen;
+  for (let tries = 0; ; tries++) {
+    try {
+      return await change(at);
+    } catch (error) {
+      const passes = error instanceof WorkspaceRequestError && (error.status === 409 || error.status === 429) && !alreadyDone.test(error.message);
+      if (!latest || !passes) throw error;
+      if (tries === toolChangeWaits.length) throw new WorkspaceRequestError(503, "OMA is still working on this campaign. Try again in a moment.");
+      await new Promise((resolve) => setTimeout(resolve, toolChangeWaits[tries]));
+      at = (await currentCampaign(id)).revision;
+    }
+  }
+}
+
+/** The agent's answers when a tool is already added or removed, as the owner wanted. */
+const alreadyDone = /already (?:part of the campaign|removed)/;
+
+/** Add a Composio toolkit to the campaign's tools, or remove a tool and its saved source. `latest`: see `changeCampaignTools`. */
+export async function updateCampaignIntegrations(id: string, input: unknown, { latest = false } = {}): Promise<CampaignConfigurationResult> {
   const parsed = campaignIntegrationsUpdate.safeParse(input);
   if (!workspaceId.safeParse(id).success || !parsed.success) {
     throw new WorkspaceRequestError(422, "Reload the campaign and choose a tool to add or remove.");
   }
   return withCampaignEdit(id, async () => {
     try {
-      z.object({ revision }).parse(await workspaceRequest(`/workspace/campaigns/${id}/integrations`, parsed.data, "POST"));
+      await changeCampaignTools(id, parsed.data.revision, latest, async (at) => z.object({ revision }).parse(
+        await workspaceRequest(`/workspace/campaigns/${id}/integrations`, { ...parsed.data, revision: at }, "POST")));
       return { staged: true };
     } catch (error) {
+      if (latest && error instanceof WorkspaceRequestError && error.status === 409 && alreadyDone.test(error.message)) return { staged: true };
       const status = error instanceof WorkspaceRequestError ? error.status : 502;
       const message = status === 409 || status === 422
         ? (error as WorkspaceRequestError).message
         : [404, 405, 501].includes(status) ? "Update oma-agent to add or remove campaign tools."
+        : latest && status === 503 ? (error as WorkspaceRequestError).message
         : "Couldn’t confirm the tool change. Refresh before retrying.";
       throw new WorkspaceRequestError(status, message);
     }
@@ -1167,12 +1203,13 @@ const integrationConnectionUpdate = z.strictObject({
 type IntegrationConnectionUpdate = z.infer<typeof integrationConnectionUpdate>;
 
 /** Save one tool's source and return the campaign's new revision; errors carry approved guidance, not upstream text. */
-async function postIntegrationConnection(id: string, update: IntegrationConnectionUpdate) {
+async function postIntegrationConnection(id: string, update: IntegrationConnectionUpdate, latest = false) {
   try {
     const binding = update.binding;
     const admin = binding?.source === "external-mcp" && /^workspace_[a-f0-9]{32}$/.test(binding.endpoint_id)
       ? externalMcpAdminHeaders() : undefined;
-    return z.object({ revision }).parse(await workspaceRequest(`/workspace/campaigns/${id}/integration-connection`, update, "POST", admin)).revision;
+    return await changeCampaignTools(id, update.revision, latest, async (at) => z.object({ revision }).parse(
+      await workspaceRequest(`/workspace/campaigns/${id}/integration-connection`, { ...update, revision: at }, "POST", admin)).revision);
   } catch (error) {
     // Show approved operator guidance, not raw upstream error bodies.
     const status = error instanceof WorkspaceRequestError ? error.status : 502;
@@ -1181,6 +1218,7 @@ async function postIntegrationConnection(id: string, update: IntegrationConnecti
       throw new WorkspaceRequestError(status, error.message);
     }
     const message = status === 409 ? "This campaign changed. Reload it and try again."
+      : latest && status === 503 ? (error as WorkspaceRequestError).message
       : status === 429 ? "Another connection check is running. Try again in a moment."
       : [404, 405, 501].includes(status) ? "This connection couldn’t be found or is no longer supported. Refresh the list and retry."
       : [400, 401, 403, 412, 422].includes(status) ? "Couldn’t verify the selected connection. Check its setup and status, then retry."
@@ -1190,13 +1228,13 @@ async function postIntegrationConnection(id: string, update: IntegrationConnecti
 }
 
 /** Stage the desired connection only. The agent verifies the target and the expected revision. */
-export async function saveCampaignIntegrationConnection(id: string, input: unknown): Promise<CampaignConfigurationResult> {
+export async function saveCampaignIntegrationConnection(id: string, input: unknown, { latest = false } = {}): Promise<CampaignConfigurationResult> {
   const parsed = integrationConnectionUpdate.safeParse(input);
   if (!workspaceId.safeParse(id).success || !parsed.success) {
     throw new WorkspaceRequestError(422, "Choose a valid source and check the connection fields.");
   }
   return withCampaignEdit(id, async () => {
-    await postIntegrationConnection(id, parsed.data);
+    await postIntegrationConnection(id, parsed.data, latest);
     return { staged: true };
   });
 }
@@ -1207,7 +1245,7 @@ const reuseUpdate = z.strictObject({ revision, integration_id: workspaceId, bind
  * Add a tool the campaign doesn't have yet and save the connection the person chose to reuse for it, in one step. If
  * the connection is refused, the tool stays added without a source, so the person can choose another way.
  */
-export async function addCampaignToolWithConnection(id: string, input: unknown): Promise<CampaignConfigurationResult> {
+export async function addCampaignToolWithConnection(id: string, input: unknown, { latest = false } = {}): Promise<CampaignConfigurationResult> {
   const parsed = reuseUpdate.safeParse(input);
   if (!workspaceId.safeParse(id).success || !parsed.success) {
     throw new WorkspaceRequestError(422, "Reload the campaign and choose a connection to use.");
@@ -1216,15 +1254,15 @@ export async function addCampaignToolWithConnection(id: string, input: unknown):
   return withCampaignEdit(id, async () => {
     let added: string;
     try {
-      added = z.object({ revision }).parse(await workspaceRequest(`/workspace/campaigns/${id}/integrations`,
-        { revision: expected, integration_id, action: "add" }, "POST")).revision;
+      added = await changeCampaignTools(id, expected, latest, async (at) => z.object({ revision }).parse(
+        await workspaceRequest(`/workspace/campaigns/${id}/integrations`, { revision: at, integration_id, action: "add" }, "POST")).revision);
     } catch (error) {
       const status = error instanceof WorkspaceRequestError ? error.status : 502;
-      throw new WorkspaceRequestError(status, status === 409 || status === 422 ? (error as WorkspaceRequestError).message
+      throw new WorkspaceRequestError(status, status === 409 || status === 422 || (latest && status === 503) ? (error as WorkspaceRequestError).message
         : "Couldn’t add the tool. Refresh before retrying.");
     }
     try {
-      await postIntegrationConnection(id, { revision: added, integration_id, binding });
+      await postIntegrationConnection(id, { revision: added, integration_id, binding }, latest);
     } catch (error) {
       const message = error instanceof WorkspaceRequestError ? error.message : "Couldn’t confirm the connection change.";
       throw new WorkspaceRequestError(error instanceof WorkspaceRequestError ? error.status : 502,
