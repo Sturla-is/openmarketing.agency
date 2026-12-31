@@ -11,7 +11,7 @@ its card goes on and counts no failure, up to ``BREAK_LIMIT`` times in a row."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import json
@@ -161,6 +161,12 @@ def wait_text(crash: dict) -> str:
     words before it, as for ``kanban_db.USAGE_LIMIT_REQUEUE_ERROR``."""
     note = crash.get("attempt_note")
     return (COMPUTER_BREAK_REQUEUE_ERROR + (f" [{note}]" if note else ""))[:500] if crash.get("computer_break") else ""
+
+
+def why_stopped(stop: Mapping[str, object]) -> str:
+    """What stopped a card so often that OMA paused it, for the sentence on the board (``_stopped_summary``)."""
+    return ("because the computer slept, lost the internet, or OMA was closed" if stop.get("computer_break")
+            else "for example by a restart")
 
 
 def _oma_was_closed(claim_lock: str | None, alive: Callable[[int, str], bool]) -> bool:

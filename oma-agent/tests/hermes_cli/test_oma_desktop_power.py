@@ -22,8 +22,10 @@ from gateway import kanban_watchers_dispatcher, run_bootstrap
 from hermes_cli import desktop_power, kanban_db as kb, kanban_db_dispatch as kbd, kanban_owner_recovery
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_workspace.kanban_projection import progress_task
+from plugins.kanban.dashboard.plugin_api import _compact_task_detail
 
 HOUR = 3600
+REAL_CLAIMER = kb._claimer_id
 PID = 4_100_000  # no Mac or Linux gives out this number
 
 
@@ -319,6 +321,10 @@ def test_a_card_that_never_gets_through_ends_and_says_why(computer, task, monkey
     held = card(task)
     assert held.status == "blocked" and computer.started == desktop_power.BREAK_LIMIT
     assert "Connection refused by the proxy." in held.last_failure_error
+    with connect_closing() as conn:
+        assert _compact_task_detail(conn, held)["stop_summary"] == (
+            "The run was stopped before it finished 10 times in a row, because the computer slept, lost the internet, or "
+            "OMA was closed, so OMA paused the task.")
     assert not progress_task({"id": task, "status": "blocked", "last_failure_error": held.last_failure_error})["waiting"]
 
 
@@ -564,6 +570,25 @@ def test_another_network_changes_nothing_and_another_computer_is_not_this_one(tm
     assert kb._claimer_id() == before and before.endswith(f":{os.getpid()}") and before.startswith(kb._host_prefix())
     monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path / "copy"))
     assert not before.startswith(kb._host_prefix())
+
+
+def test_oma_knows_its_worker_by_the_real_name_of_this_computer(computer, tmp_path, monkeypatch):
+    """The other tests give the computer a made-up name."""
+    monkeypatch.setattr(kb, "_claimer_id", REAL_CLAIMER)
+    monkeypatch.setenv("HERMES_KANBAN_HOME", str(tmp_path / ".hermes"))
+    with connect_closing() as conn:
+        task_id = kb.create_task(conn, title="Write the post", assignee="writer")
+    assert computer.tick().spawned and card(task_id).claim_lock.startswith("this-computer-")
+    monkeypatch.setattr("socket.gethostname", lambda: "another-name.example")
+    computer.sleeps(8 * HOUR)
+    computer.runs(5, beat=task_id)
+    assert card(task_id).status == "running" and computer.signals == [] and computer.started == 1
+    computer.workers.clear()  # it stops in the next sleep
+    computer.power(resumedAt=computer.now())
+    computer.runs(1)
+    assert outcomes(task_id)[0] == "crashed" and card(task_id).consecutive_failures == 0 and computer.started == 2
+    computer.runs(70)  # and a stuck one ends
+    assert computer.signals[0] == (PID + 2, signal.SIGTERM)
 
 
 def test_a_folder_that_cannot_be_read_for_a_moment_changes_no_name(tmp_path, monkeypatch):

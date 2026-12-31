@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
+import re
 import time
 
 import pytest
@@ -99,7 +100,7 @@ def cleared_fact_caches():
 def test_a_boot_has_one_name_whatever_the_clocks_say(cleared_fact_caches, monkeypatch) -> None:
     name = facts.boot_id()
     assert name
-    if not name.startswith("e"):  # made from the clocks, when the system has no name for it
+    if not re.fullmatch(r"e-?\d+", name):  # made from the clocks, when the system has no name for it
         monkeypatch.setattr(time, "time", lambda: 1_000.0)
         monkeypatch.setattr(time, "monotonic", lambda: 9_000_000.0)
         facts.clear_caches()

@@ -14,6 +14,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
+from cron.dispatch_hold import held_because, note_dispatching, note_held, note_held_profiles
+
 logger = logging.getLogger(__name__)
 
 # Cap for exponential tick backoff during fd exhaustion (interval doubled per failure).
@@ -557,7 +559,6 @@ class InProcessCronScheduler(CronScheduler):
         from cron.jobs import clear_ticker_error, record_ticker_error, record_ticker_heartbeat
         from cron.scheduler_ownership import register_ticked_homes
         from hermes_constants import get_process_hermes_home
-        from cron.dispatch_hold import held_because, note_dispatching, note_held
 
         logger.info("In-process cron scheduler started (interval=%ds)", interval)
 
@@ -660,7 +661,6 @@ class InProcessCronScheduler(CronScheduler):
         from cron.scheduler import CronTickYielded, _is_fd_exhaustion
         from cron.jobs import clear_ticker_error, record_ticker_error, record_ticker_heartbeat
         from cron.scheduler_ownership import register_ticked_homes
-        from cron.dispatch_hold import held_because, note_dispatching, note_held_profiles
         from cron.scheduler_preflight import primary_routes_pass
 
         initial_homes = _existing_profile_homes(profile_homes)

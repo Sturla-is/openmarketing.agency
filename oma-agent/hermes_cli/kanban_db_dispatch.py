@@ -1409,8 +1409,8 @@ def _account_crashes(conn: sqlite3.Connection, crash_details: list) -> list[str]
                 },
             )
         elif dead.interrupted:
-            in_break = "computer_break" in dead.event_payload
-            streak = _interrupt_streak(conn, tid, in_break=in_break)
+            in_break = {"computer_break": True} if "computer_break" in dead.event_payload else {}
+            streak = _interrupt_streak(conn, tid, in_break=bool(in_break))
             limit = desktop_power.BREAK_LIMIT if in_break else _INTERRUPT_LIMIT
             if streak < limit:
                 # Already back at its phase with the error stamped; no failure counted.
@@ -1423,7 +1423,7 @@ def _account_crashes(conn: sqlite3.Connection, crash_details: list) -> list[str]
                 force_trip=True,
                 release_claim=False,
                 end_run=False,
-                event_payload_extra={"pid": pid, "claimer": claimer, "interrupted": streak},
+                event_payload_extra={"pid": pid, "claimer": claimer, "interrupted": streak, **in_break},
             )
         elif dead.terminal_provider:
             # A retry cannot heal a revoked credential or a missing model, so
@@ -1522,7 +1522,7 @@ def _stopped_summary(outcome: str, failures: int, payload: Mapping[str, Any]) ->
         return "The AI provider refused this agent's key or model, so OMA stopped the task. Fix the provider, then try again."
     if interrupted := payload.get("interrupted"):
         return (f"The run was stopped before it finished {times(int(interrupted))} in a row, "
-                "for example by a restart, so OMA paused the task.")
+                f"{desktop_power.why_stopped(payload)}, so OMA paused the task.")
     if violations := payload.get("protocol_violations"):
         return f"The agent ended its run without reporting a result {times(int(violations))} in a row, so OMA paused the task."
     if payload.get("systemic"):
