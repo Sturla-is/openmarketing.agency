@@ -128,44 +128,9 @@
 .flow-coffee-cup svg { position: absolute; top: -2px; overflow: visible; fill: none; stroke: #b58a6a; stroke-width: 1.8; stroke-linecap: round; animation: flow-coffee-steam 2s infinite backwards; }
 .flow-coffee-cup svg:nth-of-type(2) { animation-delay: 0.55s; }
 .flow-coffee-cup svg:nth-of-type(3) { animation-delay: 1.1s; }
-/* What OMA is doing: one card that stays put while its lines change. It ends above the boat's flag. */
-.flow-work {
-  display: grid;
-  gap: 10px;
-  box-sizing: border-box;
-  width: 100%;
-  margin-bottom: 14px;
-  padding: 14px;
-  border: 1px solid var(--ds-hairline);
-  border-radius: 16px;
-  background: var(--ds-paper);
-  box-shadow: 0 10px 28px -6px rgba(27, 27, 34, 0.08), 0 1px 2px rgba(27, 27, 34, 0.05);
-}
-.flow-work p { margin: 0; }
-.flow-work-doing { color: var(--ds-ink); font-size: 14px; font-weight: 600; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
-.flow-work-trail { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
-.flow-work-trail li {
-  display: grid;
-  grid-template-columns: 13px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  color: var(--ds-muted);
-  font-size: 12.5px;
-  line-height: 1.4;
-  animation: flow-work-in 0.35s var(--out) both;
-}
-.flow-work-trail li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The newest action, while OMA is at it: a light passes over the words. */
-.flow-work[data-live] .flow-work-trail li:last-child { color: var(--ds-ink); font-weight: 500; }
-.flow-work[data-live] .flow-work-trail li:last-child > span {
-  background: linear-gradient(90deg, var(--ds-ink) 40%, var(--ds-cool) 50%, var(--ds-ink) 60%) 0 0 / 250% 100%;
-  background-clip: text;
-  color: transparent;
-  animation: flow-work-light 2.4s linear infinite;
-}
-.flow-work-total { padding-top: 10px; border-top: 1px solid var(--ds-rule); color: var(--ds-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .flow-thoughts { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.flow-thoughts:empty { display: none; }
+/* While OMA works, the newest bubble ends above the boat's flag. */
+.flow-think:not([data-ready]) .flow-thoughts { margin-bottom: 14px; }
 .flow-thought {
   display: flex;
   align-items: flex-end;
@@ -182,6 +147,8 @@
   overflow-wrap: anywhere;
   animation: flow-thought-in 0.4s cubic-bezier(0.42, 0, 0.58, 1) both;
 }
+/* The newest, while OMA is at it: the corner it speaks from is square. */
+.flow-thought[data-live] { border-bottom-left-radius: 3px; color: var(--ds-ink); font-weight: 500; }
 .flow-thought[data-tone="warning"] { align-items: flex-start; border-color: var(--harbor-peach); background: var(--harbor-peach-top); color: #6a3320; }
 .flow-thought[data-tone="warning"] svg { flex: none; margin-top: 3px; }
 .flow-thought[data-tone="warning"] p, .flow-thought[data-tone="warning"] form { margin: 0; }
@@ -199,7 +166,7 @@
   cursor: pointer;
 }
 .flow-log-open:hover { color: var(--ds-ink); text-decoration: underline; }
-.flow-log { display: grid; gap: 8px; max-height: min(60vh, 520px); margin: 0; padding: 0; overflow-y: auto; color: var(--ds-label); font-size: 13px; list-style: none; }
+.flow-log { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--ds-label); font-size: 13px; list-style: none; }
 .flow-log li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; }
 .flow-log time { font-variant-numeric: tabular-nums; }
 .flow-log li span { color: var(--ds-warm); }
@@ -452,9 +419,13 @@
 .flow-campaign-top strong { overflow: hidden; color: var(--ds-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .flow-campaigns .flow-channels { gap: 6px; }
 .flow-report { max-height: min(70vh, 720px); overflow-y: auto; }
+.flow-read[data-tint] { background: var(--harbor-deep); }
+.flow-log-scroll { max-height: min(60vh, 520px); overflow-y: auto; }
+/* How far it is read, along the dialog's top edge; the dialog's corners clip it. */
+.flow-read { position: absolute; top: 0; left: 0; width: 100%; height: 5px; background: var(--ds-ink); transform: scaleX(var(--read)); transform-origin: 0 50%; pointer-events: none; }
 /* The dialogs still scroll, without a bar over the text. */
-.flow-report, .flow-log { scrollbar-width: none; }
-.flow-report::-webkit-scrollbar, .flow-log::-webkit-scrollbar { display: none; }
+.flow-report, .flow-log-scroll { scrollbar-width: none; }
+.flow-report::-webkit-scrollbar, .flow-log-scroll::-webkit-scrollbar { display: none; }
 
 /* Sailing in, the top bar and the heading fade in as the sea settles (3–4.2s), then the thoughts and the cards. */
 .flow-research-page[data-sail-in] :is(.flow-topbar, .flow-board h1) { animation: ds-fade-in 1.2s cubic-bezier(0, 0, 0.58, 1) 3s both; }
@@ -468,8 +439,48 @@
   45%, 100% { opacity: 0; translate: 0 -8px; }
 }
 @keyframes flow-thought-in { from { opacity: 0; transform: translateY(30px); } }
-@keyframes flow-work-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes flow-work-light { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* A finished step's moment, over the whole page. */
+.flow-party-stage {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 45%, var(--harbor-top), rgba(255, 255, 255, 0.72) 65%);
+  backdrop-filter: blur(6px);
+  animation: flow-party-in 0.3s ease-out both;
+}
+.flow-party-paper { position: absolute; top: 45%; left: 50%; pointer-events: none; }
+.flow-party-paper i { position: absolute; animation: flow-party-paper 3.6s var(--late) both; }
+.flow-party-win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  color: var(--ds-ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+  animation: flow-party-win 0.7s var(--spring) both;
+}
+.flow-party-art { animation: flow-party-art 0.8s 0.1s var(--spring) both; }
+.flow-party-art img { display: block; width: 150px; height: 150px; object-fit: contain; animation: flow-party-float 2.6s 0.9s ease-in-out infinite; }
+.flow-party-win p { margin: 22px 0 8px; font-size: 14px; font-weight: 600; }
+.flow-party-win strong { font-size: clamp(30px, 5vw, 46px); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.flow-party-detail { margin-top: 12px; font-size: 17px; line-height: 1.4; }
+.flow-party-win button { margin-top: 26px; }
+@keyframes flow-party-in { from { opacity: 0; } }
+@keyframes flow-party-win { from { opacity: 0; transform: translateY(40px) scale(0.7); } }
+@keyframes flow-party-art { from { transform: scale(0) rotate(-30deg); } }
+@keyframes flow-party-float { 50% { transform: translateY(-8px); } }
+@keyframes flow-party-paper {
+  0% { opacity: 1; transform: scale(0); animation-timing-function: cubic-bezier(0.1, 0.8, 0.3, 1); }
+  35% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--turn) / 2)); animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 75vh)) rotate(var(--turn)); }
+}
 @keyframes flow-shimmer { 0%, 20% { translate: 0 0; } 100% { translate: 520px 0; } }
 
 @media (max-width: 1240px) {
@@ -481,8 +492,7 @@
   .flow-think { margin-bottom: 0; overflow: visible; mask-image: none; padding-top: 0; }
   .flow-board { max-width: none; padding-top: 0; overflow: visible; }
   .flow-thoughts { flex-direction: row; flex-wrap: wrap; }
-  .flow-work { max-width: 560px; margin-bottom: 0; }
-  .flow-thoughts > .flow-thought:not([data-tone="warning"]):nth-last-child(n + 4) { display: none; }
+  .flow-think[data-ready] .flow-thought:not([data-tone="warning"]):nth-last-child(n + 4) { display: none; }
   .flow-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
@@ -494,7 +504,7 @@
 @media (prefers-reduced-motion: reduce) {
   .flow-meter-pill[data-done], .flow-think-dot, .flow-thought, .flow-card-shimmer, .flow-coffee-mug, .flow-coffee-cup svg { animation: none; }
   .flow-research-page[data-sail-in] :is(.flow-topbar, .flow-board h1, .flow-think, .flow-cards) { animation: none; }
-  .flow-work-trail li, .flow-work[data-live] .flow-work-trail li:last-child > span { animation: none; }
-  .flow-work[data-live] .flow-work-trail li:last-child > span { background: none; color: inherit; }
+  .flow-party-stage, .flow-party-win, .flow-party-art, .flow-party-art img { animation: none; }
+  .flow-party-paper { display: none; }
   .flow-meter-bar > span, .flow-slot { transition: none; }
 }

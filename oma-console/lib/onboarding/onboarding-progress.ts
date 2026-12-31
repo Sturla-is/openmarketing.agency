@@ -68,36 +68,6 @@ export function mergeActivity(feed: FeedItem[], activity: ResearchActivity | und
   return [...feed, ...actions].sort((a, b) => a.at - b.at);
 }
 
-const shownActions = 4;
-const quotes = /^“|”$/g;
-/** Files a site is built from, which the workers read too; nobody knows them as pages. */
-const siteFile = /\/(_next|_nuxt|_astro|cdn-cgi)(\/|$)/;
-
-/**
- * The newest actions, oldest first, each different one once. What an icon already says (opened, searched for) is split
- * off as `verb`, so the page address or the search itself gets the line.
- */
-export function latestActions(activity: ResearchActivity | undefined, count = shownActions) {
-  const newest = new Map<string, { id: string; kind: ActivityKind; verb: string; subject: string }>();
-  for (const { id, kind, text } of [...activity?.items ?? []].reverse()) {
-    if (newest.size === count) break;
-    if (kind === "page" && siteFile.test(text)) continue;
-    const [, verb = "", subject = text] = /^(Opened|Read|Checked|Searched for) (.+)$/.exec(text) ?? [];
-    const plain = subject.replace(quotes, "");
-    const key = `${kind}:${plain.toLowerCase()}`;
-    if (!newest.has(key)) newest.set(key, { id, kind, verb, subject: plain });
-  }
-  return [...newest.values()].reverse();
-}
-
-/** "12 searches · 8 pages read", or "" before there is anything to count. */
-export function workDone(activity: ResearchActivity | undefined) {
-  if (!activity) return "";
-  const { searches, pages } = activity.totals;
-  return [searches && `${searches} ${searches === 1 ? "search" : "searches"}`, pages && `${pages} ${pages === 1 ? "page" : "pages"} read`]
-    .filter(Boolean).join(" · ");
-}
-
 export type LaunchStep = {
   key: string;
   /** A short name for the step, such as "Design system"; a campaign's briefing names its campaign instead. */

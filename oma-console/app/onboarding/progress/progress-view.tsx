@@ -6,10 +6,10 @@
 
 "use client";
 
-import { ArrowRight, FileText, Globe, Heart, Image as ImageIcon, MessageCircle, Search, Sparkles, TriangleAlert, X, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, Heart, Image as ImageIcon, MessageCircle, TriangleAlert, X, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { leaveSetup } from "@/app/actions/leave-setup";
 import { retryProjectSetup } from "@/app/actions/project-setup";
@@ -18,10 +18,10 @@ import {
 } from "@/components/design-system";
 import { captureUsage } from "@/components/shell/product-analytics";
 import { MarkdownContent } from "@/components/documents/workspace-document";
+import { markCelebrated, wasCelebrated, winOf } from "@/lib/onboarding/celebration";
 import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding/onboarding-findings";
-import {
-  latestActions, mergeActivity, workDone, type ActivityKind, type FeedItem, type ResearchStep, type StepId,
-} from "@/lib/onboarding/onboarding-progress";
+import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
+import { plainActions } from "@/lib/onboarding/plain-actions";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 import { DesktopMode, useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
 import { stillStarting } from "@/lib/desktop/plain-words";
@@ -55,7 +55,20 @@ const typicalMs: Record<Exclude<StepId, "campaigns">, number> = {
   brand: 4 * minute, market: 4 * minute, search: 6 * minute, posts: 3.5 * minute, playbook: 5 * minute,
 };
 
-const actionIcons: Record<ActivityKind, LucideIcon> = { page: Globe, search: Search, file: FileText, image: ImageIcon, step: Sparkles };
+const shownBubbles = 5;
+/** How long a celebration stays when nobody closes it. */
+const celebrationMs = 7_000;
+/** Paper thrown from the middle of the screen: each piece has its own way out, turn, size and colour. */
+const paper = ["peach", "mint", "lilac", "sky", "lemon"];
+const confetti = Array.from({ length: 80 }, (_, index) => {
+  const angle = index * 2.4;
+  const reach = 0.35 + ((index * 37) % 65) / 100;
+  return {
+    "--x": `${Math.round(Math.cos(angle) * reach * 52)}vw`, "--y": `${Math.round(Math.sin(angle) * reach * 46 - 8)}vh`,
+    "--turn": `${(index % 2 ? 1 : -1) * (300 + (index * 53) % 500)}deg`, "--late": `${(index * 29) % 260}ms`,
+    width: 8 + index % 4 * 2, height: index % 3 ? 14 : 9, borderRadius: index % 5 ? 2 : 99, background: `var(--harbor-${paper[index % 5]}-deep)`,
+  } as CSSProperties;
+});
 const shownPosts = 3;
 const shownChannels = 6;
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -122,7 +135,8 @@ export function ProgressView({ initial, site, desktop = false }: {
         </main>
       </div>
       {report && <FullReport step={report} onClose={() => setReport(null)} />}
-    </div></DesktopMode.Provider>
+    </div>
+    {!confirmed && <Celebration steps={steps} findings={found} paused={report !== null} onReport={openReport} />}</DesktopMode.Provider>
   );
 }
 
@@ -179,7 +193,8 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
   const thoughts: { id: string; text: string }[] = ready
     ? [...(progress?.feed ?? []).filter(({ tone }) => tone === "done").slice(-5).map(({ id, text }) => ({ id, text })),
       { id: "ready", text: "Your plan is ready. Next, I’ll turn it into campaign ideas for you to pick and draft." }]
-    : [];
+    : plainActions(progress?.activity, site, shownBubbles).map((text) => ({ id: text, text }));
+  if (!ready && !thoughts.length && doing) thoughts.push({ id: "doing", text: doing });
 
   const log = ready ? mergeActivity(progress?.feed ?? [], progress?.activity) : [];
 
@@ -192,9 +207,16 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
         </p>
         {log.length > 0 && <ActivityLog items={log} showTimes={now !== null} />}
       </div>
-      {!ready && <Working doing={doing} activity={progress?.activity} live={waiting} />}
       <ol className="flow-thoughts" aria-live="polite">
-        {thoughts.map(({ id, text }) => <li key={id} className="flow-thought"><span>{text}</span></li>)}
+        {thoughts.map(({ id, text }, index) => {
+          const live = waiting && index === thoughts.length - 1;
+          return (
+            <li key={id} className="flow-thought" data-live={live || undefined}>
+              <span>{text}</span>
+              {live && <span className="flow-typing" aria-hidden="true"><i /><i /><i /></span>}
+            </li>
+          );
+        })}
         <Alerts progress={progress} offline={offline} problem={problem} look={look} site={site} />
       </ol>
       {ready && (
@@ -206,28 +228,77 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, site }:
   );
 }
 
-/** The research in one card: what OMA is after now, its latest actions on a line each, and how much it has done. */
-function Working({ doing, activity, live }: { doing: string; activity: OnboardingProgress["activity"]; live: boolean }) {
-  const actions = latestActions(activity);
-  const total = workDone(activity);
-  if (!doing && !actions.length) return null;
+/** Brings a step's card into view, wherever the board is scrolled to. */
+function scrollToCard(id: StepId) {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(`flow-card-${id}`)?.closest("li")?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+}
+
+/**
+ * A finished step takes the whole screen for a moment: its picture, the best thing it found, and confetti. Each is
+ * celebrated once, when someone is looking: what finished while they were away waits, and only the newest of it plays.
+ * However it closes, the board then scrolls to the card that finished.
+ */
+function Celebration({ steps, findings, paused, onReport }: {
+  steps: ResearchStep[]; findings: ReadonlyMap<FindingStep, Finding>; paused: boolean; onReport: (step: FindingStep) => void;
+}) {
+  const [showing, setShowing] = useState<StepId | null>(null);
+  const caughtUp = useRef(false);
+  const findingOf = (id: StepId) => findings.get(id === "campaigns" ? "playbook" : id);
+  const finished = steps.filter(({ id, state }) => state === "done" && (id === "campaigns" ? findingOf(id)?.campaigns?.length : findingOf(id)))
+    .sort((a, b) => (a.completedAt ?? 0) - (b.completedAt ?? 0)).map(({ id, completedAt }) => `${id}:${completedAt ?? ""}`).join(" ");
+
+  useEffect(() => {
+    if (showing || paused || !finished) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const celebrate = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "visible") { caughtUp.current = false; return; }
+      timer = setTimeout(() => {
+        const news = finished.split(" ").filter((key) => !wasCelebrated(key));
+        const next = caughtUp.current ? news[0] : news.at(-1);
+        for (const key of caughtUp.current ? news.slice(0, 1) : news) markCelebrated(key);
+        caughtUp.current = true;
+        if (next) setShowing(next.split(":")[0] as StepId);
+      }, 700);
+    };
+    celebrate();
+    document.addEventListener("visibilitychange", celebrate);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", celebrate); };
+  }, [finished, paused, showing]);
+
+  useEffect(() => {
+    if (!showing) return;
+    const close = () => { setShowing(null); scrollToCard(showing); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    const timer = setTimeout(close, celebrationMs);
+    window.addEventListener("keydown", onKey);
+    return () => { clearTimeout(timer); window.removeEventListener("keydown", onKey); };
+  }, [showing]);
+
+  const finding = showing && findingOf(showing);
+  const win = !finding ? null : showing === "campaigns"
+    ? { title: "Your marketing plan is ready", detail: `${campaignCount(finding.campaigns?.length ?? 0)} to pick from` } : winOf(finding);
   return (
-    <div className="flow-work" data-live={live || undefined}>
-      {doing && <p className="flow-work-doing">{doing}</p>}
-      {actions.length > 0 && (
-        <ol className="flow-work-trail" aria-label="Latest actions">
-          {actions.map(({ id, kind, verb, subject }) => {
-            const Icon = actionIcons[kind];
-            return (
-              <li key={id} title={`${verb} ${subject}`.trim()}>
-                <Icon size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{verb && <span className="sr-only">{verb} </span>}{subject}</span>
-              </li>
-            );
-          })}
-        </ol>
+    <div role="status" className="flow-party" data-on={win ? "" : undefined}>
+      {showing && win && (
+        <div key={showing} className="flow-party-stage" data-tint={looks[showing].tone} onClick={() => { setShowing(null); scrollToCard(showing); }}>
+          <span className="flow-party-paper" aria-hidden="true">{confetti.map((style, index) => <i key={index} style={style} />)}</span>
+          <div className="flow-party-win">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a decorative picture from public/ */}
+            <span className="flow-party-art"><img src={findingArt[looks[showing].art].src ?? undefined} alt="" /></span>
+            <p>{looks[showing].title} done</p>
+            <strong>{win.title}</strong>
+            {win.detail && <span className="flow-party-detail">{win.detail}</span>}
+            <Cushion asChild tone="coal" size="control">
+              {/* Its click also closes the moment, like one anywhere else. The campaigns have no report: their card is it. */}
+              <button type="button" onClick={() => { if (showing !== "campaigns" && finding?.report) onReport(finding.step); }}>
+                {showing === "campaigns" ? "See the campaigns" : "See what I found"}<ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </Cushion>
+          </div>
+        </div>
       )}
-      {total && <p className="flow-work-total">{total}</p>}
     </div>
   );
 }
@@ -514,6 +585,18 @@ function PostTile({ post }: { post: PostPreview }) {
   );
 }
 
+/** What scrolls in a dialog, with how far it is read as a line along the dialog's top edge, in the step's colour. */
+function DialogScroll({ className, tone, children }: { className: string; tone?: HarborTone; children: ReactNode }) {
+  const [read, setRead] = useState(0);
+  return (
+    <>
+      <span className="flow-read" data-tint={tone} aria-hidden="true" style={{ "--read": read } as CSSProperties} />
+      <div className={className} onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) =>
+        setRead(Math.min(1, Math.max(0, scrollTop / Math.max(1, scrollHeight - clientHeight))))}>{children}</div>
+    </>
+  );
+}
+
 /** A step's whole report, loaded when it opens. */
 function FullReport({ step, onClose }: { step: FindingStep; onClose: () => void }) {
   const [report, setReport] = useState<{ markdown?: string; error?: string } | null>(null);
@@ -530,11 +613,11 @@ function FullReport({ step, onClose }: { step: FindingStep; onClose: () => void 
   }, [step]);
   return (
     <HarborDialog title={reportTitle[step]} onClose={onClose} width="wide">
-      <div className="flow-report">
+      <DialogScroll className="flow-report" tone={looks[step].tone}>
         {report === null ? <p className="flow-card-quiet"><span className="ds-ring" style={{ "--ring-size": "13px" } as CSSProperties} aria-hidden="true" /> Opening…</p>
           : report.error ? <p className="flow-card-quiet">{report.error}</p>
             : <MarkdownContent text={report.markdown!} />}
-      </div>
+      </DialogScroll>
     </HarborDialog>
   );
 }
@@ -550,14 +633,16 @@ function ActivityLog({ items, showTimes }: { items: FeedItem[]; showTimes: boole
       <button type="button" className="flow-log-open" onClick={() => setOpen(true)}>See everything OMA did</button>
       {open && (
         <HarborDialog title="Everything OMA did" onClose={() => setOpen(false)}>
-          <ol className="flow-log">
-            {[...items].reverse().map((item) => (
-              <li key={item.id}>
-                <time dateTime={new Date(item.at).toISOString()}>{showTimes ? clock.format(item.at) : ""}</time>
-                <span>{item.text}</span>
-              </li>
-            ))}
-          </ol>
+          <DialogScroll className="flow-log-scroll">
+            <ol className="flow-log">
+              {[...items].reverse().map((item) => (
+                <li key={item.id}>
+                  <time dateTime={new Date(item.at).toISOString()}>{showTimes ? clock.format(item.at) : ""}</time>
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ol>
+          </DialogScroll>
         </HarborDialog>
       )}
     </>

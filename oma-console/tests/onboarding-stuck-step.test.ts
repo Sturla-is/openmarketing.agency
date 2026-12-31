@@ -8,6 +8,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
+import { markCelebrated, wasCelebrated, winOf } from "../lib/onboarding/celebration";
+import type { Finding } from "../lib/onboarding/onboarding-findings";
+import { plainActions } from "../lib/onboarding/plain-actions";
 import { setupLaterCookie } from "../lib/onboarding/setup-later";
 
 const require = createRequire(import.meta.url);
@@ -91,23 +94,60 @@ test("the research says how many steps are done, and never how long is left", (t
   for (const html of [starting, running]) assert.doesNotMatch(html, /\d+ ?m(in|inutes)?\b|remaining/);
 });
 
-test("OMA's work shows as its goal, each different action once with the newest last, and what it adds up to", (t) => {
+test("OMA's work shows as up to five plain sentences, and what it is after before there is any", (t) => {
   stub(t, "server-only", {});
   const { ProgressView } = require("../app/onboarding/progress/progress-view.tsx") as typeof import("../app/onboarding/progress/progress-view");
-  const texts = [["search", "Searched for “first”"], ["search", "Searched for “adlume”"], ["page", "Opened adlume.example"], ["search", "Searched for “Adlume”"],
-    ["file", "Writing market.md"], ["page", "Checked adlume.example/_next/static/a1"], ["page", "Read producthunt.com/products/adlume"]];
-  const html = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: {} as never },
-    createElement(ProgressView, { site: "example.com", initial: {
-      phase: "researching", setupRun: "active", site: "example.com", brandName: null, feed: [], campaigns: [],
-      steps: [{ id: "market", label: "Market", state: "running", now: "Sizing your market", startedAt: 1, completedAt: null, problem: "" }],
-      activity: { items: texts.map(([kind, text], index) => ({ id: String(index), at: index + 1, card: "market", kind, text })),
-        totals: { pages: 1, searches: 3, files: 1, images: 0 } },
-    } as unknown as OnboardingProgress })));
-  assert.match(html, /flow-work-doing">Sizing your market</);
-  const trail = /<ol class="flow-work-trail"[^]*?<\/ol>/.exec(html)![0];
-  assert.deepEqual([...trail.matchAll(/title="([^"]+)"/g)].map(([, title]) => title),
-    ["Opened adlume.example", "Searched for Adlume", "Writing market.md", "Read producthunt.com/products/adlume"]);
-  assert.match(html, />3 searches · 1 page read</);
+  const bubbles = (texts: string[][]) => {
+    const html = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: {} as never },
+      createElement(ProgressView, { site: "example.com", initial: {
+        phase: "researching", setupRun: "active", site: "example.com", brandName: null, feed: [], campaigns: [],
+        steps: [{ id: "market", label: "Market", state: "running", now: "Sizing your market", startedAt: 1, completedAt: null, problem: "" }],
+        activity: { items: texts.map(([kind, text], index) => ({ id: String(index), at: index + 1, card: "market", kind, text })),
+          totals: { pages: 0, searches: 0, files: 0, images: 0 } },
+      } as unknown as OnboardingProgress })));
+    return [...html.matchAll(/class="flow-thought"[^>]*><span>([^<]*)</g)].map(([, text]) => text);
+  };
+  assert.deepEqual(bubbles([]), ["Sizing your market"]);
+  assert.deepEqual(bubbles([["search", "Searched for “first”"], ["search", "Searched for “second”"], ["search", "Searched for “third”"], ["page", "Opened example.com"], ["file", "Writing market.md"],
+    ["page", "Checked example.com/_next/static/a1"], ["page", "Read producthunt.com/products/adlume"]]),
+  ["Looking up second", "Looking up third", "Writing up your market", "Reading your website", "Looking at Product Hunt"]);
+});
+
+test("a finished step is celebrated once, and again when it runs again", (t) => {
+  const store = new Map<string, string>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: {
+    getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } } } });
+  t.after(() => { if (before) Object.defineProperty(globalThis, "window", before); else Reflect.deleteProperty(globalThis, "window"); });
+  assert.equal(wasCelebrated("brand:5"), false);
+  markCelebrated("brand:5");
+  assert.equal(wasCelebrated("brand:5"), true);
+  assert.equal(wasCelebrated("brand:9"), false);
+  assert.deepEqual([...store.values()], ['["brand:5"]']);
+});
+
+test("a win says only what was found", () => {
+  const win = (fields: Partial<Finding>) => winOf({ step: "brand", title: "", summary: "", tags: [], groups: [], ...fields });
+  assert.deepEqual(win({ tags: ["Website", "Blog", "X", "YouTube", "Instagram"] }), { title: "Found you in 5 places", detail: "Website, Blog, X and 2 more" });
+  assert.deepEqual(win({ tags: ["Website", "Blog", "X", "YouTube"] }), { title: "Found you in 4 places", detail: "Website, Blog, X and YouTube" });
+  assert.deepEqual(win({ step: "market", stats: [{ value: "$97.2B", label: "US footwear", note: "" }] }), { title: "$97.2B", detail: "US footwear" });
+  assert.deepEqual(win({ step: "market" }), { title: "Your market is mapped", detail: "" });
+  assert.deepEqual(win({ step: "posts", summary: "Collected 6 posts across 3 platforms. More." }),
+    { title: "Your posts are in", detail: "Collected 6 posts across 3 platforms." });
+  assert.deepEqual(win({ step: "playbook", title: "Competitor ads, decoded" }), { title: "Your playbook is written", detail: "Competitor ads, decoded" });
+});
+
+test("plain sentences for the pages and searches of a run", () => {
+  const say = (kind: "page" | "search", text: string) =>
+    plainActions({ items: [{ id: "1", at: 1, card: "market", kind, text }], totals: { pages: 0, searches: 0, files: 0, images: 0 } }, "example.com", 3)[0];
+  assert.equal(say("page", "Opened docs.example.com/start"), "Reading your help pages");
+  assert.equal(say("page", "Read example.com/pricing"), "Reading your pricing page");
+  assert.equal(say("page", "Opened notexample.com/pricing"), "Reading notexample.com");
+  assert.equal(say("page", "Checked en.wikipedia.org/wiki/Advertising"), "Looking at Wikipedia");
+  assert.equal(say("search", "Searched for “2025”"), "Searching the web");
+  assert.equal(say("search", "Searched for “ad research tools”"), "Looking up ad research tools");
+  assert.equal(say("search", "Searched for “Meta Ad Library all ads Europe DSA October 2026 requirement”"),
+    "Looking up Meta Ad Library all ads");
 });
 
 test("the campaigns card names every campaign of the plan, in its order", (t) => {
