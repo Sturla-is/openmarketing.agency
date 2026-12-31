@@ -22,7 +22,7 @@ For every event and property, see [Everything OMA sends to PostHog](./posthog-ev
 | **Property** | A detail of that event | `platform = linkedin`, `hours_since_draft = 2.5` |
 | **Person** | One OMA installation, not a human. On the website and docs, one browser | A random ID, such as `0c9b0d42-…` |
 | **Insight** | One saved chart | "New installations per week" |
-| **Dashboard** | A page of insights | "OMA: Activation" |
+| **Dashboard** | A page of insights | "OMA 01 · Getting started" |
 
 Events come in three kinds:
 
@@ -39,7 +39,7 @@ Many clicks with few results mean something is in people's way.
 
 | In PostHog's sidebar | Use it to |
 | --- | --- |
-| **Dashboards** | See how OMA is doing. Start here |
+| **Dashboards** | See how OMA is doing. Open "OMA 00 · Start here" |
 | **Activity** | Watch single events arrive, newest first |
 | **People and groups** | Open one installation and read its whole story |
 | **Product analytics** | Make a chart of your own |
@@ -48,68 +48,43 @@ Many clicks with few results mean something is in people's way.
 
 ## The dashboards, chart by chart
 
-Open **Dashboards**. Ours start with "OMA:".
+Open **Dashboards**. Ours are numbered, and each answers one question. Every one has a note on top, then big numbers for the last
+7 days against the 7 before, then the charts.
 
-### OMA: Activation
-
-*Do new installations get as far as a published post?*
-
-| Chart | Read it as | Worry when |
-| --- | --- | --- |
-| How far real installations get | How many installations reached each stage. **The best chart to start with** | One stage loses far more than the others |
-| From first start to first published post | The same as a strict funnel: each step counts only after the one before | See [Traps](#traps) before you trust a 0 |
-| New installations per week | First starts. Includes ones that stopped within minutes | It grows while "Used over 30 minutes" doesn't |
-| Setup steps that failed | Saving a model, channel or tool went wrong | One bar stands out |
-| Plays people start | Which campaigns people choose | |
-| Hours from first start to first published post | The median, fastest and slowest | The median rises |
-| Chat activity errors; Errors per day, by issue | What broke, per day | A line that stays up for days. One peak is often one installation |
-
-### OMA: Retention
-
-*Do they keep using it?*
-
-| Chart | Read it as | Worry when |
-| --- | --- | --- |
-| Installations still running, week by week | Each row is the group that started its first campaign that week. Week 1 is how many of them still ran OMA a week later | The Week 1 column falls from row to row |
-| Active installations per week | One line for all that ran OMA, one for those with a campaign running | The gap between the two grows |
-| Versions in use | Each color is a version | Old versions don't shrink after a release |
-
-### OMA: Draft quality
-
-*Is what the agents write good enough?*
-
-| Chart | Read it as | Worry when |
-| --- | --- | --- |
-| What owners do with drafts | New drafts against approved, edited and skipped | Skipped gets close to approved |
-| Why drafts are skipped | The reasons owners pick | One reason leads: that is what to fix in the writing |
-| Hours until a draft is approved | The median, by kind | It rises: owners stopped looking, or have to think too long |
-| How publishing ends | Published, held for the owner, or failed | Held and failed grow |
-| Publications that failed or were held, per day | The same trouble, day by day | More than 2 a day: an alert is set for it |
-
-### OMA: AI cost
-
-*What does it cost to run?*
-
-| Chart | Read it as | Worry when |
-| --- | --- | --- |
-| AI spend per week, by model | Everyone's spend together, estimated in US dollars | It jumps. Then check "AI cost per installation": one heavy installation can be most of it |
-| What a published post costs | All spend divided by published posts | It rises |
-| AI cost per installation, 90 days | `median_usd` is what a typical one spends. `highest_usd` close to `total_usd` means one installation is nearly all of it | The median rises |
-| Main model of each installation | What people choose | |
-| How agent tasks end, by model | Finished against failed | A model with a large share of the failures and a small share of the finished |
-
-### OMA: Website traffic
-
-*Do visitors become installations?*
-
-| Chart | Read it as |
+| Your question | Dashboard |
 | --- | --- |
-| Visitors per day | The website and the docs together |
-| Where visitors come from | `$direct` typed the address or came from an app. Our own addresses are people moving between our pages |
-| Landing page to copied install command | Of those who opened the landing page, how many copied the command within a day |
-| Most read docs pages | What people need help with |
+| How is OMA doing? | [OMA 00 · Start here](https://us.posthog.com/project/836393/dashboard/2585467) |
+| Do new installations reach a published post? | [OMA 01 · Getting started](https://us.posthog.com/project/836393/dashboard/2543106) |
+| Do they get through onboarding? | [OMA 02 · Onboarding](https://us.posthog.com/project/836393/dashboard/2585470) |
+| Which pages and buttons do people use? | [OMA 03 · Using the Console](https://us.posthog.com/project/836393/dashboard/2585472) |
+| Which campaigns do they run? | [OMA 04 · Campaigns](https://us.posthog.com/project/836393/dashboard/2585473) |
+| Is the writing good, and does it go out? | [OMA 05 · Drafts and publishing](https://us.posthog.com/project/836393/dashboard/2543109) |
+| Do the agents finish their work? | [OMA 06 · Agents at work](https://us.posthog.com/project/836393/dashboard/2585475) |
+| What does it cost? | [OMA 07 · AI cost](https://us.posthog.com/project/836393/dashboard/2543110) |
+| What do people connect, and does it work? | [OMA 08 · Tools, channels and AI clients](https://us.posthog.com/project/836393/dashboard/2585476) |
+| What breaks? | [OMA 09 · Problems](https://us.posthog.com/project/836393/dashboard/2585482) |
+| Do people stay? | [OMA 10 · Do people stay](https://us.posthog.com/project/836393/dashboard/2543107) |
+| Do visitors install it? | [OMA 11 · Website and docs](https://us.posthog.com/project/836393/dashboard/2543111) |
 
-**OMA: Local testing** holds our own test installations, which the others leave out. "Your starter dashboard" came with PostHog.
+**OMA 99 · Our own tests** holds our test installations, which the others leave out. "Your starter dashboard" came with PostHog.
+
+### What to look at first on each
+
+| Dashboard | Look at | Worry when |
+| --- | --- | --- |
+| 01 | How far real installations get: how many reached each stage | One stage loses far more than the others |
+| 02 | From onboarding to a running campaign | One step has most of the drop |
+| 03 | Pages most people use; Buttons people press; Pages with angry clicks (several quick clicks in one place) | A page has many angry clicks: something there doesn't react |
+| 04 | Plays people start, beside Plays people pause | A play is paused about as often as it is started |
+| 05 | What owners do with drafts, then Why drafts are skipped | Skipped gets close to approved, or more than 2 posts a day fail or are held (an alert is set for it) |
+| 06 | How tasks end, per day, then Which agents fail | One role has most of the failures |
+| 07 | AI cost per installation, 90 days: `median_usd` is a typical one | `highest_usd` is close to `total_usd`: one installation is nearly all of it, so the total says little |
+| 08 | Tools people connect, beside Tools that fail to connect | A tool fails more often than it connects |
+| 09 | Errors per day, by issue | A line stays up for days. One tall peak is often one installation |
+| 10 | Installations still running, week by week: each row started its first campaign that week, and Week 1 is how many still ran OMA a week later | The Week 1 column falls from row to row |
+| 11 | Landing page to copied install command | Visitors grow and copies don't |
+
+Some charts stay empty until installations update to the release that sends their event. Their description says so.
 
 ## How to read each kind of chart
 
@@ -178,8 +153,8 @@ More are in [Insights to build](./product-analytics.md#insights-to-build).
 
 - **A new event is empty until people update.** It starts with the release that has it, and only for installations on that version.
   Everything before stays 0. Break down by `oma_version` to see who can send it.
-- **A 0 in a funnel can mean "not counted", not "nobody".** The strict Activation funnel asks for `owner_registered`, and older versions
-  didn't count an account made with `oma register`. Everything after that step is then 0 too. Use "How far real installations get".
+- **A 0 in a funnel can mean "not counted", not "nobody".** In a funnel, everything after an
+  event that older versions didn't send is 0 too. `owner_registered` is one: accounts made with `oma register` weren't counted before.
 - **Small numbers jump.** With 4 installations, one is 25%. Look at who they are instead of the percentage.
 - **First starts include our own early tests** from 22 December 2026, before they were marked.
 - **One person can be several humans, or one human several persons:** a team shares an installation, and someone who reinstalls is new.
@@ -190,8 +165,8 @@ More are in [Insights to build](./product-analytics.md#insights-to-build).
 
 ## Every week, in ten minutes
 
-1. **Activation → How far real installations get:** which stage loses the most? That is the week's problem to solve.
+1. **01 → How far real installations get:** which stage loses the most? That is the week's problem to solve.
 2. **Follow one installation** that stopped there. What was the last thing it did?
-3. **Draft quality → What owners do with drafts,** then the reasons for skipping.
-4. **Retention → Week 1:** is the newest full row better than the one above?
-5. **Error tracking:** anything new that more than one installation has?
+3. **05 → What owners do with drafts,** then the reasons for skipping.
+4. **10 → Week 1:** is the newest full row better than the one above?
+5. **09, then Error tracking:** anything new that more than one installation has?

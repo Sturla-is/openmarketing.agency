@@ -110,10 +110,8 @@ In PostHog (project `836393`):
 
 [How to read OMA in PostHog](./posthog-guide.md) explains each chart, and how to make your own.
 
-Five are built in the project, without development installs: [Activation](https://us.posthog.com/project/836393/dashboard/2543106),
-[Retention](https://us.posthog.com/project/836393/dashboard/2543107), [Draft quality](https://us.posthog.com/project/836393/dashboard/2543109),
-[AI cost](https://us.posthog.com/project/836393/dashboard/2543110) and [Website traffic](https://us.posthog.com/project/836393/dashboard/2543111).
-Survey answers are under **Surveys**, errors under **Error tracking**.
+Twelve are built in the project, numbered, each for one question and without development installs. Begin with
+[OMA 00 · Start here](https://us.posthog.com/project/836393/dashboard/2585467), which links to the others. Survey answers are under **Surveys**, errors under **Error tracking**.
 
 ## Insights to build
 
