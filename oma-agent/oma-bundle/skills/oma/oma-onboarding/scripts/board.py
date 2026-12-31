@@ -1024,6 +1024,8 @@ def _campaign(home: Path, *args: str) -> dict:
 def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
     from hermes_cli.oma_campaigns import setup_questions
     from hermes_cli.oma_campaigns.install import _install_lock
+    from hermes_cli.oma_workspace.errors import WorkspaceError
+    from hermes_cli.oma_workspace.schedules import follow_setup_answers
 
     # Campaign Tools can save a source after the plan was staged. Read the draft
     # under the same lock as Connect so promotion cannot replace that choice.
@@ -1045,7 +1047,13 @@ def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
         if answers:
             setup_questions.apply(home, staged, answers)
         _dump(record, staged)
-        if answers:
+    if answers:
+        # The planner may have declared another schedule. What fails here is tried again when Campaign Tools opens.
+        try:
+            follow_setup_answers(home / "oma", staged["id"])
+        except (OSError, ValueError, YAMLError, WorkspaceError) as error:
+            print(f"The schedules of {staged['id']} can't follow the setup answers yet: {error}", file=sys.stderr)
+        else:
             setup_questions.mark(home, staged["id"], "applied", answers)
 
 

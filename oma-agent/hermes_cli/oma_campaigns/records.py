@@ -127,6 +127,7 @@ def _shown(record: dict, *notes: str) -> str:
 def campaign_record(campaign_id: str | None) -> str:
     """A campaign's saved record: a campaign agent's own, or for the default agent any campaign's and any draft."""
     from .publications import PublicationError, _agent_campaign
+    from .setup_questions import described, saved
 
     try:
         home, own, _ = _agent_campaign()
@@ -138,7 +139,9 @@ def campaign_record(campaign_id: str | None) -> str:
         raise ValueError("Give the campaign's ID.")
     path = _campaign_config_path(_campaigns_dir(home), wanted)
     try:
-        return _shown(read_mapping(path))
+        record = read_mapping(path)
+        answers = described(home, record, saved(home, record) or {})
+        return _shown(record, *(f"Answered at the setup: {item['question']} {item['answer']}" for item in answers))
     except FileNotFoundError:
         raise ValueError(f"There is no campaign {wanted!r}, and no draft of it.") from None
 

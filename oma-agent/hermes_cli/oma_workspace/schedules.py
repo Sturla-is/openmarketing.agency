@@ -15,6 +15,7 @@ from cron.jobs import ONESHOT_GRACE_SECONDS
 from cron.jobs_time import normalize_timezone
 from cron.unreachable_retry import waiting_for_credits
 from hermes_cli.config_backend import ConfigBackendUnavailable, require_file_tooling
+from hermes_cli.oma_campaigns import setup_questions
 from hermes_cli.oma_campaigns.install import _install_lock, _status
 from hermes_cli.oma_campaigns.role_jobs import (CONTROL_JOBS, JobInProgress, check_new_schedule,
                                                role_job_definition, role_job_source, save_role_schedule)
@@ -30,6 +31,8 @@ from .paths import managed_path, open_directory, read_file, replace_file
 _AGENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _CAMPAIGN_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _REVISION = re.compile(r"[a-f0-9]{64}")
+_ONCE_A_DAY = re.compile(r"(\d{1,2} \d{1,2}) \* \* (\*|[0-7](?:[,-][0-7])*)")
+_WEEKDAYS = {1: "2", 2: "1,4", 3: "1,3,5", 4: "1,2,4,5", 5: "1-5", 6: "1-6", 7: "*"}  # cron's days, by runs a week
 
 
 def _text(value, limit=None):
@@ -330,3 +333,45 @@ def update_campaign_schedule(root: Path, campaign_id: str, agent_id: str, job_id
         raise WorkspaceError(422, str(error) if type(error) is ValueError else "Enter a valid schedule.") from None
     except (RuntimeError, sqlite3.Error):
         raise WorkspaceError(503, "Could not update the agent's native schedule.") from None
+
+
+def _runs_a_week(days: str) -> int:
+    if days == "*":
+        return 7
+    spans = [part.split("-") for part in days.split(",")]
+    return sum(int(span[-1]) - int(span[0]) + 1 for span in spans)
+
+
+def _at_cadence(schedule: str, cadence: str, seed: str) -> str:
+    """*schedule* with as many runs a week as *cadence* says. It keeps its time of day, and its days when they fit."""
+    runs = {"daily": 7, "weekly": 1}.get(cadence) or int(cadence.partition("/")[0])
+    if (daily := _ONCE_A_DAY.fullmatch(schedule.strip())) is not None:
+        if _runs_a_week(daily[2]) == runs:
+            return schedule
+        time = daily[1]
+    else:
+        spread = int(sha256(seed.encode()).hexdigest(), 16)
+        time = f"{spread % 60} {7 + spread // 60 % 12}"
+    return f"{time} * * {_WEEKDAYS[runs]}"
+
+
+def follow_setup_answers(root: Path, campaign_id: str) -> None:
+    """Run the campaign's jobs as often as the owner's setup answers say, whatever its plan declared. A job that no
+    agent of the campaign has is left out."""
+    with open_directory(managed_path(root, "campaigns", campaign_id)) as folder:
+        campaign = _record(read_file(folder)[0], campaign_id)
+    for job_id, cadence in setup_questions.cadences(root.parent, campaign).items():
+        for agent_id in campaign_fields(campaign, campaign_id)["agents"]:
+            try:
+                with open_directory(managed_path(root, "agents", agent_id)) as folder:
+                    source = read_file(folder)[0]
+            except FileNotFoundError:
+                continue
+            job = _declarations(_record(source, agent_id), agent_id).get(job_id)
+            if job is None:
+                continue
+            schedule = _at_cadence(str(job.get("schedule") or ""), cadence, f"{campaign_id}|{job_id}")
+            if schedule != job.get("schedule"):
+                update_campaign_schedule(root, campaign_id, agent_id, job_id, {
+                    "revision": sha256(source).hexdigest(), "schedule": schedule,
+                    "timezone": job.get("timezone"), "repeat": job.get("repeat")})

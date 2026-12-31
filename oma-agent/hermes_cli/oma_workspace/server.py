@@ -65,7 +65,7 @@ from .onboarding import (
 from . import document_design
 from .paths import MAX_FILE_SIZE, managed_path, open_directory, open_relative_file, read_file, relative_path, replace_file
 from .process import run_campaign_command
-from .schedules import campaign_lifecycle_projection, campaign_schedule, project_schedule, update_campaign_schedule
+from .schedules import campaign_lifecycle_projection, campaign_schedule, follow_setup_answers, project_schedule, update_campaign_schedule
 
 
 COLLECTIONS = ("brands", "playbooks", "campaigns", "agents")
@@ -2025,8 +2025,9 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
 
 
 def settle_setup_answers(root, campaign_id, edit_lock):
-    """Bring an installed campaign's tools in line with what the owner answered while or after it was installed. Answers
-    given earlier are in its plan already. Once done it is not done again, so the owner's later changes to the tools stay."""
+    """Bring an installed campaign's tools and schedules in line with what the owner answered while or after it was
+    installed. Answers given earlier are in its plan already. Once done it is not done again, so the owner's later
+    changes stay."""
     home = root.parent
     data = read_saved_campaign(root, campaign_id)
     answers = setup_questions.unused(home, data, "applied")
@@ -2043,6 +2044,13 @@ def settle_setup_answers(root, campaign_id, edit_lock):
         # An empty list, or no connection, drops the saved field; a missing one would keep it.
         return {connection_state.CONNECTIONS: {}, tool_groups.FIELD: [], **proposed}
 
+    try:
+        with edit_lock:
+            follow_setup_answers(root, campaign_id)
+    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
+        if getattr(error, "status", None) == 409 and data.get("lifecycle_state") == "paused":
+            return  # Another operation holds the campaign; the next look tries again.
+        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers: {error}", file=sys.stderr)
     try:
         persist_integration_connection(root, campaign_id, edit_lock, revised, None, None, None, None)
     except WorkspaceError as error:

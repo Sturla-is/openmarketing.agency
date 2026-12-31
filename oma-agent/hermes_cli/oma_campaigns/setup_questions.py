@@ -3,8 +3,8 @@
 A play lists its ``questions``, each with options to pick from. An option names the tools it stands for, so an answer
 decides about every tool its question names: the picked ones are part of the campaign and the others are not. A question
 left open changes nothing. An option can also ``install`` one of OMA's own apps, which the Console does once the owner
-picked it. The answers are saved beside the campaign in ``setup-answers.json``, which only the Workspace
-API writes.
+picked it, and say how often ``jobs`` of the play run (``oma_workspace.schedules.follow_setup_answers``). The answers
+are saved beside the campaign in ``setup-answers.json``, which only the Workspace API writes.
 
 The campaign's plan can be written before, while or after the owner answers, so two markers beside the answers say which
 of them were used: ``applied`` by the campaign's tools, ``planned`` by its plan. Each holds the digest of those answers,
@@ -15,6 +15,7 @@ from collections.abc import Iterable, Mapping
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 
 from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.connection_state import (
@@ -31,7 +32,8 @@ MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-plann
 CLOSED = ".setup-answers-closed"  # the campaign started once, so its questions are not asked any more
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
 _QUESTION_KEYS = {"id", "ask", "multiple", "after", "only", "options"}
-_OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install"}
+_OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install", "jobs"}
+_CADENCE = re.compile(r"daily|weekly|[1-7]/week")
 
 Answers = dict[str, list[str]]
 
@@ -41,7 +43,7 @@ Answers = dict[str, list[str]]
 
 def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
     if not isinstance(option, Mapping):
-        return [f"{where}: must be a mapping {{id, label, tools, optional, alone, install}}"]
+        return [f"{where}: must be a mapping {{id, label, tools, optional, alone, install, jobs}}"]
     found = [f"{where}: unknown field {key!r}" for key in option if key not in _OPTION_KEYS]
     ident, label, tools = option.get("id"), option.get("label"), option.get("tools", [])
     if not isinstance(ident, str) or not matches(IDENTIFIER, ident) or ident in seen:
@@ -59,6 +61,10 @@ def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
         found.append(f"{where}: install must be one of the option's tools that is an app of OMA ({', '.join(sorted(CONNECTORS))})")
     if option.get("optional") and not tools:
         found.append(f"{where}: optional is about the option's tools, and it has none")
+    jobs = option.get("jobs", {})
+    if not isinstance(jobs, Mapping) or any(not matches(IDENTIFIER, job) or not matches(_CADENCE, cadence)
+                                            for job, cadence in jobs.items()):
+        found.append(f"{where}: jobs must map jobs of the play to daily, weekly or N/week")
     return found
 
 
@@ -109,7 +115,7 @@ def play_questions(home: Path, config: dict) -> list[dict]:
              "options": [{"id": option["id"], "label": option["label"].strip(),
                           "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
                           "optional": option.get("optional", False), "alone": option.get("alone", False),
-                          **({"install": option["install"]} if "install" in option else {})}
+                          **{key: option[key] for key in ("install", "jobs") if key in option}}
                          for option in question["options"]]} for question in authored]
     return found if hosts_apps() else _without_hosting(found)
 
@@ -146,6 +152,13 @@ def installs(home: Path, config: dict) -> set[str]:
     answers = saved(home, config) or {}
     return {option["install"] for question in play_questions(home, config) for option in _picked(question, answers)
             if "install" in option}
+
+
+def cadences(home: Path, config: dict) -> dict[str, str]:
+    """How often the owner's answers let jobs of the play run, by job ID."""
+    answers = saved(home, config) or {}
+    return {job: cadence for question in play_questions(home, config) for option in _picked(question, answers)
+            for job, cadence in option.get("jobs", {}).items()}
 
 
 def checked(questions: list[dict], answers: object) -> Answers:

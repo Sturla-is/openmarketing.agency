@@ -1,5 +1,5 @@
 id: product-social
-version: 18
+version: 19
 name: Showcase and Stories
 summary: Show what a brand sells (a physical product, an app or files, or work done for people) and tell small stories about it, in vertical videos (Reels, Shorts and TikToks), carousels and single images. One function for each kind makes the videos in changing types, from the brand's own photos, clips, files and screens and from generated pictures and clips, and now and then as a 3D film or a drawn story with a character, a problem and a turn. The owner sets how many are stories. Every video starts from a finished script, moves, has licensed music and is compared with the brand's own pictures before it is saved for approval. Answer the comments, send orders, bookings and refunds to private support, change the mix by what people watch and save, and each week look for formats that are rising and make the brand's own version of one.
 ideas: [4, 67, 68, 72, 77, 79, 80, 83, 84, 85, 86, 89, 91, 126]
@@ -21,7 +21,7 @@ time_to_signal: Views, watch time and saves from the first week; which topics wo
 
 requires:
   - {channel: instagram, mode: write, fallback: assisted, note: "Reels, carousels, single images and comment replies, from a professional account."}
-  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each post where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner says yes to the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations: leave it out until then."}
+  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each post where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner picks a paid level in the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations and sets how often the scan runs: leave the tool out until then."}
   - {channel: youtube, mode: write, fallback: assisted, note: "Shorts only, each with its cover, and comment replies."}
   - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "New comments, views, watch time and average view duration."}
   - {channel: tiktok, mode: write, fallback: assisted, optional: true, note: "Vertical videos and photo posts. The brand connects its own TikTok app, and TikTok takes files only from a link on the domain verified in that app (rules, TikTok)."}
@@ -54,10 +54,12 @@ questions:
       - {id: usd-50, label: $50}
       - {id: usd-100, label: $100}
   - id: trend-research
-    ask: "Use GetAnyAPI to find rising videos? It costs up to $2 a month."
+    ask: How much trend research? Prices are GetAnyAPI's most in a month. More also uses more of your AI.
     options:
-      - {id: "yes", label: "Yes, use it", tools: [getanyapi]}
-      - {id: "no", label: "No, free pages only"}
+      - {id: "no", label: "Free: once a week", jobs: {trend-scan: weekly}}
+      - {id: light, label: "Light: once a week, $1", tools: [getanyapi], jobs: {trend-scan: weekly}}
+      - {id: "yes", label: "Standard: twice a week, $1.50", tools: [getanyapi], jobs: {trend-scan: 2/week}}
+      - {id: deep, label: "Deep: every day, $4", tools: [getanyapi], jobs: {trend-scan: daily}}
   - id: visits
     ask: How do you count visits to your site?
     options:
@@ -85,7 +87,7 @@ roster:
     untrusted_input: true
     skills: [content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, digital-product-video, service-video, story-video]
   - role: scout
-    does: "Every day, finds video formats that are rising in the brand's trade and in trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md). Keeps a format only when it beat its own accounts, several accounts did it, it is still new, and it passes the gates for fit, safety and what the team can make. Writes trends.md: each format in its own words with links and numbers, and how this brand would fill it. Copies nothing, posts nothing."
+    does: "On each scan, as often as the owner's research level says, finds video formats that are rising in the brand's trade and in trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md). Keeps a format only when it beat its own accounts, several accounts did it, it is still new, and it passes the gates for fit, safety and what the team can make. Writes trends.md: each format in its own words with links and numbers, and how this brand would fill it. Copies nothing, posts nothing."
     per_run: "trends.md with up to 5 formats to use, each with the links of the videos that were watched, the ratio to the account's usual views, the function and video type, and a last day to use it; or an empty list that says what was searched."
     toolsets: [file, web, vision, skills, memory, kanban, integrations]
     reads: [instagram, youtube, tiktok]
@@ -114,7 +116,7 @@ roster:
     skills: [scheduling-and-queue, platform-specs-and-validation]
 
 deliverables:
-  - {id: trends, what: "The formats rising now with links and numbers, each with how this brand would fill it", cadence: daily, owner: scout, approval: none}
+  - {id: trends, what: "The formats rising now with links and numbers, each with how this brand would fill it", cadence: 2/week, owner: scout, approval: none}
   - {id: script, what: "The finished script of one video: its function and type, facts with sources, beats, words on screen, what happens, the pictures it uses, mood", cadence: per_event, owner: writer, approval: none}
   - {id: reel, what: "Instagram Reel, 9:16, 10 to 60 seconds, with sound and a cover", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
   - {id: short, what: "YouTube Short, 9:16, 10 to 60 seconds, its own cut of the Reel's idea", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
@@ -145,9 +147,9 @@ jobs:
     max_items: 25
   - id: trend-scan
     owner: scout
-    cadence: daily
+    cadence: 2/week
     checks:
-      - Rising formats in the day's trade (the brand's own, or one beside it) on TikTok, Reels and Shorts, each against its account's usual views
+      - Rising formats in the brand's own trade and in one beside it, on TikTok, Reels and Shorts, each against its account's usual views
       - The "Watching" entries, and entries whose last day has passed or that were used
       - "Which video types the material allows now, from the material list"
     max_items: 25
@@ -199,8 +201,12 @@ limits:
   max_fix_rounds_per_video: 3
   max_send_backs_per_video: 2
   max_trend_ideas_per_week: 1
+  max_trend_ideas_per_week_deep: 2
   max_trend_usd_first_research: 0.5
-  max_trend_usd_per_day: 0.05
+  max_trend_usd_per_scan: 0.1
+  max_trend_usd_per_month_light: 1
+  max_trend_usd_per_month_standard: 1.5
+  max_trend_usd_per_month_deep: 4
   max_generated_pictures_per_post: 4
   max_generated_clips_per_video: 2
   max_paid_jobs_per_whole_film: 2
@@ -245,7 +251,7 @@ flow:
   goal: "People see your product in short videos and pictures, and come to buy or sign up."
   loop: "Next week"
   steps:
-    - {title: "Trends", text: "Finds video formats that are rising in your trade and fit your brand.", agent: scout, glyph: trends, when: "Daily", handoff: "Formats to try"}
+    - {title: "Trends", text: "Finds video formats that are rising in your trade and fit your brand.", agent: scout, glyph: trends, when: "Twice a week", handoff: "Formats to try"}
     - {title: "Plan", text: "Picks what is new, and the idea people would watch to the end.", agent: orchestrator, glyph: plan, when: "Daily", handoff: "Ideas"}
     - {title: "Scripts", text: "Writes the story and what the voice says before any video is made.", agent: writer, glyph: script, when: "Per video", handoff: "Script"}
     - {title: "Videos and images", text: "Makes each one from your pictures and generated ones, and checks it.", agent: video-maker, glyph: video, when: "Per post", handoff: "Drafts"}
@@ -256,7 +262,7 @@ plan:
   - Collect the facts and the material list, choose the functions and the tier from the material, ask once for what is missing, and look at what every channel already shows.
   - "Reserve the first 2 posts for each channel in the next 3 days, then keep the tier's week. A video is about one named thing: a new product or feature first, then a question about one, then one that had no video yet. At most 1 in 4 video ideas is about the brand itself, each with a new angle. No subject comes twice in a row."
   - "Make the posts of the planning card before the approval time it names, each in this order: finished script, go-ahead, video, check, post saved for approval. A connected video tool makes the whole video from the script when the limit holds it. One video at a time."
-  - "A Reel, a Short and, when TikTok is on, a TikTok share one idea and go out as different cuts. The next idea takes another video type, drawn stories come as often as the story mix says, and at most one idea a week comes from the scout's trend list. Every video is vertical and at most a minute long."
+  - "A Reel, a Short and, when TikTok is on, a TikTok share one idea and go out as different cuts. The next idea takes another video type, drawn stories come as often as the story mix says, and at most one idea a week (two on the Deep research level) comes from the scout's trend list. Every video is vertical and at most a minute long."
   - "Answer comments as they arrive. Orders, accounts, bookings, prices for one person, health questions, refunds and complaints go to private support."
   - "Each week, compare every post with the median of its format, by topic and video type, and change the mix only by the verdicts."
 

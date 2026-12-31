@@ -1,5 +1,5 @@
 id: ugc
-version: 7
+version: 8
 name: Creator-Style Product Videos
 summary: Make short vertical videos in which hands or a made-up presenter show the product to the camera, for Instagram Reels, TikTok and YouTube Shorts. Each idea is one body with 2 or 3 different openings that go out as separate posts days apart; the review names the opening that held people, and the ideas after it start from it. The first video is a trial in both versions with a written quote, and nothing is paid for before the owner says yes. A folder of finished files is kept for the owner's own ads; the play never buys ads.
 notice: Making the videos costs money. You see a price and set a monthly budget before anything is paid for.
@@ -25,7 +25,7 @@ time_to_signal: Views and watch time from the first week; the first comparison o
 
 requires:
   - {channel: instagram, mode: write, fallback: assisted, note: "Reels with their covers, and comment replies, from a professional account."}
-  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each Reel where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner says yes to the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations: leave it out until then."}
+  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each Reel where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner picks a paid level in the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations and sets how often the scan runs: leave the tool out until then."}
   - {channel: youtube, mode: write, fallback: assisted, note: "Shorts with their covers, and comment replies."}
   - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "New comments, views and average view duration."}
   - {channel: tiktok, mode: write, fallback: assisted, optional: true, note: "Vertical videos. The brand connects its own TikTok app, and TikTok takes files only from a link on the domain verified in that app (rules, TikTok)."}
@@ -56,10 +56,11 @@ questions:
       - {id: usd-80, label: $80}
       - {id: usd-150, label: $150}
   - id: trend-research
-    ask: "Use GetAnyAPI to find rising videos? It costs up to $2 a month."
+    ask: How much trend research? Prices are GetAnyAPI's most in a month. More also uses more of your AI.
     options:
-      - {id: "yes", label: "Yes, use it", tools: [getanyapi]}
-      - {id: "no", label: "No, free pages only"}
+      - {id: "no", label: "Free: once a week", jobs: {trend-scan: weekly}}
+      - {id: light, label: "Light: once a week, $1", tools: [getanyapi], jobs: {trend-scan: weekly}}
+      - {id: "yes", label: "Standard: twice a week, $1.50", tools: [getanyapi], jobs: {trend-scan: 2/week}}
   - id: visits
     ask: How do you count visits to your site?
     options:
@@ -87,7 +88,7 @@ roster:
     untrusted_input: true
     skills: [ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting]
   - role: scout
-    does: "Every day, finds creator-style videos and ads that are rising in the brand's trade and in 2 or 3 trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md): openings of the first 3 seconds, ways to show a product, the questions and mistakes people write in public comments, and the openings that brands keep paying for. When product-social runs for the same brand, starts from its list instead of paying for the same reads twice. Drops every idea that needs a customer, a test or a claim we don't have. Copies nothing, posts nothing, makes nothing."
+    does: "On each scan, as often as the owner's research level says, finds creator-style videos and ads that are rising in the brand's trade and in 2 or 3 trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md): openings of the first 3 seconds, ways to show a product, the questions and mistakes people write in public comments, and the openings that brands keep paying for. When product-social runs for the same brand, starts from its list instead of paying for the same reads twice. Drops every idea that needs a customer, a test or a claim we don't have. Copies nothing, posts nothing, makes nothing."
     per_run: "trends.md with up to 5 ideas to use, each with its opening, body and ending in our own words, the links of the videos that were watched with their numbers, the ugc-video type and version, the real product material it needs, and a last day to use it; or an empty list that says what was searched."
     toolsets: [file, web, vision, skills, memory, kanban, integrations]
     reads: [instagram, youtube, tiktok]
@@ -117,7 +118,7 @@ roster:
 
 deliverables:
   - {id: trial, what: "One script made in both versions, hands and presenter, after the owner said yes to the written quote; the owner keeps one", cadence: once, owner: video-maker, approval: per_item}
-  - {id: trends, what: "The creator-style openings and formats rising now with links and numbers, each with how this brand would fill it", cadence: daily, owner: scout, approval: none}
+  - {id: trends, what: "The creator-style openings and formats rising now with links and numbers, each with how this brand would fill it", cadence: 2/week, owner: scout, approval: none}
   - {id: script, what: "The script of one idea: one body, 2 or 3 openings, facts with sources, type and version, the real material it uses, and the quote", cadence: 1/week, owner: writer, approval: none}
   - {id: takes, what: "The generated takes of one idea, each compared with the real photos and written in the take ledger", cadence: 1/week, owner: video-maker, approval: none}
   - {id: reel, what: "Instagram Reel, 9:16, 12 to 60 seconds: the body with one of its openings", cadence: 3/week, owner: video-maker, approval: batch, standing_ok: true}
@@ -143,10 +144,10 @@ jobs:
     max_items: 30
   - id: trend-scan
     owner: scout
-    cadence: daily
+    cadence: 2/week
     checks:
       - The list of the brand's product-social campaign, when there is one, before any paid read
-      - Rising creator-style openings and ways to show a product in the day's trade (the brand's own, or one beside it), each against its account's usual views
+      - Rising creator-style openings and ways to show a product in the brand's own trade and in one beside it, each against its account's usual views
       - Openings in the top ads that brands have kept running
       - Questions and mistakes that people write in public comments under such videos
       - The "Watching" entries, and entries whose last day has passed or that were used
@@ -209,8 +210,10 @@ limits:
   max_retakes_per_video: 2
   days_to_wait_for_the_trial_choice: 3
   max_trend_usd_first_research: 0.5
-  max_trend_usd_per_day: 0.05
-  max_trend_usd_per_day_with_a_shared_list: 0.03
+  max_trend_usd_per_scan: 0.1
+  max_trend_usd_per_scan_with_a_shared_list: 0.06
+  max_trend_usd_per_month_light: 1
+  max_trend_usd_per_month_standard: 1.5
   max_trend_ideas_per_month: 2
   max_scout_openings_per_idea: 1
   max_fix_rounds_per_video: 3
@@ -266,7 +269,7 @@ flow:
   goal: "People see your product shown to the camera, and you learn which opening makes them stay."
   loop: "Next idea"
   steps:
-    - {title: "Scouting", text: "Finds openings and formats that are rising in your trade.", agent: scout, glyph: trends, when: "Daily", handoff: "Openings to try"}
+    - {title: "Scouting", text: "Finds openings and formats that are rising in your trade.", agent: scout, glyph: trends, when: "Twice a week", handoff: "Openings to try"}
     - {title: "Next idea", text: "Picks one idea with 2 or 3 openings, starting from what held people.", agent: orchestrator, glyph: experiment, when: "Weekly", handoff: "The idea"}
     - {title: "Script", text: "Writes the whole video first: story, voice, words, shots and price.", agent: writer, glyph: script, when: "Per idea", handoff: "Full script"}
     - {title: "Videos", text: "Makes the whole video from it with your tool, and checks every shot.", agent: video-maker, glyph: video, when: "Per post", handoff: "Drafts"}
@@ -277,7 +280,7 @@ plan:
   - "Collect the facts, the real photos and any clips of real people with their written yes; agree with the other campaigns on the accounts who posts on which day and who answers comments."
   - "Trial: one script in both versions, `hands` and `presenter`. The written quote and the monthly budget go to the owner first; nothing is paid for before the yes. The owner keeps one; without a choice it is `hands`."
   - "Each week one new idea at most: script, go-ahead, film, check, cuts, post. The video tool makes the whole film from the finished script when the budget holds it. One body with 2 or 3 openings, each opening its own post, at least 2 days apart on an account, and never the same file twice."
-  - "Every day the scout looks for rising openings; at most one of an idea's openings and two ideas a month come from its list. An empty list holds nothing back."
+  - "On each scan (twice a week, or once on the Free and Light research levels) the scout looks for rising openings; at most one of an idea's openings and two ideas a month come from its list. An empty list holds nothing back."
   - "Each week, compare the openings of one idea with each other at 7 days, name the winner by the one rule, and start a coming idea from it. After 4 ideas without a winner, change the idea, not the opening."
   - "Stay inside the owner's budget: a price before each paid call, a line in the log after it, stop at 90 %. Keep the finished files in a folder for the owner's own ads, and buy none."
 

@@ -73,14 +73,14 @@ def test_only_the_role_that_reads_nothing_from_strangers_has_a_terminal():
 def test_the_scout_hands_over_ideas_inside_its_caps_and_nothing_waits_for_it():
     scout = ROLES["scout"]
     assert {"integrations", "vision"} <= set(scout["toolsets"]) and "ugc-video" in scout["skills"]
-    assert [(job["id"], job["cadence"]) for job in PLAY["jobs"] if job["owner"] == "scout"] == [("trend-scan", "daily")]
+    assert [(job["id"], job["cadence"]) for job in PLAY["jobs"] if job["owner"] == "scout"] == [("trend-scan", "2/week")]
     assert "`getanyapi`" in str(PLAY["requires"]) and integration_catalog()["getanyapi"]["instant"] is True
 
     rules = _section("The scout's list")
     guide = (CAMPAIGNS / "references/trend-scouting.md").read_text(encoding="utf-8")
     assert "trend-scouting.md#for-ugc)" in rules and "GETANYAPI_TIKTOK_TOP_ADS_SEARCH" in _section("For UGC", guide)
     assert "trend-scouting.md#two-scouts-in-one-brand)" in rules
-    shared, alone, first = (LIMITS[f"max_trend_usd_{name}"] for name in ("per_day_with_a_shared_list", "per_day", "first_research"))
+    shared, alone, first = (LIMITS[f"max_trend_usd_{name}"] for name in ("per_scan_with_a_shared_list", "per_scan", "first_research"))
     assert 0 < shared < alone < first
     assert all(f"${amount:.2f}" in rules for amount in (shared, alone, first))
     assert float(re.search(r"--budget (\d\.\d+)", rules)[1]) <= shared
