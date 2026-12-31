@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { putConsole } from '../src/payload.mjs';
 import { storeVersion } from '../src/steps.mjs';
-import { forgetWindowsFolders, linkTree, LONGEST, spellings, tooLong } from '../src/windows-payload.mjs';
+import { forgetWindowsFolders, linkTree, LONGEST, programFolders, spellings, tooLong } from '../src/windows-payload.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'oma-windows-')), here = dirname(dirname(fileURLToPath(import.meta.url)));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -28,6 +28,12 @@ test('the package names the app as Partner Center has it, and its manifest leave
   assert.equal(manifest.split('${version}').length, 2, 'build.mjs fills in the version once');
   assert.match(manifest, /TaskId="OMA" Enabled="false"/, 'the app never starts with Windows unless the person wants it');
   for (const name of ['StoreLogo', 'Square44x44Logo', 'Square150x150Logo', 'Wide310x150Logo']) assert.ok(existsSync(join(here, 'windows', 'appx', `${name}.png`)), name);
+});
+
+test('the programs of a tool are found, also when the list of the agent says nothing about them', () => {
+  const git = { entry: 'git-2-win32-x64', env: { PATH: ['{{store}}\\git-2-win32-x64\\cmd', '{{store}}\\git-2-win32-x64\\usr\\bin'] } };
+  assert.deepEqual(programFolders(git), ['git-2-win32-x64/cmd', 'git-2-win32-x64/usr/bin']);
+  assert.deepEqual(programFolders({ entry: 'uv-1-win32-x64', env: {} }), ['uv-1-win32-x64']);
 });
 
 test('the payload is put in place as the same files, and a link in it is an error', () => {

@@ -31,6 +31,9 @@ export function linkTree(from, to) {
 const remove = (...paths) => paths.forEach(path => rmSync(path, { recursive: true, force: true }));
 function replaceFile(file, text) { remove(file); writeFileSync(file, text); }
 
+/** The folders with a tool's programs, in the folder of the tools. The agent's list names none for a tool whose programs are in its own folder. */
+export const programFolders = ({ entry, env }) => (env.PATH ?? [`{{store}}/${entry}`]).map(path => slashes(path).replace('{{store}}/', ''));
+
 function putAgent(out, built, revision) {
   const agent = join(out, 'agent');
   linkTree(built, agent);
@@ -43,8 +46,7 @@ function putAgent(out, built, revision) {
   remove(join(agent, 'uv-cache.hpkg'));
   const folder = name => join(tools, facts.packages[name].entry);
   remove(join(folder('ffmpeg'), 'doc'), join(folder('ffmpeg'), 'bin', 'ffplay.exe'));
-  // The folders with each tool's programs, as the agent's own list has them.
-  const programs = name => facts.packages[name].env.PATH.map(path => slashes(relative(out, path.replace('{{store}}', tools))));
+  const programs = name => programFolders(facts.packages[name]).map(path => slashes(relative(out, join(tools, path))));
   return { runtime, folder, programs };
 }
 
