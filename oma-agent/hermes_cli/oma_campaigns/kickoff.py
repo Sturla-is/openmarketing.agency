@@ -22,6 +22,11 @@ from hermes_cli.oma_campaigns.plan_hold import open_instructions, open_review
 from hermes_cli.oma_campaigns.source import kickoff_owner
 
 AUTHOR = "oma-kickoff"
+# A role runs one card at a time, and a busy server starts the rest later: by priority, then age. First come the owner's
+# instructions and the first tasks that wait for no other task, then the setup of watchers and analytics, then everything
+# else (priority 0). Set up last, they waited half an hour behind each follow-up and message that came in meanwhile. This
+# also holds for a tool that is connected later: until its watcher runs, nobody notices what people write there.
+FIRST_PRIORITY, SETUP_PRIORITY = 2, 1
 _TITLE_LENGTH = 80
 
 
@@ -65,10 +70,11 @@ def _create(conn: sqlite3.Connection, campaign: dict, board: str, *, key: str, f
     """Put the kickoff on the board; tasks that wait for no other task wait for *first*."""
     created: list[str] = []
     for number, item in enumerate(campaign["kickoff"], 1):
+        parents = _parents(item, number, created)
         created.append(kanban_db.create_task(
             conn, board=board, assignee=kickoff_owner(campaign["id"], item["owner"]), created_by=AUTHOR,
             title=_title(item), body=item["task"].strip(), workspace_kind="scratch",
-            parents=_parents(item, number, created) or first,
+            parents=parents or first, priority=0 if parents else FIRST_PRIORITY,
             idempotency_key=f"{key}:{number}"))
 
 

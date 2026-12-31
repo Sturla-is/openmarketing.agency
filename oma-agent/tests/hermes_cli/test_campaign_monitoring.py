@@ -180,6 +180,7 @@ def test_automatic_monitoring_cards_store_user_facing_summaries(home, monkeypatc
             test_ids = kb.child_ids(conn, write)
             assert set(tasks) == {write, repair, *test_ids}
             [test] = test_ids
+            assert tasks[write].priority == tasks[test].priority > 0, "a busy server starts them before newer work"
             assert tasks[write].user_summary == "Set up automatic data collection for the campaign's planned metrics."
             assert tasks[test].user_summary == "Check the collected numbers against their sources and save the first results."
             assert tasks[repair].user_summary == "Fix the missing or failing data collectors so campaign metrics update again."
