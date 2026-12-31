@@ -34,6 +34,9 @@ OMA_LEAD_ONLY_SKILLS = frozenset({
 # What a campaign's team lead gets beyond its teammates: talking to other campaigns (which the default agent shares),
 # planning its posts, learning, applying the owner's instructions, its activity watchers and its analytics.
 OMA_LEAD_SKILLS = frozenset({"oma-campaign-comms"}) | OMA_LEAD_ONLY_SKILLS
+# What a scout may share with the default agent. OMA adds it only to scouts that look for trends (``with_role_skills``);
+# any other scout has it only when its own record lists it.
+OMA_SCOUT_SKILLS = frozenset({"oma-video-research"})
 OMA_MAINTENANCE_ONLY_SKILLS = frozenset({"oma-operations"})
 OMA_ANALYST_SKILLS = frozenset({
     "analytics-dataset", "ga4-analytics", "google-search-analytics", "composio-analytics", "social-media-analytics",
@@ -43,6 +46,13 @@ OMA_SKILL_INVENTORY = ".oma-managed.json"
 # bundle skills point all roles at oma-campaigns' channel rules, references and plays. Campaign profiles read them
 # from the shared bundle; the skill itself (SKILL.md, scripts) stays the default profile's.
 OMA_SHARED_GUIDANCE = {"oma-campaigns": frozenset({"channels", "references", "plays"})}
+
+
+def role_skills(agent_id: str) -> frozenset[str]:
+    """The reserved skills that a campaign role may have after all."""
+    if agent_id.endswith("__orchestrator"):
+        return OMA_LEAD_SKILLS
+    return OMA_SCOUT_SKILLS if agent_id.endswith("__scout") else frozenset()
 
 
 @lru_cache(maxsize=16)
@@ -81,8 +91,8 @@ def profile_excluded_skills(home: Path | None = None, *, include_pruned: bool = 
         starters = OMA_MAINTENANCE_ONLY_SKILLS
     else:
         excluded = OMA_DEFAULT_ONLY_SKILLS | OMA_MAINTENANCE_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS
-        if resolved.parent == root / "profiles" and resolved.name.endswith("__orchestrator"):
-            excluded -= OMA_LEAD_SKILLS
+        if resolved.parent == root / "profiles":
+            excluded -= role_skills(resolved.name)
         if resolved.name.endswith("__analyst"):
             from hermes_cli.oma_campaigns.analytics_cron import analyst_profile
 

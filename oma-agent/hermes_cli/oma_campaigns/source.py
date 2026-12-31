@@ -7,8 +7,8 @@ from typing import Literal
 
 import hermes_yaml as yaml
 from agent.skill_selection import (
-    OMA_ANALYST_SKILLS, OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_LEAD_SKILLS, OMA_MAINTENANCE_ONLY_SKILLS,
-    OMA_RETIRED_LEAD_SKILLS,
+    OMA_ANALYST_SKILLS, OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_MAINTENANCE_ONLY_SKILLS,
+    OMA_RETIRED_LEAD_SKILLS, role_skills,
 )
 from hermes_constants import PROFILE_ID_RE
 from hermes_cli.oma_campaigns.bundle import HUMANIZER_SKILL, bundle_dir
@@ -16,6 +16,7 @@ from hermes_cli.oma_campaigns.schema import validate_record
 from tools.skill_usage import read_skill_name
 
 DEFAULT_CAMPAIGN_MODE = "approve"
+TREND_SKILL = "trend-jacking"  # the scouts of video campaigns have it, other scouts don't
 PUBLICATION_APPROVAL_GUIDANCE = (
     "OMA assigns delivery only after the exact revision is approved. Do not request another approval."
 )
@@ -174,13 +175,15 @@ def _job_ids(value: object, context: str) -> list[str]:
     return _names([job.get("id") for job in value], f"{context}.jobs")
 
 
-def with_lead_skills(agent_id: str, names: list[str]) -> list[str]:
+def with_role_skills(agent_id: str, names: list[str]) -> list[str]:
     """A team lead's ``oma_skills`` always include the skills for learning and other campaigns, and never one OMA
-    retired (team leads installed before then still list it)."""
-    if not agent_id.endswith("__orchestrator"):
+    retired (team leads installed before then still list it). A scout that looks for trends always has the skill that
+    the guide for it (oma-campaigns, references/trend-scouting.md) works with."""
+    if agent_id.endswith("__orchestrator"):
+        names = [name for name in names if name not in OMA_RETIRED_LEAD_SKILLS]
+    elif TREND_SKILL not in names:
         return names
-    kept = [name for name in names if name not in OMA_RETIRED_LEAD_SKILLS]
-    return [*kept, *(name for name in sorted(OMA_LEAD_SKILLS) if name not in kept)]
+    return [*names, *(name for name in sorted(role_skills(agent_id)) if name not in names)]
 
 
 def without_lead_only_skills(names: list[str]) -> list[str]:
@@ -212,9 +215,8 @@ def resolve_agent_skills(names: object, agent_id: str, index: dict[str, list[Pat
     excluded = OMA_DEFAULT_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS | OMA_MAINTENANCE_ONLY_SKILLS
     if not agent_id.endswith("__analyst"):
         excluded |= OMA_ANALYST_SKILLS
-    if agent_id.endswith("__orchestrator"):
-        excluded -= OMA_LEAD_SKILLS
-    selected = with_lead_skills(agent_id, [*authored, *(name for name in defaults if name not in authored)])
+    excluded -= role_skills(agent_id)
+    selected = with_role_skills(agent_id, [*authored, *(name for name in defaults if name not in authored)])
     return resolve_skills(selected, agent_id, index, excluded=excluded)
 
 

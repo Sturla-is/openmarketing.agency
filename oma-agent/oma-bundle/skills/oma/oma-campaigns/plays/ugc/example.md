@@ -34,7 +34,7 @@ plans:
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
 | orchestrator | the next 3 days reserved, booked and queued, one question to the owner, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | ugc-video, media-shelf, voice-builder, content-calendar, analytics-and-reporting |
-| scout | trends.md with up to 5 openings or formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | ugc-video, trend-jacking, hook-writer |
+| scout | trends.md with up to 5 openings or formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | oma-video-research, ugc-video, trend-jacking, hook-writer |
 | writer | one complete script with its price, the verdict on a film, or one saved post | file, web, vision, skills, memory, kanban, integrations | ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer |
 | video-maker | the film of one idea from its script, the cuts on the card, each passed by the check, or the updated ad files | file, terminal, vision, skills, memory, kanban, integrations | ugc-video, physical-product-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design |
 | publisher | each approved video live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
@@ -98,7 +98,7 @@ The egg coming off is Una's own clip, because it proves something. The soaking p
 | Next Monday | Reel: "Does chain mail scratch?", type `answer` | a, `question` from the scout's list |
 
 - **Booking:** Una approved Wednesday's Reel a day late, so the orchestrator tried Friday. The shelf refused it, "product-social at 2027-02-05T12:00:00+01:00", and the Reel went out on Thursday, three days after the first.
-- **The scout** read product social's list first and took over one format. Over the next three days it used 26 reads of its own and added an opening it saw in four cookware accounts and in two ads that had run for weeks: the question is written on a sticky note on the product. In our words: "A note on the thing asks what everybody asks." Type `answer`, version `hands`, material `photo-links-front`, use by 19 February. It dropped "I threw out all my sponges", because only a customer could say it.
+- **The scout** read product social's list first and took over one format. Over the next three days it spent $0.08 on searches of its own, watched 14 videos and added an opening it saw in four cookware accounts and in two ads that had run for weeks: the question is written on a sticky note on the product. In our words: "A note on the thing asks what everybody asks." Type `answer`, version `hands`, material `photo-links-front`, use by 19 February. It dropped "I threw out all my sponges", because only a customer could say it.
 - **The caption** of Monday's Reel ends with "Made with AI.", because one take is generated and looks real.
 - **A comment** asks: "Does it work on enamel?" Product social answers on this account. The team lead sends it one share with the link and the fact from line 9.
 

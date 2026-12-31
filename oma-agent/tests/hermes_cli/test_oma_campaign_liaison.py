@@ -169,6 +169,50 @@ def test_sync_backfills_the_lead_skills_for_team_leads_installed_before_them(cam
     assert not set(LEAD_SKILLS) & set(read_mapping(source / "agents/demo__worker/config.yaml")["oma_skills"])
 
 
+def test_only_a_scout_that_looks_for_trends_gets_the_video_research_skill():
+    from agent.skill_selection import role_skills
+    from hermes_cli.oma_campaigns.source import with_role_skills
+
+    assert with_role_skills("ugc__scout", ["ugc-video", "trend-jacking"]) == ["ugc-video", "trend-jacking", "oma-video-research"]
+    assert with_role_skills("ugc__scout", ["oma-video-research", "trend-jacking"]) == ["oma-video-research", "trend-jacking"]
+    assert with_role_skills("listening__scout", ["intent-check"]) == ["intent-check"]
+    assert with_role_skills("ugc__writer", ["trend-jacking"]) == ["trend-jacking"]
+    assert role_skills("ugc__writer") == role_skills("scout") == frozenset()
+
+
+def test_sync_gives_the_video_research_skill_to_trend_scouts_installed_before_it(bundle, monkeypatch, capsys):
+    from hermes_cli.config import atomic_config_replace
+    from hermes_cli.oma_campaigns.source import read_mapping
+    from hermes_cli.oma_campaigns.sync import sync_campaign
+
+    home, source, main = bundle
+    package = home / "oma-bundle/skills/category/trend-jacking"
+    package.mkdir(parents=True)
+    (package / "SKILL.md").write_text("---\nname: trend-jacking\ndescription: Test a trend.\n---\nTest.\n", encoding="utf-8")
+    roles = ("orchestrator", "publisher", "scout")
+    (source / "campaigns/video").mkdir()
+    (source / "campaigns/video/config.yaml").write_text(
+        "id: video\nname: Video\ndescription: Video team.\norchestrator: video__orchestrator\n"
+        f"agents: [{', '.join(f'video__{role}' for role in roles)}]\ngoals: [Reach]\nplans: [Post weekly]\n{DEMO_FLOW}",
+        encoding="utf-8")
+    for role in roles:
+        agent = source / "agents" / f"video__{role}"
+        agent.mkdir(parents=True)
+        (agent / "config.yaml").write_text(
+            f"id: video__{role}\nname: {role.title()}\ndescription: Test role.\ncampaign_id: video\n"
+            f"oma_skills: [{'trend-jacking' if role == 'scout' else ''}]\n"
+            "agent: {enabled_toolsets: [file, skills, kanban]}\njobs: []\n", encoding="utf-8")
+        (agent / "SOUL.md").write_text(f"I am the {role}.\n", encoding="utf-8")
+    assert main(["install", "video"]) == 0, capsys.readouterr().err
+
+    record = source / "agents/video__scout/config.yaml"
+    atomic_config_replace(record, {**read_mapping(record), "oma_skills": ["trend-jacking"]})
+    sync_campaign(home, "video")
+    assert read_mapping(record)["oma_skills"] == ["trend-jacking", "oma-video-research"]
+    assert _view(monkeypatch, home, "video__scout", "oma-video-research")["success"]
+    assert not _view(monkeypatch, home, "video__publisher", "oma-video-research")["success"]
+
+
 def test_sync_drops_the_retired_state_skill_from_team_leads_installed_with_it(campaigns):
     from hermes_cli.config import atomic_config_replace
     from hermes_cli.oma_campaigns.source import read_mapping

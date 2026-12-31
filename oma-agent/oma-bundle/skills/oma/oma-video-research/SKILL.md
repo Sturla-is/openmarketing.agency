@@ -18,7 +18,7 @@ Answer questions such as "which videos work in our trade now, and what should we
 ## When to Use
 
 - The owner wants video ideas, rising formats, openings that work, or to know why one video took off.
-- For a known competitor's posts and ads, use `oma-creatives`. A campaign's own scout works by its play's rules.
+- For a known competitor's posts and ads, use `oma-creatives`. A campaign's scout uses this skill too: `references/trend-scouting.md` of `oma-campaigns` says how often, which way and how much it may spend, and it wins over this file.
 
 ## Prerequisites
 
@@ -31,7 +31,7 @@ Answer questions such as "which videos work in our trade now, and what should we
 
 `<script>` is `scripts/video_research.py` in this skill's folder. `<folder>` is a new folder for this question, such as `oma/brand/research/videos/<date>-<topic>` in the OMA folder, or your saves folder where that one can't be written.
 
-**Choose the way first.** Look for `GETANYAPI_TIKTOK_SEARCH_KEYWORD` with `COMPOSIO_SEARCH_TOOLS` (a free call).
+**Choose the way first.** In a campaign, only its `integrations` decide: without `getanyapi` among them, take the free way. Otherwise look for `GETANYAPI_TIKTOK_SEARCH_KEYWORD` with `COMPOSIO_SEARCH_TOOLS` (a free call).
 
 - **It is there, and you may use `COMPOSIO_REMOTE_WORKBENCH`: search with it.**
   1. `python3 -I <script> cell --search "<words>" --search "<words>" ... --budget 0.50` prints code.
