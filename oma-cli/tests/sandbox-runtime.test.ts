@@ -44,7 +44,9 @@ test('prepares the broker folder, a new host key and the managed settings, and n
 
 test('every name matches the ones the agent side reads', async () => {
   const protocol = readFileSync(join(import.meta.dir, '../../oma-agent/hermes_cli/oma_broker/protocol.py'), 'utf8');
-  const names = [...protocol.matchAll(/^ENV_[A-Z_]+ = "([A-Z_]+)"/gm)].map(match => match[1]);
+  // Only OMA Desktop sets the others. Its sandbox needs no Docker.
+  const names = [...protocol.matchAll(/^ENV_[A-Z_]+ = "([A-Z_]+)"/gm)].map(match => match[1]!)
+    .filter(name => name !== 'OMA_SANDBOX_BACKEND' && !name.startsWith('OMA_DESKTOP_'));
   expect(names).toHaveLength(8);
   expect((await prepare()).services).not.toHaveProperty('OMA_SESSION_MEMORY_MB'); // The launcher has the default.
   const { broker } = await prepare(oma, true, 6144);
