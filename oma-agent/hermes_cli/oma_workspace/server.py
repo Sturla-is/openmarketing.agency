@@ -65,7 +65,7 @@ from .onboarding import (
 from . import document_design
 from .paths import MAX_FILE_SIZE, managed_path, open_directory, open_relative_file, read_file, relative_path, replace_file
 from .process import run_campaign_command
-from .schedules import campaign_lifecycle_projection, campaign_schedule, project_schedule, update_campaign_schedule
+from .schedules import campaign_lifecycle_projection, campaign_schedule, project_schedule, settle_setup_schedules, update_campaign_schedule
 
 
 COLLECTIONS = ("brands", "playbooks", "campaigns", "agents")
@@ -2025,12 +2025,19 @@ def campaign_tool_connections(root, campaign_id, edit_lock=None, *, fresh=False)
 
 
 def settle_setup_answers(root, campaign_id, edit_lock):
-    """Bring an installed campaign's tools in line with what the owner answered while or after it was installed. Answers
-    given earlier are in its plan already. Once done it is not done again, so the owner's later changes to the tools stay."""
+    """Bring an installed campaign's tools and schedules in line with what the owner answered while or after it was
+    installed. Answers given earlier are in its plan already. Once done it is not done again, so the owner's later
+    changes stay."""
     home = root.parent
     data = read_saved_campaign(root, campaign_id)
-    answers = setup_questions.unused(home, data, "applied")
-    if not answers or data.get("installation_state") != "installed" or unwritten_plan(home, campaign_id) is not None:
+    answers, paces = setup_questions.unused(home, data, "applied"), setup_questions.unscheduled(home, data)
+    if (not (answers or paces) or data.get("installation_state") != "installed"
+            or unwritten_plan(home, campaign_id) is not None):
+        return
+    if paces:
+        with edit_lock:
+            settle_setup_schedules(root, campaign_id)
+    if not answers:
         return
 
     def revised(source):

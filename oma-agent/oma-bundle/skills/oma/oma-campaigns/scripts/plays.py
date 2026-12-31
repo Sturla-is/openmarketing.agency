@@ -420,8 +420,14 @@ def _check_questions(data, where, rep):
         return
     from hermes_cli.oma_campaigns.setup_questions import problems
 
-    for problem in problems(data["questions"]):
+    found = problems(data["questions"])
+    for problem in found:
         rep.err(where, problem)
+    jobs = {job.get("id") for job in data.get("jobs") or [] if isinstance(job, dict)}
+    for question in [] if found else data["questions"]:
+        for option in question["options"]:
+            for job in sorted(set(option.get("jobs", {})) - jobs):
+                rep.err(where, f"question '{question['id']}', option '{option['id']}': '{job}' is not a job of the play")
 
 
 def _check_fit(data, vocab, where, rep):

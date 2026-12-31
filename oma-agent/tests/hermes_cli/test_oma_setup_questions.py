@@ -6,6 +6,7 @@ from http.client import HTTPConnection
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 from threading import Lock, Thread
 
@@ -14,11 +15,12 @@ import pytest
 from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_replace, atomic_config_write
 from hermes_cli.kanban_db_connect import connect_closing
-from hermes_cli.oma_campaigns import plan_review, setup_questions
+from hermes_cli.oma_campaigns import lifecycle, plan_review, records, setup_questions
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.source import read_mapping
-from hermes_cli.oma_workspace import onboarding, server
+from hermes_cli.oma_workspace import onboarding, schedules, server
 from hermes_cli.oma_workspace.errors import WorkspaceError
+from hermes_yaml import safe_load
 from tests import oma_campaign_fixtures
 
 bundle = oma_campaign_fixtures.bundle
@@ -91,6 +93,9 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
     for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second], [first, {**second, "after": [CODE]}],
                    [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
                    [{**first, "hint": "x"}], [first, {**second, "after": CODE, "only": ["maybe"]}], [first, {**second, "only": ["yes"]}],
+                   [{**first, "options": [yes, {**no, "jobs": {"trend-scan": "hourly"}}]}], [{**first, "options": [yes, {**no, "jobs": ["trend-scan"]}]}],
+                   [{**first, "multiple": True, "options": [{**yes, "jobs": {"scan": "daily"}}, {**no, "jobs": {"scan": "weekly"}}]}],
+                   [{**first, "options": [{**yes, "jobs": {"scan": "daily"}}, no]}, {**second, "options": [{**yes, "jobs": {"scan": "weekly"}}, no]}],
                    [{**first, "options": [{**yes, "install": "github"}, no]}], [{**first, "options": [yes, {**no, "install": "umami"}]}]):
         assert setup_questions.problems(broken), broken
     atomic_config_replace(home / "oma/plays/demo/play.yaml", {"questions": [{**first, "options": [yes]}]})
@@ -248,20 +253,181 @@ def test_answers_reach_the_plan_while_it_is_written_and_show_only_the_picked_too
     assert unknown.value.status == 409
 
 
-def test_the_finished_plan_takes_the_answers_as_it_replaces_the_draft(campaign, plan_card):
-    home, source, path, *_ = campaign("ugc")
-    onboarding.answer_setup_questions(home, "the console user", "demo", {"video-tool": ["kling"]})
+def promote(home, source, path, **fields):
+    """Replace the draft with the finished plan, as the onboarding board does."""
     spec = importlib.util.spec_from_file_location("oma_board_script", SKILLS / "oma-onboarding/scripts/board.py")
     board = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = board  # its dataclasses look their module up
     try:
         spec.loader.exec_module(board)
         staged = source / "staging/demo.yaml"
-        # The planner left the group out and kept a tool the owner didn't pick.
-        atomic_config_write(staged, {**read_mapping(path), "integrations": ["youtube", "fal-ai"]})
+        atomic_config_write(staged, {**read_mapping(path), **fields})
         board._promote_campaign_draft(home, path, staged)
     finally:
         del sys.modules[spec.name]
+
+
+def scan(source, schedule=None):
+    """The schedule of the demo worker's trend scan, after declaring it when one is given."""
+    path = source / "agents/demo__worker/config.yaml"
+    if schedule is not None:
+        atomic_config_replace(path, {**read_mapping(path), "jobs": [
+            {"id": "trend-scan", "schedule": schedule, "timezone": "Europe/Berlin", "repeat": 3, "prompt": "Scan."},
+            {"id": "comment-check", "schedule": "5 8 * * *", "prompt": "Read comments."}]})
+    jobs = {job["id"]: job for job in read_mapping(path)["jobs"]}
+    assert jobs["comment-check"]["schedule"] == "5 8 * * *" and jobs["trend-scan"]["timezone"] == "Europe/Berlin"
+    return jobs["trend-scan"]["schedule"]
+
+
+@pytest.mark.parametrize("level, declared, runs", [
+    ("no", "17 9 * * *", "17 9 * * 2"), ("light", "17 9 * * 5", "17 9 * * 5"), ("yes", "17 9 * * *", "17 9 * * 1,4"),
+    ("yes", "17 9 * * 2,5", "17 9 * * 2,5"), ("deep", "17 9 * * 1,4", "17 9 * * *"),
+    ("yes", "0 9 * * MON,THU", "0 9 * * MON,THU"), ("yes", "0 9 * * 0,7", "0 9 * * 1,4"), ("deep", "0 9,18 * * *", "0 9 * * *"),
+    ("deep", "0 9 * * 0-7", "0 9 * * 0-7"), ("yes", "0 9,18 * * fri", "0 9,18 * * fri"), ("light", "0 9 * * fri-sun", "0 9 * * 2")])
+def test_the_research_level_sets_how_often_the_scan_runs_whatever_the_plan_declared(campaign, plan_card, level, declared, runs):
+    home, source, path, *_ = campaign("product-social")
+    scan(source, declared)
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": [level]})
+    promote(home, source, path)
+    assert scan(source) == runs
+    assert setup_questions.unused(home, read_mapping(path), "applied") == {}
+    assert setup_questions.unscheduled(home, read_mapping(path)) == {}
+
+
+def test_a_scan_with_another_kind_of_schedule_gets_the_owners_pace_too(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    scan(source, "every 1d")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["yes"]})
+    promote(home, source, path)
+    minute, hour, *days = scan(source).split()
+    assert int(minute) < 60 and 7 <= int(hour) < 19 and days == ["*", "*", "1,4"]
+    assert "repeat" not in read_mapping(source / "agents/demo__worker/config.yaml")["jobs"][0], "it doesn't end after 3 scans"
+
+
+def test_a_level_changed_after_the_installation_moves_the_scan_once(campaign, plan_card):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"]})
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert scan(source) == "17 9 * * *" and "getanyapi" in read_mapping(path)["integrations"]
+    [native] = [job for job in json.loads((home / "profiles/demo__worker/cron/jobs.json").read_text(encoding="utf-8"))["jobs"]
+                if job["name"] == "oma:trend-scan"]
+    assert native["schedule_display"] == "17 9 * * *", "the installed job moved with its declaration"
+    # What the owner sets by hand afterwards stays.
+    scan(source, "30 6 * * 3")
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert scan(source) == "30 6 * * 3"
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"], "visits": ["posthog"]})
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert "posthog" in read_mapping(path)["integrations"] and scan(source) == "30 6 * * 3", "another answer moves no scan"
+
+
+def test_a_level_changed_just_before_the_start_counts_and_a_later_start_changes_nothing(campaign, plan_card):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"]})
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    assert scan(source) == "17 9 * * *"
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    scan(source, "30 6 * * 3")
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    assert scan(source) == "30 6 * * 3"
+
+
+def test_an_answer_taken_back_gives_the_scan_the_plays_own_pace_again(campaign, plan_card):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    for answers, runs in (({"trend-research": ["deep"]}, "17 9 * * *"), ({}, "17 9 * * 1,4")):
+        onboarding.answer_setup_questions(home, "the console user", "demo", answers)
+        server.campaign_tool_connections(source, "demo", Lock())
+        assert scan(source) == runs
+
+
+def test_a_job_that_is_not_there_yet_gets_its_pace_once_it_is(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
+    promote(home, source, path)
+    assert setup_questions.unscheduled(home, read_mapping(path)) == {"trend-scan": "weekly"}
+    scan(source, "17 9 * * *")
+    assert schedules.settle_setup_schedules(source, "demo") and scan(source) == "17 9 * * 2"
+
+
+def test_an_answer_saved_while_the_campaign_starts_is_not_lost(campaign, plan_card, monkeypatch, capsys):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    settle = lifecycle.settle_setup_schedules
+
+    def then_answer(*args):
+        done = settle(*args)
+        onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"]})
+        return done
+
+    with monkeypatch.context() as patched:
+        patched.setattr(lifecycle, "settle_setup_schedules", then_answer)
+        assert main(["lifecycle", "demo", "resumed"]) != 0 and read_mapping(path)["lifecycle_state"] == "paused"
+    assert main(["lifecycle", "demo", "resumed"]) == 0 and scan(source) == "17 9 * * *"
+
+
+def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_tool(campaign, plan_card, monkeypatch, capsys):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * *")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
+
+    def busy(*_args):
+        raise WorkspaceError(503, "Could not update the agent's native schedule.")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(schedules, "follow_setup_answers", busy)
+        server.campaign_tool_connections(source, "demo", Lock())
+        assert main(["lifecycle", "demo", "resumed"]) != 0, "a start would leave the scan at the wrong pace for good"
+        assert read_mapping(path)["lifecycle_state"] == "paused"
+    assert scan(source) == "17 9 * * *" and "getanyapi" in read_mapping(path)["integrations"]
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert scan(source) == "17 9 * * 2"
+
+
+def test_the_scout_reads_the_level_in_the_campaigns_record(campaign, plan_card):
+    home, _, path, *_ = campaign("ugc")
+    data = play("ugc")
+    for question in data["questions"]:
+        question["ask"] = question["ask"].replace(" Prices", "\nPrices")  # a line break never leaves the comment
+    atomic_config_replace(home / "oma/plays/demo/play.yaml", {**data, "id": "demo"})
+    assert "Answered at the setup" not in records.campaign_record("demo")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
+    shown = records.campaign_record("demo")
+    assert re.search(r"(?m)^# Answered at the setup: How much trend research\?.* Light: once a week, \$1$", shown)
+    assert safe_load(shown)["id"] == "demo"
+    answers = path.parent / setup_questions.FILE
+    answers.unlink()
+    answers.mkdir()
+    assert safe_load(records.campaign_record("demo"))["id"] == "demo", "answers nobody can read don't hide the record"
+
+
+def test_the_finished_plan_takes_the_answers_as_it_replaces_the_draft(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"video-tool": ["kling"]})
+    # The planner left the group out and kept a tool the owner didn't pick.
+    promote(home, source, path, integrations=["youtube", "fal-ai"])
     saved = read_mapping(path)
     assert saved["integrations"] == ["youtube", "kling"]
     assert saved["integration_groups"][0]["integrations"] == ["kling"]

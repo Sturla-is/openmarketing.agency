@@ -27,6 +27,7 @@ from utils.files import atomic_write_text
 
 from .install import _agent_data_dir, _campaign_config_path, _campaigns_dir, _real_path, default_home
 from .schema import validate_record
+from .setup_questions import described, saved
 from .source import read_mapping
 
 CONFIG, SOUL, SAVES = "config.yaml", "SOUL.md", "saves"
@@ -138,9 +139,14 @@ def campaign_record(campaign_id: str | None) -> str:
         raise ValueError("Give the campaign's ID.")
     path = _campaign_config_path(_campaigns_dir(home), wanted)
     try:
-        return _shown(read_mapping(path))
+        record = read_mapping(path)
     except FileNotFoundError:
         raise ValueError(f"There is no campaign {wanted!r}, and no draft of it.") from None
+    try:
+        answers = described(home, record, saved(home, record) or {})
+    except (OSError, ValueError, KeyError):
+        answers = []  # The record is what the agent needs; it can work without them.
+    return _shown(record, *(f"Answered at the setup: {item['question']} {item['answer']}" for item in answers))
 
 
 def _agent_folder(home: Path, agent_id: str) -> Path:

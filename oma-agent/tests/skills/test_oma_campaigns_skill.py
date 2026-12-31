@@ -1868,6 +1868,11 @@ def test_every_play_has_a_short_plan_that_names_its_whole_team(bundle, run_campa
         path.write_text(yaml.safe_dump({**play, "flow": flow}, sort_keys=False), encoding="utf-8")
         result = run("validate", "short-plan-play")
         assert result.returncode != 0 and problem in result.stdout, result.stdout
+    options = [{"id": "more", "label": "More", "jobs": {"no-such-job": "daily"}}, {"id": "less", "label": "Less"}]
+    path.write_text(yaml.safe_dump({**play, "questions": [{"id": "pace", "ask": "How often?", "options": options}]},
+                                   sort_keys=False), encoding="utf-8")
+    result = run("validate", "short-plan-play")
+    assert result.returncode != 0 and "'no-such-job' is not a job of the play" in result.stdout, result.stdout
 
 
 def test_kickoff_card_titles_are_plain_words(bundle, run_campaign_script):
@@ -2291,16 +2296,14 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     scout = next(role for role in play["roster"] if role["role"] == "scout")
     assert scout["untrusted_input"] is True and "terminal" not in scout["toolsets"] and not scout.get("writes")
     assert "integrations" in scout["toolsets"] and "trend-jacking" in scout["skills"]
-    assert [job["cadence"] for job in play["jobs"] if job["owner"] == "scout"] == ["daily"]
-    assert play["limits"]["max_trend_ideas_per_week"] == 1 and "max_trend_ideas_per_week" in rules
+    assert play["limits"]["max_trend_ideas_per_week"] < play["limits"]["max_trend_ideas_per_week_deep"]
+    assert "`max_trend_ideas_per_week`" in rules and "`max_trend_ideas_per_week_deep`" in rules
     assert "oma-video-research" in scout["skills"]
-    # What the guide lets one run spend stays inside the play's limits, and the setup question names the month's sum.
-    first, day = (play["limits"][f"max_trend_usd_{name}"] for name in ("first_research", "per_day"))
-    assert "`max_trend_usd_first_research`" in guide and "`max_trend_usd_per_day`" in guide
+    # What the guide lets one run spend stays inside the play's limits.
+    first, scan = (play["limits"][f"max_trend_usd_{name}"] for name in ("first_research", "per_scan"))
+    assert "`max_trend_usd_first_research`" in guide and "`max_trend_usd_per_scan`" in guide
     budgets = [float(amount) for amount in re.findall(r"--budget (\d\.\d+)", guide)]
-    assert len(budgets) == 2 and budgets[0] <= first and budgets[1] <= day
-    question = next(question for question in play["questions"] if question["id"] == "trend-research")
-    assert first + 30 * day <= float(re.search(r"\$(\d+) a month", question["ask"])[1])
+    assert len(budgets) == 2 and budgets[0] <= first and budgets[1] <= scan
     first = {card["title"]: index for index, card in enumerate(play["kickoff"], start=1)}
     needs = {first["Collect the facts"], first["Collect the material and check the video tools"]}
     assert needs <= set(next(card for card in play["kickoff"] if card["owner"] == "scout")["after"])
@@ -2308,6 +2311,29 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     assert "waits 14 days on its channel" in rules and "waits 14 days on its channel" in ideas
     assert "reads no comments, messages or `trends.md`" in rules
     assert "`getanyapi`" in str(play["requires"]) and integration_catalog()["getanyapi"]["instant"] is True
+
+
+@pytest.mark.parametrize("name", ["product-social", "ugc"])
+def test_a_research_level_costs_no_more_in_a_month_than_the_owner_was_told(name):
+    """The first research and every scan of the longest month fit in the price on the option, the play's limit and the guide."""
+    import hermes_yaml as yaml
+
+    campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    play = yaml.safe_load((campaigns / f"plays/{name}/play.yaml").read_text(encoding="utf-8"))
+    guide = (campaigns / "references/trend-scouting.md").read_text(encoding="utf-8")
+    limits, most_scans = play["limits"], {"weekly": 5, "2/week": 9, "daily": 31}
+    question = next(question for question in play["questions"] if question["id"] == "trend-research")
+    for option in question["options"]:
+        level, cadence = option["label"].partition(":")[0], option["jobs"]["trend-scan"]
+        row = re.search(rf"(?m)^\| {level}\b.*$", guide)[0]
+        assert {"weekly": "1 a week", "2/week": "2 a week", "daily": "every day"}[cadence] in row
+        if level == "Free":
+            assert "tools" not in option and "$" not in option["label"]
+            continue
+        price = float(re.search(r"\$([\d.]+)$", option["label"])[1])
+        assert option["tools"] == ["getanyapi"] and price == limits[f"max_trend_usd_per_month_{level.lower()}"]
+        assert limits["max_trend_usd_first_research"] + most_scans[cadence] * limits["max_trend_usd_per_scan"] <= price
+        assert float(re.search(r"\$([\d.]+) \(", row)[1]) == price
 
 
 def test_product_social_links_lead_to_files_and_sections_that_exist():

@@ -1024,6 +1024,7 @@ def _campaign(home: Path, *args: str) -> dict:
 def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
     from hermes_cli.oma_campaigns import setup_questions
     from hermes_cli.oma_campaigns.install import _install_lock
+    from hermes_cli.oma_workspace.schedules import settle_setup_schedules
 
     # Campaign Tools can save a source after the plan was staged. Read the draft
     # under the same lock as Connect so promotion cannot replace that choice.
@@ -1047,6 +1048,8 @@ def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
         _dump(record, staged)
         if answers:
             setup_questions.mark(home, staged["id"], "applied", answers)
+    # The planner may have declared another schedule than the owner picked.
+    settle_setup_schedules(home / "oma", staged["id"])
 
 
 def _install(graph: Graph, cid: str) -> dict:
