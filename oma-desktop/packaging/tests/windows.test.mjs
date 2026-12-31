@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { putConsole } from '../src/payload.mjs';
 import { storeVersion } from '../src/steps.mjs';
-import { forgetWindowsFolders, linkTree, LONGEST, programFolders, spellings, tooLong } from '../src/windows-payload.mjs';
+import { copyWithoutLinks, forgetWindowsFolders, linkTree, LONGEST, programFolders, spellings, tooLong } from '../src/windows-payload.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'oma-windows-')), here = dirname(dirname(fileURLToPath(import.meta.url)));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -50,7 +50,7 @@ test('the Console gets the packages themselves where Next.js links to them', () 
     'public/icon.png': '', '.next/static/a.js': '', '.owner-bootstrap/a.js': '', 'node_modules/bcryptjs/a.js': '', 'node_modules/zod/a.js': '', 'scripts/compose-startup.cjs': '', 'scripts/browser-screen-relay.cjs': '' });
   mkdirSync(join(built, '.next', 'standalone', '.next', 'node_modules'));
   symlinkSync(join(built, '.next', 'standalone', 'node_modules', 'argon2'), join(built, '.next', 'standalone', '.next', 'node_modules', 'argon2-1'), 'junction');
-  putConsole(join(work, 'out'), built, { dereference: true });
+  putConsole(join(work, 'out'), built, copyWithoutLinks);
   linkTree(join(work, 'out', 'console'), join(work, 'in the app'));
   assert.equal(readFileSync(join(work, 'in the app', '.next', 'node_modules', 'argon2-1', 'index.js'), 'utf8'), 'argon2');
 });

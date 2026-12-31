@@ -31,6 +31,13 @@ export function linkTree(from, to) {
 const remove = (...paths) => paths.forEach(path => rmSync(path, { recursive: true, force: true }));
 function replaceFile(file, text) { remove(file); writeFileSync(file, text); }
 
+/** Where there is a link, the copy has the files themselves. cpSync has an option for that, but follows only some links. */
+export function copyWithoutLinks(from, to) {
+  if (!statSync(from).isDirectory()) { copyFileSync(from, to); return; }
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(from)) copyWithoutLinks(join(from, name), join(to, name));
+}
+
 /** The folders with a tool's programs, in the folder of the tools. The agent's list names none for a tool whose programs are in its own folder. */
 export const programFolders = ({ entry, env }) => (env.PATH ?? [`{{store}}/${entry}`]).map(path => slashes(path).replace('{{store}}/', ''));
 
@@ -92,7 +99,7 @@ export async function buildWindowsPayload({ source, revision, agent, out, cache,
   say('The agent and its tools');
   const { runtime, folder, programs } = putAgent(out, agent, revision);
   say('The Console and the helper');
-  putConsole(out, join(source, 'oma-console'), { dereference: true });
+  putConsole(out, join(source, 'oma-console'), copyWithoutLinks);
   linkTree(join(source, 'oma-desktop', 'resources', 'helper'), join(out, 'helper'));
 
   mkdirSync(join(out, 'ca'));
