@@ -27,6 +27,7 @@ import { readToolsLaterCookie, toolsLaterCookieValue } from "@/lib/campaigns/too
 import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
 import type { BadgeHandling, CampaignAppLogin, CampaignConfigurationResult, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 type Save = typeof saveCampaignIntegrationConnectionAction;
 type SignIn = typeof composioSignInAction;
@@ -55,10 +56,11 @@ export function CampaignConnect({ campaign, initial, appLogin, badges, saveBadge
   startRun: StartRun;
   updateAppLogin: UpdateAppLogin;
 }) {
+  const say = usePlainWords();
   const router = useRouter();
   // The page checked on the server, so the first check here is when the person comes back or asks.
   const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial,
-    "Couldn’t check the tools. Check that oma-agent is running, then try again.");
+    say("Couldn’t check the tools. Check that oma-agent is running, then try again.", 200));
 
   const { data, loading } = status;
   const rows = data ? ungroupedTools(data) : [];

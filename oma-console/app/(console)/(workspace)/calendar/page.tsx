@@ -12,6 +12,7 @@ import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import { CalendarView } from "./calendar-view";
 import { modeParam, monthGrid, monthParam, weekGrid, weekParam } from "./calendar-range";
 import "./calendar.css";
+import { plain } from "@/lib/server/desktop/plain";
 
 export const metadata = { title: "Calendar" };
 type Props = { searchParams: Promise<{ [name in "view" | "week" | "month" | "campaign"]?: string | string[] }> };
@@ -42,7 +43,7 @@ async function Calendar({ searchParams }: Props) {
   } catch (cause) {
     if (!(cause instanceof WorkspaceRequestError)) throw cause;
     error = cause.status === 404 && cause.message === "Unknown workspace request."
-      ? "The publication calendar needs a newer oma-agent." : cause.message;
+      ? plain("The publication calendar needs a newer oma-agent.") : cause.message;
   }
   // Only days with nothing at all on them point back to the first session's open step, so only they read that step.
   const empty = !error && !calendar.publications.length && !calendar.planned?.length && !calendar.skipped && !calendar.unavailableCampaigns.length;

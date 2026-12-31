@@ -2,6 +2,7 @@
 
 import { channelSettings, type ChannelUpdate } from "@/lib/settings/channel-settings";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 export async function loadChannelSettings(update?: ChannelUpdate) {
   const payload = await workspaceRequest("/workspace/channels", update);
@@ -14,5 +15,5 @@ export function channelSettingsError(error: unknown) {
   if (error instanceof WorkspaceRequestError && error.status !== 404) {
     return { status: error.status, message: error.message };
   }
-  return { status: 503, message: "Channels requires a running OMA Agent with channel settings support." };
+  return { status: 503, message: plain("Channels requires a running OMA Agent with channel settings support.", error) };
 }

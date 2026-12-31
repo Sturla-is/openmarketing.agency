@@ -7,6 +7,7 @@ import Link from "next/link";
 import { KeyRound } from "lucide-react";
 
 import { lastChanged, madeByWords, type AccountKind, type SavedAccount, type SavedAccounts } from "@/lib/settings/saved-accounts";
+import { Problem } from "@/components/shell/still-starting";
 import { PasswordReveal } from "./password-reveal";
 
 /** `source` is the part of OMA whose failure leaves the group unread. */
@@ -44,8 +45,12 @@ function AccountRow({ account }: { account: SavedAccount }) {
   </li>;
 }
 
-export function PasswordSettings({ saved: { accounts, unavailable, skipped, error } }: { saved: SavedAccounts }) {
-  if (error) return <div className="pwd-page"><p className="ds-warn" role="alert">{error}</p></div>;
+export function PasswordSettings({ saved: { accounts, unavailable, skipped, error }, desktop = false }: {
+  saved: SavedAccounts;
+  /** The desktop app installs no apps. */
+  desktop?: boolean;
+}) {
+  if (error) return <div className="pwd-page"><Problem error={error}><p className="ds-warn" role="alert">{error}</p></Problem></div>;
   const shown = groups.flatMap((group) => {
     const rows = accounts.filter(({ kind }) => kind === group.kind);
     // The vault holds the online accounts and the inbox, so one line says that neither could be read.
@@ -61,7 +66,9 @@ export function PasswordSettings({ saved: { accounts, unavailable, skipped, erro
     </p>}
     {!shown.length && !others.length && !skipped && <section className="hst-card pwd-empty">
       <KeyRound size={18} aria-hidden="true" />
-      <p><strong>No passwords yet</strong>When OMA makes an account on a site, connects your listing inbox or installs an app, its password shows here.</p>
+      <p><strong>No passwords yet</strong>{desktop
+        ? "When OMA makes an account on a site or connects your listing inbox, its password shows here."
+        : "When OMA makes an account on a site, connects your listing inbox or installs an app, its password shows here."}</p>
     </section>}
     {shown.map(({ kind, title, about, rows, problems }) => <section key={kind} className="hst-card" aria-labelledby={`pwd-${kind}`}>
       <div className="hst-card-top"><div><h3 id={`pwd-${kind}`}>{title}</h3><p>{about}</p></div></div>

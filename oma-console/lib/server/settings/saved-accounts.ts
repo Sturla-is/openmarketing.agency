@@ -12,6 +12,8 @@ import { workspaceConfigured, workspaceRequest, WorkspaceRequestError, type Save
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson, sameOriginPost } from "@/lib/server/shared/http";
 import { campaignPath } from "@/lib/shared/console-links";
+import { plain } from "@/lib/server/desktop/plain";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 const PATH = "/workspace/accounts";
 
@@ -38,19 +40,28 @@ const accountList = z.object({
   unavailable: z.array(z.object({ source: z.string(), message: z.string().trim().min(1).max(500) })),
 });
 
+/** The desktop app has no hosted apps, so nothing about them is listed there, nor that they can't be reached. */
+function withoutApps({ accounts, unavailable }: z.infer<typeof accountList>) {
+  return {
+    accounts: accounts.filter((value) => !(value instanceof Object && "kind" in value && value.kind === "app")),
+    unavailable: unavailable.filter(({ source }) => source !== "apps"),
+  };
+}
+
 /** Every account OMA keeps, without its password. It never throws. */
 export async function readSavedAccounts(): Promise<SavedAccounts> {
   const nothing = (error: string): SavedAccounts => ({ accounts: [], unavailable: [], skipped: 0, error });
   if (!workspaceConfigured()) return nothing("Start the full Open Marketing Agency stack to see the passwords it keeps.");
   try {
-    const { accounts, unavailable } = accountList.parse(await workspaceRequest(PATH));
+    const list = accountList.parse(await workspaceRequest(PATH));
+    const { accounts, unavailable } = isDesktop() ? withoutApps(list) : list;
     const read = accounts.flatMap((value) => account.safeParse(value).data ?? []);
     return { accounts: read, unavailable, skipped: accounts.length - read.length };
   } catch (error) {
     if (error instanceof WorkspaceRequestError && error.status === 404) return nothing("Update OMA to see its passwords here.");
     // The vault can't be opened, or the workspace can't be reached: the message says which.
     if (error instanceof WorkspaceRequestError && error.status === 503) return nothing(error.message);
-    return nothing("Couldn’t read the accounts OMA keeps. Reload the page to try again.");
+    return nothing(plain("Couldn’t read the accounts OMA keeps. Reload the page to try again.", error));
   }
 }
 

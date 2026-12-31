@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 
 import { DialogFoot, DialogGuide, DialogSteps, Spinner } from "@/components/channels/channel-dialog-parts";
 import type { ChannelSettings, WhatsAppLinkRequest, WhatsAppLinkStatus } from "@/lib/settings/channel-settings";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 class LinkError extends Error {
   constructor(message: string, readonly status: number) {
@@ -58,6 +59,7 @@ function LinkSteps({ children }: { children?: ReactNode }) {
  * Save connection. Pressed before the scan is accepted, Save waits for WhatsApp ("Connecting…") and then saves.
  */
 function WhatsAppPairing({ reset, onCancel, onSaved }: { reset: boolean; onCancel: () => void; onSaved: () => void }) {
+  const say = usePlainWords();
   const [pairing, setPairing] = useState<WhatsAppLinkStatus>();
   const [starting, setStarting] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -185,7 +187,7 @@ function WhatsAppPairing({ reset, onCancel, onSaved }: { reset: boolean; onCance
         )}
         {accepted && !connecting && <p className="chn-status" role="status">WhatsApp accepted the scan. Save the connection to finish.</p>}
         {pairing?.state === "expired" && <p className="chn-status" role="status">The QR code expired. Show a new code to try again.</p>}
-        {problem && <p className="chn-problem" role="alert">{problem}</p>}
+        {problem && <p className="chn-problem" role="alert">{say(problem)}</p>}
       </div>
       <DialogGuide platform="whatsapp" open={guide} />
       <DialogFoot guide={guide} onGuide={() => setGuide(!guide)} tall={!guide && !statusLine && !problem}>

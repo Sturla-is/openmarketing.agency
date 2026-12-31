@@ -25,6 +25,7 @@ import { campaignLifecycleLabel } from "@/components/documents/workspace-records
 import { CampaignToolsContext, useCampaignToolsState } from "@/lib/campaigns/use-campaign-tools-state";
 import { parseTaskGroup } from "@/lib/campaigns/campaign-task-groups";
 import type { CampaignKanbanStatus, CampaignToolConnections, SavedCampaign } from "@/lib/server/agent/agent-workspace";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 /** Results' dashboard, with the charts it draws, loaded when its tab opens. */
 const WorkspaceAnalytics = lazy(() => import("@/components/campaigns/results/workspace-analytics").then((parts) => ({ default: parts.WorkspaceAnalytics })));
@@ -81,6 +82,7 @@ export function CampaignDetail({
   /** The hosting service supplies the model, so a campaign that uses it has no model to choose. */
   hostKeys?: boolean;
 }) {
+  const say = usePlainWords();
   const query = useSearchParams();
   const router = useRouter();
   const { id: campaignId, lifecycleState } = campaign;
@@ -236,7 +238,7 @@ export function CampaignDetail({
             {!(hostKeys && !configuration.provider && !configuration.modelId && !configuration.baseUrl) && <CampaignSettings key={configuration.mode ?? "approve"} campaignId={campaign.id} configuration={configuration}
               firstStart={!installed} canStart={!runBlocked && !runPending} running={running} />}
             <CampaignModeSettings campaignId={campaign.id} configuration={configuration} installed={installed} running={running} />
-          </> : <p className="cmp-problem">Campaign settings are unavailable. Check the agent workspace and reload.</p>}
+          </> : <p className="cmp-problem">{say("Campaign settings are unavailable. Check the agent workspace and reload.", 200)}</p>}
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ import { AgentChatError, getAgentRun, readAgentSessionActivity, readAgentSession
 import { workspaceId } from "@/lib/server/agent/agent-workspace";
 import { lookupMcpApps } from "./mcp-apps";
 import { projectSetupIntro, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 const id = z.uuid();
 const newTurn = z.object({ threadId: id, turnId: id, message: z.string(), campaignId: workspaceId.optional() });
@@ -241,6 +242,6 @@ export async function loadChatHistory(userId: string, campaignId?: string, selec
       : { chats };
   } catch (error) {
     if (!(error instanceof AgentChatError)) throw error;
-    return { chats, error: "Couldn’t load conversation history from oma-agent. " + error.message };
+    return { chats, error: isDesktop() ? error.message : "Couldn’t load conversation history from oma-agent. " + error.message };
   }
 }

@@ -10,6 +10,7 @@ import { approvalLevel, approvalModes, rulesLine, sharedApprovalLevel, tips, typ
 import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
 import { setUserMark } from "@/lib/server/onboarding/user-marks";
+import { plain } from "@/lib/server/desktop/plain";
 
 export type RulesResult = { error?: string; saved?: string };
 
@@ -28,8 +29,8 @@ export async function saveGroundRules(_previous: RulesResult, form: FormData): P
   let onboarding: Awaited<ReturnType<typeof readOnboarding>>;
   try {
     onboarding = await readOnboarding(user.id);
-  } catch {
-    return { error: "Couldn’t reach your workspace. Try again." };
+  } catch (error) {
+    return { error: plain("Couldn’t reach your workspace. Try again.", error) };
   }
   // Only the plan's campaigns: Home shows those, and an older campaign keeps the rules it was given.
   const plan = new Set(onboarding.progress.campaignIds);

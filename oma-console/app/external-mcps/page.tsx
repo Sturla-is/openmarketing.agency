@@ -4,6 +4,7 @@ import { ExternalMcpManager } from "@/components/apps/external-mcp-manager";
 import { saveCampaignIntegrationConnectionAction } from "@/app/actions/workspace";
 import { requireUser } from "@/lib/auth/dal";
 import { externalMcpSetup } from "@/lib/server/settings/external-mcp-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import "@/components/settings/settings-shell.css";
 import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 
@@ -16,12 +17,12 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 async function SignedInExternalMcps({ searchParams }: Props) {
   const user = await requireUser();
   const { setup, problem } = await externalMcpSetup(await searchParams);
-  return <ConsoleShell email={user.email}>
+  return <ConsoleShell email={user.email} desktop={isDesktop()}>
     <ExternalMcpManager key={setup ? `${setup.campaign.id}/${setup.tool.id}` : ""} setup={setup} setupProblem={problem}
       connect={saveCampaignIntegrationConnectionAction} />
   </ConsoleShell>;
 }
 
 export default function ExternalMcpsPage(props: Props) {
-  return <Suspense fallback={<ConsoleShell><SettingsSkeleton current="mcps" label="Loading External MCPs…" /></ConsoleShell>}><SignedInExternalMcps {...props} /></Suspense>;
+  return <Suspense fallback={<ConsoleShell desktop={isDesktop()}><SettingsSkeleton current="mcps" label="Loading External MCPs…" /></ConsoleShell>}><SignedInExternalMcps {...props} /></Suspense>;
 }

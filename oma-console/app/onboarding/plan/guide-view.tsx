@@ -14,6 +14,7 @@ import { finishInstructionsAction, finishQuestionsAction, finishStepAction, goBa
 import { leaveSetup } from "@/app/actions/leave-setup";
 import { CampaignChatContext, type ChatGuide } from "@/components/chat/campaign-chat-context";
 import { HermesChat } from "@/components/chat/hermes-chat";
+import { DesktopMode } from "@/components/shell/desktop-mode";
 import type { AgentStatus, ChatHistory } from "@/lib/chat/agent-chat";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
 import { missingNeeds, planConnections } from "@/lib/campaigns/campaign-tools-view";
@@ -65,7 +66,9 @@ function useFollow(version: string, waiting: boolean) {
   }, [router, version, looking]);
 }
 
-export function GuideView({ screen, version, status, history, tools, appLogin, badges, revision, instructions }: {
+export function GuideView({ desktop, screen, version, status, history, tools, appLogin, badges, revision, instructions }: {
+  /** This Console runs inside the desktop app. */
+  desktop: boolean;
   screen: FirstCampaign;
   /** What the screen was drawn from; another one means there is something new to show. */
   version: string;
@@ -231,7 +234,7 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
       : <LeaveSetup />,
   };
   return (
-    <>
+    <DesktopMode.Provider value={desktop}>
       <main id="main-content" tabIndex={-1} className="fc-chat" inert={sailing || undefined}>
         <h1 className="sr-only">{campaign ? `Set up ${campaign.name}` : "Pick your first campaign"}</h1>
         {/* Setup is one chat, so it lists no others and the way out stands alone in the header. */}
@@ -242,7 +245,7 @@ export function GuideView({ screen, version, status, history, tools, appLogin, b
         </CampaignChatContext.Provider>
       </main>
       {sailing && <ChartingRoute count={open.length} onDone={() => setSailing(false)} />}
-    </>
+    </DesktopMode.Provider>
   );
 }
 

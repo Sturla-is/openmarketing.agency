@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth/dal";
 import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { prepareCampaignDashboard } from "@/lib/server/results/analytics";
 import { planMonitoring, readMonitoringPlan } from "@/lib/server/results/campaign-monitoring";
+import { plain } from "@/lib/server/desktop/plain";
 
 type Context = RouteContext<"/api/campaigns/[id]/monitoring">;
 const headers = { "Cache-Control": "private, no-store" };
@@ -26,7 +27,7 @@ async function monitoring(request: Request, { params }: Context) {
     return Response.json(started, { headers });
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return Response.json({ error: error.message }, { status: error.status, headers });
-    return Response.json({ error: "The monitoring plan is unavailable. Check that oma-agent is running." }, { status: 503, headers });
+    return Response.json({ error: plain("The monitoring plan is unavailable. Check that oma-agent is running.", error) }, { status: 503, headers });
   }
 }
 

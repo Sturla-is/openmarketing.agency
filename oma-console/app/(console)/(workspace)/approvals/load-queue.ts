@@ -8,6 +8,7 @@ import { listCampaignPublications, readCampaignPublication, type CampaignPublica
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { readBlockedTasks } from "@/lib/server/campaigns/blocked-tasks";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 export async function loadApprovalQueue({ campaign, before, publication }: {
   campaign?: string; before?: number; publication?: string;
@@ -33,7 +34,7 @@ export async function loadApprovalQueue({ campaign, before, publication }: {
         && cause.message === "Unknown workspace request.";
       return {
         id, name, tone, items: [], skipped: 0,
-        error: unavailable ? "Publication reviews require oma-agent 20." : "Couldn’t load publications for this campaign.",
+        error: plain(unavailable ? "Publication reviews require oma-agent 20." : "Couldn’t load publications for this campaign.", cause),
       };
     }
   }));

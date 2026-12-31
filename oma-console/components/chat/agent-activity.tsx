@@ -11,6 +11,7 @@ import { retryProjectSetup } from "@/app/actions/project-setup";
 import type { AgentActivity as Snapshot } from "@/lib/chat/agent-activity";
 import "./agent-activity.css";
 import { Cushion } from "@/components/design-system";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 type SetupStatus = NonNullable<Snapshot["setup"]>["status"];
 const setupStatus: Record<SetupStatus, string> = {
@@ -37,6 +38,7 @@ export function AgentActivity({ showSetup, children }: {
 }) {
   const router = useRouter();
   const headingId = useId();
+  const say = usePlainWords();
 
   const [retryResult, retryAction, retrying] = useActionState(retryProjectSetup, {});
   const [data, setData] = useState<Snapshot>();
@@ -104,7 +106,7 @@ export function AgentActivity({ showSetup, children }: {
   const failureReason = setup && "failureReason" in setup ? setup.failureReason : undefined;
   const outputTokens = setup && "outputTokens" in setup ? setup.outputTokens : undefined;
   const reasoningTokens = setup && "reasoningTokens" in setup ? setup.reasoningTokens : undefined;
-  const setupLabel = setup ? setupStatus[setup.status] : "";
+  const setupLabel = setup ? say(setupStatus[setup.status]) : "";
 
   const summary = (
     <section id="project-setup-activity" className="agent-activity" aria-labelledby={headingId}>

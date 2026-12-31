@@ -24,6 +24,7 @@ import { observationDashboard } from "@/lib/results/observation-dashboard";
 import { Cushion, objects } from "@/components/design-system";
 import { useAgo } from "@/components/publications/native/parts";
 import { DashboardSkeleton } from "@/components/shared/skeleton-parts";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -42,6 +43,7 @@ async function requestAnalytics<T>(path: string, options?: RequestInit): Promise
 }
 
 export function WorkspaceAnalytics({ id }: { id: string }) {
+  const say = usePlainWords();
   const path = `/api/workspace/analytics/campaigns/${id}`;
   const [view, setView] = useState<AnalyticsView>();
   const [readError, setReadError] = useState("");
@@ -160,22 +162,21 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
       {actionError && <p className="ds-warn" data-tone="bad" role="alert">{actionError}</p>}
       <CampaignMonitoringPlan id={id} dashboardGeneratedAt={report?.generatedAt} onPlan={setPlan} />
       {(!view || firstStep === "check") && !readError && <DashboardSkeleton label="Loading analytics…" />}
-      {busy && <p className="analytics-notice analytics-banner" role="status">oma-agent is generating your dashboard. You can return to this tab when it’s ready.</p>}
+      {busy && <p className="analytics-notice analytics-banner" role="status">{say("oma-agent is generating your dashboard. You can return to this tab when it’s ready.")}</p>}
 
       {view && !report && !busy && firstStep !== "check" && (
         <div className="analytics-empty">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small picture from the design system */}
           <img className="analytics-empty-art" src={objects.lighthouse.src ?? undefined} alt="" aria-hidden="true" />
           <h3>Create your analytics dashboard</h3>
-          <p>oma-agent designs a saved dashboard from your campaign’s measurements and their sources.</p>
+          <p>{say("oma-agent designs a saved dashboard from your campaign’s measurements and their sources.")}</p>
           {generateButton}
         </div>
       )}
 
       {report?.fallback && !busy && (
         <p className="analytics-notice analytics-banner analytics-fallback" role="note">
-          oma-agent’s drafts didn’t pass validation, so this dashboard was designed by the console from your campaign’s measurements.
-          Regenerate to ask the agent again; details are under Generation details.
+          {say("oma-agent’s drafts didn’t pass validation, so this dashboard was designed by the console from your campaign’s measurements. Regenerate to ask the agent again; details are under Generation details.")}
         </p>
       )}
       {report && (

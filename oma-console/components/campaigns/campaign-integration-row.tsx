@@ -35,7 +35,7 @@ export const instantStatus = "Composio Instant · no account needed";
 
 function composioStatus(status: CampaignToolConnections, toolkit: string | null, check?: string, instant?: boolean) {
   if (!toolkit) return "No Composio toolkit is mapped";
-  if (!status.configured) return status.hostKeys ? "App sign-ins aren’t turned on by your hosting service yet" : "Composio setup required";
+  if (!status.configured) return !status.hostKeys ? "Composio setup required" : status.desktop ? "App sign-ins aren’t ready yet" : "App sign-ins aren’t turned on by your hosting service yet";
   const connected = status.connections[toolkit];
   if (connected === true) return "Composio account authorized";
   // Instant toolkits run on the Composio balance without a connected account.
@@ -78,7 +78,8 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
   const [removing, setRemoving] = useState(false);
   const canEdit = Boolean(revision) && !disabled && !pending;
   const externalChoices = externalMcpChoices(row);
-  const sources = toolSourceOptions(row).filter(({ source: option }) => option !== "external-mcp" || !externalChoices.length);
+  const sources = toolSourceOptions(row).filter(({ source: option }) => option !== "external-mcp" || !externalChoices.length)
+    .filter(({ source: option }) => option !== "oma-managed" || !status.desktop);
   const state = toolState(row, status);
   // One of several tools for the same job may stay unconnected, so it isn't marked as a problem.
   const shown = state === "missing" && isAlternative(row, status) ? "optional" : state;
@@ -226,7 +227,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
             ? <Link className="set-quiet set-other" href={another.href} prefetch={false} title={another.label}>Connect another account</Link>
             : <button type="button" className="set-quiet set-other" disabled={!canEdit} title={another.label}
               onClick={() => void act()}>Connect another account</button>}</>}
-          {step && <> <button type="button" className="set-quiet set-other" disabled={!canEdit} aria-expanded={editing}
+          {step && !row.hosted_only && <> <button type="button" className="set-quiet set-other" disabled={!canEdit} aria-expanded={editing}
             onClick={() => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); }}>
             {editing ? "Close" : "Other ways to connect"}
           </button></>}</span>}
@@ -255,11 +256,12 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
             { label: editing ? "Close" : "Manage", onSelect: () => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); } },
           ]} />}
           {/* Always in view: a tool the person doesn't want is removed, and the campaign can start without it. */}
-          <button type="button" className="set-remove" disabled={!canEdit || removing} onClick={() => void removeTool()}
+          {row.hosted_only ? <Cushion type="button" tone="navy" className="set-go" disabled={!canEdit || removing} onClick={() => void removeTool()}
+            aria-label={`Remove ${row.name} from this campaign`}>Remove</Cushion> : <button type="button" className="set-remove" disabled={!canEdit || removing} onClick={() => void removeTool()}
             aria-label={`Remove ${row.name} from this campaign`} title="Remove from campaign">
             {removing ? <span className="ds-ring" style={{ "--ring-size": "14px" } as CSSProperties} aria-hidden="true" />
               : <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />}
-          </button>
+          </button>}
         </span>
       </div>
       {awaiting && !editing && (

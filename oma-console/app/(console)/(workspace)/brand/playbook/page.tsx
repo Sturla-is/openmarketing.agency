@@ -16,6 +16,7 @@ import "@/components/documents/workspace-record-detail.css";
 import "@/components/documents/workspace-document.css";
 import { BrandSkeleton } from "../brand-skeleton";
 import "../brand.css";
+import { plain } from "@/lib/server/desktop/plain";
 
 export const metadata = { title: "Playbook" };
 
@@ -67,7 +68,7 @@ async function Playbook({ searchParams }: Props) {
       {!playbook ? (
         <section className="bp-card" aria-labelledby="bp-playbook">
           <CardHead id="bp-playbook" title="Playbook" />
-          <p className="bp-empty">No playbook is saved yet. oma-agent writes it after it researches your business.</p>
+          <p className="bp-empty">{plain("No playbook is saved yet. oma-agent writes it after it researches your business.")}</p>
         </section>
       ) : (
         <div className="bp-lib">

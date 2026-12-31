@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AuthLayout } from "@/components/shell/auth-layout";
 import { getDb } from "@/lib/db";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { loadSettings } from "@/lib/server/shared/settings";
 import { RegisterForm } from "./register-form";
 
@@ -15,6 +16,7 @@ async function Registration() {
     return <p className="auth-note" role="status">Registration is closed. Sign in with your existing account.</p>;
   }
   if (!loadSettings().registrationEnabled) {
+    if (isDesktop()) return <p className="auth-note" role="status">OMA isn’t ready yet. Close the app and open it again.</p>;
     return (
       <p className="auth-note" role="status">
         <span>

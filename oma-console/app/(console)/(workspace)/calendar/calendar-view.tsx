@@ -15,6 +15,7 @@ import { OmaIcon } from "@/components/shared/oma-icons";
 import { OpenStepNote } from "@/components/publications/open-step-note";
 import type { OpenStep } from "@/lib/onboarding/first-session";
 import type { CalendarPublication, PublicationCalendar } from "@/lib/server/publications/agent-publications";
+import { Problem } from "@/components/shell/still-starting";
 import {
   alwaysListed, boardStatus, boardStatusLabels, campaignLook, dayLine, daySlots, placeCards, togetherLine, type BoardStatus,
 } from "./calendar-board";
@@ -156,7 +157,7 @@ export function CalendarView({ mode, week, month, campaigns, campaign, calendar,
             : <Link className="cal-add" href="/home"><OmaIcon name="plus" />Add Event</Link>}
         </div>
       </header>
-      {error && <p role="alert" className="ds-problem">{error}</p>}
+      {error && <Problem error={error}><p role="alert" className="ds-problem">{error}</p></Problem>}
       {calendar.truncated && <p className="cal-note">{mode === "month" ? "Only the first 500 publications of the month are shown. Open a week to see all of its own."
         : "Only the first 500 publications are shown. Untick some campaigns to see the rest."}</p>}
       {calendar.unavailableCampaigns.length > 0 && <p className="cal-note">

@@ -9,11 +9,14 @@ import { z } from "zod";
 import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
 import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
+import { toolGroups } from "../../campaigns/tool-groups";
 import { setupAnswers, setupQuestion } from "../../onboarding/setup-questions";
 import { endpointAt, signedInToMcp } from "../../settings/external-mcp";
 import type { DirectoryMail } from "../../publications/directory-mail";
 import { publicationNoteField } from "../../publications/publication-note";
 import { hostKeysMessage, hostSuppliesKeys } from "../settings/host-keys";
+import { isDesktop } from "../shared/desktop";
+import { plain } from "../desktop/plain";
 
 export const workspaceId = z.string().max(64).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+|__[a-z0-9]+)*$/);
 const revision = z.string().regex(/^[a-f0-9]{64}$/);
@@ -318,7 +321,7 @@ const savedCampaignJob = z.object({ revision, job: savedAgentJob.extend({ id: sc
 export class WorkspaceRequestError extends Error {
   /** `code`: a stable reason the agent gave beside its message, such as `schedule_expired`. */
   constructor(readonly status: number, message: string, readonly code?: string) {
-    super(message);
+    super(plain(message, { status }));
   }
 }
 
@@ -485,7 +488,7 @@ export async function loadAgentWorkspace(): Promise<{ records?: AgentWorkspace; 
   if (!workspaceConfigured()) return {};
   try {
     const result = inventory.safeParse(await workspaceRequest("/workspace"));
-    return result.success ? { records: result.data } : { error: "The agent workspace returned invalid records." };
+    return result.success ? { records: result.data } : { error: plain("The agent workspace returned invalid records.") };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return { error: error.message };
     throw error;
@@ -518,7 +521,7 @@ export async function loadBrandDocument(id: string, docId: string) {
   }
   try {
     const parsed = brandDocument.safeParse(await workspaceRequest("/workspace/brands/" + id + "/documents/" + docId));
-    return parsed.success ? { document: parsed.data } : { error: "The agent workspace returned an invalid document.", status: 502 };
+    return parsed.success ? { document: parsed.data } : { error: plain("The agent workspace returned an invalid document."), status: 502 };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return { error: error.message, status: error.status };
     throw error;
@@ -529,7 +532,7 @@ export async function loadAgentProfile(id: string) {
   if (!workspaceId.safeParse(id).success) return { error: "This agent profile was not found." };
   try {
     const parsed = documentBody.safeParse(await workspaceRequest("/workspace/agents/" + id + "/profile"));
-    return parsed.success ? { profile: parsed.data } : { error: "The agent workspace returned an invalid profile." };
+    return parsed.success ? { profile: parsed.data } : { error: plain("The agent workspace returned an invalid profile.") };
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return error.status === 404 ? {} : { error: error.message };
     throw error;
@@ -788,8 +791,11 @@ const toolIntegration = z.object({
   group: z.string().min(1).max(64).optional().catch(undefined),
   external_mcp: externalMcp,
 }).transform((row) => row.id === "wordpress" && row.name.toLowerCase() === "wordpress" ? { ...row, name: "WordPress" } : row);
-/** `external_match`: the registered server at the tool's own MCP address, signed in and ready to use. The Console finds it. */
-export type ToolIntegration = z.infer<typeof toolIntegration> & { external_match?: string };
+/**
+ * `external_match`: the registered server at the tool's own MCP address, signed in and ready to use. The Console finds it.
+ * `hosted_only`: only OMA could host it, and this is the desktop app (`withoutHostedApps`).
+ */
+export type ToolIntegration = z.infer<typeof toolIntegration> & { external_match?: string; hosted_only?: boolean };
 /**
  * A connection another campaign or OMA itself has for a tool: what the person can reuse for this campaign. `used_in`
  * names the campaigns ("OMA" for its own Settings); `working` is null when OMA couldn't check it.
@@ -822,8 +828,13 @@ const toolConnections = z.object({
     z.array(toolIntegration).optional(),
   ),
 });
-/** `hostKeys`: the hosting service runs Composio with its own key, so its project, wallet and credentials aren't the owner's to set up. */
-export type CampaignToolConnections = Omit<z.infer<typeof toolConnections>, "integrations"> & { integrations?: ToolIntegration[]; hostKeys?: boolean };
+/**
+ * `hostKeys`: the hosting service runs Composio with its own key, so its project, wallet and credentials aren't the owner's to set up.
+ * `desktop`: this is the desktop app, which hosts no apps (`withoutHostedApps`).
+ */
+export type CampaignToolConnections = Omit<z.infer<typeof toolConnections>, "integrations"> & {
+  integrations?: ToolIntegration[]; hostKeys?: boolean; desktop?: boolean;
+};
 
 /** Read saved source and per-source readiness; older agents return only the Composio check. */
 export async function readCampaignToolConnections(id: string): Promise<CampaignToolConnections> {
@@ -869,7 +880,34 @@ export async function refreshCampaignToolConnections(id: string, fresh = false):
 function parseCampaignToolConnections(value: unknown): CampaignToolConnections {
   const result = toolConnections.safeParse(value);
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned invalid tool connections.");
-  return hostSuppliesKeys() ? { ...result.data, hostKeys: true } : result.data;
+  const tools = isDesktop() ? withoutHostedApps(result.data) : result.data;
+  return hostSuppliesKeys() ? { ...tools, hostKeys: true } : tools;
+}
+
+/** Whether only OMA could host a tool, so the desktop app has no way to it. The owner's own MCP server for it still counts. */
+const hostedOnly = (row: ToolIntegration) => row.local && !row.composio && !row.external_mcp && row.binding?.source !== "external-mcp";
+
+/**
+ * In the desktop app OMA hosts nothing, so a campaign offers only what the owner already has. A tool that also connects
+ * another way keeps that way (WordPress through Composio). One that only OMA could host stays as a row that says so: it
+ * holds the start until the owner removes it, unless another tool of its group does the job or the plan isn't written yet.
+ */
+export function withoutHostedApps(tools: CampaignToolConnections): CampaignToolConnections {
+  const replaced = new Set(toolGroups(tools).filter(({ needed, rows }) => needed === "none" || !rows.every(hostedOnly))
+    .flatMap(({ rows }) => rows.map(({ id }) => id)));
+  const kept = tools.integrations?.filter((row) => !hostedOnly(row) || !(tools.early || replaced.has(row.id)));
+  return {
+    ...tools, desktop: true,
+    integrations: kept?.map((row) => row.local ? {
+      ...row, local: false, local_status: "unsupported", deployments: [], ...(hostedOnly(row) && { hosted_only: true }),
+      // Not `explicit` either: that would read as the owner's own "No connection", and leave the old one saved for good.
+      ...(row.binding?.source === "oma-managed" && { binding: null, explicit: false }),
+    } : row),
+    elsewhere: tools.elsewhere?.flatMap((tool) => {
+      const connections = tool.connections.filter(({ binding }) => binding.source !== "oma-managed");
+      return connections.length ? [{ ...tool, connections }] : [];
+    }),
+  };
 }
 
 /**
@@ -914,7 +952,8 @@ async function campaignToolReadiness(campaign: SavedCampaign, start: boolean): P
     }
   }
   if (!tools?.integrations) return { error: "Couldn’t verify the campaign’s tool connections. Open the campaign and try again." };
-  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints } of unconnectedTools(tools)) {
+  for (const { name, binding, deployments, local_status, composio, composio_instant, account_missing, external_endpoints, hosted_only } of unconnectedTools(tools)) {
+    if (hosted_only) return { error: `${name} isn’t available in the desktop app. Remove it from the campaign’s tools, then start the campaign.` };
     if (binding?.source === "oma-managed" && !deployments.some((deployment) =>
       deployment.instance_id === binding.instance_id && deployment.app_id === binding.app_id
       && deployment.deployment_id === binding.deployment_id && deployment.state === "running" && deployment.url
@@ -953,10 +992,14 @@ export type CatalogSearch = z.infer<typeof catalogSearch>;
 
 /** Search the agent's integration catalog: Composio toolkits (with Composio Instant support marked) and OMA's local apps. */
 export async function searchCampaignIntegrations(query: string, instantOnly = false): Promise<CatalogSearch> {
-  const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: "40", ...(instantOnly ? { instant: "1" } : {}) });
+  const shown = 40, desktop = isDesktop();
+  const params = new URLSearchParams({ q: query.trim().slice(0, 100), limit: desktop ? "100" : String(shown), ...(instantOnly ? { instant: "1" } : {}) });
   const result = catalogSearch.safeParse(await workspaceRequest(`/workspace/campaign-integrations?${params}`));
   if (!result.success) throw new WorkspaceRequestError(502, "The agent workspace returned an invalid tool catalog.");
-  return result.data;
+  if (!desktop) return result.data;
+  // As in `withoutHostedApps`: what only OMA could host is not offered. It asks for more than it shows, to count those too.
+  const results = result.data.results.flatMap((tool) => !tool.local ? [tool] : tool.slug || tool.external_mcp ? [{ ...tool, local: false }] : []);
+  return { results: results.slice(0, shown), total: result.data.total - (result.data.results.length - results.length) };
 }
 
 const campaignIntegrationsUpdate = z.strictObject({
@@ -1387,7 +1430,7 @@ async function applyCampaignConfiguration(
   if (workspace.error) return { error: workspace.error };
   const campaign = workspace.records?.campaigns.find((item) => item.id === id);
   const current = campaign?.configuration;
-  if (!campaign || !current) return { error: "Couldn’t load this campaign’s settings. Check that oma-agent is running." };
+  if (!campaign || !current) return { error: plain("Couldn’t load this campaign’s settings. Check that oma-agent is running.", { status: 200 }) };
   if (current.revision !== settings.revision) return { error: "This campaign changed. Reload its settings and try again." };
   // Blank fields mean the workspace's model, which the host supplies; a campaign's saved override may stay.
   const ownModel = Boolean(settings.provider || settings.modelId || settings.baseUrl) && (settings.provider !== current.provider
@@ -1418,7 +1461,7 @@ async function applyCampaignConfiguration(
     }));
   } catch (error) {
     const message = error instanceof WorkspaceRequestError && [404, 409, 422].includes(error.status)
-      ? error.message : "Couldn’t save the campaign settings. Check that oma-agent is running.";
+      ? error.message : plain("Couldn’t save the campaign settings. Check that oma-agent is running.", error);
     return stopped.resume
       ? { configuration: { ...current, revision: stopped.revision }, error: "Campaign stopped. " + message }
       : { error: message };
@@ -1435,7 +1478,7 @@ async function applyCampaignConfiguration(
       : "Reload campaign settings and try again.";
     return {
       configuration: saved,
-      error: (stopped.resume ? "Campaign stopped. " : "") + "Settings were saved, but oma-agent could not sync the campaign. " + recovery,
+      error: (stopped.resume ? "Campaign stopped. " : "") + plain("Settings were saved, but oma-agent could not sync the campaign. ") + recovery,
     };
   }
   if (!start) {

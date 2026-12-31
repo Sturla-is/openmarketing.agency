@@ -10,6 +10,7 @@ import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { onboardingSite, readOnboardingProgress, type OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 import { ProgressView } from "./progress-view";
 import { ResearchSea } from "./research-sea";
@@ -30,7 +31,7 @@ async function Progress() {
     if (!(error instanceof WorkspaceRequestError)) throw error;
   }
   if (initial && initial.phase !== "starting" && initial.phase !== "researching" && initial.phase !== "review") redirect(phaseHome[initial.phase]);
-  return <ProgressView initial={initial} site={onboardingSite(user.id)} />;
+  return <ProgressView initial={initial} site={onboardingSite(user.id)} desktop={isDesktop()} />;
 }
 
 export default function ProgressPage() {

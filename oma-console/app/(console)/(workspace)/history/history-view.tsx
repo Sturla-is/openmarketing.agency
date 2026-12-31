@@ -25,6 +25,7 @@ import {
   filterHistory, historyAction, historyDays, historyDetail, historyPosts, historyRemake, historySentence, historyWho,
   type HistoryEvent, type HistoryFilter, type HistoryItem, type HistoryPage, type Viewer,
 } from "@/lib/publications/history";
+import { Problem } from "@/components/shell/still-starting";
 import { DeletePublication } from "../approvals/delete-publication";
 
 const icons: Record<HistoryEvent, ReactNode> = {
@@ -116,7 +117,7 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
         {choices("who", "Done by", [["all", "Everyone"], ["you", "You"], ["oma", "OMA"]], "history-who")}
       </div>
     </div>
-    {error && <p role="alert" className="ds-problem">{error}</p>}
+    {error && <Problem error={error}><p role="alert" className="ds-problem">{error}</p></Problem>}
     {problem && <p role="alert" className="ds-problem">{problem}</p>}
     {notice && <p role="status" className="history-notice"><CircleCheck size={16} strokeWidth={2.4} aria-hidden="true" />{notice}</p>}
     {first.unavailable.length > 0 && <p className="history-note">Couldn’t read {first.unavailable.join(", ")}. Its rows are missing.</p>}
