@@ -39,11 +39,11 @@ def operator_board(assignee, board):
 
 
 def _try_lock(name, *, root=None):
-    import fcntl  # OMA native is Linux/macOS only.
+    from hermes_cli.oma_files import fcntl, files
 
     directory = root if root is not None else kb.kanban_home() / "kanban"
     directory.mkdir(parents=True, exist_ok=True)
-    fd = os.open(directory / f".oma-maintenance-{name}.lock", os.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
+    fd = files.open(directory / f".oma-maintenance-{name}.lock", files.O_NOFOLLOW | os.O_CREAT | os.O_RDWR, 0o600)
     handle = os.fdopen(fd, "r+b")
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -55,13 +55,25 @@ def _try_lock(name, *, root=None):
     return handle
 
 
+def _try_intake():
+    if os.name != "nt":
+        return _try_lock("intake")
+    from hashlib import sha256
+    from hermes_cli.oma_files_windows import Passed
+
+    # A child can't take over a file's lock there, so this one is a name that the kernel keeps for whoever holds it.
+    home = os.path.normcase(os.path.realpath(kb.kanban_home())).encode()
+    intake = Passed(f"oma-maintenance-intake-{sha256(home).hexdigest()[:32]}")
+    return intake if intake.taken else None
+
+
 def try_execution(*, root=None):
     return _try_lock("execution", root=root)
 
 
 def try_admission(*, chat=False):
     with ExitStack() as stack:
-        intake = _try_lock("intake")
+        intake = _try_intake()
         if intake is None:
             return None
         stack.enter_context(intake)
@@ -75,20 +87,28 @@ def try_admission(*, chat=False):
         return stack.pop_all(), intake.fileno()
 
 
-def spawn_options(env) -> tuple[int, ...]:
+def spawn_options(env) -> dict:
+    """What ``Popen`` needs so that the child holds the slot too."""
     fd = _RESERVED.get()
     if fd is None:
-        return ()
+        return {}
     env[QUEUE_ENV] = "1"
     env[_SLOT_FD_ENV] = str(fd)
-    return (fd,)
+    if os.name == "nt":
+        import subprocess
+
+        return {"startupinfo": subprocess.STARTUPINFO(lpAttributeList={"handle_list": [fd]})}
+    return {"pass_fds": (fd,)}
 
 
 def retain_submitter_admission():
     # The dispatcher passes the fd only to this client. An exec by the client
     # must not accidentally give a detached replacement gateway this lock.
     if (value := os.environ.pop(_SLOT_FD_ENV, None)) is not None:
-        os.set_inheritable(int(value), False)
+        if os.name == "nt":
+            os.set_handle_inheritable(int(value), False)
+        else:
+            os.set_inheritable(int(value), False)
 
 
 def maintenance_db(path):

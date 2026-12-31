@@ -17,6 +17,8 @@ from uuid import UUID
 
 import httpx
 
+from hermes_cli.oma_files import files
+
 from . import integration_bindings
 from .integration_bindings import resolve_listmonk, resolve_shlink, resolve_umami, resolve_wordpress, site_url
 from .openscreen_files import _NAME, _saves_dir
@@ -202,10 +204,10 @@ def _upload(home: Path, agent: str, relative: object) -> tuple[bytes, str, str]:
     directory = _saves_dir(home, agent)
     try:
         for part in folders:
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            child = files.open(part, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=directory)
             os.close(directory)
             directory = child
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        fd = files.open(name, os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK, dir_fd=directory)
     except OSError:
         raise ValueError(f"There is no file saves/{relative}.") from None
     finally:

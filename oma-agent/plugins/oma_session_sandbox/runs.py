@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import fcntl  # windows-footgun: ok — OMA runs on Linux and macOS
 import os
 import time
 from collections.abc import Callable
 from pathlib import Path
 from secrets import token_hex
 
+from hermes_cli.oma_files import fcntl, files
 from plugins.oma_session_sandbox.settings import SandboxError
 
 
@@ -24,7 +24,7 @@ class Lock:
 
     def take(self) -> bool:
         while True:
-            fd = os.open(self._path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            fd = files.open(self._path, os.O_RDWR | os.O_CREAT | files.O_NOFOLLOW | files.O_CLOEXEC, 0o600)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
@@ -39,7 +39,7 @@ class Lock:
         """Say in the held file who holds it."""
         if self._fd is not None:
             os.ftruncate(self._fd, 0)
-            os.pwrite(self._fd, text.encode(), 0)
+            files.pwrite(self._fd, text.encode(), 0)
 
     def _still_there(self, fd: int) -> bool:
         try:

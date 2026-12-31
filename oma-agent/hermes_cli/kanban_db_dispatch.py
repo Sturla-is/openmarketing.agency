@@ -2977,7 +2977,7 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
     from gateway.systemd_scope import systemd_user_bus_env
     env = systemd_user_bus_env(env)
     from hermes_cli.oma_maintenance_slot import spawn_options
-    slot_fds = spawn_options(env)
+    slot = spawn_options(env)
     log_f = _open_worker_log(task, board)
     try:
         proc = subprocess.Popen(
@@ -2989,7 +2989,7 @@ def _default_spawn(task: Task, workspace: str, *, board: Optional[str] = None) -
             env=env,
             start_new_session=True,  # detached-spawn: ok — restart-safe kanban worker, must survive the dispatcher
             creationflags=subprocess.CREATE_NO_WINDOW if _kb._IS_WINDOWS else 0,
-            pass_fds=slot_fds,
+            **slot,
         )
     except FileNotFoundError:
         log_f.close()

@@ -42,6 +42,7 @@ from hermes_cli.oma_campaigns.source import (
     Agent, Campaign, _member, _skill_index, campaign_fields, campaign_role_id, checked_id,
     read_mapping, resolve, resolve_agent_skills,
 )
+from hermes_cli.oma_files import fcntl, files
 from hermes_cli.profile_provision import ProfileCreateRequest, provision_profile
 from hermes_cli.profiles import get_profile_dir, profile_exists
 from hermes_constants import get_hermes_home
@@ -174,13 +175,11 @@ def configure(home: Path, campaign_id: str) -> dict:
 
 def _take_install_lock(lock: Path) -> int | None:
     """Create and lock the ``lock`` folder; the open descriptor, or None while another operation holds it."""
-    import fcntl  # OMA runs on Linux and macOS; this module still imports on Windows.
-
     while True:
         with suppress(FileExistsError):  # In use, or left by an operation that was killed.
             lock.mkdir(mode=0o700)
         try:
-            fd = os.open(lock, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            fd = files.open(lock, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW)
         except FileNotFoundError:
             continue  # Its holder just finished and removed it.
         try:
@@ -188,14 +187,14 @@ def _take_install_lock(lock: Path) -> int | None:
             if os.path.samestat(os.fstat(fd), lock.lstat()):
                 return fd
         except BlockingIOError:
-            os.close(fd)
+            files.close(fd)
             return None
         except FileNotFoundError:
             pass  # Removed between opening and locking it: this lock guards nothing.
         except BaseException:
-            os.close(fd)
+            files.close(fd)
             raise
-        os.close(fd)
+        files.close(fd)
 
 
 @contextmanager
@@ -213,10 +212,15 @@ def _install_lock(config_path: Path):
     finally:
         # Older versions read the folder itself as the lock, so it must not outlive the operation.
         try:
-            with suppress(FileNotFoundError):
-                lock.rmdir()
+            # On Windows an open folder can't be removed. It goes right after, unless the next operation has it already.
+            if os.name != "nt":
+                with suppress(FileNotFoundError):
+                    lock.rmdir()
         finally:
-            os.close(fd)
+            files.close(fd)
+            if os.name == "nt":
+                with suppress(OSError):
+                    lock.rmdir()
 
 
 def _archived_tombstone(board: str) -> bool:

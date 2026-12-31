@@ -1,5 +1,6 @@
 import { chmodSync, lstatSync, mkdirSync, realpathSync, type Stats } from 'node:fs';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
+import { currentUser, onWindows } from './file-access';
 
 const managedProject = '/opt/oma';
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
@@ -37,7 +38,14 @@ export function validateInstallationDirectory(dir: string, create = false): void
   if (unsafe) unsafePath(unsafe);
 }
 
-export function validateStackProjectDirectory(dir: string, uid = process.geteuid!()): void {
+export function validateStackProjectDirectory(dir: string, uid = currentUser()): void {
+  if (onWindows) {
+    // The access list of the folder decides who may use it (`claimFolder` in windows.ts), and nothing above can widen it.
+    const entry = stat(dir), state = stat(join(dir, '.oma'));
+    if (!canonical(dir) || realpathSync(dir) !== dir || !entry?.isDirectory()) throw new Error('Select a canonical OMA project directory.');
+    if (state && !state.isDirectory()) throw new Error(`Expected a real .oma directory at ${dir}.`);
+    return;
+  }
   if (uid === 0) return validateInstallationDirectory(dir);
   if (!canonical(dir) || realpathSync(dir) !== dir) throw new Error('Select a canonical OMA project directory.');
   for (let path = dir; ; path = dirname(path)) {

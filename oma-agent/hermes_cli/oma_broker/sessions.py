@@ -38,6 +38,7 @@ from hermes_cli.oma_broker.protocol import Caller, Kind, Role, Session, Turn
 from hermes_cli.oma_campaigns.learning import LEARNINGS_FILE
 from hermes_cli.oma_campaigns.skips import SKIPS
 from hermes_cli.oma_campaigns.source import campaign_fields, checked_id, read_mapping
+from hermes_cli.oma_files import files
 from hermes_constants import (
     CONNECTOR_DOWNLOADS_SUBDIR, PROFILE_ID_RE, get_default_hermes_root, get_hermes_dir, get_real_home,
     named_profile_is_live,
@@ -246,7 +247,7 @@ def _folder(root: Path, *parts: str) -> Path:
 def _note(root: Path, *parts: str) -> Path:
     path = _inside(root, *parts)
     try:
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+        os.close(files.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | files.O_NOFOLLOW, 0o600))
     except FileExistsError:
         pass
     return path
@@ -379,8 +380,12 @@ def _digest(token: str) -> bytes:
 
 
 def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        from hermes_cli._subprocess_compat import win32_pid_exists
+
+        return win32_pid_exists(pid)
     try:
-        os.kill(pid, 0)  # windows-footgun: ok — OMA runs on Linux and macOS
+        os.kill(pid, 0)  # windows-footgun: ok — Windows returned above
     except ProcessLookupError:
         return False
     except OSError:

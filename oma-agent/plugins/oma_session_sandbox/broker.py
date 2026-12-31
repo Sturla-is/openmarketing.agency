@@ -5,13 +5,13 @@ from __future__ import annotations
 import http.client
 import json
 import re
-import socket
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from typing import TYPE_CHECKING
 
+from hermes_cli.oma_broker import local_socket
 from plugins.oma_session_sandbox.settings import SandboxError
 
 if TYPE_CHECKING:
@@ -53,12 +53,12 @@ class Pass:
 class _Connection(http.client.HTTPConnection):
     def __init__(self, path: Path) -> None:
         super().__init__("localhost", timeout=_ANSWER_S)
-        self._path = str(path)
+        self._path = path
+        self.extra: dict[str, str] = {}  # what each request needs besides, once it is connected
 
     def connect(self) -> None:
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(self.timeout)
-        self.sock.connect(self._path)
+        place = local_socket.Client(self._path, self.timeout)
+        self.sock, self.extra = place.sock, place.headers
 
 
 class Broker:
@@ -70,7 +70,8 @@ class Broker:
         connection = _Connection(self._path)
         try:
             data = None if body is None else json.dumps(body).encode()
-            connection.request(method, target, data, {"Content-Type": "application/json"} if data else {})
+            connection.connect()
+            connection.request(method, target, data, {**({"Content-Type": "application/json"} if data else {}), **connection.extra})
             answer = connection.getresponse()
             raw = answer.read(_MAX_ANSWER + 1)
         finally:

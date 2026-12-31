@@ -5,11 +5,12 @@
 //   camofox/   the browser's way to the broker's web proxy (camofox-gate.ts)
 // None of it is part of a backup.
 import { randomBytes } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chownSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { camofoxFolder, prepareCamofoxFolder } from './camofox-gate';
+import { currentUser, hasMode, onWindows, setMode } from './file-access';
 import { freeLoopbackPort, type NativeAgentIdentity } from './native-agent';
 
 export type SandboxRuntime = {
@@ -55,10 +56,10 @@ export function ownedFolder(path: string, owner: NativeAgentIdentity, mode: numb
     mkdirSync(path, { mode: 0o700 });
     const made = lstatSync(path);
     if (made.uid !== owner.uid || made.gid !== owner.gid) chownSync(path, owner.uid, owner.gid);
-    chmodSync(path, mode);
+    setMode(path, mode);
   }
   const info = lstatSync(path);
-  if (!info.isDirectory() || info.uid !== owner.uid || info.gid !== owner.gid || (info.mode & 0o7777) !== mode) {
+  if (!info.isDirectory() || info.uid !== owner.uid || info.gid !== owner.gid || !hasMode(info, mode)) {
     throw new Error(`Unsafe OMA sandbox folder: ${path}`);
   }
 }
@@ -68,13 +69,13 @@ function file(path: string, text: string, owner: NativeAgentIdentity, mode: numb
   writeFileSync(path, text, { flag: 'wx', mode: 0o600 });
   const made = lstatSync(path);
   if (made.uid !== owner.uid || made.gid !== owner.gid) chownSync(path, owner.uid, owner.gid);
-  chmodSync(path, mode);
+  setMode(path, mode);
 }
 
 const longestSocket = join('run', 'gate', 'broker.sock');
 const socketLimit = process.platform === 'darwin' ? 103 : 107;
 /** Where a link to .oma/sandbox goes when the installation's own path is too long for a socket. */
-export function socketLink(install: string, uid = process.geteuid!(), home = homedir()) {
+export function socketLink(install: string, uid = currentUser(), home = homedir()) {
   return uid === 0 ? join(process.platform === 'darwin' ? '/private/var/run' : '/run', install) : join(home, '.local', 'state', 'oma', install);
 }
 
@@ -90,7 +91,7 @@ export const controlSocket = (oma: string, install: string) =>
 
 /** The sandbox folder under a path short enough for its sockets. */
 export function shortFolder(target: string, link: string) {
-  if (fits(target)) return target;
+  if (onWindows || fits(target)) return target; // On Windows the broker has a port in place of a socket.
   if (!fits(link)) throw new Error(`The path ${target} is too long for the sandbox. Install OMA in a folder with a shorter path.`);
   mkdirSync(join(link, '..'), { recursive: true, mode: 0o700 });
   const old = lstatSync(link, { throwIfNoEntry: false });
@@ -118,7 +119,7 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
   dockerHost: string; dockerFolder: string; takenPorts: readonly number[]; memoryMb?: number; link?: string;
 }): Promise<SandboxRuntime> {
   assertNoOtherManagedSettings();
-  const admin = { uid: process.geteuid!(), gid: identity.gid }, home = sandboxFolder(oma);
+  const admin = { uid: currentUser(), gid: identity.gid }, home = sandboxFolder(oma);
   prepareCamofoxFolder(oma, identity, callerOwned); // makes home too
   const managed = join(home, 'managed'), key = join(home, 'host.key'), hostKey = randomBytes(32).toString('hex');
   ownedFolder(managed, admin, callerOwned ? 0o700 : 0o750);
@@ -126,8 +127,8 @@ export async function prepareSandbox({ oma, install, image, identity, callerOwne
   ownedFolder(join(home, 'run'), identity, 0o700);
   file(key, hostKey, identity, 0o400);
   const run = join(shortFolder(home, link), 'run');
-  // A container on macOS can't use the host's sockets, so there the gate reaches the broker through two local ports.
-  const [gate, proxy] = process.platform === 'darwin' ? await gatePorts(takenPorts) : [];
+  // A container on macOS can't use the host's sockets, so there the gate reaches the broker through two local ports. Windows has no sockets.
+  const [gate, proxy] = process.platform === 'darwin' || onWindows ? await gatePorts(takenPorts) : [];
   // The names are in oma-agent/hermes_cli/oma_broker/protocol.py.
   const shared = { OMA_SESSION_SANDBOX: 'required', OMA_BROKER_DIR: run, OMA_SESSION_IMAGE: image, OMA_INSTALL_ID: install, HERMES_MANAGED_DIR: managed,
     ...(memoryMb ? { OMA_SESSION_MEMORY_MB: String(memoryMb) } : {}),
@@ -153,8 +154,23 @@ export async function removeSandboxFiles(oma: string, install: string, asAgent: 
   rmSync(join(home, 'managed'), { recursive: true, force: true }); // Last: while it is there, the next start tries again.
 }
 
+/**
+ * Where the broker's control socket is. On Windows it is a port of this computer, and the file at the socket's path says which, and
+ * the key that each request needs (oma-agent/hermes_cli/oma_broker/local_socket.py). Undefined while the broker isn't there.
+ */
+function controlAddress(socket: string): { at: string | { host: string; port: number }; key: string } | undefined {
+  if (!onWindows) return { at: socket, key: '' };
+  try {
+    const { port, key } = JSON.parse(readFileSync(socket, 'utf8')) as { port?: unknown; key?: unknown };
+    if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key) || !Number.isInteger(port)) return undefined;
+    return { at: { host: '127.0.0.1', port: port as number }, key: `X-OMA-Control-Key: ${key}\r\n` };
+  } catch { return undefined; }
+}
+
 /** Whether the broker answers that everything it runs is ready. */
 export function brokerReady(socket: string, timeout = 1_800): Promise<boolean> {
+  const address = controlAddress(socket);
+  if (!address) return Promise.resolve(false);
   return new Promise(resolve => {
     const client = new Socket(); // Listening first: Bun can report a missing socket while it still connects.
     let answer = '';
@@ -163,6 +179,8 @@ export function brokerReady(socket: string, timeout = 1_800): Promise<boolean> {
     client.on('data', chunk => { answer += chunk; if (answer.length > 4096) client.destroy(); });
     client.on('error', () => resolve(false));
     client.on('close', () => resolve(/^HTTP\/1\.1 200 /.test(answer)));
-    client.connect(socket, () => client.write('GET /health HTTP/1.1\r\nHost: oma\r\nConnection: close\r\n\r\n'));
+    const ask = () => client.write(`GET /health HTTP/1.1\r\nHost: oma\r\n${address.key}Connection: close\r\n\r\n`);
+    if (typeof address.at === 'string') client.connect(address.at, ask);
+    else client.connect(address.at, ask);
   });
 }

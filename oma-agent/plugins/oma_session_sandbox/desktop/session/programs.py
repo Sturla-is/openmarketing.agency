@@ -25,7 +25,8 @@ from typing import NamedTuple, Protocol
 
 logger = logging.getLogger(__name__)
 
-_ASK = (signal.SIGCONT, signal.SIGTERM)  # a program that is held hears nothing until it goes on
+# A program that is held hears nothing until it goes on. Windows holds none, and loads this file only to refuse each command (system.py).
+_ASK = tuple(getattr(signal, name) for name in ('SIGCONT', 'SIGTERM') if hasattr(signal, name))
 _ASK_S = 1.0  # between asking a program to end and forcing it
 _PAUSE_S = 0.05
 _ROUNDS = 20  # one may start another between the look and the end

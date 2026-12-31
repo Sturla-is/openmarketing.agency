@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync } from 'node:fs';
-import { signalOwnedGroup, waitForOwnedGroup } from './owned-process-group';
+import { closeSync, constants, fstatSync } from 'node:fs';
+import { currentUser, hasMode, onWindows, openReal } from './file-access';
+import { signalOwnedGroup, startInGroup, waitForOwnedGroup } from './owned-process-group';
 
 export type ForegroundCommand = {
   argv: readonly [string, ...string[]];
@@ -52,20 +53,23 @@ export function createForegroundSupervisor<Name extends string>({ retries = 3, r
     let child: ChildProcess;
     try {
       if (spec.log) {
-        fd = openSync(spec.log, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        fd = openReal(spec.log, constants.O_WRONLY | constants.O_APPEND);
         const stat = fstatSync(fd);
-        if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.geteuid?.() || (stat.mode & 0o777) !== 0o600) {
+        if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== currentUser() || !hasMode(stat, 0o600)) {
           throw new Error('Unsafe OMA worker log.');
         }
       }
       if (spec.privateInput) {
-        input = openSync(spec.privateInput.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        input = openReal(spec.privateInput.path, constants.O_RDONLY);
         const stat = fstatSync(input);
         if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== spec.privateInput.uid ||
-            (stat.mode & 0o7777) !== 0o400 || stat.size !== 64) throw new Error('Unsafe OMA private worker input.');
+            !hasMode(stat, 0o400) || stat.size !== 64) throw new Error('Unsafe OMA private worker input.');
       }
-      child = spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: spec.env, detached: true,
-        stdio: [input ?? 'ignore', fd ?? 'ignore', fd ?? 'ignore'] });
+      // On Windows a detached program has no console, and then each one it starts opens a window of its own. With a hidden one none does.
+      child = startInGroup(more => spawn(spec.argv[0], spec.argv.slice(1), { cwd: spec.cwd, env: { ...spec.env, ...more },
+        ...(onWindows ? { windowsHide: true } : { detached: true }),
+        stdio: [input ?? (onWindows ? 'pipe' : 'ignore'), fd ?? 'ignore', fd ?? 'ignore'] }));
+      child.stdin?.on('error', () => { /* it is gone; its exit is what counts */ });
     } finally {
       if (input !== undefined) closeSync(input);
       if (fd !== undefined) closeSync(fd);

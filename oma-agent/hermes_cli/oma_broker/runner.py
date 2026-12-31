@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
 import re
 import selectors
 import shutil
@@ -14,7 +15,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
+
+from hermes_cli._subprocess_compat import windows_hide_flags
+from hermes_cli.oma_files import files as system_files
 
 from .caller_env import environment
 from .protocol import (ENV_RUN_DIR, MAX_OUTPUT, MAX_REQUEST, Caller, Event, Exit, FilePart, Output, Refused, Request,
@@ -25,6 +30,7 @@ DEFAULT_TIMEOUT = 1800.0
 QUIET = 1.0  # seconds without output before an empty Output lets the server notice a caller that left
 _STOP_GRACE = 3.0
 _RUNS = "oma-run-"
+_LAUNCHER = "hermes.exe" if os.name == "nt" else "hermes"
 
 
 def run_command(caller: Caller, request: Request) -> Iterator[Event]:
@@ -41,6 +47,8 @@ def run_hermes(caller: Caller, request: Request, argv: Sequence[str], *, files: 
     arguments an empty place whose contents go back as ``WriteFile``. *env* adds names a handler has the right to give.
     While the command is quiet an empty ``Output`` comes every second. Closing this generator stops the command.
     """
+    from hermes_cli.local_runtime.processes import spawn_server
+
     contents = request.files if files is None else files
     folder = Path(tempfile.mkdtemp(prefix=_RUNS, dir=_runs_folder())).resolve()
     try:
@@ -52,9 +60,11 @@ def run_hermes(caller: Caller, request: Request, argv: Sequence[str], *, files: 
         with tempfile.TemporaryFile(dir=folder) as stdin:
             stdin.write(request.stdin)
             stdin.seek(0)
-            process = subprocess.Popen(_command(caller, real), cwd=work, stdin=stdin, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, env=environment(caller, env), start_new_session=True)
-        code = yield from _stream(process, names, timeout or DEFAULT_TIMEOUT)
+            # On Windows it runs in a job, which is what a process group is elsewhere.
+            process, job = spawn_server(_command(caller, real), cwd=work, stdin=stdin, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, env=environment(caller, env), start_new_session=True,
+                                        creationflags=windows_hide_flags())
+        code = yield from _stream(process, names, timeout or DEFAULT_TIMEOUT, job)
         for path, place in outputs:
             yield from _written(path, place)
         yield Exit(code)
@@ -95,7 +105,7 @@ def _hermes(argv: Sequence[str], module: str = "hermes_cli.main") -> list[str]:
 
     root = Path(project_root_str())
     folder = payload_command_dir(root)  # an installed release, and the one `make dev` builds
-    if folder is not None and (launcher := folder / "hermes").is_file():
+    if folder is not None and (launcher := folder / _LAUNCHER).is_file():
         return [str(launcher), *([] if module == "hermes_cli.main" else ["--run-module", module]), *argv]
     if committed_venv(root) is not None:
         return installation_command(root, argv, module=module)
@@ -134,9 +144,14 @@ def _safe_name(path: str) -> str:
     name = path.rstrip("/").rpartition("/")[2]
     if name in ("", ".", ".."):
         return "files"
-    if "\0" in name or len(name.encode("utf-8", "surrogateescape")) > 200:
+    if "\0" in name or len(name.encode("utf-8", "surrogateescape")) > 200 or _more_than_a_name(name):
         raise Refused("A file name is too long or has a character that can't be used.")
     return name
+
+
+def _more_than_a_name(name: str) -> bool:
+    """Windows reads some names as another place: a path, a part of a file, or a device such as CON."""
+    return os.name == "nt" and ("\\" in name or ":" in name or os.path.isreserved(name))
 
 
 def _save(place: Path, part: FilePart) -> None:
@@ -148,7 +163,7 @@ def _save(place: Path, part: FilePart) -> None:
     place.mkdir()
     for name, data in part.entries.items():
         pieces = name.split("/")
-        if "\0" in name or any(piece in ("", ".", "..") for piece in pieces):
+        if "\0" in name or any(piece in ("", ".", "..") or _more_than_a_name(piece) for piece in pieces):
             raise Refused(f"The folder has a file name that can't be used: {name!r}")
         target = place.joinpath(*pieces)
         try:
@@ -159,7 +174,8 @@ def _save(place: Path, part: FilePart) -> None:
 
 
 def _write(target: Path, data: bytes) -> None:
-    with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as file:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | system_files.O_NOFOLLOW
+    with open(system_files.open(target, flags, 0o600), "wb") as file:
         file.write(data)
 
 
@@ -172,7 +188,7 @@ def _written(path: str, place: Path) -> Iterator[Event]:
     found = [(path, place)] if stat.S_ISREG(kind) else []
     if stat.S_ISDIR(kind):
         for parent, _, names in os.walk(place):
-            found += ((f"{path.rstrip('/')}/{(Path(parent) / name).relative_to(place)}", Path(parent) / name)
+            found += ((f"{path.rstrip('/')}/{(Path(parent) / name).relative_to(place).as_posix()}", Path(parent) / name)
                       for name in sorted(names))
     left = MAX_REQUEST
     for name, file in found:
@@ -216,42 +232,103 @@ class _Names:
 
 # ---------------------------------------------------------------------------- the process
 
-def _stream(process: subprocess.Popen, names: _Names, timeout: float):
+class _Pipes:
+    """What the command prints, as it comes."""
+
+    def __init__(self, process: subprocess.Popen) -> None:
+        self._selector = selectors.DefaultSelector()
+        for name, pipe in (("stdout", process.stdout), ("stderr", process.stderr)):
+            os.set_blocking(pipe.fileno(), False)
+            self._selector.register(pipe, selectors.EVENT_READ, name)
+
+    @property
+    def open(self) -> bool:
+        return bool(self._selector.get_map())
+
+    def read(self, seconds: float) -> list[tuple[str, bytes]]:
+        """New output, or nothing after *seconds*. Empty bytes are the end of that pipe."""
+        found = []
+        for key, _ in self._selector.select(seconds):
+            data = os.read(key.fd, 65536)
+            if not data:
+                self._selector.unregister(key.fileobj)
+            found.append((key.data, data))
+        return found
+
+    def close(self) -> None:
+        self._selector.close()
+
+
+class _WindowsPipes:
+    """The same on Windows, which can only wait for sockets: a thread reads each pipe."""
+
+    def __init__(self, process: subprocess.Popen) -> None:
+        self._found: Queue[tuple[str, bytes]] = Queue(8)
+        self._open = {"stdout", "stderr"}
+        self._threads = [Thread(target=self._copy, args=(name, pipe.fileno()), daemon=True)
+                         for name, pipe in (("stdout", process.stdout), ("stderr", process.stderr))]
+        for thread in self._threads:
+            thread.start()
+
+    def _copy(self, name: str, fd: int) -> None:
+        data = b"-"
+        while data:
+            try:
+                data = os.read(fd, 65536)
+            except OSError:
+                data = b""
+            self._found.put((name, data))
+
+    @property
+    def open(self) -> bool:
+        return bool(self._open)
+
+    def read(self, seconds: float) -> list[tuple[str, bytes]]:
+        try:
+            name, data = self._found.get(timeout=seconds)
+        except Empty:
+            return []
+        if not data:
+            self._open.discard(name)
+        return [(name, data)]
+
+    def close(self) -> None:
+        """After the command and all it started have ended, so nothing holds the pipes any more."""
+        ends = time.monotonic() + _STOP_GRACE
+        while any(thread.is_alive() for thread in self._threads) and time.monotonic() < ends:
+            self.read(0.02)
+
+
+def _stream(process: subprocess.Popen, names: _Names, timeout: float, job=None):
     ends = time.monotonic() + timeout
     waiting = {"stdout": b"", "stderr": b""}
     sent, gone_at = 0, None
+    pipes = _Pipes(process) if job is None else _WindowsPipes(process)
     try:
-        with selectors.DefaultSelector() as selector:
-            for name, pipe in (("stdout", process.stdout), ("stderr", process.stderr)):
-                os.set_blocking(pipe.fileno(), False)
-                selector.register(pipe, selectors.EVENT_READ, name)
-            while selector.get_map():
-                ready = selector.select(min(QUIET, max(0.0, ends - time.monotonic())))
-                for key, _ in ready:
-                    data = os.read(key.fd, 65536)
-                    if not data:
-                        selector.unregister(key.fileobj)
-                    out, waiting[key.data] = names.put_back(waiting[key.data] + data, last=not data)
-                    sent += len(out)
-                    if sent > MAX_OUTPUT:
-                        yield Output("stderr", b"\nOMA stopped this command: it printed too much.\n")
-                        return 1
-                    if out:
-                        yield Output(key.data, out)
-                if ready:
-                    continue
-                if time.monotonic() >= ends:
-                    yield Output("stderr", f"\nOMA stopped this command after {timeout:g} seconds.\n".encode())
-                    return 124
-                # Something it started may still hold the pipes: the command itself is what counts.
-                if process.poll() is not None:
-                    if gone_at is not None:
-                        break
-                    gone_at = time.monotonic()
-                yield Output("stdout", b"")
-            for name, data in waiting.items():
-                if data:
-                    yield Output(name, names.put_back(data, last=True)[0])
+        while pipes.open:
+            ready = pipes.read(min(QUIET, max(0.0, ends - time.monotonic())))
+            for name, data in ready:
+                out, waiting[name] = names.put_back(waiting[name] + data, last=not data)
+                sent += len(out)
+                if sent > MAX_OUTPUT:
+                    yield Output("stderr", b"\nOMA stopped this command: it printed too much.\n")
+                    return 1
+                if out:
+                    yield Output(name, out)
+            if ready:
+                continue
+            if time.monotonic() >= ends:
+                yield Output("stderr", f"\nOMA stopped this command after {timeout:g} seconds.\n".encode())
+                return 124
+            # Something it started may still hold the pipes: the command itself is what counts.
+            if process.poll() is not None:
+                if gone_at is not None:
+                    break
+                gone_at = time.monotonic()
+            yield Output("stdout", b"")
+        for name, data in waiting.items():
+            if data:
+                yield Output(name, names.put_back(data, last=True)[0])
         while True:
             try:
                 code = process.wait(min(QUIET, max(0.01, ends - time.monotonic())))
@@ -262,7 +339,13 @@ def _stream(process: subprocess.Popen, names: _Names, timeout: float):
                     return 124
                 yield Output("stdout", b"")
     finally:
-        _stop(process)
+        if job is None:
+            _stop(process)
+        else:
+            job.close()  # ends the command and everything that it started
+        pipes.close()
+        for pipe in (process.stdout, process.stderr):
+            pipe.close()
 
 
 def _stop(process: subprocess.Popen) -> None:
@@ -278,5 +361,3 @@ def _stop(process: subprocess.Popen) -> None:
             process.wait(wait)
         except subprocess.TimeoutExpired:
             pass
-    for pipe in (process.stdout, process.stderr):
-        pipe.close()

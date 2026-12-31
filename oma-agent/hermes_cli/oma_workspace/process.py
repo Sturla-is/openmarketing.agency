@@ -1,15 +1,16 @@
 """Run workspace commands with the owning runtime and a bounded process lifetime."""
 
 import os
-from signal import SIGKILL
+import signal
 import subprocess
 
-from hermes_cli.oma_broker.protocol import DESKTOP_ENV
+from hermes_cli._subprocess_compat import kill_process_tree, windows_hide_flags
+from hermes_cli.oma_broker.protocol import DESKTOP_ENV, SYSTEM_ENV
 
 RUNTIME_ENV = ("PATH", "HOME", "USER", "LOGNAME", "HERMES_HOME", "HERMES_DIR", "PYTHONPATH", "LANG",
                "LC_ALL", "XDG_RUNTIME_DIR", "VIRTUAL_ENV", "OMA_EXTERNAL_MCP_ENDPOINTS_FILE",
                "OMA_SESSION_SANDBOX", "OMA_BROKER_DIR", "OMA_SESSION_IMAGE", "OMA_INSTALL_ID", "OMA_BROKER_GATE_PORT",
-               "OMA_BROKER_PROXY_PORT", "OMA_SESSION_MEMORY_MB", *DESKTOP_ENV)
+               "OMA_BROKER_PROXY_PORT", "OMA_SESSION_MEMORY_MB", *DESKTOP_ENV, *SYSTEM_ENV)
 
 
 def run_campaign_command(root, command, env, *, payload=None, stdout=subprocess.DEVNULL, returncodes=(0,), timeout=60):
@@ -18,7 +19,7 @@ def run_campaign_command(root, command, env, *, payload=None, stdout=subprocess.
         command, cwd=root.parent, start_new_session=True,
         env={**{name: os.environ[name] for name in RUNTIME_ENV if name in os.environ}, **env},
         stdin=subprocess.PIPE if payload is not None else subprocess.DEVNULL,
-        stdout=stdout, stderr=subprocess.DEVNULL,
+        stdout=stdout, stderr=subprocess.DEVNULL, creationflags=windows_hide_flags(),
     ) as runner:
         try:
             if payload is None:
@@ -27,10 +28,13 @@ def run_campaign_command(root, command, env, *, payload=None, stdout=subprocess.
                 runner.communicate(input=payload, timeout=timeout)
                 status = runner.returncode
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(runner.pid, SIGKILL)  # windows-footgun: ok — the workspace service uses POSIX process groups
-            except ProcessLookupError:
-                pass
+            if os.name == "nt":
+                kill_process_tree(runner)
+            else:
+                try:
+                    os.killpg(runner.pid, signal.SIGKILL)  # windows-footgun: ok — Windows has its own branch above
+                except ProcessLookupError:
+                    pass
             raise
         if status not in returncodes:
             raise subprocess.CalledProcessError(status, command[0])

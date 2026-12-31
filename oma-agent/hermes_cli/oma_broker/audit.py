@@ -24,6 +24,7 @@ from threading import Lock
 from urllib.parse import quote, quote_plus
 
 from hermes_cli.oma_broker.protocol import ENV_RUN_DIR, Caller, Request
+from hermes_cli.oma_files import files
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +63,7 @@ class AuditLog:
                     os.close(fd)
 
     def _open(self) -> int:
-        return os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        return files.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | files.O_NOFOLLOW | files.O_CLOEXEC, 0o600)
 
     def _rotate(self) -> None:
         for number in range(self._keep - 1, 0, -1):

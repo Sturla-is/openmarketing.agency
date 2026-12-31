@@ -13,6 +13,7 @@ import sqlite3
 import stat
 from urllib.parse import quote
 
+from hermes_cli.oma_files import files
 from hermes_platform.host.facts import os_family
 
 from .run_view import run_view
@@ -48,7 +49,7 @@ def matches(pattern, value):
 
 @contextmanager
 def directory(path, parent=None):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    fd = files.open(path, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=parent)
     try:
         yield fd
     finally:
@@ -57,8 +58,8 @@ def directory(path, parent=None):
 
 @contextmanager
 def regular_file(parent, name):
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    with os.fdopen(os.open(name, flags, dir_fd=parent), "rb") as stream:
+    flags = os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK
+    with os.fdopen(files.open(name, flags, dir_fd=parent), "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise OSError("Unsupported runtime file")
@@ -82,9 +83,14 @@ def database(parent):
             # SQLite still needs the basename to open the matching WAL/SHM.
             info = os.fstat(parent)
             directory_path = f"/.vol/{info.st_dev}/{info.st_ino}"
+        elif os.name == "nt":
+            from hermes_cli.oma_files_windows import path_of
+
+            # The folder can't move while it is open.
+            directory_path = "/" + path_of(parent).removeprefix("\\\\?\\").replace("\\", "/")
         else:
             directory_path = f"/proc/self/fd/{parent}"
-        uri = "file:" + quote(directory_path + "/state.db", safe="/") + "?mode=ro&nofollow=1"
+        uri = "file:" + quote(directory_path + "/state.db", safe="/:") + "?mode=ro&nofollow=1"
         with closing(sqlite3.connect(uri, uri=True, timeout=1)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA trusted_schema=OFF")
@@ -189,7 +195,7 @@ def log_entry(kind, profile, ref, title, info):
 
 
 def file_stat(folder, name):
-    info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    info = files.stat(name, dir_fd=folder, follow_symlinks=False)
     return info if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 else None
 
 
@@ -206,10 +212,10 @@ def job_logs(profile, parent):
         except (FileNotFoundError, ValueError, RecursionError):
             # The retained output may outlive its scheduled job declaration.
             pass
-        for job in filter(lambda name: matches(SLUG, name), os.listdir(output)):
+        for job in filter(lambda name: matches(SLUG, name), files.listdir(output)):
             try:
                 with directory(job, output) as folder:
-                    for filename in filter(lambda name: matches(CRON_FILE, name), os.listdir(folder)):
+                    for filename in filter(lambda name: matches(CRON_FILE, name), files.listdir(folder)):
                         info = file_stat(folder, filename)
                         if info:
                             yield log_entry("job-log", profile, job + "/" + filename, jobs.get(job) or "Scheduled job " + job, info)
@@ -230,7 +236,7 @@ def worker_folder(home, board):
 
 def profile_logs(profile, parent):
     with directory("logs", parent) as logs:
-        for name in filter(lambda filename: matches(LOG_FILE, filename), os.listdir(logs)):
+        for name in filter(lambda filename: matches(LOG_FILE, filename), files.listdir(logs)):
             info = file_stat(logs, name)
             if info:
                 yield log_entry("profile-log", profile, name, name, info)
@@ -238,7 +244,7 @@ def profile_logs(profile, parent):
 
 def worker_logs(home, board):
     with worker_folder(home, board) as folder:
-        for filename in filter(lambda name: matches(TASK_FILE, name), os.listdir(folder)):
+        for filename in filter(lambda name: matches(TASK_FILE, name), files.listdir(folder)):
             info = file_stat(folder, filename)
             if info:
                 task = filename.split(".", 1)[0]
@@ -334,7 +340,7 @@ def session_log(folder, ref):
     lines = {}
     try:
         with directory("logs", folder) as logs:
-            for name in filter(lambda name: matches(LOG_FILE, name), os.listdir(logs)):
+            for name in filter(lambda name: matches(LOG_FILE, name), files.listdir(logs)):
                 try:
                     if not file_stat(logs, name):
                         continue

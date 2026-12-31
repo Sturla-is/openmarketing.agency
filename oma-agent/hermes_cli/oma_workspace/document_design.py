@@ -7,9 +7,10 @@ knowledge base, config and research itself before it writes the page.
 
 from contextlib import contextmanager
 import json
-import os
 import stat
 from time import monotonic
+
+from hermes_cli.oma_files import files
 
 from .errors import WorkspaceError
 from .paths import open_directory, open_relative_file, read_file, relative_path
@@ -76,12 +77,12 @@ def list_brand_files(brand_dir):
     found = []
 
     def walk(directory, prefix, depth):
-        for name in sorted(os.listdir(directory)):
+        for name in sorted(files.listdir(directory)):
             if len(found) >= MAX_LISTED:
                 return
             if not relative_path(name):
                 continue
-            info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            info = files.stat(name, dir_fd=directory, follow_symlinks=False)
             path = prefix + name
             if stat.S_ISREG(info.st_mode):
                 found.append(f"{path} ({info.st_size} bytes)")
