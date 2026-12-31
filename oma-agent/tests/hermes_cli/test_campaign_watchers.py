@@ -324,6 +324,12 @@ def test_setup_cards_follow_the_connected_tools(home):
     # A used-up quota can make the platform's other calls say "forbidden": the card waits for the reset, it never skips.
     assert "don't skip `listmonk`: park this card with `kanban_schedule` and `SCHEDULED_UNTIL=" in body
 
+    # A card that an older OMA left at the end of the queue moves up.
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=BOARD) as conn:
+        kb.edit_task(conn, created[0], priority=-1)
+    assert watchers.queue_setup(home, "news") == created
+    assert {task.priority for task, _ in _tasks(home)} == {watchers.SETUP_PRIORITY}
+
     # What the campaign's other tasks wait for comes first, then the watchers, then the follow-ups and messages.
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=BOARD) as conn:
         message = kb.create_task(conn, board=BOARD, assignee="news__orchestrator", title="Answer another campaign")

@@ -769,9 +769,9 @@ def setup_body(campaign_id: str, tool: str, changed: bool) -> str:
 
 # Composio categories whose toolkits only make or answer things (an image model, an LLM): people send the campaign
 # nothing through them, so they get no watcher.
-NO_ACTIVITY_CATEGORIES = frozenset({"artificial intelligence", "media generation"})
+NO_ACTIVITY_CATEGORIES = frozenset({"ai models", "artificial intelligence", "media generation"})
 # Tools outside those categories with nothing from people in them: Shlink only counts clicks, the others only make media.
-NO_ACTIVITY_APPS = frozenset({"shlink", "kling", "higgsfield-mcp", "byte-plus-ark"})
+NO_ACTIVITY_APPS = frozenset({"shlink", "kling", "higgsfield-mcp"})
 
 
 @lru_cache(maxsize=1)
@@ -825,10 +825,18 @@ def queue_setup(home: Path, campaign_id: str, *, ask: bool = True) -> list[str]:
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
         # While the team lead updates the plan for changed tools, its other work waits.
         review = open_review(conn, config["orchestrator"])
-        return [kanban_db.create_task(
-            conn, board=board, assignee=config["orchestrator"], created_by=SETUP_AUTHOR, workspace_kind="scratch",
-            parents=(review,) if review else (), inherit_parent_notifications=False,
-            priority=LOOKUP_PRIORITY if tool in LOOKUP_TOOLS else SETUP_PRIORITY,
-            title=f"Set up the activity watcher for {tool}", body=setup_body(campaign_id, tool, changed),
-            user_summary=f"Let the campaign notice new messages and comments on {tool} within minutes.",
-            idempotency_key=f"{SETUP_AUTHOR}:{campaign_id}:{tool}:{binding}") for tool, binding, changed in needed]
+        cards = []
+        for tool, binding, changed in needed:
+            priority = LOOKUP_PRIORITY if tool in LOOKUP_TOOLS else SETUP_PRIORITY
+            card = kanban_db.create_task(
+                conn, board=board, assignee=config["orchestrator"], created_by=SETUP_AUTHOR, workspace_kind="scratch",
+                parents=(review,) if review else (), inherit_parent_notifications=False, priority=priority,
+                title=f"Set up the activity watcher for {tool}", body=setup_body(campaign_id, tool, changed),
+                user_summary=f"Let the campaign notice new messages and comments on {tool} within minutes.",
+                idempotency_key=f"{SETUP_AUTHOR}:{campaign_id}:{tool}:{binding}")
+            # The key gives back a card that already waits, and one from an older OMA waits behind all other work.
+            task = kanban_db.get_task(conn, card)
+            if task.priority < priority and task.status not in {"running", "done"}:
+                kanban_db.edit_task(conn, card, priority=priority)
+            cards.append(card)
+        return cards
