@@ -290,27 +290,45 @@
 }
 
 /*
- * The sail to the first campaigns, on the design's 12 second timeline. The sea rises (0–2.5s); the boat and the thoughts
- * beside it sail from far left to the lighthouse (2.5–11.4s); a new thought arrives every 1.9s from 2.5s, the one before
- * it dimming, and the stack steps up a slot each time. Positions are the frame's, in the sea's coordinates.
+ * The sail to the first campaigns, on the design's 12 second timeline. The sea rises (0–2.5s); the boat sails from the
+ * left edge to the lighthouse (2.5–11.4s) with the thoughts above it, which stop short of the tower. A new thought
+ * arrives every 1.9s from 2.5s: the stack steps up a slot, the one before dims, and the one before that is gone first.
+ * Positions across are the frame's, in the sea's coordinates; the stack's own steps are pixels, like its text.
  */
 .flow-sail { position: fixed; inset: 0; z-index: 80; background: #fff; animation: ds-fade-in 0.3s ease both; }
+/* The lighthouse stands at the sea's right end, so a screen narrower than the sea shows that end. */
+.flow-sail .ds-sea { left: auto; right: 0; translate: 0 calc(max(0, 330 - var(--sea-horizon)) * var(--u)); }
 .flow-sail-voyage {
+  /* Where the screen's left edge falls in the sea, then where the boat and the thoughts set out and stop. */
+  --edge: max(0px, calc(1442 * var(--u) - 100vw));
+  --boat-from: calc(var(--edge) + 8 * var(--u));
+  --boat-to: calc(1212 * var(--u));
+  --stream-from: max(calc(var(--edge) + 16px), calc(48 * var(--u)));
+  --stream-to: max(calc(var(--edge) + 16px), calc(1270 * var(--u) - 304px));
   position: absolute;
   inset: 0;
-  translate: calc(-807.14 * var(--u)) 0;
-  animation: flow-sail-voyage 12s both;
 }
 .flow-sail-boat.ds-sailboat {
   --sway: 0; --lift: -2.94;
-  left: calc(814.77 * var(--u));
+  left: var(--boat-to);
   top: calc(330.06 * var(--u));
   width: calc(70.54 * var(--u));
 }
-.flow-sail-stream { position: absolute; left: calc(854 * var(--u)); top: calc(36 * var(--u)); width: 304px; }
+.flow-sail-boat .ds-sailboat-body {
+  --way: calc(var(--boat-from) - var(--boat-to));
+  animation: ds-sailboat-rock 4s cubic-bezier(0.42, 0, 0.58, 1) infinite, flow-sail-voyage 12s both;
+}
+.flow-sail-stream {
+  --way: calc(var(--stream-from) - var(--stream-to));
+  position: absolute;
+  left: var(--stream-to);
+  top: calc(320 * var(--u) - 270px);
+  width: 304px;
+  animation: flow-sail-voyage 12s both;
+}
 .flow-sail-head {
   position: absolute;
-  top: calc(166 * var(--u));
+  top: 136px;
   left: 0;
   display: flex;
   align-items: center;
@@ -322,12 +340,12 @@
   letter-spacing: 1px;
   text-transform: uppercase;
   white-space: nowrap;
-  animation: flow-sail-head 3s ease-in-out both;
+  animation: flow-sail-head 3s ease-in-out both, flow-sail-head-up 12s both;
 }
 .flow-sail-head > span { width: 8px; height: 8px; border-radius: 50%; background: var(--harbor-lemon-deep); animation: flow-sail-pulse 2s ease-in-out infinite; }
 .flow-sail-stack {
   position: absolute;
-  top: calc(28 * var(--u));
+  top: 0;
   left: 0;
   width: 304px;
   margin: 0;
@@ -342,17 +360,18 @@
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  width: 304px;
+  min-width: 304px;
   padding: 11px 14px;
   border: 1px solid var(--ds-hairline);
   border-radius: 12px 12px 12px 0;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.8);
+  background: #fff;
   box-shadow: 0 10px 28px -6px rgba(27, 27, 34, 0.08), 0 1px 2px rgba(27, 27, 34, 0.05);
   color: var(--ds-warm);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.45;
+  white-space: nowrap;
   animation: flow-sail-thought 4.196s ease-in-out var(--at) both;
 }
 .flow-sail-thought > span:first-child { flex: 1; }
@@ -365,8 +384,13 @@
 .flow-sail-thought[data-step="5"] .flow-typing { animation-duration: 99s; }
 @keyframes flow-sail-pulse { 50% { opacity: 0.25; } }
 @keyframes flow-sail-voyage {
-  0%, 20.92% { translate: calc(-807.14 * var(--u)) 0; animation-timing-function: linear; }
-  95.3%, 100% { translate: calc(93.31 * var(--u)) 0; }
+  0%, 20.92% { translate: var(--way) 0; animation-timing-function: cubic-bezier(0.4, 0.25, 0.7, 1); }
+  95.3%, 100% { translate: 0 0; }
+}
+/* Above the first thought, then a slot higher, above the two that stay in view. */
+@keyframes flow-sail-head-up {
+  0%, 36.67% { translate: 0 54px; animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1); }
+  39.97%, 100% { translate: 0 0; }
 }
 @keyframes flow-sail-head { 0%, 83.3% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes flow-sail-stack {
@@ -376,26 +400,25 @@
   71.63%, 84.17% { translate: 0 54px; animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1); }
   87.47%, 100% { translate: 0 0; }
 }
-/* In over 0.4s, held, dimmed when the next arrives, then gone when the one after does. */
+/* In once the stack has nearly stepped up, held, dimmed when the next arrives, and gone before the one after moves the stack. */
 @keyframes flow-sail-thought {
-  0% { opacity: 0; transform: translateY(30px); }
-  9.44%, 45.28% { opacity: 1; transform: none; }
-  54.72%, 90.56% { opacity: 0.85; transform: none; }
-  100% { opacity: 0; transform: none; }
+  0%, 5.5% { opacity: 0; transform: translateY(-14px); }
+  11.5%, 45.28% { opacity: 1; transform: none; }
+  54.72%, 80% { opacity: 0.85; transform: none; }
+  90%, 100% { opacity: 0; transform: none; }
 }
 .flow-sail-thought[data-step="1"] { animation-name: flow-sail-first; }
 @keyframes flow-sail-first {
   0% { opacity: 0; }
   9.44%, 45.28% { opacity: 1; }
-  54.72%, 90.56% { opacity: 0.85; }
-  100% { opacity: 0; }
+  54.72%, 80% { opacity: 0.85; }
+  90%, 100% { opacity: 0; }
 }
 @keyframes flow-sail-typing { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .flow-sail, .flow-sail-voyage, .flow-sail-head, .flow-sail-head > span, .flow-sail-stack,
+  .flow-sail, .flow-sail-boat .ds-sailboat-body, .flow-sail-stream, .flow-sail-head, .flow-sail-head > span, .flow-sail-stack,
   .flow-sail-thought, .flow-sail-thought .flow-typing { animation: none; }
   .fc-idea { transition: none; }
-  .flow-sail-voyage { translate: 0 0; }
   .flow-sail-thought:not([data-step="1"]) { opacity: 0; }
 }
