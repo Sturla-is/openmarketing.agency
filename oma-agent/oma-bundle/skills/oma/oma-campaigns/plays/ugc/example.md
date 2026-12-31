@@ -98,7 +98,7 @@ The egg coming off is Una's own clip, because it proves something. The soaking p
 | Next Monday | Reel: "Does chain mail scratch?", type `answer` | a, `question` from the scout's list |
 
 - **Booking:** Una approved Wednesday's Reel a day late, so the orchestrator tried Friday. The shelf refused it, "product-social at 2027-02-05T12:00:00+01:00", and the Reel went out on Thursday, three days after the first.
-- **The scout** read product social's list first and took over one format. Over the next three days it spent $0.08 on searches of its own, watched 14 videos and added an opening it saw in four cookware accounts and in two ads that had run for weeks: the question is written on a sticky note on the product. In our words: "A note on the thing asks what everybody asks." Type `answer`, version `hands`, material `photo-links-front`, use by 19 February. It dropped "I threw out all my sponges", because only a customer could say it.
+- **The scout** read product social's list first and took over one format. On its next two scans it spent $0.08 on searches of its own, watched 14 videos and added an opening it saw in four cookware accounts and in two ads that had run for weeks: the question is written on a sticky note on the product. In our words: "A note on the thing asks what everybody asks." Type `answer`, version `hands`, material `photo-links-front`, use by 19 February. It dropped "I threw out all my sponges", because only a customer could say it.
 - **The caption** of Monday's Reel ends with "Made with AI.", because one take is generated and looks real.
 - **A comment** asks: "Does it work on enamel?" Product social answers on this account. The team lead sends it one share with the link and the fact from line 9.
 

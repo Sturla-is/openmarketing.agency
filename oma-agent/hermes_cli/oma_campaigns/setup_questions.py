@@ -3,18 +3,19 @@
 A play lists its ``questions``, each with options to pick from. An option names the tools it stands for, so an answer
 decides about every tool its question names: the picked ones are part of the campaign and the others are not. A question
 left open changes nothing. An option can also ``install`` one of OMA's own apps, which the Console does once the owner
-picked it. The answers are saved beside the campaign in ``setup-answers.json``, which only the Workspace
-API writes.
+picked it, and say how often ``jobs`` of the play run (``oma_workspace.schedules.follow_setup_answers``). The answers
+are saved beside the campaign in ``setup-answers.json``, which only the Workspace API writes.
 
-The campaign's plan can be written before, while or after the owner answers, so two markers beside the answers say which
-of them were used: ``applied`` by the campaign's tools, ``planned`` by its plan. Each holds the digest of those answers,
-so newer answers are never taken for used ones.
+The campaign's plan can be written before, while or after the owner answers, so markers beside the answers say which of
+them were used: ``applied`` by the campaign's tools, ``planned`` by its plan, ``scheduled`` by its jobs. Each holds the
+digest of those answers (``scheduled`` of the paces they name), so newer answers are never taken for used ones.
 """
 
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 
 from hermes_cli.oma_campaigns import tool_groups
 from hermes_cli.oma_campaigns.connection_state import (
@@ -27,11 +28,12 @@ from utils import atomic_write_text
 
 FIELD = "questions"
 FILE = "setup-answers.json"
-MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned"}
+MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned", "scheduled": ".setup-answers-scheduled"}
 CLOSED = ".setup-answers-closed"  # the campaign started once, so its questions are not asked any more
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
 _QUESTION_KEYS = {"id", "ask", "multiple", "after", "only", "options"}
-_OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install"}
+_OPTION_KEYS = {"id", "label", "tools", "optional", "alone", "install", "jobs"}
+_CADENCE = re.compile(r"daily|weekly|[1-7]/week")
 
 Answers = dict[str, list[str]]
 
@@ -41,7 +43,7 @@ Answers = dict[str, list[str]]
 
 def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
     if not isinstance(option, Mapping):
-        return [f"{where}: must be a mapping {{id, label, tools, optional, alone, install}}"]
+        return [f"{where}: must be a mapping {{id, label, tools, optional, alone, install, jobs}}"]
     found = [f"{where}: unknown field {key!r}" for key in option if key not in _OPTION_KEYS]
     ident, label, tools = option.get("id"), option.get("label"), option.get("tools", [])
     if not isinstance(ident, str) or not matches(IDENTIFIER, ident) or ident in seen:
@@ -59,6 +61,10 @@ def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
         found.append(f"{where}: install must be one of the option's tools that is an app of OMA ({', '.join(sorted(CONNECTORS))})")
     if option.get("optional") and not tools:
         found.append(f"{where}: optional is about the option's tools, and it has none")
+    jobs = option.get("jobs", {})
+    if not isinstance(jobs, Mapping) or any(not matches(IDENTIFIER, job) or not matches(_CADENCE, cadence)
+                                            for job, cadence in jobs.items()):
+        found.append(f"{where}: jobs must map jobs of the play to daily, weekly or N/week")
     return found
 
 
@@ -68,6 +74,7 @@ def problems(value: object) -> list[str]:
         return [f"{FIELD} must be a list of 1 to {MAX_QUESTIONS} questions"]
     found, ids = [], set()
     offered: dict[str, set] = {}  # the option ids of each question so far
+    paced: set[str] = set()  # the jobs whose pace a question so far decides
     for index, question in enumerate(value):
         where = f"{FIELD}[{index}]"
         if not isinstance(question, Mapping):
@@ -96,6 +103,11 @@ def problems(value: object) -> list[str]:
         for number, option in enumerate(options):
             found += _option_problems(f"{where} options[{number}]", option, seen)
         offered[str(ident)] = seen
+        named = [job for option in options if isinstance(option, Mapping) and isinstance(option.get("jobs"), Mapping)
+                 for job in option["jobs"]]
+        if paced & set(named) or (question.get("multiple") and len(set(named)) < len(named)):
+            found.append(f"{where}: only one answer can decide how often a job runs")
+        paced.update(named)
     return found
 
 
@@ -104,12 +116,12 @@ def play_questions(home: Path, config: dict) -> list[dict]:
     authored = play_field(home, config, FIELD)
     if not isinstance(authored, list) or problems(authored):
         return []
-    found = [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
+    found = [{"id": question["id"], "ask": " ".join(question["ask"].split()), "multiple": question.get("multiple", False),
              **{key: question[key] for key in ("after", "only") if key in question},
-             "options": [{"id": option["id"], "label": option["label"].strip(),
+             "options": [{"id": option["id"], "label": " ".join(option["label"].split()),
                           "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
                           "optional": option.get("optional", False), "alone": option.get("alone", False),
-                          **({"install": option["install"]} if "install" in option else {})}
+                          **{key: option[key] for key in ("install", "jobs") if key in option}}
                          for option in question["options"]]} for question in authored]
     return found if hosts_apps() else _without_hosting(found)
 
@@ -148,6 +160,21 @@ def installs(home: Path, config: dict) -> set[str]:
             if "install" in option}
 
 
+def cadences(home: Path, config: dict) -> dict[str, str]:
+    """How often the jobs run whose pace a question decides, by job ID: as the owner answered, or as the play has it
+    while that question is open."""
+    answers, found = saved(home, config) or {}, {}
+    jobs = play_field(home, config, "jobs")
+    own = {job.get("id"): job.get("cadence") for job in (jobs if isinstance(jobs, list) else []) if isinstance(job, Mapping)}
+    for question in play_questions(home, config):
+        picked = _picked(question, answers)
+        for option in picked or question["options"]:
+            for job, cadence in option.get("jobs", {}).items():
+                if picked or matches(_CADENCE, own.get(job)):
+                    found[job] = cadence if picked else own[job]
+    return found
+
+
 def checked(questions: list[dict], answers: object) -> Answers:
     """The owner's answers in the order of the questions, without the open ones and those not asked after all."""
     known = {question["id"]: {option["id"] for option in question["options"]} for question in questions}
@@ -179,7 +206,7 @@ def _read(path: Path) -> str:
         return ""
 
 
-def _digest(answers: Answers) -> str:
+def _digest(answers: Answers | dict[str, str]) -> str:
     return sha256(json.dumps(answers, sort_keys=True).encode()).hexdigest()
 
 
@@ -211,6 +238,13 @@ def unused(home: Path, config: dict, marker: str) -> Answers:
     return answers if answers and _marked(home, config, marker) != _digest(answers) else {}
 
 
+def unscheduled(home: Path, config: dict) -> dict[str, str]:
+    """The ``cadences`` that the campaign's jobs don't follow yet, until it first starts. An answer about something else
+    changes none of them."""
+    paces = cadences(home, config) if is_open(home, config) else {}
+    return paces if paces and _marked(home, config, "scheduled") != _digest(paces) else {}
+
+
 def withdrawn(home: Path, config: dict) -> bool:
     """Whether the owner took back every answer that the plan was told about."""
     return saved(home, config) == {} and _marked(home, config, "planned") not in ("", _digest({}))
@@ -220,7 +254,7 @@ def _marked(home: Path, config: dict, marker: str) -> str:
     return _read(_folder(home, str(config.get("id"))) / MARKERS[marker]).strip()
 
 
-def mark(home: Path, campaign_id: str, marker: str, answers: Answers) -> None:
+def mark(home: Path, campaign_id: str, marker: str, answers: Answers | dict[str, str]) -> None:
     atomic_write_text(_folder(home, campaign_id) / MARKERS[marker], _digest(answers) + "\n")
 
 

@@ -27,6 +27,7 @@ from hermes_cli.oma_campaigns.plan_review import on_resume as review_plan_on_res
 from hermes_cli.oma_campaigns.role_jobs import AWAITING_ACTIVATION
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.source import DEFAULT_CAMPAIGN_MODE, _member, campaign_role_id, read_mapping
+from hermes_cli.oma_workspace.schedules import settle_setup_schedules
 from utils.files import atomic_json_write
 
 # Marks the jobs a campaign pause stopped, so its resume restarts them and leaves jobs paused for other reasons alone.
@@ -231,8 +232,17 @@ def set_lifecycle(home: Path, campaign_id: str, target: str) -> dict:
     if target not in {"paused", "resumed"}:
         raise ValueError("Campaign lifecycle state must be paused or resumed")
     path = _campaign_config_path(_campaigns_dir(home), campaign_id)
+    # An answer the owner changed just before the first start; after it, nothing sets the pace again. It takes the
+    # campaign's lock itself.
+    paces = None
+    if target == "resumed" and (before := read_mapping(path)).get("lifecycle_state") == "paused":
+        paces = setup_questions.cadences(home, before)
+        if not settle_setup_schedules(home / "oma", campaign_id):
+            raise ValueError("OMA could not set how often this campaign's jobs run, as answered at its setup. Start it again.")
     with _install_lock(path):
         config = read_mapping(path)
+        if paces is not None and setup_questions.cadences(home, config) != paces:
+            raise ValueError("The answers of this campaign's setup changed just now. Start it again.")
         validate_record("campaign", config, path)
         status = _status(home, campaign_id, config)
         if status["state"] != "installed":

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import sys
 
 from agent.runtime_scope import bind_profile_scope
 from cron.extra_fire import RESTORE_KEY, queued
@@ -15,6 +16,7 @@ from cron.jobs import ONESHOT_GRACE_SECONDS
 from cron.jobs_time import normalize_timezone
 from cron.unreachable_retry import waiting_for_credits
 from hermes_cli.config_backend import ConfigBackendUnavailable, require_file_tooling
+from hermes_cli.oma_campaigns import setup_questions
 from hermes_cli.oma_campaigns.install import _install_lock, _status
 from hermes_cli.oma_campaigns.role_jobs import (CONTROL_JOBS, JobInProgress, check_new_schedule,
                                                role_job_definition, role_job_source, save_role_schedule)
@@ -30,6 +32,10 @@ from .paths import managed_path, open_directory, read_file, replace_file
 _AGENT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 _CAMPAIGN_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _REVISION = re.compile(r"[a-f0-9]{64}")
+_DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")  # in cron's order: 0 is Sunday, and so is 7
+_DAY = rf"(?:[0-7]|{'|'.join(_DAYS)})"
+_AT_HOURS = re.compile(rf"(\d{{1,2}}) (\d{{1,2}}(?:,\d{{1,2}})*) \* \* (\*|{_DAY}(?:-{_DAY})?(?:,{_DAY}(?:-{_DAY})?)*)", re.IGNORECASE)
+_WEEKDAYS = {1: "2", 2: "1,4", 3: "1,3,5", 4: "1,2,4,5", 5: "1-5", 6: "1-6", 7: "*"}  # cron's days, by runs a week
 
 
 def _text(value, limit=None):
@@ -330,3 +336,70 @@ def update_campaign_schedule(root: Path, campaign_id: str, agent_id: str, job_id
         raise WorkspaceError(422, str(error) if type(error) is ValueError else "Enter a valid schedule.") from None
     except (RuntimeError, sqlite3.Error):
         raise WorkspaceError(503, "Could not update the agent's native schedule.") from None
+
+
+def _days_a_week(field: str) -> int:
+    """How many days cron's day-of-week *field* names."""
+    if field == "*":
+        return 7
+    found = set()
+    for part in field.lower().split(","):
+        ends = [_DAYS.index(day) if day in _DAYS else int(day) for day in part.split("-")]
+        first, last = ends[0], ends[-1]
+        found |= {day % 7 for day in range(first, (last if last >= first else last + 7) + 1)}
+    return len(found)
+
+
+def _at_cadence(schedule: str, cadence: str, seed: str) -> str:
+    """*schedule* with as many runs a week as *cadence* says. It keeps its first time of day, and its days when they
+    fit."""
+    runs = {"daily": 7, "weekly": 1}.get(cadence) or int(cadence.partition("/")[0])
+    if (known := _AT_HOURS.fullmatch(schedule.strip())) is not None:
+        minute, hours, days = known.groups()
+        if len(set(hours.split(","))) * _days_a_week(days) == runs:
+            return schedule
+        time = f"{minute} {hours.split(',')[0]}"
+    else:
+        spread = int(sha256(seed.encode()).hexdigest(), 16)
+        time = f"{spread % 60} {7 + spread // 60 % 12}"
+    return f"{time} * * {_WEEKDAYS[runs]}"
+
+
+def follow_setup_answers(root: Path, campaign_id: str, campaign: dict, paces: dict[str, str]) -> bool:
+    """Run the campaign's jobs at *paces*, whatever its plan declared. False when no agent has one of them yet."""
+    found = set()
+    for job_id, cadence in paces.items():
+        for agent_id in campaign_fields(campaign, campaign_id)["agents"]:
+            if agent_id == campaign_role_id(campaign_id, "analyst"):
+                continue  # OMA sets its schedule
+            try:
+                with open_directory(managed_path(root, "agents", agent_id)) as folder:
+                    source = read_file(folder)[0]
+            except FileNotFoundError:
+                continue
+            record = _record(source, agent_id)
+            job = _declarations(record, agent_id).get(job_id)
+            if job is None or record.get("campaign_id") != campaign_id:
+                continue
+            found.add(job_id)
+            schedule = _at_cadence(str(job.get("schedule") or ""), cadence, f"{campaign_id}|{job_id}")
+            if schedule != job.get("schedule"):
+                update_campaign_schedule(root, campaign_id, agent_id, job_id, {
+                    "revision": sha256(source).hexdigest(), "schedule": schedule,
+                    "timezone": job.get("timezone"), "repeat": None})  # a scan goes on, also when the old one ended
+    return found == set(paces)
+
+
+def settle_setup_schedules(root: Path, campaign_id: str) -> bool:
+    """Bring the jobs to the pace of the setup answers, once for each new pace, until the campaign first starts: a
+    schedule that the owner sets by hand afterwards stays. False when it failed; the next time tries again."""
+    try:
+        with open_directory(managed_path(root, "campaigns", campaign_id)) as folder:
+            campaign = _record(read_file(folder)[0], campaign_id)
+        paces = setup_questions.unscheduled(root.parent, campaign)
+        if paces and follow_setup_answers(root, campaign_id, campaign, paces):
+            setup_questions.mark(root.parent, campaign_id, "scheduled", paces)
+    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
+        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers yet: {error}", file=sys.stderr)
+        return False
+    return True

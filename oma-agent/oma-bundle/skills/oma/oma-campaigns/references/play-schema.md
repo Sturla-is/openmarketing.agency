@@ -84,7 +84,8 @@ The Console asks these right after the owner picks the campaign, while OMA write
 - **`optional: true`**: the option's tools are offered and never hold back the start.
 - **`multiple: true`**: several options can be picked. `alone: true` marks one that excludes the others, such as "None".
 - **`after: <question id>`**: asked only once the answer to that earlier question brings a tool.
-- An option without tools only informs the plan. The planner gets every answer in words, and `plan-tools` returns them as `setup_answers`.
+- **`jobs: {<job id>: <cadence>}`** of an option: how often a job of the play runs with that answer, as `daily`, `weekly` or `N/week` (N up to 7). OMA sets the job's schedule itself, at the installation and when the owner changes the answer before the first start, and keeps its time of day. The job's own `cadence` counts while the question is open.
+- An option without tools or jobs only informs the plan. The planner gets every answer in words, and `plan-tools` returns them as `setup_answers`.
 
 ## `roster`
 
