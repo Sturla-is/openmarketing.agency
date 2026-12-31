@@ -16,7 +16,8 @@ import {
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 
-export type ProjectSetupFormState = { error?: string; message?: string; saved?: boolean };
+/** `leave`: trying again doesn't help here, so the form offers the way into the console. */
+export type ProjectSetupFormState = { error?: string; message?: string; saved?: boolean; leave?: boolean };
 
 function goToWorkspace(showProgress = false): never {
   revalidatePath("/campaigns");
@@ -71,7 +72,7 @@ export async function submitProjectSetup(
   if (!delivery.ok) {
     revalidatePath("/onboarding");
     backToKeys(user.id, delivery.code);
-    return { saved: true, message: delivery.error };
+    return { saved: true, message: delivery.error, ...(delivery.code === "not_ready_commands" && { leave: true }) };
   }
   void captureServerEvent("onboarding_started", { start: filesOnly ? "files" : described ? "description" : "link", files: files.length, retried: false });
   goToWorkspace(true);

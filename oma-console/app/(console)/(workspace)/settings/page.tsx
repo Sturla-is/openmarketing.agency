@@ -24,6 +24,9 @@ import "./sandbox.css";
 
 export const metadata: Metadata = { title: "Settings" };
 
+/** What the app can't do on Windows yet (oma-desktop/WINDOWS.md): close agents' commands in, and hold heavy work back. */
+const onWindows = () => isDesktop() && process.platform === "win32";
+
 async function AgentSettings() {
   await requireUser();
   const desktop = isDesktop();
@@ -38,7 +41,9 @@ async function AgentSettings() {
   }
   return <>
     {/* In the app no command ever runs outside the sandbox, so there is no switch: only a line while it isn't on. */}
-    {desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown"
+    {onWindows() && sandbox.state === "unavailable"
+      ? <p className="ds-warn" role="status">Your agents can’t run commands on Windows yet, so research and campaigns can’t start. You can still chat with OMA.</p>
+      : desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown"
       ? "OMA can’t see whether your agents’ safe space is on. Try again in a moment."
       : "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment."} />}
     <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostSuppliesKeys()} />
@@ -49,7 +54,7 @@ async function AgentSettings() {
 /** Only the desktop app asks this. It is read apart from the agents, so it is there while they still start. */
 async function ComputerShare() {
   await requireUser();
-  const share = await readComputerShare();
+  const share = onWindows() ? undefined : await readComputerShare();
   return share === undefined ? null : <ComputerShareSettings key={share} saved={share} />;
 }
 

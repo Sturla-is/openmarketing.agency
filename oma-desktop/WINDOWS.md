@@ -10,7 +10,7 @@ says how to build and submit it.
 | --- | --- | --- |
 | **The sandbox of agents' commands** | No command of an agent runs: OMA never runs one outside its sandbox. Cards of campaigns wait, and onboarding says so and doesn't start, because its research runs as such cards. Chat works | `@anthropic-ai/sandbox-runtime` has a program for it (`vendor/srt-win`). It works with an account of its own and rules in the firewall, which an administrator has to allow once. Agents' commands also run in `bash`, so the payload needs one |
 | The agents' browser | Agents have no browser | `oma-desktop/browser` for Windows |
-| Limits on heavy work | Renders run without a queue | `hermes_cli.oma_desktop` for Windows |
+| Limits on heavy work | Heavy work runs without a queue, and Settings doesn’t ask how much of the computer OMA may use | `hermes_cli.oma_desktop` for Windows |
 | Sign in with a Claude subscription in the Console | An API key works | A terminal for it: `claude_sign_in.py` uses a Unix one |
 | Checks of the built app | `npm run check` is for the Mac | The same for the installed package |
 
