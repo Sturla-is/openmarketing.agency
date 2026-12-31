@@ -50,8 +50,8 @@ export function SendToOmaMark({ phone }: { phone: boolean }) {
           {file === "failed" && <span role="alert"> That didn’t work. Press it again.</span>}</li>
         <li>Open a new tab, type <kbd>chrome://bookmarks</kbd> in the address bar and press Enter.</li>
         <li>Press ⋮ at the top right of that page, then “Import bookmarks”, and pick the file.</li>
-        <li>The logo shows up on your bar, and you can delete the folder “Imported”. Still a globe? Then drag “{bookmarkName}” out of that folder
-          onto your bar first, and delete the old one.</li>
+        <li>The logo shows up on your bar. Still a globe? Then drag “{bookmarkName}” out of the folder “Imported” onto your bar, and delete the old one.</li>
+        <li>You can now delete the folder “Imported”.</li>
       </ol>
     </details>
     <details className="tick-more"><summary>On a phone</summary>{byHand}</details>
