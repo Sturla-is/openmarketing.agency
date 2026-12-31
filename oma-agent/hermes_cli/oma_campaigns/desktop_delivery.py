@@ -486,16 +486,19 @@ def note_answer(home: Path, campaign_id: str, task_id: str, run_id: int, call: t
 
 
 def run_is_over(home: Path, campaign_id: str, task_id: str, run_id: int) -> bool:
-    """Whether this card delivers a publication and no longer belongs to this run, which OMA took for dead. Never for one
-    that keeps no record: a busy board must not stop the many clicks of its form."""
+    """Whether this card delivers a publication and no longer belongs to this run, which OMA took for dead. A board that
+    can't be read says no for one that keeps no record: it must not stop the many clicks of its form."""
     directory, config = pubs._campaign(home, campaign_id)
-    with connect_campaign_data(directory) as conn:
-        row = conn.execute(pubs._SELECT + " WHERE p.task_id = ?", (task_id,)).fetchone() if conn else None
-    if row and not keeps_record(row):
+    try:
+        with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=config.get("kanban_board")) as cards:
+            card = cards.execute("SELECT status, current_run_id FROM tasks WHERE id = ? AND created_by = 'oma-publications'",
+                                 (task_id,)).fetchone()
+    except sqlite3.Error:
+        with connect_campaign_data(directory) as conn:
+            row = conn.execute(pubs._SELECT + " WHERE p.task_id = ?", (task_id,)).fetchone() if conn else None
+        if row is None or keeps_record(row):
+            raise
         return False
-    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=config.get("kanban_board")) as cards:
-        card = cards.execute("SELECT status, current_run_id FROM tasks WHERE id = ? AND created_by = 'oma-publications'",
-                             (task_id,)).fetchone()
     return card is not None and (card["status"] != "running" or card["current_run_id"] != run_id)
 
 

@@ -1371,10 +1371,13 @@ def test_a_whole_directory_listing_goes_out(directory_campaign, monkeypatch, cra
     publication_id = listings._prepare(home, {**listings.DRAFT, "platform": "tracxn-com"})
     publisher = form(home, monkeypatch, publication_id)
     if crashes:
+        old = publisher.task, os.environ["HERMES_KANBAN_RUN_ID"]
         stop_run(publisher.task)
         recover_publication_handoffs(home)
         tick()
         publisher = form(home, monkeypatch, publication_id)  # it looks for the product first, as its card says
+        monkeypatch.setenv("HERMES_KANBAN_RUN_ID", old[1])
+        assert plugins._dispatch_pre_tool_call_hooks("browser_click", {"ref": "e4"})[0] == send_guard.NOT_YOURS
     assert publisher.finish({"provider_id": "tracxn-com:demo", "url": "https://tracxn.com/d/demo"})["status"] == "published"
 
 
