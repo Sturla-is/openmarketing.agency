@@ -57,7 +57,7 @@ Models change every few weeks, so don't take the one the last film used. Before 
 
 The order is OMA's choice. Muse Video 2 leads the blind votes on video made from several pictures, which is how we work; Kling 4.5 leads those on video from one picture ([Artificial Analysis](https://artificialanalysis.ai/video/leaderboard/image-to-video), [several pictures](https://intelligence.ai/leaderboard/video/multi-to-video)), read on 31 December 2026. Muse Video 2 makes 720p at most, which is fine for a post: don't pass it over for a 1080p model. The scout or the writer reads both again once a month. We have checked films from Kling 4.0 and 4.5 only.
 
-**The limits are the owner's, the credits are the service's.** Lines 2 to 5 are for a price over a limit. When the limits hold a film and the service has no credits for it, the owner decides: [Not enough credits](#not-enough-credits).
+**The limits are the owner's, the credits are the service's.** Lines 2 to 5 of [the order](#the-whole-film-in-one-job) are for a price over a limit. When the limits hold a film and the service has no credits for it, the owner decides: [Not enough credits](#not-enough-credits).
 
 **Films for posts are made in 1080p or 720p.** Both are fine for a post. Take 1080p when the model has it and the limits hold its price, else 720p: a better model in 720p comes before a weaker one in 1080p, and the whole story in 720p before a shorter one in 1080p. **480p is only for a test that the owner asked for:** it is soft, small parts of the product can't be checked in it, and it is never posted. This holds for every play, every tool and each single clip in a film.
 
@@ -335,7 +335,7 @@ Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield
 - Use the good seconds of a bad take before you pay for another, at their normal speed. Write the verdict and those seconds in the ledger.
 
 ## Not enough credits
-The owner connected a video tool and gave it a budget, so they expect its films. When its account can't pay for one, that is a blocker for this video, and the owner decides. **Never make the cheaper version without asking,** also when an older plan says that nothing waits for the tool.
+The owner connected a video tool and gave it a budget, so they expect its films. When its account can't pay for one, that is a blocker for this video, and the owner decides. **Never make it without the tool unasked,** also when an older plan says that nothing waits for the tool.
 
 **It is this blocker when all three are true:**
 1. A video tool is connected, and the limits of the video and the month hold the film.

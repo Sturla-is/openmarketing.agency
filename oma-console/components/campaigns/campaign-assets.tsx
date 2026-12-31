@@ -14,7 +14,7 @@ import { ArrowLeft } from "lucide-react";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import { LocalDate } from "@/components/shared/local-time";
 import { assetTypes, tabLabels, typeLabels, type AssetType, type LibraryAsset } from "@/lib/publications/asset-library";
-import { campaignNotePath, campaignPath, previewPath } from "@/lib/shared/console-links";
+import { campaignAssetsPath, previewPath } from "@/lib/shared/console-links";
 
 import { AssetThumb, seconds } from "@/app/(console)/(workspace)/previews/asset-parts";
 
@@ -24,11 +24,11 @@ const newest = (a: LibraryAsset, b: LibraryAsset) => (seconds(b.createdAt) ?? 0)
 const isFilter = (value: string | null): value is Filter => value === "all" || assetTypes.some((type) => type === value);
 const things = (count: number) => (count === 1 ? "1 thing" : `${count} things`);
 
-function AssetCard({ asset }: { asset: LibraryAsset }) {
+function AssetCard({ asset, type }: { asset: LibraryAsset; type?: AssetType }) {
   const made = seconds(asset.createdAt);
   return (
     <li>
-      <Link href={asset.note === undefined ? previewPath(asset.campaign, asset.name) : campaignNotePath(asset.campaign, asset.name)} className="cas-card">
+      <Link href={asset.note === undefined ? previewPath(asset.campaign, asset.name) : campaignAssetsPath(asset.campaign, { type, note: asset.name })} className="cas-card">
         <span className="cas-pic" data-type={asset.type}>
           <AssetThumb asset={asset} />
           <span className="cas-type">{asset.kind ?? typeLabels[asset.type]}</span>
@@ -45,11 +45,11 @@ function AssetCard({ asset }: { asset: LibraryAsset }) {
   );
 }
 
-function AssetNote({ asset }: { asset: LibraryAsset }) {
+function AssetNote({ asset, type }: { asset: LibraryAsset; type?: AssetType }) {
   const changed = seconds(asset.createdAt);
   return (
     <section className="cas" aria-labelledby="cas-h">
-      <Link href={campaignPath(asset.campaign, "assets")} className="cas-back"><ArrowLeft size={14} strokeWidth={2.4} aria-hidden="true" />Assets</Link>
+      <Link href={campaignAssetsPath(asset.campaign, { type })} className="cas-back"><ArrowLeft size={14} strokeWidth={2.4} aria-hidden="true" />Assets</Link>
       <header className="cas-head">
         <h2 id="cas-h">{asset.title}</h2>
         {changed !== undefined && <p>Updated <LocalDate at={changed} /></p>}
@@ -67,8 +67,9 @@ export function CampaignAssets({ assets, error }: { assets: LibraryAsset[]; erro
   const sorted = [...assets].sort(newest);
   const shown = open === "all" ? sorted : sorted.filter(({ type }) => type === open);
 
+  const type = open === "all" ? undefined : open;
   const note = assets.find((asset) => asset.note !== undefined && asset.name === query.get("note"));
-  if (note) return <AssetNote asset={note} />;
+  if (note) return <AssetNote asset={note} type={type} />;
 
   function choose(next: Filter) {
     setOpen(next);
@@ -102,7 +103,7 @@ export function CampaignAssets({ assets, error }: { assets: LibraryAsset[]; erro
                     : shown.length ? `${shown.length} ${(shown.length === 1 ? typeLabels : tabLabels)[open].toLowerCase()}, newest first.` : "Nothing here yet."}
               </p>
             </div>
-            {shown.length > 0 && <ul className="cas-grid">{shown.map((asset) => <AssetCard key={asset.name} asset={asset} />)}</ul>}
+            {shown.length > 0 && <ul className="cas-grid">{shown.map((asset) => <AssetCard key={asset.name} asset={asset} type={type} />)}</ul>}
           </div>
         </div>
       )}

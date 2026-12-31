@@ -2404,7 +2404,7 @@ def test_a_connected_video_tool_without_credits_is_a_question_for_the_owner():
     campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
     guide = (campaigns / "references/generated-video.md").read_text(encoding="utf-8")
     section = guide.split("\n## Not enough credits\n")[1].split("\n## ")[0]
-    assert "Never make the cheaper version without asking" in section and "One question for one service" in section
+    assert "Never make it without the tool unasked" in section and "One question for one service" in section
     assert "Never buy credits, start a trial or change a plan" in section
     # The answers it names are ones the board takes.
     answers = re.findall(r'"([^"]+)"', next(line for line in section.splitlines() if line.startswith("- **`options`:**")))

@@ -25,8 +25,8 @@ TRENDS_FILE = "trends.md"
 def _text(directory, name: str) -> str | None:
     try:
         return read_file(directory, name)[0].decode("utf-8-sig")
-    except (FileNotFoundError, WorkspaceError, UnicodeDecodeError):
-        # Missing, oversized or unreadable: the Plan tab shows the plan without it.
+    except (OSError, WorkspaceError, UnicodeDecodeError):
+        # Missing, a link, oversized or unreadable: the campaign still shows, without it.
         return None
 
 

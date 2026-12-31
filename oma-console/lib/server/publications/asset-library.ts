@@ -95,6 +95,11 @@ function campaignNotes(records: AgentWorkspace | undefined, wanted?: string): Li
   });
 }
 
+/** One note of a campaign, such as its `trends.md`; undefined if it has none of that name. */
+export async function loadCampaignNote(campaign: string, name: string) {
+  return campaignNotes((await loadAgentWorkspace()).records, campaign).find((note) => note.name === name);
+}
+
 export type AssetLibrary = { assets: LibraryAsset[]; campaigns: { id: string; name: string }[]; error?: string };
 
 /** Every asset agents made, or only one campaign's when it is named, as the campaign's Assets tab lists them. */

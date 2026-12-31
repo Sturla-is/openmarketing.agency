@@ -79,7 +79,7 @@ def test_the_team_lead_is_told_to_leave_a_card_that_waits_for_credits(campaign):
         claim = kb.claim_task(conn, done, expect_assignee=WORKER)
         assert kb.complete_task(conn, done, result="Written.", expected_run_id=claim.current_run_id)
         follow_up = next(task for task in kb.list_tasks(conn) if done in task.title)
-        assert "never make the cheaper version unasked" in follow_up.body
+        assert "never make the version without the tool unasked" in follow_up.body
 
 
 @pytest.mark.parametrize("who", ["person", "orchestrator", "dependency"])
