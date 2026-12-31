@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -50,7 +51,6 @@ class FakeWeb:
                 path.write_bytes(data)
                 return
         raise self.tool.Unread(f"404 {url}")
-
 
     def clip(self, url, path):
         if url not in self.clips:
@@ -264,6 +264,38 @@ def test_paid_reads_find_by_words_and_are_judged_by_the_same_rule(tool, tmp_path
     assert "tiktokcdn" not in (tmp_path / "work/find.json").read_text(encoding="utf-8")
 
 
+def test_a_wrong_reads_file_is_noticed_before_anything_is_read(tool, tmp_path):
+    web = FakeWeb(tool, {})
+    for text in (None, "<html>expired</html>", "{}"):
+        if text:
+            (tmp_path / "reads.json").write_text(text, encoding="utf-8")
+        with pytest.raises(SystemExit, match="isn't the file"):
+            tool.main(["find", str(tmp_path / "work"), "--reads", str(tmp_path / "reads.json"), "--creator", "ana"], web=web, now=NOW)
+    assert web.asked == []
+
+
+def test_a_video_from_the_reads_is_watched_by_its_id_and_keeps_its_numbers(tool, tmp_path, monkeypatch, capsys):
+    """The paid search gives no link for it here, and its clip link is one that only TikTok's own page can open."""
+    def without_clip(name, asked):
+        rows, error = paid_reads(name, asked)
+        return [{key: value for key, value in each.items() if key != "videoUrl"} for each in rows], error
+
+    video = tiktok_id(20)
+    run_cell(tool, monkeypatch, capsys, tmp_path, without_clip, "--search", "clogs")
+    reads = tmp_path / "reads.json"
+    reads.write_text(reads.read_text(encoding="utf-8").replace("7001", video), encoding="utf-8")
+    _, result = run_find(tool, tmp_path, capsys, FakeWeb(tool, {}), "--reads", str(reads))
+    assert result["videos"][0]["url"] == f"https://www.tiktok.com/@Ana/video/{video}"
+
+    monkeypatch.setattr(tool, "pictures_of", lambda clip, item: {**item, "clip": clip.name, "pictures": {}})
+    monkeypatch.setattr(tool.shutil, "which", lambda name: name)
+    web = FakeWeb(tool, {})
+    web.clips[result["videos"][0]["url"]] = b"clip"
+    assert tool.main(["watch", str(tmp_path / "work"), video], web=web, now=NOW) == 0
+    [seen] = json.loads(capsys.readouterr().out)["watched"]
+    assert (seen["times"], seen["usual"], seen["clip"]) == (90.0, 1_000, "clip.mp4")
+
+
 def test_the_budget_ends_the_reads_and_says_so(tool, tmp_path, monkeypatch, capsys):
     asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs", "--budget", "0.003")
     assert asked == [] and "the budget was used up" in shown
@@ -311,3 +343,56 @@ def test_a_tiktok_older_than_the_newest_dozen_is_still_watched(tool, tmp_path):
     alone = tool.watch_tiktok(web, "ana", old, tmp_path, NOW)
     known = tool.watch_tiktok(web, "ana", old, tmp_path, NOW, {"id": old, "times": 7.0, "clip": "https://v16-webapp-prime.tiktok.com/refused"})
     assert (alone["times"], known["times"], known["clip"]) == (None, 7.0, "clip.mp4")
+
+
+def test_reads_side_by_side_all_fit_a_small_budget(tool, tmp_path, monkeypatch, capsys):
+    """Each read holds its price cap back until its real price is known: the others wait for it, and don't give up."""
+    pause = threading.Event()
+
+    def slow(name, asked):
+        pause.wait(0.02)
+        return paid_reads(name, asked)
+
+    words = [part for word in ("clogs", "charms", "slippers") for part in ("--search", word)]
+    asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, slow, *words, "--budget", "0.009")
+    assert len(asked) == 9 + 2 and "0 failed" in shown
+
+
+def test_a_refused_clip_and_then_a_refused_page_is_a_failure_and_no_crash(tool, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(tool.shutil, "which", lambda name: name)
+    page = tiktok("ana", [(n, 1_000) for n in range(3, 13)])
+
+    class Refusing(FakeWeb):
+        def page(self, url):
+            if self.asked.count(url):
+                raise self.tool.Unread("www.tiktok.com answered 429")
+            return super().page(url)
+
+    code = tool.main(["watch", str(tmp_path / "work"), f"https://www.tiktok.com/@ana/video/{tiktok_id(5)}"], web=Refusing(tool, {"@ana": page}), now=NOW)
+    assert code == 1 and json.loads(capsys.readouterr().out)["failed"] == ["www.tiktok.com answered 429"]
+
+
+def test_an_answer_that_is_cut_off_is_unread(tool, monkeypatch):
+    from http.client import IncompleteRead
+
+    class Cut:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self, most):
+            raise IncompleteRead(b"half")
+
+    monkeypatch.setattr(tool, "urlopen", lambda *_, **__: Cut())
+    monkeypatch.setattr(tool.time, "sleep", lambda seconds: None)
+    with pytest.raises(tool.Unread, match="IncompleteRead"):
+        tool.Web().page("https://www.youtube.com/x")
+
+
+@pytest.mark.parametrize("boards", [None, "https://i.ytimg.com/sb|48#x", "https://i.ytimg.com/sb|a#b#c#d#e#f#g#h"])
+def test_preview_pictures_in_an_unknown_form_leave_the_large_ones(tool, tmp_path, monkeypatch, boards):
+    monkeypatch.setattr(tool, "check_short", lambda web, video: {"id": video, "seconds": 9, "boards": boards})
+    item = tool.watch_short(FakeWeb(tool, {}, {"oar2.jpg": b"picture"}), "abcdefghijk", tmp_path)
+    assert list(item["pictures"]) == ["moment-2.jpg"]

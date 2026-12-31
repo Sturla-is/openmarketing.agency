@@ -20,6 +20,7 @@ Standard library, ffmpeg for watch, uv for --speech and for TikToks that are not
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
@@ -96,7 +97,7 @@ class Web:
                 if wait is None or error.code not in (429, 500, 502, 503):
                     self._refused[host] = self._refused.get(host, 0) + (error.code == 429)
                     raise Unread(f"{host} answered {error.code}: {url.split('?')[0]}") from None
-            except OSError as error:
+            except (OSError, HTTPException) as error:  # the second: an answer that was cut off
                 if wait is None:
                     raise Unread(f"{host}: {error}") from None
             time.sleep(wait)
@@ -268,12 +269,15 @@ def read_before(path, now):
         others = sorted(settled if len(settled) >= OTHERS else others, key=lambda row: -row[2])[:NEWEST]
         usual, often = verdict(video["views"] or 0, [row[1] for row in others])
         day = dt.datetime.fromtimestamp(video["posted"] or 0, dt.UTC).date().isoformat()
-        items.append({**video, "creator": f"@{video['creator']}", "posted": day, "usual": usual, "times": often, "compared_with": len(others),
+        link = (f"https://www.tiktok.com/@{video['creator']}/video/{video['id']}" if video["platform"] == "tiktok"
+                else f"https://www.instagram.com/reel/{video['id']}/")
+        items.append({**video, "url": video.get("url") or link, "creator": f"@{video['creator']}", "posted": day, "usual": usual, "times": often, "compared_with": len(others),
                       "creator_read": rows is not None})
     return items, reads
 
 
 def find(args, web, now):
+    searched, reads = read_before(args.reads, now) if args.reads else ([], {})  # first: a wrong file must not cost minutes
     steps, failed, pool = dict.fromkeys(("videos_seen", "too_old", "too_few_views", "views_hidden", "not_checked", "unreadable", "too_little_to_compare",
                                          "usual_for_the_creator", "kept"), 0), [], ThreadPoolExecutor(4)
 
@@ -309,7 +313,6 @@ def find(args, web, now):
     people = handles(people)
     tiktoks = [item for items in each("TikTok creators", lambda name: creator_tiktoks(web, name, now), people) for item in items]
     pool.shutdown()
-    searched, reads = read_before(args.reads, now) if args.reads else ([], {})
     here = {item["id"] for item in searched}
     tiktoks = [item for item in tiktoks if item["id"] not in here]
     steps["videos_seen"] += len(tiktoks) + len(here)
@@ -382,15 +385,15 @@ def watch_tiktok(web, handle, video, folder, now, before=None):
     refused = Unread(f"{video}: not among the newest videos that TikTok shows of @{handle} now (older, or taken down)")
     for _ in range(2):  # now and then a link is refused, and the next one for the same clip works
         try:
-            item = next((item for item in creator_tiktoks(web, handle, now) if item["id"] == video), None)
+            fresh = next((item for item in creator_tiktoks(web, handle, now) if item["id"] == video), None)
         except Unread as error:
-            refused = error
-        if item is None:
+            fresh, refused = None, error
+        if fresh is None:
             break
-        address, cover = item.pop("clip"), item.pop("cover")
+        address, cover, item = fresh.pop("clip"), fresh.pop("cover"), fresh
         if not address and cover:
             web.file(from_tiktok(cover, video), folder / "cover.jpg", headers)
-            merged = {key: value for key, value in {**(before or {}), **item}.items() if key != "clip"}
+            merged = {key: value for key, value in {**item, **(before or {})}.items() if key != "clip"}
             return {**merged, "pictures": {"cover.jpg": "the first picture. This is a photo post: TikTok gives no others and no clip"}}
         try:
             web.file(from_tiktok(address, video), clip, headers)
@@ -423,16 +426,20 @@ def watch_short(web, video, folder):
     """YouTube gives servers no clip. Its own preview pictures show the whole Short, small, and three moments large."""
     item, pictures = check_short(web, video), {}
     spec = (item.pop("boards") or "").split("|")
-    if len(spec) > 1 and int(spec[-1].split("#")[1]) >= 90:  # a Short under about 10 seconds has only specks of 27 pixels
+    try:
+        _, high, count, across, down, every, name, sign = spec[-1].split("#")[:8]
+        high, count, across, down, every = (int(number or 0) for number in (high, count, across, down, every))
+    except ValueError:  # none, or in a form that we don't know: the large pictures are left
+        high = 0
+    if len(spec) > 1 and high >= 90:  # a Short under about 10 seconds has only specks of 27 pixels
         level = len(spec) - 2
-        _, _, count, across, down, every, name, sign = (spec[-1].split("#") + [""] * 8)[:8]
-        for sheet in range(min(4, -(-int(count) // max(int(across) * int(down), 1)))):
+        for sheet in range(min(4, -(-count // max(across * down, 1)))):
             url = spec[0].replace("$L", str(level)).replace("$N", name.replace("$M", str(sheet))) + f"&sigh={quote(sign, safe='$')}"
             try:
                 web.file(url, folder / f"whole-{sheet}.jpg")
             except Unread:
                 break
-            pictures[f"whole-{sheet}.jpg"] = (f"small pictures, {across} in a row, " + (f"one every {int(every) / 1000:g} s" if int(every or 0)
+            pictures[f"whole-{sheet}.jpg"] = (f"small pictures, {across} in a row, " + (f"one every {every / 1000:g} s" if every
                                               else f"{count} in all, spread over the {item['seconds']} s"))
     for number, moment in ((1, "a quarter"), (2, "half"), (3, "three quarters")):
         try:
@@ -486,7 +493,7 @@ def watch(args, web, now):
             failed.append(f"{name}: not an id from find.json, and no link to a TikTok, a Reel or a Short")
             continue
         video = tiktok[2] if tiktok else (youtube or reel)[1]
-        before = {**known[video], "clip": clips[video]} if video in known and clips.get(video) else None
+        before = {**known[video], "clip": clips.get(video)} if video in known else None
         folder = args.folder / "watch" / video
         folder.mkdir(parents=True, exist_ok=True)
         try:

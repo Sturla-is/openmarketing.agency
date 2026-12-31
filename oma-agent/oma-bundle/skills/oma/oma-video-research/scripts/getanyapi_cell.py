@@ -6,28 +6,35 @@ from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import sys
-from threading import Lock
+from threading import Condition
 import time
 import uuid
 
 CAP = 0.004  # the most one read may cost, in dollars. The usual price is 0.00025 for TikTok and 0.002 for a Reels search
 UNSURE = 0.0005  # counted for a read that failed without a price
 STOP = time.time() + WANT["seconds"]  # the workbench ends a cell that runs too long, and then everything is lost
-spent, calls, failed, lock = [0.0], [0], [], Lock()
+spent, held, calls, failed, lock = [0.0], [0.0], [0], [], Condition()
 
 
 def read(tool, **asked):
     """The rows of one read. A second try has the same key, so it is never paid twice. Only when Composio threw the
     answer away for its form (one of several sources leaves a field out) does a new key ask for a new one."""
+    def fits():
+        return spent[0] + held[0] + CAP <= WANT["budget"] + 1e-9
+
     with lock:
-        if spent[0] + CAP > WANT["budget"] or time.time() > STOP:
+        lock.wait_for(lambda: fits() or not held[0], timeout=max(STOP - time.time(), 0))  # others still hold back more than they pay
+        if not fits() or time.time() > STOP:
             failed.append(f"{tool} {list(asked.values())[0]}: not asked, the {'time' if time.time() > STOP else 'budget'} was used up")
             return None
-        spent[0] += CAP  # held back until the real price is known
+        held[0] += CAP  # until the real price is known
         calls[0] += 1
     key, error, answer, lost = uuid.uuid4().hex, None, None, 0
     for wait in (2, 0):
-        answer, error = run_composio_tool("GETANYAPI_" + tool, {**asked, "max_cost_usd": str(CAP), "idempotency_key": key})
+        try:
+            answer, error = run_composio_tool("GETANYAPI_" + tool, {**asked, "max_cost_usd": str(CAP), "idempotency_key": key})
+        except Exception as problem:
+            answer, error = None, repr(problem)
         if answer and not error:
             break
         if "validation error" in str(error):
@@ -35,7 +42,9 @@ def read(tool, **asked):
         time.sleep(wait)
     paid = float(((answer or {}).get("instant_charge") or {}).get("amount") or 0)
     with lock:
-        spent[0] += paid - CAP + lost * UNSURE
+        held[0] = max(round(held[0] - CAP, 6), 0.0)
+        spent[0] += paid + lost * UNSURE
+        lock.notify_all()
         data = (((answer or {}).get("data") or {}).get("output") or {}).get("data")
         if error or not isinstance(data, dict):
             failed.append(f"{tool} {list(asked.values())[0]}: {' '.join(str(error or 'no data').split())[:110]}")
