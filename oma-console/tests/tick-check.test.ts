@@ -80,5 +80,7 @@ test("a form on another site's address says so", () => {
 test("a computer's card says how the bookmark gets OMA's logo, and a phone's has no bar to show one", () => {
   const words = (phone: boolean) => renderToStaticMarkup(createElement(SendToOmaMark, { phone })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(words(false), /OMA’s logo.*Save the file.*chrome:\/\/bookmarks.*“Import bookmarks”.*delete the folder “Imported”/);
+  assert.match(words(false), /Still a globe\? Then drag “Send to OMA” out of that folder onto your bar first, and delete the old one/,
+    "an older bookmark has another address, so only the imported one has the logo");
   assert.doesNotMatch(words(true), /logo/);
 });

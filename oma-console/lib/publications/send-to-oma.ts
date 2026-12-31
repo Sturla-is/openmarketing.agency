@@ -167,6 +167,22 @@ export function bookmarkFile(origin: string, logo: string) {
     "<H1>Bookmarks</H1>", "<DL><p>", `<DT><A HREF="${sendToOma(origin)}" ICON="${logo}">${bookmarkName}</A>`, "</DL><p>", ""].join("\n");
 }
 
+/** Saves that file from the Console the owner has open now, with the icon it serves as the logo. */
+export async function saveBookmarkFile() {
+  const response = await fetch("/icon.png");
+  if (!response.ok) throw new Error(`OMA's logo didn't load: ${response.status}`);
+  const picture = await response.blob();
+  const logo = await new Promise<string>((done, failed) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result));
+    reader.onerror = () => failed(reader.error);
+    reader.readAsDataURL(picture);
+  });
+  const file = URL.createObjectURL(new Blob([bookmarkFile(window.location.origin, logo)], { type: "text/html" }));
+  Object.assign(document.createElement("a"), { href: file, download: "send-to-oma.html" }).click();
+  window.setTimeout(() => URL.revokeObjectURL(file), 4000);
+}
+
 /** `mark` is the version of the bookmark that brought it. The first bookmarks did not say theirs. */
 export type BroughtTick = { page: string; codes: Partial<Record<SiteCheck["kind"], string>>; mark: number };
 
