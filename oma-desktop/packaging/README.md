@@ -68,7 +68,8 @@ says what the app doesn't have yet.
 has the app's identity exactly as Partner Center shows it under Product identity. The Store refuses a package with another one.
 
 **To submit it:** open the app in Partner Center, start a submission, and put the `.appx` under Packages. Each new submission needs a higher version, which
-comes from `oma/versions.yaml`: the Store's is the same with one more in the first number, because it takes none that starts with 0.
+comes from `oma/versions.yaml`: the Store's is the same with one more in the first number, because it takes none that starts with 0. What to enter on its pages
+is in [windows/store-listing.md](windows/store-listing.md).
 
 **To try it before that**, on a computer with Windows' developer mode on: unpack it, and register the folder. That needs no signature.
 
