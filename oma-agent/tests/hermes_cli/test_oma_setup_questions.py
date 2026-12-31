@@ -15,7 +15,7 @@ import pytest
 from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_replace, atomic_config_write
 from hermes_cli.kanban_db_connect import connect_closing
-from hermes_cli.oma_campaigns import plan_review, records, setup_questions
+from hermes_cli.oma_campaigns import lifecycle, plan_review, records, setup_questions
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.source import read_mapping
 from hermes_cli.oma_workspace import onboarding, schedules, server
@@ -272,7 +272,7 @@ def scan(source, schedule=None):
     path = source / "agents/demo__worker/config.yaml"
     if schedule is not None:
         atomic_config_replace(path, {**read_mapping(path), "jobs": [
-            {"id": "trend-scan", "schedule": schedule, "timezone": "Europe/Berlin", "prompt": "Scan."},
+            {"id": "trend-scan", "schedule": schedule, "timezone": "Europe/Berlin", "repeat": 3, "prompt": "Scan."},
             {"id": "comment-check", "schedule": "5 8 * * *", "prompt": "Read comments."}]})
     jobs = {job["id"]: job for job in read_mapping(path)["jobs"]}
     assert jobs["comment-check"]["schedule"] == "5 8 * * *" and jobs["trend-scan"]["timezone"] == "Europe/Berlin"
@@ -301,6 +301,7 @@ def test_a_scan_with_another_kind_of_schedule_gets_the_owners_pace_too(campaign,
     promote(home, source, path)
     minute, hour, *days = scan(source).split()
     assert int(minute) < 60 and 7 <= int(hour) < 19 and days == ["*", "*", "1,4"]
+    assert "repeat" not in read_mapping(source / "agents/demo__worker/config.yaml")["jobs"][0], "it doesn't end after 3 scans"
 
 
 def test_a_level_changed_after_the_installation_moves_the_scan_once(campaign, plan_card):
@@ -361,6 +362,26 @@ def test_a_job_that_is_not_there_yet_gets_its_pace_once_it_is(campaign, plan_car
     assert setup_questions.unscheduled(home, read_mapping(path)) == {"trend-scan": "weekly"}
     scan(source, "17 9 * * *")
     assert schedules.settle_setup_schedules(source, "demo") and scan(source) == "17 9 * * 2"
+
+
+def test_an_answer_saved_while_the_campaign_starts_is_not_lost(campaign, plan_card, monkeypatch, capsys):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    settle = lifecycle.settle_setup_schedules
+
+    def then_answer(*args):
+        done = settle(*args)
+        onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"]})
+        return done
+
+    with monkeypatch.context() as patched:
+        patched.setattr(lifecycle, "settle_setup_schedules", then_answer)
+        assert main(["lifecycle", "demo", "resumed"]) != 0 and read_mapping(path)["lifecycle_state"] == "paused"
+    assert main(["lifecycle", "demo", "resumed"]) == 0 and scan(source) == "17 9 * * *"
 
 
 def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_tool(campaign, plan_card, monkeypatch, capsys):

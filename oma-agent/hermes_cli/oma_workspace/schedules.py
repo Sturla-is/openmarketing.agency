@@ -386,7 +386,7 @@ def follow_setup_answers(root: Path, campaign_id: str, campaign: dict, paces: di
             if schedule != job.get("schedule"):
                 update_campaign_schedule(root, campaign_id, agent_id, job_id, {
                     "revision": sha256(source).hexdigest(), "schedule": schedule,
-                    "timezone": job.get("timezone"), "repeat": job.get("repeat")})
+                    "timezone": job.get("timezone"), "repeat": None})  # a scan goes on, also when the old one ended
     return found == set(paces)
 
 

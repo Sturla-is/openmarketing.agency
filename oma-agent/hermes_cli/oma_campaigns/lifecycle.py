@@ -234,11 +234,15 @@ def set_lifecycle(home: Path, campaign_id: str, target: str) -> dict:
     path = _campaign_config_path(_campaigns_dir(home), campaign_id)
     # An answer the owner changed just before the first start; after it, nothing sets the pace again. It takes the
     # campaign's lock itself.
-    if (target == "resumed" and read_mapping(path).get("lifecycle_state") == "paused"
-            and not settle_setup_schedules(home / "oma", campaign_id)):
-        raise ValueError("OMA could not set how often this campaign's jobs run, as answered at its setup. Start it again.")
+    paces = None
+    if target == "resumed" and (before := read_mapping(path)).get("lifecycle_state") == "paused":
+        paces = setup_questions.cadences(home, before)
+        if not settle_setup_schedules(home / "oma", campaign_id):
+            raise ValueError("OMA could not set how often this campaign's jobs run, as answered at its setup. Start it again.")
     with _install_lock(path):
         config = read_mapping(path)
+        if paces is not None and setup_questions.cadences(home, config) != paces:
+            raise ValueError("The answers of this campaign's setup changed just now. Start it again.")
         validate_record("campaign", config, path)
         status = _status(home, campaign_id, config)
         if status["state"] != "installed":
