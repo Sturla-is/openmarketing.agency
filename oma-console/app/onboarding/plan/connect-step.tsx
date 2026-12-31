@@ -26,10 +26,12 @@ import {
 } from "@/lib/campaigns/campaign-tools-view";
 import { toolGroups, ungroupedTools, type ToolGroup } from "@/lib/campaigns/tool-groups";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
+import { appsToInstall } from "@/lib/onboarding/setup-questions";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
 import { stepTools } from "@/lib/campaigns/plan-flow";
 import type { BadgeHandling, CampaignAppLogin, CampaignMode, CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
 import { useCampaignTools } from "@/lib/campaigns/use-campaign-tools";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 import "@/components/campaigns/app-login.css";
 import "@/components/campaigns/badge-choice.css";
 import "@/components/campaigns/campaign-tool-picker.css";
@@ -74,8 +76,8 @@ export function ConnectStep({ campaign, drawing, initial, appLogin, badges, revi
 }
 
 /** Without Composio nothing can be signed in to: the owner adds its key, unless the hosting service supplies the keys. */
-function ComposioKeyNote({ hostKeys }: { hostKeys?: boolean }) {
-  if (hostKeys) return <p className="fc-notice">Your hosting service hasn’t turned on app sign-ins yet.</p>;
+function ComposioKeyNote({ hostKeys, desktop }: { hostKeys?: boolean; desktop?: boolean }) {
+  if (hostKeys) return <p className="fc-notice">{desktop ? "App sign-ins aren’t ready yet. Try again in a moment." : "Your hosting service hasn’t turned on app sign-ins yet."}</p>;
   return <p className="fc-notice">OMA signs in to your apps through Composio. <a href="/settings#composio-url" target="_blank" rel="noreferrer">Add your Composio key</a> first, then come back here.</p>;
 }
 
@@ -84,12 +86,15 @@ function ComposioKeyNote({ hostKeys }: { hostKeys?: boolean }) {
  * meanwhile. The owner only signs in; the campaign takes the accounts over once it is installed.
  */
 function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; setup: "planning" | "installing"; initial?: CampaignToolConnections }) {
-  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
+  const say = usePlainWords();
+  const { status: { data, loading }, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked, 200));
   const rows = data?.early ? data.integrations ?? [] : [];
   const alone = data ? ungroupedTools(data) : [];
   const groups = data ? toolGroups(data) : [];
-  const apps = names.format(alone.map(({ name }) => name));
-  const connected = data && alone.every((row) => signedIn(row, data));
+  // What is left for the owner: OMA installs and connects the apps they said yes to itself.
+  const own = alone.filter((row) => !installsItself(campaign, row));
+  const apps = names.format(own.map(({ name }) => name));
+  const connected = data && own.every((row) => signedIn(row, data));
   const tiles = (tools: ToolIntegration[], status: CampaignToolConnections) => tools.map((row) => (
     <ToolTile key={row.id} campaign={campaign} row={row} status={status} revision={status.revision} checking={loading}
       refresh={refresh} expectSignIn={expectSignIn} />
@@ -99,13 +104,13 @@ function EarlyTools({ campaign, setup, initial }: { campaign: GuidedCampaign; se
       <p>
         Last step. {!data || !rows.length ? setup === "planning" ? "I need the full plan first, because it says which tools the campaign uses."
           : "The tools the campaign uses show up here once it is set up."
-          : !alone.length ? "You can choose some of its tools now."
-          : connected ? `${apps} ${alone.length === 1 ? "is" : "are"} connected.`
-            : `This campaign always uses ${apps}, so you can connect ${alone.length === 1 ? "it" : "them"} now.`}
+          : !own.length ? (rows.every((row) => installsItself(campaign, row)) ? "I connect its apps once the plan is ready." : "You can choose some of its tools now.")
+          : connected ? `${apps} ${own.length === 1 ? "is" : "are"} connected.`
+            : `This campaign always uses ${apps}, so you can connect ${own.length === 1 ? "it" : "them"} now.`}
       </p>
       {data && rows.length > 0 && (
         <>
-          {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} />}
+          {!data.configured && <ComposioKeyNote hostKeys={data.hostKeys} desktop={data.desktop} />}
           {alone.length > 0 && <div className="fc-tools">{tiles(alone, data)}</div>}
           {groups.map((group) => <Alternatives key={group.id} group={group}>{tiles(group.rows, data)}</Alternatives>)}
         </>
@@ -125,7 +130,8 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
   savedRevision?: string; onReady: (ready: boolean) => void;
 }) {
   const router = useRouter();
-  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, unchecked);
+  const say = usePlainWords();
+  const { status, refresh, expectSignIn } = useCampaignTools(campaign.id, initial, say(unchecked, 200));
   const [adding, setAdding] = useState(false);
   const [reading, setReading] = useState(false);
   const { data, loading } = status;
@@ -159,7 +165,7 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
         <PlanDialog name={campaign.name} plan={drawing} open={reading} onOpenChange={setReading}
           trigger={<button type="button" className="fc-plan-ready"><Check size={14} strokeWidth={2.6} aria-hidden="true" />The full plan is ready <span>· {steps} {steps === 1 ? "step" : "steps"}, written for your brand</span></button>} />
       )}
-      {data?.configured === false && rows.some(({ composio }) => composio) && <ComposioKeyNote hostKeys={data.hostKeys} />}
+      {data?.configured === false && rows.some(({ composio }) => composio) && <ComposioKeyNote hostKeys={data.hostKeys} desktop={data.desktop} />}
       {!data && status.loading && <SectionSkeleton label="Checking the campaign’s tools…" shape="cards" count={3} />}
       {status.error && <p className="fc-problem" role="alert">{status.error} <button type="button" className="ds-quiet-link" onClick={() => void refresh(true)}>Try again</button></p>}
       {data && (
@@ -187,11 +193,11 @@ function Tools({ campaign, drawing, initial, appLogin, badges, savedRevision, on
 }
 
 /** Several tools for one job, such as video generation, of which one is enough. */
-function Alternatives({ group: { id, name, needed }, children }: { group: ToolGroup; children: ReactNode }) {
+function Alternatives({ group: { id, name, needed, rows }, children }: { group: ToolGroup; children: ReactNode }) {
   return (
     <section className="fc-group" aria-labelledby={`fc-group-${id}`}>
       <h3 id={`fc-group-${id}`}>{name}</h3>
-      <p>{needed === "one" ? "Connect one or more. You can skip the rest." : "Optional."}</p>
+      <p>{needed === "none" ? "Optional." : rows.length > 1 ? "Connect one or more. You can skip the rest." : "Connect it, or add another tool."}</p>
       <div className="fc-tools">{children}</div>
     </section>
   );
@@ -219,6 +225,9 @@ function Tile({ logo, name, title = name, note, done, action, remove, problem, a
     </article>
   );
 }
+
+/** Whether the owner said yes to OMA installing this app, so OMA connects it too. */
+const installsItself = ({ questions = [], answers = {} }: GuidedCampaign, { id }: ToolIntegration) => appsToInstall(questions, answers).includes(id);
 
 /** Whether the owner's account of a tool is there for the campaign to use, before the campaign can have a link to it. */
 const signedIn = (row: ToolIntegration, { connections }: CampaignToolConnections) => connections[row.composio ?? ""] === true;
@@ -286,17 +295,21 @@ function ToolTile({ campaign, row, status, revision, checking, refresh, expectSi
   const choices = done || early ? [] : reuseChoices(status, row.id, row.binding);
   const way = (next: ToolStep, label = next.label ?? `Connect ${name}`): Way => ({ label, note: next.note, ...(next.href ? { href: next.href } : { press: () => act(next) }) });
   // Before the plan is written nothing can be saved, so a tool that needs a choice rather than a sign-in waits for it.
-  const later = early && !done && (connectsByMcp(row) || (isAlternative(row, status) && !signedInFirst(row, status, campaign.id)));
+  const mine = early && !done && installsItself(campaign, row);
+  const later = early && !done && (mine || connectsByMcp(row) || (isAlternative(row, status) && !signedInFirst(row, status, campaign.id)));
   const signIn = row.composio ? toolStep(row, status, campaign.id, "connect") : undefined;
   const another = signIn && !signIn.unavailable && (choices.length ? anotherAccount(signIn, choices) : signIn);
   const hosted = row.local && localAppPreview(row).state !== "unsupported";
+  const own = hosted || !row.composio ? toolStep(row, status, campaign.id, "self") : undefined;
   const ways: Way[] = done || later ? [] : [
     ...choices.map(({ label, note, binding }) => ({ label, note, press: () => { setChoosing(false); void connect(binding); } })),
     ...(another ? [way(another, choices.length ? "Connect another account" : undefined)] : []),
-    ...(hosted || !row.composio ? [way(toolStep(row, status, campaign.id, "self"))] : []),
+    ...(own && !own.unavailable ? [way(own)] : []),
   ];
-  // A tool the hosting service can't connect yet has nothing to press: its tile says so, and it can be removed.
-  const unavailable = later ? `You can choose ${name} once the plan is ready.` : !done && !ways.length && signIn?.unavailable ? signIn.note : undefined;
+  // A tool that can't be connected here has nothing to press: its tile says so, and it can be removed.
+  const unavailable = mine ? (localAppPreview(row).state === "ready" ? "Installed. I’ll connect it once the plan is ready." : "I’ll connect it once it’s installed and the plan is ready.")
+    : later ? `You can choose ${name} once the plan is ready.`
+    : !done && !ways.length ? [signIn, own].find((next) => next?.unavailable)?.note : undefined;
   const paid = !done && spendsOwnWallet(row, status);
   const only = ways.length === 1 && !paid ? ways[0].press : undefined;
   // A connected tool says which account it works on; with several, the picker does. A tile has room for four short lines.

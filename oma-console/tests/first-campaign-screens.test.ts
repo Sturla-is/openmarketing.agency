@@ -43,6 +43,21 @@ const tools = (integrations: ToolIntegration[], connections: Record<string, bool
 const connect = (setup: Parameters<typeof campaign>[0], initial?: CampaignToolConnections, props: Partial<ComponentProps<typeof ConnectStep>> = {}) =>
   render(createElement(ConnectStep, { campaign: campaign(setup), initial, revision: "a".repeat(64), retrying: false, onSetUpAgain: noop, onReady: noop, ...props }));
 
+test("an app that OMA installs itself is not the owner's to connect while the plan is written", () => {
+  const app = (state?: string): ToolIntegration => ({ ...row("wordpress", "WordPress"), local: true, local_status: state ?? "missing",
+    deployments: state ? [{ instance_id: "inst_0123456789ab", app_id: "wordpress", deployment_id: "74f98ef1-888f-4fb8-ad4e-89eb1c38ff1c", state, url: "http://wordpress.localhost:3000" }] : [] });
+  const questions = [{ id: "own", ask: "Install one?", multiple: false, suggested: [], options: [
+    { id: "yes", label: "Yes", alone: false, tool: true, install: "wordpress" }, { id: "no", label: "No", alone: false, tool: false }] }];
+  const show = (answer: string, shown: ToolIntegration, more: ToolIntegration[] = [row("gmail", "Gmail")]) =>
+    connect("planning", tools([...more, shown], { gmail: false }, { early: true }), { campaign: { ...campaign("planning"), questions, answers: { own: [answer] } } });
+  const ready = show("yes", app("running"));
+  assert.match(text(ready), /always uses Gmail, so you can connect it now\..*Installed\. I’ll connect it once the plan is ready\./);
+  assert.doesNotMatch(ready, /aria-label="Connect: WordPress"/);
+  assert.match(text(show("yes", app())), /I’ll connect it once it’s installed and the plan is ready\./);
+  assert.match(text(show("yes", app("running"), [])), /Last step\. I connect its apps once the plan is ready\./);
+  assert.match(show("no", app("running")), /aria-label="Connect: WordPress"/, "their own blog is still theirs to connect");
+});
+
 test("OMA suggests the first campaign, and leaves the choice of a later one to the owner", () => {
   const pick = (later: boolean) => render(createElement(PickStep, {
     ideas, pick: ideas[0], chosen: "idea-1", done: false, later, revising: false, onChoose: noop,
@@ -68,6 +83,8 @@ test("the row under a step leads back to the one before it, which the plan has n
   assert.deepEqual(guideSteps.map((step) => foot({ step, back: { press: noop }, next: { label: "Continue", press: noop } })), [
     "Step 1 of 4 Continue", "Back to plan Step 2 of 4 Continue", "Back to agents Step 3 of 4 Continue", "Back to instructions Step 4 of 4 Continue",
   ]);
+  assert.equal(foot({ step: "plan", asked: true, back: { press: noop }, next: { label: "Continue", press: noop } }), "Back to questions Step 1 of 4 Continue");
+  assert.equal(foot({ step: "questions", asked: true, next: { label: "Continue", press: noop } }), "Continue", "the questions come before the numbered steps");
   assert.equal(foot({ custom: { press: noop }, next: { label: "Start Founder Posts", press: noop } }), "Custom campaign Start Founder Posts");
 });
 
@@ -165,10 +182,15 @@ test("on a hosted install, connecting never sends the owner to Composio's key, c
   assert.match(connect("installed", tools(rows, connections)), /aria-label="Connect: X"/, "an owner with a Composio project of their own can add credentials");
 
   for (const [setup, early] of [["planning", true], ["installed", undefined]] as const) {
-    const without = (hostKeys?: boolean) => connect(setup, tools([row("reddit", "Reddit")], {}, { configured: false, early, hostKeys }));
+    const without = (hostKeys?: boolean, desktop?: boolean) => connect(setup, tools([row("reddit", "Reddit")], {}, { configured: false, early, hostKeys, desktop }));
     assert.match(text(without(true)), /Your hosting service hasn’t turned on app sign-ins yet\./);
     assert.doesNotMatch(without(true), /Composio/);
     assert.match(without(), /href="\/settings#composio-url"[^>]*>Add your Composio key</);
+    // The desktop app: OMA's own keys come by themselves, the owner's own key doesn't.
+    assert.match(text(without(true, true)), /App sign-ins aren’t ready yet\. Try again in a moment\./);
+    assert.doesNotMatch(without(true, true), /Composio|hosting service/);
+    assert.match(without(false, true), /href="\/settings#composio-url"[^>]*>Add your Composio key</);
+    assert.doesNotMatch(without(false, true), /Try again in a moment/);
   }
 });
 

@@ -6,6 +6,7 @@ import { ACCESS_COOKIE, LEGACY_REFRESH_COOKIE } from "./lib/auth/cookies";
 import { isExpiring } from "./lib/auth/jwt";
 import { AUTHORIZE_PATH } from "./lib/auth/secret-links";
 import { setupLaterCookie } from "./lib/onboarding/setup-later";
+import { hiddenOnDesktop } from "./lib/server/desktop/hidden";
 
 /**
  * Renamed from `middleware.ts` in Next.js 16.
@@ -30,6 +31,9 @@ const PUBLIC_PATHS = new Set([
   "/",
   "/login",
   "/register",
+  // Takes the tick that the owner's bookmark brings behind the "#". It shows nothing of the workspace, and asks for a
+  // sign-in itself: a redirect here would lose the tick without a word.
+  "/tick",
 ]);
 
 /** Signed-in visitors get bounced from these to Campaigns. */
@@ -65,6 +69,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       pathname === "/ingest/e" || pathname === "/ingest/e/") {
     return NextResponse.next();
   }
+
+  const hidden = hiddenOnDesktop(pathname);
+  if (hidden === "api") return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
   let authenticated = Boolean(accessToken && !isExpiring(accessToken));
@@ -102,13 +109,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       && pathname !== "/api/settings/default-tools" && pathname !== "/api/settings/mcp-keys" && pathname !== "/api/settings/analytics"
       && pathname !== "/api/settings/updates" && pathname !== "/api/settings/backups" && pathname !== "/api/settings/sandbox"
       && pathname !== "/api/incidents" && !pathname.startsWith("/api/incidents/") && pathname !== "/api/approvals/waiting"
-      && pathname !== "/api/approvals/sandbox" && !pathname.startsWith("/api/approvals/sandbox/")
-      && !pathname.startsWith("/api/settings/passwords/")) {
+      && pathname !== "/api/approvals/sandbox" && !pathname.startsWith("/api/approvals/sandbox/") && pathname !== "/api/ticks"
+      && !pathname.startsWith("/api/settings/passwords/") && pathname !== "/api/desktop/activity") {
     // These endpoints return their own JSON 401 after checking the session.
     const loginUrl = new URL("/login", request.url);
     // An app's request to connect is all in its query.
     loginUrl.searchParams.set("next", pathname === AUTHORIZE_PATH ? pathname + request.nextUrl.search : pathname);
     response = NextResponse.redirect(loginUrl);
+  } else if (hidden) {
+    response = NextResponse.redirect(new URL("/settings", request.url));
   } else if (pathname === "/settings/console") {
     response = NextResponse.redirect(new URL("/settings/hosting", request.url));
   } else if (pathname === "/settings/backups") {

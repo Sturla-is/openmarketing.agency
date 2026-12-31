@@ -11,6 +11,7 @@ import { Check, Copy, FileJson, Globe, KeyRound, Plug, SquareTerminal, TriangleA
 
 import { confirmAction } from "@/components/design-system";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 
 type Scope = "oma:read" | "oma:write";
 type McpKey = { id: string; name: string; scopes: Scope[]; createdAt: string; lastUsedAt: string | null; expiresAt: string | null };
@@ -87,6 +88,8 @@ const clients: { id: Client; label: string; where: string; icon: typeof SquareTe
   { id: "claude-desktop", label: "Claude Desktop", where: "claude_desktop_config.json", icon: FileJson,
     help: "Add this to claude_desktop_config.json (Settings → Developer → Edit Config). It connects through the mcp-remote bridge, so Node.js must be installed." },
 ];
+/** The desktop app shows no terminal commands, and an app on the internet can't reach it on this computer. */
+const desktopClients = clients.filter(({ id }) => id === "cursor" || id === "claude-desktop");
 
 function clientSetup(client: Client, endpoint: string, key: string) {
   if (client === "web") return endpoint;
@@ -99,7 +102,8 @@ function clientSetup(client: Client, endpoint: string, key: string) {
 }
 
 function ClientSetup({ endpoint, apiKey, filled }: { endpoint: string; apiKey: string; filled: boolean }) {
-  const [client, setClient] = useState<Client>("claude-code");
+  const offered = useDesktopMode() ? desktopClients : clients;
+  const [client, setClient] = useState<Client>(offered === clients ? "claude-code" : "claude-desktop");
   const current = clients.find((item) => item.id === client)!;
   const text = clientSetup(client, endpoint, apiKey);
   const Icon = current.icon;
@@ -107,7 +111,7 @@ function ClientSetup({ endpoint, apiKey, filled }: { endpoint: string; apiKey: s
     <div className="mcp-field">
       <span className="mcp-label" id="mcp-client-label">Set up a client</span>
       <div className="mcp-clients" role="tablist" aria-labelledby="mcp-client-label">
-        {clients.map((item) => <button key={item.id} type="button" role="tab" className="mcp-client" id={`mcp-tab-${item.id}`}
+        {offered.map((item) => <button key={item.id} type="button" role="tab" className="mcp-client" id={`mcp-tab-${item.id}`}
           aria-selected={item.id === client} aria-controls="mcp-client-panel" onClick={() => setClient(item.id)}>{item.label}</button>)}
       </div>
       <div className="mcp-code" role="tabpanel" id="mcp-client-panel" aria-labelledby={`mcp-tab-${client}`}>
@@ -152,6 +156,7 @@ export function AiClientSettings() {
   const [load, setLoad] = useMcpSettings();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const desktop = useDesktopMode();
   const [disconnectError, setDisconnectError] = useState<string>();
 
   async function toggle() {
@@ -210,21 +215,21 @@ export function AiClientSettings() {
           disabled={busy} onClick={() => void toggle()} />
       </div>
       {error && <p className="hst-problem" role="alert">{error}</p>}
-      <p className="mcp-foot">On the OMA host: <code>oma mcp enable</code> · <code>oma mcp disable</code></p>
+      {!desktop && <p className="mcp-foot">On the OMA host: <code>oma mcp enable</code> · <code>oma mcp disable</code></p>}
     </section>
 
     {load.enabled && <section className="mcp-card" aria-labelledby="mcp-endpoint-heading">
       <div className="mcp-head">
         <h3 id="mcp-endpoint-heading">Connect an AI client</h3>
         <p>
-          Claude Code, Claude Desktop, Cursor, Hermes and other MCP clients can do everything this Console does:
+          {desktop ? "Claude Desktop, Cursor" : "Claude Code, Claude Desktop, Cursor, Hermes"} and other MCP clients can do everything this Console does:
           campaigns, chat with OMA, approvals, tasks, brand and settings.
         </p>
       </div>
       <CopyField label="MCP server URL" text={load.endpoint} />
       {loopback && <p className="mcp-warn" role="note">
         <TriangleAlert size={15} aria-hidden="true" />
-        This address only works on this computer. Clients that connect from the internet need the Console’s public HTTPS address: set it under Hosting.
+        This address only works on this computer.{!desktop && " Clients that connect from the internet need the Console’s public HTTPS address: set it under Hosting."}
       </p>}
       {!load.oauth && <p className="mcp-warn" role="note">
         <TriangleAlert size={15} aria-hidden="true" />

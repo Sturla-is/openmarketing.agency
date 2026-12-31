@@ -59,12 +59,12 @@ class Lock:
 class Runs:
     """This process's run ID, and which other runs are still alive."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, id_bytes: int = 8) -> None:
         self._runs, self._slots = folder / "runs", folder / "slots"
         try:
             for path in (folder, self._runs, self._slots):
                 path.mkdir(mode=0o700, parents=True, exist_ok=True)
-            self.id = token_hex(8)
+            self.id = token_hex(id_bytes)
             self._lock = Lock(self._file(self.id))
             self._lock.take()
         except OSError as error:

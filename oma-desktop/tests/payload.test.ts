@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { installCopies, openPayload, payloadSettings } from '../src/main/payload';
+import { layout } from '../src/shared/layout';
+import { forgetOldCopies } from '../src/shared/old-copies';
+
+let dir: string, root: string;
+const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'oma-payload-'));
+  root = join(dir, 'payload');
+  put('payload.json', JSON.stringify({ agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', ca: 'ca/all.pem', sandboxRuntime: 'sandbox',
+    sessionFiles: 'session', tools: ['git', 'ffprobe'], browser: 'browser', camofox: 'browser/server' }));
+  put('agent/manifest.json', '{}');
+  put('agent/oma-source-revision', 'one');
+  put('console/.next/BUILD_ID', 'one');
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+test('each version gets a copy of its own, and an old one goes once the new one runs and nothing uses it', async () => {
+  const at = layout(join(dir, 'OMA')), first = await installCopies(openPayload(root), at);
+  writeFileSync(join(first.agentDir, 'made-while-running'), '');
+  assert.deepEqual(await installCopies(openPayload(root), at), first);
+  assert.ok(existsSync(join(first.agentDir, 'made-while-running')) && !existsSync(join(root, 'agent', 'made-while-running')));
+  put('agent/oma-source-revision', 'two');
+  mkdirSync(join(at.agentReleases, 'not-a-version'));
+  mkdirSync(`${first.agentDir}.new`);
+  const second = await installCopies(openPayload(root), at);
+  assert.equal(readFileSync(join(second.agentDir, 'oma-source-revision'), 'utf8'), 'two');
+  assert.ok(existsSync(first.agentDir));
+  const old = basename(first.agentDir), other = '0123456789abcdef', asked: string[][] = [], notes: string[] = [];
+  mkdirSync(join(at.agentReleases, other));
+  const forget = (used: () => Record<string, string>) => forgetOldCopies(second, async versions => { asked.push(versions.sort()); return used(); }, text => notes.push(text));
+  // Without an answer nothing of the agent goes. The Console's copies and half copies need no question.
+  await assert.rejects(forget(() => { throw new Error('no answer'); }), /no answer/);
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), old, other, 'not-a-version'].sort());
+  assert.deepEqual(readdirSync(at.consoleReleases), [basename(second.consoleDir)]);
+  await forget(() => ({ [old]: 'skills/x/pyvenv.cfg' }));
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), old, 'not-a-version'].sort());
+  assert.ok(existsSync(join(first.agentDir, 'made-while-running')));
+  assert.deepEqual(notes, [`Kept the agent's version ${old}, which is still used by skills/x/pyvenv.cfg.`]);
+  await forget(() => ({}));
+  assert.deepEqual(readdirSync(at.agentReleases).sort(), [basename(second.agentDir), 'not-a-version'].sort());
+  await forget(() => ({}));
+  assert.deepEqual(asked, [[old, other].sort(), [old, other].sort(), [old]], 'with nothing old there is no question');
+});
+
+test('the settings come from the payload and from its first-start step', async () => {
+  const seen: number[] = [], read = () => payloadSettings(openPayload(root), dir, new AbortController().signal, done => seen.push(done));
+  const settings = { OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem'), OMA_DESKTOP_SESSION_FILES: join(root, 'session'), OMA_DESKTOP_TOOLS: `${join(root, 'git')}:${join(root, 'ffprobe')}`,
+    OMA_DESKTOP_CAMOFOX: join(root, 'browser/server') };
+  assert.deepEqual(await read(), { ...settings, PATH: `${join(root, 'bin')}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  put('start/first-start.mjs', 'export const prepare = async ({ payload, data, onProgress }) => { onProgress({ step: "browser", done: 0.5 }); return { env: { PATH: payload, OMA_DESKTOP_TOOLS: data } }; };');
+  assert.deepEqual(await read(), { ...settings, PATH: root, OMA_DESKTOP_TOOLS: dir });
+  assert.deepEqual(seen, [0.5]);
+  assert.throws(() => openPayload(dir), /no payload/);
+});
+
+test('a payload for development without Node is refused at once', () => {
+  const out = join(dir, 'staged'), stage = () => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'scripts', 'stage.mjs'), '--out', out, '--agent', join(dir, 'bundle')], { encoding: 'utf8' });
+  mkdirSync(join(dir, 'bundle', 'tools', 'python-3'), { recursive: true });
+  const { status, stderr } = stage();
+  assert.notEqual(status, 0);
+  assert.match(stderr, /no Node/);
+  assert.equal(existsSync(join(out, 'payload.json')), false);
+  mkdirSync(join(dir, 'bundle', 'tools', 'node-26.1.0', 'bin'), { recursive: true });
+  assert.equal(stage().status, 0);
+  assert.equal(JSON.parse(readFileSync(join(out, 'payload.json'), 'utf8')).node, 'agent/tools/node-26.1.0/bin/node');
+});

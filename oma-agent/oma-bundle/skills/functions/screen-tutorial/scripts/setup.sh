@@ -66,6 +66,10 @@ fi
 for lock in "$here/kit/package-lock.json" ${motion:+"$here/kit/motion/package-lock.json"}; do
   [ -f "$lock" ] || { echo "MISSING: $lock (the kit's own lock file: reinstall or update OMA; do not run npm install by hand)"; missing=1; }
 done
+# As lib/env.mjs does: /tmp, or where no folder can be made there (OMA's desktop app), the session's own temporary folder.
+if probe="$(mktemp -d /tmp/oma-tut-XXXXXX 2>/dev/null)"; then short=/tmp; rmdir "$probe"
+elif short="$(CDPATH= cd -- "${TMPDIR:-/dev/null}" 2>/dev/null && [ -w . ] && pwd)"; then :
+else echo "MISSING: a folder for temporary files (neither /tmp nor the one in TMPDIR can be written to)"; missing=1; fi
 [ "$missing" = 0 ] || { echo "Install the missing tools on the machine that runs OMA, then run this again."; exit 3; }
 
 # memory: a render needs about 2 GB next to the agent, the app under test and (on a dev stack) a 4 GB dev console
@@ -113,7 +117,7 @@ node_modules/.bin/playwright install chromium
 # use a copy that another installed browser brings (Firefox, Thunderbird) when there is one.
 ld_extra=""
 try_browser() { local ld="${LD_LIBRARY_PATH:-}"; [ -z "$1" ] || ld="$1${ld:+:$ld}"
-  LD_LIBRARY_PATH="$ld" TMPDIR=/tmp node -e "require('playwright').chromium.launch().then(b => b.close()).catch(e => { console.error(String(e.message).split('\n').slice(0, 6).join('\n')); process.exit(1) })"; }
+  LD_LIBRARY_PATH="$ld" TMPDIR="$short" node -e "require('playwright').chromium.launch().then(b => b.close()).catch(e => { console.error(String(e.message).split('\n').slice(0, 6).join('\n')); process.exit(1) })"; }
 if ! err="$(try_browser "" 2>&1)"; then
   libs="$(printf '%s' "$err" | grep -o 'lib[A-Za-z0-9_+-]*\.so[.0-9]*' | sort -u | tr '\n' ' ')"
   if [ "$(uname -s)" = Linux ] && [ -n "$libs" ]; then

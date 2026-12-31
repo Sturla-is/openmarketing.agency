@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/design-system/confirm-dialog";
+import { HeavyWork } from "@/components/shell/heavy-work";
 import { ProductAnalytics } from "@/components/shell/product-analytics";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { browserAnalytics } from "@/lib/server/shared/product-analytics";
 import "./globals.css";
 
@@ -20,6 +22,12 @@ async function AnalyticsBoot() {
   return <ProductAnalytics analytics={await browserAnalytics()} />;
 }
 
+/** The desktop app's bar about heavy work is decided per request too, and doesn't wait for that setting. */
+async function LiveParts() {
+  await connection();
+  return isDesktop() ? <><HeavyWork /><Suspense fallback={null}><AnalyticsBoot /></Suspense></> : <AnalyticsBoot />;
+}
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="h-full antialiased">
@@ -34,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <ConfirmDialog />
         <Suspense fallback={null}>
-          <AnalyticsBoot />
+          <LiveParts />
         </Suspense>
       </body>
     </html>

@@ -6,12 +6,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { AgentPrompt as Prompt } from "@/lib/chat/agent-chat";
 import { Cushion } from "@/components/design-system";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 
 export function HermesPrompt({ prompt, onAnswer, autoFocus = true }: {
   prompt: Prompt;
   onAnswer: (answer: string) => Promise<string | undefined>;
   autoFocus?: boolean;
 }) {
+  const desktop = useDesktopMode();
   const [otherSelected, setOtherSelected] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -56,7 +58,8 @@ export function HermesPrompt({ prompt, onAnswer, autoFocus = true }: {
   return (
     <form className="runtime-form runtime-composer runtime-prompt" onSubmit={submit}>
       <fieldset disabled={submitting || submitted}>
-        <legend ref={question} tabIndex={-1}>{prompt.kind === "clarify" ? prompt.question : "Hermes is asking to run a command"}</legend>
+        <legend ref={question} tabIndex={-1}>{prompt.kind === "clarify" ? prompt.question
+          : desktop ? "May OMA run this?" : "Hermes is asking to run a command"}</legend>
         {prompt.kind === "approval" ? <>
           {prompt.description && <p>{prompt.description}</p>}
           <pre className="runtime-output">{prompt.command}</pre>

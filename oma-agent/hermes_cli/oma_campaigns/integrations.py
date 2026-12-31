@@ -3,6 +3,7 @@
 from functools import lru_cache
 from importlib.resources import files
 import json
+import os
 from pathlib import Path
 
 from hermes_cli.oma_campaigns.schema import validate_record
@@ -20,6 +21,11 @@ def composio_integration_ids(catalog: dict) -> set[str]:
     return {key for key, row in catalog.items() if key != "composio" and row.get("composio")}
 
 
+def hosts_apps() -> bool:
+    """Whether OMA can host apps for the brand here. OMA Desktop, on the owner's own computer, can't."""
+    return os.environ.get("OMA_DESKTOP") != "1"
+
+
 def one_click(row: dict) -> bool:
     """Whether OMA or Composio connects a catalog tool without the operator's own developer credentials.
 
@@ -29,7 +35,14 @@ def one_click(row: dict) -> bool:
     Composio's NO_AUTH, ``dcr`` for DCR_OAUTH, where Composio registers its own OAuth client). Other
     Composio toolkits need an auth config with the operator's own credentials.
     """
-    return bool(row.get("local") or row.get("instant") or row.get("managed") or row.get("auth") in ("none", "dcr"))
+    return bool((row.get("local") and hosts_apps()) or row.get("instant") or row.get("managed") or row.get("auth") in ("none", "dcr"))
+
+
+def hosted_only(row: dict) -> bool:
+    """Whether the operator has no way to a catalog tool on OMA Desktop, because OMA's own app was the way. Always False on
+    a server. WordPress counts too. Its Composio toolkit needs the operator's own developer app in the Composio project,
+    and on OMA Desktop that project is the host's, so the operator can't open it."""
+    return bool(row.get("local") and not connectable(row))
 
 
 def connectable(row: dict) -> bool:
@@ -80,7 +93,9 @@ def _site_checked(record: dict) -> bool:
 
 
 def local_apps(record: dict, observed: set[str]) -> list[dict]:
-    """Describe the local catalog apps, suggesting the ones that fill a gap in the brand's channels."""
+    """Describe the local catalog apps, suggesting the ones that fill a gap in the brand's channels. None on OMA Desktop."""
+    if not hosts_apps():
+        return []
     blog = _channel_gap(record, "blog", "blog")
     newsletter = _channel_gap(record, "newsletter", "newsletter")
     reasons = {
@@ -128,6 +143,7 @@ def brand_candidates(home: Path) -> dict:
     canonical = {aliases.get(key, key.replace("_", "-")) for key in observed}
     known = canonical & (composio_integration_ids(catalog)
                          | {key for key, row in catalog.items() if row.get("local") or row.get("external_mcp")})
+    known = {key for key in known if not hosted_only(catalog.get(key, {}))}
     supported = {key for key in known if connectable(catalog[key])}
     return {"candidates": sorted(supported), "unmapped": sorted(canonical - known),
             "own_credentials": sorted(known - supported),

@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth/dal";
 import { campaignJobUpdate, saveCampaignJobSchedule, workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { ApiError } from "@/lib/server/shared/api-error";
 import { json, readJson } from "@/lib/server/shared/http";
+import { plain } from "@/lib/server/desktop/plain";
 
 export async function PATCH(request: Request, { params }: RouteContext<"/api/campaigns/[id]/jobs/[agentId]">) {
   if (!await getSessionUser()) return json({ error: "Sign in to edit scheduled work." }, 401);
@@ -35,6 +36,6 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/cam
         !(error.status === 404 && error.message === "Unknown workspace request.")) {
       return json({ error: error.message }, error.status);
     }
-    return json({ error: "Couldn’t confirm the schedule change. Refresh the campaign and check that oma-agent is up to date." }, 503);
+    return json({ error: plain("Couldn’t confirm the schedule change. Refresh the campaign and check that oma-agent is up to date.", error) }, 503);
   }
 }

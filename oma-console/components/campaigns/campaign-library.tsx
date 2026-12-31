@@ -11,6 +11,8 @@ import { campaignWord } from "@/app/onboarding/campaign-look";
 import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
+import { useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
+import { StillStarting } from "@/components/shell/still-starting";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { campaignSetupPath } from "@/lib/shared/console-links";
 import { platformName, platformTile } from "@/lib/brand/platform-look";
@@ -34,7 +36,7 @@ export type SavedCampaignSummary = {
   tools?: Pick<ToolIntegration, "id" | "name" | "composio">[];
   /** Platforms its posts went to that aren't among its tools, such as ["instagram"], from its saved publications. */
   channels?: string[];
-  /** The lifecycle label: Running, Paused, Pausing…, Draft or Setup incomplete. */
+  /** The lifecycle label: Running, Paused, Pausing…, Draft, Idea, Being set up or Setup incomplete. */
   status: string;
   installed: boolean;
   /** The configuration revision a pause or resume must name; absent when the campaign can't be changed here. */
@@ -59,6 +61,8 @@ const draftText: Record<Draft, string> = {
 type ChangeRun = typeof changeCampaignRunAction;
 
 const newCampaign = "/campaigns?chat=new";
+/** The lifecycle labels of a campaign that can't run yet. */
+const unready = ["Idea", "Being set up", "Setup incomplete"];
 
 export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: {
   setup?: { needsRetry: boolean };
@@ -68,6 +72,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
   saved?: SavedCampaignSummary[];
   changeRun?: ChangeRun;
 }) {
+  const desktop = useDesktopMode();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const progress = useOnboardingProgress(Boolean(onboarding));
@@ -75,8 +80,8 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
   const running = saved?.filter(({ status }) => status === "Running") ?? [];
   const words = query.trim().toLowerCase();
   // Running campaigns come first. The sort is stable, so each group keeps the agent's saved order.
-  // An idea is neither running nor paused: it shows among all of them.
-  const paused = (saved ?? []).filter(({ status, setup }) => status !== "Running" && setup !== "idea");
+  // An idea, or a campaign still being set up, is neither running nor paused: it shows among all of them.
+  const paused = (saved ?? []).filter(({ status }) => status !== "Running" && !unready.includes(status));
   const shown = (filter === "all" ? saved ?? [] : filter === "running" ? running : paused)
     .filter(({ name, description }) => !words || `${name} ${description}`.toLowerCase().includes(words))
     .sort((a, b) => Number(b.status === "Running") - Number(a.status === "Running"));
@@ -128,7 +133,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
               {words ? `No campaign matches “${query.trim()}”.` : "No campaigns here yet."}</p>}
           </div>
         </>
-      ) : (
+      ) : desktop ? <StillStarting line={error} /> : (
         <div className="empty-state campaign-empty">
           <h3>Campaign workspace unavailable</h3>
           <p role={error ? "alert" : undefined}>{error ?? "Start the full Docker stack to access saved campaigns."}</p>
@@ -139,8 +144,10 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
 }
 
 /**
- * While onboarding sets up campaigns, each one is a draft until its briefing is done and every campaign is installed.
- * Maps each draft to where it stands: being prepared now, briefed and waiting for the install, or waiting its turn.
+ * The campaigns OMA is still setting up, each with where it stands: being prepared now, briefed and waiting for the
+ * install, or waiting its turn. The owner sets campaigns up one at a time, so each goes by its own setup: one that is
+ * installed is no draft, whatever another one still waits for, and neither is one whose setup stopped. An older agent
+ * names no picks and sets up the whole plan at once: there, every campaign is a draft until all of them are installed.
  * Undefined once onboarding has nothing left to prepare.
  */
 export function draftCampaigns(progress: OnboardingProgress | undefined) {
@@ -151,9 +158,13 @@ export function draftCampaigns(progress: OnboardingProgress | undefined) {
     return drafts;
   }
   const briefed = new Map(progress.launch.steps.filter(({ campaignId }) => campaignId).map(({ campaignId, state }) => [campaignId!, state]));
+  const picked = new Map(progress.setup.map(({ campaignId, state }) => [campaignId, state]));
   for (const id of progress.campaignIds) {
+    const own = picked.get(id);
+    if (picked.size && own !== "planning" && own !== "installing") continue;
+    const installing = own ? own === "installing" : progress.launch.installing;
     const state = briefed.get(id);
-    drafts.set(id, state === "running" || progress.launch.installing ? "preparing" : state === "done" ? "briefed" : "waiting");
+    drafts.set(id, state === "running" || installing ? "preparing" : state === "done" ? "briefed" : "waiting");
   }
   return drafts;
 }
@@ -228,6 +239,8 @@ function CampaignCard({ campaign, changeRun, draft }: { campaign: SavedCampaignS
             <Link className="camp-go" href={setup} aria-label={`${campaign.setup === "idea" ? "Set up" : "Continue setup of"} ${name}`}>
               {campaign.setup === "idea" ? "Set it up" : "Continue setup"}<OmaIcon name="arrowRight" /></Link>
             {campaign.setup === "idea" ? <span>An idea from your plan</span>
+              : campaign.setup === "blocked" ? <span>Needs you</span>
+              : campaign.setup === "failed" ? <span>Setup stopped</span>
               : draft && <span className="camp-drafting" title={draftText[draft]}><OmaIcon name="planning" className="camp-spin" />Writing its plan</span>}
           </div>
         ) : running ? (
@@ -313,13 +326,14 @@ function RunControl({ campaign, changeRun }: { campaign: SavedCampaignSummary; c
 }
 
 function ProjectSetup({ needsRetry }: { needsRetry: boolean }) {
+  const say = usePlainWords();
   return (
     <section className="campaign-setup" aria-labelledby="campaign-setup-heading">
       <div>
         <h2 id="campaign-setup-heading">{needsRetry ? "Finish sending your project" : "Start with your project"}</h2>
-        <p>{needsRetry
+        <p>{say(needsRetry
           ? "Your project links are saved. Reopen setup to send them to oma-agent."
-          : "Share a website or GitHub repository so oma-agent has context to plan your campaigns."}</p>
+          : "Share a website or GitHub repository so oma-agent has context to plan your campaigns.")}</p>
         <Cushion tone="navy" size="control" asChild><Link href="/onboarding">
           {needsRetry ? "Finish project setup" : "Set up your project"}<ArrowRight size={16} aria-hidden="true" />
         </Link></Cushion>

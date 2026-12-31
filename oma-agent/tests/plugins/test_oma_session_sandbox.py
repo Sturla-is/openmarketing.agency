@@ -320,6 +320,16 @@ def test_a_missing_setting_is_named(name):
         read_settings(env)
 
 
+def test_the_memory_limit_is_optional_and_never_guessed():
+    env = {"OMA_BROKER_DIR": "/run/oma", "OMA_SESSION_IMAGE": "image", "OMA_INSTALL_ID": "here",
+           "OMA_BROKER_GATE_PORT": "7001", "OMA_BROKER_PROXY_PORT": "7002"}
+    assert read_settings(env).memory_mb is None
+    assert read_settings({**env, "OMA_SESSION_MEMORY_MB": "6144"}).memory_mb == 6144
+    for bad in ("6g", "0", "-1"):
+        with pytest.raises(SandboxError, match="OMA_SESSION_MEMORY_MB"):
+            read_settings({**env, "OMA_SESSION_MEMORY_MB": bad})
+
+
 # --- refusals
 
 @pytest.mark.parametrize("task_id", ["", "default", "home:/x:default", "shared:team", "profile:writer", "home:/srv/oma",
@@ -415,6 +425,19 @@ def test_the_container_is_closed_in(world):
     assert f"type=bind,src={world.work},dst={world.work}" in session
     assert f"type=bind,src={world.notes},dst={world.notes},readonly" in session
     assert not any(str(world.work) in word or str(world.run_dir) in word for word in gate)
+
+
+@pytest.mark.parametrize(("chosen", "limit"), [(None, 4096), (6144, 6144), (1024, 1024), (16384, 8192)])
+def test_the_owner_sets_the_memory_of_a_session_up_to_what_docker_has(world, chosen, limit):
+    from dataclasses import replace
+
+    world.settings = replace(world.settings, memory_mb=chosen)
+    world.launcher = world.new_launcher()
+    world.open()
+    session, gate = last_run(world, "session"), last_run(world, "gate")
+    for option in ("--memory", "--memory-swap"):
+        assert session[session.index(option) + 1] == str(limit * 1024 ** 2)
+        assert gate[gate.index(option) + 1] == "128m"
 
 
 def _drivers(world) -> list[str]:

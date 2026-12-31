@@ -2,6 +2,7 @@
 
 import { getSessionUser } from "@/lib/auth/dal";
 import { searchCampaignIntegrations, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -17,8 +18,8 @@ export async function GET(request: Request) {
     const outdated = error instanceof WorkspaceRequestError && [404, 502].includes(error.status);
     const known = error instanceof WorkspaceRequestError && [422, 429].includes(error.status);
     return Response.json({
-      error: known ? error.message : outdated ? "Restart or update oma-agent to search the tool catalog."
-        : "Couldn’t search tools. Check that oma-agent is running.",
+      error: known ? error.message : outdated ? plain("Restart or update oma-agent to search the tool catalog.")
+        : plain("Couldn’t search tools. Check that oma-agent is running.", error),
     }, { status: known ? error.status : 503, headers });
   }
 }

@@ -20,9 +20,24 @@ ENV_REQUIRED = "OMA_SESSION_SANDBOX"  # "required" while the switch is on; anyth
 ENV_RUN_DIR = "OMA_BROKER_DIR"  # private directory (0700) with both sockets, passes and approvals
 ENV_IMAGE = "OMA_SESSION_IMAGE"  # image reference pinned by digest, or an image ID in development
 ENV_INSTALL = "OMA_INSTALL_ID"  # names this install in container labels
+ENV_MEMORY = "OMA_SESSION_MEMORY_MB"  # the owner's memory limit for each session container; unset for the default
 ENV_GATE_PORT = "OMA_BROKER_GATE_PORT"  # loopback TCP port of the gate listener where sockets can't be mounted (macOS)
 ENV_PROXY_PORT = "OMA_BROKER_PROXY_PORT"  # the same for the web proxy
 ENV_HOST_KEY_FILE = "OMA_BROKER_HOST_KEY_FILE"  # the broker's key for the host service
+
+# The same from OMA Desktop, which has no Docker.
+ENV_SANDBOX = "OMA_SANDBOX_BACKEND"
+DESKTOP = "desktop"  # the only value of ENV_SANDBOX with a meaning. It also turns the sandbox on
+ENV_NODE = "OMA_DESKTOP_NODE"  # Node 24 or later
+ENV_RUNTIME = "OMA_DESKTOP_SRT"  # the folder of @anthropic-ai/sandbox-runtime
+ENV_CA_FILE = "OMA_DESKTOP_CA_FILE"  # certificates for the web: a session can't ask the system's own store
+ENV_STATE_DIR = "OMA_DESKTOP_STATE_DIR"  # gets a small file for each running command
+ENV_SESSION_FILES = "OMA_DESKTOP_SESSION_FILES"  # optional: what oma/images/session has in the source tree
+ENV_TOOLS = "OMA_DESKTOP_TOOLS"  # optional: more folders with programs for sessions, such as git and ffprobe
+ENV_RUN = "OMA_DESKTOP_RUN"  # the app's mark for this start of OMA: after a crash it ends only what has it
+#: What a process of OMA hands on to the ones it starts. One that lost these would run no command.
+DESKTOP_ENV = ("OMA_DESKTOP", "OMA_DESKTOP_DIR", ENV_SANDBOX, ENV_NODE, ENV_RUNTIME, ENV_CA_FILE, ENV_STATE_DIR,
+               ENV_SESSION_FILES, ENV_TOOLS, ENV_RUN)
 
 CONTROL_SOCKET = "control.sock"  # launcher only; never mounted into any container
 GATE_SOCKET = "gate/broker.sock"  # ``gate/`` alone is mounted into the gate container on Linux

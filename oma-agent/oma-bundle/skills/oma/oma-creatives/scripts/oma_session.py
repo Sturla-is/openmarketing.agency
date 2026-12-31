@@ -21,6 +21,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 GATE = "oma-gate"
+NAMED = "OMA_SAVES"  # a Mac has no list of mounts, so OMA's desktop app names the folder that stays
 _SAVES = re.compile(r"/oma/agents/[^/]+/saves$")
 
 
@@ -95,8 +96,9 @@ def saves(mounts="/proc/self/mounts"):
         return None
     try:
         rows = [row.split(" ") for row in Path(mounts).read_text(encoding="utf-8").splitlines()]
-    except OSError:
-        return None
+    except OSError:  # no list of mounts, as on a Mac
+        named = os.environ.get(NAMED, "")
+        return Path(named) if os.path.isabs(named) and os.path.isdir(named) and os.access(named, os.W_OK) else None
     for _, path, _, options, *_ in rows:
         if _SAVES.search(path) and "rw" in options.split(","):
             return Path(re.sub(r"\\([0-7]{3})", lambda found: chr(int(found[1], 8)), path))  # \\040 is a space

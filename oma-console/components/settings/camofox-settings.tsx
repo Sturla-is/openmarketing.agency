@@ -15,13 +15,14 @@ const stageLabels: Record<string, string> = {
   resuming_agents: "Restarting agent services…",
 };
 
-type CamofoxOptions = { blocked: boolean; onBusy: (busy: boolean) => void; onSettled: () => void };
+/** `off`: there is no host to ask, as in the desktop app. */
+type CamofoxOptions = { blocked: boolean; onBusy: (busy: boolean) => void; onSettled: () => void; off?: boolean };
 
 /**
  * Camofox's status on the host and the plan → confirm → progress flow that turns it on or off. `unavailable` means the
  * host doesn't let the Console manage it.
  */
-export function useCamofox({ blocked, onBusy, onSettled }: CamofoxOptions) {
+export function useCamofox({ blocked, onBusy, onSettled, off = false }: CamofoxOptions) {
   const [status, setStatus] = useState<CamofoxStatus>();
   const [statusError, setStatusError] = useState<string>();
   const [unavailable, setUnavailable] = useState(false);
@@ -34,6 +35,7 @@ export function useCamofox({ blocked, onBusy, onSettled }: CamofoxOptions) {
   const operationId = operation && active(operation) ? operation.operation_id : undefined;
 
   useEffect(() => {
+    if (off) return;
     const controller = new AbortController();
     void appsClient.camofox(controller.signal).then((next) => {
       if (controller.signal.aborted) return;
@@ -47,7 +49,7 @@ export function useCamofox({ blocked, onBusy, onSettled }: CamofoxOptions) {
       setStatusError("Couldn’t check whether Camofox is enabled. Try again or ask your operator to check the host app manager.");
     });
     return () => controller.abort();
-  }, [refresh]);
+  }, [off, refresh]);
 
   useEffect(() => {
     if (!operationId) return;

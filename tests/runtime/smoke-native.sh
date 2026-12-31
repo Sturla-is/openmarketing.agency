@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run from an existing non-root account on a disposable Linux or macOS host with Docker.
 set -euo pipefail
+# What this sends to PostHog is a test, not a new user.
+export OMA_ANALYTICS=testing
 operator_uid=$(id -u)
 [[ $# -ge 2 && $# -le 3 ]] || { printf 'Usage (from an existing non-root account): [sudo] bash tests/runtime/smoke-native.sh OMA FIRST_BUNDLE [SECOND_BUNDLE]\n' >&2; exit 2; }
 if [[ $operator_uid == 0 && ! ${SUDO_UID:-} =~ ^[1-9][0-9]*$ ]]; then

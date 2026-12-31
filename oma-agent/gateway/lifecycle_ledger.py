@@ -22,6 +22,8 @@ from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from hermes_cli.oma_desktop.limits import on_desktop, system_memory
+
 logger = logging.getLogger(__name__)
 
 
@@ -65,7 +67,9 @@ def _proc_fields(path: str, wanted: dict[str, str]) -> dict[str, int]:
 
 def sample_memory() -> dict[str, Any]:
     """Cheap /proc snapshot (KiB): own RSS + MemTotal/MemAvailable + swap used.  Linux-only
-    (``{}`` elsewhere), never raises; the 30s heartbeat embeds it so OOM cycles are classifiable."""
+    (``{}`` elsewhere, but for OMA Desktop), never raises; the 30s heartbeat embeds it so OOM cycles are classifiable."""
+    if on_desktop() and (sample := _sample_desktop_memory()):
+        return sample
     sample = _proc_fields("/proc/self/status", {"VmRSS": "rss_kib"})
     mem = _proc_fields("/proc/meminfo", {"MemTotal": "mem_total_kib", "MemAvailable": "mem_available_kib",
                                          "SwapTotal": "SwapTotal", "SwapFree": "SwapFree"})
@@ -74,6 +78,23 @@ def sample_memory() -> dict[str, Any]:
     if swap_total is not None and swap_free is not None:
         sample["swap_used_kib"] = swap_total - swap_free
     return sample
+
+
+def _sample_desktop_memory() -> dict[str, Any]:
+    """The same keys on the owner's own computer, and ``system_pressure``: what the system itself says. ``{}`` when it
+    doesn't answer, and on a system that ``oma_desktop`` can't read yet."""
+    import psutil  # not at the top: a server's ledger never comes here, and would load it for nothing
+
+    try:
+        if (memory := system_memory()) is None:
+            return {}
+        rss = psutil.Process().memory_info().rss
+    except (OSError, psutil.Error):
+        return {}
+    return {
+        "rss_kib": rss // 1024, "mem_total_kib": memory.total_kib, "mem_available_kib": memory.available_kib,
+        "swap_used_kib": memory.swap_used_kib, "system_pressure": memory.pressure,
+    }
 
 
 _PSI_ROOT = Path("/proc/pressure")
@@ -271,8 +292,10 @@ def _pid_is_sentinel_owner(pid: Any, start_time: Any, create_time: Any) -> bool:
 def _suspected_oom(mem: dict[str, Any]) -> bool:
     """Heuristic only (classification stays with the reader); thresholds are
     memory_status' "critical" tier so a live warning and a post-mortem verdict agree."""
-    from gateway.memory_status import _CRITICAL_AVAILABLE_FRACTION, _CRITICAL_AVAILABLE_KIB
+    from gateway.memory_status import _CRITICAL_AVAILABLE_FRACTION, _CRITICAL_AVAILABLE_KIB, PRESSURE_CRITICAL
 
+    if says := mem.get("system_pressure"):  # OMA Desktop
+        return says == PRESSURE_CRITICAL
     total, avail = mem.get("mem_total_kib"), mem.get("mem_available_kib")
     if not isinstance(avail, int):
         return False

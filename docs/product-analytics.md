@@ -69,13 +69,34 @@ name of the results, so change `lib/settings/survey.ts` with it.
 [Everything OMA sends to PostHog](./posthog-events.md) lists every event and property, what travels with each request, what
 is never sent, and what isn't counted. Update it with every change to an event.
 
+## Mark an installation you test with
+
+A source checkout (`make dev`) is `development` by itself, and everyone else's OMA is `production` with nothing to set. A
+**released build that you only test with** looks like a new user, so mark it:
+
+| When | Do this |
+| --- | --- |
+| You install or start it | `OMA_ANALYTICS=testing oma install`, or `sudo OMA_ANALYTICS=testing oma install`. With the Docker image, `docker run -e OMA_ANALYTICS=testing …` |
+| It is already installed | `oma analytics environment testing`. New events change at once, the Console's within 30 seconds; older ones stay as they are |
+| It is in real use now | `oma analytics environment default`. While `OMA_ANALYTICS=testing` is exported there, the next start marks it again |
+
+The mark is saved in `.oma/analytics.json`, so it outlives restarts and updates, and the CLI, the Console and the agents all
+send `oma_environment = testing`. `development` works the same way. On a machine that only runs tests, put
+`export OMA_ANALYTICS=testing` in the shell profile. The release smoke test (`tests/runtime/smoke-native.sh`) marks its own.
+
+The desktop app needs no setting: a start from the source is marked `development`, and a test build `testing`.
+
+**Older versions.** `oma backup rollback` keeps the installed CLI, so the mark stays. A Console or agents from before the mark
+existed don't know it and say `production`. A CLI from before it can't read a marked file: OMA still starts, but the CLI and
+the Console send nothing. So take the mark away before you install an older CLI.
+
 ## Set up the PostHog project
 
 In PostHog (project `836393`):
 
 1. **Settings → Project → Product analytics → Filter out internal and test users:** add the filter
-   `oma_environment` *is not* `development`. Turn on "Filter out internal and test users" by default for new insights.
-   Checkout stacks, `next dev` and local previews then stay out of the numbers.
+   `oma_environment` *is not* `development`, `testing`. Turn on "Filter out internal and test users" by default for new insights.
+   Checkout stacks, `next dev`, local previews and test installations then stay out of the numbers.
 2. **Settings → Project → General → Discard client IP data:** turn it on if you don't want IP addresses stored
    (country breakdowns from GeoIP stop working for new events). Recommended for the strongest privacy promise.
 3. **Settings → Project → Web analytics / Toolbar → Authorized URLs:** add `https://openmarketing.agency` and

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from agent.runtime_scope import bind_profile_scope
 from agent.secret_scope import load_env_file
-from agent.skill_selection import OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_LEAD_SKILLS
+from agent.skill_selection import OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, role_skills
 from agent.skill_utils import parse_config_string_list
 from hermes_cli import kanban_db
 from hermes_cli._startup_fast import project_root_str
@@ -24,13 +24,13 @@ from hermes_cli.config_credential_values import refuse_redacted_env_value
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 from hermes_cli.config_home import OMA_CAMPAIGN_SKILL
 from hermes_cli.oma_campaigns import product_analytics, tool_groups
-from hermes_cli.oma_campaigns.kickoff import campaign_play, play_dir, play_groups, play_kickoff
+from hermes_cli.oma_campaigns.kickoff import SETUP_PRIORITY, campaign_play, play_dir, play_groups, play_kickoff
 from hermes_cli.oma_campaigns.bundle import (
     HUMANIZER_SKILL, bundle_dir, seed_analytics_skills, seed_humanizer, seed_lead_skills,
 )
 from hermes_cli.oma_campaigns.connection_state import plan_review_fields, role_routing, saved_bindings, selected_ids
 from hermes_cli.oma_campaigns.defaults import agent_defaults, snapshot
-from hermes_cli.oma_campaigns.integrations import connectable, integration_catalog
+from hermes_cli.oma_campaigns.integrations import connectable, hosted_only, hosts_apps, integration_catalog
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.role_skills import write_skill_inventory
 from hermes_cli.oma_campaigns.settings import (
@@ -244,7 +244,7 @@ def _readiness(agent: Agent, bundled: set[str]) -> dict:
                 raise ValueError(f"{agent.id}: skills.{field} must be a list of names")
     disabled = set(skills.get("disabled", [])) | {OMA_CAMPAIGN_SKILL}
     needed = set(agent.skills) | set(skills.get("auto_load", []))
-    reserved = (OMA_DEFAULT_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS) - (OMA_LEAD_SKILLS if agent.id.endswith("__orchestrator") else frozenset())
+    reserved = (OMA_DEFAULT_ONLY_SKILLS | OMA_LEAD_ONLY_SKILLS) - role_skills(agent.id)
     unavailable = (needed & (disabled | reserved)) | (needed - (bundled | set(agent.skills)))
     if skills.get("enabled") is not None:
         unavailable |= needed - set(skills["enabled"])
@@ -613,7 +613,8 @@ def campaign_soul(soul: str, agent_id: str, orchestrator: str, agents: tuple[str
         "comments from a connected tool to you, load `oma-activity-watchers` with `skill_view`.\n"
         "- Analytics: to read the campaign's results or ask for fresh numbers, load `oma-campaign-analytics` with "
         "`skill_view`. For any change to what is measured or how (add, drop or redefine a measure, fix a collector), "
-        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) saying what to change and why; "
+        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) with `priority` {SETUP_PRIORITY}, so that a busy server "
+        "doesn't start it last, saying what to change and why; "
         "never change it yourself.\n\n"
         if agent_id == orchestrator else ""
     )
@@ -853,11 +854,13 @@ def create(home: Path, definition: Path) -> dict:
     if "kickoff" not in config and (items := play_kickoff(home, str(config.get("play") or config.get("id", "")))):
         # A definition staged before kickoff existed (an older onboarding draft) still gets its play's first tasks.
         config = {**config, "kickoff": items}
-    if tool_groups.FIELD not in config and (offered := play_groups(home, config)):
+    authored = tool_groups.FIELD in config
+    if not authored and (offered := play_groups(home, config)):
         # Left out of the definition, the play's alternatives would not be offered, and a named Instant one would link itself.
         config = {**config, tool_groups.FIELD: offered, "integrations": list(dict.fromkeys(
             [*selected_ids(config), *(tool for group in offered for tool in group["integrations"])]))}
-    tool_groups.check(config)
+    # The play's own groups may have one tool left without the apps that only OMA could host (OMA Desktop).
+    tool_groups.check(config, minimum=2 if authored or hosts_apps() else 1)
     validate_record("campaign", config, definition)
     managed = {"installation_state", "lifecycle_state", "kanban_board", "kanban_board_name", "all-keys", "available-keys"}
     if fields := managed & config.keys():
@@ -867,11 +870,19 @@ def create(home: Path, definition: Path) -> dict:
             "OMA doesn't know anyone's pronouns, so a campaign never guesses them from a name. Write the person's "
             f"name or \"they\" in place of: {'; '.join(guessed[:8])}.")
     if blocked := _unconnectable_tools(config):
+        own_key = ("A Composio toolkit that needs the operator's own key can stay only in an `integration_groups` group "
+                   "beside a tool they can connect.")
+        if hosted := [key for key in blocked if hosted_only(integration_catalog().get(key, {}))]:
+            others = ", ".join(key for key in blocked if key not in hosted)
+            also = f"The owner can't connect {others} either. " if others else ""
+            raise ValueError(
+                f"OMA runs on the owner's own computer here and can't host {', '.join(hosted)}. {also}Remove them from "
+                "`integrations` and from their `integration_groups` group, also when the play names them, and drop a "
+                f"group with one tool left. Plan those steps with a tool the owner can connect.{f' {own_key}' if others else ''}")
         raise ValueError(
             f"The operator can't connect {', '.join(blocked)}: each is neither an OMA local app nor a Composio "
             "toolkit with one-click sign-in, no sign-in, or Instant. Remove them from `integrations` and plan those steps "
-            "with a connectable or native tool. A Composio toolkit that needs the operator's own key can stay only in "
-            "an `integration_groups` group beside a tool they can connect.")
+            f"with a connectable or native tool. {own_key}")
     created = _install(home, config["id"], definition=config)
     product_analytics.campaign_created(home, config)
     return created
@@ -912,12 +923,13 @@ def _unconnectable_tools(config: dict) -> list[str]:
     from hermes_cli.oma_campaigns import platform_rules
 
     catalog = integration_catalog()
-    routed = {key for key, binding in saved_bindings(config).items() if binding}
+    routed = {key for key, binding in saved_bindings(config).items()
+              if binding and (hosts_apps() or binding.get("source") != "oma-managed")}
     blocked = [key for key in selected_ids(config)
                if key not in routed and not (key in catalog and connectable(catalog[key]))
                and platform_rules.connect_route(key) != "own_app"]
     choices = {tool for group in tool_groups.groups(config) if not set(group["integrations"]) <= set(blocked)
-               for tool in group["integrations"] if tool in catalog}
+               for tool in group["integrations"] if tool in catalog and not hosted_only(catalog[tool])}
     return [key for key in blocked if key not in choices]
 
 

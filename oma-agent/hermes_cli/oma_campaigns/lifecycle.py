@@ -16,7 +16,7 @@ from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_write, read_user_config_raw
 from hermes_cli.config_backend import require_file_tooling
 from hermes_cli.kanban_db_connect import _dispatch_tick_lock, connect_closing
-from hermes_cli.oma_campaigns import product_analytics
+from hermes_cli.oma_campaigns import product_analytics, setup_questions
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending
 from hermes_cli.oma_campaigns.kickoff import queue_kickoff
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _install_lock, _status, ensure_analyst
@@ -298,6 +298,7 @@ def set_lifecycle(home: Path, campaign_id: str, target: str) -> dict:
                 _activate_new_jobs(profiles)
             _prepare_recurring_jobs(profiles, first_runs=not has_kickoff and not held)
         atomic_config_write(path, {**config, "lifecycle_state": "resumed"})
+        setup_questions.close(home, config)
         from hermes_cli.oma_campaigns.watchers_cron import start_watchers
 
         start_watchers(home, campaign_id, config, resumed=True)

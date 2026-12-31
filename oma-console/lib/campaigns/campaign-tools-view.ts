@@ -306,6 +306,7 @@ export function isAlternative(row: ToolIntegration, status: CampaignToolConnecti
 
 export function toolStep(row: ToolIntegration, status: CampaignToolConnections, campaignId: string, way: ToolWay): ToolStep {
   const name = row.name;
+  if (row.hosted_only) return { note: "Not available in the desktop app.", unavailable: true };
   if (connectsByMcp(row)) {
     if (row.external_match) {
       return { note: `${name} is already added to OMA. Use it for this campaign.`, label: `Use ${name}`,
@@ -317,7 +318,8 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
   }
   const alternative = isAlternative(row, status);
   if (way === "connect") {
-    if (status.hostKeys && !status.configured) return { note: `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
+    if (status.hostKeys && !status.configured) return { note: status.desktop ? `${name} can’t be connected yet. Try again in a moment.`
+      : `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
     if (!status.configured) return { note: `Add your Composio key in Settings to connect ${name}.`, label: "Open Settings", href: "/settings#composio-url" };
     const signedIn = row.composio ? status.connections[row.composio] === true && !row.account_missing : false;
     const binding = connectionForSource(row, status, localAppPreview(row), { source: "composio" }) ?? undefined;
@@ -339,6 +341,8 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
     }
     return { note: `Composio opens the ${name} sign-in. Sign in to the account OMA should use, then come back here.`, label: `Sign in with ${name}`, binding, composio: true };
   }
+  // The desktop app hosts nothing: such a tool is only here because the campaign used the owner's own MCP server for it.
+  if (status.desktop) return { note: `Add your own ${name} server to OMA again to use it.`, label: "Open External MCP", href: "/external-mcps" };
   const local = localAppPreview(row);
   const apps = (intent: string) => `/apps?${new URLSearchParams({ app: row.id, intent, campaign: campaignId })}`;
   switch (local.state) {

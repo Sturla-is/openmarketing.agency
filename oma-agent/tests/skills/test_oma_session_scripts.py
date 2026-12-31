@@ -163,7 +163,7 @@ def test_a_proxy_that_the_owner_of_a_computer_set_is_not_a_sessions(monkeypatch)
     assert helper.packages({"no_such_module_here": "no-such-package"}) is False  # and nothing was installed
 
 
-def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path):
+def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path, request):
     helper = _load(HELPERS[0], "oma_session", monkeypatch)
     _session(monkeypatch, 3128)
     mounts = tmp_path / "mounts"
@@ -171,9 +171,28 @@ def test_saves_is_the_one_saves_folder_that_can_be_written(monkeypatch, tmp_path
                       "disk /srv/oma/agents/shop__writer/saves ext4 ro,relatime 0 0\n"
                       "disk /srv/oma/agents/shop__lead/tmp ext4 rw 0 0\n"
                       "disk /srv/my\\040oma/oma/agents/shop__lead/saves ext4 rw,relatime 0 0\n", encoding="utf-8")
-    assert helper.saves(mounts) == Path("/srv/my oma/oma/agents/shop__lead/saves")
+    listed = Path("/srv/my oma/oma/agents/shop__lead/saves")
+    assert helper.saves(mounts) == listed
+    named, missing = tmp_path / "OMA data" / "saves", tmp_path / "missing"  # a Mac has no list, so OMA names the folder
+    named.mkdir(parents=True)
+    monkeypatch.setenv("OMA_SAVES", str(named))
+    assert helper.saves(mounts) == listed and helper.saves(missing) == named
+    with monkeypatch.context() as closed:
+        closed.setattr(helper.os, "access", lambda path, mode: False)
+        assert helper.saves(missing) is None  # it can't be written to
+    monkeypatch.chdir(tmp_path)
+    shut = tmp_path / "shut"
+    (shut / "saves").mkdir(parents=True)
+    shut.chmod(0)
+    request.addfinalizer(lambda: shut.chmod(0o700))
+    for wrong in ("", "OMA data/saves", str(tmp_path / "gone"), *([str(shut / "saves")] if os.geteuid() else [])):  # root enters any folder
+        monkeypatch.setenv("OMA_SAVES", wrong)
+        assert helper.saves(missing) is None
+    monkeypatch.setenv("OMA_SAVES", str(named))
     mounts.write_text("overlay / overlay rw 0 0\n", encoding="utf-8")
-    assert helper.saves(mounts) is None
+    assert helper.saves(mounts) is None  # a server's list without the folder: the name doesn't count there
+    monkeypatch.setenv("NO_PROXY", "localhost")
+    assert helper.saves(missing) is None  # only in a session
 
 
 # --- site health
@@ -368,3 +387,39 @@ def test_a_kit_gets_a_new_python_only_when_its_own_does_not_run(kit, skill, sess
     python.symlink_to("/home/agent/.local/share/uv/python/gone/bin/python3")  # what an ended session leaves
     assert kit(skill, session=session) == first
     assert subprocess.run([python, "-I", "-c", ""], check=False).returncode == 0
+
+
+@pytest.mark.parametrize("other", [None, "gone", "a-file", "shut", "there"])
+def test_the_tutorial_kit_names_a_missing_temporary_folder(kit, tmp_path, monkeypatch, other):
+    if other == "shut" and os.geteuid() == 0:
+        pytest.skip("root enters any folder")
+    (tmp_path / "tools" / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")  # /tmp is closed
+    (tmp_path / "tools" / "mktemp").chmod(0o755)
+    (tmp_path / "there").mkdir()
+    (tmp_path / "a-file").touch()
+    (tmp_path / "shut").mkdir(mode=0o200)
+    monkeypatch.delenv("TMPDIR", raising=False)
+    if other:
+        monkeypatch.setenv("TMPDIR", str(tmp_path / other))
+    if other == "there":
+        assert kit("screen-tutorial", session=True)
+    else:
+        with pytest.raises(AssertionError, match="MISSING: a folder for temporary files"):
+            kit("screen-tutorial", session=True)
+        assert not kit.folder.exists(), "it says so before it downloads anything"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_tutorial_kit_takes_a_short_temporary_folder_and_keeps_its_own_where_tmp_is_closed(tmp_path, closed):
+    long, short = tmp_path / ("long" * 12), tmp_path / "short"
+    long.mkdir()
+    short.mkdir()
+    made = "throw new Error('EPERM')" if closed else f"return asked === '/tmp/oma-tut-' ? {str(short)!r} : asked"  # not this machine's /tmp
+    code = (f"import fs from 'node:fs'; fs.mkdtempSync = asked => {{ {made} }}; "
+            f"await import({str(SKILLS / 'functions/screen-tutorial/scripts/kit/lib/env.mjs')!r}); console.log(process.env.TMPDIR)")
+    done = subprocess.run([shutil.which("node"), "--input-type=module", "-e", code], env={**os.environ, "TMPDIR": str(long)},
+                          capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == str(long if closed else short)
+    assert short.exists() is closed  # the kit takes its own folder away

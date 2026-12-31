@@ -18,7 +18,7 @@ from hermes_cli import kanban_db
 from hermes_cli.config import atomic_config_replace
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.campaign_status import campaign_status
-from hermes_cli.oma_campaigns import tool_groups
+from hermes_cli.oma_campaigns import setup_questions, tool_groups
 from hermes_cli.oma_campaigns.connection_state import PLAN_TOOLS, PLAN_TOOLS_AT, effective_sources, plan_review_fields
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _install_lock
 from hermes_cli.oma_campaigns.instructions import saved_text as read_instructions
@@ -67,11 +67,12 @@ def _describe(changes: dict) -> str:
                      for kind, keys in changes.items() if keys)
 
 
-def _card_body(changes: dict, *, grouped: bool = False) -> str:
+def _card_body(changes: dict, *, grouped: bool = False, answers: str = "") -> str:
     return "\n".join([
-        "The campaign's tools changed since its plan was last reviewed:",
-        _describe(changes),
-        "",
+        *(["The owner answered these questions after the plan was written, and the plan must follow the answers:",
+           answers, ""] if answers else []),
+        *(["The campaign's tools changed since its plan was last reviewed:", _describe(changes), ""]
+          if any(changes.values()) else []),
         "Bring the plan in line with the tools the campaign has now:",
         f"1. Run `{CLI} plan-tools` to read the current tools, what changed, the plan and its revision. "
         "Use that output, not the list above, if they differ.",
@@ -107,24 +108,37 @@ def _card_body(changes: dict, *, grouped: bool = False) -> str:
 
 
 def on_resume(home: Path, campaign: dict, board: str) -> dict:
-    """Return the record to save on resume; queue one review card when the tools changed since the last review.
+    """Return the record to save on resume; queue one review card when the tools changed since the last review, or the
+    owner answered the play's setup questions after the plan was written.
 
-    A campaign without a review record is baselined at its current tools, without a card.
+    A campaign without a review record is baselined at its current tools, without a card for them.
     """
     if PLAN_TOOLS not in campaign:
-        return {**campaign, **plan_review_fields(campaign, datetime.now(UTC))}
-    changes = tool_changes(campaign)
-    if not any(changes.values()):
+        campaign = {**campaign, **plan_review_fields(campaign, datetime.now(UTC))}
+    changes, answers = tool_changes(campaign), setup_questions.unused(home, campaign, "planned")
+    if not any(changes.values()) and not answers:
         return campaign
     orchestrator = campaign["orchestrator"]
     with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=board) as conn:
-        # The open card reads the current tools when it runs, so a later change needs no second card.
-        if open_review(conn, orchestrator) is None:
+        words = setup_questions.as_lines(setup_questions.described(home, campaign, answers))
+        # The open card reads the current tools when it runs, so a later change needs no second card. It doesn't know
+        # of answers that came after it.
+        card = open_review(conn, orchestrator)
+        if card is not None and answers:
+            kanban_db.add_comment(conn, card, AUTHOR, f"The owner answered these questions at the campaign's setup, and the "
+                                  f"plan must follow the answers:\n{words}", user_summary="What you answered at this campaign's setup")
+        elif card is None:
             kanban_db.create_task(
                 conn, board=board, assignee=orchestrator, created_by=AUTHOR,
-                title="Update the plan for the campaign's changed tools", body=_card_body(changes, grouped=bool(tool_groups.groups(campaign))),
-                user_summary="Revise the campaign plan to use the tools it has now.", workspace_kind="scratch",
-                idempotency_key=f"{AUTHOR}:{campaign['id']}:{_digest(effective_sources(campaign))}")
+                title="Update the plan for your answers" if answers else "Update the plan for the campaign's changed tools",
+                body=_card_body(changes, grouped=bool(tool_groups.groups(campaign)),
+                                answers=words),
+                user_summary="Revise the campaign plan to follow what you answered at its setup." if answers
+                else "Revise the campaign plan to use the tools it has now.", workspace_kind="scratch",
+                idempotency_key=f"{AUTHOR}:{campaign['id']}:"
+                                + _digest([effective_sources(campaign), answers] if answers else effective_sources(campaign)))
+    if answers:
+        setup_questions.mark(home, campaign["id"], "planned", answers)
     return campaign
 
 
@@ -155,6 +169,9 @@ def plan_tools(home: Path, campaign_id: str) -> dict:
         "kickoff": waiting(home, config),
         "flow": None if retired_flow(config.get("flow")) else config.get("flow"),
         "flow_notes": flow_notes(home, config),
+        # What the owner answered at the campaign's setup, which the plan follows.
+        **({"setup_answers": setup_questions.described(home, config, answers)}
+           if (answers := setup_questions.saved(home, config)) else {}),
         # The owner's instructions win over the play; planning reads them beside the plan they may change.
         "instructions": instructions,
         "instructions_revision": instructions_revision,

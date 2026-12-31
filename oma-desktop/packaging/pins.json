@@ -1,0 +1,36 @@
+{
+  "//": "Files the build downloads and puts in the app. Each one is checked before it is used. The agent's own tools are pinned in oma-agent/pm/lock.json, npm packages in their lockfiles.",
+  "ffprobe": {
+    "//": "The agent's ffmpeg comes without ffprobe on a Mac, and every video kit needs it. Same build, same maker.",
+    "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1787073674_9.0.1/ffprobe.zip",
+    "sha256": "102a26b8940a053298d9929bfaae71e4b6ef65ba5f19a99a88c433108560741a",
+    "size": 28370930
+  },
+  "git": {
+    "//": "A clean Mac has only a stand-in for git, which opens Apple's developer tools dialog.",
+    "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz",
+    "sha256": "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a",
+    "size": 63505301
+  },
+  "license-git": {
+    "//": "The license-* files are texts that the programs' own downloads leave out. They go into the app's licenses folder.",
+    "url": "https://raw.githubusercontent.com/git/git/v2.56.1/COPYING",
+    "sha256": "5b2198d1645f767585e8a88ac0499b04472164c0d2da22e75ecf97ef443ab32e",
+    "size": 18765
+  },
+  "license-ffmpeg": {
+    "url": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.1/COPYING.GPLv3",
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "size": 35147
+  },
+  "license-uv": {
+    "url": "https://raw.githubusercontent.com/astral-sh/uv/0.13.5/LICENSE-MIT",
+    "sha256": "860e3d7a86b84e6a7012c7a635fc64df475cebc6cce34dfeb73a5982ec58176c",
+    "size": 1077
+  },
+  "license-bun": {
+    "url": "https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md",
+    "sha256": "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd",
+    "size": 14778
+  }
+}

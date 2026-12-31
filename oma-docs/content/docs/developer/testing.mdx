@@ -132,6 +132,8 @@ bash oma/build.sh check
 
 ### Native runtime tests
 
+When you install a released build to try it, on a virtual machine for example, run `oma install` with `OMA_ANALYTICS=testing`. Otherwise OMA's [product analytics](/docs/user/cli-reference#oma-analytics) counts it as a new user. A source checkout needs nothing.
+
 `tests/runtime/` also holds:
 
 - `smoke-native.sh`: installs a built bundle with a built CLI and exercises the native stack. Run it only on a disposable Linux or macOS host with Docker, from a non-root account: `[sudo] bash tests/runtime/smoke-native.sh OMA FIRST_BUNDLE [SECOND_BUNDLE]`.

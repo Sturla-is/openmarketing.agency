@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { onboardingHome } from "@/lib/server/onboarding/onboarding-progress";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 import { ProjectForm } from "./project-form";
 import "./link.css";
@@ -27,7 +28,7 @@ async function Start() {
   const saved = project?.setup.status === "done"
     ? project.setup.websiteUrl ?? project.setup.githubUrl ?? project.setup.description ?? "" : "";
   const files = project?.setup.status === "done" ? project.setup.files ?? [] : [];
-  return <ProjectForm initialLink={saved} initialFiles={files} needsRetry={Boolean(project?.delivery)} />;
+  return <ProjectForm desktop={isDesktop()} initialLink={saved} initialFiles={files} needsRetry={Boolean(project?.delivery)} />;
 }
 
 export default function OnboardingPage() {

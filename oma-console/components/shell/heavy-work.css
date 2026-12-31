@@ -1,0 +1,48 @@
+/* The desktop app's bar about heavy work: one white line across the top of the window, over the sidebar and the page. */
+
+.heavy-work {
+  position: fixed;
+  z-index: 45;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 14px 0 20px;
+  border-bottom: 1px solid #ece9e4;
+  background: #fff;
+  color: #14232e;
+  font-family: Figtree, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+.heavy-work > * { flex: none; }
+.heavy-work > p { display: flex; flex: 0 1 auto; align-items: baseline; gap: 8px; min-width: 0; margin: 0; }
+.heavy-work strong, .heavy-work-for { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heavy-work strong { font-weight: 600; }
+.heavy-work-for, .heavy-work-note, .heavy-work-more, .heavy-work-percent { color: #6b7680; }
+.heavy-work-still { width: 8px; height: 8px; border-radius: 50%; background: var(--ds-edge); }
+.heavy-work-track { width: clamp(80px, 16vw, 220px); height: 6px; overflow: hidden; border-radius: 999px; background: var(--ds-well-deep); }
+.heavy-work-track i { display: block; height: 100%; border-radius: inherit; background: #aab3b8; transition: width 0.4s ease; }
+.heavy-work-track i[data-on] { background: var(--ds-live); }
+.heavy-work-percent { font-variant-numeric: tabular-nums; }
+.heavy-work-end { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.heavy-work-problem { color: var(--negative); }
+
+/* The app moves down while the bar shows, and what sticks to the top of the window sticks under the bar. */
+body:has(> .heavy-work) { padding-top: 48px; }
+body:has(> .heavy-work) .workbench { --workbench-header: 48px; min-height: calc(100dvh - 48px); }
+body:has(> .heavy-work) .workbench > :is(.rail, .rail-handle) { top: 48px; }
+body:has(> .heavy-work) :is(.cal-side, .de-bar) { top: 48px; }
+body:has(> .heavy-work) :is(.pln-src, .ad-aside) { top: 64px; }
+body:has(> .heavy-work) .flow-entry { min-height: calc(100dvh - 48px); }
+@media (min-width: 1001px) {
+  body:has(> .heavy-work) .workbench[data-chat-page] :is(.workbench-main, .workbench-chat) { top: 48px; height: calc(100dvh - 48px); }
+}
+@media (max-width: 1000px) {
+  body:has(> .heavy-work) .workbench { --workbench-header: 106px; }
+  body:has(> .heavy-work) .workbench-bar { top: 48px; min-height: 58px; }
+}
+@media (max-width: 700px) { .heavy-work-for, .heavy-work-track, .heavy-work-more { display: none; } }
+@media (prefers-reduced-motion: reduce) { .heavy-work-track i { transition: none; } }

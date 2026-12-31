@@ -15,7 +15,7 @@ oma-cli:
   OMA_CONSOLE_GID:     # Console container GID; default 1000.
   OMA_R2_PUBLIC_URL:   # Optional HTTPS release base for source tools or builds without an embedded URL; default https://release.openmarketing.agency.
   DO_NOT_TRACK:        # 1 turns off product analytics; at oma install/start it is saved in .oma/analytics.json for the Console and agents too.
-  OMA_ANALYTICS:       # 0 does the same as DO_NOT_TRACK=1.
+  OMA_ANALYTICS:       # 0 does the same as DO_NOT_TRACK=1. testing (or development) marks an installation you only test with; saved the same way.
   OMA_POSTHOG_KEY:     # Optional PostHog project key for a fork's own analytics; default is OMA's project. The Agent and Console read it from their own environments.
   OMA_POSTHOG_HOST:    # Optional HTTPS PostHog ingestion origin; default https://us.i.posthog.com. Same scope as OMA_POSTHOG_KEY.
 
@@ -52,6 +52,7 @@ oma-session-sandbox:
   OMA_BROKER_DIR:       # Private directory of the broker's sockets, approvals and audit log: ./.oma/sandbox/run, or a short link to it.
   OMA_SESSION_IMAGE:    # Session image, pinned by digest from the release manifest. A checkout uses oma-session:dev, or this variable from your shell.
   OMA_INSTALL_ID:       # Names this installation in the labels of its session containers and networks.
+  OMA_SESSION_MEMORY_MB: # Optional memory limit of each session container, from `oma sandbox memory`. Unset: 4 GB, at most three quarters of Docker's.
   OMA_BROKER_GATE_PORT: # macOS only: loopback port of the broker for the gate containers.
   OMA_BROKER_PROXY_PORT: # macOS only: loopback port of the broker's web proxy.
   HERMES_MANAGED_DIR:   # ./.oma/sandbox/managed, which sets terminal.backend to oma_session.

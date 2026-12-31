@@ -1,0 +1,6 @@
+{
+  "name": "oma-desktop-sandbox-runtime",
+  "private": true,
+  "description": "The pinned sandbox that every command of an agent runs in.",
+  "dependencies": { "@anthropic-ai/sandbox-runtime": "0.0.84" }
+}

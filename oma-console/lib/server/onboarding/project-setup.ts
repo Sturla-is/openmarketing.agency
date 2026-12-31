@@ -10,6 +10,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/db";
 import { AgentChatError, getAgentRunProgress } from "@/lib/server/agent/agent-chat";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 /** The agent's limit on files given at onboarding (`MAX_FILES`). */
 export const maxProjectFiles = 10;
@@ -110,8 +111,13 @@ export async function sendProjectSetup(userId: string, answers: CompletedAnswers
       AND json_type(onboarding_state, '$.delivery.boardStarted') IS NULL
   `).run(JSON.stringify(earlier.setup), JSON.stringify(earlier.delivery), userId, project.delivery.turnId);
   const link = earlier.setup.websiteUrl ?? earlier.setup.githubUrl;
-  return { ...result, error: `oma-agent already started from ${link ?? "your earlier details"}. Reload this page to carry on with ${link ? "it" : "them"}.` };
+  // Only OMA's own words: the owner's link stays as it is.
+  const started = plain("oma-agent already started from");
+  return { ...result, error: `${started} ${link ?? "your earlier details"}. Reload this page to carry on with ${link ? "it" : "them"}.` };
 }
+
+// Outside `plain`, which may replace all of a message: the owner needs no second try at the link.
+const linkSaved = "Your link is saved. ";
 
 async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: string): Promise<Delivery> {
   const url = setup.websiteUrl ?? setup.githubUrl;
@@ -123,11 +129,11 @@ async function deliverBoard(userId: string, setup: CompletedAnswers, turnId: str
     const board = z.object({ state: z.literal("ready") }).safeParse(
       await workspaceRequest("/workspace/onboarding/start", start, "POST"),
     );
-    if (!board.success) return { ok: false, error: "Your link is saved. oma-agent returned an invalid onboarding board." };
+    if (!board.success) return { ok: false, error: linkSaved + plain("oma-agent returned an invalid onboarding board.") };
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
     return { ok: false, status: error.status,
-      error: [409, 422].includes(error.status) ? error.message : "Your link is saved. Check oma-agent and try again." };
+      error: [409, 422].includes(error.status) ? error.message : linkSaved + plain("Check oma-agent and try again.", error) };
   }
 
   getDb().prepare(`
@@ -151,7 +157,7 @@ export async function retrySavedProjectSetup(userId: string): Promise<{ error?: 
       }
     } catch (error) {
       if (!(error instanceof AgentChatError)) throw error;
-      if (error.status !== 404) return { error: "Couldn’t verify the last setup run. Check the oma-agent connection." };
+      if (error.status !== 404) return { error: plain("Couldn’t verify the last setup run. Check the oma-agent connection.", error) };
     }
   }
 

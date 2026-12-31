@@ -7,6 +7,7 @@ import time
 
 from cron import store_health
 from cron.constants import is_recurring
+from cron.dispatch_hold import held_because, note_looked
 
 logger = logging.getLogger("cron.scheduler")
 
@@ -120,14 +121,16 @@ def _tick_admitted(
         return 0
 
     try:
+        began = time.time()
         # `hermes pause` ESTOP: skip dispatch, never touch in-flight runs; check_paused logs once.
         with contextlib.suppress(ImportError):
             from agent.estop import check_paused as _estop_check_paused
             if _estop_check_paused("cron", _sched.logger):
+                note_looked(began)  # the owner paused it, and that is no break of the computer
                 return 0
 
         if can_dispatch is not None and not can_dispatch():
-            _sched.logger.debug("Cron dispatch paused while gateway drains existing work")
+            _sched.logger.debug("Cron dispatch paused while %s", held_because())
             return 0
 
         _pre_dispatch_housekeeping(_sched, headless)
@@ -138,6 +141,7 @@ def _tick_admitted(
             _sched.logger.debug("Worktree maintenance dispatch failed: %s", _wt_exc)
 
         due_jobs = _sched.get_due_jobs()
+        note_looked(began)
         _sched._sweep_stale_inflight_for_tick(due_jobs)
         if headless:
             from cron.scheduler_gateway_gate import refuse_agent_jobs_without_gateway

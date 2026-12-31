@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from hermes_cli import desktop_power
 from hermes_cli.kanban_db_notify import inherit_notify_subs
 from hermes_cli.kanban_constants import (
     DEFAULT_CLAIM_TTL_SECONDS,
@@ -38,6 +39,7 @@ from hermes_cli.kanban_constants import (
     VALID_STATUSES,
 )
 from hermes_cli.kanban_db_project_link import board_project_link, lookup_project, project_from_source_task
+from hermes_cli.oma_campaigns.admission import one_pass
 from tools.toolsets import get_toolset_names
 from utils import unlink_files_older_than
 
@@ -1019,7 +1021,7 @@ def _claimer_id() -> str:
     """Return a ``host:pid`` string that identifies this claimer."""
     import socket
     try:
-        host = socket.gethostname() or "unknown"
+        host = desktop_power.computer_name(kanban_home) or socket.gethostname() or "unknown"
     except Exception:
         host = "unknown"
     return f"{host}:{os.getpid()}"
@@ -2060,7 +2062,7 @@ def recompute_ready(conn: sqlite3.Connection, failure_limit: int | None = None) 
     if failure_limit is None:
         failure_limit = DEFAULT_FAILURE_LIMIT
     promoted = 0
-    with write_txn(conn):
+    with write_txn(conn), one_pass():
         promoted += _release_held_publications(conn)
         # Before the todo scan so a wake landing in ``todo`` is promoted this call.
         promoted += wake_due_scheduled(conn, int(time.time()))
@@ -2392,21 +2394,20 @@ def release_stale_claims(
     reclaimed = 0
     host_prefix = _host_prefix()
     stale = conn.execute(
-        "SELECT id, claim_lock, worker_pid, worker_started_at, claim_expires, last_heartbeat_at, "
-        "       assignee "
-        "FROM tasks "
-        "WHERE status = 'running' AND claim_expires IS NOT NULL "
-        "  AND claim_expires < ?", (now,),
+        "SELECT id, claim_lock, worker_pid, worker_started_at, current_run_id, claim_expires, "
+        "       last_heartbeat_at, assignee FROM tasks "
+        "WHERE status = 'running' AND claim_expires IS NOT NULL AND claim_expires < ?", (now,),
     ).fetchall()
     from hermes_cli.kanban_owner_recovery import owner_reclaim_blocked, owner_reclaim_blocked_after_kill, reclaim_error
     for row in stale:
-        if owner_reclaim_blocked(conn, row["id"]):
+        if owner_reclaim_blocked(conn, row["id"]) or desktop_power.is_gone(row, host_prefix, _worker_alive):
             continue
         host_local = (row["claim_lock"] or "").startswith(host_prefix)
         hb = _to_epoch(row["last_heartbeat_at"])
         # Backstop: a heartbeat older than the max-stale threshold means no
         # observable progress — reclaim even if the PID is alive (logic loop).
-        heartbeat_stale = hb is not None and (now - hb) > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS
+        heartbeat_stale = (hb is not None
+                           and desktop_power.quiet_seconds(conn, row, now - hb) > DEFAULT_CLAIM_HEARTBEAT_MAX_STALE_SECONDS)
         started_at = _row_get(row, "worker_started_at")
         if (host_local and row["worker_pid"] and _worker_alive(row["worker_pid"], started_at)
                 and not heartbeat_stale):
@@ -3176,7 +3177,7 @@ def block_task(
     kind: Optional[str] = None, expected_run_id: Optional[int] = None,
     comment_author: Optional[str] = None, user_summary: Optional[str] = None, options: Optional[list[str]] = None,
     questions: Optional[list[dict]] = None, tools: Optional[dict[str, Optional[str]]] = None,
-    mail: Optional[dict] = None, app_login: bool = False, password_reset: Optional[dict] = None,
+    app_login: bool = False, password_reset: Optional[dict] = None,
     run_outcome: str = "blocked",
 ) -> bool:
     """``running``/``ready`` -> ``blocked`` (or ``todo`` / ``triage``, see :func:`_route_block`).
@@ -3185,9 +3186,8 @@ def block_task(
     the loop breaker so a forever-flaky task escalates. True on any transition. A comment author + reason
     records the blocker comment in the same transaction; a ``needs_input`` block keeps the caller-validated
     ``options`` (answers a human may pick), ``questions`` and ``tools`` (the campaign tools it waits for, each with its
-    connection then; see ``oma_campaigns.connect_waits``), ``mail`` (the directory mail it asks the owner about; see
-    ``oma_campaigns.directory_mail_card``), ``password_reset`` (the account it asks the owner to let OMA reset; see
-    ``oma_campaigns.directory_reset_card``) and ``app_login`` (it waits for the product's test account; see
+    connection then; see ``oma_campaigns.connect_waits``), ``password_reset`` (the account it asks the owner to let OMA
+    reset; see ``oma_campaigns.directory_reset_card``) and ``app_login`` (it waits for the product's test account; see
     ``oma_campaigns.app_login_waits``) on its ``blocked`` event. ``run_outcome`` is what the closed run is recorded as.
 
     An already-``blocked`` card that the failure breaker parked UNTYPED
@@ -3254,8 +3254,6 @@ def block_task(
             payload["questions"] = list(questions)
         if tools and kind == "needs_input" and new_status == "blocked":
             payload["tools"] = dict(tools)
-        if mail and kind == "needs_input" and new_status == "blocked":
-            payload["mail"] = dict(mail)
         if password_reset and kind == "needs_input" and new_status == "blocked":
             payload["password_reset"] = dict(password_reset)
         if app_login and kind == "needs_input" and new_status == "blocked":
@@ -3282,10 +3280,9 @@ def block_task(
         _append_event(conn, task_id, event_kind, payload, run_id=run_id)
         if comment_author and reason:
             add_comment(conn, task_id, comment_author, reason, user_summary=user_summary)
-        if new_status == "blocked" and expected_run_id is not None and not (mail or password_reset or app_login):
-            # Only a worker blocking its own run; a person's block is theirs to lift. Whether a mail is real and whether
-            # an account gets a new password is the owner's to say, and only they have the test account, so no teammate
-            # looks at those first.
+        if new_status == "blocked" and expected_run_id is not None and not (password_reset or app_login):
+            # Only a worker blocking its own run; a person's block is theirs to lift. Whether an account gets a new
+            # password is the owner's to say, and only they have the test account, so no teammate looks at those first.
             from hermes_cli.oma_campaigns.block_triage import queue_block_triage
             queue_block_triage(conn, task_id)
         blocked_task = get_task(conn, task_id)
@@ -4016,10 +4013,9 @@ def hold_publication_task(
         return True
 
 
-def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> bool:
-    """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the
-    caller's board transaction: its approval was undone, so it never runs, and archiving starts no follow-up. False
-    when it is running, closed or claimed meanwhile."""
+def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str, *, reason: str = "publication approval undone") -> bool:
+    """Archive a publication card that is not running and holds no claim (held, todo, ready or blocked), under the caller's
+    board transaction, without a follow-up. ``reason``: why it never runs. False when it is running, closed or claimed."""
     with write_txn(conn, allow_nested=True):
         cur = conn.execute(
             """
@@ -4035,7 +4031,7 @@ def archive_idle_publication_task(conn: sqlite3.Connection, task_id: str) -> boo
         )
         if cur.rowcount != 1:
             return False
-        _append_event(conn, task_id, "archived", {"reason": "publication approval undone"})
+        _append_event(conn, task_id, "archived", {"reason": reason})
         return True
 
 

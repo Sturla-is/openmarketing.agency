@@ -18,6 +18,7 @@ import { OmaIcon, type OmaIconName } from "@/components/shared/oma-icons";
 import { OmaLogo } from "@/components/shared/oma-logo";
 import { ChatSkeleton } from "@/components/shared/skeleton-parts";
 import { UpdatePrompt } from "@/components/settings/update-prompt";
+import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { useApprovalsWaiting } from "@/components/shell/use-approvals-waiting";
 import { useOmaUpdate } from "@/components/settings/use-oma-update";
 import { chatMinimizedCookieValue, chatPageHref, chatPagePath } from "@/lib/chat/chat-panel";
@@ -86,10 +87,11 @@ type ConsoleProps = {
   railOpen?: boolean;
 };
 
-export function ConsoleShell(props: ConsoleProps) {
+/** `desktop`: this Console runs inside the desktop app. */
+export function ConsoleShell({ desktop = false, ...props }: ConsoleProps & { desktop?: boolean }) {
   const [chatError, setChatError] = useState("");
   return (
-    <ChatErrorToastContext.Provider value={setChatError}>
+    <DesktopMode.Provider value={desktop}><ChatErrorToastContext.Provider value={setChatError}>
       <PreviewModal />
       <Suspense fallback={<PathOnlyConsole {...props} />}>
         <PathAwareConsole {...props} />
@@ -104,7 +106,7 @@ export function ConsoleShell(props: ConsoleProps) {
           <X aria-hidden="true" />
         </button>
       </div>}
-    </ChatErrorToastContext.Provider>
+    </ChatErrorToastContext.Provider></DesktopMode.Provider>
   );
 }
 
@@ -161,7 +163,8 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   }
   const active = railDestinationOf(pathname);
   const approvalsWaiting = useApprovalsWaiting(pathname);
-  const update = useOmaUpdate();
+  // In the desktop app there is no host to ask about updates.
+  const update = useOmaUpdate(!useDesktopMode());
   // Beside a page the chat is a panel that greets the person on that page and goes to its own page or folds away; on
   // its own page it takes the screen.
   const expandHref = chatPage || editor ? undefined : chatPageHref(pathname, search, selectedChat ?? null);

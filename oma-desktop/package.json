@@ -1,0 +1,28 @@
+{
+  "name": "oma-desktop",
+  "productName": "OMA",
+  "//": "Placeholder version; the release version is in oma/versions.yaml.",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Open Marketing Agency for the desktop",
+  "license": "Apache-2.0",
+  "main": "dist/main/main.js",
+  "//keyServer": "The https:// address that gives an installation its keys (README.md). Empty: only a developer's start works.",
+  "keyServer": "",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-pages.mjs",
+    "helper": "node scripts/build-helper.mjs",
+    "stage": "node scripts/stage.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p helper/tsconfig.json && tsc -p tests/tsconfig.json",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:app": "node --import tsx --test tests/app.e2e.ts",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "electron": "45.8.3",
+    "playwright-core": "1.62.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.2"
+  }
+}

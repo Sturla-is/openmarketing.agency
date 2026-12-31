@@ -154,7 +154,7 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         ctx.note("recaptcha: Google refused audio here lately; pictures first")
     else:
         methods = ["audio", "pictures"]
-    method, picture_rounds, resets, ticks = methods[0], 0, 0, 0
+    method, picture_rounds, resets, ticks, played = methods[0], 0, 0, 0, 0
     for round_number in range(1, 13):
         if ctx.remaining() < 10:
             break
@@ -166,7 +166,8 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         if current.state == "checkbox":                  # the puzzle closed or expired: tick again
             ticks += 1
             if ticks > 3:
-                break
+                return Outcome("recaptcha", "unsolved", "checkbox", "ticked, and Google neither passed it nor opened a puzzle",
+                               rounds=round_number)
             ctx.browser.click_in(ctx.tab, current.frames["anchor"], ANCHOR)
             ctx.wait(2.5)
             continue
@@ -222,4 +223,6 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
         ctx.wait(3)
         if ctx.solved_now("recaptcha"):
             return Outcome("recaptcha", "solved", method, rounds=round_number)
-    return Outcome("recaptcha", "unsolved", method, "not accepted in 12 rounds", rounds=12)
+        played = round_number
+    return Outcome("recaptcha", "unsolved", method, f"not accepted in {played} rounds" if played else "no puzzle opened in time",
+                   rounds=played)

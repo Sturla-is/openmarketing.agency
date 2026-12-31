@@ -2292,13 +2292,18 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     assert scout["untrusted_input"] is True and "terminal" not in scout["toolsets"] and not scout.get("writes")
     assert "integrations" in scout["toolsets"] and "trend-jacking" in scout["skills"]
     assert [job["cadence"] for job in play["jobs"] if job["owner"] == "scout"] == ["daily"]
-    assert play["limits"]["max_trend_ideas_per_week"] == 1 and play["limits"]["max_trend_reads_per_day"] > 0
-    assert "max_trend_ideas_per_week" in rules and "max_trend_reads_per_day" in guide
+    assert play["limits"]["max_trend_ideas_per_week"] == 1 and "max_trend_ideas_per_week" in rules
+    assert "oma-video-research" in scout["skills"]
+    # What the guide lets one run spend stays inside the play's limits, and the setup question names the month's sum.
+    first, day = (play["limits"][f"max_trend_usd_{name}"] for name in ("first_research", "per_day"))
+    assert "`max_trend_usd_first_research`" in guide and "`max_trend_usd_per_day`" in guide
+    budgets = [float(amount) for amount in re.findall(r"--budget (\d\.\d+)", guide)]
+    assert len(budgets) == 2 and budgets[0] <= first and budgets[1] <= day
+    question = next(question for question in play["questions"] if question["id"] == "trend-research")
+    assert first + 30 * day <= float(re.search(r"\$(\d+) a month", question["ask"])[1])
     first = {card["title"]: index for index, card in enumerate(play["kickoff"], start=1)}
     needs = {first["Collect the facts"], first["Collect the material and check the video tools"]}
     assert needs <= set(next(card for card in play["kickoff"] if card["owner"] == "scout")["after"])
-    shares = [int(number) for number in re.findall(r"(?m)^  \d\. (?:At most|Keep) (\d+) for", guide)]
-    assert len(shares) == 3 and sum(shares) < play["limits"]["max_trend_reads_per_day"]
     ideas = (campaigns / "references/video-ideas.md").read_text(encoding="utf-8")
     assert "waits 14 days on its channel" in rules and "waits 14 days on its channel" in ideas
     assert "reads no comments, messages or `trends.md`" in rules

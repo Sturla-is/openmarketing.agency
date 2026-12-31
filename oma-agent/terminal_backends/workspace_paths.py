@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from agent.runtime_cwd import process_cwd
 from agent.runtime_self_protection import split_entry
 from terminal_backends import sandbox_required
-from terminal_backends.config import _is_container_backend
+from terminal_backends.config import _is_container_backend, plugin_sandbox_home
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,9 @@ def _expand_tilde(path: str, task_id: str = "default") -> str:
     if hosted_scope() is not None:
         return _expand_sandbox_tilde(path, task_id)
     if sandbox_required.required():  # the session container's home, as its shell expands it; ``~user`` stays as given
-        return sandbox_required.HOME + path[1:] if path == "~" or path.startswith("~/") else path
+        if path != "~" and not path.startswith("~/"):
+            return path
+        return (_session_home(task_id) if sandbox_required.desktop() else sandbox_required.HOME) + path[1:]
     try:
         from hermes_constants import get_subprocess_home
 
@@ -369,6 +371,16 @@ def _session_folder(task_id: str) -> str:
     from tools.builtin.files.tool import _get_file_ops
 
     return _get_file_ops(task_id).env.start_folder(_authoritative_workspace_root(task_id) or "")
+
+
+def _session_home(task_id: str) -> str:
+    """The home of the task's session in OMA Desktop, where each session has its own. Like ``_session_folder``, it starts
+    the session when there is none yet."""
+    from tools.builtin.files.tool import _get_file_ops  # health: allow PLC0415 -- the file tools import this module
+
+    if home := plugin_sandbox_home(_get_file_ops(task_id).env):
+        return home
+    raise ValueError("This session has no home folder. Pass an absolute path.")
 
 
 def _container_default_cwd(task_id: str = "default") -> str | None:

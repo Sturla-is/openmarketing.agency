@@ -25,10 +25,12 @@ from typing import Mapping
 from typing import Optional
 from typing import TYPE_CHECKING
 
+from hermes_cli import desktop_power
 from hermes_cli.quiet_single_query import KANBAN_WORKER_EXIT_TRAILER
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_host_storage import is_host_storage_output
 from hermes_cli.kanban_worker_log import open_task_worker_log as _open_worker_log
+from hermes_cli.oma_desktop.limits import agent_cap, on_desktop
 
 if TYPE_CHECKING:
     from hermes_cli.kanban_db import Task
@@ -657,14 +659,12 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
     host_prefix = _kb._host_prefix()
 
     rows = conn.execute(
-        "SELECT t.id, t.worker_pid, t.worker_started_at, "
-        "       COALESCE(r.started_at, t.started_at) AS active_started_at, "
-        "       t.max_runtime_seconds, t.claim_lock "
+        "SELECT t.id, t.worker_pid, t.worker_started_at, t.current_run_id, t.max_runtime_seconds, t.claim_lock, "
+        "       COALESCE(r.started_at, t.started_at) AS active_started_at "
         "FROM tasks t "
         "LEFT JOIN task_runs r ON r.id = t.current_run_id "
         "WHERE t.status = 'running' AND t.max_runtime_seconds IS NOT NULL "
-        "  AND COALESCE(r.started_at, t.started_at) IS NOT NULL "
-        "  AND t.worker_pid IS NOT NULL"
+        "  AND COALESCE(r.started_at, t.started_at) IS NOT NULL AND t.worker_pid IS NOT NULL"
     ).fetchall()
     from hermes_cli.kanban_owner_recovery import owner_reclaim_blocked, owner_reclaim_blocked_after_kill
     for row in rows:
@@ -674,8 +674,8 @@ def enforce_max_runtime(conn: sqlite3.Connection, *, signal_fn=None) -> list[str
         if not lock.startswith(host_prefix):
             continue
         # Runtime is per attempt: ``tasks.started_at`` records the FIRST start,
-        # so retries must be measured from the active task_runs row.
-        elapsed = now - (_kb._to_epoch(row["active_started_at"]) or now)  # unreadable clock: never kill
+        # so retries must be measured from the active task_runs row. An unreadable clock never kills.
+        elapsed = desktop_power.run_seconds(conn, row, (start := _kb._to_epoch(row["active_started_at"])) and now - start)
         limit = int(row["max_runtime_seconds"])
         if elapsed < limit:
             continue
@@ -774,25 +774,23 @@ def detect_stale_running(
     reclaimed: list[str] = []
 
     rows = conn.execute(
-        "SELECT t.id, t.worker_pid, t.worker_started_at, t.last_heartbeat_at, t.claim_lock, "
-        "       COALESCE(r.started_at, t.started_at) AS active_started_at "
-        "FROM tasks t "
-        "LEFT JOIN task_runs r ON r.id = t.current_run_id "
-        "WHERE t.status = 'running'"
+        "SELECT t.id, t.worker_pid, t.worker_started_at, t.current_run_id, t.last_heartbeat_at, t.claim_lock, "
+        "       COALESCE(r.started_at, t.started_at) AS active_started_at FROM tasks t "
+        "LEFT JOIN task_runs r ON r.id = t.current_run_id WHERE t.status = 'running'"
     ).fetchall()
 
     from hermes_cli.kanban_owner_recovery import owner_reclaim_blocked, owner_reclaim_blocked_after_kill
     for row in rows:
         if owner_reclaim_blocked(conn, row["id"]):
             continue
-        if row["active_started_at"] is None:
+        if row["active_started_at"] is None or desktop_power.is_gone(row, _kb._host_prefix(), _worker_alive):
             continue
-        elapsed = now - (_kb._to_epoch(row["active_started_at"]) or now)  # unreadable clock: never reclaim
+        elapsed = desktop_power.run_seconds(conn, row, (start := _kb._to_epoch(row["active_started_at"])) and now - start)  # unreadable: never
         if elapsed < stale_timeout_seconds:
             continue
 
         last_hb = _kb._to_epoch(row["last_heartbeat_at"])
-        hb_age = (now - last_hb) if last_hb is not None else None
+        hb_age = desktop_power.quiet_seconds(conn, row, now - last_hb) if last_hb is not None else None
         if hb_age is not None and hb_age < _STALE_HEARTBEAT_GAP_SECONDS:
             continue
 
@@ -953,11 +951,11 @@ _INTERRUPT_SIGNALS = frozenset({int(signal.SIGINT), int(signal.SIGTERM)})
 _INTERRUPTED_ADMISSION = "owner admission settled interrupted"
 
 
-def _interrupt_streak(conn: sqlite3.Connection, task_id: str) -> int:
+def _interrupt_streak(conn: sqlite3.Connection, task_id: str, *, in_break: bool = False) -> int:
     """Count the task's trailing run of interrupted runs (``interrupted`` run-metadata marker).
 
     Rate-limited runs are neutral, as for ``_protocol_violation_streak``; any other closed
-    run breaks the streak.
+    run breaks the streak. ``in_break`` counts only the stops by the owner's own computer, else those are neutral.
     """
     streak = 0
     rows = conn.execute(
@@ -969,8 +967,8 @@ def _interrupt_streak(conn: sqlite3.Connection, task_id: str) -> int:
     for row in rows:
         if (row["outcome"] or "") == "rate_limited":
             continue
-        if _kb._json_dict(row["metadata"]).get("interrupted"):
-            streak += 1
+        if (run := _kb._json_dict(row["metadata"])).get("interrupted"):
+            streak += bool(run.get("computer_break")) == in_break
             continue
         break
     return streak
@@ -1273,9 +1271,8 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
     sweep = _CrashSweep()
     with _kb.write_txn(conn):
         rows = conn.execute(
-            "SELECT id, worker_pid, worker_started_at, claim_lock, started_at, assignee "
-            "FROM tasks "
-            "WHERE status = 'running' AND worker_pid IS NOT NULL"
+            "SELECT id, worker_pid, worker_started_at, current_run_id, claim_lock, started_at, assignee "
+            "FROM tasks WHERE status = 'running' AND worker_pid IS NOT NULL"
         ).fetchall()
         host_prefix = _kb._host_prefix()
         from hermes_cli.kanban_owner_recovery import apply_attempt_note, managed_run_result, owner_reclaim_blocked
@@ -1286,7 +1283,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
             # Launch-window grace so a freshly-spawned worker isn't reclaimed
             # before its PID is visible on /proc.
             started_at = _kb._to_epoch(_kb._row_get(row, "started_at"))
-            if started_at is not None and time.time() - started_at < _kb._resolve_crash_grace_seconds():
+            if started_at is not None and desktop_power.start_seconds(conn, row, started_at) < _kb._resolve_crash_grace_seconds():
                 continue
             if _worker_alive(row["worker_pid"], _kb._row_get(row, "worker_started_at")):
                 continue
@@ -1342,7 +1339,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 # ``_record_task_failure``, which stamps this column otherwise.
                 conn.execute(
                     "UPDATE tasks SET last_failure_error = ? WHERE id = ?",
-                    (dead.error_text[:500], row["id"]),
+                    (desktop_power.wait_text(dead.event_payload) or dead.error_text[:500], row["id"]),
                 )
             if dead.rate_limited:
                 sweep.rate_limited.append(row["id"])
@@ -1356,7 +1353,8 @@ def _was_interrupted(dead: _DeadWorker) -> bool:
     """The worker was stopped from outside rather than failing on its own."""
     if dead.rate_limited or dead.protocol_violation or dead.terminal_provider:
         return False
-    if dead.kind == "nonzero_exit" and dead.code in _INTERRUPT_EXIT_CODES:
+    if desktop_power.stopped_by_break(dead.event_payload, _worker_alive) or (
+            dead.kind == "nonzero_exit" and dead.code in _INTERRUPT_EXIT_CODES):
         return True
     if dead.kind == "signaled" and dead.code in _INTERRUPT_SIGNALS:
         return True
@@ -1412,19 +1410,21 @@ def _account_crashes(conn: sqlite3.Connection, crash_details: list) -> list[str]
                 },
             )
         elif dead.interrupted:
-            streak = _interrupt_streak(conn, tid)
-            if streak < _INTERRUPT_LIMIT:
+            in_break = {"computer_break": True} if "computer_break" in dead.event_payload else {}
+            streak = _interrupt_streak(conn, tid, in_break=bool(in_break))
+            limit = desktop_power.BREAK_LIMIT if in_break else _INTERRUPT_LIMIT
+            if streak < limit:
                 # Already back at its phase with the error stamped; no failure counted.
                 continue
             tripped = _record_task_failure(
                 conn, tid,
                 error=error_text,
                 outcome="crashed",
-                failure_limit=_INTERRUPT_LIMIT,
+                failure_limit=limit,
                 force_trip=True,
                 release_claim=False,
                 end_run=False,
-                event_payload_extra={"pid": pid, "claimer": claimer, "interrupted": streak},
+                event_payload_extra={"pid": pid, "claimer": claimer, "interrupted": streak, **in_break},
             )
         elif dead.terminal_provider:
             # A retry cannot heal a revoked credential or a missing model, so
@@ -1523,7 +1523,7 @@ def _stopped_summary(outcome: str, failures: int, payload: Mapping[str, Any]) ->
         return "The AI provider refused this agent's key or model, so OMA stopped the task. Fix the provider, then try again."
     if interrupted := payload.get("interrupted"):
         return (f"The run was stopped before it finished {times(int(interrupted))} in a row, "
-                "for example by a restart, so OMA paused the task.")
+                f"{desktop_power.why_stopped(payload)}, so OMA paused the task.")
     if violations := payload.get("protocol_violations"):
         return f"The agent ended its run without reporting a result {times(int(violations))} in a row, so OMA paused the task."
     if payload.get("systemic"):
@@ -2018,13 +2018,15 @@ def derive_default_max_in_progress(sample: Optional[Mapping[str, Any]] = None) -
     """Memory-derived default for ``kanban.max_in_progress`` when unset:
     ``clamp(MemTotal / MEMORY_GUARD_MB_PER_WORKER, FLOOR, CEILING)``. Returns
     ``None`` (no cap) when total memory is unknown, so macOS/Windows dev
-    machines are unaffected.
+    machines are unaffected. OMA Desktop has a rule of its own.
     """
     if sample is None:
         sample = _system_memory_sample()
     total_kib = sample.get("mem_total_kib")
     if isinstance(total_kib, bool) or not isinstance(total_kib, int) or total_kib <= 0:
         return None
+    if on_desktop():
+        return agent_cap(total_kib)
     workers = (total_kib // 1024) // MEMORY_GUARD_MB_PER_WORKER
     return max(DERIVED_MAX_IN_PROGRESS_FLOOR, min(workers, DERIVED_MAX_IN_PROGRESS_CEILING))
 
@@ -2126,8 +2128,8 @@ def _memory_pressure_level(sample: Optional[Mapping[str, Any]] = None) -> str:
     if not sample:
         return "unknown"
     try:
-        from gateway.memory_status import classify_pressure
-        return classify_pressure(sample.get("mem_available_kib"), sample.get("mem_total_kib"))
+        from gateway.memory_status import sample_pressure
+        return sample_pressure(sample)
     except Exception:
         return "unknown"
 
@@ -2334,6 +2336,7 @@ def _run_reclaim_phase(
     board: Optional[str] = None,
 ) -> None:
     """Reclaim stale/orphaned/crashed/timed-out running tasks, then promote."""
+    desktop_power.watch_workers(conn, _kb._claimer_id, _process_fingerprint)
     reap_worker_zombies()
     result.reaped_terminal_workers = reap_terminal_workers(conn)
     result.reclaimed = _kb.release_stale_claims(conn, failure_limit=failure_limit)
@@ -2420,6 +2423,9 @@ def _tick_spawn_budget(
         return False, None
     if pressure == "elevated":
         result.memory_pressure = pressure
+        # A busy Mac stays at this level for hours, so one agent goes on, but no second one joins it.
+        if on_desktop() and count_running_tasks(conn) + count_running_tasks_other_boards(board):
+            return False, None
         if spawn_budget is None or spawn_budget > 1:
             _kb._log.warning(
                 "kanban dispatch: system memory pressure is elevated; "
@@ -2516,7 +2522,7 @@ def _dispatch_once_locked(
     may_spawn, spawn_budget = _tick_spawn_budget(
         conn, result, max_spawn=max_spawn, max_in_progress=max_in_progress, board=board,
     )
-    if not may_spawn:
+    if (desktop_power.on_break() and not dry_run) or not may_spawn:  # without internet no model answers a new worker
         return result
 
     ready_rows = _lane_rows(conn, "ready")

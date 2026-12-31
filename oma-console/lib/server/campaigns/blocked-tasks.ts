@@ -14,6 +14,7 @@ import type { CampaignAppLogin } from "@/lib/server/agent/agent-workspace";
 import { blockerText, campaignBoard, namedCard, taskThread } from "./campaign-blockers";
 import { readTaskPreviews, type TaskPreview } from "@/lib/server/publications/task-previews";
 import { listWorkspaceTasks, readWorkspaceTask } from "@/lib/server/agent/workspace-tasks";
+import { plain } from "@/lib/server/desktop/plain";
 
 /** At most this many are read in full; the rest are counted. */
 const shown = 20;
@@ -123,13 +124,13 @@ export async function readCampaignTasks(campaign: Campaigns[number], load = list
   try {
     const board = campaignBoard(await load(), campaign);
     if (!board) return { items: [], more: 0 };
-    if (board.unavailable) return { items: [], more: 0, error: "Couldn’t read the campaign’s board, so some tasks that need you may be missing." };
+    if (board.unavailable) return { items: [], more: 0, error: plain("Couldn’t read the campaign’s board, so some tasks that need you may be missing.", { status: 200 }) };
     const blocked = board.tasks.filter(({ status }) => status === "blocked").sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
     const items = await Promise.all(blocked.slice(0, shownOnCampaign).map((task) =>
       blockedTask(board, task, campaign, read, previews, browser, publication)));
     return { items, more: Math.max(0, blocked.length - shownOnCampaign) };
-  } catch {
-    return { items: [], more: 0, error: "Couldn’t load the tasks that need you. Refresh to try again." };
+  } catch (error) {
+    return { items: [], more: 0, error: plain("Couldn’t load the tasks that need you. Refresh to try again.", error) };
   }
 }
 
@@ -139,8 +140,8 @@ export async function readBlockedTasks(campaigns: Campaigns, load = listWorkspac
   let boards: TaskBoard[];
   try {
     boards = await load();
-  } catch {
-    return { items: [], more: 0, error: "Couldn’t load the tasks that need you. Refresh to try again." };
+  } catch (error) {
+    return { items: [], more: 0, error: plain("Couldn’t load the tasks that need you. Refresh to try again.", error) };
   }
   const owner = owners(boards, campaigns);
   const blocked = boards.flatMap((board) => board.tasks.filter(({ status }) => status === "blocked").map((task) => ({ board, task })))

@@ -222,6 +222,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     var name = str(row.name) || str(row.id);
     var binding = O.isObject(row.binding) ? row.binding : null;
     var alternative = Boolean(groupOf(row, data));
+    if (row.hosted_only) return { note: "Not available in the desktop app. Remove it on the campaign's Setup tab." };
     // Console's connectsByMcp: the provider's own MCP server, added on Console's External MCP page.
     if (O.isObject(row.external_mcp) && !row.composio && (!binding || binding.source === "external-mcp")) {
       if (data.early) return { note: "You can choose " + name + " once the plan is ready." };
@@ -230,7 +231,8 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
         href: "/external-mcps?campaign=" + encodeURIComponent(campaignId()) + "&tool=" + encodeURIComponent(str(row.id)) };
     }
     if (!(binding && binding.source === "oma-managed") && row.composio) {
-      if (data.hostKeys && !data.configured) return { note: name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
+      if (data.hostKeys && !data.configured) return { note: data.desktop ? name + " can't be connected yet. Try again in a moment."
+        : name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
       if (!data.configured) return { note: "Add your Composio key in Settings to connect " + name + ".", href: "/settings#composio-url" };
       var signedIn = signedInTo(row, data) && !row.account_missing;
       if (signedIn || (row.composio_instant && !row.account_missing)) {
@@ -247,6 +249,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       if (row.account_missing) return { note: "The " + name + " account this campaign uses isn't signed in any more. Sign in again.", composio: true };
       return { note: "Composio opens the " + name + " sign-in. Sign in to the account OMA should use, then come back here.", composio: true };
     }
+    if (data.desktop) return { note: "Add your own " + name + " server to OMA again to use it.", href: "/external-mcps" };
     var local = localPreview(row);
     if (local.state === "ready") return { note: name + " is running on your server. Use it for this campaign.", save: true };
     if (local.state === "missing") return { note: "We set up " + name + " on your own server.", href: appsLink(row, "install") };
@@ -443,7 +446,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
         used.length ? h("span", { text: "This campaign uses " + joinNames(used.map(function (r) { return str(r.name) || str(r.id); })) + "." }) : null
       ]),
       data.configured === false ? h("p", { class: "tc-problem", role: "alert", text: data.hostKeys
-        ? "Your hosting service hasn't turned on app sign-ins yet." : "Composio isn't set up for OMA yet. Add its key in Console settings." }) : null,
+        ? data.desktop ? "App sign-ins aren't ready yet. Try again in a moment." : "Your hosting service hasn't turned on app sign-ins yet." : "Composio isn't set up for OMA yet. Add its key in Console settings." }) : null,
       alone.length ? h("ul", { class: "tc-list" }, alone.map(function (item) { return row(item, data); }))
         : rows.length ? null : h("p", { class: "tc-empty", text: "This campaign doesn’t use any tools yet." }),
       groups.map(function (group, index) {

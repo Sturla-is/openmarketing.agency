@@ -7,7 +7,7 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
-from agent.skill_selection import OMA_ANALYST_SKILLS, OMA_LEAD_SKILLS
+from agent.skill_selection import OMA_ANALYST_SKILLS, OMA_LEAD_SKILLS, OMA_SCOUT_SKILLS
 from hermes_cli._startup_fast import project_root_str
 from hermes_constants import get_default_hermes_root, get_hermes_home
 from tools.skill_usage import read_skill_name, skill_file_lock
@@ -102,9 +102,9 @@ def seed_humanizer(home: Path) -> None:
 
 
 def seed_lead_skills(home: Path) -> None:
-    """Bring the team lead's OMA skills into the shared bundle before provisioning or syncing an orchestrator."""
+    """Bring the OMA skills of team leads and scouts into the shared bundle before provisioning or syncing one."""
     shipped = Path(project_root_str()) / "oma-bundle" / "skills" / OMA_SKILL_CATEGORY
-    packages = [shipped / name for name in sorted(OMA_LEAD_SKILLS) if (shipped / name / "SKILL.md").is_file()]
+    packages = [shipped / name for name in sorted(OMA_LEAD_SKILLS | OMA_SCOUT_SKILLS) if (shipped / name / "SKILL.md").is_file()]
     refresh_oma_skills(home, packages)
 
 

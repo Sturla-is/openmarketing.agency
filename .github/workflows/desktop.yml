@@ -1,0 +1,51 @@
+name: Desktop packaging
+# Tests how the Mac app is put together. By hand it also builds the whole DMG. It publishes nothing and has no secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Branch, tag or commit to build the DMG from. It needs all parts of the desktop app. Empty: the branch above.'
+        required: false
+  pull_request:
+    paths: ['oma-desktop/packaging/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}-${{ inputs.source }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      # One test starts the checks themselves, and the one of the DMG needs a package.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: oma-desktop/packaging
+      - run: npm test
+        working-directory: oma-desktop/packaging
+  dmg:
+    # Long, and it downloads about 2 GB.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run: { working-directory: oma-desktop/packaging }
+    steps:
+      # The scripts that build the app have to come from the same revision as the app, so all of it is checked out.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false, ref: '${{ inputs.source || github.ref }}' }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with: { bun-version: 1.4.4 }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with: { python-version: '3.14' }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run check
+      - run: npm run check:render
+      - run: npm run check:dmg

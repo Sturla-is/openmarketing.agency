@@ -29,9 +29,8 @@ workflow every listing follows are in [directory listings](../../references/dire
    link rules). Only the publisher signs in to directories, so when the form sits behind a sign-in the researcher
    hands the read to the publisher: it signs in or signs up with `directory-account` on the listing inbox, reads the
    live form the same way and stops before submit. A CAPTCHA on that sign-up goes through the CAPTCHA steps in
-   `channels/README.md`, ending with `publications browser-step` when OMA can't clear it: the owner only ever solves
-   the check and presses the form's own button right after it, in OMA's browser in Approvals, never the sign-up
-   form or the email confirmation. A form read from help
+   `channels/README.md`, ending with `publications browser-step` when OMA can't clear it: the owner only ever does
+   the check, from its card in Approvals, never the sign-up form or the email confirmation. A form read from help
    pages alone, or from a public copy that the
    site's own submit links don't lead to (signed-out visitors to the real form are sent to a sign-in), is never
    drafted from: the form behind the sign-in can ask for more. When
@@ -121,10 +120,11 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
   when the result has `vault_fill: false`. Never a second account, and never a password reset without the owner's yes
   ([existing account](../../references/directory-listings.md#any-other-catalog-directory)).
 - **Mail:** confirmation links and codes from `directory-inbox`, every folder, Spam included; a code in an image is
-  read with vision.
+  read with vision. A directory that mails from another domain is normal: the publisher reads that mail and decides
+  whether it is the directory's, and never asks the owner.
 - **CAPTCHAs:** cleared by OMA in the agent browser, in the order
   [CAPTCHAs and bot checks](../../channels/README.md#captchas-and-bot-checks) gives, both rounds. Keep the campaign's
-  CAPTCHA setting at `ask`, so only a CAPTCHA every round failed on reaches the owner, as the live tab in Approvals.
+  CAPTCHA setting at `ask`, so only a CAPTCHA every round failed on reaches the owner, as a card that asks for one tick.
 - **Form facts:** worked out from the deck, the brand record and `publications facts`; only a fact that would be false
   if guessed (legal name, street address, phone, team size, revenue) becomes a question, answered in Approvals.
 - **Images:** uploaded from the listing kit; image links from the site's own `og:image`, logo and screenshots.
@@ -145,7 +145,7 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
 | Approve (or edit and approve) each listing | Five on day 1, then about three a day |
 | Approve the badge pull request, and merge it | Once, after the free listings without a badge |
 | Answer a fact OMA can't find and must not guess | Only when a form asks for one |
-| Clear a CAPTCHA in the live tab | Only after every round OMA tries has failed |
+| Tick a check OMA can't clear, from its card | Only after every round OMA tries has failed |
 | Let OMA reset a directory password, or enter it | Only when an account exists that OMA can't open |
 | Approve a message to a directory | Only when a listing is wrong and has no edit page |
 

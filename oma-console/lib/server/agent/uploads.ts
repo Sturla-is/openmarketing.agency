@@ -8,6 +8,7 @@ import { chatFileLimit, isVideoFile, maxAttachmentBytes, maxKeptFileBytes, uploa
 import { needsAgentSetup } from "./agent-setup";
 import { workspaceRequest, WorkspaceRequestError, workspaceUpload } from "./agent-workspace";
 import { fromAnotherSite, readJson } from "@/lib/server/shared/http";
+import { plain } from "@/lib/server/desktop/plain";
 
 const headers = { "Cache-Control": "private, no-store" };
 export const uploadId = z.string().regex(/^[a-f0-9]{16}$/);
@@ -32,7 +33,7 @@ const unconfirmed = "oma-agent didn’t confirm the saved file. Update oma-agent
 const notAttached = "Couldn’t attach this file. Try again.";
 
 function refusal(status: number, error: string) {
-  return Response.json({ error }, { status, headers });
+  return Response.json({ error: plain(error) }, { status, headers });
 }
 
 /** The answer for someone who can't attach files yet: signed out, on another site, or oma-agent not set up. Undefined lets them. */

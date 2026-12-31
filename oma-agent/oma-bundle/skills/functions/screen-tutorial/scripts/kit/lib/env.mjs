@@ -5,7 +5,8 @@
 // - kit/bin first on PATH: kit/bin/ffmpeg caps ffmpeg's threads (TUT_FFMPEG_THREADS, default 2). An x264 encode of the
 //   3200x1800 take takes about 130 MB per thread, and ffmpeg starts 1.5 threads per CPU;
 // - a short temp folder: Chromium puts its singleton socket under TMPDIR, and a socket path over 107 bytes fails
-//   (an OMA agent's TMPDIR is a long path under .oma/agent/...).
+//   (an OMA agent's TMPDIR is a long path under .oma/agent/...). In a session of OMA's desktop app /tmp is closed, and
+//   its own TMPDIR stays, however long: the kit starts chrome-headless-shell, which has no singleton socket.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 
 export const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,8 +28,10 @@ if (K.ldLibraryPath && !(E.LD_LIBRARY_PATH ?? '').split(':').includes(K.ldLibrar
 if (K.browsers) E.PLAYWRIGHT_BROWSERS_PATH = K.browsers; // the Chromium setup.sh installed and started (not OMA's own folder)
 first([path.join(KIT, 'bin')]);
 
-if (process.platform !== 'win32' && os.tmpdir().length > 40) {
-  const t = fs.mkdtempSync('/tmp/oma-tut-'); E.TMPDIR = t;
+let t = '';
+if (process.platform !== 'win32' && os.tmpdir().length > 40) try { t = fs.mkdtempSync('/tmp/oma-tut-'); } catch { /* closed */ }
+if (t) {
+  E.TMPDIR = t;
   process.on('exit', () => { try { fs.rmSync(t, { recursive: true, force: true }); } catch { /* left for the system to clean */ } });
 }
 

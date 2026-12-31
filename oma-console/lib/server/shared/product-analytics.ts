@@ -33,11 +33,12 @@ export async function browserAnalytics(env: Record<string, string | undefined> =
   if (analyticsOptedOut(env)) return null;
   const state = await analyticsState();
   if (!state?.enabled) return null;
-  // The CLI sets OMA_ENVIRONMENT=production for a checkout too; only a released image has a version.
   const version = env.OMA_VERSION?.trim();
   return {
     installId: state.installId,
-    environment: version && env.OMA_ENVIRONMENT?.trim() === "production" ? "production" : "development",
+    // The host knows. The Console can't tell by itself: a production build of it on a source checkout has a version and
+    // OMA_ENVIRONMENT=production too. That guess is only for an older host, which doesn't say.
+    environment: state.environment ?? (version && env.OMA_ENVIRONMENT?.trim() === "production" ? "production" : "development"),
     version: version || "dev",
   };
 }

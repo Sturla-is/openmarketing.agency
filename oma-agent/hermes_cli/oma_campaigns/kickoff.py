@@ -22,6 +22,11 @@ from hermes_cli.oma_campaigns.plan_hold import open_instructions, open_review
 from hermes_cli.oma_campaigns.source import kickoff_owner
 
 AUTHOR = "oma-kickoff"
+# A role runs one card at a time, and a busy server starts the rest later: by priority, then age. First come the owner's
+# instructions and the first tasks that wait for no other task, then the setup of watchers and analytics, then everything
+# else (priority 0). Set up last, they waited half an hour behind each follow-up and message that came in meanwhile. This
+# also holds for a tool that is connected later: until its watcher runs, nobody notices what people write there.
+FIRST_PRIORITY, SETUP_PRIORITY = 2, 1
 _TITLE_LENGTH = 80
 
 
@@ -65,10 +70,11 @@ def _create(conn: sqlite3.Connection, campaign: dict, board: str, *, key: str, f
     """Put the kickoff on the board; tasks that wait for no other task wait for *first*."""
     created: list[str] = []
     for number, item in enumerate(campaign["kickoff"], 1):
+        parents = _parents(item, number, created)
         created.append(kanban_db.create_task(
             conn, board=board, assignee=kickoff_owner(campaign["id"], item["owner"]), created_by=AUTHOR,
             title=_title(item), body=item["task"].strip(), workspace_kind="scratch",
-            parents=_parents(item, number, created) or first,
+            parents=parents or first, priority=0 if parents else FIRST_PRIORITY,
             idempotency_key=f"{key}:{number}"))
 
 
@@ -154,6 +160,11 @@ def _play(home: Path, config: dict) -> dict:
         return {}
 
 
+def play_field(home: Path, config: dict, field: str) -> object:
+    """One authored field of the campaign's play, or None without a play or the field."""
+    return _play(home, config).get(field)
+
+
 def play_notice(home: Path, config: dict) -> str:
     """What the owner must know before they start this campaign: its play's ``notice``, or an empty string."""
     notice = _play(home, config).get("notice")
@@ -186,14 +197,16 @@ def play_tools(home: Path, config: dict) -> list[str]:
 
 
 def play_groups(home: Path, config: dict) -> list[dict]:
-    """The play's ``integration_groups``: alternative tools for one job, all shown to the owner from the start."""
+    """The play's ``integration_groups``: alternative tools for one job, all shown to the owner from the start. OMA
+    Desktop leaves out the apps that only OMA could host. The rest of the group stays as needed as the play says."""
     from hermes_cli.oma_campaigns import tool_groups
-    from hermes_cli.oma_campaigns.integrations import canonical_integration_id, integration_catalog
+    from hermes_cli.oma_campaigns.integrations import canonical_integration_id, hosted_only, integration_catalog
 
     groups = _play(home, config).get(tool_groups.FIELD)
     listed = [tool for group in (groups if isinstance(groups, list) else []) if isinstance(group, dict)
               for tool in (group.get("integrations") if isinstance(group.get("integrations"), list) else [])
-              if isinstance(tool, str) and canonical_integration_id(tool) in integration_catalog()]
+              if isinstance(tool, str) and (row := integration_catalog().get(canonical_integration_id(tool))) is not None
+              and not hosted_only(row)]
     return tool_groups.groups({"integrations": listed, tool_groups.FIELD: groups})
 
 

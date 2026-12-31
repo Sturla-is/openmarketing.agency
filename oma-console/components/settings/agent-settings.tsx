@@ -2,6 +2,7 @@
  * Settings → Agents: three tiles saying what each agent runs on now (default, maintenance, browser), then one card with
  * a menu of four panels: Model, Composio tools, Agent browser and Time zone. Model and Composio save together as one
  * form; the browser and the time zone save on their own. When the hosting service supplies the keys, only those two show.
+ * The desktop app runs the browser itself, so nothing about it shows there.
  */
 
 "use client";
@@ -15,6 +16,7 @@ import { ClaudeSubscriptionGuide } from "@/components/settings/claude-subscripti
 import { agents, type Art } from "@/components/design-system";
 import { acceptsClaudeToken, keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { TimeZoneSettings } from "@/components/settings/time-zone-settings";
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { CAMOFOX_MANAGEMENT_GUIDANCE } from "@/lib/apps/apps";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
 import { catalogRowFor, type Speed } from "@/lib/settings/model-catalog";
@@ -103,13 +105,14 @@ function browserDetail(camofox: CamofoxState) {
 }
 
 export function AgentSettings({ form, maintenance, hostKeys = false }: { form: AgentModelForm; maintenance: boolean | null; hostKeys?: boolean }) {
-  const shownPanels = hostKeys ? panels.filter(({ id }) => id !== "model" && id !== "composio") : panels;
+  const desktop = useDesktopMode();
+  const shownPanels = panels.filter(({ id }) => !(hostKeys && (id === "model" || id === "composio")) && !(desktop && id === "browser"));
   const { result, action, pending, refreshing, camofoxBusy, setCamofoxBusy, reloadModels, current, selection, setSelection,
     modelCatalog: { catalog, failed, reload, refreshing: refreshingModels }, takesKey, claudeKey, setClaudeKey, providerName, reasoningEffort,
     setReasoningEffort, setSpeed, speedOptions, shownSpeed, composioUrl, setComposioUrl, composioKeyRequired } = form;
   const [panel, setPanel] = useState<Panel>(shownPanels[0].id);
   const menu = useRef<HTMLDivElement>(null);
-  const camofox = useCamofox({ blocked: pending || refreshing, onBusy: setCamofoxBusy, onSettled: reloadModels });
+  const camofox = useCamofox({ blocked: pending || refreshing, onBusy: setCamofoxBusy, onSettled: reloadModels, off: desktop });
   const claude = acceptsClaudeToken(catalog ? catalogRowFor(catalog, selection) : undefined, selection.baseUrl);
   const name = (provider: string) => providerName(provider) ?? provider;
 
@@ -142,11 +145,11 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
         <Tile label="Default" on={Boolean(current.default.modelId)} face={agents.ball}
           value={hostKeys ? "Ready" : current.default.modelId || "No model yet"}
           detail={hostKeys ? "AI included" : current.default.provider ? `${name(current.default.provider)} · ${effortLabel(current.default.reasoningEffort)}` : "Not set up"} />
-        <Tile label="Maintenance" on={maintenance === true && Boolean(current.maintenance.modelId)} face={agents.clover}
+        <Tile label="Maintenance" on={(desktop || maintenance === true) && Boolean(current.maintenance.modelId)} face={agents.clover}
           value={hostKeys ? maintenance === null ? "Ready" : maintenance ? "Switched on" : "Switched off" : current.maintenance.modelId || "No model yet"}
           detail={hostKeys ? "AI included" : [current.maintenance.provider && name(current.maintenance.provider),
             maintenance === null ? "" : maintenance ? "Switched on" : "Switched off"].filter(Boolean).join(" · ") || "Not set up"} />
-        <Tile label="Browser" on={Boolean(status?.enabled && status.healthy)} face={agents.puff} value="Camofox" detail={browserDetail(camofox)} />
+        {!desktop && <Tile label="Browser" on={Boolean(status?.enabled && status.healthy)} face={agents.puff} value="Camofox" detail={browserDetail(camofox)} />}
       </div>
 
       <div className="agt-card">
@@ -247,7 +250,7 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
           </section>
         </form>}
 
-        <section className="agt-panel" role="tabpanel" id="agt-panel-browser-body" data-panel="browser" aria-labelledby="agt-tab-browser"
+        {!desktop && <section className="agt-panel" role="tabpanel" id="agt-panel-browser-body" data-panel="browser" aria-labelledby="agt-tab-browser"
           hidden={panel !== "browser"}>
           <PanelHead id="agt-panel-browser" title="Agent browser" lead="Your crew uses Camofox to work on the web like a person would.">
             {status && <button type="button" role="switch" className="agt-switch" aria-checked={status.enabled}
@@ -301,7 +304,7 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
             <p className="agt-problem" role="alert">{camofox.error}</p>
             {operationId && <button type="button" className="agt-soft" onClick={camofox.retryProgress}>Retry progress</button>}
           </div>}
-        </section>
+        </section>}
 
         <section className="agt-panel" role="tabpanel" id="agt-panel-time-zone-body" data-panel="time-zone" aria-labelledby="agt-tab-time-zone"
           hidden={panel !== "time-zone"}>

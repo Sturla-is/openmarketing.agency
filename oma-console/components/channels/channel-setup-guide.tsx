@@ -3,6 +3,7 @@
 import { Gamepad2, Hash, Link2, QrCode, Send, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import type { PersonalChannel } from "@/lib/settings/channel-settings";
 
 function GuidePanel({ children, footer, jump }: { children: ReactNode; footer: ReactNode; jump?: ReactNode }) {
@@ -61,6 +62,7 @@ function TextAlertReplies() {
 
 /** Every step of a channel's setup, with its commands and troubleshooting: the dialog's "Full setup guide". */
 export function ChannelGuidePanel({ platform }: { platform: PersonalChannel | "slack" }) {
+  const desktop = useDesktopMode();
   return (
     <>
       {platform === "telegram" && (
@@ -196,7 +198,7 @@ export function ChannelGuidePanel({ platform }: { platform: PersonalChannel | "s
               <GuideHelp>
                 <p>To get private alerts, enter only your own member ID. Use the buttons to approve or answer. On a task that needs you, select <strong>Comment</strong> to open a form or <strong>Unblock</strong> to resume the task.</p>
                 <p><strong>Missing a token?</strong> Find <code>xoxb-</code> in <strong>OAuth &amp; Permissions</strong> and <code>xapp-</code> in <strong>Basic Information → App-Level Tokens</strong>. To generate an app-level token, select <strong>Generate Token and Scopes</strong>, add <code>connections:write</code>, and select <strong>Generate</strong>.</p>
-                <p><strong>No reply?</strong> Check your saved member ID and the <code>message.im</code> bot event. <a href="https://hermes-agent.nousresearch.com/docs/user-guide/messaging/slack#troubleshooting" target="_blank" rel="noreferrer">Slack troubleshooting</a></p>
+                <p><strong>No reply?</strong> Check your saved member ID and the <code>message.im</code> bot event.{!desktop && <> <a href="https://hermes-agent.nousresearch.com/docs/user-guide/messaging/slack#troubleshooting" target="_blank" rel="noreferrer">Slack troubleshooting</a></>}</p>
               </GuideHelp>
             </>
           }

@@ -83,6 +83,8 @@ def validate_payload(root, target, local):
     repo = relative_path(root, runtime["repoDir"])
     license_text = (root / "notices/HERMES-LICENSE").read_bytes()
     require(license_text and license_text == (repo / "LICENSE").read_bytes(), "missing or mismatched Hermes license")
+    for name in ("index.js", "handover.js", "plugin.json", "enable.cjs"):
+        require((root / "camofox-plugin/oma-captcha" / name).is_file(), f"missing browser add-on file: {name}")
     validate_tools(repo, relative_path(root, runtime["toolsDir"]),
                    relative_path(root, runtime["storePython"]), target)
     return runtime
@@ -122,6 +124,12 @@ def smoke(root, scratch, runtime, local):
     subprocess.run([python, "-I", "-B", "-c", PROBE, str(root / runtime["sitePackages"]),
                     str(root / runtime["repoDir"]), "local" if local else "release"],
                    cwd=scratch, env=env, check=True, timeout=60)
+    # The CAPTCHA solver loads its libraries from the payload alone. It has no browser here, so its exit code says no.
+    solver = subprocess.run([root / "captcha/bin/oma-captcha", "doctor"], cwd=scratch, env=env, capture_output=True,
+                            text=True, timeout=180)
+    parts = json.loads(solver.stdout or "{}")
+    require(parts.get("ocr") == "ok" and parts.get("speech", "").startswith("ok"),
+            f"the CAPTCHA solver doesn't start: {parts or solver.stderr[-600:]}")
 
 
 def main():

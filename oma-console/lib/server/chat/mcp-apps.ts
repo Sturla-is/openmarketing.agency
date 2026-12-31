@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { mcpAppId, type McpAppRecord } from "@/lib/chat/mcp-app-host";
 import { AgentChatError, requestAgentApps } from "@/lib/server/agent/agent-chat";
+import { plain } from "@/lib/server/desktop/plain";
 
 export const maxLookupIds = 200;
 const htmlLimit = 1024 * 1024;
@@ -79,8 +80,8 @@ type AppAnswer = { status: number; body: unknown };
 
 function relay({ status, payload }: { status: number; payload: unknown }, what: string): AppAnswer {
   if ([200, 403, 404, 409].includes(status) && payload && typeof payload === "object") return { status, body: payload };
-  if (status === 422 || status === 400) return { status: 422, body: { error: `oma-agent refused this ${what}.` } };
-  return { status: 502, body: { error: `oma-agent couldn’t complete this ${what} (HTTP ${status}).` } };
+  if (status === 422 || status === 400) return { status: 422, body: { error: plain(`oma-agent refused this ${what}.`) } };
+  return { status: 502, body: { error: plain(`oma-agent couldn’t complete this ${what} (HTTP ${status}).`, { status }) } };
 }
 
 export async function callMcpAppTool(toolCallId: unknown, input: unknown): Promise<AppAnswer> {

@@ -6,8 +6,8 @@ import { bundledCatalogApps } from '../src/app-manager/catalog/bundled';
 import { serveHostAppManager, type AppChange, type AppManagerBackend } from '../src/host-app-manager';
 import { incidentJournal, type IncidentChange } from '../src/incidents';
 import {
-  analyticsIdentity, analyticsOptedOut, appEvent, commandEvent, ensureAnalyticsSetting, errorEvent, firstStart, incidentEvent, readAnalyticsSetting,
-  sendUsageEvents, setAnalyticsEnabled,
+  analyticsControl, analyticsIdentity, analyticsOptedOut, appEvent, commandEvent, ensureAnalyticsSetting, errorEvent, firstStart, incidentEvent,
+  readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, setAnalyticsEnvironment,
 } from '../src/product-analytics';
 
 const operator = 'a'.repeat(64), reader = 'b'.repeat(64);
@@ -33,7 +33,36 @@ test('analytics is on by default, with one anonymous installation ID that surviv
   expect(await setAnalyticsEnabled(oma, false)).toEqual({ enabled: false, installId: first.setting.installId });
   expect(analyticsIdentity(oma, live)).toBeNull();
   await setAnalyticsEnabled(oma, true);
-  expect(analyticsIdentity(oma, live)).toBe(first.setting.installId);
+  expect(analyticsIdentity(oma, live)).toEqual(first.setting);
+}));
+
+test('an installation the team tests with is marked where OMA is installed or started, and its events say so until the mark is gone', () => withOma(async oma => {
+  const labels: unknown[] = [];
+  const fetcher = (async (_url: string, init: RequestInit) => {
+    labels.push(JSON.parse(String(init.body)).batch[0].properties.oma_environment);
+    return new Response('{}');
+  }) as unknown as typeof fetch;
+  const label = async (checkout = false) => {
+    await sendUsageEvents(oma, [{ event: 'x' }], { version: '1.2.3', checkout }, { env: live, fetcher });
+    return labels.pop();
+  };
+  const { setting } = await ensureAnalyticsSetting(oma, { OMA_ANALYTICS: 'testing' });
+  expect(await label()).toBe('testing');
+  expect(await label(true)).toBe('testing');
+  // The mark outlives a start without the variable, and analytics being switched off and on.
+  await ensureAnalyticsSetting(oma, live);
+  await setAnalyticsEnabled(oma, false);
+  await setAnalyticsEnabled(oma, true);
+  expect(readAnalyticsSetting(oma)).toEqual({ ...setting, enabled: true, environment: 'testing' });
+  // Without a mark a release is real use, and a checkout is development.
+  await setAnalyticsEnvironment(oma, undefined);
+  expect([await label(), await label(true)]).toEqual(['production', 'development']);
+  // An installation from before is marked at its next start, also by a short form. A word that is no mark changes nothing.
+  await ensureAnalyticsSetting(oma, { OMA_ANALYTICS: 'Dev' });
+  expect(await label()).toBe('development');
+  await ensureAnalyticsSetting(oma, { OMA_ANALYTICS: '1' });
+  expect(await label()).toBe('development');
+  expect(readAnalyticsSetting(oma)?.installId).toBe(setting.installId);
 }));
 
 test('the first start is the one before the Console has a database, even though the setting is written earlier', () => withOma(async oma => {
@@ -172,21 +201,21 @@ test('an error report has the class, the code and the place in OMA, never the me
   expect(errorEvent(['start'], undefined)).toBeNull();
 });
 
-test('the host bridge reads and switches analytics only with the operator credential', () => withOma(async oma => {
+test('the host bridge reads and switches analytics only with the operator credential, and says a checkout is development', () => withOma(async oma => {
   const { setting } = await ensureAnalyticsSetting(oma, live);
-  const server = serveHostAppManager({ port: 0, operatorKey: operator, inventoryKey: reader, adapter: backend,
-    analytics: { status: async () => readAnalyticsSetting(oma) ?? setting, set: enabled => setAnalyticsEnabled(oma, enabled) } });
+  const server = serveHostAppManager({ port: 0, operatorKey: operator, inventoryKey: reader, adapter: backend, analytics: analyticsControl(oma, true) });
   const request = (body?: unknown, key = operator) => fetch(`http://127.0.0.1:${server.port}/analytics`, {
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     ...(body !== undefined ? { method: 'POST', body: JSON.stringify(body) } : {}),
   });
   try {
     expect((await request(undefined, reader)).status).toBe(403);
-    expect(await (await request()).json()).toEqual(setting);
+    expect(await (await request()).json()).toEqual({ ...setting, environment: 'development' });
     expect((await request({ enabled: 'false' })).status).toBe(400);
     expect((await request({ enabled: false, installId: 'x' })).status).toBe(400);
     expect((await request({ enabled: false }, reader)).status).toBe(403);
-    expect(await (await request({ enabled: false })).json()).toEqual({ ...setting, enabled: false });
+    expect(await (await request({ enabled: false })).json()).toEqual({ ...setting, enabled: false, environment: 'development' });
+    // The label of a checkout is not saved: only a mark is.
     expect(JSON.parse(await readFile(join(oma, 'analytics.json'), 'utf8'))).toEqual({ ...setting, enabled: false });
   } finally { await server.close(); }
 }));

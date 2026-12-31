@@ -1,0 +1,7 @@
+/* One line and one button, on the design system's soft warning. */
+.still-starting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0; }
+.still-starting > span { flex: 1 1 16em; }
+/* One line on the Tasks page and in Settings, not one for each of their parts. A line about something else (no data-oma) hides nothing. */
+.campaign-progress:has(.still-starting[data-oma]) ~ .cmp-activities .still-starting[data-oma], .still-starting[data-oma] ~ .agt .still-starting[data-oma] { display: none; }
+/* The page's line stands for the chat beside it too. A page kept alive but hidden doesn't count. */
+body:has(.still-starting[data-oma]:not([style*="display: none"] *)) .runtime-chat-offline[data-starting] { display: none; }

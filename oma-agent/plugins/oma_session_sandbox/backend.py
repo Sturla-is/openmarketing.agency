@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_CAMOFOX = f"http://{GATE}:8080/camofox"  # the broker's own way to the agent's browser, which takes the pass as its key
 _WORDS = (PASS_ENV, COMMAND_ENV, "CAMOFOX_URL", "CAMOFOX_API_KEY")
 _PART = 100_000  # Linux takes at most 128 KiB in one argument
 
@@ -77,6 +76,10 @@ class Command:
 
 
 class SessionBackend(ScriptBackend):
+    home = HOME
+    handle = Command
+    camofox = f"http://{GATE}:8080/camofox"  # the broker's own way to the agent's browser, which takes the pass as its key
+
     def __init__(self, launcher: Launcher, origin: Origin, kind: str, *, fixed_origin: bool = False) -> None:
         self._launcher, self._origin, self._kind = launcher, origin, kind
         self._fixed_origin = fixed_origin
@@ -114,7 +117,7 @@ class SessionBackend(ScriptBackend):
                 return path
         card = [mount.path for mount in mounts
                 if mount.write and Path(mount.path).parts[-2:] == ("workspaces", self._origin.task_id)]
-        return card[0] if card else mounts[0].path if mounts else HOME
+        return card[0] if card else mounts[0].path if mounts else self.home
 
     def visited(self, cwd: str) -> None:
         self._visited.add(cwd)
@@ -147,14 +150,17 @@ class SessionBackend(ScriptBackend):
             if granted is not None:
                 values[PASS_ENV] = granted.token
                 if self._has_camofox():
-                    values |= {"CAMOFOX_URL": _CAMOFOX, "CAMOFOX_API_KEY": granted.token}
+                    values |= {"CAMOFOX_URL": self.camofox, "CAMOFOX_API_KEY": granted.token}
             try:
                 client = self._exec(box.session, request, values)
+            except SandboxError:
+                self._end_pass(granted.id if granted else None)
+                raise
             except OSError as error:
                 self._end_pass(granted.id if granted else None)
                 raise SandboxError(f"Docker's command could not be started: {error.strerror}.") from error
             self._keeper.add(command, granted.id if granted else None, lambda: client.poll() is not None)
-        return Command(client, self, command)
+        return self.handle(client, self, command)
 
     def _exec(self, container: str, request: ShellScript, values: dict[str, str]) -> subprocess.Popen[str]:
         script = f"{_KEEP}\n{request.script}"
@@ -198,11 +204,15 @@ class SessionBackend(ScriptBackend):
     def ended(self) -> None:
         self._keeper.look()
 
+    def _asks(self) -> Origin:
+        """Who asks for the command that starts now. A chat's session may get another card than the one it began with."""
+        return self._origin if self._fixed_origin else current_origin()
+
     def _pass(self) -> Pass | None:
         """A fresh pass, or None for Hermes' own housekeeping outside this session's profile."""
         if not self._ready:
             return None
-        origin = self._origin if self._fixed_origin else current_origin()
+        origin = self._asks()
         if origin.profile != self._origin.profile or not origin.chat_session_id:
             return None
         for _ in range(2):
@@ -231,7 +241,11 @@ class SessionBackend(ScriptBackend):
         if self._outdated:
             self._replace()
         else:
-            self._renew_gate(Box(self._box.name, self._opened))
+            self._renew_gate(self._box_again())
+
+    def _box_again(self) -> Box:
+        """The same container, with what the broker says now."""
+        return Box(self._box.name, self._opened)
 
     def _open_again(self) -> None:
         before = self._opened
@@ -247,7 +261,7 @@ class SessionBackend(ScriptBackend):
                 if self._closed or self._launcher.broker.knows(self._opened.session):
                     return
                 self._open_again()
-                self._renew_gate(Box(self._box.name, self._opened))
+                self._renew_gate(self._box_again())
             except SandboxError as error:
                 logger.debug("A session waits for the broker: %s", error)
 

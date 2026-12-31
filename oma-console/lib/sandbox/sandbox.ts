@@ -8,7 +8,7 @@ import { z } from "zod";
 export const sandboxStatus = z.object({
   state: z.enum(["on", "off", "unavailable", "unknown"]),
   reason: z.string().optional(),
-  /** Whether the owner can switch it here. A source checkout, an older host or the host operator leaves only the command. */
+  /** Whether the owner can switch it here. Only where the host operator allowed it; otherwise there is only the command. */
   editable: z.boolean().optional(),
   /** The last change made here, also while the host works on it. */
   operation: z.object({

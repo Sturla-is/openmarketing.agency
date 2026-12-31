@@ -471,6 +471,52 @@
   .ap-acts .ml { margin-left: 0; }
 }
 
+/* A check the owner ticks on the site itself, in three steps. The first draws the bar its bookmark is dragged up to. */
+.tick-check { display: grid; gap: 18px; padding: 22px; border: 1px solid #ece9e4; border-radius: 14px; background: #fff; color: #14232e; }
+.tick-check > ol { display: grid; gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: tick; }
+.tick-check > ol > li { position: relative; display: grid; justify-items: start; gap: 10px; padding-left: 40px; counter-increment: tick; }
+.tick-check > ol > li::before {
+  content: counter(tick); position: absolute; top: -2px; left: 0; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 50%; background: #f4f2ee; font-size: 13px; font-weight: 600;
+}
+.tick-check > ol > li[data-done]::before { content: "✓"; background: #e3f2e7; color: #2f7a45; }
+.tick-check strong { font-size: 15.5px; font-weight: 600; line-height: 1.4; }
+.tick-check p { max-width: 54ch; margin: 0; color: #46606a; font-size: 14px; line-height: 1.5; }
+.tick-check .cb[aria-disabled] { opacity: 0.55; pointer-events: none; }
+.tick-link { padding: 0; border: 0; background: none; color: #45515c; font: inherit; font-size: 13.5px; font-weight: 500; text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer; }
+.tick-add { display: grid; justify-items: center; gap: 10px; width: min(100%, 440px); padding: 16px; border-radius: 14px; background: #faf8f5; }
+.tick-browser { width: 100%; overflow: hidden; border: 1px solid #e2ded7; border-radius: 10px; background: #fff; }
+.tick-address, .tick-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.tick-address { background: #f4f2ee; }
+.tick-bar { justify-content: center; }
+.tick-address i { width: 8px; height: 8px; border-radius: 50%; background: #d8d3ca; }
+.tick-address u { flex: 1; height: 16px; margin-left: 6px; border-radius: 999px; background: #fff; }
+.tick-bar s { width: 44px; height: 8px; border-radius: 4px; background: #ece9e4; }
+.tick-bar b { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1.5px dashed #2f7a45; border-radius: 7px; background: #eef7f0;
+  color: #2f7a45; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tick-up { color: #2f7a45; animation: tick-up 1.6s ease-in-out infinite; }
+@keyframes tick-up { 50% { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .tick-up { animation: none; } }
+.tick-mark {
+  display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 10px; background: #000; color: #fff; font-size: 15px;
+  font-weight: 600; text-decoration: none; cursor: grab; user-select: none; -webkit-user-drag: element;
+}
+.tick-mark:active { cursor: grabbing; }
+.tick-check .tick-note { text-align: center; font-size: 13px; }
+.tick-add kbd { padding: 1px 5px; border: 1px solid #e2ded7; border-radius: 5px; background: #fff; font: inherit; font-size: 12px; }
+.tick-more { justify-self: stretch; color: #46606a; font-size: 13.5px; }
+.tick-more summary { cursor: pointer; font-weight: 500; }
+.tick-more summary + p { margin-top: 10px; font-size: 13.5px; }
+.tick-more ol { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 20px; list-style: decimal; line-height: 1.5; }
+.tick-more li > .cb { margin-left: 6px; }
+.tick-check .tick-none { padding: 10px 14px; border-radius: 12px; background: #eef7f0; color: #14232e; }
+.tick-box { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #ece9e4; border-radius: 12px; background: #faf8f5; font-size: 13px; }
+.tick-box span { display: flex; align-items: center; gap: 10px; width: 220px; padding: 11px 12px; border: 1px solid #dcd8d0; background: #fff; }
+.tick-box i { width: 18px; height: 18px; border: 2px solid #8b9298; border-radius: 3px; }
+.tick-check > .tick-line { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #f4fbfd; color: #14232e; }
+.tick-line .spin { flex: none; }
+
 /* The publisher's live tab, a directory account's sign-in, and the small forms listings ask for. */
 .live-browser { display: grid; gap: 12px; padding: 12px; border-radius: 18px; background: #faf8f5; box-shadow: inset 0 0 0 1px rgba(10, 37, 48, 0.06); }
 .live-browser img { width: 100%; height: auto; border-radius: 12px; cursor: crosshair; box-shadow: 0 0 0 1px rgba(10, 37, 48, 0.08); }

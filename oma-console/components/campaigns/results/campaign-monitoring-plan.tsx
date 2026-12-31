@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 
 import type { MonitoringPlanView } from "@/lib/server/results/campaign-monitoring";
 import { campaignPath } from "@/lib/shared/console-links";
+import { usePlainWords } from "@/components/shell/desktop-mode";
 
 const windows: Record<string, string> = {
   daily: "daily", weekly: "weekly", "28d": "28 days", "per-send": "per send", lifetime: "all time",
@@ -25,6 +26,7 @@ export function CampaignMonitoringPlan({ id, dashboardGeneratedAt, onPlan }: {
   /** Whether the campaign has a plan, after every read; false when it can't be read. */
   onPlan?: (hasPlan: boolean) => void;
 }) {
+  const say = usePlainWords();
   const path = `/api/campaigns/${id}/monitoring`;
   const [view, setView] = useState<MonitoringPlanView>();
   const [error, setError] = useState("");
@@ -95,9 +97,9 @@ export function CampaignMonitoringPlan({ id, dashboardGeneratedAt, onPlan }: {
             </MeasurePopover>
           )}
         </> : planning
-          ? <span role="status">oma-agent is deciding what this campaign should track. The analyst gets the plan as a task on the campaign’s board.</span>
+          ? <span role="status">{say("oma-agent is deciding what this campaign should track. The analyst gets the plan as a task on the campaign’s board.")}</span>
           : view && <>
-            <span>No monitoring plan yet. oma-agent writes one when the campaign starts, from its goals, plans, connected tools and team.</span>
+            <span>{say("No monitoring plan yet. oma-agent writes one when the campaign starts, from its goals, plans, connected tools and team.")}</span>
             <button type="button" className="analytics-tag" data-tone="headline" onClick={planAgain}>Plan monitoring</button>
           </>}
       </div>

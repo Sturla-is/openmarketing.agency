@@ -3,6 +3,7 @@
 import { getSessionUser } from "@/lib/auth/dal";
 import { readCampaignCollector, readCampaignObservations } from "@/lib/server/results/campaign-observations";
 import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 type Context = RouteContext<"/api/campaigns/[id]/analytics/[[...action]]">;
 const headers = { "Cache-Control": "private, no-store" };
@@ -62,7 +63,7 @@ async function analytics(request: Request, { params }: Context) {
     if (error instanceof WorkspaceRequestError && !(error.status === 404 && error.message === "Unknown workspace request.")) {
       return errorResponse(error.message, error.status);
     }
-    return errorResponse("Campaign analytics are unavailable. Check that the agent image supports analytics.", 503);
+    return errorResponse(plain("Campaign analytics are unavailable. Check that the agent image supports analytics.", error), 503);
   }
 }
 

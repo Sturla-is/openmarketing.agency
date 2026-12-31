@@ -1,0 +1,5 @@
+{
+  "extends": "../../oma-cli/tsconfig.json",
+  "compilerOptions": { "typeRoots": ["../../oma-cli/node_modules/@types", "../../oma-cli/node_modules"] },
+  "include": ["*.ts", "../tests/analytics.test.ts"]
+}

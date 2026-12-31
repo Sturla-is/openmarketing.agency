@@ -3,12 +3,9 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { workspaceConfigured } from "./agent-workspace";
+import { needsAgentSetup } from "./needs-agent-setup";
 
-export function needsAgentSetup(userId: string) {
-  return workspaceConfigured()
-    && getDb().prepare("SELECT agent_setup_complete FROM users WHERE id = ?").get(userId)?.agent_setup_complete !== 1;
-}
+export { needsAgentSetup };
 
 export function requireAgentSetup(userId: string) {
   if (needsAgentSetup(userId)) redirect("/agent-setup");

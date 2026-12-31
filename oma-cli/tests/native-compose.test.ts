@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { camofoxHealthProbe, nativeComposeSpec, nativeDeploymentSettings, resolveNativeSettings } from '../src/native-compose';
+import { camofoxHealthProbe, nativeComposeSpec, nativeDeploymentSettings, releaseCaptchaPlugin, resolveNativeSettings } from '../src/native-compose';
 
 const consoleImage = 'ghcr.io/openmarketing-agency/oma-console@sha256:' + '1'.repeat(64);
 const camofox = 'ghcr.io/jo-inc/camofox-browser@sha256:' + '2'.repeat(64);
@@ -141,6 +141,13 @@ test("a checkout's CAPTCHA plugin is mounted read-only into the browser and swit
   expect(JSON.stringify(services.console)).not.toContain('captcha');
   expect(() => nativeComposeSpec({ consoleImage, camofox, uid: 1000, gid: 1000, settings, captchaPlugin: 'oma-captcha/camofox-plugin' }))
     .toThrow('must be absolute');
+}));
+
+test("an installed release brings its own CAPTCHA plugin, and one from before that has none", () => fixture(dir => {
+  expect(releaseCaptchaPlugin(dir)).toBeUndefined();
+  const plugin = join(dir, 'camofox-plugin', 'oma-captcha');
+  mkdirSync(plugin, { recursive: true });
+  expect(releaseCaptchaPlugin(dir)).toBe(plugin);
 }));
 
 test('the Camofox health check accepts a browser closed after idle time and fails one that stopped otherwise', async () => {

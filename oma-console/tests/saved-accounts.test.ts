@@ -166,6 +166,28 @@ test("an empty list says what will show there; a part that can't be read isn't c
   assert.match(draw({ skipped: 1 }), /1 account has data OMA couldn’t read/);
 });
 
+test("the desktop app has no hosted apps, so nothing about them shows; a server says when they can't be reached", async (t) => {
+  const message = "OMA can't reach your apps right now, so their sign-ins may be missing or out of date.";
+  const unread = { source: "product", message: "OMA can't read the test accounts for your product right now." };
+  let answer: object = { accounts: [row(), row({ id: "umami", kind: "app", name: "Umami", made_by: "install" }), { kind: "app" }],
+    unavailable: [{ source: "apps", message }, unread] };
+  await workspace(t, () => [200, answer]); // puts the environment back afterwards
+  delete process.env.OMA_DESKTOP;
+  const server = await readSavedAccounts();
+  assert.deepEqual([server.accounts.length, server.unavailable.length, server.skipped], [2, 2, 1]);
+  assert.match(draw(server), /Apps on this server.*can&#x27;t reach your apps/);
+  process.env.OMA_DESKTOP = "1";
+  const desktop = await readSavedAccounts();
+  assert.deepEqual(desktop.accounts.map(({ id }) => id), ["oma_account_1"]);
+  assert.deepEqual([desktop.unavailable, desktop.skipped], [[unread], 0], "what else can't be read is still said");
+  assert.doesNotMatch(draw(desktop), /Apps on this server|your apps/);
+  answer = { accounts: [], unavailable: [{ source: "apps", message }] };
+  const empty = renderToStaticMarkup(createElement(PasswordSettings, { saved: await readSavedAccounts(), desktop: true }));
+  assert.match(empty, /No passwords yet/);
+  assert.doesNotMatch(empty, /app/i);
+  assert.match(draw({}), /connects your listing inbox or installs an app, its password shows here\./);
+});
+
 test("a product's test account links to the campaign that signs in with it", () => {
   const account = { id: "x", kind: "product", site: "https://app.acme.example/", identifier: "qa@acme.example" } as SavedAccounts["accounts"][number];
   const login = { url: "", why: "", noSignIn: false, saved: { id: "vault_1", origin: "https://app.acme.example", identifier: "qa@acme.example", state: "works" as const, note: "" } };

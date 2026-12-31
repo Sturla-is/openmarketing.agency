@@ -2,15 +2,19 @@
 
 "use client";
 
-import { startTransition, useActionState, useCallback, useEffect, useId, useState, type FormEvent, type PointerEvent } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { answerBlockedTask } from "@/app/actions/tasks";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import type { LiveBrowserAction, LiveBrowserPicture } from "@/lib/server/agent/agent-live-browser";
 import type { TaskActionResult } from "@/lib/campaigns/tasks";
+import { IN_APP } from "@/lib/publications/live-browser";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import { Bone, Busy } from "@/components/shared/skeleton-parts";
+import { browserView, endWindow, keepLooking, lastingProblem, stepError, type StepResult } from "./browser-view";
+import { NoAnswer, WindowStep } from "./live-browser-window";
+import { useBrowserWindow } from "./use-browser-window";
 
 const REFRESH_MS = 1500;
 // How often an open real screen checks that the asked tab is still there.
@@ -18,6 +22,8 @@ const SCREEN_CHECK_MS = 5000;
 // While OMA opens a closed page again: how often its card is looked for, and when that takes longer than it should.
 const REOPEN_CHECK_MS = 10_000;
 const REOPEN_SLOW_MS = 15 * 60_000;
+// How soon OMA Desktop is asked again for its window when the first answer failed.
+const ASK_AGAIN_MS = 2000;
 // The publisher's tab closed (OMA's browser restarted, or it sat idle too long).
 const GONE = 410;
 // Screen pixels a press must travel before it counts as a drag rather than a click.
@@ -72,7 +78,13 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const router = useRouter();
-  const [result, action, pending] = useActionState(task
+  // OMA Desktop: the browser is a window of its own, and this page only asks about it.
+  const appWindow = useBrowserWindow(path, useCallback(() => setGone(true), []));
+  const { heard: heardOfWindow } = appWindow;
+  // The first request got no answer at all, so nobody knows yet where this is. `asked` counts how often that is found out.
+  const unanswered = useRef(false);
+  const [asked, setAsked] = useState(0);
+  const finish = task
     ? async (): Promise<{ message?: string; error?: string }> => {
       const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event,
         { body: "Done in the browser: the check is solved. Carry on from the page as it is now." })
@@ -80,8 +92,9 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       if (answered.message) router.refresh();
       return answered.message ? { message: "Done. The publisher carries on from here." } : { error: answered.error };
     }
-    : updateCampaignPublicationAction.bind(null, campaignId, publicationId), {},
-  );
+    : updateCampaignPublicationAction.bind(null, campaignId, publicationId);
+  const [result, action, pending] = useActionState(appWindow.inApp && screen !== null ? (last: StepResult, form: FormData) =>
+    endWindow(appWindow.ask, !!appWindow.shown, last, () => finish(last, form)) : finish, {});
   const [reopened, reopen, reopening] = useActionState(async (): Promise<{ message?: string; error?: string }> => {
     if (!task) return {};
     const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: "The tab closed "
@@ -95,6 +108,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, {});
   const textId = useId();
   const finished = !!result.message || !!reopened.message;
+  const doneError = stepError(result, appWindow.problem);
 
   // A card whose tab closed asks the publisher to open it again by itself, once: the person never has to notice.
   useEffect(() => {
@@ -102,19 +116,25 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, [gone, task, finished, reopening, reopened.error, reopen]);
 
   useEffect(() => {
-    let stopped = false;
-    fetch(`${path}/screen`, { cache: "no-store" }).then(async (response) => {
-      const body = await response.json().catch(() => ({}));
-      if (stopped) return;
-      if (response.status === GONE) setGone(true);
-      if (!response.ok || typeof body.password !== "string") return setScreen(null);
+    if (finished) return; // nobody waits for this browser any more
+    return keepLooking(async (over) => {
+      const response = await fetch(`${path}/screen`, { cache: "no-store" }).catch(() => undefined);
+      const body = await response?.json().catch(() => ({})) ?? {};
+      if (over()) return false;
+      if (response?.status === GONE) setGone(true);
+      unanswered.current = !response;
+      const view = browserView(response, body);
+      if (view === "window") heardOfWindow(body);
+      if (view === "again") heardOfWindow(undefined, lastingProblem(response, body));
+      if (view === "picture") setScreen(null);
+      if (view !== "screen") return view === "again";
       const base = `browser-screen/${campaignId}/${key}`;
       const settings = new URLSearchParams({ autoconnect: "true", reconnect: "true", resize: "scale", show_dot: "true",
         path: `${base}/websockify`, password: body.password });
       setScreen(`/${base}/vnc.html#${settings}`);
-    }, () => { if (!stopped) setScreen(null); });
-    return () => { stopped = true; };
-  }, [path, campaignId, key]);
+      return false;
+    }, ASK_AGAIN_MS);
+  }, [path, campaignId, key, heardOfWindow, asked, finished]);
 
   // While the real screen shows, notice when its tab goes away (the screen itself would just show another page).
   useEffect(() => {
@@ -129,6 +149,12 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   }, [path, screen, finished]);
 
   const show = useCallback(async (response: Response) => {
+    // OMA Desktop answers now, and it has a window in place of the picture.
+    if (unanswered.current && response.headers.has(IN_APP)) {
+      unanswered.current = false;
+      setScreen(undefined);
+      return setAsked((before) => before + 1);
+    }
     const body = await response.json().catch(() => ({ error: "Couldn’t reach the publisher’s browser." }));
     if (!response.ok) {
       if (response.status === GONE) setGone(true);
@@ -207,7 +233,10 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
       <iframe className="live-browser-screen" src={screen} title={`The publisher’s browser at ${url}`}
         allow="clipboard-read; clipboard-write" />
     </>}
-    {screen === undefined && !finished && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}
+    {appWindow.shown && !finished && !gone && <WindowStep window={appWindow} paused={pending} />}
+    {screen === undefined && !appWindow.shown && !finished && !gone && <>
+      <NoAnswer problem={appWindow.problem} silent={appWindow.silent} />
+      {!appWindow.problem && <Busy as="span" label="Loading the browser…" className="sk-section-bare"><Bone h={320} r={12} /></Busy>}</>}
     {screen === null && <>
     <p className="live-browser-hint">This is the publisher&rsquo;s tab on {url}. Click in the picture as you would on
       the page, or press, move and let go to drag. When the check is done, press Done and the publisher carries on
@@ -240,9 +269,10 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     <form action={action}>
       <input type="hidden" name="operation" value="person-done" />
       <input type="hidden" name="revision" value={revision} />
-      <Cushion tone="navy" size="control" type="submit" disabled={pending || finished}>Done</Cushion>
+      {/* Always there: after a reload this page can't know that the person has finished in the window. */}
+      <Cushion tone={appWindow.shown && !appWindow.opened ? undefined : "navy"} size="control" type="submit" disabled={pending || finished}>Done</Cushion>
     </form>
-    {result.error && <p role="alert" className="ds-problem">{result.error}</p>}
+    {doneError && <p role="alert" className="ds-problem">{doneError}</p>}
     {result.message && <p role="status">{result.message}</p>}
     {reopened.error && <p role="alert" className="ds-problem">{reopened.error}</p>}
     {reopened.message && <p role="status">{reopened.message}</p>}

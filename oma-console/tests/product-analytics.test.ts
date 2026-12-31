@@ -62,8 +62,12 @@ test("server events go to PostHog as the installation, labelled as the Console, 
   }) as unknown as typeof fetch;
   rememberAnalytics({ enabled: true, installId });
   assert.deepEqual(await browserAnalytics(live), { installId, environment: "production", version: "1.2.3" });
-  // A checkout's Console also runs with OMA_ENVIRONMENT=production, but has no release version.
   assert.deepEqual(await browserAnalytics({ OMA_ENVIRONMENT: "production" }), { installId, environment: "development", version: "dev" });
+  // What the host says counts more: a production build looks the same on a source checkout, a test installation and a real one.
+  for (const environment of ["development", "testing", "production"] as const) {
+    rememberAnalytics({ enabled: true, installId, environment });
+    assert.deepEqual(await browserAnalytics(live), { installId, environment, version: "1.2.3" });
+  }
   assert.equal(await captureServerEvent("user_signed_in", { first: true }, { env: live, fetcher }), true);
   assert.equal(sent[0].url, "https://us.i.posthog.com/batch/");
   assert.match(sent[0].body.api_key, /^phc_/);
@@ -123,7 +127,7 @@ async function bridge(t: TestContext) {
     res.setHeader("Content-Type", "application/json");
     if (req.url !== "/analytics" || req.headers.authorization !== `Bearer ${key}`) { res.statusCode = 404; res.end("{}"); return; }
     if (req.method === "POST") enabled = body.enabled;
-    res.end(JSON.stringify({ enabled, installId }));
+    res.end(JSON.stringify({ enabled, installId, environment: "testing" }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -150,10 +154,11 @@ const call = (body?: unknown, { user = "owner" as string | null, site = origin }
 test("Settings → Privacy reads and switches the installation's setting through the private operator bridge", async (t) => {
   const calls = await bridge(t);
   const seen: unknown[] = [];
-  assert.deepEqual(await (await call()).json(), { enabled: true, installId });
-  assert.deepEqual(await (await call({ enabled: false }, {}, (setting) => seen.push(setting))).json(), { enabled: false, installId });
-  assert.deepEqual(seen, [{ enabled: false, installId }]);
-  assert.deepEqual(await readAnalytics(), { enabled: false, installId });
+  const off = { enabled: false, installId, environment: "testing" };
+  assert.deepEqual(await (await call()).json(), { ...off, enabled: true });
+  assert.deepEqual(await (await call({ enabled: false }, {}, (setting) => seen.push(setting))).json(), off);
+  assert.deepEqual(seen, [off]);
+  assert.deepEqual(await readAnalytics(), off);
   assert.deepEqual(calls.map(({ method, body }) => ({ method, body })), [
     { method: "GET", body: undefined }, { method: "POST", body: { enabled: false } }, { method: "GET", body: undefined },
   ]);

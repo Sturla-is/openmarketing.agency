@@ -6,11 +6,14 @@ sysctl, IOKit, procfs or sysfs: never the environment, a subprocess or a GPU dri
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import os
+from pathlib import Path
 import platform
 import sys
 import sysconfig
+import time
 from typing import NamedTuple
 
 from hermes_platform.host import darwin_pci
@@ -175,6 +178,23 @@ def _sysctl_str(name: bytes) -> str:
     if libc.sysctlbyname(name, buffer, ctypes.byref(size), None, 0) != 0:
         return ""
     return buffer.value.decode(errors="replace").strip()
+
+
+@functools.cache
+def boot_id() -> str:
+    """Return the name of this boot, independent of the wall clock: Windows' BootId counter, macOS' boot session (empty when
+    it doesn't say), Linux's boot_id; else the boot epoch rounded to ten minutes."""
+    if sys.platform == "darwin":
+        return _sysctl_str(b"kern.bootsessionuuid")
+    if sys.platform == "win32":
+        import winreg
+
+        with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, (
+                r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters")) as key:
+            return f"b{winreg.QueryValueEx(key, 'BootId')[0]}"
+    with contextlib.suppress(OSError):
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+    return f"e{round((time.time() - time.monotonic()) / 600)}"
 
 
 @functools.cache
@@ -462,6 +482,6 @@ def interactive_session() -> bool:
 
 def clear_caches() -> None:
     """Clear every cached host fact."""
-    for fact in (os_family, machine_name, process_arch, native_arch, cpu_model, cpu_vendor, ram_total_bytes, gpu_class,
+    for fact in (os_family, machine_name, process_arch, native_arch, boot_id, cpu_model, cpu_vendor, ram_total_bytes, gpu_class,
                  nvidia_gpus, _windows_display_adapters):
         fact.cache_clear()

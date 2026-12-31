@@ -18,6 +18,7 @@ import { platformLabels } from "@/lib/publications/publication-labels";
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 import { loadAsset, type LoadedAsset } from "@/lib/server/publications/asset-library";
 import { previewFileUrl, previewSandbox, validPreviewName } from "@/lib/server/publications/previews";
+import { Problem } from "@/components/shell/still-starting";
 
 import { seconds, StatusPill, TypeBadge } from "../../asset-parts";
 import { AssetDelete } from "./asset-delete";
@@ -63,7 +64,7 @@ async function Viewer({ params, searchParams }: Props) {
     asset = await loadAsset(campaign, name, wanted);
   } catch (error) {
     if (!(error instanceof WorkspaceRequestError)) throw error;
-    return <p role="alert" className="ds-problem">{error.message}</p>;
+    return <Problem error={error.message}><p role="alert" className="ds-problem">{error.message}</p></Problem>;
   }
   if (!asset) notFound();
 

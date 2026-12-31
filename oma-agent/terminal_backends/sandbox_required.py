@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from hermes_cli._startup_fast import project_root_str
-from hermes_cli.oma_broker.protocol import BACKEND, ENV_REQUIRED
+from hermes_cli.oma_broker.protocol import BACKEND, DESKTOP, ENV_REQUIRED, ENV_SANDBOX
 
 HOME = "/home/agent"  # the session container's home; everything else keeps its host path there
 PLUGIN = "oma_session_sandbox"
@@ -26,10 +26,21 @@ class SandboxRequired(RuntimeError):
 
 @functools.cache
 def required() -> bool:
-    from hermes_cli import env_loader
+    return _launched_with(ENV_REQUIRED) == "required" or desktop()
+
+
+@functools.cache
+def desktop() -> bool:
+    """Whether the sandbox is OMA Desktop's own. It has no off: the app forgetting ``OMA_SESSION_SANDBOX`` must not mean
+    that commands run on the user's computer."""
+    return _launched_with(ENV_SANDBOX) == DESKTOP
+
+
+def _launched_with(name: str) -> str | None:
+    from hermes_cli import env_loader  # health: allow PLC0415 -- it needs dotenv, and most who import this never ask
 
     launch = env_loader._LAUNCH_ENVIRON  # copied before the first .env was loaded; None when none was yet
-    return (os.environ if launch is None else launch).get(ENV_REQUIRED) == "required"
+    return (os.environ if launch is None else launch).get(name)
 
 
 def refuse(what: str) -> NoReturn:

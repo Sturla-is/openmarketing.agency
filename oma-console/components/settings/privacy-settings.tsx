@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { Check, X } from "lucide-react";
 
+import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { followAnalyticsChoice } from "@/components/shell/product-analytics";
 import type { AnalyticsState } from "@/lib/shared/product-analytics";
 
@@ -16,7 +17,7 @@ const counted = [
   ["Features you use", "Setup steps, tools and channels, by kind. Clicks have every word masked"],
   ["How campaigns run", "Drafted, edited, skipped, approved, published or failed"],
   ["How your agents work", "Tasks finished, public model names, tokens and cost"],
-  ["Install and start", "OMA version, OS and which CLI commands ran"],
+  ["Install and start", "OMA version, OS and which CLI commands ran", "OMA version and OS"],
   ["Errors in OMA", "The kind of error and where in OMA’s code, never its message"],
 ];
 const neverSent = [
@@ -27,6 +28,7 @@ const neverSent = [
 ];
 
 export function PrivacySettings({ setting }: { setting: AnalyticsState | null }) {
+  const desktop = useDesktopMode();
   const [current, setCurrent] = useState(setting);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -61,17 +63,17 @@ export function PrivacySettings({ setting }: { setting: AnalyticsState | null })
         {current && <button type="button" role="switch" className="agt-switch" aria-checked={current.enabled} aria-labelledby="prv-title"
           disabled={pending} onClick={change} />}
       </div>
-      {!current ? <p className="prv-note" role="status">
+      {!current ? desktop ? <p className="prv-note" role="status">OMA can’t read this setting.</p> : <p className="prv-note" role="status">
         Couldn’t read this setting from the host. On the host, run <code>oma analytics status</code>.
       </p> : <p className="prv-state" role="status" data-on={current.enabled || undefined}>
-        {pending ? "Saving…" : current.enabled ? "On for this installation: the Console, the CLI and your agents."
+        {pending ? "Saving…" : current.enabled ? desktop ? "On for the app and your agents." : "On for this installation: the Console, the CLI and your agents."
           : "Off. OMA sends no usage data from this installation."}
       </p>}
       <div className="prv-lists">
         <div>
           <h4>What OMA counts</h4>
-          <ul>{counted.map(([title, detail]) => <li key={title}>
-            <Check size={15} strokeWidth={2.5} aria-hidden="true" /><span><strong>{title}</strong><small>{detail}</small></span>
+          <ul>{counted.map(([title, detail, inApp]) => <li key={title}>
+            <Check size={15} strokeWidth={2.5} aria-hidden="true" /><span><strong>{title}</strong><small>{desktop && inApp || detail}</small></span>
           </li>)}</ul>
         </div>
         <div>
@@ -82,7 +84,7 @@ export function PrivacySettings({ setting }: { setting: AnalyticsState | null })
       <div className="hst-foot">
         <p>
           {current && <>Anonymous installation ID <code>{current.installId}</code>. </>}
-          On the host, <code>oma analytics disable</code> or <code>DO_NOT_TRACK=1</code> turns it off too.
+          {!desktop && <>On the host, <code>oma analytics disable</code> or <code>DO_NOT_TRACK=1</code> turns it off too.</>}
         </p>
       </div>
       {error && <p className="prv-problem" role="alert">{error}</p>}

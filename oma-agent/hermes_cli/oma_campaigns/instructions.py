@@ -20,6 +20,7 @@ from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.install import _campaign_config_path, _campaigns_dir, _install_lock, _status
+from hermes_cli.oma_campaigns.kickoff import FIRST_PRIORITY
 from hermes_cli.oma_campaigns.plan_hold import INSTRUCTIONS_AUTHOR as AUTHOR
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.source import _member, read_mapping
@@ -246,6 +247,7 @@ def queue_card(home: Path, campaign: dict, board: str, version: int) -> str:
             return waiting[0].id
         return kanban_db.create_task(
             conn, board=board, assignee=lead, created_by=AUTHOR, title=CARD_TITLE, body=CARD_BODY,
+            priority=FIRST_PRIORITY,  # The first tasks wait for it.
             user_summary="Apply the owner's new campaign instructions to the team.", workspace_kind="scratch",
             idempotency_key=f"{AUTHOR}:{campaign['id']}:v{version}")
 

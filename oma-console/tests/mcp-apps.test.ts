@@ -223,7 +223,7 @@ test("each widget is a self-contained HTML5 page with the shared runtime and scr
 /** Just enough of a page for the shared runtime: elements, attributes, clicks, and the host's message channel. */
 class PageElement {
   attributes = new Map<string, string>(); children: PageElement[] = []; listeners = new Map<string, () => void>();
-  disabled = false; nodeType = 1; style = {}; className = ""; id = "";
+  disabled = false; nodeType = 1; style = {}; className = ""; id = ""; textContent = "";
   constructor(readonly tag: string) {}
   get firstChild() { return this.children[0]; }
   appendChild(child: PageElement) { this.children.push(child); return child; }
@@ -243,23 +243,26 @@ type Runtime = {
   callTool: (name: string) => Promise<unknown>; hold: (key: string, work: Promise<unknown>) => Promise<unknown>;
 };
 
-function widgetPage() {
+/** A page with the shared runtime, and a widget's own script when given. */
+function widgetPage(script = "") {
   const body = new PageElement("body"), sent: Host[] = [];
   let receive: (event: unknown) => void = () => {};
   const parent = { postMessage: (message: Host) => { if (message.id) sent.push(message); } };
   const document = {
     body, documentElement: Object.assign(new PageElement("html"), { classList: { add() {} } }), activeElement: body,
-    createElement: (tag: string) => new PageElement(tag), createTextNode: () => new PageElement("#text"),
+    createElement: (tag: string) => new PageElement(tag), createElementNS: (_space: string, tag: string) => new PageElement(tag),
+    createTextNode: (text: string) => Object.assign(new PageElement("#text"), { textContent: text }),
     getElementById: (id: string) => body.all().find((node) => node.id === id) ?? null,
     querySelectorAll: () => body.all().filter((node) => node.tag === "button" && node.attributes.has("data-busy")),
   };
   const timers: Array<{ run: () => void; after: number }> = [];
   const window = { parent, document, addEventListener: (type: string, listener: (event: unknown) => void) => { if (type === "message") receive = listener; } };
-  runInContext(RUNTIME_JS, createContext({ window, document, setTimeout: (run: () => void, after: number) => { if (after) timers.push({ run, after }); } }));
+  const context = createContext({ window, document, setTimeout: (run: () => void, after: number) => { if (after) timers.push({ run, after }); } });
+  for (const source of [RUNTIME_JS, script]) runInContext(source, context);
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   const tell = async (message: object) => { receive({ source: parent, data: { jsonrpc: "2.0", ...message } }); await settle(); };
   return {
-    root: document.documentElement as PageElement, oma: (window as unknown as { OMA: Runtime }).OMA, sent: (method: string) => sent.filter((message) => message.method === method), timers, settle, tell,
+    body, root: document.documentElement as PageElement, oma: (window as unknown as { OMA: Runtime }).OMA, sent: (method: string) => sent.filter((message) => message.method === method), timers, settle, tell,
     /** The button on the page now; a render makes a new one. */
     button: (key: string) => document.querySelectorAll().find((node) => node.getAttribute("data-busy") === key)!,
   };
@@ -312,6 +315,19 @@ test("a pressed widget button stays disabled and busy until its work ends, throu
   page.timers[0].run();
   await page.settle();
   assert.deepEqual(state("https://oma.example.com/a"), [false, null]);
+});
+
+test("the campaign list counts as paused what the Console's page does: no idea, and none that is still being set up", async () => {
+  const page = widgetPage(widgetSource("campaigns").script);
+  await page.tell({ method: "ui/notifications/tool-result", params: { structuredContent: { campaigns: [
+    ["A", "Running"], ["B", "Paused"], ["C", "Draft"], ["D", "Being set up"], ["E", "Setup incomplete"], ["F", "Idea"],
+  ].map(([name, status]) => ({ id: name.toLowerCase(), name, status })) } } });
+  const tabs = () => page.body.all().filter((node) => node.getAttribute("role") === "tab");
+  const names = () => page.body.all().filter(({ className }) => className === "camp-name").map(({ textContent }) => textContent);
+  assert.deepEqual(tabs().map(({ children }) => children.map(({ textContent }) => textContent).join(" ")), ["My campaign 6", "Running 1", "Paused 2"]);
+  assert.deepEqual(names(), ["A", "B", "C", "D", "E", "F"]);
+  tabs()[2].click();
+  assert.deepEqual(names(), ["B", "C"]);
 });
 
 test("widget buttons that only open a page use `opens`, which gives them their busy state", () => {

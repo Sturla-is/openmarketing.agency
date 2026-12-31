@@ -8,6 +8,7 @@
 * ``passes.py``    - which passes are still in use, also by programs left running in the background
 * ``runs.py``      - lock files that say which runs are alive and how many sessions there are
 * ``broker.py``, ``docker_cli.py``, ``settings.py`` - the control socket, the Docker CLI, the supervisor's settings
+* ``desktop/``     - the same for OMA Desktop, which has no Docker
 
 It registers nothing unless OMA's supervisor asked for sandboxing, so without it Hermes is unchanged.
 """
@@ -18,8 +19,16 @@ import os
 
 
 def register(ctx) -> None:
-    from hermes_cli.oma_broker.protocol import ENV_REQUIRED
+    from hermes_cli.oma_broker.protocol import DESKTOP, ENV_REQUIRED, ENV_SANDBOX
 
+    if os.environ.get(ENV_SANDBOX) == DESKTOP:
+        from plugins.oma_session_sandbox.desktop.launcher import launcher
+        from plugins.oma_session_sandbox.desktop.provider import DesktopProvider
+        from plugins.oma_session_sandbox.launcher import clean_up_once
+
+        ctx.register_terminal_environment_provider(DesktopProvider())
+        ctx.register_hook("on_session_start", lambda **_: clean_up_once(launcher))
+        return
     if os.environ.get(ENV_REQUIRED) != "required":
         return
     from plugins.oma_session_sandbox.launcher import clean_up_once

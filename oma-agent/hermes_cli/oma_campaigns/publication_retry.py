@@ -20,7 +20,7 @@ import sqlite3
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
-from hermes_cli.oma_campaigns import publications
+from hermes_cli.oma_campaigns import desktop_delivery, publications
 from hermes_cli.oma_campaigns.launch_catalog import SUBMISSION_KINDS
 from hermes_cli.oma_campaigns.publications import (
     PublicationError, _SELECT, _campaign, _canonical_schedule, _check_revision, _clear_person_step, _publisher,
@@ -106,6 +106,9 @@ def retry_blocked_publication(home: Path, campaign_id: str, publication_id: str,
         conn.execute("UPDATE publications SET result = NULL, updated_at = ? WHERE id = ?",
                      (publications._now(), publication_id))
         if at is None:
+            if desktop_delivery.desktop() and publications._schedule(row):
+                # "Now" is the owner's word: it doesn't wait in the line of late posts.
+                _store_schedule(conn, publication_id, None)
             moved = kanban_db.unblock_task(board_conn, row["task_id"])
         else:
             _store_schedule(conn, publication_id, at)
@@ -181,7 +184,8 @@ def recover_orphaned_claims(home: Path, campaign_id: str) -> dict[str, list[str]
     left alone. When the card is done, archived or missing, nothing will finish the claim: the publication fails with
     ``STOPPED``. When the card is still open (ready after a restart, held or blocked), a listing or launch is released
     to ``approved``, because its next run first looks for it on the site; a post keeps its claim, so it is never sent
-    twice, and fails once its card closes."""
+    twice, and fails once its card closes. On the owner's computer a post goes on by itself instead
+    (``desktop_delivery.settle_stopped``)."""
     settled: dict[str, list[str]] = {"failed": [], "released": []}
     directory, config = _campaign(home, campaign_id)
     board = config.get("kanban_board")
@@ -191,17 +195,26 @@ def recover_orphaned_claims(home: Path, campaign_id: str) -> dict[str, list[str]
         if not _claims(conn):
             return settled
     # Read the cards under the campaign lock: a card's next run can only take a claim over through it.
-    with connect_campaign_data(directory, write=True) as conn:
+    with ExitStack() as unlocked, connect_campaign_data(directory, write=True) as conn:
         claims = _claims(conn)
         states = _publication_task_states(home, board, [task for task, _ in claims.values()]) if claims else None
         if states is None:
             return settled  # a board OMA can't read right now says nothing about the run
         at = publications._now()
         for publication_id, (task_id, submission) in claims.items():
-            card = states.get(task_id, ("missing",))[0]
+            card, error = states.get(task_id, ("missing",))[0], STOPPED
+            if desktop_delivery.desktop() and not submission:
+                step = desktop_delivery.settle_stopped(conn, home, config, _row(conn, publication_id), card)
+                if step == "published":
+                    desktop_delivery.follow_up_later(unlocked, home, campaign_id, config, _view(_row(conn, publication_id)))
+                if step not in ("failed", "unknown"):
+                    if step == "released":
+                        settled["released"].append(publication_id)
+                    continue
+                error = desktop_delivery.UNKNOWN if step == "unknown" else STOPPED
             if card in ("done", "archived", "missing"):
                 conn.execute("UPDATE publications SET status = 'failed', claim_token = NULL, result = ?, "
-                             "updated_at = ? WHERE id = ?", (json.dumps({"error": STOPPED}), at, publication_id))
+                             "updated_at = ? WHERE id = ?", (json.dumps({"error": error}), at, publication_id))
                 settled["failed"].append(publication_id)
             elif card != "running" and submission:
                 conn.execute("UPDATE publications SET status = 'approved', claim_token = NULL, updated_at = ? "

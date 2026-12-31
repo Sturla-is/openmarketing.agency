@@ -1,5 +1,5 @@
 id: product-social
-version: 16
+version: 18
 name: Showcase and Stories
 summary: Show what a brand sells (a physical product, an app or files, or work done for people) and tell small stories about it, in vertical videos (Reels, Shorts and TikToks), carousels and single images. One function for each kind makes the videos in changing types, from the brand's own photos, clips, files and screens and from generated pictures and clips, and now and then as a 3D film or a drawn story with a character, a problem and a turn. The owner sets how many are stories. Every video starts from a finished script, moves, has licensed music and is compared with the brand's own pictures before it is saved for approval. Answer the comments, send orders, bookings and refunds to private support, change the mix by what people watch and save, and each week look for formats that are rising and make the brand's own version of one.
 ideas: [4, 67, 68, 72, 77, 79, 80, 83, 84, 85, 86, 89, 91, 126]
@@ -21,7 +21,7 @@ time_to_signal: Views, watch time and saves from the first week; which topics wo
 
 requires:
   - {channel: instagram, mode: write, fallback: assisted, note: "Reels, carousels, single images and comment replies, from a professional account."}
-  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each post where the connection gives them. The scout reads public trending videos of all three platforms through GetAnyAPI in Composio (Instant: no sign-in, about $0.001 a read). Declare `getanyapi` in the campaign's integrations."}
+  - {channel: instagram, mode: read, fallback: research_only, optional: true, note: "New comments, and the numbers of each post where the connection gives them. The scout reads public videos with `oma-video-research`: through GetAnyAPI in Composio (Instant: no sign-in) when the owner says yes to the setup question `trend-research`, else from free public pages. That answer adds `getanyapi` to the campaign's integrations: leave it out until then."}
   - {channel: youtube, mode: write, fallback: assisted, note: "Shorts only, each with its cover, and comment replies."}
   - {channel: youtube, mode: read, fallback: research_only, optional: true, note: "New comments, views, watch time and average view duration."}
   - {channel: tiktok, mode: write, fallback: assisted, optional: true, note: "Vertical videos and photo posts. The brand connects its own TikTok app, and TikTok takes files only from a link on the domain verified in that app (rules, TikTok)."}
@@ -34,6 +34,46 @@ requires:
 integration_groups:
   - {id: video-generation, name: Video generation, needed: none, integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]}
 
+questions:
+  - id: video-tool
+    ask: Which video tool do you want to use?
+    multiple: true
+    options:
+      - {id: fal-ai, label: fal.ai, tools: [fal-ai]}
+      - {id: higgsfield, label: Higgsfield, tools: [higgsfield-mcp]}
+      - {id: kling, label: Kling, tools: [kling]}
+      - {id: byteplus, label: BytePlus, tools: [byte-plus-ark]}
+      - {id: openrouter, label: OpenRouter, tools: [openrouter]}
+      - {id: none, label: None, alone: true}
+  - id: video-limit
+    ask: What is the most it may cost in a month?
+    after: video-tool
+    options:
+      - {id: usd-10, label: $10}
+      - {id: usd-25, label: $25}
+      - {id: usd-50, label: $50}
+      - {id: usd-100, label: $100}
+  - id: trend-research
+    ask: "Use GetAnyAPI to find rising videos? It costs up to $2 a month."
+    options:
+      - {id: "yes", label: "Yes, use it", tools: [getanyapi]}
+      - {id: "no", label: "No, free pages only"}
+  - id: visits
+    ask: How do you count visits to your site?
+    options:
+      - {id: google-analytics, label: Google Analytics, tools: [google-analytics], optional: true}
+      - {id: posthog, label: PostHog, tools: [posthog], optional: true}
+      - {id: plausible, label: Plausible, tools: [plausible-analytics], optional: true}
+      - {id: other, label: Something else}
+      - {id: not-yet, label: Not yet}
+  - id: oma-visits
+    ask: Should OMA install Umami to count them?
+    after: visits
+    only: [not-yet]
+    options:
+      - {id: "yes", label: "Yes, install it", tools: [umami], optional: true, install: umami}
+      - {id: "no", label: "No"}
+
 tools: [video_render]
 
 roster:
@@ -45,12 +85,12 @@ roster:
     untrusted_input: true
     skills: [content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, digital-product-video, service-video, story-video]
   - role: scout
-    does: "Every day, finds video formats that are rising in the brand's trade and in trades beside it, from public TikTok, Reels and Shorts through GetAnyAPI (references/trend-scouting.md). Keeps a format only when it beat its own accounts, several accounts did it, it is still new, and it passes the gates for fit, safety and what the team can make. Writes trends.md: each format in its own words with links and numbers, and how this brand would fill it. Copies nothing, posts nothing."
-    per_run: "trends.md with up to 5 formats to use, each with 3 links that were opened, the ratio to the account's usual views, the function and video type, and a last day to use it; or an empty list that says what was searched."
+    does: "Every day, finds video formats that are rising in the brand's trade and in trades beside it, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md). Keeps a format only when it beat its own accounts, several accounts did it, it is still new, and it passes the gates for fit, safety and what the team can make. Writes trends.md: each format in its own words with links and numbers, and how this brand would fill it. Copies nothing, posts nothing."
+    per_run: "trends.md with up to 5 formats to use, each with the links of the videos that were watched, the ratio to the account's usual views, the function and video type, and a last day to use it; or an empty list that says what was searched."
     toolsets: [file, web, vision, skills, memory, kanban, integrations]
     reads: [instagram, youtube, tiktok]
     untrusted_input: true
-    skills: [trend-jacking, hook-writer, physical-product-video, digital-product-video, service-video]
+    skills: [oma-video-research, trend-jacking, hook-writer, physical-product-video, digital-product-video, service-video]
   - role: writer
     does: Writes the complete script of every video before anything is made, its story and its spoken lines first, then every shot, word on screen, the voice, the music and the last shot, so that a connected video tool can make the whole film from it. Writes the page words of every carousel, and makes the generated pictures they need with Gemini, and the clips when no video tool is connected. When the media is back, compares its frames with the original pictures, writes the caption or the title and description, and saves the post for approval. Answers comments from the facts file.
     per_run: "One finished script with the generated pictures it names, or one post saved for approval with its checked media, caption and credit line, or a reply, a skip or a hand-over for every comment on the card."
@@ -159,7 +199,8 @@ limits:
   max_fix_rounds_per_video: 3
   max_send_backs_per_video: 2
   max_trend_ideas_per_week: 1
-  max_trend_reads_per_day: 25
+  max_trend_usd_first_research: 0.5
+  max_trend_usd_per_day: 0.05
   max_generated_pictures_per_post: 4
   max_generated_clips_per_video: 2
   max_paid_jobs_per_whole_film: 2
@@ -180,7 +221,7 @@ slots:
   - {id: offering, required: true, source: brand, ask: "What the brand sells in a few plain words, such as waxed canvas bags, an open source icon family, or haircuts and beard trims."}
   - {id: functions, required: true, source: brand, ask: "Which of the three functions fit: something people can hold, an app or files, or work done for people (rules, The function for each video). Name the main one when there are two."}
   - {id: story_mix, required: false, source: user, ask: "How many of the videos should be small drawn stories with a character: off, some (at most 1 in 4 video ideas) or story-led (at most 1 in 2)? Without an answer: some."}
-  - {id: preferred_video_tool, required: false, source: user, ask: "Only when you connect a video tool such as fal.ai, Higgsfield or Kling: which one should be used first, and is $10 or 300 credits a month the right limit? A connected tool makes whole videos with your product, from your real photos, as long as the limit holds. One of 15 seconds in 1080p costs about $4 or 240 credits with Kling, and more with Seedance. Without a tool, videos are made from your pictures, with short clips from Gemini."}
+  - {id: preferred_video_tool, required: false, source: user, ask: "The setup questions `video-tool` and `video-limit` ask it. Only when you connect more than one: which one should be used first? Without an answer the limit is $10 or 300 credits a month. A connected tool makes whole videos with your product, from your real photos, as long as the limit holds. One of 15 seconds in 1080p costs about $4 or 240 credits with Kling, and more with Seedance. Without a tool, videos are made from your pictures, with short clips from Gemini."}
   - {id: news_sources, required: false, source: research, ask: "Where new things appear first: the changelog or release page, the shop's newest products, the service and price pages, the brand's own posts. Give the links."}
   - {id: audience, required: true, source: playbook, ask: "Who it is for and, for a local business, where, in one line."}
   - {id: material, required: true, source: brand, ask: "What is really there: product photos on a plain ground and in use, original files and pages that may be shown, clips and photos of the work, and who in them has said yes to being shown."}
@@ -197,7 +238,7 @@ kickoff:
   - {owner: orchestrator, title: "Collect the facts", task: "Copy the selling facts from the brand record into the facts file, each with its source and date (rules, The facts). Mark what is missing. Set online ordering and booking to no unless the record says yes. Name the function or functions this brand needs. List every product, feature or service by its name as a subject for a video, and what is new in the last 14 days with its link (rules, Picking a topic). Write brand-voice.md from the brand's own words (rules, The brand's look and voice).", after: []}
   - {owner: video-maker, title: "Collect the material and check the video tools", task: "Run brand-look on the brand folder and save the look in look/. Run the photos and clips commands of physical-product-video on the brand record and look at both pictures. For an app or files, copy the original files and capture the public screens with product-capture. Save the material list: what each one shows, which video types of its function it is good for, and who has said yes. This also installs the video tools once. Install the voice kit and choose the brand's speaking voice (references/video-types.md, Making the voice). Name any tool that is missing. Name the tier the material allows.", after: []}
   - {owner: orchestrator, title: "Look at every channel and reserve the first posts", task: "List what the Instagram and YouTube accounts already show, and the TikTok account when it is connected, so nothing is made twice, and start the post log. Find the brand's other campaigns that post there, and tell each in one message which days we book and that we answer the comments (rules, The week). Send comments that still wait for an answer to the writer. Ask once for the missing material (rules, The material). Say whether TikTok is on (rules, TikTok). Then reserve the first 2 posts for each channel in the next 3 days.", after: [1, 2]}
-  - {owner: scout, title: "Find what is rising in this trade", task: "Do the first scan (references/trend-scouting.md) and write trends.md. The first posts do not wait for it.", after: [1, 2]}
+  - {owner: scout, title: "Research which videos work in this trade now", task: "Do the first research with `oma-video-research` (references/trend-scouting.md, The first research): search widely, watch the best videos, group what repeats, and write trends.md with up to 5 formats for this brand, each with its links. Put on this card which way was used, what it cost, how many videos were seen and watched, and what could not be read. The first posts do not wait for it.", after: [1, 2]}
   - {owner: writer, title: "Suggest the profile link and bio", task: "If the Instagram, YouTube or connected TikTok profile has no link to the site or does not say what the brand sells and, for a local business, where, save one profile change for each (channels/README.md, The profile change) with the tracked link. Otherwise say that nothing is needed.", after: [1]}
 
 flow:

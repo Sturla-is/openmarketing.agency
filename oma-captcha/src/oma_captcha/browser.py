@@ -13,10 +13,20 @@ from dataclasses import dataclass
 from .config import BrowserSettings
 
 
+# What Camofox and the plugin answer once a page is gone: the browser restarted (Camofox does that when its memory runs
+# high, which closes every role's tabs), the session ended, or the browser's server itself went down with its tabs.
+_PAGE_GONE = ("tab not found", "session not found", "session expired", "has been closed", "connection refused",
+              "connection reset", "remote end closed")
+
+
 class BrowserError(RuntimeError):
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+        # The page went away under the solver, so the site refused nothing.
+        self.page_closed = status == 410 or any(sign in message.lower() for sign in _PAGE_GONE)
+        # Something of the page itself (a cookie bar, a dialog) lies over the check.
+        self.covered = status == 409 and " covers " in message
 
 
 @dataclass
@@ -121,6 +131,11 @@ class Browser:
 
     def click_in(self, tab: str, frame, selector: str, index: int = 0) -> dict:
         return self._request("POST", f"/tabs/{tab}/captcha/click", body={"frame": frame, "selector": selector, "index": index})
+
+    def reveal(self, tab: str, frame, box: Box | None = None) -> dict:
+        """Scroll a frame's widget (or what is drawn at `box` in that frame) to where it can be pressed."""
+        body = {"frame": frame, **({"box": box.as_dict()} if box else {})}
+        return self._request("POST", f"/tabs/{tab}/captcha/reveal", body=body)
 
     def mouse(self, tab: str, steps: list[dict]) -> None:
         self._request("POST", f"/tabs/{tab}/captcha/mouse", body={"steps": steps}, timeout=60)

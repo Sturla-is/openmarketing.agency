@@ -13,6 +13,8 @@ import {
   campaignObservationContext, measurementField, promptSnapshotGroups, promptSourceNames, queryCampaignObservations, type MeasurementField,
 } from "./campaign-observations";
 import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { plain } from "@/lib/server/desktop/plain";
+import { isDesktop } from "@/lib/server/shared/desktop";
 import { plannedFields, planScope, readMonitoringPlan, type MonitoringPlan } from "./campaign-monitoring";
 
 type AnalyticsKey = { userId: string; id: string };
@@ -27,16 +29,16 @@ const savedDashboard = z.object({
 });
 
 export async function requireAnalyticsCampaign(id: string) {
-  const { records } = await loadAgentWorkspace();
-  if (!records) throw new WorkspaceRequestError(503, "Check that oma-agent is running to view analytics.");
+  const { records, error } = await loadAgentWorkspace();
+  if (!records) throw new WorkspaceRequestError(503, isDesktop() && error || "Check that oma-agent is running to view analytics.");
   if (!records.campaigns.some((record) => record.id === id)) {
     throw new WorkspaceRequestError(404, "Campaign not found.");
   }
 }
 
 export async function queryLegacyAnalytics(id: string, dateRange: AnalyticsDateRange) {
-  const progress = await readCampaignProgress(id).catch(() => {
-    throw new WorkspaceRequestError(503, "Campaign analytics are unavailable. Check oma-agent and try again.");
+  const progress = await readCampaignProgress(id).catch((error) => {
+    throw new WorkspaceRequestError(503, plain("Campaign analytics are unavailable. Check oma-agent and try again.", error));
   });
   return analyticsQueryResult(summarizeAnalytics(progress), dateRange);
 }

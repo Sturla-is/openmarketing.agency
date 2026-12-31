@@ -3,6 +3,7 @@
 import { getSessionUser } from "@/lib/auth/dal";
 import { readCampaignWork } from "@/lib/server/results/campaign-work";
 import { workspaceId, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 
 type Context = RouteContext<"/api/campaigns/[id]/work">;
 const headers = { "Cache-Control": "private, no-store" };
@@ -19,6 +20,6 @@ export async function GET(_request: Request, { params }: Context) {
     return Response.json(await readCampaignWork(id), { headers });
   } catch (error) {
     if (error instanceof WorkspaceRequestError) return errorResponse(error.message, error.status);
-    return errorResponse("Campaign results are unavailable. Check that oma-agent is running.", 503);
+    return errorResponse(plain("Campaign results are unavailable. Check that oma-agent is running.", error), 503);
   }
 }
