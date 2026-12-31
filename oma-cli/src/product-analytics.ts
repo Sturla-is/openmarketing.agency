@@ -24,6 +24,10 @@ import type { IncidentChange } from './incidents';
 export const POSTHOG_PROJECT_KEY = 'phc_mStGGo5LsqutNuPZs27hAE6HBd3rxxL85Ne3gBhDUvBm';
 export const POSTHOG_HOST = 'https://us.i.posthog.com';
 
+declare const OMA_BUILD_COMMIT: string;
+/** The commit this CLI was built from in CI, else null. */
+const buildCommit = (typeof OMA_BUILD_COMMIT !== 'undefined' && OMA_BUILD_COMMIT) || null;
+
 const name = 'analytics.json';
 const installId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const schema = z.strictObject({ enabled: z.boolean(), installId, environment: z.enum(['development', 'testing']).optional() });
@@ -164,7 +168,7 @@ export async function sendUsageEvents(oma: string, events: UsageEvent[], context
   const batch = events.map(({ event, properties }) => ({
     event, distinct_id: id, timestamp,
     properties: {
-      ...properties, oma_surface: 'cli', install_id: id, oma_version: context.version,
+      ...properties, oma_surface: 'cli', install_id: id, oma_version: context.version, oma_build: buildCommit,
       oma_environment: environment, os: process.platform, arch: process.arch, $lib: 'oma-cli',
     },
   }));
@@ -221,6 +225,12 @@ export function commandEvent(argv: string[], outcome: CommandOutcome, durationMs
   return { event: 'cli_command_ran', properties: {
     command, subcommand: word && counted[command].includes(word) ? word : null, outcome, duration_ms: Math.round(durationMs),
   } };
+}
+
+/** `owner_registered`, when `oma register` made the owner account. The Console sends its own when its page did. */
+export function ownerEvent(argv: string[], outcome: CommandOutcome): UsageEvent | null {
+  return outcome === 'success' && commandEvent(argv, outcome, 0)?.properties?.command === 'register'
+    ? { event: 'owner_registered', properties: { source: 'cli' } } : null;
 }
 
 const withheld = 'Message not sent';

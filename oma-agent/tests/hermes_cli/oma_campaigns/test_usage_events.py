@@ -92,6 +92,23 @@ ROUTES = [
     ("POST", "/workspace/chat-files", {"name": "acme.pdf", "content": "acme"}, ("file_uploaded", {"area": "chat"})),
     ("POST", "/workspace/onboarding/steer", {"text": "Acme"}, ("onboarding_plan_steered", {})),
     ("POST", "/workspace/onboarding/answers", {"campaignId": "acme", "answers": {"acme": ["acme"]}}, ("campaign_setup_answered", {})),
+    ("POST", "/workspace/agents/claude-sign-in", {"action": "start"},
+     ("provider_sign_in_started", {"provider": "anthropic", "outcome": "success", "status": 200})),
+    ("POST", "/workspace/agents/claude-sign-in", {"action": "submit", "sessionId": "acme", "code": "acme"}, None),
+    ("POST", "/workspace/agents/claude-sign-in", {"action": "cancel", "sessionId": "acme"},
+     ("provider_sign_in_finished", {"provider": "anthropic", "result": "cancelled"})),
+    ("POST", "/workspace/campaigns/acme/publications/0a1b/account", {"revision": 1, "approver": "Acme", "password": "acme"},
+     ("listing_account_answered", {"action": "password", "play": None})),
+    ("POST", "/workspace/campaigns/acme/directory-browser", {"real_browser": True},
+     ("own_browser_switched", {"enabled": True, "play": None})),
+    ("POST", "/workspace/campaigns/acme/files", {"upload": "acme"}, ("file_uploaded", {"area": "campaign"})),
+    ("POST", "/workspace/ticks", {"action": "open", "campaign": "acme", "task": "t_acme"}, ("human_check_opened", {})),
+    ("POST", "/workspace/ticks", {"action": "code", "page": "https://acme.example", "codes": {"acme": "acme"}},
+     ("human_check_answered", {})),
+    ("POST", "/workspace/accounts/product_acme/reveal", {}, ("saved_password_shown", {"kind": "product"})),
+    ("POST", "/workspace/accounts/acme/reveal", {}, ("saved_password_shown", {"kind": "site"})),
+    ("POST", "/workspace/sandbox/approvals/acme", {"approve": False},
+     ("sandbox_request_answered", {"approved": False, "state": None})),
     ("POST", "/workspace/campaigns/acme/analytics/refresh", None, None),
     ("PUT", "/workspace/acme/acme", {"text": "Acme"}, None),
 ]
@@ -115,6 +132,18 @@ def test_a_refused_change_is_counted_only_where_owners_get_stuck(tmp_path):
     assert owner_events.event_for(tmp_path, *lifecycle, 200, {"state": "resumed"}) is None
     assert owner_events.event_for(tmp_path, *lifecycle, 409, {"missing_model": True}) == (
         "campaign_start_refused", {"missing_model": True, "play": None, "outcome": "failure", "status": 409})
+
+
+def test_an_answers_state_is_sent_only_as_a_word_oma_knows(tmp_path):
+    def found(path: str, body: dict, answer: dict) -> tuple[str, dict] | None:
+        return owner_events.event_for(tmp_path, "POST", path, body, 200, answer)
+
+    poll = ("/workspace/agents/claude-sign-in", {"action": "poll", "sessionId": "acme"})
+    assert found(*poll, {"status": "waiting", "codeUrl": "https://acme.example"}) is None
+    assert found(*poll, {"status": "approved"}) == ("provider_sign_in_finished", {"provider": "anthropic", "result": "approved"})
+    approval = ("/workspace/sandbox/approvals/a1", {"approve": True})
+    assert found(*approval, {"state": "done", "summary": "acme"}) == ("sandbox_request_answered", {"approved": True, "state": "done"})
+    assert found(*approval, {"state": "acme"}) == ("sandbox_request_answered", {"approved": True, "state": None})
 
 
 def test_only_public_provider_and_model_names_are_sent():

@@ -9,8 +9,8 @@ project. Every event and property is in [Everything OMA sends to PostHog](./post
 
 | Surface (`oma_surface`) | Code | Sends | Person (`distinct_id`) |
 | --- | --- | --- | --- |
-| `landing` | `oma-landing` repo: `src/components/Analytics.tsx`, Worker `/ingest` proxy in `src/worker.js` | page views, clicks, `install_command_copied` | anonymous visitor (cookie shared on `.openmarketing.agency`) |
-| `docs` | `oma-docs/lib/analytics.ts` | page views, clicks | same visitor as `landing` |
+| `landing` | `oma-landing` repo: `src/components/Analytics.tsx`, Worker `/ingest` proxy in `src/worker.js` | page views, clicks, `get_started_clicked`, `install_command_copied`, `blog_copied`, `newsletter_requested` | anonymous visitor (cookie shared on `.openmarketing.agency`) |
+| `docs` | `oma-docs/lib/analytics.ts` | page views, clicks, `install_command_copied` | same visitor as `landing` |
 | `console` | browser: `oma-console/components/shell/product-analytics.tsx`; server: `oma-console/lib/server/shared/product-analytics.ts` | route-shaped page views, masked clicks, server events | installation ID |
 | `cli` | `oma-cli/src/product-analytics.ts` (supervisor and `oma` commands) | starts, commands, app operations and incidents | installation ID |
 | `agent` | `oma-agent/hermes_cli/oma_campaigns/product_analytics.py`, `oma_workspace/owner_events.py` and `oma_workspace/usage_worker.py` beside it | campaigns and publications; every change the owner makes; finished tasks, AI usage and a daily sign of life | installation ID |
@@ -142,17 +142,21 @@ Whether the work is good:
 - **Time to approve:** the median of `hours_since_draft` on `publication_approved`.
 - **Agent reliability:** `agent_task_finished` broken down by `outcome`, then by `role` or `model`.
 - **What a published post costs:** the sum of `cost_usd` on `ai_usage_daily` divided by the count of `publication_finished`
-  where `outcome = published` (a formula, `A / B`). Installations on a subscription count as `0`.
+  where `outcome = published` (a formula, `A / B`). Installations on a subscription count as `0`. One heavy installation can
+  outweigh all others, so put the median of `cost_usd` per installation beside it.
 
 Running it:
 
 - **Incidents:** `incident_opened` broken down by `reason`; the median of `minutes_open` on `incident_recovered`.
 - **AI clients:** `mcp_tool_called` broken down by `tool`, and by `outcome`.
 - **Failing commands:** `cli_command_ran` where `outcome = failure`, broken down by `command` and `os`. A first
-  `oma install` that fails isn't in it: there is no installation ID yet.
+  `oma install` that stops before it has made its folder isn't in it: there is no installation ID yet.
 - **Publishing health:** `publication_finished` broken down by `outcome`, then by `platform`.
 - **Plays in use:** `campaign_started` broken down by `play`.
-- **Website to install:** landing `$pageview` → `install_command_copied` → docs `$pageview` on `/docs/user/quickstart`.
+- **Website to install:** landing `$pageview` → `get_started_clicked` → docs `$pageview` on `/docs/user/quickstart` →
+  `install_command_copied`.
+- **Where a first campaign stops:** a funnel of `campaign_setup_step` where `action = done` and `outcome = success`, one step for
+  each `step`: `pick` → `plan` → `agents` → `instructions` → `connect`. Leave `questions` out: not every play asks any.
 - **Surfaces at a glance:** total events broken down by `oma_surface`.
 
 ## Ship it

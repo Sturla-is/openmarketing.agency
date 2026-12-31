@@ -30,6 +30,8 @@ _SOURCES = frozenset({"oma-managed", "composio", "external-mcp"})
 _MODES = frozenset({"yolo", "approve", "control"})
 _TASK_ACTIONS = frozenset({"choose", "answer", "comment", "stop", "complete", "archive"})
 _SIGN_IN_ENDS = frozenset({"approved", "denied", "expired", "error"})
+# How a request a sandboxed agent made stands once the owner answered it.
+_SANDBOX_STATES = frozenset({"running", "done", "failed", "refused", "expired", "unknown"})
 _RECORDS = frozenset({"brands", "campaigns", "agents", "playbooks"})
 _ONBOARDING_BOARD = "oma-onboarding"
 
@@ -169,6 +171,18 @@ def _provider_sign_in(change: Change) -> Event | None:
     return None
 
 
+def _claude_sign_in(change: Change) -> Event | None:
+    """Sign in with Claude has a route of its own. The code the owner pastes is left out."""
+    action, provider = change.body.get("action"), {"provider": "anthropic"}
+    if action == "start":
+        return "provider_sign_in_started", provider
+    if action == "cancel":
+        return "provider_sign_in_finished", {**provider, "result": "cancelled"}
+    if action == "poll" and change.answer.get("status") in _SIGN_IN_ENDS:
+        return "provider_sign_in_finished", {**provider, "result": change.answer["status"]}
+    return None
+
+
 # Channels and tools
 
 
@@ -247,6 +261,32 @@ def _app_login(change: Change) -> Event:
     return "app_login_changed", {"action": action, **_play(change)}
 
 
+def _listing_account(change: Change) -> Event:
+    return "listing_account_answered", {"action": "reset" if change.body.get("reset") else "password", **_play(change)}
+
+
+def _own_browser(change: Change) -> Event:
+    return "own_browser_switched", {"enabled": change.body.get("real_browser") is True, **_play(change)}
+
+
+def _sandbox_request(change: Change) -> Event:
+    """The owner's yes or no to a command an agent asked for, never the command."""
+    state = change.answer.get("state")
+    return "sandbox_request_answered", {"approved": change.body.get("approve") is True,
+                                        "state": state if state in _SANDBOX_STATES else None}
+
+
+def _password_shown(change: Change) -> Event:
+    item = str(change.parts[0])
+    return "saved_password_shown", {
+        "kind": "app" if item.startswith("app_") else "product" if item.startswith("product_") else "site"}
+
+
+def _human_check(change: Change) -> Event | None:
+    name = {"open": "human_check_opened", "code": "human_check_answered"}.get(str(change.body.get("action")))
+    return (name, {}) if name else None
+
+
 def _task(change: Change) -> Event | None:
     action, board = change.word("action", _TASK_ACTIONS), str(change.parts[0])
     if action is None:
@@ -276,6 +316,7 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
     (method, re.compile(path), build) for method, path, build in (
         ("POST", r"/workspace/agents/model", _model_selected),
         ("POST", r"/workspace/agents/provider-auth", _provider_sign_in),
+        ("POST", r"/workspace/agents/claude-sign-in", _claude_sign_in),
         ("PUT", rf"{_CAMPAIGN}/config", _campaign_settings),
         ("PUT", r"/workspace/channels", _channel),
         ("POST", r"/workspace/channels/whatsapp", _whatsapp),
@@ -284,7 +325,12 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
         ("POST", rf"{_CAMPAIGN}/tool-sign-in", _tool_sign_in),
         ("POST", r"/workspace/agents/default/tools", _default_tool),
         ("POST", r"/workspace/external-mcps", _external_mcp),
+        ("POST", rf"{_CAMPAIGN}/publications/[a-f0-9]+/account", _listing_account),
         ("POST", rf"{_CAMPAIGN}/publications/([a-f0-9]+)/([a-z-]+)", _publication_changed),
+        ("POST", rf"{_CAMPAIGN}/directory-browser", _own_browser),
+        ("POST", r"/workspace/ticks", _human_check),
+        ("POST", r"/workspace/accounts/([A-Za-z0-9_-]{1,80})/reveal", _password_shown),
+        ("POST", r"/workspace/sandbox/approvals/[A-Za-z0-9_-]{1,64}", _sandbox_request),
         ("POST", rf"{_CAMPAIGN}/planned-posts(?:/[a-f0-9]{{32}}/(update|remove))?", _planned_post),
         ("PUT", rf"{_CAMPAIGN}/mode", _mode),
         ("PUT", rf"{_CAMPAIGN}/lifecycle", _lifecycle),
@@ -300,6 +346,7 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
         ("POST", r"/workspace/onboarding/answers", _plain("campaign_setup_answered")),
         ("POST", r"/workspace/onboarding/files", _plain("file_uploaded", area="onboarding")),
         ("POST", r"/workspace/chat-files", _plain("file_uploaded", area="chat")),
+        ("POST", rf"{_CAMPAIGN}/files", _plain("file_uploaded", area="campaign")),
         ("POST", r"/workspace/apps/wordpress/brand", _plain("wordpress_brand_applied")),
         ("POST", r"/workspace/previews/[a-z0-9-]+/[a-z0-9-]+", _plain("asset_deleted")),
         ("PUT", rf"/workspace/([a-z]+)/{_ID[1:-1]}(/knowledge)?", _record),

@@ -65,6 +65,21 @@ export function analytics(): Promise<PostHog> | undefined {
   return client;
 }
 
+/** The package manager of a command that installs OMA, as the quick start shows it; undefined for any other command. */
+export function installManager(command: string) {
+  const found = /^(npm|pnpm|yarn|bun|deno|pipx|uv|pip)\s(?=.*\b(?:install|add)\b)[^\n]*\bopenmarketing\.agency\b/.exec(command.trim());
+  return found?.[1];
+}
+
+/** Counts a press on the copy button of a command that installs OMA. */
+export function countInstallCopies() {
+  document.addEventListener('click', (event) => {
+    const code = (event.target as Element | null)?.closest?.<HTMLElement>('.copy button')?.dataset.code;
+    const manager = code && installManager(code);
+    if (manager) void analytics()?.then((posthog) => posthog.capture('install_command_copied', { manager, place: 'docs' }));
+  });
+}
+
 function whenIdle(run: () => void) {
   if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 5_000 });
   else setTimeout(run, 2_000);

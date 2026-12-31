@@ -16,7 +16,7 @@
 </oma-analytics-notice>
 
 <script>
-  import { analytics, choose, noticeSeen } from '../lib/analytics';
+  import { analytics, choose, countInstallCopies, noticeSeen } from '../lib/analytics';
 
   class AnalyticsNotice extends HTMLElement {
     connectedCallback() {
@@ -32,6 +32,7 @@
     }
   }
   customElements.define('oma-analytics-notice', AnalyticsNotice);
+  countInstallCopies();
 </script>
 
 <style>

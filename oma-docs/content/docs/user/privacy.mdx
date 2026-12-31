@@ -11,10 +11,11 @@ Each event says which part of OMA sent it (`oma_surface`):
 
 | Part | What it counts |
 | --- | --- |
-| Console (`console`) | Pages you open, by route only (`/campaigns/:id/plan`); clicks by kind of element, with all text masked; signing in and out; onboarding started, skipped, changed or confirmed, and which research reports you open; chat messages sent (a count and their length); hosting, Maintenance and AI client settings by kind; the OMA tools your AI clients call, by the tool's name |
+| Console (`console`) | Pages you open, by route only (`/campaigns/:id/plan`); clicks by kind of element, with all text masked; signing in and out; onboarding started, skipped, changed or confirmed, each step of setting up a campaign, and which research reports you open; chat messages sent (a count and their length); hosting, Maintenance, sandbox, update, backup and AI client settings by kind; the OMA tools your AI clients call, by the tool's name |
 | CLI (`cli`) | Which commands ran (`start`, `upgrade`, `hosting setup`…), whether they worked and how long they took; each start with the OMA version, the operating system and whether public access or the agent browser is on; apps installed, removed, started or stopped; and incidents, by the kind of problem |
 | Agents (`agent`) | Campaigns created, started, paused or changed, with the play they came from when it ships with OMA; posts you plan on the calendar; drafts written, edited, skipped (with the reasons you pick), approved and published, with their kind and platform |
 | | The AI provider and model you choose, the tools and channels you connect, and whether connecting them worked |
+| | That you answered an agent that needed a person: a sign-in, a check for humans, a saved password you looked up or a command you allowed, never which site, account or command |
 | | Tasks your agents finish: the agent's role, how the task ended, how long it took, and the model, tokens and estimated cost |
 | | Once a day: how many campaigns, waiting drafts and published posts you have, which channels are on, and the tokens and estimated cost for each model |
 
@@ -54,7 +55,7 @@ The choice is stored on the host in `.oma/analytics.json` and needs no restart. 
 
 ## On this site and openmarketing.agency
 
-The docs and the OMA website count visits as `docs` and `landing`: the pages you open, what you click and the site that sent you, with the same browser details and your IP address. They keep a random visitor ID in a cookie for up to a year, and respect your browser's Do Not Track setting. Global Privacy Control doesn't turn them off: it asks a site not to sell or share your personal data, and OMA does neither.
+The docs and the OMA website count visits as `docs` and `landing`: the pages you open, what you click, whether you copy the install command and the site that sent you, with the same browser details and your IP address. They keep a random visitor ID in a cookie for up to a year, and respect your browser's Do Not Track setting. Global Privacy Control doesn't turn them off: it asks a site not to sell or share your personal data, and OMA does neither.
 
 Visits to these two sites may also be **recorded**: the page as you see it, with your clicks, scrolling and mouse movement, so the team can see where a page confuses people. Whatever you type in a field is replaced with asterisks before it leaves your browser. PostHog deletes a recording after 30 days. The Console is never recorded, because it shows your brand material and drafts.
 

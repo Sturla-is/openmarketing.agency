@@ -69,7 +69,8 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 
 | Step | Event |
 | --- | --- |
-| Copies the install command | `install_command_copied` (landing) |
+| Presses Get started on the website | `get_started_clicked` (landing) |
+| Copies the install command | `install_command_copied` (docs, and the end of a blog article) |
 | Installs and starts OMA | `cli_command_ran` (`install`), `stack_started` with `first_start` |
 | Creates the owner account | `owner_registered` |
 | Signs in to an AI provider, chooses a model | `provider_sign_in_started`, `provider_sign_in_finished`, `model_selected` |
@@ -77,6 +78,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | Research runs | `agent_task_finished` with `board = onboarding`, one for each `step` |
 | Reads the research and the plan | `onboarding_research_finished`, `onboarding_report_opened`, `$pageview` of `/onboarding/plan` |
 | Changes the plan | `onboarding_plan_change_requested`, `onboarding_plan_steered` |
+| Goes through the first campaign's steps | `campaign_setup_step`, one for each step |
 | Picks the first campaign, and it is set up | `onboarding_plan_confirmed`, `campaign_created`, `onboarding_finished` |
 | Answers what the campaign should use | `campaign_setup_answered` |
 | Connects tools and channels | `tool_sign_in_started`, `tool_connected`, `channel_connected`, `app_changed` |
@@ -118,12 +120,13 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`task_answered`, `task_changed`](#campaigns-and-tasks) | agent | The owner answered, commented on or stopped a task | `action`, `board` |
 | [`onboarding_plan_steered`](#campaigns-and-tasks) | agent | Guidance while the plan was being revised | none |
 | [`campaign_setup_answered`](#campaigns-and-tasks) | agent | The owner went through a picked campaign's setup questions | none |
+| [`listing_account_answered`, `human_check_opened`, `human_check_answered`, `own_browser_switched`, `saved_password_shown`, `sandbox_request_answered`](#helping-the-agents) | agent | The owner did what only a person can do or allow | see the section |
 | [`record_edited`, `file_uploaded`, `asset_deleted`, `wordpress_brand_applied`](#campaigns-and-tasks) | agent | Brand material and files | see the section |
 | [`agent_task_finished`](#agent_task_finished) | agent | An agent's run of a task ended | role, outcome, duration, model, tokens and cost |
 | [`onboarding_research_finished`, `onboarding_finished`](#onboarding_research_finished-and-onboarding_finished) | agent | The plan is ready; the campaigns picked first are set up | `campaigns`, `outcome`, `revisions` |
 | [`installation_active`](#installation_active) | agent | Once a day while OMA runs | campaigns, drafts, channels, tools, model |
 | [`ai_usage_daily`](#ai_usage_daily) | agent | Once a day for each model used | `provider`, `model`, tokens and cost |
-| [`owner_registered`](#account-and-chat) | console (server) | The owner account was created in the Console | `source` |
+| [`owner_registered`](#account-and-chat) | console (server), cli | The owner account was created | `source` |
 | [`user_signed_in`, `user_sign_in_failed`, `user_signed_out`](#account-and-chat) | console (server) | Signing in and out | none |
 | [`chat_message_sent`](#account-and-chat) | console (server) | A new chat message was sent | `campaign_chat`, `characters` |
 | [`chat_message_steered`](#account-and-chat) | console (server) | More was said while the agent was answering | `campaign_chat`, `characters` |
@@ -134,13 +137,18 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_skipped`](#onboarding) | console (server) | Project setup was skipped | none |
 | [`onboarding_plan_change_requested`](#onboarding) | console (server) | Changes to the plan were asked for | `files` |
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
+| [`campaign_setup_step`](#onboarding) | console (server) | A step of setting up a picked campaign was finished, refused or gone back from | `step`, `action`, the result |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
 | [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Settings → AI clients | `can_write`, `expires`, `enabled` |
 | [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
+| [`oma_update_started`, `backups_changed`](#ai-clients-and-settings) | console (server) | An update or a backup from Settings | `action` |
 | [`$exception`](#error-reports) | cli, agent, console | Something broke that OMA didn't expect, or a command stopped with an error | the error's class and place, `part`, `route`, `command`, `code` |
 | [`survey shown`, `survey sent`, `survey dismissed`](#the-survey) | console (server) | Home's one question about OMA | the survey's ID, a number from 1 to 5 |
 | [`$snapshot`](#recordings-of-the-websites) | docs, landing | A recorded visit | see the section |
-| [`install_command_copied`](#landing-page-and-docs-events) | landing | The install command was copied | `manager` |
+| [`get_started_clicked`](#landing-page-and-docs-events) | landing | A link to the quick start was pressed | `place` |
+| [`install_command_copied`](#landing-page-and-docs-events) | docs, landing | The install command was copied | `manager`, `place` |
+| [`blog_copied`](#landing-page-and-docs-events) | landing | Something in a blog article was copied | `what` |
+| [`newsletter_requested`](#landing-page-and-docs-events) | landing | The newsletter's sign-up button was pressed | `open` |
 | [`$pageview`](#what-posthog-js-adds-in-the-browser) | console, docs, landing | A page opened | see the section |
 | [`$pageleave`](#what-posthog-js-adds-in-the-browser) | console, docs, landing | A page was closed or left | see the section |
 | [`$autocapture`](#what-posthog-js-adds-in-the-browser) | console, docs, landing | A click, a changed field or a submitted form | see the section |
@@ -157,6 +165,7 @@ Names starting with `$` are PostHog's own; `posthog-js` sends them. The rest are
 | `oma_environment` | `production`, `development`, `testing` | all | See below |
 | `install_id` | UUID | cli, agent, console | The installation ID, the same as `distinct_id` |
 | `oma_version` | such as `1.2.3`, `dev`, `source` | cli, agent, console | The version of the side that sent it |
+| `oma_build` | nine characters, or `null` | cli | The commit the CLI was built from. Builds of `main` keep the last release's `oma_version`, and this tells them apart. `null` when it wasn't built by our CI |
 | `$lib` | `oma-cli`, `oma-agent`, `oma-console-server`, `web` | all | What sent it. `web` is `posthog-js` in a browser |
 | `distinct_id` | UUID | all | Who it is counted as |
 | `timestamp` | ISO time | all | When it happened, by the sender's clock |
@@ -203,7 +212,8 @@ Sent when a counted command ends, whether it worked or not.
 | `install`, `upgrade`, `uninstall`, `reconfigure`, `setup`, `register`, `reset-password`, `configure-agents`, `updates`, `versions`, `dev`, `dev-setup`, `dev-start`, `dev-clean` | none |
 | `start` | `agent`, `console`, `camofox`, `--foreground` |
 | `stop`, `restart` | `agent`, `console`, `camofox` |
-| `service`, `maintenance`, `camofox` | `enable`, `disable` |
+| `service`, `maintenance`, `sandbox`, `camofox` | `enable`, `disable` |
+| `backup` | `list`, `create`, `rollback`, `delete` |
 | `hosting` | `setup`, `enroll`, `sync`, `disable`, `start` |
 | `tunnel` | `start` |
 | `ingress` | `setup` |
@@ -340,7 +350,7 @@ answer. The events with a result are `model_selected`, `provider_sign_in_started
 | | `speed` | `standard`, `fast`, `ultrafast`, `auto`, `cold` or `null` |
 | | `new_key`, `own_endpoint` | Whether a key was entered, and whether a base URL is set. Neither is sent itself |
 | `provider_sign_in_started` | `provider` | Sign-in with an account instead of a key |
-| `provider_sign_in_finished` | `provider`, `result` | `approved`, `denied`, `expired` or `error` |
+| `provider_sign_in_finished` | `provider`, `result` | `approved`, `denied`, `expired` or `error`; `cancelled` only from **Sign in with Claude**, which counts as `anthropic` |
 | `provider_signed_out` | `provider` | |
 
 ### Channels and tools
@@ -405,8 +415,21 @@ A place on the calendar for a post nobody has written yet. Each has `kind` (`pos
 | `onboarding_plan_steered` | none | |
 | `campaign_setup_answered` | none | Not which answers |
 | `record_edited` | `record`, `knowledge` | `brand`, `playbook`, `campaign` or `agent`, and whether it was the brand's knowledge |
-| `file_uploaded` | `area` | `onboarding` or `chat`. Not the name, type or size |
+| `file_uploaded` | `area` | `onboarding`, `chat` or `campaign`. Not the name, type or size |
 | `asset_deleted`, `wordpress_brand_applied` | none | |
+
+### Helping the agents
+
+Where an agent needs a person: a sign-in, a check for humans, or a yes.
+
+| Event | Property | Meaning |
+| --- | --- | --- |
+| `listing_account_answered` | `action`, `play` | What the owner said about a directory's account: `password` (entered one) or `reset`. Not the password, the account or the site |
+| `human_check_opened`, `human_check_answered` | none | The owner opened a site that asks for a person, and sent OMA the result. Not the site or the code |
+| `own_browser_switched` | `enabled`, `play` | Whether the campaign's publisher browses with the owner's own Chrome sign-ins |
+| `saved_password_shown` | `kind` | A password OMA keeps was shown: `site`, `product` or `app`. Not which one |
+| `sandbox_request_answered` | `approved` | The owner's yes or no to something a sandboxed agent asked to run. Not the command |
+| | `state` | How it stands: `running`, `done`, `failed`, `refused`, `expired`, `unknown`, or `null` |
 
 ## What the agents do
 
@@ -471,7 +494,7 @@ and clicks, described under [What posthog-js adds in the browser](#what-posthog-
 
 | Event | Property | Meaning |
 | --- | --- | --- |
-| `owner_registered` | `source`: always `console` | The owner account was created on the Console's own page. `oma register` on the host shows up as `cli_command_ran` instead |
+| `owner_registered` | `source`: `console` or `cli` | The owner account was created on the Console's own page, or with `oma register` on the host. The CLI sends the second one, beside its `cli_command_ran` |
 | `user_signed_in` | none | A sign-in with email and password. The automatic sign-in right after registering isn't counted again |
 | `user_sign_in_failed` | none | A sign-in was refused. Not why, or for whom |
 | `user_signed_out` | none | |
@@ -492,6 +515,9 @@ and clicks, described under [What posthog-js adds in the browser](#what-posthog-
 | `onboarding_report_opened` | `report`: `brand`, `market`, `search`, `posts` or `playbook` | The full report behind a research card was opened. Sent by the browser |
 | `onboarding_plan_change_requested` | `files`: integer | How many files came with the request |
 | `onboarding_plan_confirmed` | `campaigns_left_out`: integer | How many proposed campaigns stayed ideas |
+| `campaign_setup_step` | `step` | `pick`, then `questions` (when the play asks any), `plan`, `agents`, `instructions` and `connect`, whose end starts the campaign |
+| | `action` | `done`, or `back` to the step before |
+| | `outcome`, `status` | `success` or `failure`, and the HTTP status: `500` for an error OMA didn't expect. Not the message, the answers or the instructions |
 
 The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-and-tasks),
 [`onboarding_research_finished` and `onboarding_finished`](#onboarding_research_finished-and-onboarding_finished).
@@ -512,6 +538,8 @@ The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-a
 | `console_url_changed` | none | Not the address |
 | `maintenance_switched` | `enabled` | Whether the Maintenance agent gets incidents |
 | `sandbox_switched` | `enabled` | The session sandbox was asked to go on or off in Settings |
+| `oma_update_started` | none | Update was pressed. Looking for one isn't counted. The end shows as a new `oma_version` on `stack_started` |
+| `backups_changed` | `action` | `create`, `rollback` or `delete`. Not which backup |
 
 ## Error reports
 
@@ -561,8 +589,15 @@ Console never records: `disable_session_recording` is set and it never loads Pos
 
 Code: `src/components/Analytics.tsx` in the `oma-landing` repo, and `oma-docs/lib/analytics.ts`.
 
-`install_command_copied` is the only event of our own here. Its `manager` is the tab that was open: `npm`, `pnpm`, `bun`,
-`pipx` or `uv`. The rest are the browser events below. Both sites send only from a production build.
+| Event | Property | Meaning |
+| --- | --- | --- |
+| `get_started_clicked` | `place` | Where the link to the quick start was: `header`, `hero` or `article` (the end of a blog article) |
+| `install_command_copied` | `manager` | `npm`, `pnpm`, `yarn`, `bun`, `deno`, `pipx`, `uv` or `pip`. The landing page shows only `npm` |
+| | `place` | `docs` or `article`. Events from before 29 December 2026 have none: they came from the homepage, which no longer shows the command |
+| `blog_copied` | `what` | What was copied from an article: `link` (its address), `prompt` (the request for a summary) or `robots.txt` (the tool's file). Never what was in it |
+| `newsletter_requested` | `open` | Whether sign-up was open. Not the address, and not whether it was accepted |
+
+The rest are the browser events below. Both sites send only from a production build, and nothing for a visitor who said no.
 
 ## What posthog-js adds in the browser
 
@@ -655,7 +690,8 @@ flags are off, and no extra PostHog script is loaded.
 
 Know these gaps before reading a chart:
 
-- **A first `oma install` that fails.** There is no installation ID yet, so nothing is sent.
+- **A first `oma install` that stops before it has made its folder**, such as when Docker isn't running. There is nowhere to keep
+  an installation ID, so nothing is sent. One that fails later is counted, with its [error report](#error-reports).
 - **A stack start that fails.** There is no `stack_started`, but `cli_command_ran` has `command = start` and
   `outcome = failure`.
 - **Read-only commands** such as `oma status` and `oma logs`, `oma analytics` itself, and anything run with `--help`.
@@ -665,6 +701,7 @@ Know these gaps before reading a chart:
 - **Changes the agents make with their own commands**, such as a mode the main agent sets when asked in a chat, aren't counted
   as the owner's. Creating, starting, pausing and deleting a campaign, drafts and approvals are counted however they happen.
 - **Files sent in parts**, because they are too big for one request, have no `file_uploaded`.
+- **Clicks inside the publisher's browser** while the owner does a step there, and **pictures picked for a post** from its card.
 - **An app's settings and domains.** Saving them has no event.
 - **AI usage of deleted sessions.** When deleting some lowers a model's total, that day has no `ai_usage_daily` for the model.
 - **An incident that stops OMA itself** may not get out before the process ends.

@@ -26,6 +26,8 @@ const build = await Bun.build({
     OMA_BUNDLED_CATALOG: JSON.stringify(catalog),
     OMA_RELEASE_KEYS: JSON.stringify(keys),
     OMA_BUILD_R2_PUBLIC_URL: JSON.stringify(r2Base),
+    // Builds of main keep the last release's version; the commit tells them apart. Only our own CI sets it.
+    OMA_BUILD_COMMIT: JSON.stringify((process.env.GITHUB_SHA ?? "").slice(0, 9)),
   },
   throw: false,
 });

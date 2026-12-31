@@ -13,6 +13,8 @@ import { NextRequest } from "next/server";
 import { routeShape, scrubEvent } from "../lib/shared/product-analytics";
 import { analyticsResponse, readAnalytics } from "../lib/server/settings/apps-http";
 import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/shared/product-analytics";
+import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
+import { countSetupStep } from "../lib/server/onboarding/setup-events";
 import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched, sandboxSwitched } from "../lib/server/settings/settings-events";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
@@ -213,4 +215,16 @@ test("a settings change is counted once it worked, by kind, and its handler stil
   assert.deepEqual(await change(aiClientsChanged, undefined, { method: "DELETE" }), [["mcp_key_revoked"]]);
   assert.deepEqual(aiClientsChanged({}, "DELETE", true), ["mcp_connection_revoked"]);
   assert.deepEqual(await change(maintenanceSwitched, undefined, { method: "GET" }), []);
+});
+
+test("each step of setting up a campaign is counted with how it went, never why in words", async () => {
+  const sent: unknown[] = [];
+  const capture = ((...event: unknown[]) => { sent.push(event); return Promise.resolve(true); }) as typeof captureServerEvent;
+  assert.equal(await countSetupStep({ step: "pick" }, async () => "kept", capture), "kept");
+  await countSetupStep({ step: "agents", action: "back" }, async () => undefined, capture);
+  const refused = new WorkspaceRequestError(409, "Acme’s plan isn’t finished.");
+  await assert.rejects(countSetupStep({ step: "connect" }, async () => { throw refused; }, capture), refused);
+  await assert.rejects(countSetupStep({ step: "plan" }, async () => { throw new TypeError("Acme"); }, capture), TypeError);
+  assert.deepEqual(sent, [["pick", "done", "success", 200], ["agents", "back", "success", 200], ["connect", "done", "failure", 409],
+    ["plan", "done", "failure", 500]].map(([step, action, outcome, status]) => ["campaign_setup_step", { step, action, outcome, status }]));
 });

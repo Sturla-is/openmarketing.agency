@@ -6,7 +6,7 @@ import { bundledCatalogApps } from '../src/app-manager/catalog/bundled';
 import { serveHostAppManager, type AppChange, type AppManagerBackend } from '../src/host-app-manager';
 import { incidentJournal, type IncidentChange } from '../src/incidents';
 import {
-  analyticsControl, analyticsIdentity, analyticsOptedOut, appEvent, commandEvent, ensureAnalyticsSetting, errorEvent, firstStart, incidentEvent,
+  analyticsControl, analyticsIdentity, analyticsOptedOut, appEvent, commandEvent, ensureAnalyticsSetting, errorEvent, firstStart, incidentEvent, ownerEvent,
   readAnalyticsSetting, sendUsageEvents, setAnalyticsEnabled, setAnalyticsEnvironment,
 } from '../src/product-analytics';
 
@@ -139,6 +139,13 @@ test('a command event names the command and one known word, never other argument
   expect(commandEvent(['start', '--help'], 'success', 1)).toBeNull();
   expect(commandEvent(['_agent-supervisor', 'x'], 'success', 1)).toBeNull();
   expect(commandEvent(['analytics', 'disable'], 'success', 1)).toBeNull();
+});
+
+test('an owner made on the host is counted like one made in the Console, once it worked', () => {
+  expect(ownerEvent(['register', '--email', 'owner@brand.example'], 'success')).toEqual({ event: 'owner_registered', properties: { source: 'cli' } });
+  expect(ownerEvent(['register'], 'failure')).toBeNull();
+  expect(ownerEvent(['register', '--help'], 'success')).toBeNull();
+  expect(ownerEvent(['reset-password'], 'success')).toBeNull();
 });
 
 test('an incident is counted when it opens and when it recovers, not on each repeat, and names only apps OMA ships', () => withOma(async oma => {

@@ -705,8 +705,8 @@ async function analyticsFirstRun(oma: string) {
  * most two seconds. */
 async function countCommand(argv: string[], outcome: CommandOutcome, started: number, { relayed, error }: { relayed: boolean; error: unknown }) {
   try {
-    const { commandEvent, errorEvent, sendUsageEvents } = await import('./product-analytics');
-    const events = [relayed ? null : commandEvent(argv, outcome, performance.now() - started), errorEvent(argv, error)].filter(event => event !== null);
+    const { commandEvent, errorEvent, ownerEvent, sendUsageEvents } = await import('./product-analytics');
+    const events = [relayed ? null : commandEvent(argv, outcome, performance.now() - started), relayed ? null : ownerEvent(argv, outcome), errorEvent(argv, error)].filter(event => event !== null);
     if (!events.length) return;
     const dir = stackProjectDirectory();
     await sendUsageEvents(join(dir, '.oma'), events, { version, checkout: Boolean(isCheckout(dir)) });
@@ -725,7 +725,8 @@ if (import.meta.main) {
   catch (error) { console.error(`oma: ${error instanceof Error ? error.message : String(error)}`); process.exitCode = 1; outcome = 'failure'; failure = error; }
   // Ctrl+C is how a foreground command ends, not a failure.
   if (process.exitCode && process.exitCode !== 0) outcome = [130, 143].includes(Number(process.exitCode)) ? 'stopped' : 'failure';
-  if (argv[0] === 'install' && outcome === 'success' && !argv.includes('--help')) {
+  // Also after a first install that failed, once it had made its folder: where that stops is what we need to know.
+  if (argv[0] === 'install' && outcome !== 'stopped' && !argv.includes('--help')) {
     try { await analyticsFirstRun(join(stackProjectDirectory(), '.oma')); } catch { /* not an installation directory */ }
   }
   await countCommand(argv, outcome, started, { relayed, error: failure });
