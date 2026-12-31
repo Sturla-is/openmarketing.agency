@@ -66,6 +66,8 @@ async function run(request: StartRequest, stopped: AbortSignal) {
   folders(at, identity);
   const old = await stopLeftovers({ dir }, log);
   if (old) log(`Stopped ${old} processes that an earlier run left behind.`);
+  // Before anything of the agents runs: their setup may already send usage data.
+  await markUsageData(at.oma, desktop).catch(error => log(`The usage data isn't marked: ${words(error)}`));
 
   const supervisor = createForegroundSupervisor<Part>();
   let host: ReturnType<typeof serveHost> | undefined, watch: ReturnType<typeof setInterval> | undefined;
@@ -126,7 +128,6 @@ async function run(request: StartRequest, stopped: AbortSignal) {
     }
     await startBrowser().catch(error => { stopped.throwIfAborted(); log(`The agents have no browser: ${words(error)}`); });
     stopped.throwIfAborted();
-    await markUsageData(at.oma, desktop).catch(error => log(`The usage data isn't marked: ${words(error)}`)); // Before a part can send any.
     host = serveHost({ port: ports.appManager, credentials: await agent.appManagerCredentials(), brokerKey: sandbox.hostKey, desktop, oma: at.oma });
 
     say({ event: 'stage', stage: 'agents' });
