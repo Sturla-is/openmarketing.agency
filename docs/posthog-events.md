@@ -118,6 +118,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`campaign_start_refused`](#campaigns-and-tasks) | agent | A campaign couldn't start | `missing_model`, `play`, the result |
 | [`campaign_instructions_changed`, `campaign_plan_edited`, `campaign_plan_question_asked`, `monitoring_plan_requested`, `agent_schedule_changed`, `app_login_changed`](#campaigns-and-tasks) | agent | The owner steered a campaign | see the section |
 | [`task_answered`, `task_changed`](#campaigns-and-tasks) | agent | The owner answered, commented on or stopped a task | `action`, `board` |
+| [`onboarding_plan_change_requested`](#campaigns-and-tasks) | agent | Changes to the plan were asked for | none |
 | [`onboarding_plan_steered`](#campaigns-and-tasks) | agent | Guidance while the plan was being revised | none |
 | [`campaign_setup_answered`](#campaigns-and-tasks) | agent | The owner went through a picked campaign's setup questions | none |
 | [`listing_account_answered`, `human_check_opened`, `human_check_answered`, `own_browser_switched`, `saved_password_shown`, `sandbox_request_answered`](#helping-the-agents) | agent | The owner did what only a person can do or allow | see the section |
@@ -135,7 +136,6 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_question_answered`](#onboarding) | console (server) | The agent's question during setup was answered | none |
 | [`onboarding_report_opened`](#onboarding) | console (browser) | A research report was opened | `report` |
 | [`onboarding_skipped`](#onboarding) | console (server) | Project setup was skipped | none |
-| [`onboarding_plan_change_requested`](#onboarding) | console (server) | Changes to the plan were asked for | `files` |
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`campaign_setup_step`](#onboarding) | console (server) | A step of setting up a picked campaign was finished, refused or gone back from | `step`, `action`, the result |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
@@ -412,6 +412,7 @@ A place on the calendar for a post nobody has written yet. Each has `kind` (`pos
 | `app_login_changed` | `action`, `play` | The test account for the owner's product: `saved`, `removed` or `not_needed` |
 | `task_answered` | `action`, `board` | `choose` (picked an option) or `answer` (wrote one). `board` is `onboarding`, `campaign` or `other` |
 | `task_changed` | `action`, `board` | `comment`, `stop`, `complete` or `archive` |
+| `onboarding_plan_change_requested` | none | Not what was asked. Versions from 25 December 2026 until this was moved to the agent didn't send it |
 | `onboarding_plan_steered` | none | |
 | `campaign_setup_answered` | none | Not which answers |
 | `record_edited` | `record`, `knowledge` | `brand`, `playbook`, `campaign` or `agent`, and whether it was the brand's knowledge |
@@ -513,13 +514,12 @@ and clicks, described under [What posthog-js adds in the browser](#what-posthog-
 | `onboarding_skipped` | none | Project setup was skipped |
 | `onboarding_question_answered` | none | The agent asked something during setup and got an answer |
 | `onboarding_report_opened` | `report`: `brand`, `market`, `search`, `posts` or `playbook` | The full report behind a research card was opened. Sent by the browser |
-| `onboarding_plan_change_requested` | `files`: integer | How many files came with the request |
 | `onboarding_plan_confirmed` | `campaigns_left_out`: integer | How many proposed campaigns stayed ideas |
 | `campaign_setup_step` | `step` | `pick`, then `questions` (when the play asks any), `plan`, `agents`, `instructions` and `connect`, whose end starts the campaign |
 | | `action` | `done`, or `back` to the step before |
 | | `outcome`, `status` | `success` or `failure`, and the HTTP status: `500` for an error OMA didn't expect. Not the message, the answers or the instructions |
 
-The agent sends the rest of onboarding: [`onboarding_plan_steered`](#campaigns-and-tasks),
+The agent sends the rest of onboarding: [`onboarding_plan_change_requested` and `onboarding_plan_steered`](#campaigns-and-tasks),
 [`onboarding_research_finished` and `onboarding_finished`](#onboarding_research_finished-and-onboarding_finished).
 
 ### AI clients and settings

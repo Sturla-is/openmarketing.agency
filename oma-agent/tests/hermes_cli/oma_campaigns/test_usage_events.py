@@ -90,6 +90,7 @@ ROUTES = [
      ("task_changed", {"action": "stop", "board": "onboarding"})),
     ("PUT", "/workspace/brands/acme/knowledge", {"text": "Acme"}, ("record_edited", {"record": "brand", "knowledge": True})),
     ("POST", "/workspace/chat-files", {"name": "acme.pdf", "content": "acme"}, ("file_uploaded", {"area": "chat"})),
+    ("POST", "/workspace/onboarding/changes", {"text": "Acme"}, ("onboarding_plan_change_requested", {})),
     ("POST", "/workspace/onboarding/steer", {"text": "Acme"}, ("onboarding_plan_steered", {})),
     ("POST", "/workspace/onboarding/answers", {"campaignId": "acme", "answers": {"acme": ["acme"]}}, ("campaign_setup_answered", {})),
     ("POST", "/workspace/agents/claude-sign-in", {"action": "start"},
