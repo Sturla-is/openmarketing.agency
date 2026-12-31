@@ -61,6 +61,8 @@ cd oma-desktop/packaging; npm ci
 npm run build -- --source <branch, tag or commit>
 ```
 
+Or let GitHub do it: **Actions → Desktop packaging → Run workflow**, with "Microsoft Store package". The package is then under Artifacts for 7 days.
+
 The result is `build/dist/OMA-<version>-x64.appx`. The last step has the name `store` in place of `dmg`; all the others are as on a Mac. [WINDOWS.md](../WINDOWS.md)
 says what the app doesn't have yet.
 
