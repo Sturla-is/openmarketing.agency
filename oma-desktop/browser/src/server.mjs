@@ -2,7 +2,7 @@
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, renameSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { totalmem } from 'node:os';
@@ -36,6 +36,7 @@ export class CamofoxServer {
   #family = [];
   /** Those of a server that has ended, until it is certain that nothing of it runs any more. */
   #left; #clearing;
+  #log;
   port; error; onCrash = () => {};
 
   /** @param {{ window: boolean, folder: string, logs?: string, serverFolder: string, browserFolder: string, node: string, key: string, gate: number, system: object, reads?: string[], idle?: object, environment?: object, log?: Function, prepare?: Function, spawn?: Function, stopMs?: number, patience?: number }} options */
@@ -105,7 +106,8 @@ export class CamofoxServer {
       ...launch.environment, ...environment } });
     if (!child.pid) throw (await once(child, 'error'))[0];
     this.#child = child; this.port = port; this.#family = []; this.#up = false;
-    const file = createWriteStream(join(logs, `camofox-${this.name}.log`), { flags: 'w', mode: 0o600 }), says = [child.stdout, child.stderr];
+    this.#log = join(logs, `camofox-${this.name}`);
+    const file = createWriteStream(`${this.#log}.log`, { flags: 'w', mode: 0o600 }), says = [child.stdout, child.stderr];
     for (const from of says) from.on('error', () => {}).pipe(file, { end: false });
     // A full disk, for example. Somebody must go on reading, or the server waits for that.
     file.on('error', (error) => { this.options.log?.(`No log of the ${this.name} browser: ${error.message}`); for (const from of says) from.resume(); });
@@ -172,6 +174,8 @@ export class CamofoxServer {
     if (this.#stopping || !this.#up) return; // told to end, or it never ran: another program had its port, for example
     this.#crashes = [...this.#crashes.slice(-CRASHES), Date.now()];
     this.options.log?.(`The ${this.name} browser stopped by itself (${how}).`);
+    // The next start empties the log, and this one may say why. Only that of the last crash is kept.
+    try { renameSync(`${this.#log}.log`, `${this.#log}.old.log`); } catch { /* there was none */ }
     this.onCrash();
   }
 

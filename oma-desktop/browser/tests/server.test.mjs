@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { CamofoxServer, memoryMb } from '../src/server.mjs';
 
 const FAKE = `const http = require('node:http');
 const server = http.createServer((request, response) => {
-  if (request.url === '/crash') process.exit(7);
+  if (request.url === '/crash') { console.log('last words of ' + process.pid); process.exit(7); }
   response.end(JSON.stringify(request.url === '/env' ? process.env : { ok: true, browserRunning: true }));
 });
 if (process.env.DIES) setTimeout(() => process.exit(1), Number(process.env.DIES));
@@ -63,6 +63,27 @@ test('tells about a crash, and rests after several', async () => {
     assert.equal(crashes, time);
   }
   await assert.rejects(server.ensure(), /stopped several times/);
+});
+
+test('the log of the last crash stays, also after later starts and stops, and there is only one', { timeout: 20_000 }, async () => {
+  const server = make(), { folder } = server.options;
+  const words = (name) => readFileSync(join(folder, `camofox-background.${name}`), 'utf8').match(/last words of \d+/g);
+  const crash = async () => {
+    await server.ensure();
+    const { pid } = server;
+    await ask(server, '/crash').catch(() => {});
+    while (server.running) await pause(20);
+    await server.over();
+    return [`last words of ${pid}`];
+  };
+  const first = await crash();
+  for (let time = 0; time < 2; time++) { await server.ensure(); await server.stop(); }
+  assert.deepEqual(words('old.log'), first);
+  const second = await crash();
+  await server.ensure();
+  assert.deepEqual([words('old.log'), words('log')], [second, null]);
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith('.log')).sort(), ['camofox-background.log', 'camofox-background.old.log']);
+  await server.stop();
 });
 
 test('of the browser\'s processes only those that outlive the server get a signal, and no stranger does', async (t) => {

@@ -43,15 +43,16 @@ export class Front {
   #pages = new Map();
   /** identity -> requests under way */
   #busy = new Map();
+  /** identity -> { message, until }: why its window didn't open */
   #errors = new Map();
   /** Our own requests to a server, which the end of the app cuts off. */
   #asks = new Set();
   #timer; #ending = false;
   lastUse = 0;
 
-  /** @param {{ key: string, background: object, window: object, system: object, doneMs?: number, busyMs?: number, releaseMs?: number, log?: Function }} options */
-  constructor({ key, background, window, system, doneMs = 600_000, busyMs = 60_000, releaseMs = 20_000, log = () => {} }) {
-    Object.assign(this, { key: Buffer.from(key), background, window, system, doneMs, busyMs, releaseMs, log });
+  /** @param {{ key: string, background: object, window: object, system: object, doneMs?: number, busyMs?: number, releaseMs?: number, failedMs?: number, log?: Function }} options */
+  constructor({ key, background, window, system, doneMs = 600_000, busyMs = 60_000, releaseMs = 20_000, failedMs = 60_000, log = () => {} }) {
+    Object.assign(this, { key: Buffer.from(key), background, window, system, doneMs, busyMs, releaseMs, failedMs, log });
     this.server = createServer((request, response) => this.#answer(request, response).catch((error) => {
       this.log(`Browser request failed: ${error.message}`);
       if (!response.headersSent) json(response, 503, { error: error.message, code: 'browser_unavailable', retryable: true });
@@ -236,9 +237,10 @@ export class Front {
     return json(response, 200, this.state(identity));
   }
 
+  /** With why the window didn't open, for `failedMs`: that belongs to this try, not to a card that comes later. Several ask, so it doesn't end with the first. */
   state(identity) {
     const state = this.#windows.get(identity)?.state ?? 'closed', error = this.#errors.get(identity);
-    return { state, ...(error ? { error } : {}) };
+    return { state, ...(error && Date.now() < error.until ? { error: error.message } : {}) };
   }
 
   windows() {
@@ -259,7 +261,7 @@ export class Front {
     try {
       await this.#move(identity, mine, () => this.#show(identity, mine, url));
     } catch (error) {
-      this.#errors.set(identity, error.message);
+      this.#errors.set(identity, { message: error.message, until: Date.now() + this.failedMs });
       await this.#lastWindow();
       throw error;
     }

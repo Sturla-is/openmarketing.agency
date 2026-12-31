@@ -92,7 +92,7 @@ async function fresh() {
   owners = new Map(); shown = [];
   [background, window] = [new Fake('background'), new Fake('window')];
   const system = { browserPid: async (pid) => pid, bringToFront: async () => shown.push('front'), hide: async () => shown.push('hide') };
-  front = new Front({ key: KEY, background, window, system, doneMs: 500, releaseMs: 1500 });
+  front = new Front({ key: KEY, background, window, system, doneMs: 500, releaseMs: 1500, failedMs: 800 });
   fronts.push([front, background, window]);
   front.server.listen(0, '127.0.0.1');
   await once(front.server, 'listening');
@@ -155,6 +155,16 @@ test('a window that can\'t open leaves the role in the background, and says why'
   while (front.state(user).state === 'opening') await pause(20);
   assert.deepEqual((await ask('GET', `/oma/window?userId=${user}`)).body, { state: 'closed', error: 'no browser' });
   assert.equal((await ask('POST', `/tabs/${mine}/click`, { userId: user })).body.on, 'background');
+});
+
+test('that a window didn\'t open is said for a while, however often somebody asks, and not on a later card', async () => {
+  const state = async () => (await ask('GET', `/oma/window?userId=${user}`)).body;
+  await open(user);
+  window.fail = true;
+  await assert.rejects(front.open(user), /no browser/);
+  for (let look = 0; look < 4; look++) { assert.deepEqual(await state(), { state: 'closed', error: 'no browser' }); await pause(50); }
+  await pause(800);
+  assert.deepEqual(await state(), { state: 'closed' });
 });
 
 test('two roles can have a window, and the last one closes the browser', async () => {
