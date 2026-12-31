@@ -6,6 +6,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { SendToOmaMark } from "../app/(console)/(workspace)/approvals/send-to-oma-mark";
 import { TickCheck } from "../app/(console)/(workspace)/approvals/tick-check";
 import { tickAddress, type OnSite, type SiteCheck } from "../lib/publications/send-to-oma";
 
@@ -74,4 +75,10 @@ test("a check without a box asks for no tick", () => {
 test("a form on another site's address says so", () => {
   const { step } = card({ ...withBox, pages: ["https://forms.example/embed/42", "https://forms.example/robots.txt"] });
   assert.match(step(/^Open toolhub\.example/), /forms\.example/);
+});
+
+test("a computer's card says how the bookmark gets OMA's logo, and a phone's has no bar to show one", () => {
+  const words = (phone: boolean) => renderToStaticMarkup(createElement(SendToOmaMark, { phone })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(words(false), /OMA’s logo.*Save the file.*chrome:\/\/bookmarks.*“Import bookmarks”.*delete the folder “Imported”/);
+  assert.doesNotMatch(words(true), /logo/);
 });
