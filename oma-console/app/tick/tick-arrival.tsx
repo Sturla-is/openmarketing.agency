@@ -13,7 +13,7 @@ import type { Tick } from "@/lib/server/agent/agent-ticks";
 const LOOK_MS = 1500;
 
 /** Why there is no tick: in words, and with what helps next. */
-type Problem = { text: string; signIn?: boolean; other?: string };
+type Problem = { text: string; signIn?: boolean; open?: { page: string; again: boolean } };
 
 async function readTicks(): Promise<Tick[]> {
   const response = await fetch("/api/ticks", { cache: "no-store" }).catch(() => null);
@@ -30,7 +30,7 @@ async function send({ page, codes }: BroughtTick): Promise<Tick | Problem> {
   if (response?.status === 401) return { text, signIn: true };
   // Nothing OMA waits for came from that page: it had no box, or the site dropped what the bookmark needs. Another one helps.
   const next = response?.status === 404 || response?.status === 422 ? nextTry(await readTicks(), { page, codes }) : undefined;
-  return next ? { text: next.text, other: next.page } : { text };
+  return next ? { text: next.text, open: next } : { text };
 }
 
 const titles: Record<Tick["state"], string> = {
@@ -90,9 +90,10 @@ export function TickArrival() {
       {tick && tickOver(tick) && tick.state !== "sent" && " You can close this tab."}</p>
     {tick?.state === "sent" && <ClosesItself />}
     {!busy && <div className="tick-ways">
-      {problem?.other && <Cushion asChild tone="coal" size="sm"><a href={problem.other}>Open the next page</a></Cushion>}
+      {problem?.open && <Cushion asChild tone="coal" size="sm"><a href={problem.open.page}>
+        {problem.open.again ? "Open the page again" : "Open the next page"}</a></Cushion>}
       {problem?.signIn && <Cushion asChild tone="coal" size="sm"><Link href="/login">Sign in</Link></Cushion>}
-      {problem?.other || problem?.signIn ? <Link href="/approvals">Approvals</Link>
+      {problem?.open || problem?.signIn ? <Link href="/approvals">Approvals</Link>
         : <Cushion asChild tone="coal" size="sm"><Link href="/approvals">Back to Approvals</Link></Cushion>}
     </div>}
   </div>;

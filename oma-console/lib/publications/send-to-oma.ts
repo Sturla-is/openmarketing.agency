@@ -13,7 +13,7 @@ export const bookmarkName = "Send to OMA";
 /** Where the bookmark brings a code, behind the "#" as well: it reaches OMA only in the request the page then makes. */
 export const tickPath = "/tick";
 /** Raised whenever the bookmark's code below changes: a browser keeps the code it was given, so its owner has to add the new one. */
-const markVersion = 3;
+const markVersion = 4;
 
 export type OnSite = NonNullable<BrowserStep["tick"]>;
 export type SiteCheck = OnSite["check"];
@@ -24,6 +24,9 @@ export function tickAddress(url: string, { kind, sitekey, action, cdata, enterpr
   address.hash = `oma=${encodeURIComponent(JSON.stringify([kind, sitekey, action, cdata, enterprise, invisible, score]))}`;
   return address.href;
 }
+
+/** There is nothing to tick: the check scores the browser, or looks at it without showing a box. */
+export const onlyPress = ({ score, invisible }: Pick<SiteCheck, "score" | "invisible">) => score || invisible;
 
 /** A page every site has, with no form on it and no sign-in before it. */
 export const isPlain = (page: string) => /^\/(robots\.txt)?$/.test(URL.parse(page)?.pathname ?? "");
@@ -38,7 +41,7 @@ export function pageAfter({ pages, check }: Pick<OnSite, "pages" | "check">, pag
   return tickAddress(at < 0 ? pages.find(isPlain) ?? pages[1] : pages[(at + 1) % pages.length], check);
 }
 
-type Waiting = Pick<Tick, "site" | "state" | "pages" | "check">;
+type Waiting = Pick<Tick, "site" | "state" | "pages" | "tried" | "check">;
 
 /** The check a press was meant for that brought nothing for it: the one on that site, or else the one the owner just opened. A
  *  site that sends their browser to its sign-in drops the "#" part, and its sign-in can be on another name. */
@@ -48,15 +51,25 @@ function meantTick(ticks: Waiting[], page: string) {
   return here.find(opened) ?? here[0] ?? ticks.find(opened);
 }
 
-/** What the owner does next when `page` gave their bookmark nothing OMA can use: the words, and the page to open. */
-export function nextTry(ticks: Waiting[], { page, codes }: Pick<BroughtTick, "page" | "codes">): { text: string; page: string } | undefined {
+/** What the owner does next when `page` gave their bookmark nothing OMA can use: the words, and the page to open. `again`: it is
+ *  the same one, because they have seen them all. */
+export function nextTry(ticks: Waiting[], { page, codes }: Pick<BroughtTick, "page" | "codes">): { text: string; page: string; again: boolean } | undefined {
   const meant = meantTick(ticks, page);
-  const next = meant && pageAfter(meant, page);
-  if (!next) return undefined;
+  if (!meant) return undefined;
+  const { pages, tried, check } = meant, quiet = onlyPress(check);
+  const at = pages.findIndex((own) => place(own) === place(page));
+  const same = tickAddress(pages[Math.max(at, 0)], check), next = pageAfter(meant, page) ?? same;
   const there = `Open the next one and press “${bookmarkName}” there`;
-  if (Object.keys(codes).length) return { text: siteOf(page) === siteOf(next) ? `That was another box than the one OMA needs. ${there}: it shows up.`
-    : `That was a box on ${siteOf(page)}. OMA needs the one on ${siteOf(next)}. ${there}.`, page: next };
-  return { text: meant.check.score ? `That page gave OMA nothing. ${there}.` : `That page had no box to tick. ${there}: the box shows up.`, page: next };
+  if (Object.keys(codes).length) return { again: false, page: next, text: siteOf(page) === siteOf(next)
+    ? `That was another box than the one OMA needs. ${there}: it shows up.`
+    : `That was a box on ${siteOf(page)}. OMA needs the one on ${siteOf(next)}. ${there}.` };
+  if (pages.length > 1 && at < pages.length - 1) return { again: false, page: next,
+    text: quiet ? `That page gave OMA nothing. ${there}.` : `That page showed no box. ${there}${tried ? ": the box shows up" : ""}.` };
+  const site = siteOf(pages[0]), skip = `Still ${quiet ? "nothing" : "no box"}? Press Skip on the card in Approvals, and OMA goes on without ${site}.`;
+  return { again: true, page: same, text: tried
+    ? `${quiet ? "That page works" : "The box came up there for OMA"}, so something in your browser blocks it, such as an ad blocker or Brave’s Shields. `
+      + `Switch that off for ${site}, open the page again and press “${bookmarkName}”. ${skip}`
+    : `OMA couldn’t try that page first, so it may not work there. Switch off any ad blocker for ${site} and try once more. ${skip}` };
 }
 
 // Text, because it runs in the site's page, where nothing can be imported. Lines are joined before use, so every statement
@@ -65,12 +78,14 @@ export function nextTry(ticks: Waiting[], { page, codes }: Pick<BroughtTick, "pa
 // - a box ticked on the page itself is taken as it is, also when the page keeps its code out of the usual field, and without
 //   either OMA says what to do next;
 // - reCAPTCHA v3 keeps the page's own score in its badge, in the same field: that is no tick;
-// - a check that only scores gives its code to the press itself, so there is nothing to draw;
+// - a check that only scores gives its code to the press itself, so there is nothing to draw, and an invisible one may show
+//   pictures but no box: for both the card says that there is nothing to tick;
 // - a site's own open dialog would keep clicks from everything else, so it is closed;
 // - hCaptcha draws only inside the page's body, so for it the card hangs there;
 // - a page can keep the check out, by its script's address or as a whole. One with a box of its own is ticked itself, and for
 //   any other OMA hears that and opens the next page;
 // - the card says that its box is loading, because an empty card looks broken;
+// - an ad blocker can stop the box without the page hearing of it, so the card always has a way on: OMA says what helps;
 // - the puzzle pictures of reCAPTCHA and hCaptcha open beside the box at z-index 2000000000 and up, so this stays below.
 const source = String.raw`(() => {
   const names = { turnstile: 'cf-turnstile-response', recaptcha: 'g-recaptcha-response', hcaptcha: 'h-captcha-response' };
@@ -86,18 +101,20 @@ const source = String.raw`(() => {
   try { if (location.hash.startsWith('#oma=')) ask = JSON.parse(decodeURIComponent(location.hash.slice(5))); } catch { ask = null; }
   if (!ask || (codes[ask[0]] && !ask[6])) { send(codes); return; }
   const [kind, sitekey, action, cData, enterprise, invisible, score] = ask;
+  const quiet = score || invisible;
   document.getElementById('oma-tick')?.remove();
   for (const open of document.querySelectorAll('dialog[open]')) open.close();
   const make = (parent, tag, css, text) => { const el = document.createElement(tag); el.style.cssText = css; if (text) el.textContent = text; parent.append(el); return el; };
   const back = make(kind === 'hcaptcha' ? document.body : document.documentElement, 'div', 'position:fixed;inset:0;z-index:1999999999;display:grid;place-items:center;background:rgba(10,37,48,.6);font:16px/1.5 system-ui,sans-serif');
   back.id = 'oma-tick';
   const card = make(back, 'div', 'box-sizing:border-box;width:min(360px,96vw);padding:24px 20px;border-radius:18px;background:#fff;color:#14232e;text-align:left');
-  make(card, 'div', 'font-size:20px;font-weight:700', score ? 'Nothing to tick here' : 'Tick this box');
-  const say = make(card, 'div', 'margin:4px 0 16px', score ? 'OMA gets what it needs from this page by itself.' : 'OMA gets your tick and sends the form.');
-  const loading = make(card, 'div', 'min-height:66px;color:#5b6a72', score ? 'One moment…' : 'The box is loading…');
+  make(card, 'div', 'font-size:20px;font-weight:700', quiet ? 'Nothing to tick here' : 'Tick this box');
+  const say = make(card, 'div', 'margin:4px 0 16px', quiet ? 'OMA gets what it needs by itself. If pictures come up, pick the right ones.' : 'OMA gets your tick and sends the form.');
+  const loading = make(card, 'div', 'min-height:66px;color:#5b6a72', quiet ? 'One moment…' : 'The box is loading…');
   const place = make(card, 'div', '');
-  const close = make(card, 'button', 'margin-top:16px;padding:0;border:0;background:none;color:#5b6a72;font:inherit;text-decoration:underline;cursor:pointer', 'Close');
-  close.onclick = () => { back.remove(); };
+  const link = (text, go) => { make(card, 'button', 'margin:16px 16px 0 0;padding:0;border:0;background:none;color:#5b6a72;font:inherit;text-decoration:underline;cursor:pointer', text).onclick = go; };
+  link(quiet ? 'Nothing after a few seconds?' : 'No box after a few seconds?', () => { send({}); });
+  link('Close', () => { back.remove(); });
   const failed = () => {
     if (score || invisible || !document.querySelector('.cf-turnstile,.g-recaptcha,.h-captcha,[name^="cf-turnstile-response"],[name^="g-recaptcha-response"],[name^="h-captcha-response"]')) { send({}); return; }
     loading.remove();
@@ -119,7 +136,7 @@ const source = String.raw`(() => {
     try {
       const widget = checks.render(place, options);
       if (widget === undefined) return false;
-      loading.remove();
+      if (!quiet) loading.remove();
       if (options.size) checks.execute(widget);
       return true;
     } catch { return false; }
