@@ -3,11 +3,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { ComputerShareSettings } from "@/components/settings/computer-share-settings";
 import { SandboxSettings } from "@/components/settings/sandbox-settings";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import { StandaloneModelSettings } from "@/components/settings/standalone-model-settings";
 import { requireUser } from "@/lib/auth/dal";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { readComputerShare } from "@/lib/server/desktop/heavy-work";
 import { readMaintenance } from "@/lib/server/settings/apps-http";
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 import { isDesktop } from "@/lib/server/shared/desktop";
@@ -44,9 +46,19 @@ async function AgentSettings() {
   </>;
 }
 
+/** Only the desktop app asks this. It is read apart from the agents, so it is there while they still start. */
+async function ComputerShare() {
+  await requireUser();
+  const share = await readComputerShare();
+  return share === undefined ? null : <ComputerShareSettings key={share} saved={share} />;
+}
+
 export default function AgentSettingsPage() {
   return (
     <SettingsPage current="agents">
+      <Suspense fallback={null}>
+        <ComputerShare />
+      </Suspense>
       <Suspense fallback={<SettingsBodySkeleton label="Loading agent settings…" />}>
         <AgentSettings />
       </Suspense>
