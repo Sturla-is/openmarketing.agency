@@ -58,6 +58,11 @@ def open_link(row):
     return None if ".tiktok.com/" in link else link or None
 
 
+def id_of(platform, row):
+    """What find.json calls the video: a Reel has a number too, but its link and our lists use the short code."""
+    return str((row.get("id") if platform == "tiktok" else row.get("shortcode")) or "")
+
+
 def tiktok(words, order):
     return "tiktok", words, read("TIKTOK_SEARCH_KEYWORD", query=words, sort_by=order, date_posted=WANT["window"])
 
@@ -74,7 +79,7 @@ def main():
         for platform, words, rows in (job.result() for job in jobs):
             for row in rows or []:
                 name = row.get("author") or row.get("authorHandle") or row.get("username")
-                video = str((row.get("id") if platform == "tiktok" else row.get("shortcode")) or "")
+                video = id_of(platform, row)
                 if not (name and video):
                     continue
                 item = found.setdefault((platform, video), {
@@ -93,10 +98,11 @@ def main():
         for (platform, name), rows in zip(names, pool.map(lambda n: read(tools[n[0]], handle=n[1]), names)):
             if rows is not None:
                 for r in rows:
-                    if (platform, str(r.get("id"))) in found:
-                        found[platform, str(r["id"])]["clip"] = found[platform, str(r["id"])]["clip"] or open_link(r)
+                    known = found.get((platform, id_of(platform, r)))
+                    if known:
+                        known["clip"] = known["clip"] or open_link(r)
                 accounts[f"{platform}:{name.lower()}"] = [
-                    [str((r.get("id") if platform == "tiktok" else r.get("shortcode")) or ""), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))]
+                    [id_of(platform, r), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))]
                     for r in rows]
     return {"search": WANT["search"], "videos": list(found.values()), "accounts": accounts, "failed": failed,
             "calls": calls[0], "cost_usd": round(spent[0], 5)}
