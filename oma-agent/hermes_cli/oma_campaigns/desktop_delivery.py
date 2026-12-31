@@ -640,6 +640,12 @@ def follow_up_later(unlocked: ExitStack, home: Path, campaign_id: str, config: d
     unlocked.push(run)
 
 
+def found_from(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
+    """When a post that this run only looked for went out: while the run that sent it held the claim. None for one that this
+    run sent itself."""
+    return row["updated_at"] if send_state(conn, row) in (LOOKING, ASKED) else None
+
+
 def _published_by_owners_word(conn: sqlite3.Connection, row: sqlite3.Row, seen: dict) -> None:
     # It went out while its run held the claim, and not when the owner said so.
     result = {**seen, "note": "You said that this one is out.", "published_at": row["updated_at"]}

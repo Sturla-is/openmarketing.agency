@@ -467,6 +467,23 @@ def test_a_crash_after_the_send_is_looked_up_and_never_sent_again(home, clock, r
     assert run() == [] and run.accounts.sends() == Counter({"Hello": 1} if found else {})
 
 
+def test_a_post_that_a_later_look_finds_keeps_the_time_it_went_out(home, clock, run):
+    post, publisher = start(home, clock, run)
+    publisher.claim()
+    sent_at = clock[0]
+    run.accounts.fault = "after"
+    with pytest.raises(Crash):
+        publisher.call("TWITTER_CREATION_OF_A_POST", "Hello")
+    run.accounts.fault = None
+    stop_run(post["task_id"])
+    clock[0] += timedelta(hours=4)  # the computer slept
+    recover_publication_handoffs(home)
+    [publisher] = run()
+    assert publisher.claim()["only_look"]
+    found = publisher.work()
+    assert found["status"] == "published" and datetime.fromisoformat(found["result"]["published_at"]) == sent_at
+
+
 @pytest.mark.parametrize("fault", ["lost, live", "lost, not live"])
 def test_a_lost_connection_lets_the_same_run_only_look(home, clock, run, fault):
     post, publisher = start(home, clock, run)
@@ -1520,6 +1537,9 @@ def test_control_mode_looks_too(home, clock, run, bundle):
     ("terminal", {"command": "echo $$'a\\'; npx poster 'x'"}, True),
     ("terminal", {"command": "printf $'it\\'s out' > note.txt; echo 'done'"}, False),
     ("something_new", {}, True),
+    *((name, {}, False) for name in ("todo_list", "memory", "skill_view", "skills_list", "kanban_block", "vision_analyze")),
+    # A connector's tool whose name only starts like one of the agent's own.
+    *((f"mcp__composio__{name}", {}, True) for name in ("TODOIST_CREATE_TASK", "MEMORYSTORE_ADD_NOTE", "SKILLSHARE_PUBLISH_CLASS")),
 ])
 def test_what_counts_as_a_call_that_could_send(tool, args, sends):
     assert bool(send_guard._sends(tool, args)) is sends

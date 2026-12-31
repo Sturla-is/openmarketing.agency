@@ -1763,7 +1763,7 @@ def finish_publication(home: Path, campaign_id: str, agent_id: str, publication_
                     raise PublicationError(409, "Nobody answered on this card, so only the owner can drop it: ask them "
                                                 "on the card first, or record the error without dropped.")
                 result = {**recorded, "dropped_by": owner, "dropped_at": at}
-            result = {**result, "published_at": at} if status == "published" else result
+            result = {**result, "published_at": desktop_delivery.found_from(conn, row) or at} if status == "published" else result
             if result.get("next_step") == "sender_mismatch":
                 from .directory_web import mail_question
 

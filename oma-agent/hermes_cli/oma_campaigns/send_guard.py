@@ -37,9 +37,10 @@ NOT_YOURS = "Refused: another run delivers this publication now, so this one may
 NOT_NOTED = "Refused: OMA could not note that this publication goes out now. Nothing was sent. Try the same call again."
 
 # Tools of this computer that change nothing outside it.
-_LOCAL = re.compile(r"kanban_|todo|memory|skill|read_file|write_file|search_files|patch$|web_search|web_extract|vision_|"
-                    r"clarify|session_search|tool_search|tool_describe|"
-                    r"browser_(?:navigate|snapshot|scroll|back|vision|get_images)$", re.IGNORECASE)
+# Whole names, because a connector may have a TODOIST or a MEMORY tool. Its names are in capitals.
+_LOCAL = re.compile(r"(?:kanban_\w+|todo(?:_list)?|memory|skill(?:_view|_manage)?|skills_(?:list|search)|read_file|write_file|"
+                    r"search_files|patch|web_search|web_extract|vision_analyze|clarify|session_search|tool_search|"
+                    r"tool_describe|browser_(?:navigate|snapshot|scroll|back|vision|get_images))$")
 _READS = {"GET", "LIST", "SEARCH", "FIND", "FETCH", "READ", "RETRIEVE", "LOOKUP", "QUERY", "DESCRIBE", "SHOW", "VIEW",
           "COUNT", "TIMELINE", "INSIGHTS", "STATS", "CHECK", "DOWNLOAD"}
 _WRITES = {"CREATE", "PUBLISH", "SEND", "REPLY", "UPDATE", "DELETE", "ADD", "UPLOAD", "SUBMIT", "EDIT", "REMOVE", "SET",
