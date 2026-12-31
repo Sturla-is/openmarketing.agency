@@ -46,19 +46,18 @@ async function buildRuntime(args: [string, ...string[]], cwd: string, env: NodeJ
 }
 
 /**
- * OMA's CAPTCHA solver (oma-captcha) gets its own environment beside the workspace, `<oma>/captcha-venv`, and its
- * speech model in `<oma>/captcha-models`; agents run it through `oma_campaigns captcha`. It is optional: when it
+ * OMA's CAPTCHA solver (oma-captcha) gets its own environment beside the workspace, `<oma>/captcha-venv`;
+ * agents run it through `oma_campaigns captcha`. It is optional: when it
  * can't be prepared, agents clear checks the slower way, so a failure here only warns.
  */
 async function buildCaptchaSolver(dir: string, oma: string, uv: string, signal: AbortSignal, lockFd: number) {
   const project = join(dir, 'oma-captcha');
   if (!stat(join(project, 'pyproject.toml'))?.isFile() || !stat(join(project, 'uv.lock'))?.isFile()) return;
   progress("Preparing OMA's CAPTCHA solver");
-  const env = buildEnvironment({ UV_CACHE_DIR: join(oma, 'dev-cache'), UV_PROJECT_ENVIRONMENT: join(oma, 'captcha-venv'),
-    OMA_CAPTCHA_MODELS: join(oma, 'captcha-models') });
+  const env = buildEnvironment({ UV_CACHE_DIR: join(oma, 'dev-cache'), UV_PROJECT_ENVIRONMENT: join(oma, 'captcha-venv') });
   try {
     await buildRuntime([uv, 'sync', '--project', project, '--locked', '--no-dev'], project, env, signal, lockFd);
-    await buildRuntime([join(oma, 'captcha-venv', 'bin', 'oma-captcha'), 'doctor', '--fetch-models'], project, env, signal, lockFd)
+    await buildRuntime([join(oma, 'captcha-venv', 'bin', 'oma-captcha'), 'doctor'], project, env, signal, lockFd)
       .catch(() => undefined);   // doctor also reports the browser, which isn't running during setup
   } catch (error) {
     signal.throwIfAborted();

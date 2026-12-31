@@ -1,15 +1,10 @@
 """Google reCAPTCHA v2 (checkbox, and the invisible badge once it opens a puzzle).
 
-Order, as the working open-source solvers do it: tick the box (a trusted browser often passes there) -> the audio
-challenge, transcribed offline -> the picture grid, tile by tile with the vision model. "Try again later" means
-Google stopped serving this browser puzzles for a while: report it, a later run passes."""
+Tick the box (a trusted browser often passes there), then the picture grid, tile by tile with the vision model. "Try
+again later" means Google stopped serving this browser puzzles for a while: report it, a later run passes."""
 
 from __future__ import annotations
 
-import base64
-import time
-
-from .. import audio
 from ..browser import BrowserError
 from ..detect import Challenge
 from ..engine import Context, Outcome
@@ -17,11 +12,8 @@ from ..vision import VisionError
 from . import grid
 
 ANCHOR = "#recaptcha-anchor"
-AUDIO_BUTTON = "#recaptcha-audio-button"
 IMAGE_BUTTON = "#recaptcha-image-button"
-AUDIO_INPUT = "#audio-response"
 VERIFY = "#recaptcha-verify-button"
-RELOAD = "#recaptcha-reload-button"
 TILE = ".rc-imageselect-tile"
 
 
@@ -30,39 +22,6 @@ def _bframe(ctx: Context) -> tuple[Challenge | None, dict]:
     if challenge is None or "bframe" not in challenge.frames:
         return challenge, {}
     return challenge, ctx.facts(challenge.frames["bframe"]).get("recaptcha", {})
-
-
-def _solve_audio(ctx: Context, frame: int, round_number: int) -> str:
-    """Returns "" when the answer went in, else why audio can't be used."""
-    _, facts = _bframe(ctx)
-    if not facts.get("audio"):
-        ctx.browser.click_in(ctx.tab, frame, AUDIO_BUTTON)
-        ctx.wait(2.5)
-        ctx.rescan()
-        _, facts = _bframe(ctx)
-    if facts.get("rateLimited"):
-        return "rate-limited"
-    source = facts.get("audioSrc") or ""
-    if not source:
-        return "no audio offered"
-    try:
-        clip = ctx.browser.fetch(ctx.tab, frame, source)
-    except BrowserError:
-        caught = ctx.browser.media(ctx.tab, kind="audio")
-        if not caught:
-            return "the audio could not be downloaded"
-        clip = base64.b64decode(caught[-1]["data"])
-    answer = audio.transcribe(clip)
-    ctx.note(f"recaptcha audio round {round_number}: heard {answer!r}")
-    if not answer:
-        ctx.browser.click_in(ctx.tab, frame, RELOAD)
-        ctx.wait(2)
-        return ""
-    ctx.browser.click_in(ctx.tab, frame, AUDIO_INPUT)
-    ctx.browser.type_keys(ctx.tab, answer, delay=90)
-    ctx.wait(0.4)
-    ctx.browser.click_in(ctx.tab, frame, VERIFY)
-    return ""
 
 
 def _solve_pictures(ctx: Context, frame: int, facts: dict) -> str:
@@ -103,31 +62,8 @@ def _solve_pictures(ctx: Context, frame: int, facts: dict) -> str:
     return ""
 
 
-AUDIO_REFUSAL_HOURS = 6
-
-
-def _refusal_file(ctx: Context):
-    """Shared by this role's runs (beside the per-run evidence folders)."""
-    return ctx.evidence.parent / "recaptcha-audio-refused"
-
-
-def _audio_refused_lately(ctx: Context) -> bool:
-    try:
-        return time.time() - float(_refusal_file(ctx).read_text().strip()) < AUDIO_REFUSAL_HOURS * 3600
-    except (OSError, ValueError):
-        return False
-
-
-def _remember_refusal(ctx: Context) -> None:
-    try:
-        _refusal_file(ctx).parent.mkdir(parents=True, exist_ok=True)
-        _refusal_file(ctx).write_text(f"{time.time():.0f}\n")
-    except OSError:
-        pass
-
-
 def _reset(ctx: Context) -> bool:
-    """A fresh widget (after "try again later" on audio, or an expired puzzle): the page's own grecaptcha.reset()."""
+    """A fresh widget (after "try again later"): the page's own grecaptcha.reset()."""
     try:
         done = ctx.browser.evaluate(ctx.tab, "(() => { try { if (window.grecaptcha && grecaptcha.reset) "
                                              "{ grecaptcha.reset(); return true; } } catch (e) {} return false; })()")
@@ -139,29 +75,19 @@ def _reset(ctx: Context) -> bool:
 
 
 def solve(ctx: Context, challenge: Challenge) -> Outcome:
-    """Audio first: one transcribed clip clears it, while a server address needs several picture rounds. But Google
-    refuses audio to such addresses after a few tries ("try again later") for hours: once it has, pictures go first
-    (when a model can read them) until the refusal is old."""
     if challenge.state == "checkbox":
         ctx.browser.click_in(ctx.tab, challenge.frames["anchor"], ANCHOR)
         ctx.wait(2.5)
         if ctx.wait_until_solved("recaptcha", 4):
             return Outcome("recaptcha", "solved", "checkbox")
-    if ctx.vision is None:
-        methods = ["audio"]
-    elif _audio_refused_lately(ctx):
-        methods = ["pictures", "audio"]
-        ctx.note("recaptcha: Google refused audio here lately; pictures first")
-    else:
-        methods = ["audio", "pictures"]
-    method, picture_rounds, resets, ticks, played = methods[0], 0, 0, 0, 0
+    method, resets, ticks, played = "checkbox", 0, 0, 0
     for round_number in range(1, 13):
         if ctx.remaining() < 10:
             break
         current, facts = _bframe(ctx)
         if current is None or current.solved:
             return Outcome("recaptcha", "solved", method, rounds=round_number - 1)
-        ctx.note(f"recaptcha round {round_number} ({method}): {current.state}, audio={bool(facts.get('audio'))} "
+        ctx.note(f"recaptcha round {round_number}: {current.state}, "
                  f"pictures={bool(facts.get('image'))} error={facts.get('error') or '-'}")
         if current.state == "checkbox":                  # the puzzle closed or expired: tick again
             ticks += 1
@@ -170,59 +96,36 @@ def solve(ctx: Context, challenge: Challenge) -> Outcome:
                                rounds=round_number)
             ctx.browser.click_in(ctx.tab, current.frames["anchor"], ANCHOR)
             ctx.wait(2.5)
+            ctx.rescan()
             continue
         if current.state != "open":
             ctx.wait(2)
             ctx.rescan()
             continue
         frame = current.frames["bframe"]
+        method = "pictures"
         if facts.get("rateLimited"):
-            _remember_refusal(ctx)
-            if "audio" in methods:
-                methods.remove("audio")
-            if not methods or resets >= 2:
+            if ctx.vision is None or resets >= 2:
                 return Outcome("recaptcha", "unsolved", method, "Google says try again later: it stopped serving this "
                                "browser puzzles for now", rounds=round_number)
             resets += 1
-            method = methods[0]
-            ctx.note("recaptcha: audio refused (try again later); a fresh widget for the pictures")
+            ctx.note("recaptcha: try again later; a fresh widget")
             _reset(ctx)
             continue
-        if method == "audio":
-            problem = _solve_audio(ctx, frame, round_number)
-            if problem:
-                ctx.note(f"recaptcha audio unavailable: {problem}")
-                if problem == "rate-limited":
-                    _remember_refusal(ctx)
-                methods = [m for m in methods if m != "audio"]
-                if not methods:
-                    return Outcome("recaptcha", "unsolved", "audio", problem, rounds=round_number)
-                method = methods[0]
-                ctx.rescan()
-                continue
-        else:
-            if facts.get("audio") and not facts.get("image"):
-                ctx.browser.click_in(ctx.tab, frame, IMAGE_BUTTON)
-                ctx.wait(2)
-                ctx.rescan()
-                current, facts = _bframe(ctx)
-            problem = _solve_pictures(ctx, frame, facts)
-            picture_rounds += 1
-            if problem:
-                ctx.note(f"recaptcha pictures: {problem}")
-            if problem or picture_rounds >= 7:
-                methods = [m for m in methods if m != "pictures"]
-                if not methods:
-                    return Outcome("recaptcha", "unsolved", "pictures", problem or "not accepted in 7 picture rounds",
-                                   rounds=round_number)
-                method = methods[0]
-                current, facts = _bframe(ctx)
-                if not facts.get("audio") and current is not None and current.state == "open":
-                    ctx.browser.click_in(ctx.tab, frame, AUDIO_BUTTON)
-                    ctx.wait(2)
+        if facts.get("audio") and not facts.get("image"):   # the widget opened on its audio puzzle
+            ctx.browser.click_in(ctx.tab, frame, IMAGE_BUTTON)
+            ctx.wait(2)
+            ctx.rescan()
+            _, facts = _bframe(ctx)
+        problem = _solve_pictures(ctx, frame, facts)
+        if problem:
+            ctx.note(f"recaptcha pictures: {problem}")
+            return Outcome("recaptcha", "unsolved", method, problem, rounds=round_number)
+        played += 1
         ctx.wait(3)
         if ctx.solved_now("recaptcha"):
             return Outcome("recaptcha", "solved", method, rounds=round_number)
-        played = round_number
-    return Outcome("recaptcha", "unsolved", method, f"not accepted in {played} rounds" if played else "no puzzle opened in time",
+        if played >= 7:
+            break
+    return Outcome("recaptcha", "unsolved", method, f"not accepted in {played} picture rounds" if played else "no puzzle opened in time",
                    rounds=played)

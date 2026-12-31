@@ -107,7 +107,7 @@ def _captcha_guidance(command: str, publication_id: str, revision: int, venue: s
                 "as soon as one works: (1) wait 5-10 seconds and look again with a fresh snapshot, for up to a "
                 "minute, and reload once; (2) run OMA's CAPTCHA solver on the page: `hermes --run-module "
                 "hermes_cli.oma_campaigns captcha solve --url <part of the page's address>` (up to about three "
-                "minutes; it clears checkboxes, Turnstile, reCAPTCHA by its audio challenge, hCaptcha and picture "
+                "minutes; it clears checkboxes, Turnstile, reCAPTCHA, hCaptcha and other picture "
                 "grids, sliders, press-and-hold and text CAPTCHAs in your own browser tab) and do what its `next` "
                 "says: when `status` is `solved`, submit the form right away, since a solved check expires in about "
                 "two minutes; when it is `page_closed`, OMA's browser restarted and the site refused nothing, so open "

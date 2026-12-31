@@ -157,10 +157,3 @@ def evidence_dir() -> Path:
         return Path(explicit)
     home = hermes_home()
     return (home / "cache" / "captcha") if home else Path(os.environ.get("TMPDIR", "/tmp")) / "oma-captcha"
-
-
-def models_dir() -> Path:
-    explicit = os.environ.get("OMA_CAPTCHA_MODELS", "").strip()
-    if explicit:
-        return Path(explicit)
-    return Path.home() / ".cache" / "oma-captcha"

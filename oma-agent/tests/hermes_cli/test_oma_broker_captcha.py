@@ -56,7 +56,7 @@ def test_the_solver_runs_as_typed_in_the_callers_own_browser(root, ran):
              "--kind", "press_hold")
     assert ask(root, *typed)[0] == Exit(0)
     assert ran[-1] == ((*WORDS, *typed), {"OMA_CAPTCHA_USER": "oma-spring__publisher"}, 1020.0)
-    for typed in (("scan",), ("scan", "--url=shop.example"), ("solve",), ("doctor",), ("doctor", "--fetch-models")):
+    for typed in (("scan",), ("scan", "--url=shop.example"), ("solve",), ("doctor",)):
         assert ask(root, *typed, role="writer")[0] == Exit(0)
         assert ran[-1] == ((*WORDS, *typed), {"OMA_CAPTCHA_USER": "oma-spring__writer"}, 600.0)
     assert ask(root, "scan", role="default")[0] == Exit(0) and ran[-1][1] == {"OMA_CAPTCHA_USER": "oma-default"}
@@ -67,7 +67,7 @@ def test_the_solver_runs_as_typed_in_the_callers_own_browser(root, ran):
     ("solve", "--us", "x"), ("solve", "--tab", "../x"), ("solve", "--tab", "a b"), ("solve", "--url", ""), ("solve", "--url", "a\nb"),
     ("solve", "--timeout", "nan"), ("solve", "--timeout", "inf"), ("solve", "--timeout", "0"), ("solve", "--timeout", "1501"),
     ("solve", "--timeout=-1"), ("solve", "--kind", "A;b"), ("solve", "extra"), ("scan", "--timeout", "5"), ("doctor", "--tab", "a"),
-    ("other",), (),
+    ("doctor", "--fetch-models"), ("other",), (),
 ])
 def test_other_arguments_are_refused(root, ran, typed):
     last, _, said = ask(root, *typed)

@@ -3,7 +3,7 @@
   oma-captcha scan  [--tab ID | --url TEXT]            what checks the page shows, and their state
   oma-captcha solve [--tab ID | --url TEXT] [--timeout S] [--kind K]...
                                                        clear them; prints a JSON report ending with what to do next
-  oma-captcha doctor [--fetch-models]                  is everything it needs in place
+  oma-captcha doctor                                   is everything it needs in place
 
 Run it from a campaign role's terminal: it finds that role's browser session itself. Exit codes: 0 cleared or
 nothing to clear, 2 not cleared (read "next"), 1 could not run.
@@ -100,17 +100,6 @@ def cmd_doctor(args) -> int:
         checks["ocr"] = "ok"
     except Exception as error:
         checks["ocr"] = f"broken: {error}"
-    try:
-        from . import audio
-
-        if args.fetch_models:
-            checks["speech"] = f"ok ({audio.fetch_model()})"
-        else:
-            import faster_whisper  # noqa: F401
-
-            checks["speech"] = "ok (model downloads on first audio challenge; --fetch-models to fetch now)"
-    except Exception as error:
-        checks["speech"] = f"broken: {error}"
     print(json.dumps(checks, indent=2))
     return 0 if all(not v.startswith(("broken", "not reachable")) for v in checks.values()) else 1
 
@@ -127,8 +116,7 @@ def main(argv: list[str] | None = None) -> int:
         if name == "solve":
             command.add_argument("--timeout", type=float, default=150.0, help="seconds to spend at most (default 150)")
             command.add_argument("--kind", action="append", help="only these kinds (repeatable)")
-    doctor = sub.add_parser("doctor")
-    doctor.add_argument("--fetch-models", action="store_true", help="download the speech model now")
+    sub.add_parser("doctor")
     args = parser.parse_args(argv)
     try:
         return {"scan": cmd_scan, "solve": cmd_solve, "doctor": cmd_doctor}[args.command](args)

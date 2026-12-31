@@ -158,12 +158,6 @@ class Browser:
             raise BrowserError(int(result.get("status") or 0), f"fetch {url[:80]}: status {result.get('status')}")
         return base64.b64decode(result["data"])
 
-    def media(self, tab: str, kind: str | None = None, since: float = 0) -> list[dict]:
-        params: dict[str, object] = {"since": int(since * 1000)}
-        if kind:
-            params["kind"] = kind
-        return self._request("GET", f"/tabs/{tab}/captcha/media", params=params).get("media", [])
-
     def has_plugin(self, tab: str) -> bool:
         try:
             self.scan(tab)

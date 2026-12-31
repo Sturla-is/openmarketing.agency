@@ -15,9 +15,6 @@ dependencies = [
   # Slider gap matching (template matching on the trimmed piece). Same builds ddddocr selects per platform.
   "opencv-python-headless>=4.8,<6; sys_platform == 'linux'",
   "opencv-python>=4.8,<6; sys_platform != 'linux'",
-  # Offline speech-to-text for audio challenges (MIT). faster-whisper 1.2.1 passes a kwarg PyAV 19 removed.
-  "faster-whisper==1.2.1",
-  "av==18.1.1",
 ]
 
 [project.scripts]

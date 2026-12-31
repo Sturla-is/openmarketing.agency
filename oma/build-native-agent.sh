@@ -87,8 +87,7 @@ for name in index.js handover.js plugin.json enable.cjs; do
   install -m 0644 "$root/oma-captcha/$addon/$name" "$stage/payload/$addon/$name"
 done
 # OMA's CAPTCHA solver, so that an installed OMA tries a site's check itself before it asks its owner. It runs on the
-# payload's Python with packages of its own: its OCR, image and speech libraries stay out of the agent's. The speech model
-# isn't in here; the solver fetches it into the workspace at the first audio challenge.
+# payload's Python with packages of its own: its OCR and image libraries stay out of the agent's.
 solver=$stage/payload/captcha
 runtime() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["runtime"][sys.argv[2]])' "$stage/payload/manifest.json" "$1"; }
 python=$stage/payload/$(runtime storePython)

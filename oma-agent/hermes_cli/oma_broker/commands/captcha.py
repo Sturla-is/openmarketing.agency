@@ -52,5 +52,5 @@ def rules() -> list[Rule]:
     return [
         rule("scan", "Show the CAPTCHAs on a page open in your browser", values="--tab --url"),
         rule("solve", "Clear the CAPTCHAs on a page open in your browser", values="--tab --url --timeout --kind"),
-        rule("doctor", "Check that the CAPTCHA solver has all it needs", options="--fetch-models"),
+        rule("doctor", "Check that the CAPTCHA solver has all it needs"),
     ]

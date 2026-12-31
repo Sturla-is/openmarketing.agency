@@ -4,7 +4,7 @@ import io
 
 import pytest
 
-from oma_captcha import audio, engine, readers
+from oma_captcha import engine, readers
 from oma_captcha.browser import Box, BrowserError
 from oma_captcha.engine import Context, solve
 from oma_captcha.imaging import to_png
@@ -87,10 +87,7 @@ class FakeBrowser:
 
     def fetch(self, tab, frame, url):
         self.actions.append(("fetch", url))
-        return b"ID3audio"
-
-    def media(self, tab, kind=None, since=0):
-        return []
+        return b"data"
 
 
 def context(browser, tmp_path, clock, seconds=150):
@@ -283,47 +280,90 @@ ANCHOR = "https://www.google.com/recaptcha/api2/anchor?k=abc"
 BFRAME = "https://www.google.com/recaptcha/api2/bframe?k=abc"
 
 
-def test_recaptcha_is_cleared_through_its_audio_challenge(tmp_path, clock, monkeypatch):
-    heard = []
-    monkeypatch.setattr(audio, "transcribe", lambda clip: heard.append(clip) or "seven three nine")
+class PicturePage(FakeBrowser):
+    """reCAPTCHA that opens a nine-tile grid (on its audio puzzle, when asked to) and passes on tiles 2 and 5."""
 
-    class Page(FakeBrowser):
-        def __init__(self):
-            self.state = {"checked": False, "image": False, "audio": False, "answer": ""}
-            super().__init__()
+    def __init__(self, opens_on="image", limited=False):
+        self.opens_on, self.limited = opens_on, limited
+        self.shown, self.checked, self.picked = "", False, []
+        super().__init__()
 
-        def scan(self, tab):
-            s = self.state
-            self.frames = [
-                {"index": 1, "url": ANCHOR, "main": False, "box": {"x": 50, "y": 400, "width": 304, "height": 78},
-                 "facts": {"recaptcha": {"anchor": {"checked": s["checked"]}}}},
-                {"index": 2, "url": BFRAME, "main": False,
-                 "box": {"x": 60, "y": 100, "width": 400, "height": 580} if s["image"] or s["audio"] else
-                 {"x": -9999, "y": -9999, "width": 400, "height": 580},
-                 "facts": {"recaptcha": {"image": s["image"], "audio": s["audio"],
-                                         "audioSrc": "https://www.google.com/recaptcha/api2/payload/audio.mp3?p=x" if s["audio"] else ""}}},
-            ]
-            return super().scan(tab)
+    def scan(self, tab):
+        self.frames = [
+            {"index": 1, "url": ANCHOR, "main": False, "box": {"x": 50, "y": 400, "width": 304, "height": 78},
+             "facts": {"recaptcha": {"anchor": {"checked": self.checked}}}},
+            {"index": 2, "url": BFRAME, "main": False,
+             "box": {"x": 60 if self.shown else -9999, "y": 100 if self.shown else -9999, "width": 400, "height": 580},
+             "facts": {"recaptcha": {"image": self.shown == "image", "audio": self.shown == "audio",
+                                     "rateLimited": self.limited and bool(self.shown),
+                                     "desc": "Select all images with buses"}}}]
+        return super().scan(tab)
 
-        def clicked_in(self, frame, selector):
-            s = self.state
-            if selector == "#recaptcha-anchor":
-                s["image"] = True
-            elif selector == "#recaptcha-audio-button":
-                s["image"], s["audio"] = False, True
-            elif selector == "#recaptcha-verify-button" and s["answer"] == "seven three nine":
-                s["checked"], s["audio"] = True, False
+    def locate(self, tab, frame, selector):
+        return [{"index": n, "visible": True, "box": {"x": 65 + 130 * (n % 3), "y": 220 + 130 * (n // 3),
+                                                      "width": 126, "height": 126}} for n in range(9)]
 
-        def typed(self, text):
-            self.state["answer"] = text
+    def click_in(self, tab, frame, selector, index=0):
+        if selector == ".rc-imageselect-tile":
+            self.picked.append(index)
+        return super().click_in(tab, frame, selector, index)
 
-    browser = Page()
-    report = solve(context(browser, tmp_path, clock))
+    def clicked_in(self, frame, selector):
+        if selector == "#recaptcha-anchor":
+            self.shown = self.opens_on
+        elif selector == "#recaptcha-image-button":
+            self.shown = "image"
+        elif selector == "#recaptcha-verify-button":
+            self.checked, self.picked = self.picked == [1, 4], []
+            self.shown = "" if self.checked else "image"
+
+    def evaluate(self, tab, script):
+        self.actions.append(("reset",))
+        self.shown = ""
+        return True
+
+
+class Buses:
+    def __init__(self, *answers):
+        self.answers = list(answers)
+
+    def matching_tiles(self, target, tiles, top=None):
+        assert target == "buses" and len(tiles) == 9
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
+@pytest.mark.parametrize("opens_on, answers", [("image", [[2, 5]]), ("audio", [[2, 5]]), ("image", [[1], [2, 5]])])
+def test_recaptcha_is_cleared_through_its_pictures(tmp_path, clock, opens_on, answers):
+    browser = PicturePage(opens_on)
+    ctx = context(browser, tmp_path, clock)
+    ctx.vision = Buses(*answers)
+    report = solve(ctx)
     assert report.status == "solved", report.notes
-    assert report.attempts[-1]["method"] == "audio" and heard == [b"ID3audio"]
+    assert report.attempts[-1]["method"] == "pictures"
     selectors = [a[2] for a in browser.actions if a[0] == "click_in"]
-    assert selectors[:2] == ["#recaptcha-anchor", "#recaptcha-audio-button"]
-    assert selectors[-2:] == ["#audio-response", "#recaptcha-verify-button"]
+    assert selectors[0] == "#recaptcha-anchor" and selectors[-1] == "#recaptcha-verify-button"
+    assert not any("audio" in selector for selector in selectors)
+
+
+def test_recaptcha_says_when_no_model_can_read_its_pictures(tmp_path, clock):
+    report = solve(context(PicturePage(), tmp_path, clock))
+    assert report.status == "unsolved" and "no model to read the pictures" in report.attempts[0]["detail"]
+
+
+def test_recaptcha_gives_up_when_google_stops_serving_puzzles(tmp_path, clock):
+    browser = PicturePage(limited=True)
+    ctx = context(browser, tmp_path, clock)
+    ctx.vision = Buses([2, 5])
+    report = solve(ctx)
+    assert report.status == "unsolved" and "try again later" in report.attempts[0]["detail"]
+    assert ("reset",) in browser.actions and browser.picked == []
+
+
+def test_recaptcha_stops_after_seven_wrong_picture_rounds(tmp_path, clock):
+    ctx = context(PicturePage(), tmp_path, clock, seconds=600)
+    ctx.vision = Buses([1])
+    report = solve(ctx)
+    assert report.status == "unsolved" and report.attempts[0]["detail"] == "not accepted in 7 picture rounds"
 
 
 def test_a_page_without_a_check(tmp_path, clock):

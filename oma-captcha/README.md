@@ -8,7 +8,7 @@ picture questions to the model the agent already uses. There is no paid solving 
 ```
 oma-captcha scan  [--tab ID | --url TEXT]                      what checks the page shows, and their state
 oma-captcha solve [--tab ID | --url TEXT] [--timeout 150] [--kind K]...
-oma-captcha doctor [--fetch-models]                            browser, plugin, model, OCR and speech in place?
+oma-captcha doctor                                             browser, plugin, model and OCR in place?
 ```
 
 `solve` prints a JSON report: `status`, what it found, what each solver did, the evidence folder (one picture per round)
@@ -31,7 +31,7 @@ code 0 means cleared or nothing to clear, 2 not cleared, 1 could not run.
 | Check | How it is cleared |
 |---|---|
 | Cloudflare Turnstile and the full-page "Just a moment" check | Waited out first (managed checks pass alone in a trusted browser), then a humanized click on the checkbox inside the widget, up to three times |
-| Google reCAPTCHA v2 (checkbox, and the invisible badge once it opens a puzzle) | Tick → audio challenge transcribed offline with faster-whisper → picture grid classified tile by tile by the vision model, including the "until none are left" grids that refill |
+| Google reCAPTCHA v2 (checkbox, and the invisible badge once it opens a puzzle) | Tick → picture grid classified tile by tile by the vision model, including the "until none are left" grids that refill |
 | reCAPTCHA v3 / Enterprise (score only) | Reported: there is no puzzle. The page scores the browser when the form is sent |
 | hCaptcha | Tick → picture grids classified tile by tile, together with the top of the puzzle and the example it can show; area-select, drag-and-drop and multiple-choice rounds through the vision loop |
 | GeeTest v3/v4 sliders | The piece is matched against the background offline (ddddocr), or the hole is found from its shadow, then dragged like a hand would: a little too far, then back onto the spot. Icon and word-order variants use the vision loop |
@@ -65,7 +65,7 @@ agent terminal ── oma-captcha solve ──► Camofox core API (screenshot, 
 * **Engine** (`engine.py`) works the most blocking unsolved check first (page-wide checks, then open puzzles, then
   checkboxes, then widgets), runs its solver, scans again, and stops when everything is clear or the time is spent.
   Each kind is tried at most two or three times in one run.
-* **Readers**: faster-whisper `base.en` (CPU, int8) for audio, ddddocr for text and slider gaps, and the calling
+* **Readers**: ddddocr for text and slider gaps, and the calling
   role's own model for pictures (`vision.py`, OpenAI-compatible or Anthropic). Settings come from the role's
   `HERMES_HOME`: `CAMOFOX_URL`, `CAMOFOX_API_KEY` and the model in `.env`/`config.yaml`, and the session in
   `browser.camofox.user_id`. Each can be overridden with `OMA_CAPTCHA_*` variables.
@@ -93,20 +93,18 @@ No solver clears every check on its own, and this one says so in its report rath
 
 ```
 cd oma-captcha
-uv sync                                   # Python 3.12 environment with ddddocr, faster-whisper, onnxruntime
+uv sync                                   # Python 3.12 environment with ddddocr and onnxruntime
 uv run pytest -q                          # detection, readers, engine (simulated browser)
 node --test camofox-plugin/oma-captcha    # the plugin
-uv run oma-captcha doctor --fetch-models  # from a role's terminal: everything in place, speech model fetched
+uv run oma-captcha doctor                 # from a role's terminal: everything in place
 ```
 
 ## Credits
 
 Methods follow the open-source solvers that work today. Their code is not copied.
 
-* [Playwright-reCAPTCHA](https://github.com/Xewdy444/Playwright-reCAPTCHA) (MIT): reCAPTCHA v2 through the audio
-  challenge; v3 tokens come from the page's own script.
+* [Playwright-reCAPTCHA](https://github.com/Xewdy444/Playwright-reCAPTCHA) (MIT): v3 tokens come from the page's own
+  script.
 * [hcaptcha-challenger](https://github.com/QIN2DIM/hcaptcha-challenger) (GPL-3.0, method only): hCaptcha challenge
   types worked by a multimodal model.
 * [ddddocr](https://github.com/sml2h3/ddddocr) (MIT, a dependency): offline OCR and slider matching.
-* [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT, a dependency): offline speech-to-text.
-* [Buster](https://github.com/dessant/buster) (GPL-3.0, method only): solving reCAPTCHA by its audio challenge.

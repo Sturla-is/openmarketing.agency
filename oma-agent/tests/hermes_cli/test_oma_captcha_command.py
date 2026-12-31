@@ -12,7 +12,7 @@ from hermes_cli.oma_campaigns.__main__ import main
 def _solver(path, report):
     path.parent.mkdir(parents=True)
     path.write_text("#!/bin/sh\n"
-                    "printf '%s\\n' \"$*\" > \"$OMA_CAPTCHA_MODELS.args\"\n"
+                    "printf '%s\\n' \"$*\" > \"$0.args\"\n"
                     f"echo '{json.dumps(report)}'\n"
                     "exit 2\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
@@ -25,11 +25,10 @@ def test_the_solver_beside_the_workspace_gets_the_arguments_and_its_exit_code(tm
     _solver(oma / "captcha-venv" / "bin" / "oma-captcha", {"status": "unsolved", "next": "hand it over"})
     monkeypatch.setenv("HERMES_HOME", str(role))
     monkeypatch.delenv("OMA_CAPTCHA_BIN", raising=False)
-    monkeypatch.delenv("OMA_CAPTCHA_MODELS", raising=False)
 
     assert main(["captcha", "solve", "--url", "alternativeto.net", "--timeout", "90"]) == 2
     assert json.loads(capfd.readouterr().out)["status"] == "unsolved"
-    assert (oma / "captcha-models.args").read_text().strip() == "solve --url alternativeto.net --timeout 90"
+    assert (oma / "captcha-venv" / "bin" / "oma-captcha.args").read_text().strip() == "solve --url alternativeto.net --timeout 90"
 
 
 def test_the_solver_never_loads_the_agent_runtimes_packages(tmp_path, monkeypatch, capfd):
@@ -64,16 +63,14 @@ def test_an_installed_release_brings_the_solver(tmp_path, monkeypatch, capfd):
     monkeypatch.setattr(captcha, "_IN_RELEASE", brought)
     monkeypatch.setenv("HERMES_HOME", str(role))
     monkeypatch.delenv("OMA_CAPTCHA_BIN", raising=False)
-    monkeypatch.delenv("OMA_CAPTCHA_MODELS", raising=False)
 
     assert main(["captcha", "solve", "--url", "toolhub.example"]) == 2
     assert json.loads(capfd.readouterr().out)["status"] == "unsolved"
-    # Its models go into the workspace: the release is read-only, and the next one replaces it.
-    assert (oma / "captcha-models.args").read_text().strip() == "solve --url toolhub.example"
+    assert brought.with_name("oma-captcha.args").read_text().strip() == "solve --url toolhub.example"
     # One that a developer built beside the workspace comes first.
     built = oma / "captcha-venv" / "bin" / "oma-captcha"
     _solver(built, {})
-    assert captcha.solver() == (built, oma / "captcha-models")
+    assert captcha.solver() == built
 
 
 def test_without_the_solver_the_agent_is_told_to_carry_on(tmp_path, monkeypatch, capsys):
