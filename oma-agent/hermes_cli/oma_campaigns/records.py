@@ -140,10 +140,13 @@ def campaign_record(campaign_id: str | None) -> str:
     path = _campaign_config_path(_campaigns_dir(home), wanted)
     try:
         record = read_mapping(path)
-        answers = described(home, record, saved(home, record) or {})
-        return _shown(record, *(f"Answered at the setup: {item['question']} {item['answer']}" for item in answers))
     except FileNotFoundError:
         raise ValueError(f"There is no campaign {wanted!r}, and no draft of it.") from None
+    try:
+        answers = described(home, record, saved(home, record) or {})
+    except (OSError, ValueError, KeyError):
+        answers = []  # The record is what the agent needs; it can work without them.
+    return _shown(record, *(f"Answered at the setup: {item['question']} {item['answer']}" for item in answers))
 
 
 def _agent_folder(home: Path, agent_id: str) -> Path:

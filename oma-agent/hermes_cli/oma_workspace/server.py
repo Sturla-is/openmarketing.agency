@@ -65,7 +65,7 @@ from .onboarding import (
 from . import document_design
 from .paths import MAX_FILE_SIZE, managed_path, open_directory, open_relative_file, read_file, relative_path, replace_file
 from .process import run_campaign_command
-from .schedules import campaign_lifecycle_projection, campaign_schedule, follow_setup_answers, project_schedule, update_campaign_schedule
+from .schedules import campaign_lifecycle_projection, campaign_schedule, project_schedule, settle_setup_schedules, update_campaign_schedule
 
 
 COLLECTIONS = ("brands", "playbooks", "campaigns", "agents")
@@ -2030,9 +2030,14 @@ def settle_setup_answers(root, campaign_id, edit_lock):
     changes stay."""
     home = root.parent
     data = read_saved_campaign(root, campaign_id)
-    _settle_schedules(root, campaign_id, data, edit_lock)
-    answers = setup_questions.unused(home, data, "applied")
-    if not answers or data.get("installation_state") != "installed" or unwritten_plan(home, campaign_id) is not None:
+    answers, paces = setup_questions.unused(home, data, "applied"), setup_questions.unscheduled(home, data)
+    if (not (answers or paces) or data.get("installation_state") != "installed"
+            or unwritten_plan(home, campaign_id) is not None):
+        return
+    if paces:
+        with edit_lock:
+            settle_setup_schedules(root, campaign_id)
+    if not answers:
         return
 
     def revised(source):
@@ -2053,22 +2058,6 @@ def settle_setup_answers(root, campaign_id, edit_lock):
             print(f"OMA workspace: the setup answers of {campaign_id} can't be applied: {error}", file=sys.stderr)
         return
     setup_questions.mark(home, campaign_id, "applied", answers)
-
-
-def _settle_schedules(root, campaign_id, data, edit_lock):
-    """The schedules' part, with its own marker: what fails is tried again at the next look, until the first start."""
-    home = root.parent
-    answers = setup_questions.unused(home, data, "scheduled")
-    if (not answers or data.get("installation_state") != "installed" or not setup_questions.is_open(home, data)
-            or unwritten_plan(home, campaign_id) is not None):
-        return
-    try:
-        with edit_lock:
-            follow_setup_answers(root, campaign_id)
-    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
-        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers yet: {error}", file=sys.stderr)
-        return
-    setup_questions.mark(home, campaign_id, "scheduled", answers)
 
 
 def connect_installed_apps(root, campaign_id, result, edit_lock):

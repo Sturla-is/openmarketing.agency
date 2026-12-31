@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import sys
 
 from agent.runtime_scope import bind_profile_scope
 from cron.extra_fire import RESTORE_KEY, queued
@@ -387,3 +388,17 @@ def follow_setup_answers(root: Path, campaign_id: str) -> None:
                 update_campaign_schedule(root, campaign_id, agent_id, job_id, {
                     "revision": sha256(source).hexdigest(), "schedule": schedule,
                     "timezone": job.get("timezone"), "repeat": job.get("repeat")})
+
+
+def settle_setup_schedules(root: Path, campaign_id: str) -> None:
+    """``follow_setup_answers`` once for each new pace, until the campaign first starts: a schedule that the owner sets by
+    hand afterwards stays. What fails is said and tried again the next time, and holds nothing else back."""
+    try:
+        with open_directory(managed_path(root, "campaigns", campaign_id)) as folder:
+            campaign = _record(read_file(folder)[0], campaign_id)
+        paces = setup_questions.unscheduled(root.parent, campaign)
+        if paces and setup_questions.is_open(root.parent, campaign):
+            follow_setup_answers(root, campaign_id)
+            setup_questions.mark(root.parent, campaign_id, "scheduled", paces)
+    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
+        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers yet: {error}", file=sys.stderr)

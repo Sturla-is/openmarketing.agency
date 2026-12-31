@@ -18,7 +18,7 @@ from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns import plan_review, records, setup_questions
 from hermes_cli.oma_campaigns.schema import validate_record
 from hermes_cli.oma_campaigns.source import read_mapping
-from hermes_cli.oma_workspace import onboarding, server
+from hermes_cli.oma_workspace import onboarding, schedules, server
 from hermes_cli.oma_workspace.errors import WorkspaceError
 from hermes_yaml import safe_load
 from tests import oma_campaign_fixtures
@@ -94,6 +94,8 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
                    [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
                    [{**first, "hint": "x"}], [first, {**second, "after": CODE, "only": ["maybe"]}], [first, {**second, "only": ["yes"]}],
                    [{**first, "options": [yes, {**no, "jobs": {"trend-scan": "hourly"}}]}], [{**first, "options": [yes, {**no, "jobs": ["trend-scan"]}]}],
+                   [{**first, "multiple": True, "options": [{**yes, "jobs": {"scan": "daily"}}, {**no, "jobs": {"scan": "weekly"}}]}],
+                   [{**first, "options": [{**yes, "jobs": {"scan": "daily"}}, no]}, {**second, "options": [{**yes, "jobs": {"scan": "weekly"}}, no]}],
                    [{**first, "options": [{**yes, "install": "github"}, no]}], [{**first, "options": [yes, {**no, "install": "umami"}]}]):
         assert setup_questions.problems(broken), broken
     atomic_config_replace(home / "oma/plays/demo/play.yaml", {"questions": [{**first, "options": [yes]}]})
@@ -289,7 +291,7 @@ def test_the_research_level_sets_how_often_the_scan_runs_whatever_the_plan_decla
     promote(home, source, path)
     assert scan(source) == runs
     assert setup_questions.unused(home, read_mapping(path), "applied") == {}
-    assert setup_questions.unused(home, read_mapping(path), "scheduled") == {}
+    assert setup_questions.unscheduled(home, read_mapping(path)) == {}
 
 
 def test_a_scan_with_another_kind_of_schedule_gets_the_owners_pace_too(campaign, plan_card):
@@ -318,6 +320,25 @@ def test_a_level_changed_after_the_installation_moves_the_scan_once(campaign, pl
     scan(source, "30 6 * * 3")
     server.campaign_tool_connections(source, "demo", Lock())
     assert scan(source) == "30 6 * * 3"
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"], "visits": ["posthog"]})
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert "posthog" in read_mapping(path)["integrations"] and scan(source) == "30 6 * * 3", "another answer moves no scan"
+
+
+def test_a_level_changed_just_before_the_start_counts_and_a_later_start_changes_nothing(campaign, plan_card):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["deep"]})
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    assert scan(source) == "17 9 * * *"
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    scan(source, "30 6 * * 3")
+    assert main(["lifecycle", "demo", "resumed"]) == 0
+    assert scan(source) == "30 6 * * 3"
 
 
 def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_tool(campaign, plan_card, monkeypatch, capsys):
@@ -333,7 +354,7 @@ def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_t
         raise WorkspaceError(503, "Could not update the agent's native schedule.")
 
     with monkeypatch.context() as patched:
-        patched.setattr(server, "follow_setup_answers", busy)
+        patched.setattr(schedules, "follow_setup_answers", busy)
         server.campaign_tool_connections(source, "demo", Lock())
     assert scan(source) == "17 9 * * *" and "getanyapi" in read_mapping(path)["integrations"]
     server.campaign_tool_connections(source, "demo", Lock())
@@ -351,6 +372,10 @@ def test_the_scout_reads_the_level_in_the_campaigns_record(campaign, plan_card):
     shown = records.campaign_record("demo")
     assert re.search(r"(?m)^# Answered at the setup: How much trend research\?.* Light: once a week, \$1$", shown)
     assert safe_load(shown)["id"] == "demo"
+    answers = path.parent / setup_questions.FILE
+    answers.unlink()
+    answers.mkdir()
+    assert safe_load(records.campaign_record("demo"))["id"] == "demo", "answers nobody can read don't hide the record"
 
 
 def test_the_finished_plan_takes_the_answers_as_it_replaces_the_draft(campaign, plan_card):

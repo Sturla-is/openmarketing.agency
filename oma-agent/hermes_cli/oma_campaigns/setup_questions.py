@@ -8,7 +8,7 @@ are saved beside the campaign in ``setup-answers.json``, which only the Workspac
 
 The campaign's plan can be written before, while or after the owner answers, so markers beside the answers say which of
 them were used: ``applied`` by the campaign's tools, ``planned`` by its plan, ``scheduled`` by its jobs. Each holds the
-digest of those answers, so newer answers are never taken for used ones.
+digest of those answers (``scheduled`` of the paces they name), so newer answers are never taken for used ones.
 """
 
 from collections.abc import Iterable, Mapping
@@ -74,6 +74,7 @@ def problems(value: object) -> list[str]:
         return [f"{FIELD} must be a list of 1 to {MAX_QUESTIONS} questions"]
     found, ids = [], set()
     offered: dict[str, set] = {}  # the option ids of each question so far
+    paced: set[str] = set()  # the jobs whose pace a question so far decides
     for index, question in enumerate(value):
         where = f"{FIELD}[{index}]"
         if not isinstance(question, Mapping):
@@ -102,6 +103,11 @@ def problems(value: object) -> list[str]:
         for number, option in enumerate(options):
             found += _option_problems(f"{where} options[{number}]", option, seen)
         offered[str(ident)] = seen
+        named = [job for option in options if isinstance(option, Mapping) and isinstance(option.get("jobs"), Mapping)
+                 for job in option["jobs"]]
+        if paced & set(named) or (question.get("multiple") and len(set(named)) < len(named)):
+            found.append(f"{where}: only one answer can decide how often a job runs")
+        paced.update(named)
     return found
 
 
@@ -192,7 +198,7 @@ def _read(path: Path) -> str:
         return ""
 
 
-def _digest(answers: Answers) -> str:
+def _digest(answers: Answers | dict[str, str]) -> str:
     return sha256(json.dumps(answers, sort_keys=True).encode()).hexdigest()
 
 
@@ -219,10 +225,15 @@ def save(home: Path, campaign_id: str, answers: Answers) -> None:
 
 
 def unused(home: Path, config: dict, marker: str) -> Answers:
-    """The answers that the campaign's tools (``applied``), its plan (``planned``) or its jobs (``scheduled``) don't
-    follow yet."""
+    """The answers that the campaign's tools (``applied``) or its plan (``planned``) don't follow yet."""
     answers = saved(home, config) or {}
     return answers if answers and _marked(home, config, marker) != _digest(answers) else {}
+
+
+def unscheduled(home: Path, config: dict) -> dict[str, str]:
+    """The ``cadences`` that the campaign's jobs don't follow yet. An answer about something else changes none of them."""
+    paces = cadences(home, config)
+    return paces if paces and _marked(home, config, "scheduled") != _digest(paces) else {}
 
 
 def withdrawn(home: Path, config: dict) -> bool:
@@ -234,7 +245,7 @@ def _marked(home: Path, config: dict, marker: str) -> str:
     return _read(_folder(home, str(config.get("id"))) / MARKERS[marker]).strip()
 
 
-def mark(home: Path, campaign_id: str, marker: str, answers: Answers) -> None:
+def mark(home: Path, campaign_id: str, marker: str, answers: Answers | dict[str, str]) -> None:
     atomic_write_text(_folder(home, campaign_id) / MARKERS[marker], _digest(answers) + "\n")
 
 

@@ -231,6 +231,11 @@ def set_lifecycle(home: Path, campaign_id: str, target: str) -> dict:
     if target not in {"paused", "resumed"}:
         raise ValueError("Campaign lifecycle state must be paused or resumed")
     path = _campaign_config_path(_campaigns_dir(home), campaign_id)
+    if target == "resumed":
+        from hermes_cli.oma_workspace.schedules import settle_setup_schedules
+
+        # An answer the owner changed just before the first start. It takes the campaign's lock itself.
+        settle_setup_schedules(home / "oma", campaign_id)
     with _install_lock(path):
         config = read_mapping(path)
         validate_record("campaign", config, path)
