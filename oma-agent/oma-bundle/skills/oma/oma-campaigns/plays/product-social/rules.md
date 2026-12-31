@@ -97,10 +97,10 @@ Use them for what the brand has no picture of, and wherever one makes the post b
 | Picture | `GEMINI_GENERATE_IMAGE` with `image_size` `2K` | about $0.06 |
 | Clip | `GEMINI_GENERATE_VIDEOS` with `resolution` `1080p`, `duration_seconds` 3 to 5 and `aspect_ratio` `9:16`, then `GEMINI_WAIT_FOR_VIDEO` with the same `operation_name` | about $0.10 a second |
 
-**A connected video tool makes the videos.** The owner can connect fal.ai, Higgsfield, Kling, BytePlus (Seedance) or OpenRouter. None is needed, and nothing waits for one.
+**A connected video tool makes the videos.** The owner can connect fal.ai, Higgsfield, Kling, BytePlus (Seedance) or OpenRouter. None is needed, and nothing waits for one that isn't connected. One that is connected but has no credits for a film the limit holds blocks that video, and the owner decides: [Not enough credits](../../references/generated-video.md#not-enough-credits).
 
 - **Before each script, the writer looks which of them the campaign has.** One is connected: it makes the [whole film](#whole-films), and every single clip when a whole film doesn't fit. The owner connected it to be used, so don't ask again and don't wait for the plan to name it. With more than one: [Which connection](../../references/generated-video.md#which-connection).
-- **Gemini makes all pictures.** It makes the clips too when no video tool is connected, when the tool fails, or at the monthly limit.
+- **Gemini makes all pictures.** It makes the clips too when no video tool is connected, when the tool fails for another reason than credits, or at the monthly limit.
 - `fal-ai` without the owner's key can't make an upright clip from words alone. Use it only for a clip that starts from a picture, and Gemini for the others.
 - It makes no presenter. A presenter belongs to the `ugc` play.
 - Which connection, how to make a take, and how to check it: [Generated video](../../references/generated-video.md).
@@ -117,7 +117,7 @@ For every generated picture and single clip, whatever made it:
 - **A tool guesses what it has never seen.** So how the product looks, its screens, the brand's own place and team, and any result come from the brand's pictures. Nobody generated is called a customer or a member of the team.
 - **Say it where one looks real:** the channel's AI setting, or "Made with AI." in the caption ([AI-made images and video](../../references/social-publishing.md#ai-made-images-and-video)). `CREDITS.md` names the generated files of a video.
 - At most 4 pictures for a post and 2 single clips for a video. A whole film is not a clip in this count. A clip or a film that is slow is waited for, never started a second time.
-- **No tool or no credits:** when another tool fails, take Gemini. Without Gemini too, make the post from the brand's own pictures, or take a type that is drawn. Never wait for the tool, and make no card for the owner.
+- **Gemini is missing or has no credits:** make the post from the brand's own pictures, or take a type that is drawn. Never wait for Gemini, and make no card for the owner. A connected video tool without credits is different: [the owner is asked](../../references/generated-video.md#not-enough-credits).
 
 ### Whole films
 **When a video tool is connected and the limit holds the price, it makes the whole video,** from the first second to the last: [The whole film in one job](../../references/generated-video.md#the-whole-film-in-one-job). Cut-outs on a coloured ground, photo cards and short clips between photos are for the videos it can't make. Which of the two was taken, and why, stands on the script card.
@@ -131,7 +131,7 @@ For every generated picture and single clip, whatever made it:
 
 - **The product is copied, never invented.** No real photo of it: it is in no shot. Each shot is compared with the photos ([The product in the picture](../../references/generated-video.md#the-product-in-the-picture)). No close view of a side that no photo shows; turning a little in use is fine.
 - **Something happens to the product:** it is put on, filled, opened, carried, worn on a wet street. People use it as anybody would. Nobody in the film says that they bought or tested it.
-- **The writer** writes the complete script: every shot, spoken line and word on screen, the voice, the music and the last shot. Then the price, from the seconds and the rate in [Money](../../references/generated-video.md#money).
+- **The writer** writes the complete script: every shot, spoken line and word on screen, the voice, the music and the last shot. Then the [best model](../../references/generated-video.md#the-best-model-first) that the plan and the limits hold, in high quality, and its price.
 - **The orchestrator** reads it, looks at what is left of the month, and hands it to the video maker with the most it may cost (card 2).
 - **The video maker** makes the whole film from the script in one job, with the picture, the voice, the music and the effects, in the way the script card names: [a story in plain sentences](../../references/generated-video.md#two-ways-to-ask-for-it), or [the whole script](../../references/generated-video.md#the-prompt-is-the-whole-script) with its words on screen. It compares each shot with the photos, reads each word, checks the voice with a transcript, and finishes the film with one command that makes the cover: [Checking and finishing it](../../references/generated-video.md#checking-and-finishing-it). The small logo and the last card come from the tool, which gets them [as references](../../references/generated-video.md#the-brand-goes-in-as-a-reference) with the photos: only what it missed is added in the finish. Nothing else is added. This doesn't count as a `cinetic` video.
 - At most 2 paid jobs for one video (`max_paid_jobs_per_whole_film`): the film, and one more for a shot with a hard fault. A film that is longer than the model allows takes both: then a wrong shot is cut out, or the real photo or clip takes its place. Each has its line in `take-ledger.md` ([the ledger](../../../../functions/ugc-video/references/takes.md#the-ledger)) and is recorded with `spend-record`.
@@ -205,9 +205,9 @@ On the planning card, take the first line that fits:
 Do not use one topic for two videos in a row, except `new` about another thing. Then check [No repeats](#no-repeats).
 
 ### Then the idea
-The topic says what the video is about. The idea says why somebody watches it. **A video that only shows the product, or two versions of it, is not made.** Compare three ideas (`ideas_compared_per_video`) by [Worth watching](../../references/video-types.md#worth-watching), and take the one a stranger would watch to the end and send to a friend. Take them from:
-- **The ideas file**, for most videos: [30 ideas that work now](../../references/video-ideas.md), each with its opening, its ending and the video types that can make it.
-- **The trend list**, for at most one video idea a week (`max_trend_ideas_per_week`), or two on the Deep research level (`max_trend_ideas_per_week_deep`): an entry under "Use" in `trends.md` whose last day has not passed. The scout brings it up to date on each scan ([how often, and how it works](../../references/trend-scouting.md)). An empty or old list changes nothing: take the ideas file.
+The topic says what the video is about. The idea says why somebody watches it. **A video that only shows the product, or two versions of it, is not made.** Compare three ideas (`ideas_compared_per_video`) by [Worth watching](../../references/video-types.md#worth-watching), and take the one a stranger would watch to the end and send to a friend. Look at the trend list first, then the ideas file:
+- **The ideas file**, for the other videos: [30 ideas that work now](../../references/video-ideas.md), each with its opening, its ending and the video types that can make it.
+- **The trend list**, for one video idea a week (`max_trend_ideas_per_week`), or two on the Deep research level (`max_trend_ideas_per_week_deep`), never more: an entry under "Use" in `trends.md` whose last day has not passed. **While the week's trend idea is open, the next video takes one that can be made,** also a video the owner asks for today and one that is made again with another tool. The entry chooses the subject: a format that compares two things gets two. Only the owner's own words about the subject or the format, or a rule here, stand against it. "Not filmed yet" doesn't, when a connected video tool can make it from the real photos ([Whole films](#whole-films)). **When no trend is taken, say why** on card 1, one line for each entry under "Use", and in one line of your summary, so that the owner sees it. The scout brings it up to date on each scan ([how often, and how it works](../../references/trend-scouting.md)). An empty or old list changes nothing: take the ideas file.
 
 Then choose the video type. When [Stories](#stories) allows one and the idea is told by a character, the function is `story-video`, with one of its shapes. Else:
 - It is the type the idea names for the function. **The type rule wins:** leave out every idea whose type is the type of the last video on the channel.
@@ -227,7 +227,7 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 | 3 | Video | video-maker | card 2 | The check says PASS, the frames were looked at, the preview is published |
 | 4 | Post | writer | card 3 | The post is saved with its video, cover, words and go-live time |
 
-- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every beat, every spoken and written word, the voice, the music, the last shot? Does it name its build, and is it spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk)? Count the words. For a video tool it adds the price to what the month has cost, and writes the most this film may cost. A gap goes back to card 1. A price over the limit: the next line of [the order](../../references/generated-video.md#the-whole-film-in-one-job).
+- **Card 2 is the hand-over.** The orchestrator reads the script as the video maker will: could the film be made from it without a question? Is the story there, every beat, every spoken and written word, the voice, the music, the last shot? Does it name its build, and is it spoken [as fast as people talk](../../references/video-builds.md#how-fast-people-talk)? Count the words. For a video tool it adds the price to what the month has cost, and writes the most this film may cost. A gap goes back to card 1. A price over the limit: the next line of [the order](../../references/generated-video.md#the-whole-film-in-one-job). A price the limit holds and the service's balance doesn't: block this card for the owner ([Not enough credits](../../references/generated-video.md#not-enough-credits)), and never pass it on as "no video tool".
 - **Never queue card 3 of a video without card 2.** A video card without a finished script goes back: the video maker writes "no script" on it and makes nothing.
 - **Stills need no go-ahead.** A carousel uses cards 1, 3 and 4: card 1 holds the words of each page and is the parent of card 3. A single image needs only cards 3 and 4, and card 3 has no parent. When its picture is generated it has card 1 too, as the parent of card 3.
 - On card 1, the orchestrator writes: format, subject (its name, and the one thing about it), topic, the sentence that says who watches it to the end and why, the two ideas that lost, idea (for a trend: its opening, turn and ending in the team's own words, never a link or a caption), function and video type, the question or the point, the facts and the material to use, the go-live time, and the type and opening of the last two videos on the channel ("not `versions`, not opening on bag-olive").
@@ -430,6 +430,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 |---|---|
 | Instagram or YouTube is not connected | Make and save the posts as usual. They wait for the connection in Approvals. |
 | TikTok is not connected, or its files can't be on the verified domain | Leave TikTok out, as in "TikTok". The other channels keep their week. |
+| The connected video tool has no credits for a film the limit holds | Block the go-ahead card and ask the owner: [Not enough credits](../../references/generated-video.md#not-enough-credits). Instagram goes on with images and carousels. |
 | A video tool is missing on the machine | Block the video card with the tool's name. Instagram goes on with images and carousels. YouTube waits: it takes only videos. |
 | The owner picked the Free research level, the month's sum is used up, or GetAnyAPI's reads fail | The scout takes the free way of `oma-video-research` and says so in `trends.md`. With nothing found, the ideas file fills the week. |
 | A photo can't be cut out | Use it in a close view or as a whole photo, and ask for a clean one. |
@@ -450,6 +451,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 - "Order now" or "Book now" while that is not open.
 - "Not launched yet" or "AI preview" on the picture, so that an advert looks like a warning.
 - A connected video tool with credits left, and a video made of photo cut-outs.
+- A connected video tool without credits, and a video made of photo cut-outs that nobody asked the owner about.
 - A beautiful film about nothing: the product is lifted, turned and worn to music, and nobody says why.
 - A voice that reads out what everybody sees.
 - A how-it-is-made video from guesses.

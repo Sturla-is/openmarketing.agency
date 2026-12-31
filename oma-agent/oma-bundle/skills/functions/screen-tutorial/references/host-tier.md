@@ -33,7 +33,7 @@ Red lines:
 | Voice timbre | `seed_audio` preset voices (40+ in `list_voices`) | 0.7 cr per line | One sample is used as the audio reference for every take, so all takes share one voice |
 | Talking host, low-cost | `wan3_0_prime` (refs: image ×10, audio ×5, video ×5) | 1080p 55 cr / 10 s; 720p 27.5 / 10 s | The model speaks the line. Check the words with Whisper |
 | Talking host, exact words | `intone` (1–2 characters, 1–6 voice files, 4–30 s; or re-lip-sync a source video) | Needs the audio to quote; web says 91 / 10 s (720p), 208 / 10 s (1080p) | Audio first: our TTS drives the face. For names that must be exact |
-| **Talking host, default** | `seedance_2_5` omni-reference (refs: image ≤30, video ≤10, audio ≤10; 4–30 s; native speech) | 6 s take with refs: 1080p 96 (16/s), 720p 42 (7/s), 480p draft 18 (3/s). A draft can be finished at 1080p within 7 days | **Default:** people judge the tier on its first video. Wan stays as the low-cost option |
+| **Talking host, default** | `seedance_2_5` omni-reference (refs: image ≤30, video ≤10, audio ≤10; 4–30 s; native speech) | 6 s take with refs: 1080p 96 (16/s), 720p 42 (7/s), 480p 18 (3/s), only for a voice whose picture is never shown | **Default:** people judge the tier on its first video. Wan stays as the low-cost option |
 | Background cut-out | `remove_background` on a video | about 1 cr per take | Weak on dark hair |
 | Music bed | `elevenlabs_music_v2_5` | 8.72 cr / 60 s | Mixed 16 LU under the voice |
 | SFX | Epidemic library through Higgsfield | free | Our kit has its own click and whoosh |
@@ -76,12 +76,11 @@ Kit parts that stay ours (0 cr): the clean take, camera, brand look, formats, ca
 4. A retake only for a hard fail: wrong words, a broken face, or the wrong voice. "Could be nicer" is not a reason.
 5. Make the expensive part once and reuse it: one take set feeds every shape (H1 + H2).
 6. Pay for pixels only where they show (Seedance default):
-   - `full` scenes: 720p. 1080p, made as a draft and then finished, only when the run's budget is 400 credits or more.
+   - `full` scenes: 720p. 1080p only when the run's budget is 400 credits or more. **Nothing that is seen is made in 480p,** also not as a first draft.
    - `split` scenes: 720p.
-   - `off` scenes: a 480p draft, voice only.
+   - `off` scenes: 480p, voice only. Its picture is never in the video.
    - Cost for a 45 s short with 12 s full, 17 s split and 14 s off: about 192 + 119 + 42 = 353 cr. All at 720p with off scenes as drafts: about 245 cr.
    - Cost formula: 16 cr/s full + 7 cr/s split + 3 cr/s off, plus about 12 for music, casting and voice.
-   - Draft first for full scenes adds 3 cr/s, but then a bad take costs only 18 cr instead of 96. The price to finish a draft is not known yet; write it in the ledger on the first run.
 
 ## 5. Run steps (moved from SKILL.md; the kit commands are the same)
 Use this tier only when all of these are true:
@@ -100,9 +99,9 @@ Every other video uses the kit alone. Formats H1–H19, prices and budget rules:
    - The prompt ends with `Character says: "<line>"`. Respell hard names in the prompt only.
    - Scenes with `host: split` or `off` use a "medium close-up, locked-off" shot. Scenes with `host: full` use a "medium shot, slow push-in" shot.
    - Resolution per scene:
-     - `full` scenes: 1080p. Make a 480p `draft` first, check it (`hostkit.mjs prep`), then finish only the good drafts with `draft_job_id`.
+     - `full` scenes: 720p, or 1080p with a budget of 400 credits or more. Make them at that size at once, with no 480p draft.
      - `split` scenes: 720p (the host card is at most 540 px wide).
-     - `off` scenes: a 480p draft only. The face is never shown; only the voice is used.
+     - `off` scenes: 480p. The face is never shown; only the voice is used.
 4. Add `host: full | split | off` to each scene of the plan. Use `full` for the hook and the CTA. Use `off` for at least a third of the steps.
 5. Run `node hostkit.mjs prep plans/<id>.json hf/<run>`. Every line must print `ok` (Whisper match ≥ 0.9).
 6. Record the clean take with the host's voice: `TUT_CLEAN=1 TUT_VOICE=hf-<run> TUT_AUDIO_MAP=$PWD/hf/<run>/audio-map.json node make.mjs plans/<id>.json`.

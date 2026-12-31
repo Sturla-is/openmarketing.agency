@@ -70,6 +70,18 @@ def test_a_teammate_block_queues_one_triage_that_later_blocks_join(campaign):
         assert len(newer) == 1 and third in newer[0].title
 
 
+def test_the_team_lead_is_told_to_leave_a_card_that_waits_for_credits(campaign):
+    with connect_closing(board=BOARD) as conn:
+        _worker_blocks(conn, "Make Tuesday's Reel", reason="Higgsfield holds 50 credits and this film costs 105.")
+        triage, = _triage_cards(conn)
+        assert "leave that card blocked until the owner answers or the balance holds the work" in triage.body
+        done = kb.create_task(conn, title="Write the script", assignee=WORKER)
+        claim = kb.claim_task(conn, done, expect_assignee=WORKER)
+        assert kb.complete_task(conn, done, result="Written.", expected_run_id=claim.current_run_id)
+        follow_up = next(task for task in kb.list_tasks(conn) if done in task.title)
+        assert "never make the cheaper version unasked" in follow_up.body
+
+
 @pytest.mark.parametrize("who", ["person", "orchestrator", "dependency"])
 def test_blocks_that_need_no_triage_queue_none(campaign, who):
     with connect_closing(board=BOARD) as conn:

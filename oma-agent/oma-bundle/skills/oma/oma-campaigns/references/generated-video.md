@@ -14,7 +14,7 @@ Use only what is connected in this campaign. With more than one, take the first 
 
 | Connection | Who pays | Seedance | Kling | Product photos as references | Same voice in every take |
 |---|---|---|---|---|---|
-| `higgsfield-mcp` | Higgsfield credits | 2.5, 2.0 | 3.0, 3.0 Turbo, 2.6 | Seedance yes; Kling only a first and last picture | Seedance: yes |
+| `higgsfield-mcp` | Higgsfield credits | 2.6, 2.5, 2.0 | 4.5 Preview, 4.0, 4.0 Flash, 3.0, 3.0 Turbo, 2.6. Also Muse Video 2 and Happy Wan | Seedance, Kling 4.5 and 4.0, Muse, Happy Wan: yes. Kling 3.0 and older: only a first and last picture | Seedance: yes |
 | `kling` | Kling credits | No | 4.5 Preview, 4.0, 4.0 Flash | 4.0 and 4.0 Flash: yes. 4.5 Preview: on [one sheet](#a-story-in-plain-sentences) | 4.0: yes, when `who_am_i` shows it |
 | `fal-ai` with the owner's key | fal account | 2.6, 2.5, 2.0 | 4.5 Preview, 4.0, 3.0 and older | Yes | Seedance 2.5 and 2.6: yes |
 | `fal-ai` without a key (Instant) | Composio wallet | 2.0, only 16:9, 4 seconds, from text | 3 Pro from a first picture; 2.5 Turbo Pro | **No** | **No** |
@@ -23,7 +23,7 @@ Use only what is connected in this campaign. With more than one, take the first 
 
 - **Find out which `fal-ai` you have:** call `FAL_AI_GET_PRICING` for the model. It starts no job and works only with the owner's key. When it answers that it needs an own account, you have Instant.
 - **Instant makes no presenter.** Use it for a `hands` shot that starts from a real upright photo.
-- **Higgsfield:** the Starter plan has only Seedance 2.0 Fast and Mini. Plus and higher have all Seedance models. The Free plan has 0 credits.
+- **Higgsfield:** the Starter plan has only Seedance 2.0 Fast and Mini. Plus and higher have all Seedance models. The Free plan gets no credits each month, but an account on it can still hold some: read `HIGGSFIELD_MCP_BALANCE`. **A price is no proof that the plan has the model:** on a Starter account (`basic` in the balance) Seedance 2.5 was quoted at 105 credits for 15 seconds and then refused with "Requires plus plan or higher", with nothing charged. On the same account Kling 4.0 (`kling4_0`, `reference-to-video`) took three pictures as references and made 15 seconds in 1080p for 56.25 credits (31 December 2026).
 - **BytePlus:** the connection must be in the Johor region. Seedance has to be activated, which takes a balance, savings plan or model pack of about $30.
 - **Kling:** an account on `kling.ai` and one on `klingai.com` (China) are separate. This connection is for `kling.ai`.
 
@@ -34,13 +34,32 @@ A film that one model makes from start to end has one light, one place, one prod
 
 **Price the whole film first:** its seconds times the price of one second ([Money](#money)). Then take the first line that fits the limits of the video and the month:
 
-1. **The whole length in one job,** with the first model for the shot in the next table, in 1080p.
+1. **The whole length in one job,** with the [best model](#the-best-model-first) that the plan can run, in 1080p or 720p.
 2. The same length in one job with a cheaper model that also takes the product photos.
 3. A shorter film in one job, 12 seconds or longer.
 4. The film is longer than the model allows: two jobs, each as long as it can be, with the same references and the same sentences for place and light.
 5. **Only then** single takes beside the brand's own clips and photos. Write on the card what the whole film would have cost.
 
-**Films for posts are made in high quality: 1080p.** When the limits don't hold that, a shorter film in 1080p comes before the same length in 720p, and 720p is the least. **480p is only for a test that the owner asked for:** it is soft, small parts of the product can't be checked in it, and it is never posted.
+### The best model first
+Models change every few weeks, so don't take the one the last film used. Before the go-ahead:
+1. **Read the connection's list of video models** (on Higgsfield `HIGGSFIELD_MCP_MODELS_EXPLORE`, `action: list`, `type: video`, every page). A model that is newer than this table can be the best one.
+2. **Go down the ranking** and keep those that take the product photos as references, make 9:16 with sound and hold the length, in 1080p or 720p. A model that the plan gives only as 480p drafts, free ones too, counts as refused.
+3. **Price each of the first four,** then take the highest that fits the limits of the video and the month, the balance and the plan. Money is no reason to go lower while it fits.
+4. **The plan refuses it:** nothing is charged, so try the next one down in the same run. Write the refused ones in your saves with the plan's name, and try them again only when the plan changed.
+5. On the card: the model taken, and each better one with why not (the plan, the price, no photos).
+
+| Rank | Model | Most | Know |
+|---|---|---|---|
+| 1 | Muse Video 2 | 720p, 30 s | Best with several references, acting and speech |
+| 2 | Seedance 2.6, then 2.5 | 4K, 30 s | On Higgsfield only from Plus |
+| 3 | Kling 4.5 Preview, then 4.0 | 1080p, 45 s; 4.0: 4K, 30 s | 4.5 is the best from one photo |
+| 4 | Happy Wan | 1080p, 45 s | |
+
+The order is OMA's choice. Muse Video 2 leads the blind votes on video made from several pictures, which is how we work; Kling 4.5 leads those on video from one picture ([Artificial Analysis](https://artificialanalysis.ai/video/leaderboard/image-to-video), [several pictures](https://intelligence.ai/leaderboard/video/multi-to-video)), read on 31 December 2026. Muse Video 2 makes 720p at most, which is fine for a post: don't pass it over for a 1080p model. The scout or the writer reads both again once a month. We have checked films from Kling 4.0 and 4.5 only.
+
+**The limits are the owner's, the credits are the service's.** Lines 2 to 5 are for a price over a limit. When the limits hold a film and the service has no credits for it, the owner decides: [Not enough credits](#not-enough-credits).
+
+**Films for posts are made in 1080p or 720p.** Both are fine for a post. Take 1080p when the model has it and the limits hold its price, else 720p: a better model in 720p comes before a weaker one in 1080p, and the whole story in 720p before a shorter one in 1080p. **480p is only for a test that the owner asked for:** it is soft, small parts of the product can't be checked in it, and it is never posted. This holds for every play, every tool and each single clip in a film.
 
 | Model | Seconds in one job | Product photos |
 |---|---|---|
@@ -315,11 +334,34 @@ Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield
 - **In a whole film, judge each shot** and write its seconds with its verdict.
 - Use the good seconds of a bad take before you pay for another, at their normal speed. Write the verdict and those seconds in the ledger.
 
+## Not enough credits
+The owner connected a video tool and gave it a budget, so they expect its films. When its account can't pay for one, that is a blocker for this video, and the owner decides. **Never make the cheaper version without asking,** also when an older plan says that nothing waits for the tool.
+
+**It is this blocker when all three are true:**
+1. A video tool is connected, and the limits of the video and the month hold the film.
+2. Its account can't pay: the balance is below the price, the plan has none of the models that fit, or the tool refused the job for credits. Read the balance and get the price of **each** model in the order above first. "Free plan" or "few credits" alone is no reason.
+3. No other connected tool can make the film inside the limits.
+
+When the balance holds a whole film from line 2 or 3 of [the order](#the-whole-film-in-one-job), make that one and don't ask. A limit that is reached is not this blocker: the owner set it, so the play's fallback goes on.
+
+**Who asks:** the orchestrator, on the go-ahead card, before the video card starts. When the job is refused later, the video maker, on the video card. Block that card with `kanban_block`, kind `needs_input`:
+- **Title:** what to do, such as "Add Higgsfield credits for Tuesday's Reel".
+- **Reason:** which service is short, what it holds, what this film costs with which model, the monthly limit they set, what waits, and where to add credits (the service's own billing page). Say that the limit is only a cap and buys no credits.
+- **`options`:** "I added credits" and "Make this one without the tool". When the balance holds a film from a model that takes no product photos, offer it too, with its price: "Use Kling 3.0 for 24 credits". Say in the reason that the product may look less exact.
+
+**One question for one service.** While it is open, queue no other film for that tool and make no second card. Images, carousels, replies and research go on, and an image or a carousel can take the slot.
+
+**After the answer:**
+- **Credits added:** read the balance again, then go on with the same script. Still too low: ask again with the new numbers.
+- **Without the tool:** make this video the play's other way. Keep the answer in your saves: until the month ends or the balance holds a film, make the next ones that way too and don't ask again.
+
+Never buy credits, start a trial or change a plan: that is the owner's money.
+
 ## When it does not work
 | What happens | Do this |
 |---|---|
 | **No connection** | Make the video from the brand's own clips and photos. Tell the owner once where to connect a tool: Campaign → Tools. |
-| **Out of credits** | Stop. Use another connected tool only when its price fits the limits. Otherwise finish from what is there, and tell the owner once which service is empty. Never buy credits or change a plan. |
+| **Out of credits** | Stop, and ask the owner: [Not enough credits](#not-enough-credits). |
 | **Refused prompt** | Read the reason. When a harmless word was misread, say it more plainly and try once. Otherwise, or when it is refused again, use the real photo. Never try to get round a safety check. |
 | **Refused reference** | Check that the link still opens without a sign-in. For a face, see [A presenter](#a-presenter). |
 | **Slow job** | Wait, and ask for the status of the same ID. After 30 minutes leave the ID on the card and look again later. |

@@ -2297,6 +2297,9 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     assert scout["untrusted_input"] is True and "terminal" not in scout["toolsets"] and not scout.get("writes")
     assert "integrations" in scout["toolsets"] and "trend-jacking" in scout["skills"]
     assert play["limits"]["max_trend_ideas_per_week"] < play["limits"]["max_trend_ideas_per_week_deep"]
+    # A Reel once left out a trend it could make, and the owner had to ask why.
+    assert "**When no trend is taken, say why**" in rules and "the next video takes one that can be made" in rules
+    assert "a connected video tool from the real photos" in guide
     assert "`max_trend_ideas_per_week`" in rules and "`max_trend_ideas_per_week_deep`" in rules
     assert "oma-video-research" in scout["skills"]
     # What the guide lets one run spend stays inside the play's limits.
@@ -2373,7 +2376,7 @@ def test_product_social_has_one_recipe_a_tool_and_limits_for_generated_pictures(
     assert all("rules.md#generated-pictures-and-clips" in reader.read_text(encoding="utf-8") for reader in readers)
 
 
-def test_product_social_never_waits_for_a_video_tool_and_caps_what_one_may_spend():
+def test_product_social_never_waits_for_a_video_tool_nobody_connected_and_caps_what_one_may_spend():
     """One that is connected makes the videos and Gemini is the fallback. The product is copied from its real photos."""
     import hermes_yaml as yaml
 
@@ -2391,6 +2394,32 @@ def test_product_social_never_waits_for_a_video_tool_and_caps_what_one_may_spend
     assert f"At most {jobs} paid jobs for one video (`max_paid_jobs_per_whole_film`)" in films
     for cap in ("max_video_tool_usd_per_month", "max_video_tool_credits_per_month"):
         assert play["limits"][cap] > 0 and f"`{cap}`" in recipe
+
+
+def test_a_connected_video_tool_without_credits_is_a_question_for_the_owner():
+    """A campaign with Higgsfield connected and $50 a month once made its Reel from photos because the account held 50
+    credits, and the owner only found out by looking. Each play that pays a video tool now asks first."""
+    from tools.kanban_tools import _block_options
+
+    campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
+    guide = (campaigns / "references/generated-video.md").read_text(encoding="utf-8")
+    section = guide.split("\n## Not enough credits\n")[1].split("\n## ")[0]
+    assert "Never make the cheaper version without asking" in section and "One question for one service" in section
+    assert "Never buy credits, start a trial or change a plan" in section
+    # The answers it names are ones the board takes.
+    answers = re.findall(r'"([^"]+)"', next(line for line in section.splitlines() if line.startswith("- **`options`:**")))
+    assert len(answers) >= 2 and _block_options(answers, "needs_input") == answers
+    # The best model that fits is taken, not the one the last film used.
+    best = guide.split("\n### The best model first\n")[1].split("\n### ")[0]
+    assert "**480p is only for a test that the owner asked for:**" in guide and "each single clip in a film" in guide
+    assert "take the highest that fits" in best and "only as 480p drafts, free ones too, counts as refused" in best
+    assert "generated-video.md#the-best-model-first" in (campaigns / "plays/product-social/rules.md").read_text(encoding="utf-8")
+    link = "generated-video.md#not-enough-credits"
+    for play_id in ("product-social", "ugc", "tutorials"):
+        assert link in (campaigns / f"plays/{play_id}/rules.md").read_text(encoding="utf-8"), play_id
+    # A missing connection still blocks nothing; the exception stands beside that rule.
+    channels = (campaigns / "channels/README.md").read_text(encoding="utf-8")
+    assert link in channels.split("## A missing connection is never a blocker", 1)[1].split("\n### ", 1)[0]
 
 
 @pytest.mark.parametrize("play_id", ["product-social", "ugc"])

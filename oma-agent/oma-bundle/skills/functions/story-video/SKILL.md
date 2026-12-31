@@ -12,7 +12,7 @@ humanize: false
 A small film with somebody in it. They want something, it goes wrong, the product or service helps, and the ending makes people smile.
 
 ## Who draws it
-**A connected video tool, when the budget holds the film.** It makes the whole story in one job ([The whole film in one job](../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job)), so a character keeps its face and the movement is real animation. Otherwise the film is drawn in code from shapes.
+**A connected video tool, when the budget holds the film.** It makes the whole story in one job ([The whole film in one job](../../oma/oma-campaigns/references/generated-video.md#the-whole-film-in-one-job)), so a character keeps its face and the movement is real animation. **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Otherwise the film is drawn in code from shapes.
 
 | | The video tool | Drawn in code |
 |---|---|---|

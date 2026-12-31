@@ -54,10 +54,10 @@ One example: write it under "Watching", and look for more on the next scans. Aft
 In this order, and one "no" is enough (the `trend-jacking` skill has the details):
 - **Fit:** there is one true thing about this brand that fills it. Say it in a sentence. If any shop could post the same, it is a no.
 - **Safe:** no tragedy, politics, health scare, prank on strangers, or joke about a group of people. No format that needs a claim we can't prove.
-- **Can be made:** a video type of a function this team has can make it with the material that is there, or with one clip the owner can film in a minute.
+- **Can be made:** a video type of a function this team has can make it with the material that is there, with a connected video tool from the real photos, or with one clip the owner can film in a minute. Look at the campaign's tools before you write "not filmed yet": a whole film from the tool can show the product worn, used and moving, but no side that no photo shows.
 
 ## The list
-`trends.md` in the campaign folder, brought up to date on each scan, at most 5 entries under "Use" and 5 under "Watching". Keep the entries that still hold, take out those whose last day has passed or that the post log shows as used, and add what is new. When "Use" is full, a better entry replaces the weakest one:
+`trends.md` in the campaign folder, brought up to date on each scan. The owner reads it in the campaign's Assets, so write it in plain words. It has at most 5 entries under "Use" and 5 under "Watching". Keep the entries that still hold, take out those whose last day has passed or that the post log shows as used, and add what is new. When "Use" is full, a better entry replaces the weakest one:
 
 ```md
 # Trends, <date>
@@ -68,7 +68,7 @@ Seen: <2 or more links that were watched, each with its views, how many times th
 Opening: <what is seen and said in the first 2 seconds>
 Turn and ending: <one line each>
 Why people stay: <one line>
-For us: <our true thing>, function `<the team's function>`, type `<its type>`, material <names from the material list>
+For us: <our true thing>, function `<the team's function>`, type `<its type>`, material <names from the material list>, made with <the scenes, the connected video tool, or a clip the owner films>
 Closest idea: `<id in video-ideas.md>` or new
 Use by: <date, at most 14 days after it was found; it never moves>
 ## Watching

@@ -104,6 +104,8 @@ A tool the operator hasn't connected, such as Search Console, Bing Webmaster Too
 2. **Mention it once.** One line in the review note and the orchestrator's saves; never a Blocked card, and not again in later reviews.
 3. **Use it once it's connected.** When a later run finds the tool connected, queue the work it unlocks once: backfill the baseline, submit the URLs published meanwhile, and start the measured series from that date.
 
+**A connected tool without credits is not a missing connection.** When the owner connected a paid tool and gave it a budget, and its account can't pay for work that is due, Campaign → Tools shows it as connected and nobody sees the gap. Block the card that needs it and ask once: what the account holds, what the work costs, what waits, and where to add credits. Offer the cheaper way as an answer, and never take it unasked. For video: [Not enough credits](../references/generated-video.md#not-enough-credits).
+
 A card blocked only on a missing connection, or only on a person authorizing or confirming work the plan or Approvals already covers, is unblocked by the orchestrator when it triages that block, with a `kanban_comment` saying what to do instead. A card that asks to add a tool another campaign connects stays blocked: it resumes by itself once the tool is connected.
 
 ### Add a missing search property yourself
