@@ -39,6 +39,7 @@ const help = `OMA CLI
   oma incidents list [CURSOR]          Read host incident history, even if Agent is down
   oma maintenance enable|disable|status Let the Maintenance agent work on incidents (default: disabled)
   oma sandbox enable|disable|status    Run agent commands in containers of their own (default: enabled)
+  oma sandbox memory SIZE|default      Set how much memory each of these containers may use
   oma analytics enable|disable|status  Send anonymous usage data to help improve OMA (default: enabled)
   oma logs <target> [--follow]         Service logs (agent, gateway, kanban, workspace, broker, console, camofox)
   oma camofox enable|disable|status    Manage the optional browser
@@ -641,10 +642,10 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
     }
     case 'sandbox': {
       const { runSandbox, sandboxHelp } = await import('./sandbox-command');
-      const [verb] = positional;
+      const [verb, size] = positional;
       if (positional.length === 1 && ['--help', '-h'].includes(verb)) return console.log(sandboxHelp);
-      if (positional.length !== 1 || (verb !== 'status' && verb !== 'enable' && verb !== 'disable')) throw new Error(sandboxHelp);
-      const { result, text } = await withProgressOutput(output, () => runSandbox(verb, appProject()));
+      if (positional.length !== (verb === 'memory' ? 2 : 1) || (verb !== 'status' && verb !== 'enable' && verb !== 'disable' && verb !== 'memory')) throw new Error(sandboxHelp);
+      const { result, text } = await withProgressOutput(output, () => runSandbox(verb, appProject(), size));
       return emit(output, result, text);
     }
     case 'analytics': {

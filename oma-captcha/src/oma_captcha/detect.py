@@ -116,6 +116,12 @@ def page_tokens(scan: dict) -> dict[str, int]:
     return tokens
 
 
+def turnstile_said(scan: dict) -> list[str]:
+    """What Cloudflare's widget told its page since the first look, in order: "new" as it is drawn, "box" for one to tick,
+    "passed", "expired" for a pass that ran out, or the code of a refusal."""
+    return [str(word) for frame in scan.get("frames", []) for word in (frame.get("facts") or {}).get("turnstileSaid") or []]
+
+
 def viewport_size(scan: dict) -> tuple[float, float]:
     """The page's real size in CSS pixels. Camoufox fakes innerWidth/innerHeight (and the screen) as part of its
     fingerprint, so they can disagree with what is drawn: use the browser's own viewport, then the layout's
@@ -159,13 +165,17 @@ def classify(scan: dict) -> list[Challenge]:
                     get("recaptcha-invisible").frames["anchor"] = int(frame["index"])
                     hosted.add(int(frame["index"]))
                     break
-                challenge = get(kind)
-                challenge.frames[role] = int(frame["index"])
-                hosted.add(int(frame["index"]))
+                challenge, index = get(kind), int(frame["index"])
+                hosted.add(index)
+                drawn = box is not None and box.width >= 10 and box.height >= 10
+                if role in challenge.frames and (role in challenge.boxes or not drawn):
+                    break   # the page holds this check twice (one in a closed dialog): act on the one that is on show
+                challenge.frames[role] = index
                 challenge.facts[role] = frame.get("facts") or {}
-                if box is not None:
+                if drawn:
                     challenge.boxes[role] = box
-                challenge.frame, challenge.box = challenge.frames[role], challenge.box or box
+                    challenge.box = challenge.box or box
+                challenge.frame = index
                 break
 
     for frame in scan.get("frames", []):
@@ -235,7 +245,9 @@ def classify(scan: dict) -> list[Challenge]:
             elif "checkbox" in challenge.frames:
                 challenge.use("checkbox", "checkbox")
         elif kind == "turnstile":
-            challenge.use("widget", "solved" if tokens.get(token, 0) > 0 else "checkbox")
+            # A page can keep no answer field and hand the answer to its own code (siiimple.com): then the widget's word counts.
+            passed = tokens[token] > 0 if token in tokens else turnstile_said(scan)[-1:] == ["passed"]
+            challenge.use("widget", "solved" if passed else "checkbox")
         elif kind == "mtcaptcha" and tokens.get(token, 0) == 0 and "widget" in challenge.boxes:
             # A distorted-text check inside its own frame: its picture and answer field, in viewport coordinates.
             pair = _closest_pair(challenge.facts.get("widget") or {},

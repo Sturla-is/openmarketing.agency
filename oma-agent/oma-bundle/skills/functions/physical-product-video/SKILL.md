@@ -1,6 +1,6 @@
 ---
 name: physical-product-video
-version: 7
+version: 8
 description: >-
   Makes a finished Reel, Short or YouTube video of a physical product from the brand's own photos, with
   generated pictures and clips around it: you pick full-screen scenes and write a few words in a storyboard,
@@ -9,7 +9,7 @@ description: >-
 humanize: false
 ---
 
-# Physical product video (v7)
+# Physical product video (v8)
 
 You choose the scenes and the words. The program does the rest: sets, light, motion, cut-outs, music, effects, cuts on
 the beat, loudness, cover, credits and checks. You write no code and no coordinates.

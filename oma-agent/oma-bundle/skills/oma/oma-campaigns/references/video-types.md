@@ -56,9 +56,9 @@ Take the product out of the line. When nothing is left, it is a product show: wr
 **2. The spoken lines, before the shots.** Write them as one short text and read it aloud: it has to work with closed eyes.
 - The first line opens something in 3 seconds: a plan, a problem, a belief, a question. The last one closes it, best with a small surprise.
 - **It tells what the picture doesn't show.** "Now the strap goes back" is a caption. "You went with back" is a story.
-- At most 2 words a second over the whole film, with a breath between two lines. Short sentences, as people talk, in the brand's voice. "You", or the thing itself as the character. A list of features is no text.
+- **As fast as people really talk:** 3 to 3.5 words a second when one person explains or lists, 2 to 3 in a sketch, 1.5 to 2.4 in a quiet story ([How fast people talk](video-builds.md#how-fast-people-talk)). Whole sentences, in the brand's voice. "You", or the thing itself as the character. A list of features is no text, and neither is a name with a feature behind it.
 
-**3. Then the shots,** one for each line, and only then the prompt for the video tool or the scenes.
+**3. Then the shots,** in the order of a [build that people watched](video-builds.md#the-builds), and only then the prompt for the video tool or the scenes. The script names its build and the videos it comes from.
 
 **4. The words on screen are the spoken words,** the whole line or its core. So the film also works without sound.
 

@@ -35,7 +35,7 @@ If the container can't start, the command doesn't run. OMA never runs it on your
 
 - **Docker Engine 28 or later, also on Linux.** Older versions can't close the way from a container to your computer. Check yours with `docker version`.
 - **Disk:** the session image is a download of about 500 MB and takes about 1.3 GB. OMA asks for 3 GB of free space before it downloads the image, and for 1 GB to turn the sandbox on.
-- **Memory:** a container can use up to 4 GB, but at most three quarters of what Docker has, and up to 2 CPUs. An idle one needs little.
+- **Memory:** a container can use up to 4 GB, but at most three quarters of what Docker has, and up to 2 CPUs. An idle one needs little. You can [change the limit](#change-the-memory-limit).
 - **How many at once:** OMA runs one container for each GB of memory that Docker has, with at least 2 and at most 8. One place stays free for your chats, so OMA starts fewer tasks at the same time, and the others wait on their board. When all containers are in use, a new chat takes the place of the chat that has been idle longest. If none has been idle for 45 seconds, the new chat waits up to a minute, and then its command fails with a reason.
 - **On a Mac,** the project folder must be shared with Docker, as in [macOS](/docs/user/macos#requirements). Video work is slower than without the sandbox, because it runs inside Docker's virtual machine.
 
@@ -55,20 +55,29 @@ On a Mac, the setting belongs to Docker's virtual machine, not to macOS.
 
 ## Turn it on or off
 
-In the Console, open **Settings → Agents** and use the switch under **Command sandbox**. Only you, signed in, can use it: agents and [AI clients](/docs/user/mcp-clients) can't.
-
-Before it turns the sandbox on, OMA checks Docker, its network, disk space and the image, and downloads the image if it is missing. It also lets a container write a test file in OMA's folder. If a check fails, nothing changes and the page says why. Then OMA restarts your agents, and work they have in progress stops. If they don't start again, OMA puts the old setting back.
-
-If you have chat webhooks with a script, OMA lists them, because they stop working while the sandbox is on.
-
-On the host, run this from your project folder instead:
+On the host, run this from your project folder:
 
 ```sh
 oma sandbox enable     # or: oma sandbox disable
 oma restart agent
 ```
 
-To allow changes only on the host, run `oma console set settings.sandbox false`. The Console then shows the command instead of the switch.
+Before it turns the sandbox on, OMA checks Docker, its network, disk space and the image, and downloads the image if it is missing. It also lets a container write a test file in OMA's folder. If a check fails, nothing changes and the command says why. The restart stops work your agents have in progress.
+
+If you have chat webhooks with a script, OMA lists them, because they stop working while the sandbox is on.
+
+In the Console, **Settings → Agents** shows under **Command sandbox** whether it is on, and the command to change it. To get a switch there, run `oma console set settings.sandbox true` on the host. Only you, signed in, can use it: agents and [AI clients](/docs/user/mcp-clients) can't. The switch makes the same checks and restarts your agents. If they don't start again, OMA puts the old setting back.
+
+### Change the memory limit
+
+If a command needs more memory than a container may use, such as a long video render, give each container more:
+
+```sh
+oma sandbox memory 6g     # or a size in MB: 6144m
+oma restart agent
+```
+
+The size is at least 1.5 GB and at most what Docker has. It is a limit for each container, not a reservation, and it doesn't change [how many run at once](#what-you-need). With a high limit, several busy containers together can use up Docker's memory. `oma sandbox memory default` goes back to the default. Run it before you go back to an older `oma` CLI, which can't read a setting with a memory limit.
 
 ### Install or upgrade without it
 
@@ -87,7 +96,7 @@ It says whether the sandbox is on, how many sessions run now, and what is wrong 
 
 | It says | What to do |
 | --- | --- |
-| `turned on, but not used yet` or `turned off, but still used` | Run `oma restart agent`. |
+| `turned on, but not used yet`, `turned off, but still used`, or a session memory that is `Not used yet` | Run `oma restart agent`. |
 | `Docker … is too old for the sandbox` | Update Docker to version 28 or later. |
 | `Docker can't be reached` | Start Docker. Until then, agents' commands fail; they don't run on your computer. |
 | `The session image … is not on this computer` | Run `oma sandbox enable` again. |

@@ -28,7 +28,7 @@ If the campaign is running, saving briefly pauses it. It resumes once the agents
 The same form has these options:
 
 - **Send replies without review** (only in **Approve** mode): replies to comments, mentions and threads go out as soon as they are written. Posts still wait for you.
-- **Show me CAPTCHAs OMA can’t clear** (on by default): when OMA cannot get past a CAPTCHA, its browser tab opens in **Approvals**. Clear it there and the launch or listing carries on. When this is off, those wait until every other listing is done, then OMA asks once.
+- **Show me CAPTCHAs OMA can’t clear** (on by default): when OMA cannot get past a CAPTCHA, its card in **Approvals** asks you to do that one step. See [tick a box for OMA](#tick-a-box-for-oma). When this is off, those wait until every other listing is done, then OMA asks once.
 - **Directory badges**: only for campaigns that list your product on directories that ask for a badge on your site.
 
 ## What always needs you
@@ -84,6 +84,28 @@ Some sites do not let apps post, or the account is not connected yet. OMA then s
 ### Blocked tasks
 
 When an agent cannot go on without you, its task shows under **Waiting for you** with the reason. Answer the question or add what it needs, and the task carries on.
+
+### Tick a box for OMA
+
+Some sites show an "I am human" box that refuses OMA's browser. OMA signs in and fills in the form, and the card asks you to tick only that box, in your own browser. This also works when OMA runs on a server.
+
+1. Drag **Send to OMA** from the card up to your bookmarks bar. You do this once in each browser. If you don't see the bar, press **Ctrl+Shift+B**, or **⌘+Shift+B** on a Mac.
+2. Select **Open the page**. A page of the site opens in a new tab. OMA tried that page first and saw the box come up there. If you see an empty form, leave it like that: OMA has filled in its own copy.
+3. Tick the box on that page, then press **Send to OMA** in your bookmarks. OMA opens, says when it has sent the form, and the tab closes by itself.
+
+**No CAPTCHA or Turnstile on the page?** Press **Send to OMA** in your bookmarks. The box comes up, and you tick it there.
+
+**Pressed it and still no box?** Select **No box after a few seconds?** on the small window that came up. OMA then opens the next page for you. When you have seen them all, something in your browser blocks the box, such as an ad blocker or Brave's Shields. Switch that off for the site and try again, or select **Skip** on the card, and OMA goes on without that site.
+
+Some sites show the box only to people who are signed in, or keep it out of some of their pages. The card then opens another page on which OMA saw it come up, such as the front page or a text page called robots.txt. Press **Send to OMA** there first, then tick the box. When the box comes up on no page, OMA doesn't ask you: it leaves that directory out and says why. If a site keeps OMA's browser out, so that OMA couldn't try the page first, the card tells you.
+
+Don't fill in anything on the site yourself. The bookmark brings OMA only the one-time code of the box you ticked, nothing else from the page or your browser.
+
+**Nothing to tick?** Some sites have no box: their check looks at your browser by itself. The card says so. Open the page, press **Send to OMA**, and OMA sends the form. If pictures come up first, pick the right ones.
+
+On a phone, the card shows how to save the bookmark by hand. To press it there, type **Send to OMA** in the address bar of the site's page and tap the bookmark that shows up.
+
+Some CAPTCHAs work only in the browser that shows them, such as letters in a picture. For those the card shows OMA's own browser: solve the CAPTCHA there and select **Done**.
 
 ## Approve from your phone
 

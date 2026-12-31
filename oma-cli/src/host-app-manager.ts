@@ -117,7 +117,7 @@ const errors = {
   updateStale: [409, 'This version is no longer on offer. Check for updates again.'],
   updateCheck: [503, 'OMA could not reach its release server. Check the connection of this host and try again.'],
   backupsReadOnly: [403, 'The host operator has disabled backup changes from the Console.'],
-  sandboxReadOnly: [403, 'The host operator has disabled sandbox changes from the Console.'],
+  sandboxReadOnly: [403, 'The host operator has not allowed sandbox changes from the Console.'],
   backupMissing: [404, 'This backup no longer exists.'],
   backupIncomplete: [422, 'This backup has no complete OMA data to go back to.'],
   backupSpace: [507, 'The host does not have enough free disk space for another copy of the OMA data.'],
@@ -268,7 +268,8 @@ export function serveHostAppManager({ port, operatorKey, inventoryKey, provision
   let updating = false;
   let consoleDomainWrite: Promise<Response> | undefined;
   broker?.service.waitFor(() => Boolean(active || queue.length || updating || consoleDomainWrite || domainWrites.size));
-  const readOnly = (key: keyof ConsoleEditPolicy) => consolePolicy?.()[key] === false;
+  // The sandbox belongs to the host: the Console shows its switch only where the operator allowed that.
+  const readOnly = (key: keyof ConsoleEditPolicy) => key === 'settings.sandbox' ? consolePolicy?.()[key] !== true : consolePolicy?.()[key] === false;
   const withEditPolicy = <T extends object>(status: T, key: keyof ConsoleEditPolicy) =>
     readOnly(key) ? { ...status, editable: false } : status;
 

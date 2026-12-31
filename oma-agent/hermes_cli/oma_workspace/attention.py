@@ -50,6 +50,8 @@ class AttentionItem:
     chat: tuple[str, str] | None = None  # Only this chat (platform, id) asked for it.
     cut: bool = False  # The alert shows only part of the command to approve.
     film: bool = False  # The launch film's upload: the alert asks whether the owner likes the film.
+    tick: str = ""  # The site whose check the owner ticks in their own browser; OMA sends the form after it.
+    press: bool = False  # That check has no box: the owner only presses their "Send to OMA" bookmark there.
 
 
 def _chat_text(value: object, limit: int | None) -> str:
@@ -233,6 +235,16 @@ def _blocker_overview(title: str, reason: str) -> tuple[str, str]:
     return _chat_text(title, 100), shorten(summary, width=120, placeholder="…")
 
 
+def _asked_tick(conn: sqlite3.Connection, task: kanban_db.Task) -> dict:
+    """The site whose check this publisher card waits for the owner to tick, as ``AttentionItem`` says it."""
+    if not (task.assignee or "").endswith("__publisher"):
+        return {}
+    from hermes_cli.oma_campaigns.owner_tick import asked_on, only_press, site_of
+
+    step = asked_on(conn, task.id)
+    return {"tick": _chat_text(site_of(step["url"]), 100), "press": only_press(step["check"])} if step else {}
+
+
 def _task_item(conn: sqlite3.Connection, board: dict, task: kanban_db.Task, ask: sqlite3.Row | None = None) -> AttentionItem:
     slug = board["slug"]
     event = ask or kanban_db.latest_block_event(conn, task.id)
@@ -253,6 +265,7 @@ def _task_item(conn: sqlite3.Connection, board: dict, task: kanban_db.Task, ask:
         list_label=label or task.id,
         list_reason=summary,
         needs_input=task.block_kind == "needs_input",
+        **_asked_tick(conn, task),
     )
 
 

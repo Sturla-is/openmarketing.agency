@@ -1,5 +1,5 @@
 id: ugc
-version: 2
+version: 5
 name: Creator-Style Product Videos
 summary: Make short vertical videos in which hands or a made-up presenter show the product to the camera, for Instagram Reels, TikTok and YouTube Shorts. Each idea is one body with 2 or 3 different openings that go out as separate posts days apart; the review names the opening that held people, and the ideas after it start from it. The first video is a trial in both versions with a written quote, and nothing is paid for before the owner says yes. A folder of finished files is kept for the owner's own ads; the play never buys ads.
 notice: Making the videos costs money. You see a price and set a monthly budget before anything is paid for.
@@ -37,6 +37,40 @@ requires:
 integration_groups:
   - {id: video-generation, name: Video generation, needed: one, integrations: [fal-ai, higgsfield-mcp, kling, byte-plus-ark, openrouter]}
 
+questions:
+  - id: video-tool
+    ask: Which video tool do you want to use?
+    multiple: true
+    options:
+      - {id: fal-ai, label: fal.ai, tools: [fal-ai]}
+      - {id: higgsfield, label: Higgsfield, tools: [higgsfield-mcp]}
+      - {id: kling, label: Kling, tools: [kling]}
+      - {id: byteplus, label: BytePlus, tools: [byte-plus-ark]}
+      - {id: openrouter, label: OpenRouter, tools: [openrouter]}
+  - id: video-limit
+    ask: What is the most it may cost in a month?
+    after: video-tool
+    options:
+      - {id: usd-20, label: $20}
+      - {id: usd-40, label: $40}
+      - {id: usd-80, label: $80}
+      - {id: usd-150, label: $150}
+  - id: visits
+    ask: How do you count visits to your site?
+    options:
+      - {id: google-analytics, label: Google Analytics, tools: [google-analytics], optional: true}
+      - {id: posthog, label: PostHog, tools: [posthog], optional: true}
+      - {id: plausible, label: Plausible, tools: [plausible-analytics], optional: true}
+      - {id: other, label: Something else}
+      - {id: not-yet, label: Not yet}
+  - id: oma-visits
+    ask: Should OMA install Umami to count them?
+    after: visits
+    only: [not-yet]
+    options:
+      - {id: "yes", label: "Yes, install it", tools: [umami], optional: true, install: umami}
+      - {id: "no", label: "No"}
+
 tools: [video_render]
 
 roster:
@@ -62,7 +96,7 @@ roster:
     untrusted_input: true
     skills: [ugc-video, hook-writer, short-form-video-script, caption-writer, reply-and-comment-writer, humanizer]
   - role: video-maker
-    does: Makes the brand's look once with brand-look. Keeps the material list and puts the product photos where the video tool can read them. Makes the whole film with the connected video tool from the finished script, in one job with its voice, words on screen and music, never over the sum on the card, or single takes when the limits don't hold a film. Writes every paid call in the take ledger, downloads each take, and makes its picture sheet and its transcript for the writer. Finishes every film with the brand's real logo and address, a cover and the presenter's label, makes the voice with the free kit where the tool has none, and cuts in the brand's own clips and photos only where the script names them. Makes one file for each opening and each account from the same body. Runs the final check, looks at the frames next to the original photos, hands the file over as a campaign preview, and keeps the folder of files for the owner's ads. Uses connected apps for the video tool only, reads no comments, no messages and no trends.md, and opens nothing but the links of the takes.
+    does: Makes the brand's look once with brand-look. Keeps the material list and puts the product photos where the video tool can read them. Makes the whole film with the connected video tool from the finished script, in one job with its voice, words on screen and music, never over the sum on the card, or single takes when the limits don't hold a film. Writes every paid call in the take ledger, downloads each take, and makes its picture sheet and its transcript for the writer. Finishes every film with the brand's small logo all through, a last card with the real logo and address, a cover and the presenter's label, makes the voice with the free kit where the tool has none, and cuts in the brand's own clips and photos only where the script names them. Makes one file for each opening and each account from the same body. Runs the final check, looks at the frames next to the original photos, hands the file over as a campaign preview, and keeps the folder of files for the owner's ads. Uses connected apps for the video tool only, reads no comments, no messages and no trends.md, and opens nothing but the links of the takes.
     per_run: "The film of one idea with its picture sheet, transcript and cost in the ledger; or the cuts on the card, each passed by the check, with cover, CREDITS.md, frame sheets, original photos and track id; or the updated folder of files for the owner's ads."
     toolsets: [file, terminal, vision, skills, memory, kanban, integrations]
     untrusted_input: false
@@ -198,8 +232,8 @@ slots:
   - {id: audience, required: true, source: playbook, ask: "Who it is for, in one line."}
   - {id: product_material, required: true, source: brand, ask: "Real photos of the product: the whole of it from the front, the side and the back, a close detail, and in a hand for its size. The video tool copies the product from them."}
   - {id: selling_facts, required: true, source: brand, ask: "What a buyer asks, each with where it was read: price with currency, sizes, colours, materials, what it does, how it is used, care and stock."}
-  - {id: monthly_video_budget, required: true, source: user, ask: "How much may generated video cost in a month, in dollars or in credits of the service you connect? OMA asks for it with the first quote, and pays for nothing before the answer."}
-  - {id: preferred_video_tool, required: false, source: user, ask: "When you connect more than one video tool: which one should be used first?"}
+  - {id: monthly_video_budget, required: true, source: user, ask: "How much may generated video cost in a month, in dollars or in credits of the service you connect? The setup question `video-limit` asks it before the plan is written. Left open there, OMA asks for it with the first quote. Either way it pays for nothing before the owner says yes to that quote."}
+  - {id: preferred_video_tool, required: false, source: user, ask: "When you picked more than one video tool at the setup: which one should be used first?"}
   - {id: own_clips, required: false, source: user, ask: "Clips of a real person with the product (you, your staff, a creator you hired), and their written yes to being shown in posts and in ads. They come before anything generated."}
   - {id: common_questions, required: false, source: research, ask: "What people ask before they buy, and what they often do wrong with it, each with where it was read."}
   - {id: ordering_open, required: true, source: brand, ask: "Can people order online today? Yes only when the brand record says so."}

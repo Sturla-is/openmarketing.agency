@@ -169,13 +169,16 @@ Prints the last 100 log lines for one part of the stack. Add `--follow` or `-f` 
 oma sandbox enable [--output text|json]
 oma sandbox disable [--output text|json]
 oma sandbox status [--output text|json]
+oma sandbox memory SIZE|default [--output text|json]
 ```
 
-Runs agents' commands in containers of their own, or directly on this computer again. It is on by default. You can also switch it in **Settings → Agents**. A change applies when OMA starts the next time: run `oma restart agent`.
+Runs agents' commands in containers of their own, or directly on this computer again. It is on by default. A change applies when OMA starts the next time: run `oma restart agent`.
 
 `enable` checks Docker, disk space and the session image, and downloads the image if needed. If a check fails, the setting stays as it was.
 
-The JSON has `enabled` (whether it is set to on), `active` (what runs now), `restart_needed`, and, when known, `sessions` and `problem`. The setting is stored in `.oma/session-sandbox.json`. See [Session sandbox](/docs/user/session-sandbox).
+`memory` sets how much memory each container may use, such as `6g` or `3072m`: at least 1.5 GB, and at most what Docker has. `default` goes back to 4 GB, but at most three quarters of what Docker has.
+
+The JSON has `enabled` (whether it is set to on), `active` (what runs now), `restart_needed`, and, when known, `memory_mb` (the limit you set), `sessions` and `problem`. The settings are stored in `.oma/session-sandbox.json`. See [Session sandbox](/docs/user/session-sandbox).
 
 ### oma camofox
 
@@ -333,7 +336,7 @@ oma console domain set URL [--output text|json]
 oma console set settings.hosting|settings.updates|settings.backups|settings.sandbox|apps.domains true|false [--output text|json]
 ```
 
-Allows (`true`) or blocks (`false`) editing in the Console for one area. Every area is editable until you set it to `false`. Live routes are not changed.
+Allows (`true`) or blocks (`false`) editing in the Console for one area. Every area is editable until you set it to `false`, except `settings.sandbox`, which is editable only after you set it to `true`. Live routes are not changed.
 
 | Key | Console area |
 | --- | --- |

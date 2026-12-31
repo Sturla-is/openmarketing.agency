@@ -243,6 +243,7 @@
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_GATE_PORT": 1,
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_IMAGE": 1,
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_INSTALL": 1,
+    "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_MEMORY": 1,
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_PROXY_PORT": 1,
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.ENV_RUN_DIR": 1,
     "plugins/oma_session_sandbox/settings.py hermes_cli.oma_broker.protocol.GATE_SOCKET": 1,

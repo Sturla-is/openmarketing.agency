@@ -538,26 +538,14 @@ def _block_tools(conn: Any, value: Any, kind: Any) -> dict | None:
     return block_tools(conn, value)
 
 
-def _block_mail(conn: Any, tid: str, value: Any, args: dict) -> dict | None:
-    """The question about a directory's mail a ``needs_input`` block asks the owner, in OMA's own words
-    (``oma_campaigns.directory_mail_card``)."""
-    if value is None:
-        return None
-    _check(args.get("kind") == "needs_input", "mail is only for kind='needs_input'; omit it for other blockers")
-    _check(args.get("options") is None and args.get("questions") is None and args.get("tools") is None,
-           "with mail, OMA writes the question and its answers: leave out options, questions and tools")
-    from hermes_cli.oma_campaigns.directory_mail_card import ask_about_mail
-    return ask_about_mail(conn, tid, value)
-
-
 def _block_password_reset(conn: Any, tid: str, value: Any, args: dict) -> dict | None:
     """The question whether OMA may set a new password for a directory account, in OMA's own words
     (``oma_campaigns.directory_reset_card``)."""
     if value is None:
         return None
     _check(args.get("kind") == "needs_input", "password_reset is only for kind='needs_input'; omit it for other blockers")
-    _check(all(args.get(name) is None for name in ("options", "questions", "tools", "mail")),
-           "with password_reset, OMA writes the question and its answers: leave out options, questions, tools and mail")
+    _check(all(args.get(name) is None for name in ("options", "questions", "tools")),
+           "with password_reset, OMA writes the question and its answers: leave out options, questions and tools")
     from hermes_cli.oma_campaigns.directory_reset_card import ask_to_reset
     return ask_to_reset(conn, tid, value)
 
@@ -569,8 +557,8 @@ def _block_app_login(conn: Any, tid: str, value: Any, args: dict) -> dict | None
         return None
     _check(value is True, "app_login is true, or left out")
     _check(args.get("kind") == "needs_input", "app_login is only for kind='needs_input'; omit it for other blockers")
-    _check(all(args.get(name) is None for name in ("options", "questions", "tools", "mail", "password_reset")),
-           "with app_login, OMA writes the question and shows the form: leave out options, questions, tools, mail and "
+    _check(all(args.get(name) is None for name in ("options", "questions", "tools", "password_reset")),
+           "with app_login, OMA writes the question and shows the form: leave out options, questions, tools and "
            "password_reset")
     from hermes_cli.oma_campaigns.app_login_waits import ask_for_account
     return ask_for_account(conn, tid)
@@ -1056,8 +1044,7 @@ def _handle_block(args: dict, **kw) -> str:
                f"finished or cannot proceed for another reason, call kanban_complete instead — "
                f"the completion judge will evaluate it.")
         tools = _block_tools(conn, args.get("tools"), kind)
-        asked = (_block_mail(conn, tid, args.get("mail"), args)
-                 or _block_password_reset(conn, tid, args.get("password_reset"), args))
+        asked = _block_password_reset(conn, tid, args.get("password_reset"), args)
         if asked:
             reason = user_summary = asked["reason"]
             options = asked["options"]
@@ -1070,8 +1057,8 @@ def _handle_block(args: dict, **kw) -> str:
                               inherit_notifications=False)
         ok = kb.block_task(conn, tid, reason=reason, kind=kind, expected_run_id=_worker_run_id(tid),
                            comment_author=_persisted_identity(), user_summary=user_summary, options=options,
-                           questions=questions, tools=tools, mail=asked.get("mail") if asked else None,
-                           password_reset=asked.get("password_reset") if asked else None, app_login=bool(account))
+                           questions=questions, tools=tools,
+                           password_reset=asked["password_reset"] if asked else None, app_login=bool(account))
         _check(ok, f"could not block {tid} (unknown id or not in running/ready)")
         landed_kind = kb.get_task(conn, tid).block_kind
         extra: dict = {"block_kind": landed_kind}

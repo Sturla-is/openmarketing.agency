@@ -19,7 +19,7 @@ from gateway.session_results import execution_result
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.owner_posts import owner_chat_actor
-from hermes_cli.oma_workspace import chat_desk, preferences
+from hermes_cli.oma_workspace import attention, chat_desk, preferences
 from hermes_cli.oma_workspace.attention import read_attention
 from persistence.core.errors import AuthorityRefusal
 from tests.gateway.test_automation_notification_category import _native_owner
@@ -150,6 +150,20 @@ async def test_a_solved_task_is_never_mentioned(desk, workspace):
     _block("Something else")
     await desk.pass_(30 * 60)
     assert ref not in desk.tasks() and not any("Choose the account" in text for text in desk.texts[before:])
+
+
+@pytest.mark.asyncio
+async def test_a_tick_only_the_owner_can_give_comes_at_once_as_its_own_message(desk, monkeypatch):
+    tick = _block("Submit to Toolhub")
+    monkeypatch.setattr(attention, "_asked_tick", lambda _conn, task: {"tick": "toolhub.example"} if task.id == tick else {})
+    await desk.pass_()
+    await desk.pass_(60)
+    [message] = [text for text in desk.texts if "toolhub.example" in text]
+    assert message.startswith("☑️ One tick needed: toolhub.example")
+    assert desk.turns and not any("Submit to Toolhub" in turn for turn in desk.turns)
+    # "done" as a reply to it is a word to OMA, never an answer that lets the card go on without the tick.
+    remembered = desk.home / "oma" / "attention-alerts.json"
+    assert not remembered.exists() or tick not in remembered.read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio

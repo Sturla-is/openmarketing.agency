@@ -25,10 +25,10 @@ Write full sentences, in this order. Leave out what a beat doesn't need. A whole
 3. **The product:** "the <product> from the reference photos, unchanged", then its shape, colour and size in plain words.
 4. **One action,** with its start and its end: "picks up", "presses", "holds up". Not two.
 5. **Place and light,** the same sentence in every take.
-6. **The line,** when somebody speaks: `Says, in a calm voice: "..."`. Spell a hard name the way it sounds, only here.
+6. **The line,** when somebody speaks: `Says, quickly and lively, as to a friend: "..."`. Spell a hard name the way it sounds, only here.
 7. **What must not be there:** in a single take "No text, no captions, no logos other than the one on the product, no screens, no other people." In a whole film "No other words" takes the place of "No text, no captions".
 
-- **Length:** the whole film, or for a single shot the beat plus 1 second, so there is room to cut. About 5 words in 2 seconds.
+- **Length:** the whole film, or for a single shot the beat plus 1 second, so there is room to cut. 3 to 3.5 spoken words a second when somebody explains, fewer in a sketch or a quiet story.
 - **Keep fingers easy:** a flat hand, a full grip, one hand where one will do. Small buttons, threads, knots and pouring near a label go wrong most. Film those, or use the photo.
 - In a single take ask for no words in the picture. The AI label, the logo and the address are always set later.
 
@@ -53,7 +53,7 @@ The place, the hands and the product are said once and hold for all shots. Each 
 > Upright phone video, close, the camera held still above a kitchen counter. The two hands from the reference image, grey sleeves, no rings. In front of them stands the steel dish rack from the reference photos, unchanged: ten thin bars, black rubber feet, 40 cm wide. Both hands press the top bar down and the rack folds flat on the counter. Ordinary kitchen, pale wood, daylight from the left. No text, no captions, no logos, no screens, no other people.
 
 **A presenter with a line** (the opening of [reply](types/reply.md)):
-> Upright phone video at arm's length, chest and head in the frame, the camera held by hand and nearly still. The woman from the reference image, about 40, short dark hair, green jumper. She sets the folding stool from the reference photos, unchanged, on the floor: birch seat, two black legs, knee high. She taps the seat once and looks into the camera. Says, in a calm voice: "Somebody asked: will it hold a grown-up?" Hallway with a white wall, daylight from the left. No text, no captions, no logos, no screens, no other people.
+> Upright phone video at arm's length, chest and head in the frame, the camera held by hand and nearly still. The woman from the reference image, about 40, short dark hair, green jumper. She sets the folding stool from the reference photos, unchanged, on the floor: birch seat, two black legs, knee high. She taps the seat once and looks into the camera. Says, quickly and lively, as to a friend: "Somebody asked: will it hold a grown-up?" Hallway with a white wall, daylight from the left. No text, no captions, no logos, no screens, no other people.
 
 **The same shot, badly asked:**
 > A happy customer unboxes her amazing new stool, stands on it, folds it and tells us why she loves it.

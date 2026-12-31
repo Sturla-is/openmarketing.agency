@@ -61,6 +61,10 @@ const agent = createServer(async (request, response) => {
   if (path === "/workspace/onboarding/setup" && !setup.some(({ campaignId }) => campaignId === body.campaignId)) {
     setup = [...setup, { campaignId: body.campaignId, card: `campaign-${setup.length + 1}`, state: "planning" }];
   }
+  if (path === "/workspace/onboarding/answers") {
+    extra = { ...extra, [body.campaignId]: { ...extra[body.campaignId], answers: body.answers } };
+    return reply(200, { saved: true });
+  }
   if (path.startsWith("/workspace/onboarding")) {
     return reply(200, {
       state: "ready", campaignIds: ["listings", "seo", "posts"], confirmed: setup.length > 0, setup, provisioningFailed: false,
@@ -177,6 +181,34 @@ test("two campaigns of one kind have different colours from the first pick on, o
   const told = JSON.stringify(await read.run({}, { user: { id: userId } } as never));
   assert.match(told, /Product Social/);
   assert.doesNotMatch(told, /"tone"/, "to a model, a campaign's tone is how it speaks");
+});
+
+test("a campaign that asks something is planned with the owner's answers, which they can change", async (t) => {
+  stub(t, "server-only", {});
+  stub(t, "../lib/auth/dal.ts", { requireUser: async () => ({ id: userId }) });
+  stub(t, "../lib/server/agent/agent-setup.ts", { requireAgentSetup: () => {} });
+  const { finishQuestionsAction, goBackAction } = require("../app/actions/first-campaign.ts") as typeof import("../app/actions/first-campaign");
+  const question = { id: "video", ask: "Which video tool?", multiple: true, suggested: ["kling"], options: ["kling", "fal"].map((id) => ({ id, label: id, alone: false, tool: true })) };
+  extra = { seo: { questions: [question] } };
+  assert.deepEqual((await screen()).previews?.find(({ id }) => id === "seo")?.questions, [question], "a press shows them at once");
+  await pickFirstCampaign(userId, "seo", 1);
+  const asking = await screen();
+  assert.deepEqual([currentStep(asking.guide), asking.guide.asked, asking.campaign?.answers], ["questions", 1, undefined]);
+  sent.length = 0;
+
+  assert.deepEqual(await finishQuestionsAction("seo", { video: ["fal"] }, 1), {});
+  assert.deepEqual(sent, [["/workspace/onboarding/answers", { campaignId: "seo", answers: { video: ["fal"] } }]]);
+  const planned = await screen();
+  assert.deepEqual([currentStep(planned.guide), planned.campaign?.answers], ["plan", { video: ["fal"] }]);
+
+  assert.deepEqual(await goBackAction("plan", 2), {});
+  assert.deepEqual([currentStep((await screen()).guide), (await screen()).campaign?.answers], ["questions", { video: ["fal"] }]);
+  refuse = { path: "/workspace/onboarding/answers", status: 422, message: "These questions changed." };
+  assert.deepEqual(await finishQuestionsAction("seo", {}, 2), { error: "These questions changed." });
+  assert.equal(currentStep((await screen()).guide), "questions", "what could not be saved is asked again");
+
+  await pickFirstCampaign(userId, "posts", 0);
+  assert.equal(currentStep((await screen()).guide), "plan", "a campaign that asks nothing opens with its plan");
 });
 
 test("rules stay while the owner goes back to them, and leave the campaign when they take them out", async (t) => {

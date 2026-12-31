@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { chownSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { HELPER_IMAGE } from './app-manager/docker/images';
+import { dockerMemoryQuery } from './native-compose';
 import { nativeCallerIdentity, verifyInstallDockerAccess, type NativeAgentIdentity } from './native-agent';
 import type { NativeDockerPin } from './native-docker';
 import { warning } from './progress';
@@ -31,6 +32,12 @@ async function checkEngine(docker: SandboxDocker) {
   if (!(Number(version.split('.')[0]) >= minimumDocker)) {
     throw new Error(`Docker ${version} is too old for the sandbox. Update Docker to version ${minimumDocker} or newer.`);
   }
+}
+
+/** The memory Docker's containers can use together, in MB. */
+export async function dockerMemoryMb(docker: SandboxDocker) {
+  await checkEngine(docker);
+  return Math.floor(Number(await ask(docker, dockerMemoryQuery)) / 1024 ** 2) || undefined;
 }
 
 /** False when the image isn't on this computer. Docker must be running, or the answer means nothing. */

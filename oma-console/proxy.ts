@@ -30,6 +30,9 @@ const PUBLIC_PATHS = new Set([
   "/",
   "/login",
   "/register",
+  // Takes the tick that the owner's bookmark brings behind the "#". It shows nothing of the workspace, and asks for a
+  // sign-in itself: a redirect here would lose the tick without a word.
+  "/tick",
 ]);
 
 /** Signed-in visitors get bounced from these to Campaigns. */
@@ -102,7 +105,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       && pathname !== "/api/settings/default-tools" && pathname !== "/api/settings/mcp-keys" && pathname !== "/api/settings/analytics"
       && pathname !== "/api/settings/updates" && pathname !== "/api/settings/backups" && pathname !== "/api/settings/sandbox"
       && pathname !== "/api/incidents" && !pathname.startsWith("/api/incidents/") && pathname !== "/api/approvals/waiting"
-      && pathname !== "/api/approvals/sandbox" && !pathname.startsWith("/api/approvals/sandbox/")
+      && pathname !== "/api/approvals/sandbox" && !pathname.startsWith("/api/approvals/sandbox/") && pathname !== "/api/ticks"
       && !pathname.startsWith("/api/settings/passwords/") && pathname !== "/api/desktop/activity") {
     // These endpoints return their own JSON 401 after checking the session.
     const loginUrl = new URL("/login", request.url);

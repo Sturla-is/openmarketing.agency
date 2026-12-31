@@ -4,7 +4,7 @@ puzzle, carry out the pointer actions it names, check, repeat. Drags use a hand-
 
 from __future__ import annotations
 
-import math
+from collections.abc import Callable
 
 from .. import imaging
 from ..browser import Box, BrowserError
@@ -31,22 +31,9 @@ def to_viewport(region: Box, point) -> tuple[float, float]:
     return region.x + region.width * min(max(x, 0), 1000) / 1000, region.y + region.height * min(max(y, 0), 1000) / 1000
 
 
-def drag(ctx: Context, start: tuple[float, float], end: tuple[float, float]) -> None:
-    """A hand-like drag along the line from start to end (rotated version of the slider path)."""
-    dx, dy = end[0] - start[0], end[1] - start[1]
-    distance = math.hypot(dx, dy)
-    angle = math.atan2(dy, dx)
-    steps = drag_path(start, distance)
-    cos, sin = math.cos(angle), math.sin(angle)
-    for step in steps:
-        if step["type"] == "move":
-            rx, ry = step["x"] - start[0], step["y"] - start[1]
-            step["x"] = round(start[0] + rx * cos - ry * sin, 1)
-            step["y"] = round(start[1] + rx * sin + ry * cos, 1)
-    ctx.browser.mouse(ctx.tab, steps)
-
-
-def act(ctx: Context, region: Box, plan: dict) -> int:
+def act(ctx: Context, region: Box, plan: dict, send: Callable[[], object] | None = None) -> int:
+    """Carry out the model's plan. `send` presses the puzzle's own button where that is known: the model can take a tick
+    drawn in the picture for it, and a click there is one more answer."""
     done = 0
     for action in plan.get("actions") or []:
         if not isinstance(action, dict):
@@ -55,7 +42,8 @@ def act(ctx: Context, region: Box, plan: dict) -> int:
             ctx.human_click(*to_viewport(region, action["click"]))
             ctx.wait(0.4)
         elif isinstance(action.get("drag"), (list, tuple)) and len(action["drag"]) == 2:
-            drag(ctx, to_viewport(region, action["drag"][0]), to_viewport(region, action["drag"][1]))
+            start, end = (to_viewport(region, point) for point in action["drag"])
+            ctx.browser.mouse(ctx.tab, drag_path(start, end))
             ctx.wait(0.6)
         elif isinstance(action.get("type"), str) and action["type"].strip():
             ctx.browser.type_keys(ctx.tab, action["type"].strip())
@@ -63,14 +51,19 @@ def act(ctx: Context, region: Box, plan: dict) -> int:
             continue
         done += 1
     submit = plan.get("submit")
-    if isinstance(submit, (list, tuple)) and len(submit) == 2:
+    named = isinstance(submit, (list, tuple)) and len(submit) == 2
+    if named or send and done:
         ctx.wait(0.5)
-        ctx.human_click(*to_viewport(region, submit))
+        if send:
+            send()
+        else:
+            ctx.human_click(*to_viewport(region, submit))
         done += 1
     return done
 
 
-def visual(ctx: Context, challenge: Challenge, *, rounds: int = 6, instruction: str = "") -> Outcome:
+def visual(ctx: Context, challenge: Challenge, *, rounds: int = 6, instruction: str = "",
+           send: Callable[[], object] | None = None) -> Outcome:
     if ctx.vision is None:
         return Outcome(challenge.kind, "unsolved", "vision", "no model is configured to read the puzzle")
     hint = instruction or INSTRUCTIONS.get(challenge.kind, "")
@@ -98,7 +91,7 @@ def visual(ctx: Context, challenge: Challenge, *, rounds: int = 6, instruction: 
             if current is None or current.solved:
                 return Outcome(challenge.kind, "solved", "vision", rounds=round_number)
         try:
-            acted = act(ctx, region, plan)
+            acted = act(ctx, region, plan, send)
         except BrowserError as error:
             return Outcome(challenge.kind, "unsolved", "vision", f"browser: {error}", rounds=round_number)
         if not acted:
