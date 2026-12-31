@@ -240,6 +240,13 @@ test("a question can be skipped, a step only they can do can't, and a task links
   const step = { ...ask([]), browserStep: { reason: "Solve the check.", url: "https://acme.com", askedAt: "2035-01-01T06:00:00+00:00" } } as unknown as BlockedTask;
   assert.match(html(step), />Open browser<\/button>/, "a step in the publisher's browser opens it");
   assert.doesNotMatch(html(step), /apx-say|Send answer/, "rather than asking for words");
+
+  const tick = (without: object) => ({ ...step, browserStep: { ...step.browserStep, tick: { pages: ["https://acme.com/submit"], box: false, tried: true,
+    check: { kind: "recaptcha", sitekey: "c184", action: "", cdata: "", enterprise: false, invisible: false, score: false, ...without } } } }) as unknown as BlockedTask;
+  assert.match(html(tick({})), />Tick the box<\/button>/, "a check on the site itself is named for its box");
+  for (const without of [{ invisible: true }, { invisible: true, score: true }]) {
+    assert.match(html(tick(without)), />Open the site<\/button>/, "but one without a box never asks for a tick");
+  }
 });
 
 test("a post is in the same state, with the same buttons, on its campaign's page as in Approvals", () => {
