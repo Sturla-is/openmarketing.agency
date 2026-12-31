@@ -62,7 +62,7 @@ The tool's own schema wins over this table.
 | Jobs with Kling 4.5 Preview | 1 | 1 | 1 | 2 |
 | Jobs with Kling 4.0 | 1 | 1 | 2 | 2 |
 
-- **When the story needs more than the limit holds:** ask the owner once, with the length, the reason and the price of the longer and the shorter film. Until they raise it, make the shorter one.
+- **When the story needs more than the limit holds:** ask the owner once, with the length, the reason and the price of the longer and the shorter film. **Their yes to that price raises the limit of one video for this one,** up to the sum on the card, and the month's limit when they say so. The play's numbers are the start, not a ban. Until they answer, make the shorter one.
 - **Two jobs:** split where the place or the time changes, never inside a talk. Both get the same product sheet or photos, and the same sentences for the people, the light and the sound, word for word. Compare the faces and clothes of both before the finish joins them: `film-1.mp4 film-2.mp4`.
 - Nobody has made one longer than 15 seconds with this guide yet. For the first, look twice at the faces, the clothes and the small parts in the second half.
 
@@ -112,7 +112,7 @@ Example, with a made-up brand's bag:
 6. Look at the frames of the first 1.5 seconds one by one, and cut off all that show the sheet, also while it fades out: it stayed for 2, 8 and 20 frames in three films. At 24 frames a second, `film.mp4@0.84-` starts after frame 20.
 7. A film that fails the check is mended in the prompt, never sent again as it was.
 
-**A test in 480p, only when the owner asks for one:** the same job with `resolution` `480p` (60 credits for 15 seconds). When they like it, `draft_to_final_video` with its `workRef` makes that same film in 1080p, with its faults: mend those in a new job instead.
+**A test in 480p, only when the owner asks for one:** the same job with `resolution` `480p` (60 credits for 15 seconds). `finish_film.py` refuses so small a film without `--test`. When they like it, `draft_to_final_video` with its `workRef` makes that same film in 1080p, with its faults: mend those in a new job instead.
 
 ### The brand goes in as a reference
 **The tool gets the brand like it gets the product: as pictures to copy.** Then the logo and the last card belong to the film. By hand comes only what the tool missed or got wrong ([the finish](#checking-and-finishing-it)).
@@ -158,12 +158,12 @@ Keep the file as it came. Then, in this order:
    | The tool's film | Add |
    |---|---|
    | Has the small logo and the right card | Nothing |
-   | Has the right card, no small logo | `--brand <brand> --card 0` |
+   | Has the right card, no small logo | `--brand <brand> --card 0@<second>`, the second in which the tool's card comes: that card has the logo already |
    | Has the small logo, no card or a wrong one | Cut a wrong card off (`film.mp4@0-13.2`), then `--brand <brand> --watermark off --line "..."` |
    | Has neither | `--brand <brand> --line "..."` |
    | Has a small logo with a wrong shape or letter | A fault of the shot, as with a wrong product: the table below. A second logo over it doesn't hide it |
 
-   - **The same film on another account** needs another ending and another cover, or both files are the same and OMA refuses the second post: cut the tool's card off, then `--brand <brand> --watermark off --card 2`, or `--card 3`.
+   - **The same film on another account** needs another ending and another cover, or both files are the same and OMA refuses the second post: cut the tool's card off, then `--brand <brand> --line "..." --card 2`, or `--card 3`, with the same line as on the first card. Add `--watermark off` only when the tool's own small logo is in the film and right.
    - What it adds comes from the brand record. The small logo stands at the top right after the first second, and `--watermark low` puts it under words at the top. Without a logo as PNG, WebP or JPG in the record it writes the name in letters: put the real logo there first, when there is one.
    - An ending of your own over the last shot, when the script needs one: `--end end.png@<second>`. It is 1080 × 1920 and see-through, with the real logo and the address, made from HTML: `$CHROME_PATH --headless --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --window-size=1080,1920 --screenshot=end.png file://<page>.html`.
    - The "AI presenter" label is a see-through picture of 1080 × 1920 too, with `--over`. It stands at the top left: the logo has the right.

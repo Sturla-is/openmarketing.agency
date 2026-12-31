@@ -33,8 +33,9 @@ def work(tmp_path):
     return tmp_path
 
 
-def _finish(work, *args):
-    return subprocess.run([sys.executable, "-I", str(SCRIPT), "out.mp4", *args], cwd=work, check=False, capture_output=True, text=True, timeout=170)
+def _finish(work, *args, small=True):
+    """The films of these tests are small, so they are finished as tests."""
+    return subprocess.run([sys.executable, "-I", str(SCRIPT), "out.mp4", *args, *(["--test"] if small else [])], cwd=work, check=False, capture_output=True, text=True, timeout=170)
 
 
 def _pixel(work, second, y=300):
@@ -130,9 +131,12 @@ def test_the_small_logo_goes_under_words_at_the_top_and_the_label_stays_to_the_l
 
 def test_a_film_too_small_for_a_post_is_named(work):
     _film(work / "sharp.mp4", "red", 330, 2, "720x1280")
-    small, sharp = _finish(work, "film.mp4@0-1"), _finish(work, "sharp.mp4")
-    assert small.returncode == sharp.returncode == 0
-    assert "film.mp4 is 180 x 320: only for a test" in small.stdout and "WARN" not in sharp.stdout
+    refused = _finish(work, "film.mp4@0-1", small=False)
+    assert refused.returncode == 2 and "film.mp4 is 180 x 320: only for a test" in refused.stderr and not (work / "out.mp4").exists()
+    asked = _finish(work, "film.mp4@0-1")
+    assert asked.returncode == 0 and "TEST film.mp4 is 180 x 320" in asked.stdout
+    sharp = _finish(work, "sharp.mp4", small=False)
+    assert sharp.returncode == 0 and "TEST" not in sharp.stdout, sharp.stderr
 
 
 @pytest.mark.parametrize("logo", ["#171717", "#e02020"])  # one that may take any ink, and one that keeps its colour
@@ -162,10 +166,12 @@ def test_the_card_of_a_short_film_that_ends_quietly_is_not_silent(work):
 
 def test_only_the_small_logo_is_added_when_the_film_ends_on_the_tools_own_card(work):
     _brand(work)
-    run = _finish(work, "film.mp4", "--brand", "brand", "--card", "0")
+    run = _finish(work, "film.mp4", "--brand", "brand", "--card", "0@4")
     assert run.returncode == 0, run.stderr
     assert "6.00 s" in run.stdout
-    frame = _frame(work, 5.8)
+    own = _frame(work, 5)
+    assert np.abs(own - own[1500, 540]).max() < 12, "no second logo on the tool's own card"
+    frame = _frame(work, 3.8)
     logo = np.argwhere(np.abs(frame - frame[1500, 540]).sum(2) > 90)
     assert len(logo) and logo[:, 1].min() > 800 and logo[:, 0].max() < 400
 
@@ -203,7 +209,8 @@ def test_references_need_a_brand_record_and_readable_photos(work):
 def test_a_record_without_an_address_and_a_second_ending_are_refused(work):
     _brand(work, url="")
     for args, says in ((["--brand", "brand"], "no website url"), (["--brand", "nowhere"], "no brand record"), (["--brand", "brand", "--end", "end.png@4"], "give one of them"),
-                       (["--line", "Join the club"], "belong to --brand")):
+                       (["--line", "Join the club"], "belong to --brand"), (["--brand", "brand", "--card", "0"], "0@SECOND"),
+                       (["--brand", "brand", "--card", "0@9"], "runs 6.00 s")):
         run = _finish(work, "film.mp4", *args)
         assert run.returncode == 2 and says in run.stderr and not (work / "out.mp4").exists(), run.stderr
 

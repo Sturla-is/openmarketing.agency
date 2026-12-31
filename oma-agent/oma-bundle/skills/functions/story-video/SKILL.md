@@ -17,7 +17,7 @@ A small film with somebody in it. They want something, it goes wrong, the produc
 | | The video tool | Drawn in code |
 |---|---|---|
 | Steps below | 1 and 2, the four here, then 8 and 9 | All |
-| Length | As the story needs, up to 60 seconds ([how long](../../oma/oma-campaigns/references/generated-video.md#how-long)) | 20 to 60 seconds |
+| Length | As the story needs, up to 60 seconds ([how long](../../oma/oma-campaigns/references/generated-video.md#how-long)) | 12 to 60 seconds, as the story needs |
 | Look | One style, said once in the prompt: soft 3D animation, stop motion, paper, or live action with made-up people | Flat shapes |
 
 1. **One sheet for the characters:** the writer makes one picture of each character, from the front, whole, on a plain ground, and looks at it. These pictures and 1 to 4 real photos of the product are the references.
