@@ -248,13 +248,12 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 ```md
 # Script: <topic>, <function>, <the trend>, <format>, about <seconds> s
 Trend: <its name in `trends.md`, its payoff, and the photo that can show it>
-Made with: <the video tool, clips, scenes, `2d` or `3d`>
 Story: <___ wants, believes or asks ___, but ___. Then ___, and in the end ___>
 Built like: <the trend>, after <one to three links from trends.md, video-builds.md or the owner>
 Point: <one sentence>
 Facts: <each fact, with its line in the facts file>
 Material: <the photos, clips or files it uses, by their names in the material list; a generated one with its link>
-Made with: <the video tool, whole film, its seconds and price; or the function's scenes, and why not the tool>
+Made with: <the video tool, whole film, its seconds and price; or clips, scenes, `2d` or `3d`, and why not the tool>
 Filmed: <a whole film: the camera, the light, the places, how often it cuts; for a trend, as its entry says>
 Mood: <2 or 3 words for the music, such as warm acoustic relaxed>
 Voice: <who speaks and how, the same as in the last film; and the one or two effects that matter>

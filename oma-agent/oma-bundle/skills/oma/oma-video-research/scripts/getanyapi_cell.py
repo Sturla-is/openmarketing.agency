@@ -72,7 +72,7 @@ def reels(words):
 
 
 def main():
-    found, seen, accounts = {}, 0, {}
+    found, seen, accounts, watched = {}, 0, {}, []
     tools = {"tiktok": "TIKTOK_PROFILE_VIDEOS", "instagram": "INSTAGRAM_USER_REELS"}
     with ThreadPoolExecutor(32) as pool:
         # The competitors come first, so that the searches can't use up their part of the budget.
@@ -80,6 +80,7 @@ def main():
         for (platform, name), rows in zip(rivals, pool.map(lambda n: read(tools[n[0]], handle=n[1]), rivals)):
             if rows is None:
                 continue
+            watched.append(f"{platform}:{name.lower()}")
             accounts[f"{platform}:{name.lower()}"] = [[id_of(platform, r), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))] for r in rows]
             for r in rows:
                 video = id_of(platform, r)
@@ -118,7 +119,7 @@ def main():
                 accounts[f"{platform}:{name.lower()}"] = [
                     [id_of(platform, r), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))]
                     for r in rows]
-    return {"search": WANT["search"], "videos": list(found.values()), "accounts": accounts, "failed": failed,
+    return {"search": WANT["search"], "videos": list(found.values()), "accounts": accounts, "competitors": watched, "failed": failed,
             "calls": calls[0], "cost_usd": round(spent[0], 5)}
 
 

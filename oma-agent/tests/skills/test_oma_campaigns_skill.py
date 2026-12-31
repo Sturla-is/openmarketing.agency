@@ -2515,13 +2515,15 @@ def test_the_trend_decides_how_a_video_is_filmed_and_no_setup_question_lists_kin
     assert "video-kinds" not in {question["id"] for question in play["questions"]}
     rules = (folder / "rules.md").read_text(encoding="utf-8")
     section = rules.split("### The trend decides how it is filmed\n")[1].split("\n### ")[0]
-    # Nor does it make drawn or 3D films by itself, and the review compares trends, not types.
+    # Without a video tool it makes the trend itself, and the review compares trends, not types.
     assert "**Without a video tool, or with its limit used up, the video is still made from the trend,**" in rules and "**Trends are compared with each other.**" in rules
     assert "by video type" not in str(play["jobs"]) and "for each video type" not in rules
+    card = (skills / "oma/oma-onboarding/references/cards/campaign.md").read_text(encoding="utf-8")
+    assert "the chosen functions, `ugc-video` and" in card, "a team set up at the onboarding gets it too"
     assert "There is no fixed list of kinds." in section and "Trend: <its name in `trends.md`" in rules
     assert 'has the label "AI presenter" in every frame and never plays a customer' in section
     roles = {role["role"]: role.get("skills", []) for role in play["roster"]}
-    assert "ugc-video" in roles["writer"] and "ugc-video" in roles["video-maker"]
+    assert "ugc-video" in roles["orchestrator"] and "ugc-video" in roles["writer"] and "ugc-video" in roles["video-maker"]
     # The budget from the setup is the yes, and no first task asks for one or makes a second version.
     assert "is their yes to every video inside it" in rules
     assert not re.search(r"(?i)\btrial\b|\bquote\b|both versions|needs_input", str(play["kickoff"]))

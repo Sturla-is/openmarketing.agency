@@ -69,6 +69,8 @@ def test_no_new_campaign_is_offered_the_play_and_old_ones_still_find_it(tmp_path
     assert "product-social" in offered and "ugc" not in offered
     assert {play["id"] for play in catalog["plays"]} == offered
     assert Path(plays("show", "ugc")["rules_md"]) == FOLDER / "rules.md"
+    plays("new", "my-own", "--from", "ugc")
+    assert "my-own" in {play["id"] for play in plays("list")["plays"]}, "the owner's copy is offered"
 
 
 def test_only_the_role_that_reads_nothing_from_strangers_has_a_terminal():

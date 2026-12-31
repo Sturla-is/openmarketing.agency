@@ -375,6 +375,31 @@ def test_the_free_way_reads_competitors_tiktoks_and_shorts_and_names_the_reels_i
     assert steps["videos_seen"] == 25 == sum(count for step, count in steps.items() if step != "videos_seen")
 
 
+def test_a_competitors_short_keeps_its_own_limits_when_a_search_finds_it_and_old_hits_take_no_checks(tool, tmp_path, capsys):
+    usual = [(f"usual{i:06d}", f"Usual {i}, 900 views, {i + 3} days ago - play Short") for i in range(12)]
+    old = [(f"oldhit{i:05d}", f"Old {i}, 9{i} thousand views, 1 year ago - play Short") for i in range(6)]
+    hit = ("rivalshort1", "A hit, 5 thousand views, 20 days ago - play Short")
+    web = FakeWeb(tool, {
+        "results?search_query": shorts(hit), "youtube.com/@rival/shorts": shorts(hit, *old, *usual),
+        "shorts/rivalshort1": short_page("UCrival", 5_000, "2026-12-11T08:00:00-08:00"), "channel/UCrival/shorts": channel(12)})
+    file = rivals_file(tmp_path, "youtube.com/@rival", "https://www.youtube.com/shorts/rivalshort1", "https://www.instagram.com/reel/abc/")
+    code, result = run_find(tool, tmp_path, capsys, web, "--search", "clogs", "--days", "30", "--competitors", file)
+    assert code == 0 and [(v["id"], v["competitor"]) for v in result["videos"]] == [("rivalshort1", True)]
+    assert result["asked"]["competitors"] == {"tiktok": [], "instagram": [], "youtube": ["@rival"]}, "a video's link is no account"
+    steps = result["steps"]
+    assert steps["too_old"] == 6 and not [url for url in web.asked if "oldhit" in url]
+    assert steps["videos_seen"] == 19 == sum(count for step, count in steps.items() if step != "videos_seen")
+
+
+def test_a_competitor_the_cell_met_only_in_a_search_is_still_read(tool, tmp_path, monkeypatch, capsys):
+    run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs")  # without the competitors
+    web = FakeWeb(tool, {"embed/@Ana": tiktok("Ana", [(40, 6_000), *((n + 3, 500) for n in range(11))])})
+    file = rivals_file(tmp_path, "tiktok.com/@Ana", "instagram.com/bo")
+    _, result = run_find(tool, tmp_path, capsys, web, "--reads", str(tmp_path / "reads.json"), "--days", "30", "--competitors", file)
+    assert {v["views"] for v in result["videos"]} == {90_000, 6_000} and all(v["competitor"] for v in result["videos"])
+    assert [line for line in result["failed"] if "Instagram @bo" in line]
+
+
 def test_the_budget_ends_the_reads_and_says_so(tool, tmp_path, monkeypatch, capsys):
     asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs", "--budget", "0.003")
     assert asked == [] and "the budget was used up" in shown

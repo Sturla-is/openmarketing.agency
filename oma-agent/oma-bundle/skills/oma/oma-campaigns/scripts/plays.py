@@ -1422,7 +1422,7 @@ def cmd_new(args) -> int:
         if not isinstance(src_data, dict):
             return rep.emit(args.json)
         text = (info["dir"] / "play.yaml").read_text(encoding="utf-8")
-        text = re.sub(r"(?m)^based_on:.*\n", "", text)
+        text = re.sub(r"(?m)^(based_on|offered):.*\n", "", text)  # a copy is offered, also when its source no longer is
         text, n_id = re.subn(r"(?m)^id:.*$", f"id: {new_id}", text, count=1)
         text, n_ver = re.subn(
             r"(?m)^version:.*$", f"version: 1\nbased_on: {args.source}@{src_data.get('version')}", text, count=1

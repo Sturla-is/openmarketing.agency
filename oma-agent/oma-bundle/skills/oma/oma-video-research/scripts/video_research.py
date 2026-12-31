@@ -48,6 +48,7 @@ NEWEST = 20  # the newest videos of a creator in --reads that say what is usual 
 SHOWN = 120
 COMPETITOR_VIEWS = 1000  # the fewest views of a competitor's video: many are small, and only their own usual views count
 COMPETITOR_DAYS = 90
+NOT_PROFILES = {"watch", "shorts", "reel", "reels", "p", "tv", "stories", "explore", "video", "playlist", "channel", "c", "user"}  # a video's link, not an account's
 COMPETITOR_SHORTS = 5  # the most Shorts of one competitor whose own page is opened
 WINDOWS = (1, 7, 30, 90, 180)  # the days TikTok's search can be narrowed to
 TIKTOK_CLIPS = re.compile(r"(^|\.)(tiktok(cdn(-[a-z0-9]+)?|v(-[a-z0-9]+)?)?|byteoversea|ibytedtos)\.com$")
@@ -263,7 +264,7 @@ def profiles(path):
     for text in path.read_text(encoding="utf-8").splitlines() if path else []:
         text = text.split("#")[0].strip()
         link = re.match(r"(?:https?://)?(?:www\.|m\.)?(tiktok|instagram|youtube)\.com/((?:(?:channel|c|user)/)?@?[\w.-]+)", text)
-        if link:
+        if link and link[2].lower() not in NOT_PROFILES:
             platform, name = link.groups()
             name = name if platform == "youtube" else name.lstrip("@")
             if name.lower() not in (known.lower() for known in found[platform]):
@@ -276,7 +277,8 @@ def profiles(path):
 def read_before(path, now):
     try:
         reads = json.loads(path.read_text(encoding="utf-8"))
-        return beside_their_creators(reads["videos"], reads["accounts"], now), {key: reads[key] for key in ("calls", "cost_usd", "failed", "accounts")}
+        return beside_their_creators(reads["videos"], reads["accounts"], now), {
+            **{key: reads[key] for key in ("calls", "cost_usd", "failed")}, "competitors": reads.get("competitors", [])}
     except (OSError, *ODD):
         raise SystemExit(f"{path} isn't the file that the cell's link gives") from None
 
@@ -322,33 +324,16 @@ def find(args, web, now):
     shorts, checked = {}, []
     for answer in each("YouTube searches", lambda words: search_shorts(web, words, args.days), args.search):
         shorts |= {item[0]: item for item in answer}
-    steps["videos_seen"] += len(shorts)
-    young = [s for s in shorts.values() if s[3] is None or s[3] <= args.days]
-    seen = sorted((s for s in young if s[2] >= args.min_views), key=lambda s: -s[2])
-    steps["too_old"] += len(shorts) - len(young)
-    steps["too_few_views"] += len(young) - len(seen)
-    steps["not_checked"] = max(0, len(seen) - args.check)
-    checked += each("Shorts beside their channel", check, seen[:args.check])
-
-    people = [*args.creator, *(args.creators.read_text(encoding="utf-8").splitlines() if args.creators else [])]
-    for videos, _ in each("TikTok tags", lambda tag: tiktok_list(web, f"tag/{quote(tag.lstrip('#'))}"), args.tag):
-        people += [video.get("authorUniqueId") or "" for video in videos]
-    rivals = profiles(args.competitors)
-    already = {name.lower() for name in reads.get("accounts", {})}  # the paid reads have them
-    for name in rivals["instagram"]:
-        if f"instagram:{name.lower()}" not in already:
-            failed.append(f"Instagram @{name}: a competitor that only the paid reads can show")
-    known = {name.lower() for name in rivals["tiktok"]}
-    people = handles([*people, *(name for name in rivals["tiktok"] if f"tiktok:{name.lower()}" not in already)])
-    hits = []
+    # A competitor's channel is read first: its Shorts have their own limits, also when a search finds them too.
+    rivals, hits, oldest_short = profiles(args.competitors), [], max(args.days, COMPETITOR_DAYS)
     for listed in each("YouTube competitors", lambda name: shorts_at(web, f"https://www.youtube.com/{name}/shorts?hl=en&gl=US", f"YouTube {name}"), rivals["youtube"]):
-        listed = [short for short in listed if short[0] not in shorts]
         steps["videos_seen"] += len(listed)
         good = []
         for short in listed:
+            shorts.pop(short[0], None)
             _, often = verdict(short[2], [other[2] for other in listed if other[0] != short[0]][:SHORTS])
-            why = ("too_few_views" if short[2] < min(args.min_views, COMPETITOR_VIEWS) else "too_little_to_compare" if often is None
-                   else "usual_for_the_creator" if often < args.times else None)
+            why = ("too_old" if short[3] is not None and short[3] > oldest_short else "too_few_views" if short[2] < min(args.min_views, COMPETITOR_VIEWS)
+                   else "too_little_to_compare" if often is None else "usual_for_the_creator" if often < args.times else None)
             if why:
                 steps[why] += 1
             else:
@@ -357,6 +342,26 @@ def find(args, web, now):
         steps["not_checked"] += len(good[COMPETITOR_SHORTS:])
         hits += good[:COMPETITOR_SHORTS]
     checked += [{**item, "competitor": True} for item in each("Competitors' Shorts", check, hits)]
+    steps["videos_seen"] += len(shorts)
+    young = [s for s in shorts.values() if s[3] is None or s[3] <= args.days]
+    seen = sorted((s for s in young if s[2] >= args.min_views), key=lambda s: -s[2])
+    steps["too_old"] += len(shorts) - len(young)
+    steps["too_few_views"] += len(young) - len(seen)
+    steps["not_checked"] += max(0, len(seen) - args.check)
+    checked += each("Shorts beside their channel", check, seen[:args.check])
+
+    people = [*args.creator, *(args.creators.read_text(encoding="utf-8").splitlines() if args.creators else [])]
+    for videos, _ in each("TikTok tags", lambda tag: tiktok_list(web, f"tag/{quote(tag.lstrip('#'))}"), args.tag):
+        people += [video.get("authorUniqueId") or "" for video in videos]
+    already = set(reads.get("competitors", []))  # the paid reads have all their videos
+    for item in searched:
+        if item["creator"].lstrip("@").lower() in {name.lower() for name in rivals.get(item["platform"], [])}:
+            item["competitor"] = True
+    for name in rivals["instagram"]:
+        if f"instagram:{name.lower()}" not in already:
+            failed.append(f"Instagram @{name}: a competitor that only the paid reads can show")
+    known = {name.lower() for name in rivals["tiktok"]}
+    people = handles([*people, *(name for name in rivals["tiktok"] if f"tiktok:{name.lower()}" not in already)])
     tiktoks = [item for items in each("TikTok creators", lambda name: creator_tiktoks(web, name, now), people) for item in items]
     pool.shutdown()
     for item in tiktoks:

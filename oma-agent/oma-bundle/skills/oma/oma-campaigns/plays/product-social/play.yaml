@@ -85,7 +85,7 @@ roster:
     toolsets: [file, web, skills, memory, session_search, kanban, integrations]
     reads: [instagram, youtube, tiktok, analytics, storefront, short_links]
     untrusted_input: true
-    skills: [content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, digital-product-video, service-video, story-video]
+    skills: [content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, digital-product-video, service-video, story-video, ugc-video]
   - role: scout
     does: "On each scan, as often as the owner's research level says, finds video formats that are rising in the brand's trade and in trades beside it, and the videos of its competitors that did far better than usual for them, from public TikTok, Reels and Shorts with `oma-video-research`, and watches the best of them (references/trend-scouting.md). Keeps a format only when it beat its own accounts, several accounts did it (one is enough when it is a competitor's big hit), it is still new, and it passes the gates for fit, safety and what the team can make. Writes trends.md: each format in its own words with its payoff, how it is filmed, links and numbers, and how this brand would fill it, with a product whose photo shows all of it. Saves good formats that were not used yet for later weeks. Copies nothing, posts nothing."
     per_run: "trends.md with up to 5 formats to use, each with the links of the videos that were watched, the ratio to the account's usual views, the function that makes it, and a last day to use it; or an empty list that says what was searched."
