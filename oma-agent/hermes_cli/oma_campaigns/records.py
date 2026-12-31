@@ -27,6 +27,7 @@ from utils.files import atomic_write_text
 
 from .install import _agent_data_dir, _campaign_config_path, _campaigns_dir, _real_path, default_home
 from .schema import validate_record
+from .setup_questions import described, saved
 from .source import read_mapping
 
 CONFIG, SOUL, SAVES = "config.yaml", "SOUL.md", "saves"
@@ -127,7 +128,6 @@ def _shown(record: dict, *notes: str) -> str:
 def campaign_record(campaign_id: str | None) -> str:
     """A campaign's saved record: a campaign agent's own, or for the default agent any campaign's and any draft."""
     from .publications import PublicationError, _agent_campaign
-    from .setup_questions import described, saved
 
     try:
         home, own, _ = _agent_campaign()

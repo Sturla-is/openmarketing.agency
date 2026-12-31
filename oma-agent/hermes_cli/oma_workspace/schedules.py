@@ -365,12 +365,10 @@ def _at_cadence(schedule: str, cadence: str, seed: str) -> str:
     return f"{time} * * {_WEEKDAYS[runs]}"
 
 
-def follow_setup_answers(root: Path, campaign_id: str) -> None:
-    """Run the campaign's jobs as often as the owner's setup answers say, whatever its plan declared. A job that no
-    agent of the campaign has is left out."""
-    with open_directory(managed_path(root, "campaigns", campaign_id)) as folder:
-        campaign = _record(read_file(folder)[0], campaign_id)
-    for job_id, cadence in setup_questions.cadences(root.parent, campaign).items():
+def follow_setup_answers(root: Path, campaign_id: str, campaign: dict, paces: dict[str, str]) -> bool:
+    """Run the campaign's jobs at *paces*, whatever its plan declared. False when no agent has one of them yet."""
+    found = set()
+    for job_id, cadence in paces.items():
         for agent_id in campaign_fields(campaign, campaign_id)["agents"]:
             if agent_id == campaign_role_id(campaign_id, "analyst"):
                 continue  # OMA sets its schedule
@@ -383,22 +381,25 @@ def follow_setup_answers(root: Path, campaign_id: str) -> None:
             job = _declarations(record, agent_id).get(job_id)
             if job is None or record.get("campaign_id") != campaign_id:
                 continue
+            found.add(job_id)
             schedule = _at_cadence(str(job.get("schedule") or ""), cadence, f"{campaign_id}|{job_id}")
             if schedule != job.get("schedule"):
                 update_campaign_schedule(root, campaign_id, agent_id, job_id, {
                     "revision": sha256(source).hexdigest(), "schedule": schedule,
                     "timezone": job.get("timezone"), "repeat": job.get("repeat")})
+    return found == set(paces)
 
 
-def settle_setup_schedules(root: Path, campaign_id: str) -> None:
-    """``follow_setup_answers`` once for each new pace, until the campaign first starts: a schedule that the owner sets by
-    hand afterwards stays. What fails is said and tried again the next time, and holds nothing else back."""
+def settle_setup_schedules(root: Path, campaign_id: str) -> bool:
+    """Bring the jobs to the pace of the setup answers, once for each new pace, until the campaign first starts: a
+    schedule that the owner sets by hand afterwards stays. False when it failed; the next time tries again."""
     try:
         with open_directory(managed_path(root, "campaigns", campaign_id)) as folder:
             campaign = _record(read_file(folder)[0], campaign_id)
         paces = setup_questions.unscheduled(root.parent, campaign)
-        if paces and setup_questions.is_open(root.parent, campaign):
-            follow_setup_answers(root, campaign_id)
+        if paces and follow_setup_answers(root, campaign_id, campaign, paces):
             setup_questions.mark(root.parent, campaign_id, "scheduled", paces)
     except (OSError, ValueError, YAMLError, WorkspaceError) as error:
         print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers yet: {error}", file=sys.stderr)
+        return False
+    return True

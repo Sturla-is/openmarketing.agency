@@ -341,6 +341,28 @@ def test_a_level_changed_just_before_the_start_counts_and_a_later_start_changes_
     assert scan(source) == "30 6 * * 3"
 
 
+def test_an_answer_taken_back_gives_the_scan_the_plays_own_pace_again(campaign, plan_card):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * 1,4")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    for answers, runs in (({"trend-research": ["deep"]}, "17 9 * * *"), ({}, "17 9 * * 1,4")):
+        onboarding.answer_setup_questions(home, "the console user", "demo", answers)
+        server.campaign_tool_connections(source, "demo", Lock())
+        assert scan(source) == runs
+
+
+def test_a_job_that_is_not_there_yet_gets_its_pace_once_it_is(campaign, plan_card):
+    home, source, path, *_ = campaign("ugc")
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
+    promote(home, source, path)
+    assert setup_questions.unscheduled(home, read_mapping(path)) == {"trend-scan": "weekly"}
+    scan(source, "17 9 * * *")
+    assert schedules.settle_setup_schedules(source, "demo") and scan(source) == "17 9 * * 2"
+
+
 def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_tool(campaign, plan_card, monkeypatch, capsys):
     home, source, path, main, state = campaign("product-social")
     scan(source, "17 9 * * *")
@@ -356,6 +378,8 @@ def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_t
     with monkeypatch.context() as patched:
         patched.setattr(schedules, "follow_setup_answers", busy)
         server.campaign_tool_connections(source, "demo", Lock())
+        assert main(["lifecycle", "demo", "resumed"]) != 0, "a start would leave the scan at the wrong pace for good"
+        assert read_mapping(path)["lifecycle_state"] == "paused"
     assert scan(source) == "17 9 * * *" and "getanyapi" in read_mapping(path)["integrations"]
     server.campaign_tool_connections(source, "demo", Lock())
     assert scan(source) == "17 9 * * 2"

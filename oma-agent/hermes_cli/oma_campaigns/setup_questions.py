@@ -161,10 +161,18 @@ def installs(home: Path, config: dict) -> set[str]:
 
 
 def cadences(home: Path, config: dict) -> dict[str, str]:
-    """How often the owner's answers let jobs of the play run, by job ID."""
-    answers = saved(home, config) or {}
-    return {job: cadence for question in play_questions(home, config) for option in _picked(question, answers)
-            for job, cadence in option.get("jobs", {}).items()}
+    """How often the jobs run whose pace a question decides, by job ID: as the owner answered, or as the play has it
+    while that question is open."""
+    answers, found = saved(home, config) or {}, {}
+    jobs = play_field(home, config, "jobs")
+    own = {job.get("id"): job.get("cadence") for job in (jobs if isinstance(jobs, list) else []) if isinstance(job, Mapping)}
+    for question in play_questions(home, config):
+        picked = _picked(question, answers)
+        for option in picked or question["options"]:
+            for job, cadence in option.get("jobs", {}).items():
+                if picked or matches(_CADENCE, own.get(job)):
+                    found[job] = cadence if picked else own[job]
+    return found
 
 
 def checked(questions: list[dict], answers: object) -> Answers:
@@ -231,8 +239,9 @@ def unused(home: Path, config: dict, marker: str) -> Answers:
 
 
 def unscheduled(home: Path, config: dict) -> dict[str, str]:
-    """The ``cadences`` that the campaign's jobs don't follow yet. An answer about something else changes none of them."""
-    paces = cadences(home, config)
+    """The ``cadences`` that the campaign's jobs don't follow yet, until it first starts. An answer about something else
+    changes none of them."""
+    paces = cadences(home, config) if is_open(home, config) else {}
     return paces if paces and _marked(home, config, "scheduled") != _digest(paces) else {}
 
 
