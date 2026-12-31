@@ -24,7 +24,7 @@ from hermes_cli.config_credential_values import refuse_redacted_env_value
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 from hermes_cli.config_home import OMA_CAMPAIGN_SKILL
 from hermes_cli.oma_campaigns import product_analytics, tool_groups
-from hermes_cli.oma_campaigns.kickoff import campaign_play, play_dir, play_groups, play_kickoff
+from hermes_cli.oma_campaigns.kickoff import SETUP_PRIORITY, campaign_play, play_dir, play_groups, play_kickoff
 from hermes_cli.oma_campaigns.bundle import (
     HUMANIZER_SKILL, bundle_dir, seed_analytics_skills, seed_humanizer, seed_lead_skills,
 )
@@ -613,7 +613,7 @@ def campaign_soul(soul: str, agent_id: str, orchestrator: str, agents: tuple[str
         "comments from a connected tool to you, load `oma-activity-watchers` with `skill_view`.\n"
         "- Analytics: to read the campaign's results or ask for fresh numbers, load `oma-campaign-analytics` with "
         "`skill_view`. For any change to what is measured or how (add, drop or redefine a measure, fix a collector), "
-        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) with `priority` 1, so that a busy server "
+        f"assign a Kanban task to the campaign's analyst (`{analyst_id}`) with `priority` {SETUP_PRIORITY}, so that a busy server "
         "doesn't start it last, saying what to change and why; "
         "never change it yourself.\n\n"
         if agent_id == orchestrator else ""

@@ -18,7 +18,7 @@ from cron.scheduler_oma import managed_job_result
 from hermes_cli import kanban_db as kb
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.kanban_db_dispatch import _lane_rows
-from hermes_cli.oma_campaigns import collectors, kickoff, watchers, watchers_cron
+from hermes_cli.oma_campaigns import collectors, instructions, kickoff, watchers, watchers_cron
 from hermes_cli.oma_campaigns.connection_state import COMPOSIO_ACCOUNTS
 from hermes_cli.oma_workspace import host_keys
 from hermes_yaml import safe_dump, safe_load
@@ -332,8 +332,14 @@ def test_setup_cards_follow_the_connected_tools(home):
             BOARD, key="kickoff")
         titles = [kb.get_task(conn, row["id"]).title for row in _lane_rows(conn, "ready")]
         assert titles[0] == "Collect the facts" and set(titles[1:3]) == {task.title for task, _ in _tasks(home) if task.id in created}
-        assert titles[3:] == ["Answer another campaign"], "the second task waits for the first"
+        assert titles[3:] == ["Answer another campaign"], "messages come last; the second first task isn't ready yet"
         kb.archive_task(conn, message)
+    # The first tasks wait for the owner's instructions, so that card goes before the watchers too.
+    card = instructions.queue_card(home, {"id": "news", "orchestrator": "news__orchestrator"}, BOARD, 1)
+    with bind_profile_scope(home, hydrate_secrets=False), connect_closing(board=BOARD) as conn:
+        lane = [row["id"] for row in _lane_rows(conn, "ready")]
+        assert lane.index(card) < min(lane.index(setup) for setup in created)
+        kb.archive_task(conn, card)
 
     watchers.skip_watcher(home, "news", "listmonk", "Newsletters have no inbound messages.")
     watchers.save_watcher(home, "news", "google-analytics", GOOD)

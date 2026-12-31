@@ -22,9 +22,10 @@ from hermes_cli.oma_campaigns.plan_hold import open_instructions, open_review
 from hermes_cli.oma_campaigns.source import kickoff_owner
 
 AUTHOR = "oma-kickoff"
-# A role runs one card at a time, and a busy server starts the rest later: by priority, then age. A new campaign first
-# does what its other tasks wait for, then sets up its watchers and analytics, then everything else (priority 0). Set up
-# last, they waited half an hour behind each follow-up and message that came in meanwhile.
+# A role runs one card at a time, and a busy server starts the rest later: by priority, then age. First come the owner's
+# instructions and the first tasks that wait for no other task, then the setup of watchers and analytics, then everything
+# else (priority 0). Set up last, they waited half an hour behind each follow-up and message that came in meanwhile. This
+# also holds for a tool that is connected later: until its watcher runs, nobody notices what people write there.
 FIRST_PRIORITY, SETUP_PRIORITY = 2, 1
 _TITLE_LENGTH = 80
 
