@@ -115,6 +115,8 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`tool_added`, `tool_removed`, `tool_sign_in_started`, `tool_connected`, `tool_disconnected`](#channels-and-tools) | agent | The tools a campaign or the main agent uses | `tool`, `source`, `play` |
 | [`external_mcp_added`, `external_mcp_removed`](#channels-and-tools) | agent | The owner's own MCP servers | `auth` |
 | [`campaign_mode_changed`](#campaigns-and-tasks) | agent | How much needs the owner's approval changed | `mode`, `previous_mode`, `play` |
+| [`campaign_publishing_changed`](#campaigns-and-tasks) | agent | How replies, CAPTCHAs or badges are handled changed, and the mode didn't | `changed`, `replies`, `captchas`, `badges`, `play` |
+| [`time_zone_changed`](#campaigns-and-tasks) | agent | The owner chose a time zone | none |
 | [`campaign_start_refused`](#campaigns-and-tasks) | agent | A campaign couldn't start | `missing_model`, `play`, the result |
 | [`campaign_instructions_changed`, `campaign_plan_edited`, `campaign_plan_question_asked`, `monitoring_plan_requested`, `agent_schedule_changed`, `app_login_changed`](#campaigns-and-tasks) | agent | The owner steered a campaign | see the section |
 | [`task_answered`, `task_changed`](#campaigns-and-tasks) | agent | The owner answered, commented on or stopped a task | `action`, `board` |
@@ -136,11 +138,17 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_question_answered`](#onboarding) | console (server) | The agent's question during setup was answered | none |
 | [`onboarding_report_opened`](#onboarding) | console (browser) | A research report was opened | `report` |
 | [`onboarding_skipped`](#onboarding) | console (server) | Project setup was skipped | none |
+| [`onboarding_left`](#onboarding) | console (server) | "Leave setup for now" was pressed | `to` |
+| [`ground_rules_saved`](#onboarding) | console (server) | Home's rules for what needs an OK were saved | `approvals` |
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`campaign_setup_step`](#onboarding) | console (server) | A step of setting up a picked campaign was finished, refused or gone back from | `step`, `action`, the result |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
 | [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Settings → AI clients | `can_write`, `expires`, `enabled` |
 | [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
+| [`app_settings_saved`, `app_domain_changed`](#ai-clients-and-settings) | console (server) | An app's settings or web addresses | `app`, `action` |
+| [`maintenance_message_sent`](#ai-clients-and-settings) | console (server) | The owner wrote to the Maintenance agent | `about_incident`, `characters` |
+| [`secret_request_answered`, `chat_widget_used`](#ai-clients-and-settings) | console (server) | A key was entered for an AI client; a widget in the chat did something | `outcome` |
+| [`control_used`](#every-control) | console (browser) | Any button, link, tab, switch or field was used, on any page | `control`, `kind`, `area`, `section`, `on`, `choice` |
 | [`oma_update_started`, `backups_changed`](#ai-clients-and-settings) | console (server) | An update or a backup from Settings | `action` |
 | [`$exception`](#error-reports) | cli, agent, console | Something broke that OMA didn't expect, or a command stopped with an error | the error's class and place, `part`, `route`, `command`, `code` |
 | [`survey shown`, `survey sent`, `survey dismissed`](#the-survey) | console (server) | Home's one question about OMA | the survey's ID, a number from 1 to 5 |
@@ -405,6 +413,9 @@ A place on the calendar for a post nobody has written yet. Each has `kind` (`pos
 | Event | Property | Meaning |
 | --- | --- | --- |
 | `campaign_mode_changed` | `mode`, `previous_mode`, `play` | `yolo`, `approve` or `control`. Not sent when the mode stayed the same. `previous_mode` is `null` for a campaign that never set one, which works as `approve` |
+| `campaign_publishing_changed` | `changed` | Which of the three below changed. Not sent with a `campaign_mode_changed`, which covers that save |
+| | `replies`, `captchas`, `badges`, `play` | What was saved: `approve` or `auto`; `ask` or `skip`; `github`, `owner` or `skip`. `null` for one that wasn't part of the save |
+| `time_zone_changed` | none | Not which. The browser's zone, which the Console saves by itself the first time, isn't counted |
 | `campaign_start_refused` | `missing_model`, `play` | A start that didn't happen, and whether a missing model was why |
 | `campaign_instructions_changed` | `action`, `play` | `saved`, `undone` or `applied_again` |
 | `campaign_plan_edited`, `campaign_plan_question_asked`, `monitoring_plan_requested` | `play` | |
@@ -416,7 +427,7 @@ A place on the calendar for a post nobody has written yet. Each has `kind` (`pos
 | `onboarding_plan_steered` | none | |
 | `campaign_setup_answered` | none | Not which answers |
 | `record_edited` | `record`, `knowledge` | `brand`, `playbook`, `campaign` or `agent`, and whether it was the brand's knowledge |
-| `file_uploaded` | `area` | `onboarding`, `chat` or `campaign`. Not the name, type or size |
+| `file_uploaded` | `area` | `onboarding`, `chat` or `campaign`. Not the name, type or size. One sent in parts counts when its last part arrives |
 | `asset_deleted`, `wordpress_brand_applied` | none | |
 
 ### Helping the agents
@@ -430,7 +441,7 @@ Where an agent needs a person: a sign-in, a check for humans, or a yes.
 | `own_browser_switched` | `enabled`, `play` | Whether the campaign's publisher browses with the owner's own Chrome sign-ins |
 | `saved_password_shown` | `kind` | A password OMA keeps was shown: `site`, `product` or `app`. Not which one |
 | `sandbox_request_answered` | `approved` | The owner's yes or no to something a sandboxed agent asked to run. Not the command |
-| | `state` | How it stands: `running`, `done`, `failed`, `refused`, `expired`, `unknown`, or `null` |
+| | `state` | How it stands: `running`, `done`, `failed`, `refused`, `expired`, `unknown`, or `null`. Always `null` for a change to the host that Maintenance asked for, which the Console's server sends |
 
 ## What the agents do
 
@@ -488,8 +499,8 @@ add the two up: the tasks are part of the daily numbers.
 
 ## Console events
 
-The server sends the events in this section (`oma-console/lib/server/shared/product-analytics.ts`). The browser sends page views
-and clicks, described under [What posthog-js adds in the browser](#what-posthog-js-adds-in-the-browser).
+The server sends the events in this section (`oma-console/lib/server/shared/product-analytics.ts`), except `onboarding_report_opened`
+and [`control_used`](#every-control). The browser also sends page views and clicks, described under [What posthog-js adds in the browser](#what-posthog-js-adds-in-the-browser).
 
 ### Account and chat
 
@@ -512,6 +523,8 @@ and clicks, described under [What posthog-js adds in the browser](#what-posthog-
 | | `files`: integer | How many files were attached |
 | | `retried`: boolean | The first try didn't reach the agent, and Retry did |
 | `onboarding_skipped` | none | Project setup was skipped |
+| `onboarding_left` | `to` | `campaigns`, `chat` or `approvals`: where the Console opened, before the plan was confirmed |
+| `ground_rules_saved` | `approvals` | `all`, `big` or `none` needs the owner's OK; `null` when the rules were kept as they were |
 | `onboarding_question_answered` | none | The agent asked something during setup and got an answer |
 | `onboarding_report_opened` | `report`: `brand`, `market`, `search`, `posts` or `playbook` | The full report behind a research card was opened. Sent by the browser |
 | `onboarding_plan_confirmed` | `campaigns_left_out`: integer | How many proposed campaigns stayed ideas |
@@ -540,6 +553,29 @@ The agent sends the rest of onboarding: [`onboarding_plan_change_requested` and 
 | `sandbox_switched` | `enabled` | The session sandbox was asked to go on or off in Settings |
 | `oma_update_started` | none | Update was pressed. Looking for one isn't counted. The end shows as a new `oma_version` on `stack_started` |
 | `backups_changed` | `action` | `create`, `rollback` or `delete`. Not which backup |
+| `app_settings_saved` | `app` | An app's own settings were saved. `app` is one OMA ships, or `other`. Not a setting or its value |
+| `app_domain_changed` | `app`, `action` | `add`, `remove` or `confirm-public-access`. Not the address |
+| `maintenance_message_sent` | `about_incident`, `characters` | Whether it was about an incident, and its length. Not the message |
+| `secret_request_answered` | none | The owner entered a key an AI client asked for. Not which |
+| `chat_widget_used` | `outcome` | A tool's widget in the chat asked its server for something: `success`, `failure` or `asked_to_confirm`. Not the tool |
+
+### Every control
+
+`control_used` is sent by the browser for every click on a control and every changed field, on every page. Break it down by
+`$pathname` for the page.
+
+| Property | Meaning |
+| --- | --- |
+| `control` | The control's label, such as `Approve`, when it is one OMA's own source wrote. Any other, such as a campaign's name on its card, is `other`. A label OMA adds a name to is sent without it: `Copy …` |
+| `kind` | `card` (a post or reply opened by a click on it), `button`, `link`, `tab`, `switch`, `checkbox`, `radio`, `option`, `menuitem`, `disclosure`, `list`, `search`, `file`, `text`, or another kind of field, such as `date` |
+| `area` | `navigation`, `dialog`, `chat` or `page` |
+| `section` | The nearest named part around it, such as `Campaign sections`, by the same rule; else `null` |
+| `on` | A switch or checkbox only: what it was turned to |
+| `choice` | A list only: the option picked, by the same rule |
+
+The labels OMA wrote are in `oma-console/lib/shared/control-labels.json`. `scripts/generate-control-labels.mjs` makes it from the
+source before every type check and build. A label reworded in the Console starts a new `control` value, so a chart that
+filters by one needs the new word too.
 
 ## Error reports
 
@@ -610,7 +646,7 @@ These apply to every event a browser sends, ours included. The Console rewrites 
 | --- | --- | --- |
 | `$pageview` | Each page, by route shape | Each page, by address and title |
 | `$pageleave` | When the tab is closed or the page reloaded | The same |
-| `$autocapture` | Clicks, changed fields and submitted forms: the element's tag and position only | The same, with the element's visible text, classes, attributes and link |
+| `$autocapture` | Clicks, changed fields and submitted forms: the element's tag and position only. [`control_used`](#every-control) says which control | The same, with the element's visible text, classes, attributes and link |
 | `$rageclick` | Several quick clicks in one place, described the same way | The same |
 | `$opt_in` | Analytics was turned back on in Settings → Privacy without a reload | "Okay" on the notice, or "Turn on" later |
 
@@ -700,9 +736,11 @@ Know these gaps before reading a chart:
   `publication_drafted` says `status = approved`.
 - **Changes the agents make with their own commands**, such as a mode the main agent sets when asked in a chat, aren't counted
   as the owner's. Creating, starting, pausing and deleting a campaign, drafts and approvals are counted however they happen.
-- **Files sent in parts**, because they are too big for one request, have no `file_uploaded`.
-- **Clicks inside the publisher's browser** while the owner does a step there, and **pictures picked for a post** from its card.
-- **An app's settings and domains.** Saving them has no event.
+- **Clicks inside the publisher's browser** while the owner does a step there, and **inside a widget** in the chat: only that the
+  widget did something (`chat_widget_used`).
+- **Clicks on what isn't a control**, and which campaign, post or file was opened: its link is `control = other`.
+- **Changes made with an API key** (`/api/v1`), and page designs and analytics OMA refreshes by itself.
+- **Settings an AI client changes** for apps, hosting and the like have only their `mcp_tool_called`.
 - **AI usage of deleted sessions.** When deleting some lowers a model's total, that day has no `ai_usage_daily` for the model.
 - **An incident that stops OMA itself** may not get out before the process ends.
 - **Browsers with Do Not Track on, known bots, and test runs** send nothing. Global Privacy Control doesn't count as Do Not Track.
@@ -719,7 +757,7 @@ Know these gaps before reading a chart:
    it matches a fixed list, as `subcommand`, `play`, `tool` and `model` do. A change the owner makes through the workspace
    service is one line in `_ROUTES` in `owner_events.py`.
 3. A new Console page: add its fixed route words to `ROUTE_WORDS` in `oma-console/lib/shared/product-analytics.ts`, or they are
-   counted as `:id`.
+   counted as `:id`; `product-analytics.test.ts` fails until you do. Its controls are counted by themselves.
 4. Update this page, and the user page if it is a new kind of thing to count.
 
 ## Check this page against real traffic

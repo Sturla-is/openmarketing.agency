@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import Module, { createRequire } from "node:module";
@@ -10,12 +11,14 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
 
+import controlLabels from "../lib/shared/control-labels.json";
+import { knownLabel } from "../lib/shared/control-usage";
 import { routeShape, scrubEvent } from "../lib/shared/product-analytics";
 import { analyticsResponse, readAnalytics } from "../lib/server/settings/apps-http";
 import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/shared/product-analytics";
 import { WorkspaceRequestError } from "../lib/server/agent/agent-workspace";
 import { countSetupStep } from "../lib/server/onboarding/setup-events";
-import { aiClientsChanged, consoleUrlChanged, countChange, hostingChanged, maintenanceSwitched, sandboxSwitched } from "../lib/server/settings/settings-events";
+import { aiClientsChanged, consoleUrlChanged, countAppChange, countChange, hostingChanged, hostRequestAnswered, maintenanceAsked, maintenanceSwitched, sandboxSwitched, shippedApps } from "../lib/server/settings/settings-events";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
 const require = createRequire(import.meta.url);
@@ -47,6 +50,42 @@ test("pages are counted by route shape: no names, IDs, search text or hostnames"
     properties: { $current_url: "https://console/brand/:id?tab=voice", $pathname: "/brand/:id", $host: "console", $event_type: "click" },
     $set_once: { $initial_current_url: "https://console/campaigns/:id" },
   });
+});
+
+test("every Console page is counted by its own words", () => {
+  const app = join(import.meta.dirname, "../app");
+  const pages = readdirSync(app, { recursive: true, encoding: "utf8" }).map((file) => file.split("\\").join("/"))
+    .filter((file) => /(^|\/)page\.tsx$/.test(file))
+    .map((file) => "/" + file.split("/").slice(0, -1).filter((part) => !/^[(@]/.test(part)).join("/"));
+  assert(pages.length > 40);
+  // A new page's fixed words belong in ROUTE_WORDS; without them it is counted as ":id".
+  for (const page of new Set(pages)) assert.equal(routeShape(page.replace(/\[.*?\]/g, "acme-x1")), page.replace(/\[.*?\]/g, ":id"));
+});
+
+test("a control is named only by a label OMA's source gives it", () => {
+  const labels = new Set(controlLabels);
+  for (const label of ["Approve", "Campaigns", "Week", "Posts", "Updates & backups"]) assert.equal(knownLabel(label, labels), label);
+  assert.equal(knownLabel("  Sign\n out ", labels), "Sign out");
+  // OMA adds a name at the end of some labels; the name stays behind.
+  assert.equal(knownLabel("Copy https://acme.example/launch", new Set(["Copy …"])), "Copy …");
+  for (const text of ["Acme spring launch", "hello@acme.example", "", null]) assert.equal(knownLabel(text, labels), undefined);
+});
+
+test("apps OMA ships are named, and any other is \"other\"", () => {
+  const shipped = readdirSync(join(import.meta.dirname, "../../oma-cli/catalog/apps"));
+  assert.deepEqual([...shippedApps].sort(), ["camofox", ...shipped].sort());
+  const sent: unknown[] = [];
+  const capture = async (...event: unknown[]) => { sent.push(event); return true; };
+  countAppChange("ghost", "settings", capture);
+  countAppChange("acme-shop", "add", capture);
+  assert.deepEqual(sent, [["app_settings_saved", { app: "ghost" }], ["app_domain_changed", { app: "other", action: "add" }]]);
+});
+
+test("Maintenance messages and host requests are counted without their words", () => {
+  assert.deepEqual(maintenanceAsked({ action: "send", message: "Acme is down", incidentId: "i1" }),
+    ["maintenance_message_sent", { about_incident: true, characters: 12 }]);
+  assert.equal(maintenanceAsked({ action: "stop", handle: "x" }), null);
+  assert.deepEqual(hostRequestAnswered({ approve: true, confirm: "acme" }), ["sandbox_request_answered", { approved: true, state: null }]);
 });
 
 test("the operator environment and test runs opt the Console out", () => {

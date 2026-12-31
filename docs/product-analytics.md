@@ -11,7 +11,7 @@ project. Every event and property is in [Everything OMA sends to PostHog](./post
 | --- | --- | --- | --- |
 | `landing` | `oma-landing` repo: `src/components/Analytics.tsx`, Worker `/ingest` proxy in `src/worker.js` | page views, clicks, `get_started_clicked`, `install_command_copied`, `blog_copied`, `newsletter_requested` | anonymous visitor (cookie shared on `.openmarketing.agency`) |
 | `docs` | `oma-docs/lib/analytics.ts` | page views, clicks, `install_command_copied` | same visitor as `landing` |
-| `console` | browser: `oma-console/components/shell/product-analytics.tsx`; server: `oma-console/lib/server/shared/product-analytics.ts` | route-shaped page views, masked clicks, server events | installation ID |
+| `console` | browser: `oma-console/components/shell/product-analytics.tsx`; server: `oma-console/lib/server/shared/product-analytics.ts` | route-shaped page views, masked clicks, `control_used`, server events | installation ID |
 | `cli` | `oma-cli/src/product-analytics.ts` (supervisor and `oma` commands) | starts, commands, app operations and incidents | installation ID |
 | `agent` | `oma-agent/hermes_cli/oma_campaigns/product_analytics.py`, `oma_workspace/owner_events.py` and `oma_workspace/usage_worker.py` beside it | campaigns and publications; every change the owner makes; finished tasks, AI usage and a daily sign of life | installation ID |
 

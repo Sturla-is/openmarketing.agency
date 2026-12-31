@@ -13,6 +13,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 import { mcpCredentialActive } from "./credentials";
 
 export type SecretField = {
@@ -129,6 +130,7 @@ export async function submitSecretRequest(
     if (error) return { error, refresh: request.refresh };
     request.result = result;
     saved = true;
+    void captureServerEvent("secret_request_answered");
     return { refresh: request.refresh };
   } finally {
     request.state = saved ? "saved" : "pending";

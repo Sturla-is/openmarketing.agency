@@ -64,7 +64,7 @@ export function PostShell({ state, label, mark, name, campaign, where, status, s
   }
   return (
     <article className="apx-card" data-state={state} data-selected={selected || undefined} tabIndex={onOpen ? 0 : undefined}
-      data-static={onOpen ? undefined : ""} onClick={onOpen && open} onKeyDown={onOpen && open} aria-live={live ? "polite" : undefined}
+      data-card={onOpen ? "Post card" : undefined} data-static={onOpen ? undefined : ""} onClick={onOpen && open} onKeyDown={onOpen && open} aria-live={live ? "polite" : undefined}
       aria-label={label}>
       <header className="apx-meta">
         {mark}

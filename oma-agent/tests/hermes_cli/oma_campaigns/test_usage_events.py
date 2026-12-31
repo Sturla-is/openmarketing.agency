@@ -68,6 +68,8 @@ ROUTES = [
     ("PUT", "/workspace/channels", {"kind": "route", "platform": "telegram", "chatId": "42", "profile": "acme__orchestrator"},
      ("channel_chat_assigned", {"channel": "telegram", "assigned": True})),
     ("POST", "/workspace/channels/whatsapp", {"action": "status", "pairingId": "acme"}, None),
+    ("POST", "/workspace/agents/default/timezone", {"timezone": "Europe/Acme"}, ("time_zone_changed", {})),
+    ("POST", "/workspace/agents/default/timezone", {"timezone": "Europe/Acme", "onlyIfEmpty": True}, None),
     ("POST", "/workspace/campaigns/acme/integrations", {"integration_id": "gmail", "action": "add"},
      ("tool_added", {"tool": "gmail", "play": None, "outcome": "success", "status": 200})),
     ("POST", "/workspace/campaigns/acme/integration-connection",
@@ -145,6 +147,29 @@ def test_an_answers_state_is_sent_only_as_a_word_oma_knows(tmp_path):
     approval = ("/workspace/sandbox/approvals/a1", {"approve": True})
     assert found(*approval, {"state": "done", "summary": "acme"}) == ("sandbox_request_answered", {"approved": True, "state": "done"})
     assert found(*approval, {"state": "acme"}) == ("sandbox_request_answered", {"approved": True, "state": None})
+
+
+def test_publishing_settings_are_counted_when_one_changed_and_the_mode_did_not(tmp_path):
+    def found(body: dict, before: dict) -> tuple[str, dict] | None:
+        return owner_events.event_for(tmp_path, "PUT", "/workspace/campaigns/acme/mode", body, 200, {}, before)
+
+    same = {"mode": "approve", "replies": "approve"}
+    assert found(same, {"mode": "approve"}) is None, "Automatic replies are off until they are chosen."
+    assert found({**same, "badges": "acme"}, {"mode": "approve"}) is None
+    assert found({"mode": "approve", "replies": "auto", "captchas": "skip"}, {"mode": "approve", "captcha_directories": "skip"}) == (
+        "campaign_publishing_changed", {"changed": ["replies"], "replies": "auto", "captchas": "skip", "badges": None, "play": None})
+    assert found({"mode": "yolo", "badges": "owner"}, {"mode": "approve"}) == (
+        "campaign_mode_changed", {"mode": "yolo", "previous_mode": "approve", "play": None})
+
+
+def test_a_file_sent_in_parts_is_counted_once_it_is_whole(tmp_path):
+    def found(area: str, answer: dict) -> tuple[str, dict] | None:
+        return owner_events.event_for(tmp_path, "PUT", f"/workspace/{area}/uploads/0a1b2c3d4e5f6071?offset=0", None, 200, answer)
+
+    assert found("chat-files", {"id": "acme", "received": 10}) is None
+    whole = {"id": "a", "received": 10, "path": "/data/acme.mov", "name": "acme.mov"}
+    assert found("chat-files", whole) == ("file_uploaded", {"area": "chat"})
+    assert found("onboarding/files", whole) == ("file_uploaded", {"area": "onboarding"})
 
 
 def test_only_public_provider_and_model_names_are_sent():

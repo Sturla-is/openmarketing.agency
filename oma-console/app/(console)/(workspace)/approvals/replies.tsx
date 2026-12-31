@@ -71,7 +71,7 @@ export function ReplyRow({ row, now, selected, onOpen, onDone }: {
     onOpen();
   }
   return (
-    <article className="apx-reply" data-selected={selected || undefined} tabIndex={0} aria-label={`Reply to ${name}`} onClick={open} onKeyDown={open}>
+    <article className="apx-reply" data-selected={selected || undefined} data-card="Reply card" tabIndex={0} aria-label={`Reply to ${name}`} onClick={open} onKeyDown={open}>
       <Avatar name={name} src={item.target?.avatar} />
       <div className="apx-reply-body">
         <p className="apx-reply-meta"><PlatformMark platform={item.platform} size={14} /><strong>{name}</strong>

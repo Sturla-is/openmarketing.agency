@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
-import { appConfig, appConfigChange, appDomainChange, appDomainCheck, appDomains, appDomainsStatus, appId, appInventory, appOperation, appResourceId, campaignId, CAMOFOX_MANAGEMENT_GUIDANCE, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, hostPlanRequest, wordpressBrandApplied, wordpressBrandApply, wordpressBrandPreview } from "@/lib/apps/apps";
+import { appConfig, appConfigChange, appDomainChange, type AppDomainChange, appDomainCheck, appDomains, appDomainsStatus, appId, appInventory, appOperation, appResourceId, campaignId, CAMOFOX_MANAGEMENT_GUIDANCE, CAMOFOX_MANAGEMENT_UNSUPPORTED, camofoxStatus, hostPlanRequest, wordpressBrandApplied, wordpressBrandApply, wordpressBrandPreview } from "@/lib/apps/apps";
 import { backupChange, backupStatus, type BackupStatus } from "@/lib/settings/backups";
 import { updateChange, updateStatus, type UpdateStatus } from "@/lib/settings/updates";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
@@ -517,7 +517,9 @@ function slowManagerChange(work: () => Promise<unknown>) {
   }, APPS_FAILURE);
 }
 
-export async function appsResponse(request: Request, path: string[], session: () => Promise<{ id: string } | null>) {
+/** `changed` hears of an app's settings or domains once they are saved: a slow change answers 200 before it is done. */
+export async function appsResponse(request: Request, path: string[], session: () => Promise<{ id: string } | null>,
+  changed: (app: string, change: "settings" | AppDomainChange["action"]) => void = () => {}) {
   try {
     const user = await session();
     if (!user) return json({ error: "Sign in to manage local apps." }, 401);
@@ -536,9 +538,13 @@ export async function appsResponse(request: Request, path: string[], session: ()
       const change = appConfigChange.safeParse(await readJson(request, 32 * 1024));
       if (!change.success) return json({ error: "Check the settings: each value must be at most 512 characters, on one line." }, 422);
       // The host signs in to the app, saves the settings and reads them back; allow it to finish.
-      return slowManagerChange(async () => managerRequest(await appManager(), configPath, appConfig, change.data, {
-        errors: CONFIG_ERRORS, timeoutMs: 155_000, reason: /^The app did not accept these settings, so it keeps its previous ones\. [\w .,:;'()/@<>=+-]{1,300}$/,
-      }));
+      return slowManagerChange(async () => {
+        const saved = await managerRequest(await appManager(), configPath, appConfig, change.data, {
+          errors: CONFIG_ERRORS, timeoutMs: 155_000, reason: /^The app did not accept these settings, so it keeps its previous ones\. [\w .,:;'()/@<>=+-]{1,300}$/,
+        });
+        changed(route, "settings");
+        return saved;
+      });
     }
     if (path.length === 2 && route === "wordpress" && operationId === "brand" && ["GET", "HEAD", "POST"].includes(method)) {
       return await wordpressBrand(request);
@@ -566,10 +572,16 @@ export async function appsResponse(request: Request, path: string[], session: ()
       // Only alias edits can apply or restore routes; a receipt is a metadata write.
       const confirmation = change.data.action === "confirm-public-access";
       if (confirmation) {
-        return json(await managerRequest(await appManager(), domainPath, appDomains, change.data, { errors: DOMAIN_CONFIRMATION_ERRORS }));
+        const confirmed = await managerRequest(await appManager(), domainPath, appDomains, change.data, { errors: DOMAIN_CONFIRMATION_ERRORS });
+        changed(route, change.data.action);
+        return json(confirmed);
       }
-      return slowManagerChange(async () => managerRequest(await appManager(), domainPath, appDomains, change.data,
-        { errors: DOMAIN_ERRORS, reason: DOMAIN_REASON, timeoutMs: 125_000 }));
+      return slowManagerChange(async () => {
+        const saved = await managerRequest(await appManager(), domainPath, appDomains, change.data,
+          { errors: DOMAIN_ERRORS, reason: DOMAIN_REASON, timeoutMs: 125_000 });
+        changed(route, change.data.action);
+        return saved;
+      });
     }
     if (request.method === "GET" || request.method === "HEAD") {
       if (!path.length) return json(await managerRequest(await appManager(), "/apps", appInventory));

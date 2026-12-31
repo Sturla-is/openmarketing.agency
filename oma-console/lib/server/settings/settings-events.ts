@@ -43,6 +43,25 @@ export function aiClientsChanged({ enabled, scopes, expiresInDays }: Body, metho
   return ["mcp_key_created", { can_write: !Array.isArray(scopes) || scopes.includes("oma:write"), expires: Boolean(expiresInDays) }];
 }
 
+/** The owner's yes or no to what Maintenance asked to change on the host. The host doesn't say how it went. */
+export const hostRequestAnswered = ({ approve }: Body): Counted => ["sandbox_request_answered", { approved: approve === true, state: null }];
+
+/** A message to the Maintenance agent: its length, and whether it is about an incident. */
+export function maintenanceAsked({ action, message, incidentId }: Body): Counted {
+  return action === "send" ? ["maintenance_message_sent", {
+    about_incident: Boolean(incidentId), characters: typeof message === "string" ? message.length : 0 }] : null;
+}
+
+/** The apps OMA ships (`oma-cli/catalog/apps`) and its agent browser. An operator's own catalog can name the brand. */
+export const shippedApps = new Set(["camofox", "ghost", "listmonk", "openscreen", "shlink", "umami", "wordpress"]);
+
+/** An app's saved settings or web addresses: which app and what was done, never a value or an address. */
+export function countAppChange(app: string, change: "settings" | "add" | "remove" | "confirm-public-access",
+  capture: typeof captureServerEvent = captureServerEvent) {
+  const name = shippedApps.has(app) ? app : "other";
+  void (change === "settings" ? capture("app_settings_saved", { app: name }) : capture("app_domain_changed", { app: name, action: change }));
+}
+
 export async function countChange(request: Request, respond: (request: Request) => Promise<Response>,
   event: (body: Body, method: string) => Counted, capture: typeof captureServerEvent = captureServerEvent): Promise<Response> {
   if (request.method === "GET" || request.method === "HEAD") return respond(request);

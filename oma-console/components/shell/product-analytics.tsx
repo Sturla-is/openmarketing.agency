@@ -4,7 +4,7 @@
  *
  * Every event is labelled `oma_surface: "console"` and sent as the installation (its anonymous ID), through the
  * Console's own `/ingest` route. Pages are counted by route shape, clicks by element type with all text and attributes
- * masked; there is no session recording, no stored cookie (memory persistence) and no extra script. An error nothing
+ * masked, and by the control's label when it is one OMA's own source wrote; there is no session recording, no stored cookie (memory persistence) and no extra script. An error nothing
  * caught is reported by its class and place in the Console's code, never its message.
  */
 
@@ -12,6 +12,7 @@
 
 import { useEffect } from "react";
 
+import { changedField, pressedControl } from "@/lib/shared/control-usage";
 import { INGEST_PATH, POSTHOG_PROJECT_KEY, POSTHOG_UI_HOST, SURFACE, scrubEvent, type ConsoleAnalytics } from "@/lib/shared/product-analytics";
 
 type PostHog = typeof import("posthog-js").default;
@@ -43,9 +44,23 @@ function start({ installId, environment, version }: ConsoleAnalytics): Promise<P
     });
     posthog.register({ oma_surface: SURFACE, install_id: installId, oma_environment: environment, oma_version: version });
     watchErrors(posthog);
+    void watchControls(posthog).catch(() => {});
     return posthog;
   });
   return client;
+}
+
+/** Counts each control used, on every page: `control_used`. Listens first, so a handler that stops the event hides nothing. */
+async function watchControls(posthog: PostHog) {
+  const labels = new Set((await import("@/lib/shared/control-labels.json")).default);
+  const count = (find: typeof pressedControl) => (event: Event) => {
+    // Only what the person did, not a click or a change made by code.
+    if (!event.isTrusted || !(event.target instanceof Element)) return;
+    const used = find(event.target, labels);
+    if (used) posthog.capture("control_used", used);
+  };
+  document.addEventListener("click", count(pressedControl), true);
+  document.addEventListener("change", count(changedField), true);
 }
 
 const REPORTS = 10;

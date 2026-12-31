@@ -11,6 +11,7 @@ import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { readOnboarding } from "@/lib/server/onboarding/onboarding-progress";
 import { setUserMark } from "@/lib/server/onboarding/user-marks";
 import { plain } from "@/lib/server/desktop/plain";
+import { captureServerEvent } from "@/lib/server/shared/product-analytics";
 
 export type RulesResult = { error?: string; saved?: string };
 
@@ -59,6 +60,7 @@ export async function saveGroundRules(_previous: RulesResult, form: FormData): P
   revalidatePath("/home");
   if (problems.length) return { error: problems.join(" ") };
   setUserMark(user.id, "rules", "saved");
+  void captureServerEvent("ground_rules_saved", { approvals: level });
   const kept = campaigns.flatMap(({ configuration }) => configuration
     ? [{ mode: configuration.mode ?? "approve", replies: configuration.replies ?? "approve" }] : []);
   return { saved: rulesLine(level ?? sharedApprovalLevel(kept)) };

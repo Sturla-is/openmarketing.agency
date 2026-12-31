@@ -28,6 +28,10 @@ _REASONING = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "ma
 _SPEEDS = frozenset({"fast", "ultrafast", "auto", "cold"})
 _SOURCES = frozenset({"oma-managed", "composio", "external-mcp"})
 _MODES = frozenset({"yolo", "approve", "control"})
+# What is saved with a campaign's mode: its key in the campaign's config, its values, and what it is until it is chosen.
+_RULES = {"replies": ("replies", frozenset({"approve", "auto"}), "approve"),
+          "captchas": ("captcha_directories", frozenset({"ask", "skip"}), "ask"),
+          "badges": ("badge_directories", frozenset({"github", "owner", "skip"}), None)}
 _TASK_ACTIONS = frozenset({"choose", "answer", "comment", "stop", "complete", "archive"})
 _SIGN_IN_ENDS = frozenset({"approved", "denied", "expired", "error"})
 # How a request a sandboxed agent made stands once the owner answered it.
@@ -236,8 +240,29 @@ def _external_mcp(change: Change) -> Event | None:
 def _mode(change: Change) -> Event | None:
     mode, previous = change.word("mode", _MODES), change.before.get("mode")
     if mode is None or mode == previous:
-        return None
+        return _publishing_rules(change)
     return "campaign_mode_changed", {"mode": mode, "previous_mode": previous if previous in _MODES else None, **_play(change)}
+
+
+def _publishing_rules(change: Change) -> Event | None:
+    """The settings saved with the mode, when one of them changed: replies, CAPTCHAs and badges on listings."""
+    changed = [name for name, (field, words, default) in _RULES.items()
+               if (value := change.word(name, words)) and value != (change.before.get(field) or default)]
+    if not changed:
+        return None
+    return "campaign_publishing_changed", {
+        "changed": changed, **{name: change.word(name, words) for name, (_, words, _) in _RULES.items()}, **_play(change)}
+
+
+def _file_in_parts(change: Change) -> Event | None:
+    """A big file's last part, which is answered with where the file now is."""
+    area = "onboarding" if change.parts[0] == "onboarding/files" else "chat"
+    return ("file_uploaded", {"area": area}) if change.answer.get("path") else None
+
+
+def _time_zone(change: Change) -> Event | None:
+    # The Console offers the browser's zone by itself until one is saved. Only the owner's own choice counts, not which.
+    return None if change.body.get("onlyIfEmpty") is True else ("time_zone_changed", {})
 
 
 def _lifecycle(change: Change) -> Event | None:
@@ -347,6 +372,8 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
         ("POST", r"/workspace/onboarding/answers", _plain("campaign_setup_answered")),
         ("POST", r"/workspace/onboarding/files", _plain("file_uploaded", area="onboarding")),
         ("POST", r"/workspace/chat-files", _plain("file_uploaded", area="chat")),
+        ("PUT", r"/workspace/(onboarding/files|chat-files)/uploads/[^/?]+\?offset=[0-9]+", _file_in_parts),
+        ("POST", r"/workspace/agents/default/timezone", _time_zone),
         ("POST", rf"{_CAMPAIGN}/files", _plain("file_uploaded", area="campaign")),
         ("POST", r"/workspace/apps/wordpress/brand", _plain("wordpress_brand_applied")),
         ("POST", r"/workspace/previews/[a-z0-9-]+/[a-z0-9-]+", _plain("asset_deleted")),
@@ -395,7 +422,7 @@ class CountedRequests:
         home = self.server.root.parent  # type: ignore[attr-defined]
         allowed = product_analytics.install_id(home) is not None
         if allowed and (mode := re.fullmatch(rf"{_CAMPAIGN}/mode", self.path)):  # type: ignore[attr-defined]
-            before = {"mode": _campaign(Change(home, mode.groups(), {}, {})).get("mode")}
+            before = _campaign(Change(home, mode.groups(), {}, {}))
         handle()
         if not allowed or self._answered is None:
             return
