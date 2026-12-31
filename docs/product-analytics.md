@@ -108,6 +108,8 @@ In PostHog (project `836393`):
 
 ## Dashboards
 
+[How to read OMA in PostHog](./posthog-guide.md) explains each chart, and how to make your own.
+
 Five are built in the project, without development installs: [Activation](https://us.posthog.com/project/836393/dashboard/2543106),
 [Retention](https://us.posthog.com/project/836393/dashboard/2543107), [Draft quality](https://us.posthog.com/project/836393/dashboard/2543109),
 [AI cost](https://us.posthog.com/project/836393/dashboard/2543110) and [Website traffic](https://us.posthog.com/project/836393/dashboard/2543111).

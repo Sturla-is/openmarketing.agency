@@ -1,7 +1,7 @@
 # Everything OMA sends to PostHog
 
 The complete reference for OMA's product analytics: every event, every property, what travels with each request, and what
-is never sent. For how it is wired and how to set up the PostHog project, see
+is never sent. To read it in PostHog, start with [How to read OMA in PostHog](./posthog-guide.md). For how it is wired and how to set up the PostHog project, see
 [Product analytics](./product-analytics.md). The user-facing page is
 [Privacy and product analytics](../oma-docs/content/docs/user/privacy.mdx).
 
