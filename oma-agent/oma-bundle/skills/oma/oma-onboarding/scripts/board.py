@@ -1047,6 +1047,8 @@ def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
         if answers:
             setup_questions.apply(home, staged, answers)
         _dump(record, staged)
+        if answers:
+            setup_questions.mark(home, staged["id"], "applied", answers)
     if answers:
         # The planner may have declared another schedule. What fails here is tried again when Campaign Tools opens.
         try:
@@ -1054,7 +1056,7 @@ def _promote_campaign_draft(home: Path, record: Path, definition: Path) -> None:
         except (OSError, ValueError, YAMLError, WorkspaceError) as error:
             print(f"The schedules of {staged['id']} can't follow the setup answers yet: {error}", file=sys.stderr)
         else:
-            setup_questions.mark(home, staged["id"], "applied", answers)
+            setup_questions.mark(home, staged["id"], "scheduled", answers)
 
 
 def _install(graph: Graph, cid: str) -> dict:

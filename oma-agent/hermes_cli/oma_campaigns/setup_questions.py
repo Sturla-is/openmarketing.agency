@@ -6,9 +6,9 @@ left open changes nothing. An option can also ``install`` one of OMA's own apps,
 picked it, and say how often ``jobs`` of the play run (``oma_workspace.schedules.follow_setup_answers``). The answers
 are saved beside the campaign in ``setup-answers.json``, which only the Workspace API writes.
 
-The campaign's plan can be written before, while or after the owner answers, so two markers beside the answers say which
-of them were used: ``applied`` by the campaign's tools, ``planned`` by its plan. Each holds the digest of those answers,
-so newer answers are never taken for used ones.
+The campaign's plan can be written before, while or after the owner answers, so markers beside the answers say which of
+them were used: ``applied`` by the campaign's tools, ``planned`` by its plan, ``scheduled`` by its jobs. Each holds the
+digest of those answers, so newer answers are never taken for used ones.
 """
 
 from collections.abc import Iterable, Mapping
@@ -28,7 +28,7 @@ from utils import atomic_write_text
 
 FIELD = "questions"
 FILE = "setup-answers.json"
-MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned"}
+MARKERS = {"applied": ".setup-answers-applied", "planned": ".setup-answers-planned", "scheduled": ".setup-answers-scheduled"}
 CLOSED = ".setup-answers-closed"  # the campaign started once, so its questions are not asked any more
 MAX_QUESTIONS, MAX_OPTIONS, MAX_ASK, MAX_LABEL = 6, 8, 100, 30
 _QUESTION_KEYS = {"id", "ask", "multiple", "after", "only", "options"}
@@ -110,9 +110,9 @@ def play_questions(home: Path, config: dict) -> list[dict]:
     authored = play_field(home, config, FIELD)
     if not isinstance(authored, list) or problems(authored):
         return []
-    found = [{"id": question["id"], "ask": question["ask"].strip(), "multiple": question.get("multiple", False),
+    found = [{"id": question["id"], "ask": " ".join(question["ask"].split()), "multiple": question.get("multiple", False),
              **{key: question[key] for key in ("after", "only") if key in question},
-             "options": [{"id": option["id"], "label": option["label"].strip(),
+             "options": [{"id": option["id"], "label": " ".join(option["label"].split()),
                           "tools": [canonical_integration_id(tool) for tool in option.get("tools", [])],
                           "optional": option.get("optional", False), "alone": option.get("alone", False),
                           **{key: option[key] for key in ("install", "jobs") if key in option}}
@@ -219,7 +219,8 @@ def save(home: Path, campaign_id: str, answers: Answers) -> None:
 
 
 def unused(home: Path, config: dict, marker: str) -> Answers:
-    """The answers that the campaign's tools (``applied``) or its plan (``planned``) don't follow yet."""
+    """The answers that the campaign's tools (``applied``), its plan (``planned``) or its jobs (``scheduled``) don't
+    follow yet."""
     answers = saved(home, config) or {}
     return answers if answers and _marked(home, config, marker) != _digest(answers) else {}
 

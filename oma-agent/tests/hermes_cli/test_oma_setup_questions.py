@@ -279,7 +279,9 @@ def scan(source, schedule=None):
 
 @pytest.mark.parametrize("level, declared, runs", [
     ("no", "17 9 * * *", "17 9 * * 2"), ("light", "17 9 * * 5", "17 9 * * 5"), ("yes", "17 9 * * *", "17 9 * * 1,4"),
-    ("yes", "17 9 * * 2,5", "17 9 * * 2,5"), ("deep", "17 9 * * 1,4", "17 9 * * *")])
+    ("yes", "17 9 * * 2,5", "17 9 * * 2,5"), ("deep", "17 9 * * 1,4", "17 9 * * *"),
+    ("yes", "0 9 * * MON,THU", "0 9 * * MON,THU"), ("yes", "0 9 * * 0,7", "0 9 * * 1,4"), ("deep", "0 9,18 * * *", "0 9 * * *"),
+    ("deep", "0 9 * * 0-7", "0 9 * * 0-7"), ("yes", "0 9,18 * * fri", "0 9,18 * * fri"), ("light", "0 9 * * fri-sun", "0 9 * * 2")])
 def test_the_research_level_sets_how_often_the_scan_runs_whatever_the_plan_declared(campaign, plan_card, level, declared, runs):
     home, source, path, *_ = campaign("product-social")
     scan(source, declared)
@@ -287,6 +289,7 @@ def test_the_research_level_sets_how_often_the_scan_runs_whatever_the_plan_decla
     promote(home, source, path)
     assert scan(source) == runs
     assert setup_questions.unused(home, read_mapping(path), "applied") == {}
+    assert setup_questions.unused(home, read_mapping(path), "scheduled") == {}
 
 
 def test_a_scan_with_another_kind_of_schedule_gets_the_owners_pace_too(campaign, plan_card):
@@ -317,8 +320,32 @@ def test_a_level_changed_after_the_installation_moves_the_scan_once(campaign, pl
     assert scan(source) == "30 6 * * 3"
 
 
+def test_a_schedule_that_could_not_be_changed_is_tried_again_and_holds_back_no_tool(campaign, plan_card, monkeypatch, capsys):
+    home, source, path, main, state = campaign("product-social")
+    scan(source, "17 9 * * *")
+    plan_card[0]("done")
+    state["setup"] = "installed"
+    assert main(["install", "demo"]) == 0
+    assert main(["lifecycle", "demo", "paused"]) == 0
+    onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
+
+    def busy(*_args):
+        raise WorkspaceError(503, "Could not update the agent's native schedule.")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(server, "follow_setup_answers", busy)
+        server.campaign_tool_connections(source, "demo", Lock())
+    assert scan(source) == "17 9 * * *" and "getanyapi" in read_mapping(path)["integrations"]
+    server.campaign_tool_connections(source, "demo", Lock())
+    assert scan(source) == "17 9 * * 2"
+
+
 def test_the_scout_reads_the_level_in_the_campaigns_record(campaign, plan_card):
     home, _, path, *_ = campaign("ugc")
+    data = play("ugc")
+    for question in data["questions"]:
+        question["ask"] = question["ask"].replace(" Prices", "\nPrices")  # a line break never leaves the comment
+    atomic_config_replace(home / "oma/plays/demo/play.yaml", {**data, "id": "demo"})
     assert "Answered at the setup" not in records.campaign_record("demo")
     onboarding.answer_setup_questions(home, "the console user", "demo", {"trend-research": ["light"]})
     shown = records.campaign_record("demo")

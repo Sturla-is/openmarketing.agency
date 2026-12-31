@@ -2030,6 +2030,7 @@ def settle_setup_answers(root, campaign_id, edit_lock):
     changes stay."""
     home = root.parent
     data = read_saved_campaign(root, campaign_id)
+    _settle_schedules(root, campaign_id, data, edit_lock)
     answers = setup_questions.unused(home, data, "applied")
     if not answers or data.get("installation_state") != "installed" or unwritten_plan(home, campaign_id) is not None:
         return
@@ -2045,13 +2046,6 @@ def settle_setup_answers(root, campaign_id, edit_lock):
         return {connection_state.CONNECTIONS: {}, tool_groups.FIELD: [], **proposed}
 
     try:
-        with edit_lock:
-            follow_setup_answers(root, campaign_id)
-    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
-        if getattr(error, "status", None) == 409 and data.get("lifecycle_state") == "paused":
-            return  # Another operation holds the campaign; the next look tries again.
-        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers: {error}", file=sys.stderr)
-    try:
         persist_integration_connection(root, campaign_id, edit_lock, revised, None, None, None, None)
     except WorkspaceError as error:
         # Another operation can change the campaign now, such as its installation; the next look applies them.
@@ -2059,6 +2053,22 @@ def settle_setup_answers(root, campaign_id, edit_lock):
             print(f"OMA workspace: the setup answers of {campaign_id} can't be applied: {error}", file=sys.stderr)
         return
     setup_questions.mark(home, campaign_id, "applied", answers)
+
+
+def _settle_schedules(root, campaign_id, data, edit_lock):
+    """The schedules' part, with its own marker: what fails is tried again at the next look, until the first start."""
+    home = root.parent
+    answers = setup_questions.unused(home, data, "scheduled")
+    if (not answers or data.get("installation_state") != "installed" or not setup_questions.is_open(home, data)
+            or unwritten_plan(home, campaign_id) is not None):
+        return
+    try:
+        with edit_lock:
+            follow_setup_answers(root, campaign_id)
+    except (OSError, ValueError, YAMLError, WorkspaceError) as error:
+        print(f"OMA workspace: the schedules of {campaign_id} can't follow its setup answers yet: {error}", file=sys.stderr)
+        return
+    setup_questions.mark(home, campaign_id, "scheduled", answers)
 
 
 def connect_installed_apps(root, campaign_id, result, edit_lock):

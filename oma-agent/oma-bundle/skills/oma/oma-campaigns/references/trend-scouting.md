@@ -12,7 +12,7 @@ The owner picks it at the setup. `hermes --run-module hermes_cli.oma_campaigns.r
 | Standard | 2 a week | 10 with GetAnyAPI | up to 10 | $1.50 (`max_trend_usd_per_month_standard`) |
 | Deep, not in every play | every day | 10 with GetAnyAPI | up to 10 | $4 (`max_trend_usd_per_month_deep`) |
 
-- **No answer there:** the level is Standard when `getanyapi` is among the campaign's `integrations`, else Free.
+- **No answer there:** when `getanyapi` is among the campaign's `integrations`, the level is Standard. Else each scan is like one of Free, on the schedule the job has (twice a week in the plays).
 - **OMA sets the schedule from the answer.** Add no scan of your own. When the owner changed the schedule or the tools later, those win; the month's sum stays.
 - **The month's sum:** before a paid scan, `hermes --run-module hermes_cli.oma_campaigns spend --tool getanyapi` prints `this_month`; add a `--tool` for each other GetAnyAPI tool you used. When less is left than a scan may cost, take the free way until the next month.
 
