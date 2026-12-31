@@ -5,7 +5,7 @@ import io
 import pytest
 
 from oma_captcha import audio, engine, readers
-from oma_captcha.browser import BrowserError
+from oma_captcha.browser import Box, BrowserError
 from oma_captcha.engine import Context, solve
 from oma_captcha.imaging import to_png
 from PIL import Image
@@ -227,10 +227,13 @@ def test_hcaptcha_picks_each_tile_once_and_shows_the_model_the_example(tmp_path,
             self.tops = (*self.tops, Image.open(io.BytesIO(top)).size)
             return [n + 1 for n in range(len(tiles)) if n * 9 // len(tiles) in (2, 6, 8)]
 
-    ctx = context(Page([hcaptcha_puzzle("Pick things with the same number of wheels as the example", tasks=18)]), tmp_path, clock)
+    box = {"index": 1, "url": HCAPTCHA + "checkbox&id=1", "main": False, "box": {"x": 40, "y": 60, "width": 302, "height": 76},
+           "facts": {"hcaptcha": {"checkbox": {"checked": False}}}}   # stays in the form as the puzzle opens
+    puzzle = hcaptcha_puzzle("Pick things with the same number of wheels as the example", tasks=18)
+    ctx = context(Page([box, puzzle]), tmp_path, clock)
     ctx.vision = Model()
     assert solve(ctx).status == "solved"
-    assert ctx.vision.tops == ((520, 160),)   # all that stands above the tiles
+    assert ctx.vision.tops == ((520, 160),)   # all that stands above the tiles, and nothing of the page
 
 
 class DragPage(FakeBrowser):
@@ -450,6 +453,22 @@ def test_a_box_below_the_visible_page_is_scrolled_to_before_the_click(tmp_path, 
     report = solve(context(browser, tmp_path, clock))
     assert report.status == "solved", report.notes
     assert [a[0] for a in browser.actions] == ["click"]
+
+
+def test_a_check_that_moved_a_little_is_pressed_where_it_was_seen(tmp_path, clock):
+    # The browser finds a check by its exact place, and a page that still loads moves it by a few pixels.
+    class Loading(FakeBrowser):
+        def reveal(self, tab, frame, box=None):
+            raise BrowserError(404, "POST /tabs/t1/captcha/reveal: nothing is drawn at that place now")
+
+        def clicked(self, x, y):
+            self.main["tokens"] = {"cf-turnstile-response": 600}
+
+    report = solve(context(Loading([TURNSTILE]), tmp_path, clock))
+    assert report.status == "solved", report.notes
+    browser = Loading()
+    context(browser, tmp_path, clock).press(0, Box(470, 610, 160, 32))   # a text CAPTCHA's answer field
+    assert browser.actions == [("click", 550, 626)]
 
 
 def test_a_check_under_a_cookie_bar_is_not_a_refusal(tmp_path, clock):

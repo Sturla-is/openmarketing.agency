@@ -109,14 +109,25 @@ class Context:
         challenge = self.find(kind)
         if challenge is None or challenge.box is None:
             return challenge
-        if self.browser.reveal(self.tab, challenge.frame, None if challenge.frames else challenge.box).get("moved"):
+        if self._reveal(challenge.frame, None if challenge.frames else challenge.box).get("moved"):
             self.note(f"{kind}: scrolled to it")
             self.rescan()
         return self.find(kind)
 
     def press(self, frame: int, box: Box) -> None:
         """Click the middle of what is drawn at `box`, wherever on the page that is."""
-        self.human_click(*(Box.of(self.browser.reveal(self.tab, frame, box).get("box")) or box).center)
+        self.human_click(*(Box.of(self._reveal(frame, box).get("box")) or box).center)
+
+    def _reveal(self, frame: int, box: Box | None) -> dict:
+        """Scroll there. The browser finds a check by its exact place, so one that moved a little since the last look is
+        pressed where it was seen. Only a check that something covers, or whose page is gone, can't be pressed at all."""
+        try:
+            return self.browser.reveal(self.tab, frame, box)
+        except BrowserError as error:
+            if error.covered or error.page_closed:
+                raise
+            self.note(f"not scrolled to it: {str(error).split(': ', 1)[-1]}")
+            return {}
 
     def solved_now(self, kind: str) -> bool:
         self.rescan()
