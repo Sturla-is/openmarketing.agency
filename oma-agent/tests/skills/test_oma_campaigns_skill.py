@@ -2298,7 +2298,7 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     assert "integrations" in scout["toolsets"] and "trend-jacking" in scout["skills"]
     # Trends drive every video, with a video tool or without one: no limit and no fixed list of ideas stands beside them.
     assert not [name for name in play["limits"] if name.startswith("max_trend_ideas")]
-    assert "**Every video starts from the trend list.**" in rules and "**Still none:** the slot stays free." in rules
+    assert "**Every video starts from the trend list,** with a video tool or without one" in rules and "**Still none:** the slot stays free." in rules
     assert "video-ideas.md" not in rules and "ideas file" not in rules + str(play)
     assert "## Saved\n" in guide and "### Competitors\n" in guide and "--competitors <file>" in guide
     assert "competitors" in {slot["id"] for slot in play["slots"]}
