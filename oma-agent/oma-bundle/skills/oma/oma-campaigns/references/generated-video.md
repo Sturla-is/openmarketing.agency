@@ -1,8 +1,8 @@
 # Generated video
 
-How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. Kling 4.0 was paid for on 30 December 2026: two films of 15 seconds and five shots without sound, from photos of a shoe (150 credits, 2 to 4 minutes each), and two with everything in one job: an English storyteller, words on screen, music and effects, 5 seconds with one shoe (50 credits) and 15 seconds with five shots (150 credits, 2 to 3 minutes each). In both every spoken word was right. On screen one full stop was missing. The music had gaps in both, and in the long one two shots had a small part in the wrong place or twice. Later that day it made two more: a presenter with three shoes, 15 seconds with 46 spoken words, every one of them right (150 credits), and a story of 14 seconds (140). Kling 4.5 Preview made one draft of 15 seconds at 480p from a few plain sentences and one photo of the shoe (60 credits, 9 minutes), with every spoken word right. No other tool was paid for. "Not confirmed" means: don't build on it, test it first with the cheapest job.
+How to make a clip with Seedance or Kling, through the tool the owner connected. The play's rules and limits win over this file. Checked on 29 December 2026 in public documentation. Kling 4.0 was paid for on 30 December 2026: two films of 15 seconds and five shots without sound, from photos of a shoe (150 credits, 2 to 4 minutes each), and two with everything in one job: an English storyteller, words on screen, music and effects, 5 seconds with one shoe (50 credits) and 15 seconds with five shots (150 credits, 2 to 3 minutes each). In both every spoken word was right. The music had gaps in both, and in the long one two shots had a small part in the wrong place or twice. Later that day it made two more: a presenter with three shoes, 15 seconds with 46 spoken words, every one of them right (150 credits), and a story of 14 seconds (140). Kling 4.5 Preview made one draft of 15 seconds at 480p from a few plain sentences and one photo of the shoe (60 credits, 9 minutes), with every spoken word right. No other tool was paid for. "Not confirmed" means: don't build on it, test it first with the cheapest job.
 
-- **When the budget holds it, the tool makes the whole film,** from the first second to the last, with its voice, words on screen, music and effects: [The whole film in one job](#the-whole-film-in-one-job). Short takes with photos between them are the fallback.
+- **When the budget holds it, the tool makes the whole film,** from the first second to the last, with its voice, music and effects: [The whole film in one job](#the-whole-film-in-one-job). Short takes with photos between them are the fallback. The logo, the words on screen and the last card [go on after filming](#logo-words-and-card-go-on-in-the-finish).
 - **One take is one paid job,** whether it is a whole film or one shot. Open the tool's schema before the first call, and use only the names it shows.
 - What the tool may show in `product-social`, and what `gemini` does there: [its rules](../plays/product-social/rules.md#whole-films).
 
@@ -28,7 +28,7 @@ Use only what is connected in this campaign. With more than one, take the first 
 - **Kling:** an account on `kling.ai` and one on `klingai.com` (China) are separate. This connection is for `kling.ai`.
 
 ## The whole film in one job
-A film that one model makes from start to end has one light, one place, one product and real movement. Three seconds of footage and then photo cards look cheap, even when every word is true. **An unused budget is no success:** spend what the film needs, inside the limits.
+A film that one model makes from start to end has one look, one product and real movement. Three seconds of footage and then photo cards look cheap, even when every word is true. **An unused budget is no success:** spend what the film needs, inside the limits.
 
 **The story and the spoken lines come first,** then the shots, then this job: [About something, told by a voice](video-types.md#about-something-told-by-a-voice). A film without a story is not worth a paid job.
 
@@ -86,7 +86,7 @@ The tool's own schema wins over this table.
 - Nobody has made one longer than 15 seconds with this guide yet. For the first, look twice at the faces, the clothes and the small parts in the second half.
 
 ### Who does what
-1. **The writer writes the complete script,** so that nobody has to invent anything after it: story, spoken lines, every shot with its seconds, words on screen, who speaks and how, music and effects, the last line ([About something, told by a voice](video-types.md#about-something-told-by-a-voice)).
+1. **The writer writes the complete script,** so that nobody has to invent anything after it: story, spoken lines, every shot with its seconds, the words on screen and the free area they stand on, who speaks and how, music and effects, the last line ([About something, told by a voice](video-types.md#about-something-told-by-a-voice)).
 2. **The team lead gives it to the video maker.** On the card: the script, the photos, the tool, and the most this film may cost, after a look at what is left of the month. A script with a gap, or one that doesn't fit the money, goes back to the writer.
 3. **The video maker makes the whole film from it in one job,** checks it and finishes it.
 
@@ -97,7 +97,7 @@ Both made films that an owner liked, on 30 December 2026. Pick one on the script
 
 | | A story in plain sentences | The whole script |
 |---|---|---|
-| Take it for | A small everyday story: somebody wants something, the product is why it happens, and it ends on a joke or a look | A presenter who explains, two or three things compared, exact words on screen |
+| Take it for | A small everyday story: somebody wants something, the product is why it happens, and it ends on a joke or a look | A presenter who explains, two or three things compared, a trend whose shots are fixed |
 | Model | Kling 4.5 Preview | Kling 4.0, Seedance |
 | Spoken | 5 to 15 words in 15 seconds, only what people would really say | At the pace of the [build](video-builds.md#how-fast-people-talk) |
 | Count for 15 seconds in 1080p | 240 credits, until a charge is known ([Money](#money)) | 240 credits, until a charge is known. 150 were charged at 720p |
@@ -111,94 +111,96 @@ Write it as you would tell it to a friend, in 80 to 150 words for 15 seconds, an
 2. **Each person once:** age, hair, clothes from top to socks. What isn't said changes between shots.
 3. **What happens, in order,** one action after another, with the spoken lines in quotes where they are said, and how: "He doesn't look at her, and says, completely innocent: ...".
 4. **The product is why it happens.** It is taken, looked for, needed to leave the house. Ask for one close view of it in use. With another product in its place the story must fall apart.
-5. **Last, one line for light, camera and sound:** "Natural morning sunlight, real skin, relaxed handheld camera. Sound: birds, a garden hose, a light acoustic guitar. No subtitles."
+5. **Last, one line for light, camera and sound:** "Natural morning sunlight, real skin, relaxed handheld camera. Sound: birds, a garden hose, a light acoustic guitar. No subtitles, no added words or logos."
 
-- **Say what is there, not what isn't.** Kling's guide warns that a list of don'ts makes mistakes more likely. "No subtitles" and "no background music" are the two it needs.
+- **Say what is there, not what isn't.** Kling's guide warns that a list of don'ts makes mistakes more likely. "No subtitles, no added words or logos" and "no background music" are the two it needs.
 - **Room to speak:** a line starts 2 to 3 seconds after its shot does. At most one short sentence a shot.
 - **No view that looks up or across past the product.** "From her clog up to his face" gave a huge, blurred clog that floated before the man for 3 seconds. The product fills a close shot of its own, then comes a cut to the people.
 - **What a line names is large in the picture at that moment,** and nothing else there can be meant by it. In a test a voice asked "Is that a lightning bolt?" about a tiny charm on a shoe, while the woman pointed at a red zigzag chart: it seemed to be about the chart. Give that line a close view, and take the other thing out of the story.
 - **The model decides the details.** In the test an empty doormat that the prompt named was never shown. When one picture carries the joke, give that beat its own sentence, or its seconds (`3-6 s: ...`).
 
 Example, with a made-up brand's bag:
-> A warm, funny moment in a small flat on a rainy Monday morning. Ana, about thirty, short black curls, yellow raincoat, jeans, hangs THE BAG on the hook by the door and goes back for her keys. When she returns, the hook is empty. "Where's my bag?" She looks out of the window. Down in the street her flatmate Tom, tall, red beard, green jumper, cycles off through the rain with THE BAG on his back, singing. We see THE BAG up close, the drops running off it. "Tom! That's my bag!" He waves without turning round: "What bag?" Grey daylight, real skin, relaxed handheld camera. Sound: rain, a bicycle bell, a light piano. No subtitles.
+> A warm, funny moment in a small flat on a rainy Monday morning. Ana, about thirty, short black curls, yellow raincoat, jeans, hangs THE BAG on the hook by the door and goes back for her keys. When she returns, the hook is empty. "Where's my bag?" She looks out of the window. Down in the street her flatmate Tom, tall, red beard, green jumper, cycles off through the rain with THE BAG on his back, singing. We see THE BAG up close, the drops running off it. "Tom! That's my bag!" He waves without turning round: "What bag?" Grey daylight, real skin, relaxed handheld camera. Sound: rain, a bicycle bell, a light piano. No subtitles, no added words or logos.
 
 **The product's photos with Kling 4.5 on `kling`:** it takes one first picture, so the photos go on one sheet. Kling's own recipe is in `skill_catalog` under the id `kling-45-preview-multi-image-ref-video-m-kling`.
-1. The role with `terminal` makes the sheet with `brand_refs.py` ([how](#the-brand-goes-in-as-a-reference)): 1 to 8 photos and the logo on one black picture in the shape of the film (1080 × 1920), without numbers or labels. One photo of the whole product was enough in the tests.
+1. The role with `terminal` makes the sheet ([how](#logo-words-and-card-go-on-in-the-finish)): 1 to 8 photos on one black picture in the shape of the film (1080 × 1920), without the logo, numbers or labels. One photo of the whole product was enough in the tests.
 2. The prompt starts with this, then one sentence that says what each panel shows and names it, such as THE BAG, with its colour and parts: `REFERENCE SHEET. The first frame is not part of the film: it is a reference sheet. The sheet is silent and is not shown: the film begins on the very next frame with a hard cut to shot 1, full frame, and never shows the sheet or its panels again. The panels are design reference only. All timings count from the cut.`
-3. **Upload the sheet and the card to Kling itself,** never as a public link: Kling refused a link that opened in a browser ("Unable to obtain media information"). `file_upload` with `filename`, `contentType` `image/png` and `size` in bytes returns an `uploadUrl` and a `ticket`. Then in `terminal`: `curl -sS -X POST "<uploadUrl>" -F "ticket=<ticket>" -F "file=@sheet.png;type=image/png"`. The answer has the link in `data.url`.
-4. `image_to_video` with `kling-video-v4_5_preview`, the sheet's link as `first_image`, the card's as `tail_image`, `resolution` `1080p`, `aspect_ratio` `9:16`, and **always a `duration`:** without one it makes and charges 30 seconds. Pass the recipe's id as `workflowSource`. A job that was refused before it started, with nothing charged, is no paid job: mend what the answer names and send it once more.
+3. **Upload the sheet to Kling itself,** never as a public link: Kling refused a link that opened in a browser ("Unable to obtain media information"). `file_upload` with `filename`, `contentType` `image/png` and `size` in bytes returns an `uploadUrl` and a `ticket`. Then in `terminal`: `curl -sS -X POST "<uploadUrl>" -F "ticket=<ticket>" -F "file=@sheet.png;type=image/png"`. The answer has the link in `data.url`.
+4. `image_to_video` with `kling-video-v4_5_preview`, the sheet's link as `first_image`, no `tail_image`, `resolution` `1080p`, `aspect_ratio` `9:16`, and **always a `duration`:** without one it makes and charges 30 seconds. Pass the recipe's id as `workflowSource`. A job that was refused before it started, with nothing charged, is no paid job: mend what the answer names and send it once more.
 5. Wait: three films of 15 seconds in 480p took 7 to 17 minutes. 1080p can take longer.
 6. Look at the frames of the first 1.5 seconds one by one, and cut off all that show the sheet, also while it fades out: it stayed for 2, 8 and 20 frames in three films. At 24 frames a second, `film.mp4@0.84-` starts after frame 20.
 7. A film that fails the check is mended in the prompt, never sent again as it was.
 
 **A test in 480p, only when the owner asks for one:** the same job with `resolution` `480p` (60 credits for 15 seconds). `finish_film.py` refuses so small a film without `--test`. When they like it, `draft_to_final_video` with its `workRef` makes that same film in 1080p, with its faults: mend those in a new job instead.
 
-### The brand goes in as a reference
-**The tool gets the brand like it gets the product: as pictures to copy.** Then the logo and the last card belong to the film. By hand comes only what the tool missed or got wrong ([the finish](#checking-and-finishing-it)).
-1. **Make the pictures,** before the job: `python3 -I <physical-product-video>/scripts/brand_refs.py <folder> --brand <brand> --line "..." --photo <photo> --photo <photo>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It makes `card.png`, the film's last picture with the logo, the web address and the line; `logo.png`; and `sheet.png` with the photos and the logo, for a tool that takes one first picture. It prints which picture is where. The line is the plan's next step in the brand's words, such as "Join the club". Never a status note, and "order" or "buy" only when the record says it is open.
-2. **Give them to the tool:**
-   - **Kling 4.5 on `kling`:** `sheet.png` as `first_image`, and `card.png` as `tail_image`: the film then ends on that very picture.
-   - **Kling 4.0 on `kling`, Seedance, fal:** `logo.png` and `card.png` as two more reference images beside the photos. A tool with a field for the last picture gets the card there.
-3. **Say it in the prompt,** as its last two sentences before the light and the sound: `After the first second, THE LOGO from its panel stands small and see-through in the top right corner of every shot, unchanged. The film ends with a cut to the brand card, full frame, exactly as in its picture, and holds it still for 2 seconds.` Those 2 seconds count in the `duration` and the price.
-4. **Check it** from full-size frames, letter by letter: the logo's shape, the web address and the line on the card, and the small logo in every shot.
+### Logo, words and card go on in the finish
+**Ask for the film without a logo, without words on screen and without a last card.** A model draws them again: the logo changes its colour or nearly disappears, and words land on the product. The finish lays on the real ones ([how](#checking-and-finishing-it)). The voice, the music and the effects still come from the tool, and a logo or label on the product itself stays as in its photos.
+1. **In the prompt,** as its last sentence: `No words on screen, no subtitles, no logos other than the one on the product.`
+2. **A free area for the words:** a plain area above or beside the product, never on the product, a face or working hands. The script names it for each shot with words, and the shot's own sentence keeps it empty: `The plain wall above her stays empty.` No free area: another view, or no words in that shot.
+3. **For a tool that takes one first picture** (Kling 4.5 on `kling`), put the photos on one sheet: `python3 -I <physical-product-video>/scripts/brand_refs.py refs --brand <brand> --photo <photo> --photo <photo>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It prints which photo is where. The lowest row of `sheet.png` is the logo, so paint it black: `ffmpeg -v error -y -i refs/sheet.png -vf "drawbox=y=1590:h=330:color=black:t=fill" -frames:v 1 sheet.png`. The tool never gets `logo.png` or `card.png`.
 
-- The owner doesn't want the small logo: leave its sentence out. The card stays.
-- The "AI presenter" label, a price and a number from the facts are never the tool's: one wrong letter there costs a customer. The label is set in the finish.
-- Nobody has paid for a film with the card as `tail_image` yet. In the first one, look at the last 3 seconds frame by frame: the story must end with a cut and not melt into the card.
+- The card of the finish adds 1.8 seconds and costs nothing: leave it out of `duration` and price.
+- Its line is the plan's next step in the brand's words, such as "Join the club". Never a status note, and "order" or "buy" only when the record says it is open.
+- A price, a number from the facts and the "AI presenter" label go on in the finish too: one wrong letter there costs a customer.
 
 ### The prompt is the whole script
 Turn the script into one prompt, in this order, and leave nothing of it out:
-1. **The style, place, light and product,** once, for all shots. The product comes "from the reference photos, unchanged" ([how](#the-product-in-the-picture)).
+1. **The style, place, light and product,** once, for all shots. The camera, light, places and pace are those of the script's `Filmed` line, for a trend above all: "filmed on a phone in the hand, daylight from a window, a cut every 2 seconds". The product comes "from the reference photos, unchanged" ([how](#the-product-in-the-picture)).
 2. **Shot by shot,** in the order of the script: `Shot 1 (0 to 3 s), wide: ...`. Each shot has one action and its own view: close, wide, from above, in use. Where the tool has a field for each shot (`multi_prompt` for Kling 4.0 on fal), use it. On `kling`, leave `prefer_multi_shots` on.
-3. **Words on screen,** in quotes, with their shot: `Words on screen, in the empty upper part, large bold black sans-serif letters, spelled exactly like this, nothing else written anywhere: in shot 1 "This lamp had a problem."` Name the weight and colour of the brand's type. At most 6 words at a time.
+3. **The free area** of each shot that gets words, as the script names it ([why](#logo-words-and-card-go-on-in-the-finish)). The words themselves stay out of the prompt.
 4. **The voice:** who speaks, the tone and the language, then each line in quotes with its shot, and "No other speech": `One off-screen storyteller, a warm, dry British man, close to the microphone, says in English exactly: "This lamp had a problem." in shot 1.` The same description, or the same voice ID, in every film of the campaign.
 5. **Sound:** the kind of music, "quiet under the voice", and the one or two effects that matter. Name no artist and no song. **Kling 4.0 let the music stop between the lines in both tests,** also when the prompt asked for "no pause". So have a licensed track ready for the finish (`--under`).
-6. **The last shot:** the last line, and the joke, the look or the product that people remember. Then the brand: the small logo and the card ([how](#the-brand-goes-in-as-a-reference)).
-7. **What must not be there:** "No other logos, no other words, no other people", whatever fits.
+6. **The last shot:** the last line, and the joke, the look or the product that people remember. The card follows it in the finish.
+7. **What must not be there:** "No words on screen, no subtitles, no logos other than the one on the product, no other people", whatever fits.
 
 Switch the sound on (`enable_audio` on `kling`, `generate_audio` elsewhere).
 
 - **Something happens in every shot.** The product is picked up, turned, put on, opened, carried, used. A finger that points at a thing on a table is not a film.
 - **Say how many, and say what is not there:** "exactly two shoes in the whole picture, one pair, nothing else on the floor". The model likes to add one more of whatever the photo shows.
-- **A change needs a photo of each end:** the plain product and the finished one, with "image 1 is the end, image 2 is the start", and what comes in which order.
+- **A change is large and happens in the picture.** It is put on, poured, opened or swapped before the camera. It never just appears after a cut, unless the cut is the trend itself. When what changes is small, such as an earring, it gets a close view of its own: people watch on a phone. Give a photo of each end, the plain product and the finished one, with "image 1 is the end, image 2 is the start", and what comes in which order.
 - **Small parts that come one by one go wrong most.** In the test the film was right for three shots, then one part landed in the wrong place and the last shot had one twice. Name the place of each part in every shot that shows it, let at most three things arrive, and count them in the last shot first: it is the one people remember.
-- **Words land on the product in a close view,** whatever the prompt says. Where that matters, keep the top of that shot free in the shot's own sentence, or give the words to a wide shot.
-- **Never let the tool write** a price, a number from the facts or the "AI presenter" label. The logo and the web address are copied from their pictures, never written from the prompt alone.
-- **A new tool or model:** first one job of 4 to 5 seconds with one spoken line and one line on screen, when the limit holds the test and the film. What it can't do goes the way of the table below.
+- **A new tool or model:** first one job of 4 to 5 seconds with one spoken line, when the limit holds the test and the film. What it can't do goes the way of the table below.
 
 ### Checking and finishing it
 Keep the file as it came. Then, in this order:
 1. **The picture,** shot by shot, beside the real photos ([Checking a take](#checking-a-take)).
-2. **The words on screen,** letter by letter, from full-size frames of each shot.
+2. **Nothing written by the tool:** no word, logo or card. A card at the end is cut off (`film.mp4@0-13.2`); a word or a logo in a shot is a fault of that shot.
 3. **The voice,** with the free transcriber of the [voice kit](video-types.md#making-the-voice): `.venv/bin/python -I words.py film.mp4 words.json`, with the language code when it is not English. Every line is there, word for word.
-4. **The brand:** the logo, the web address and the line on the last card, letter by letter, and the small logo in every shot.
-5. **The finish,** one command: `python3 -I <physical-product-video>/scripts/finish_film.py video.mp4 film.mp4 --cover <second>`. It gives the film the size of a post, brings the sound to -14 LUFS and keeps the tool's voice, words and music. **It adds the brand only where the tool missed it. No film goes out without the logo and the card:**
-
-   | The tool's film | Add |
-   |---|---|
-   | Has the small logo and the right card | Nothing |
-   | Has the right card, no small logo | `--brand <brand> --card 0@<second>`, the second in which the tool's card comes: that card has the logo already |
-   | Has the small logo, no card or a wrong one | Cut a wrong card off (`film.mp4@0-13.2`), then `--brand <brand> --watermark off --line "..."` |
-   | Has neither | `--brand <brand> --line "..."` |
-   | Has a small logo with a wrong shape or letter | A fault of the shot, as with a wrong product: the table below. A second logo over it doesn't hide it |
-
-   - **The same film on another account** needs another ending and another cover, or both files are the same and OMA refuses the second post: cut the tool's card off, then `--brand <brand> --line "..." --card 2`, or `--card 3`, with the same line as on the first card. Add `--watermark off` only when the tool's own small logo is in the film and right.
-   - What it adds comes from the brand record. The small logo stands at the top right after the first second, and `--watermark low` puts it under words at the top. Without a logo as PNG, WebP or JPG in the record it writes the name in letters: put the real logo there first, when there is one.
-   - An ending of your own over the last shot, when the script needs one: `--end end.png@<second>`. It is 1080 × 1920 and see-through, with the real logo and the address, made from HTML: `$CHROME_PATH --headless --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --window-size=1080,1920 --screenshot=end.png file://<page>.html`.
-   - The "AI presenter" label is a see-through picture of 1080 × 1920 too, with `--over`. It stands at the top left: the logo has the right.
-6. **`CREDITS.md`** has this line: `Music: made for this film, with its voice and effects, by <tool and model>.` Then run the play's check.
+4. **The logo and the card,** with one command: `python3 -I <physical-product-video>/scripts/finish_film.py finished.mp4 film.mp4 --brand <brand> --line "..."`. It gives the film the size of a post, brings the sound to -14 LUFS, keeps the tool's voice and music, and lays on the real logo and the last card with the web address, from the brand record. **No film goes out without them.**
+   - The small logo stands at the top right after the first second. `--watermark low` puts it lower, and `--watermark off` leaves it out when the owner doesn't want it. The card stays. Without a logo as PNG, WebP or JPG in the record it writes the name in letters: put the real logo there first, when there is one.
+   - **The same film on another account** needs another ending and another cover, or both files are the same and OMA refuses the second post: `--card 2` or `--card 3`, with the same line.
+   - The "AI presenter" label is a see-through picture of 1080 × 1920, with `--over`: it stands at the top left from the first frame to the last.
+   - An ending of your own over the last shot, in place of `--brand`: `--end end.png@<second>`, see-through, with the real logo and the address.
+5. **The words on screen,** on `finished.mp4`. `finish_film.py` can't do this: it knows no words with times. Make one see-through picture for each line, from HTML in the brand's letters and colours (`look/look.json`), 64 px or larger, with a dark edge, on the free area that the script names. Stay below the first 350 px, where the small logo and the label stand, and above the last 400:
+   `$CHROME_PATH --headless --hide-scrollbars --allow-file-access-from-files --default-background-color=00000000 --window-size=1080,1920 --screenshot=w1.png file://<folder>/w1.html`
+   Then lay all of them on in one go, each from its first to its last second in the finished film:
+   `ffmpeg -v error -y -i finished.mp4 -i w1.png -i w2.png -filter_complex "[0:v][1:v]overlay=enable='between(t,0,2.4)'[a];[a][2:v]overlay=enable='between(t,2.5,5.9)'[v]" -map "[v]" -map 0:a -c:v libx264 -crf 17 -pix_fmt yuv420p -c:a copy -movflags +faststart video.mp4`
+   Look at a full-size frame of each line: every letter as in the script, easy to read, and nothing of it on the product.
+6. **The cover:** `ffmpeg -v error -y -ss <second> -i video.mp4 -frames:v 1 -q:v 2 cover.jpg`.
+7. **[The first two seconds](#the-first-two-seconds).**
+8. **`CREDITS.md`** has this line: `Music: made for this film, with its voice and effects, by <tool and model>.` Then run the play's check.
 
 | What is wrong | Do this |
 |---|---|
-| One shot: the picture or a word on it | Cut the shot out (`film.mp4@0-6 film.mp4@9-`) when the story still makes sense. Else make only that shot again, as one short job with its words and without sound, and lay it over the film: `--patch shot.mp4=6`. It covers the shot from its first frame to its last (`check_video.py film.mp4 --looks <folder>` prints the times of the cuts); look at both joins frame by frame, because one frame of the wrong shot shows as a flash. The film's voice and music go on |
+| One shot | Cut the shot out (`film.mp4@0-6 film.mp4@9-`) when the story still makes sense. Else make only that shot again, as one short job without sound, and lay it over the film: `--patch shot.mp4=6`. It covers the shot from its first frame to its last (`check_video.py film.mp4 --looks <folder>` prints the times of the cuts); look at both joins frame by frame, because one frame of the wrong shot shows as a flash. The film's voice and music go on |
+| The opening shot, twice | Another good shot of the film becomes the opening, or the idea gets another opening. **A still photo never opens a film** |
 | The music is thin or stops, and the voice is right | Lay a licensed track under the film's own sound: `--under track.mp3`. `CREDITS.md` names it too |
 | The voice says something else | Take a licensed track in place of the sound (`--track`), then the voice kit and `lay_voice.py` ([Making the voice](video-types.md#making-the-voice)). The picture is paid for and stays |
 | The tool can't speak, or not this language | Ask for the film without speech, then the same way |
-| The tool can't write | Ask for no words and a calm upper quarter. The words are set in the edit with `cinetic`: they wait until the thing they name has landed, and never cover it |
 
 - **Nothing else is added:** no photo cards between the shots, no still that zooms, no rings, arrows or dashed lines drawn on a photo, and no take slowed down to fill time.
 - **What stays the brand's own,** full frame, between two shots: a real clip that proves something, a real screen, small print.
 - **Never pay for the whole film again** because of one shot.
+
+### The first two seconds
+Most people leave here, so look and measure on the finished `video.mp4`:
+1. **The picture:** `ffmpeg -v error -y -t 2 -i video.mp4 -vf "fps=6,scale=270:-2,tile=6x2" -frames:v 1 opening.jpg`. The subject is large and clear in the very first frame, and something moves from there on.
+2. **The level:** `ffmpeg -hide_banner -nostats -t 2 -i video.mp4 -vn -af volumedetect -f null -`, then the same with `-ss 2` in place of `-t 2`. The first `mean_volume` is at most 6 dB under the second.
+3. **The rest:** `ffmpeg -hide_banner -nostats -i video.mp4 -vn -af silencedetect=noise=-35dB:d=0.4 -f null -`. It names each stretch in which the voice pauses and no music is heard. There should be none after the opening.
+
+- **The music fades or stops:** lay a licensed track under the film with `--under track.mp3`, and finish again.
+- **Only the opening is too quiet:** lift it before the finish by the dB that are missing, such as `ffmpeg -v error -y -i film.mp4 -af "volume=8dB:enable='lt(t,2)'" -c:v copy -c:a aac -b:a 192k film-2.mp4`.
+- 6 dB and 0.4 seconds are our starting limits, not a study.
 
 ## Which model for which shot
 | Shot | First choice | Else |
@@ -270,13 +272,15 @@ Most tools fetch each photo or voice sample from a public `https` link. They can
 3. `OPENROUTER_GET_VIDEO_GENERATION` with `job_id`, until `completed`. Then `OPENROUTER_GET_VIDEO_CONTENT` fetches the file. Do it at once: the stored copy ends at `expires_at`.
 
 ## The product in the picture
-1. **Give the real photos you have, up to 4:** the whole product, the side people will see, the label, the size in a hand. Only the brand's own. One clear photo of the whole product is enough for a film that keeps to about that view.
-2. **Say it in the prompt:** "the <product> from the reference photos, unchanged", then its shape, colour, number of parts and where each part sits.
-3. **It moves as things move in use.** Tilted in a hand, worn, carried, seen a little from the front: fine, when every part you can see is as in the photo. **No close view of a side that no photo shows:** the sole, the inside, the back, a label. Never turn that into "keep it still and point at it".
-4. **Start with the shot where the product is largest.** When the model can't hold it there, make no other product shots with it.
-5. **Compare every shot with the originals,** side by side: outline, parts, colour, label, logo, size. One difference is a fail.
-6. **After a fail, cut the shot out or make that shot again.** When the second try fails too, use the real clip or photo there. Never blur, crop or cover a wrong product to save the take.
-7. Never show a result, a test, a screen or a before-and-after with a generated take.
+1. **Look at the photos before the product is chosen.** One confirmed photo shows all that the format needs: the whole front, standing, down to the hem or the base, and each side that will be seen. No photo does: take another product for this format, or another format for this product. A dress that was only photographed on a seated woman is not filmed standing.
+2. **Give the real photos you have, up to 4:** the whole product, the side people will see, the label, the size in a hand. Only the brand's own. One clear photo of the whole product is enough for a film that keeps to about that view.
+3. **Say it in the prompt:** "the <product> from the reference photos, unchanged", then its shape, colour, number of parts and where each part sits.
+4. **It moves as things move in use.** Tilted in a hand, worn, carried, seen a little from the front: fine, when every part you can see is as in the photo. **Never a pose, a length, a side or a shape that no photo shows:** the sole, the inside, the back, a standing skirt. Never turn that into "keep it still".
+5. **Hands come in from the side of the camera,** as when somebody shows a thing, never round from behind it. A presenter holds it in front or stands beside it. In a close view they move along a part that the photo shows, or point at it. They don't pinch, lift or pull it into folds that the real one doesn't have.
+6. **Start with the shot where the product is largest.** When the model can't hold it there, make no other product shots with it.
+7. **Compare every shot with the originals,** side by side: outline, length, folds, parts, colour, label, logo, size. One difference is a fail.
+8. **After a fail, cut the shot out or make that shot again.** When the second try fails too, use the real clip there, or a photo, but [never a photo as the opening](#checking-and-finishing-it). Never blur, crop or cover a wrong product to save the take.
+9. Never show a result, a test, a screen or a before-and-after with a generated take.
 
 ## A presenter
 1. **Make one still of a made-up grown-up.** Plain clothes, no logo, no uniform, no likeness to a known person. Never start from a photo of a real person.
@@ -322,10 +326,10 @@ Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield
 
 | Look at | It fails when |
 |---|---|
-| Hands | Not five fingers, a grip that could not hold it, something passes through something |
+| Hands | Not five fingers, a grip that could not hold it, something passes through something, or they reach round from behind the product |
 | Face | It changes, the eyes or teeth are wrong, or it looks like a known person |
-| Letters and logos | Any that nobody asked for, a letter that differs from the script, or the brand's own logo is wrong |
-| Product | Shape, parts, colour, label or size differ from the photos in any used frame |
+| Letters and logos | Any that isn't on the real product, or one on the product that is wrong |
+| Product | Shape, length, folds, parts, colour, label or size differ from the photos in any used frame |
 | How many | There is one more or one less than there should be: a third shoe, a second bag. Count in every frame, also at the edges and behind |
 | Words | A transcript does not match the line word for word, brand name included |
 | Honesty | Somebody seems to be a customer, or a result is shown |
@@ -366,7 +370,7 @@ Never buy credits, start a trial or change a plan: that is the owner's money.
 | **Refused reference** | Check that the link still opens without a sign-in. For a face, see [A presenter](#a-presenter). |
 | **Slow job** | Wait, and ask for the status of the same ID. After 30 minutes leave the ID on the card and look again later. |
 | **No answer, or no job ID** | It may be running and paid for. Write it in the ledger and look at the balance or the service's job list. Still unclear: count it as paid and use the real photo. |
-| **Two failed tries of one shot** | Stop. Leave the shot out, use the real clip or photo, or change the beat. |
+| **Two failed tries of one shot** | Stop. Leave the shot out, use the real clip or photo, or change the beat. The opening is never a photo. |
 
 **Never start a second paid job for the same take** while the first may still be running, in this tool or another.
 

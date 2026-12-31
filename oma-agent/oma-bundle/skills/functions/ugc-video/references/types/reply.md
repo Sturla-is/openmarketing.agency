@@ -25,6 +25,7 @@ Version: presenter, label "AI presenter" from the first frame to the last
 | 3 | A real person, a real stool | a man from the team steps up and reaches a shelf | clip-stool-stand |
 | 4 | Lock it first. It clicks | a thumb pushes the lock home | clip-stool-lock |
 | 5 | Open lock? Then it folds | the flat stool leans on the wall | photo-stool-flat |
+Words at: 1 and 3 the wall beside the stool; 2 the plain wood under the plate; 4 the floor under the lock; 5 the wall above the stool
 Spoken:
 1 (3 s): Somebody asked: will it hold a grown-up?
 2 (3 s): Yes. A hundred and twenty kilos.

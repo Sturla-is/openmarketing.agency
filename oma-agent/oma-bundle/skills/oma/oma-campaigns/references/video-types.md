@@ -7,7 +7,7 @@ The `product-social` play makes each video with one of these functions: `physica
 | Source | What it is | Made with | The rule that never bends |
 |---|---|---|---|
 | `assets` | The brand's own photos, logos, icons, templates, screenshots, and generated pictures | The scenes of `physical-product-video` for photos of physical products; `cinetic` for files and screens | The brand's own are shown as they are. Never redrawn, recoloured or bent. |
-| `clips` | The brand's own footage, whole films from the connected video tool, and generated clips. Licensed stock only for life around it. | The video tool, with voice, words and music; `cinetic` or the `clip` scene of `physical-product-video` for single clips | Stock and generated clips never pass for the brand's work, place or customers. Generated footage shows the product only from its real photos. |
+| `clips` | The brand's own footage, whole films from the connected video tool, and generated clips. Licensed stock only for life around it. | The video tool, with voice and music; `cinetic` or the `clip` scene of `physical-product-video` for single clips | Stock and generated clips never pass for the brand's work, place or customers. Generated footage shows the product only from its real photos. |
 | `2d` | Drawn animation, made in code from vector shapes | `cinetic` | A stranger knows the product at once. Real logos and icons stay the real files. |
 | `3d` | Models made in code with three.js | `cinetic` (`GLView`, `softStudio`) | The model is checked against the real photos or files. It shows nothing the facts do not say. |
 
@@ -62,7 +62,7 @@ Take the product out of the line. When nothing is left, it is a product show: wr
 
 **4. The words on screen are the spoken words,** the whole line or its core. So the film also works without sound.
 
-**5. The script is complete.** It also says who speaks and how, the words on screen of each shot, the music, the effects and the last shot. For a whole film, a video tool gets all of it at once, and makes nothing up.
+**5. The script is complete.** It also says who speaks and how, the words on screen of each shot, the music, the effects and the last shot. For a whole film, a video tool gets all of it at once, and makes nothing up. Only the words on screen, the logo and the last card [go on after filming](generated-video.md#logo-words-and-card-go-on-in-the-finish).
 
 **When nobody speaks:** the sound or the look of real work is the whole point (`silent-work`), it is a riddle to look at, or no voice passes the check. Write the reason on the card. The story stays, and the words on screen tell it. Music alone never tells anything.
 
@@ -84,24 +84,21 @@ The role with `terminal` makes it, free, on this machine. "Nobody can hear" is n
 
 A line that starts with `MISSING` in step 1: tell the owner once, and make the film with the words on screen until it is there.
 
-## Choosing a type
-**Who makes the film comes first.** When a video tool is connected and the limit holds the price, it makes the whole film ([Whole films](../plays/product-social/rules.md#whole-films)). The type then gives the idea and the order of the shots, and its "made with" doesn't count. The scenes, `cinetic`, `2d` and `3d` are for films the tool can't make or the limit doesn't hold.
+## Choosing how it is made
+**The trend says what the video looks like. This says only how we make it.** When a video tool is connected and the limit holds the price, it makes the whole film ([Whole films](../plays/product-social/rules.md#whole-films)). Without one, make the same trend here as an upright explainer film, told by a [voice](#making-the-voice), with the function's scenes or `cinetic` (not `motion-explainer`: it makes only 16:9). In this order:
+1. Say what has to be seen for the payoff, then take the first way that can show it: the brand's own `clips`, scenes from its photos (`assets`), a drawing (`2d`), a 3D model (`3d`). When a camera can't show it, such as the inside of a thing, or when the trend is itself drawn or 3D, the drawing or the model comes first.
+2. Open the recipe of the function's type that is nearest to the trend. It says how the scenes are built and what they need. The opening, the order, the pace and the ending stay the trend's.
+3. The type's "Needs" can't be met: take the next way. A [generated picture or clip](../plays/product-social/rules.md#generated-pictures-and-clips) can be a setting, a person, hands or an object, never a screen, a result or a customer. The product is only in [a film made from its real photos](../plays/product-social/rules.md#whole-films).
+4. No way shows the payoff: take another trend. Never keep the trend's name and leave its payoff out.
 
-Then see whether it is a story: the play says when and how often ([Stories](../plays/product-social/rules.md#stories)). For all other videos, on the planning card, in this order:
-1. Take the point of the post and its [idea](video-ideas.md), then the types the idea names for the function. Without an idea: the types in the function's table that suit the point.
-2. Leave out each type whose "Needs" can't be met. A [generated picture or clip](../plays/product-social/rules.md#generated-pictures-and-clips) can be a setting, a person, hands or an object, never a screen, a result or a customer. The product is only in [a film made from its real photos](../plays/product-social/rules.md#whole-films).
-3. Leave out the type of the last video on the channel, and take one that was not used for a while.
-4. Prefer pictures to drawings: `clips` and `assets` before `2d` and `3d`, unless the point is something a camera cannot show. The brand's own come first where they show the point as well as a generated one.
-5. When two are left, take the one with the better verdict in the weekly review.
-
-A type made with `cinetic` takes one to three hours, a `3d` one the longest. Reserve it 2 days ahead, and keep the play's limits for `cinetic`, `2d` and `3d` videos.
+A film made with `cinetic` takes one to three hours, a `3d` one the longest. Reserve it 2 days ahead, and keep the play's limits for `cinetic`, `2d` and `3d` videos.
 
 ## What every type keeps
 - **Length:** as long as the story or the answer needs, from 10 seconds up to 60 for a Reel, Short or TikTok ([how long](generated-video.md#how-long)). Every second shows something new: a thin idea stays short, and a rich one isn't squeezed.
 - **First second:** the subject, large, and the point in 5 words or fewer. Not a logo, not half a sentence.
 - **Size:** the subject fills at least half of the frame's width in every scene. No wall of tiny things for more than 2 seconds. No word smaller than 40 px on a 1080 px wide frame.
 - **Words and picture change on the same frame.** A picture shows what its words say. When nothing shows a step, generate a picture of it or change the step, never the truth.
-- **Words stay off busy ground:** never over a face, a painted pattern, a screen's text or another line.
+- **Words stay off busy ground:** never over a face, a painted pattern, a screen's text or another line. In footage they stand on a plain area above or beside the product, never on it.
 - **A reason to care:** one beat shows the thing in real use ([below](#the-reason-to-care)).
 - **Change:** the subject stays in one place for at most 3 changes in a row; then the view changes. Only a type whose table says that the frame or the drawing stays may go on longer. No arrangement twice in a row, and never the same move for every item in a list. Nothing stands still for more than 2 seconds, and a slow swell of a few pixels is standing still.
 - **Never an empty frame between scenes:** the next picture is already coming in while the old one leaves. A wipe or a flood of colour carries something with it.
@@ -171,7 +168,7 @@ A film that only shows how a thing looks gives nobody a reason to want it. So ev
 - Cut on the beat: 1.5 to 3 seconds a clip. Big numbers for steps may open as windows onto the footage.
 - A stock clip needs its licence record, and no watermark. Look at a full-size frame: a mark such as "coverr+" means that the clip is not free, whatever the tool says. Do not use it.
 - Every real person who can be recognised has said yes to being shown in ads.
-- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). It brings its own voice, words and music, and the logo and the last card, which it gets [as references](generated-video.md#the-brand-goes-in-as-a-reference).
+- When a video tool is connected, a whole film comes before single clips: [The whole film in one job](generated-video.md#the-whole-film-in-one-job). It brings its own voice and music. The logo, the words and the last card [go on after filming](generated-video.md#logo-words-and-card-go-on-in-the-finish).
 
 ## 2D
 - Say in one line why this is drawn: it explains something a camera cannot show, or it tells a small story with the brand's own shapes.

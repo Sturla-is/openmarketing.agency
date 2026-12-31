@@ -295,6 +295,8 @@ def test_only_plays_that_post_video_write_the_brands_shelf(store, root):
         mounts = _mounts(store, "seo__writer")
         assert mounts["oma/brand/media"] is True and mounts["oma/brand"] is False, play
         assert list(mounts).index("oma/brand") < list(mounts).index("oma/brand/media")
+        # Both make paid takes, so both keep the ledger.
+        assert play not in {"product-social", "ugc"} or mounts["oma/campaigns/seo/take-ledger.md"] is True
     assert mounts["oma/campaigns/seo/trends.md"] is True and mounts["oma/campaigns/seo/take-ledger.md"] is True
 
 

@@ -1,6 +1,6 @@
 ---
 name: physical-product-video
-version: 9
+version: 10
 description: >-
   Makes a finished Reel, Short or YouTube video of a physical product from the brand's own photos, with
   generated pictures and clips around it: you pick full-screen scenes and write a few words in a storyboard,
@@ -9,7 +9,7 @@ description: >-
 humanize: false
 ---
 
-# Physical product video (v9)
+# Physical product video (v10)
 
 You choose the scenes and the words. The program does the rest: sets, light, motion, cut-outs, music, effects, cuts on
 the beat, loudness, cover, credits and checks. You write no code and no coordinates.
@@ -19,11 +19,11 @@ the beat, loudness, cover, credits and checks. You write no code and no coordina
 - An ad, Reel or Short (10 to 60 seconds, as long as the story needs, 9:16) or a YouTube video (30 to 180 seconds, 16:9) about a **physical product**
   that has photos in the brand record.
 - For an app, files or a course use `digital-product-video`; for work done for people, `service-video`; for a launch, `short-video` or `launch-film`.
-- **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Take the type, the music and the check from here. The scenes below are for when there is no such tool or the budget doesn't hold it.
+- **A connected video tool and a budget that holds the film come first:** the tool makes the whole film with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Take the type, the music and the check from here. The logo, the words on screen and the last card [go on after filming](../../oma/oma-campaigns/references/generated-video.md#logo-words-and-card-go-on-in-the-finish). The scenes below are for when there is no such tool or the budget doesn't hold it.
 - When the idea needs a shot no scene here can show, build that video with `cinetic`.
 
 ## Video types
-The type is the idea of the whole video; the scenes below are its parts. Never the same type twice in a row on a channel. Most need only photos. The `cinetic` ones are made by "Making the video types" (`references/video-types.md` in `oma-campaigns`), and pass this function's check: `scripts/check_video.py <video> --format reel|short|youtube --credits CREDITS.md --cover cover.jpg`.
+The type is the idea of the whole video; the scenes below are its parts. Never the same type twice in a row on a channel. Most need only photos. Before the product is chosen, look whether one photo shows all that the type needs: the whole of it, down to the hem or the base, in the pose and from the side that will be seen ([how](../../oma/oma-campaigns/references/generated-video.md#the-product-in-the-picture)). If none does, take another product or another type. The `cinetic` ones are made by "Making the video types" (`references/video-types.md` in `oma-campaigns`), and pass this function's check: `scripts/check_video.py <video> --format reel|short|youtube --credits CREDITS.md --cover cover.jpg`.
 
 | Type | Source, made with | What happens | Needs | Not for |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ The type is the idea of the whole video; the scenes below are its parts. Never t
 | `story-2d` | 2d, `cinetic` | A drawn scene that changes with each version or use, with the product drawn true | A drawing sheet that passes | A product people have to see to believe |
 | `model-3d` | 3d, `cinetic` | The product as a model: turned, opened, taken apart or poured, in one or two camera moves | Photos from the front and the side; checked facts for every part shown | Soft, furry or very detailed products |
 
-- `story-2d` and `model-3d` are the special ones: at most one of each a month, and never both in one week.
+- `story-2d` and `model-3d` are the special ones: at most one of each a month, and never both in one week. A trend that is drawn or 3D, or the owner's wish, comes before this.
 - A `model-3d` or `story-2d` shows the pattern and the colours of a real version. The caption never says "photo" or "real".
 - 16:9 videos use `how-to`, `versus`, `hero` or `made`.
 
@@ -156,7 +156,7 @@ Where people come from, best first:
   `swap` start strongest.
 - **Few words.** One thought per scene, spoken language, no slogans you could put on any product.
 - **Show what the words say.** Words about colour go on `swap` or `bands`, about grip on a `closeup` of the sole.
-- **Change the picture.** No type twice in a row; mix one product, several, a close view, a whole photo.
+- **Change the picture.** No type twice in a row; mix one product, several, a close view, a whole photo. What changes is large enough for a phone, and people see it happen.
 - **YouTube**: 10 to 18 scenes. Say what the viewer gets, then the steps in order with something else between two `step`s
   (a `closeup` of what it is about, a `photo`), then a short recap in `bands` or `swap`, then `end`.
 - **Only true words.** Every claim, name and number is in the brand record or the script you were given.

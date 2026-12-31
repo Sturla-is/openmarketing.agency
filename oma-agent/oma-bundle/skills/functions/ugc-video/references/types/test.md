@@ -25,6 +25,7 @@ Version: hands, voice-over
 | 4 | And the paper? | the hands unroll the wet top | clip-bag-open |
 | 5 | Dry. One drop at the seam | the sheet is held up, then the drop, close | clip-bag-paper |
 | 6 | Good for rain, not for diving | the bag on a bike in the wet | photo-bag-bike |
+Words at: 1 the tiles above the bag; 2, 4 and 5 the table above the hands; 3 the tiles beside the clock; 6 the grey road beside the bike
 Spoken:
 1 (3 s): Ten minutes under a running shower.
 2 (3 s): Paper in, then roll three times.
@@ -43,7 +44,7 @@ Closing: What should it face next? + bags.example
 
 ## Variations
 - **Open on the result:** the dry sheet, "This was under a shower".
-- **Open on the doubt:** the seam, very close, "Will this hold?"
+- **Open on the doubt:** a finger moves along the seam, very close, "Will this hold?"
 
 ## Mistakes
 - "Waterproof" after a test with a shower. Say what was tested.

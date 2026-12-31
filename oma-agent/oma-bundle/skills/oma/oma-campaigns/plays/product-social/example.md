@@ -11,7 +11,7 @@ Ideas 68 (Reels), 89 (Shorts), 84 (product close-ups), 67 (carousels), 83 (video
 ## Campaign
 ```yaml
 id: product-social
-name: Showcase and Stories
+name: "Social Videos & Posts"
 description: Reels, Shorts, carousels and images of the Hobblestow Roll 18, made from the brand's own photos and a few generated scenes, and approved a day ahead.
 orchestrator: product-social__orchestrator
 agents: [product-social__orchestrator, product-social__writer, product-social__video-maker, product-social__publisher]
@@ -33,13 +33,13 @@ plans:
 ## Team
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
-| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, story-video |
+| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, story-video, ugc-video |
 | scout | trends.md with up to 5 formats that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | oma-video-research, trend-jacking, hook-writer, physical-product-video |
-| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, story-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
-| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban, integrations | physical-product-video, story-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
+| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, story-video, ugc-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
+| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban, integrations | physical-product-video, story-video, ugc-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
 | publisher | each approved post live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
-Hobblestow sells one kind of thing, so the team has one of the three functions for it, and `story-video` for the stories.
+Hobblestow sells one kind of thing, so the team has one of the three functions for it, `story-video` for the stories and `ugc-video` for hands that show the bag.
 
 One maker does the videos and the stills. Both come from the same few photos, need the same tools, and together fill less than one card a day. One person at the material list also sees when a picture was used before.
 
@@ -94,7 +94,7 @@ Closing: Roll 18: which is yours? + hobblestow.example
 - **A comment on Tuesday:** "How much and do you ship to Leeds?" Public reply: "Thanks for asking! Send us a message and we'll help you there." One private reply gives what the product facts hold. The reply log has both.
 - **TikTok, from week 5:** Hobblestow connects its app with hobblestow.example verified. The site shows 6 of the photos, so the first photo post is "What fits in 18 litres?" with 4 of them by their links. The site is not on GitHub, so no TikTok videos are made, and the review note says so once.
 - **Generated:** Thursday's carousel opens on a street in the rain, made with Gemini's image tool in the grey light of the brand's photos. Every page that shows the bag has the brand's own photo of it. The caption ends with "Made with AI."
-- **Video tools:** Hobblestow has connected none of the five, so the scenes make its videos. Nothing waits for one. With one connected, Tuesday's script would be one whole film of 15 seconds made from four of the photos: the olive bag goes on a back in the rain, drops run off the canvas, a hand rolls the top shut, the bike rides off, and the bag stands dry in a hallway. The team lead reads the script and passes it on with "1080p, at most 240 credits". The tool makes the voice, the words on screen and the music in the same job. It gets the logo and the last card with hobblestow.example as references beside the photos, so the film ends on them.
+- **Video tools:** Hobblestow has connected none of the five, so the scenes make its videos. Nothing waits for one. With one connected, Tuesday's script would be one whole film of 15 seconds made from four of the photos: the olive bag goes on a back in the rain, drops run off the canvas, a hand rolls the top shut, the bike rides off, and the bag stands dry in a hallway. The team lead reads the script and passes it on with "1080p, at most 240 credits". The tool makes the voice and the music in the same job. The finish lays on the real logo, the words on the empty wall beside the bag, and the last card with hobblestow.example.
 - **Not made:** "How the Roll 18 is made". The record says who sews it, but has no photos of the work. The card asks for three.
 
 ## The same play for other brands

@@ -24,6 +24,7 @@ Version: hands, voice-over
 | 3 | 2 The handle gets hot | a hand folds a cloth round the handle and lifts | take-pan-cloth |
 | 4 | 3 Wipe it, no dishwasher | a cloth goes round the pan once | clip-pan-wipe |
 | 5 | So the black coat stays | light runs over the black iron, very close | photo-pan-coat |
+Words at: 1 to 4 the tiles above the pan; 5 the worktop beside the pan
 Spoken:
 1 (3 s): Three things before you buy this pan.
 2 (3 s): One: it weighs two point four kilos.

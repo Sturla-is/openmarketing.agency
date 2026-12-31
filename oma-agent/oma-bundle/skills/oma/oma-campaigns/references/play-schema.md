@@ -32,6 +32,7 @@ A play is a folder with a `play.yaml`, a `rules.md` and an `example.md`. Bundled
 | `rules` | yes | Execution rules file inside the play folder, normally `rules.md`. Must contain `## Definition of done` and `## Non-negotiables`. |
 | `ideas` | no | Catalog numbers from `ideas/catalog.yaml` that this play shows. Each must exist in the catalog. |
 | `example` | no for custom plays | The worked example file inside the play folder, normally `example.md`. It must contain `## Business`, `## Campaign` and `## Team`. Bundled plays always have one. |
+| `offered` | no | `false` takes the play out of `plays.py list` and the catalog, so no new campaign is made from it. Campaigns made from it keep working. |
 | `pairs_with` | no | Plays that complement this one. |
 | `results` | no | `work`: the play's own sections of "What OMA did" on the campaign's Results tab. See below. |
 

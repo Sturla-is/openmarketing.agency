@@ -24,6 +24,7 @@ Version: presenter, label "AI presenter" from the first frame to the last
 | 3 | Turn them inside out first | two hands pull a sock through | take-hands-turn |
 | 4 | Never the dryer | the presenter closes the dryer door, the pair in the other hand | take-face-dryer |
 | 5 | Flat on a towel | a wet pair is laid down and pressed smooth | clip-socks-flat |
+Words at: 1 and 4 the wall beside the machine; 2 the plain wool above the label; 3 the table above the hands; 5 the towel above the socks
 Spoken:
 1 (3 s): Can wool socks go in the machine?
 2 (3 s): Yes, on the wool programme, at thirty.
@@ -40,7 +41,7 @@ Closing: What else do you want to know? + socks.example
 
 ## Variations
 - **Open on the answer:** "Yes, in the machine", the drum already closing.
-- **Open on the label:** very close, "What does this sign mean?"
+- **Open on the label:** a clip of a thumb that moves along it, very close, "What does this sign mean?"
 
 ## Mistakes
 - A question nobody has, so that the product can shine.

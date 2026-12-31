@@ -72,8 +72,24 @@ def reels(words):
 
 
 def main():
-    found, seen, accounts = {}, 0, {}
+    found, seen, accounts, watched = {}, 0, {}, []
+    tools = {"tiktok": "TIKTOK_PROFILE_VIDEOS", "instagram": "INSTAGRAM_USER_REELS"}
     with ThreadPoolExecutor(32) as pool:
+        # The competitors come first, so that the searches can't use up their part of the budget.
+        rivals = [tuple(one) for one in WANT["competitors"]]
+        for (platform, name), rows in zip(rivals, pool.map(lambda n: read(tools[n[0]], handle=n[1]), rivals)):
+            if rows is None:
+                continue
+            watched.append(f"{platform}:{name.lower()}")
+            accounts[f"{platform}:{name.lower()}"] = [[id_of(platform, r), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))] for r in rows]
+            for r in rows:
+                video = id_of(platform, r)
+                if video:
+                    found[platform, video] = {
+                        "platform": platform, "id": video, "url": r.get("url"), "creator": name, "views": r.get("views"), "likes": r.get("likes"),
+                        "comments": r.get("comments"), "posted": r.get("createdUtc"), "text": (r.get("caption") or "")[:400],
+                        "seconds": r.get("durationSeconds"), "followers": r.get("authorFollowers"), "paid": r.get("paidPartnership"),
+                        "clip": open_link(r), "found_by": [], "competitor": True}
         jobs = [pool.submit(tiktok, words, order) for words in WANT["search"] for order in ("most-liked", "relevance")]
         jobs += [pool.submit(reels, words) for words in WANT["search"]]
         for platform, words, rows in (job.result() for job in jobs):
@@ -92,9 +108,8 @@ def main():
         since = time.time() - WANT["days"] * 86400
         good = [v for v in found.values() if (v["views"] or 0) >= WANT["min_views"] and (v["posted"] or 0) >= since]
         good.sort(key=lambda v: (-len(v["found_by"]), -v["views"]))  # what several searches found is about the subject
-        names = list(dict.fromkeys((v["platform"], v["creator"]) for v in good))
+        names = [n for n in dict.fromkeys((v["platform"], v["creator"]) for v in good) if f"{n[0]}:{n[1].lower()}" not in accounts]
         names = [n for n in names if n[0] == "tiktok"][:WANT["accounts"]] + [n for n in names if n[0] == "instagram"][:WANT["accounts"] // 2]
-        tools = {"tiktok": "TIKTOK_PROFILE_VIDEOS", "instagram": "INSTAGRAM_USER_REELS"}
         for (platform, name), rows in zip(names, pool.map(lambda n: read(tools[n[0]], handle=n[1]), names)):
             if rows is not None:
                 for r in rows:
@@ -104,7 +119,7 @@ def main():
                 accounts[f"{platform}:{name.lower()}"] = [
                     [id_of(platform, r), r.get("views"), r.get("createdUtc"), bool(r.get("isPinned"))]
                     for r in rows]
-    return {"search": WANT["search"], "videos": list(found.values()), "accounts": accounts, "failed": failed,
+    return {"search": WANT["search"], "videos": list(found.values()), "accounts": accounts, "competitors": watched, "failed": failed,
             "calls": calls[0], "cost_usd": round(spent[0], 5)}
 
 

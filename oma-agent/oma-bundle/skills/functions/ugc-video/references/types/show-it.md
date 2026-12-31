@@ -24,6 +24,7 @@ Version: hands, voice-over
 | 3 | Steel, on rubber feet | the foot grips the wet stone, very close | photo-rack-foot |
 | 4 | Shut, it is 3 cm thin | the flat rack stands beside a ruler | photo-rack-ruler |
 | 5 | Then into the drawer | the rack slides in and the drawer closes | clip-rack-drawer |
+Words at: 1 to 3 the wall above the rack; 4 the wall left of the ruler; 5 the cupboard above the drawer
 Spoken:
 1 (3 s): Press here, and it folds flat.
 2 (3 s): Pull it up for twelve plates.

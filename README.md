@@ -170,20 +170,14 @@ Each campaign type is a **play**: a tested routine with its own roles, schedule,
       <sub><b>Formats</b> a YouTube video, a vertical Short, slides and a written guide</sub>
     </td>
     <td width="50%" valign="top">
-      <h3>📸 Showcase and Stories</h3>
+      <h3>📸 Social Videos &amp; Posts</h3>
       <sub><code>product-social</code></sub><br><br>
-      For a product, an app or a service. Most videos are about one named thing, such as a new feature or one product, with new things first and no repeats. OMA turns your own photos, files, screens and phone clips, and pictures it generates, into videos, carousels and images for Instagram, TikTok and YouTube. Each video is a different type from the last, has licensed music, and is checked against your own pictures before you see it.<br><br>
+      For a product, an app or a service. Most videos are about one named thing, such as a new feature or one product, with new things first and no repeats. OMA turns your own photos, files, screens and phone clips, and pictures it generates, into videos, carousels and images for Instagram, TikTok and YouTube. A scout finds the videos that are rising now, and OMA makes your own version, filmed the same way. Each one has licensed music, and is checked against your own pictures before you see it.<br><br>
       <sub><b>Formats</b> Reels, Shorts, TikToks, carousels and single images</sub>
     </td>
   </tr>
   <tr>
-    <td width="50%" valign="top">
-      <h3>🤳 Creator-style product videos</h3>
-      <sub><code>ugc</code></sub><br><br>
-      For a product people can hold. OMA makes short videos that show it to the camera, with hands only or with a presenter labelled as AI, and tests two or three openings against each other. You connect one video tool, see a price and set a monthly budget before anything is paid for.<br><br>
-      <sub><b>Formats</b> Reels, Shorts and TikToks, plus finished files for your own ads</sub>
-    </td>
-    <td width="50%" valign="top">
+    <td colspan="2" valign="top">
       <h3>🧪 Custom campaigns</h3>
       <sub>designed for your business</sub><br><br>
       Describe what you need in the chat. OMA designs a campaign from its catalog of marketing ideas, and uses the plays above as references.<br><br>

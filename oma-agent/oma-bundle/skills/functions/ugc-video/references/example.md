@@ -5,8 +5,8 @@ A made-up brand, to show one whole job of this function. Don't copy its details 
 ## The card
 Flushhook sells a coat hook that folds flat into an oak plate. The record says: the plate is 1 cm thick when the hook is in; press the lower edge and the hook comes out; it holds 8 kg; oak and steel; two screws in the box. Ordering is not open yet. There are 6 real photos and 2 phone clips from the owner (a bag on a luggage scale, a hand that presses the hook flat).
 
-- **Type and version:** `show-it`, `hands`, with a voice-over. The brand has no numbers of its own yet, so not `presenter`.
-- **To learn:** what makes people stay: `proof-first`, a `question` or the `mistake`.
+- **Type and version:** `show-it`, `hands`, with a voice-over. The trend shows only hands.
+- **To learn,** because the owner asked for a test: what makes people stay: `proof-first`, a `question` or the `mistake`.
 - **Budget:** 150 credits for this film, 25 of them kept for second tries (example numbers).
 
 ## The script
@@ -19,6 +19,7 @@ Facts: folds flat, 1 cm; press the lower edge; holds 8 kg; oak and steel; two sc
 Material: take-hook-away, take-hook-coat, take-coat-handle, take-hook-press, clip-hook-scale, photo-hook-side, photo-hook-box, clip-hook-flat
 Mood: warm dry percussion
 Version: hands, voice-over
+Filmed: a phone in the hand, daylight, one hallway, a cut every 3 seconds
 | # | Words on screen | What happens | Picture |
 |---|---|---|---|
 | 1 | Watch it *disappear* | a finger pushes the hook up and it is gone in the plate | take-hook-away |
@@ -27,6 +28,7 @@ Version: hands, voice-over
 | 4 | Oak in front, steel behind | the plate from the side, very close | photo-hook-side |
 | 5 | Two screws in the box | the open box, plate and screws | photo-hook-box |
 | 6 | And flat again: 1 cm | a hand presses it shut and strokes over the plate | clip-hook-flat |
+Words at: every beat the white wall above the plate; 3 the wall beside the scale; 5 the table above the box
 Spoken:
 1 (3 s): Watch. The hook just disappears.
 2 (3 s): Press the edge, and it comes out.
@@ -52,7 +54,7 @@ Price: 4 takes, one still and one voice, 86 credits; 20 more for one second try 
 ## The takes
 The references for all of them: photo-hook-front, photo-hook-side, photo-hook-open, still-hands, and one sentence for the place ("a white hallway wall, daylight from the left"). The prompt of `take-hook-press`:
 
-> Upright phone video, close, the camera held still, level with the plate. The right hand from the reference image, blue sleeve, no rings. On a white wall is the oak plate from the reference photos, unchanged: upright, rounded corners, as long as a hand, 1 cm thick, no mark. The thumb presses once on the lower edge and a flat steel hook drops out of the bottom of the plate and stops. A white hallway wall, daylight from the left. No text, no captions, no logos, no screens, no other people.
+> Upright phone video, close, the camera held still, level with the plate. The right hand from the reference image, blue sleeve, no rings. On a white wall is the oak plate from the reference photos, unchanged: upright, rounded corners, as long as a hand, 1 cm thick, no mark. The hand comes in from the side of the camera, and the thumb presses once on the lower edge and a flat steel hook drops out of the bottom of the plate and stops. A white hallway wall, daylight from the left. The wall above the plate stays empty. No text, no captions, no logos, no screens, no other people.
 
 ### The ledger (example numbers)
 | Take | Film, beat | Try | Connection, model | Seconds, size | Quote | Charged | References | Verdict | Link |
@@ -70,7 +72,7 @@ Charged: 106 of 150 (example). The second try names the fault, "the hook drops o
 ## The film
 - **Tool:** `cinetic`, because there is a voice and clips follow each other. One project, with the opening in one constant, rendered three times.
 - **Sound:** each spoken line sits on the first frame of its beat, the music about 10 dB under it. The same track and the same start in all three.
-- **Captions:** the words on screen stand at the top, the spoken words in groups of 3 above the bottom fifth. In beat 4 both say the same, so they are shown once.
+- **Captions:** the words on screen stand on the free wall above the plate, the spoken words in groups of 3 above the bottom fifth. In beat 4 both say the same, so they are shown once.
 - **Label:** none. Nobody presents, only hands and a voice. The AI setting is on, or the caption ends with "Made with AI."
 
 ## The check
@@ -79,6 +81,7 @@ Charged: 106 of 150 (example). The second try names the fault, "the hook drops o
 | `check_video.py`, on all three | PASS on every line, after one round: in `c` the first frame was soft, so it starts 0.2 s later in the take |
 | Body the same | `All` 0.99 for a and b, 0.99 for a and c |
 | Sheets beside the photos | The oak in take-hook-coat is a little redder than in the photo. Its colour is set to the photo, and the sheet is looked at again. |
+| The first two seconds | The hook already moves in the first frame. The opening is 2 dB under the rest, and the music goes on after it. |
 | Honesty | No "I", no "we". 8 kg is a real clip. The two people whose hands are in the owner's clips said yes. |
 
 ## The hand-over
