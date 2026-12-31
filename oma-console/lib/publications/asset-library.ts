@@ -129,4 +129,6 @@ export type LibraryAsset = {
   video?: string;
   /** For a video: whether it is recorded, or only its script is ready. */
   recorded?: boolean;
+  /** For a note the agents keep, such as the scout's trends: its Markdown, which the Assets tab opens itself. */
+  note?: string;
 };

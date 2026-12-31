@@ -36,6 +36,20 @@ test("a campaign's assets list every type with its count, newest first, each car
   assert.match(html, /Your own logos and files live in <a href="\/brand">Brand<\/a>/);
 });
 
+test("the scout's trends stand among the docs and open in the tab itself", () => {
+  const trends: LibraryAsset = { ...base, name: "trends.md", title: "Trends the scout found", type: "doc", kind: "Trends",
+    createdAt: "2026-12-31T11:08:40Z", note: "# Trends\n\n## Use\n\n### Two in hand, then each one on\n" };
+  const list = render("view=assets&type=doc", [...assets, trends]);
+  assert.match(list, />Docs \(2\)</);
+  assert.match(list, /href="\/campaigns\/social\?view=assets&amp;note=trends\.md"/);
+  assert.doesNotMatch(list, /Two in hand/);
+  const open = render("view=assets&note=trends.md", [...assets, trends]);
+  assert.match(open, /Two in hand, then each one on/);
+  assert.match(open, /href="\/campaigns\/social\?view=assets"/);
+  // A link to a note the campaign doesn't have shows the list.
+  assert.match(render("view=assets&note=other.md", [...assets, trends]), /All \(4\)/);
+});
+
 test("a campaign's assets open on the type in the link, and say so when a type or the campaign has none", () => {
   const docs = render("view=assets&type=doc");
   assert.match(docs, /aria-pressed="true">Docs \(1\)/);

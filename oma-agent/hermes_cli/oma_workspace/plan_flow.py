@@ -2,10 +2,12 @@
 
 The team lead writes the flow next to the plan (format: the oma-campaigns skill's `references/plan-flow.md`, checked
 by the campaign schema); the Console draws it on the Plan tab, with what the team lead learned and the goals and plans
-each of its revisions replaced (``oma_campaigns.learning``).
+each of its revisions replaced (``oma_campaigns.learning``). The scout's trend list goes with it, for the Assets tab.
 """
 
+from datetime import UTC, datetime
 import json
+import os
 import sqlite3
 
 from hermes_cli import kanban_db
@@ -15,6 +17,9 @@ from hermes_cli.oma_campaigns.plan_flow_card import queue_flow_card
 
 from .errors import WorkspaceError
 from .paths import read_file
+
+# The scout's list of rising formats (the oma-campaigns skill's `references/trend-scouting.md`).
+TRENDS_FILE = "trends.md"
 
 
 def _text(directory, name: str) -> str | None:
@@ -36,12 +41,24 @@ def _changes(directory) -> list[dict]:
             and isinstance(change.get("plans"), list)] if isinstance(changes, list) else []
 
 
+def _trends(directory) -> dict | None:
+    text = _text(directory, TRENDS_FILE)
+    if not text or not text.strip():
+        return None
+    try:
+        changed = os.stat(TRENDS_FILE, dir_fd=directory, follow_symlinks=False).st_mtime
+    except OSError:
+        return None  # replaced or removed while it was read
+    return {"text": text, "updatedAt": datetime.fromtimestamp(changed, UTC).isoformat(timespec="seconds")}
+
+
 def projection(data: dict, directory) -> dict:
-    """The saved flow, the team lead's learnings and its plan revisions for the Console, when present."""
+    """The saved flow, the team lead's learnings, its plan revisions and the scout's trends for the Console, when present."""
     flow = data.get("flow")
-    learnings = _text(directory, LEARNINGS_FILE)
+    learnings, trends = _text(directory, LEARNINGS_FILE), _trends(directory)
     return {**({"flow": flow} if isinstance(flow, dict) else {}),
             **({"learnings": learnings} if learnings and learnings.strip() else {}),
+            **({"trends": trends} if trends else {}),
             "planChanges": _changes(directory)}
 
 

@@ -10,7 +10,7 @@ import { z } from "zod";
 import { loadApprovalQueue } from "@/app/(console)/(workspace)/approvals/load-queue";
 import { queueRows, type Row } from "@/app/(console)/(workspace)/approvals/queue";
 import { weekGrid, weekParam } from "@/app/(console)/(workspace)/calendar/calendar-range";
-import { approvalPath, blockedTaskPath, previewPath } from "@/lib/shared/console-links";
+import { approvalPath, blockedTaskPath, campaignNotePath, previewPath } from "@/lib/shared/console-links";
 import { maintenanceBoard } from "@/lib/settings/incidents";
 import { skippedLine, skipReasonKeys } from "@/lib/publications/skip-reasons";
 import { groupTasks, maxTaskComment, selectTaskBoard, taskComment, taskStatusLabel } from "@/lib/campaigns/tasks";
@@ -949,7 +949,7 @@ const listAssetLibrary = defineTool({
   title: "List asset library",
   description: "Everything agents made for the owner to review (pages, images, videos, documents), by campaign, newest "
     + "first, as each campaign's Assets tab in Console lists them, with signed links to view each (valid 12 hours, relative to "
-    + "Console). Read one with read_library_asset.",
+    + "Console). Read one with read_library_asset; a note the agents keep, such as the scout's trends, comes with its text in `note`.",
   access: "read",
   input: { campaign: previewName.optional().describe("Only this campaign's assets (its id).") },
   // A campaign's Assets tab lists what it made; the rail's library of every campaign's assets is gone.
@@ -957,7 +957,7 @@ const listAssetLibrary = defineTool({
   run: async (input) => {
     const library = await loadAssetLibrary(input.campaign);
     if (library.error) throw new McpToolError(library.error);
-    return { ...library, assets: library.assets.map((asset) => ({ ...asset, consolePath: previewPath(asset.campaign, asset.name) })) };
+    return { ...library, assets: library.assets.map((asset) => ({ ...asset, consolePath: asset.note === undefined ? previewPath(asset.campaign, asset.name) : campaignNotePath(asset.campaign, asset.name) })) };
   },
 });
 

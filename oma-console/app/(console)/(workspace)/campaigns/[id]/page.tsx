@@ -107,7 +107,7 @@ async function Detail({ params, searchParams }: Props) {
     view === "instructions" ? readInstructions(saved.id) : undefined,
     // The assets themselves load only on their tab; the other tabs need only their count for the tab's badge.
     view === "assets" ? loadAssetLibrary(saved.id) : undefined,
-    view === "assets" ? undefined : listPreviews(saved.id).then((previews) => previews.length, () => undefined)]);
+    view === "assets" ? undefined : listPreviews(saved.id).then((previews) => previews.length + (saved.trends ? 1 : 0), () => undefined)]);
   // A blocked delivery card whose publication the Overview lists already is that one problem, shown once.
   const blockers = { ...found, items: unseenBlockers(found.items, published.items) };
   const agents = campaignAgentIds(records, saved);

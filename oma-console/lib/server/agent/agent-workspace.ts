@@ -210,6 +210,8 @@ const campaign = record.extend({
   answers: setupAnswers.optional().catch(undefined),
   /** What the team lead learned running the campaign: its `learnings.md`, as Markdown. */
   learnings: z.string().optional(),
+  /** The scout's list of rising formats, its `trends.md`, as Markdown, and when it last changed. */
+  trends: z.object({ text: z.string(), updatedAt: z.string() }).optional().catch(undefined),
   /**
    * What the team did recently, is doing now and will do next, read live from the campaign's board, publications and
    * scheduled jobs each time the campaign is read; installed campaigns only: the newest two done, everything in
