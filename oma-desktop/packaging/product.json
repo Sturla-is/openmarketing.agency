@@ -3,5 +3,16 @@
   "name": "OMA",
   "id": "agency.openmarketing.desktop",
   "company": null,
-  "minimumMacOS": "13.5"
+  "minimumMacOS": "13.5",
+  "store": {
+    "//": "The app in the Microsoft Store, exactly as Partner Center gives it (Product identity). The Store refuses a package with another identity, and signs it itself.",
+    "productId": "9PJXQN23GF6M",
+    "identityName": "PresentonAI.OpenMarketingAgency",
+    "publisher": "CN=8A2C57B5-F1C6-473A-93EE-2E9B72134341",
+    "publisherDisplayName": "Presenton Inc.",
+    "displayName": "OpenMarketing Agency",
+    "applicationId": "OMA",
+    "minVersion": "10.0.19041.0",
+    "maxVersionTested": "10.0.26100.0"
+  }
 }

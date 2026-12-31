@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -6,9 +5,8 @@ import { app, Menu, nativeImage, powerMonitor, Tray, type MenuItemConstructorOpt
 import { batteryPercent } from './battery';
 import { menuLines } from './menu';
 import { stopLeftovers } from './processes';
-import type { MenuState, Platform, PowerChange } from './types';
-
-const events = { battery: 'on-battery', 'plugged-in': 'on-ac', sleep: 'suspend', wake: 'resume' } as const satisfies Record<PowerChange, string>;
+import { powerEvents } from './power-events';
+import type { MenuState, Platform } from './types';
 
 export const mac = (assets: string): Platform => ({
   files: { dataDir: () => join(homedir(), 'Library', 'Application Support', 'OMA') },
@@ -20,8 +18,6 @@ export const mac = (assets: string): Platform => ({
     },
   },
   processes: {
-    // The background class: macOS runs these on the efficiency cores and slows their disk use.
-    background: pid => new Promise(resolve => { execFile('/usr/sbin/taskpolicy', ['-b', '-p', String(pid)], () => resolve()); }),
     stopLeftovers: (dir, log) => stopLeftovers({ dir }, log),
   },
   login: {
@@ -50,14 +46,7 @@ export const mac = (assets: string): Platform => ({
   power: {
     onBattery: () => powerMonitor.isOnBatteryPower(),
     batteryPercent,
-    onChange(use) {
-      const added = (Object.keys(events) as PowerChange[]).map(change => {
-        const listener = () => use(change);
-        powerMonitor.on(events[change] as 'suspend', listener);
-        return () => { powerMonitor.off(events[change] as 'suspend', listener); };
-      });
-      return () => { for (const remove of added) remove(); };
-    },
+    onChange: use => powerEvents(powerMonitor, use),
   },
   windowShown(shown) { if (shown) void app.dock?.show(); else app.dock?.hide(); },
 });

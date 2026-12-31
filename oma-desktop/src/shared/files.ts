@@ -22,13 +22,23 @@ export function changeJson<T>(path: string, fallback: T, change: (now: T) => T) 
   }
 }
 
+/** Windows refuses this while another process has the old file open, which is only for a moment: they all read it whole and close it. */
+function putInPlace(next: string, path: string) {
+  for (let left = process.platform === 'win32' ? 50 : 0; ; left--) {
+    try { renameSync(next, path); return; } catch (error) {
+      if (!left || !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
 function replace(path: string, value: unknown, still: () => boolean) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const next = `${path}.${randomUUID()}`;
   try {
     writeFileSync(next, `${JSON.stringify(value)}\n`, { mode: 0o600, flag: 'wx' });
     if (!still()) return false;
-    renameSync(next, path);
+    putInPlace(next, path);
     return true;
   } finally { rmSync(next, { force: true }); }
 }

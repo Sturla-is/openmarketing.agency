@@ -18,9 +18,10 @@ const pins = json(join(here, 'pins.json'));
  * not part of the app. */
 const LEFT_OUT = /^(cua-driver|llamacpp-)/;
 
-function copy(from, to) {
+const LINKS = { verbatimSymlinks: true };
+function copy(from, to, links = LINKS) {
   mkdirSync(dirname(to), { recursive: true });
-  cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(from, to, { recursive: true, ...links, mode: constants.COPYFILE_FICLONE });
 }
 const remove = (...paths) => paths.forEach(path => rmSync(path, { recursive: true, force: true }));
 const compiled = folder => readdirSync(folder, { recursive: true }).filter(path => basename(path) === '__pycache__').map(path => join(folder, path));
@@ -76,11 +77,12 @@ async function putAgent(out, archive, revision, cache) {
   return { runtime, tool };
 }
 
-function putConsole(out, built) {
+/** `links`: what becomes of the links that Next.js makes to some packages. */
+export function putConsole(out, built, links = LINKS) {
   // The same files as the last stage of oma-console/Dockerfile.
   const to = join(out, 'console');
-  copy(join(built, '.next', 'standalone'), to);
-  for (const name of ['public', '.next/static', '.owner-bootstrap', 'node_modules/bcryptjs', 'node_modules/zod']) copy(join(built, name), join(to, name));
+  copy(join(built, '.next', 'standalone'), to, links);
+  for (const name of ['public', '.next/static', '.owner-bootstrap', 'node_modules/bcryptjs', 'node_modules/zod']) copy(join(built, name), join(to, name), links);
   for (const name of ['compose-startup.cjs', 'browser-screen-relay.cjs']) copyFileSync(join(built, 'scripts', name), join(to, name));
   remove(...['data', '.env', '.env.local'].map(name => join(to, name)));
   // Next writes the folder it was built in into these. In the server's image that is /app.

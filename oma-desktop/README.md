@@ -1,7 +1,7 @@
 # OMA for the desktop
 
 OMA as an app on a person's own computer: the same agents and Console as the server version, without Docker, a server or a
-terminal. Mac first (Apple silicon). Windows comes later: [WINDOWS.md](WINDOWS.md).
+terminal. For Macs with Apple silicon, and for Windows, where some parts are still missing: [WINDOWS.md](WINDOWS.md).
 
 ```
 OMA.app (Electron)            window, menu bar, power, keys, one copy at a time
@@ -52,7 +52,7 @@ These variables work only from the source. The installed app takes nothing from 
 
 | Variable | |
 | --- | --- |
-| `OMA_DESKTOP_DIR` | Where OMA keeps its files. On a Mac by default `~/Library/Application Support/OMA` |
+| `OMA_DESKTOP_DIR` | Where OMA keeps its files. By default `~/Library/Application Support/OMA`, and on Windows `%USERPROFILE%\.oma-desktop` |
 | `OMA_DESKTOP_PAYLOAD` | A payload in place of `resources/` |
 | `OMA_DESKTOP_KEY_SERVER` | A key server in place of `keyServer` in `package.json` |
 | `OMA_DESKTOP_DEV_SETTINGS` | A file with keys, which nobody else on the computer may read (`chmod 600`) |
@@ -83,7 +83,11 @@ Without `sandboxRuntime` agents can think and write, but none of their commands 
 
 ## Keys
 
-People never see a question about AI or tool keys. At the first start the app asks for them once:
+OMA needs a key for an AI model and one for Composio. Without a key server (`keyServer` in `package.json` is empty) the app works as on a
+server: the Console opens at "Set up your agents", asks for both, and tries them. Onboarding opens only after they work. The person can
+change them later in Settings.
+
+With a key server people never see that question. At the first start the app asks it for the keys once:
 
 ```
 POST <keyServer>/v1/desktop/installations
@@ -104,7 +108,7 @@ secret and a new `installationId` together. The server then sees one more instal
 another secret, and can't tell it from a new computer. The app asks again only when its agents have no keys yet. The request proves only that it is the same installation as before, not who the person is. Who may get keys, for example
 after a sign-in or a payment, is still to be decided.
 
-The app hands the keys to the agents and keeps no copy. When the server can't be reached, for example because the Wi-Fi isn't up yet
+The app hands those keys to the agents and keeps no copy. When the server can't be reached, for example because the Wi-Fi isn't up yet
 after a login, or answers 408, 425, 429 or 5xx, the app asks three more times, after 1, 5 and 15 seconds. Then, and at once after any
 other answer without keys, it shows "OMA couldn't start" with "Try again", never an empty OMA.
 

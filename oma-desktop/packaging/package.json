@@ -1,7 +1,7 @@
 {
   "name": "oma-desktop-packaging",
   "private": true,
-  "description": "Builds the OMA app for Mac: its bundled tools and the DMG.",
+  "description": "Builds the OMA app for Mac and Windows: its bundled tools, the DMG and the package for the Microsoft Store.",
   "type": "module",
   "engines": {
     "node": ">=22"

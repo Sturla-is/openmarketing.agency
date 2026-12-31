@@ -4,12 +4,15 @@ import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, test as everywhere } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { ownerBootstrap } from '../src/main/owner';
 import { isOwnFolder, ownProcesses, parseProcesses, startOf, stopLeftovers, thisComputer, type Running, type System } from '../src/platform/processes';
 import { consoleCommand } from '../src/shared/console-env';
 import { layout, markName, processMark } from '../src/shared/layout';
+
+/** `ps` and signals. On Windows a job object does all of this (helper/windows.ts). */
+const test = globalThis.process.platform === 'win32' ? everywhere.skip : everywhere;
 import type { StartRequest } from '../src/shared/protocol';
 
 const time = 'Wed Dec 30 15:37:50 2026', self = 500, user = 501;

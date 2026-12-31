@@ -126,7 +126,7 @@ export const thisComputer: System = {
 /** Asks what is left to stop, and ends it when it doesn't in time. Returns how many there were. */
 export async function stopLeftovers(scope: Scope, log: (text: string) => void,
   { system = thisComputer, patience = 8_000, again = 700, self = process.pid } = {}): Promise<number> {
-  if (process.platform !== 'darwin') return 0; // Windows: a job object ends every process with the app (WINDOWS.md).
+  if (process.platform !== 'darwin') return 0; // Windows: a job ends every process with the helper (helper/windows.ts).
   /** What we may not send a signal to isn't ours after all. So nobody waits for it, and it gets no other one. */
   const refused = new Set<string>(), refuses = ({ pid, started }: Running) => refused.has(`${pid} ${started}`);
   async function look() {
