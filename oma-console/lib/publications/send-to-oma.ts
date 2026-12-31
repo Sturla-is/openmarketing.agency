@@ -59,8 +59,8 @@ export function nextTry(ticks: Waiting[], { page, codes }: Pick<BroughtTick, "pa
   const { pages, tried, check } = meant, quiet = onlyPress(check);
   const at = pages.findIndex((own) => place(own) === place(page));
   const same = tickAddress(pages[Math.max(at, 0)], check), next = pageAfter(meant, page) ?? same;
-  const there = `Open the next one and press “${bookmarkName}” there`;
-  if (Object.keys(codes).length) return { again: false, page: next, text: siteOf(page) === siteOf(next)
+  const again = at >= 0 && next === same, there = `Open the ${again ? "page again" : "next one"} and press “${bookmarkName}” there`;
+  if (Object.keys(codes).length) return { again, page: next, text: siteOf(page) === siteOf(next)
     ? `That was another box than the one OMA needs. ${there}: it shows up.`
     : `That was a box on ${siteOf(page)}. OMA needs the one on ${siteOf(next)}. ${there}.` };
   if (pages.length > 1 && at < pages.length - 1) return { again: false, page: next,

@@ -301,6 +301,20 @@ def test_a_box_that_came_up_for_oma_is_announced_whatever_the_page_asks_for(home
     assert "tick one box" in _asked_with(card_id)
 
 
+def test_a_turnstile_that_oma_could_not_try_is_not_said_to_have_no_box(home, browser):
+    # Only a try tells what its key shows. The steps for a box also fit a check that has none.
+    browser.ready, browser.shows = {"invisible": True}, {"pages": [], "box": False, "unsure": [SIGN_UP]}
+    card_id = _asked_sign_up(home)
+    assert _on_site(home, card_id) == ([SIGN_UP], False, False) and "tick one box" in _asked_with(card_id)
+    assert campaign_browser_step(home / "oma", "demo", card_id)["tick"]["check"]["invisible"] is False
+
+
+def test_a_guess_names_each_page_once(home, browser):
+    browser.tabs, browser.refuse = {"t-1": PLAIN}, {"captcha/handover/look": (500, "timed out")}
+    card_id = _block(publications.ask_browser_step(home, "demo", PUBLISHER, _sign_up_card(), PLAIN, "Solve the Turnstile", "Create account"))
+    assert _on_site(home, card_id) == ([PLAIN], False, False)
+
+
 @pytest.mark.parametrize("ready, other", [
     ({"kind": "recaptcha", "sitekey": "6Lc", "score": True}, "turnstile"),
     ({"kind": "recaptcha", "sitekey": "6Lc", "invisible": True}, "turnstile"),

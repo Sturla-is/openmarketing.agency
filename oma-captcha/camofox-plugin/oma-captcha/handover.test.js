@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import vm from 'node:vm';
 
-import { askForBox, bringUp, checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isOurs, isWall, linksOf, missingFrom, readChecks, standIn } from './handover.js';
+import { askForBox, bringUp, checkOf, chosen, createHandovers, fieldsOf, findButton, hasCheck, isOurs, isRefused, isWall, linksOf, missingFrom, readChecks, standIn } from './handover.js';
 
 test("only the checks' own scripts are replaced", () => {
   assert.equal(checkOf('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ready'), 'turnstile');
@@ -14,7 +15,7 @@ test("only the checks' own scripts are replaced", () => {
 });
 
 test('what runs in the page is self-contained', () => {
-  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck, bringUp, askForBox, isOurs, linksOf]) {
+  for (const fn of [standIn, readChecks, fieldsOf, findButton, isWall, hasCheck, bringUp, askForBox, isOurs, isRefused, linksOf]) {
     assert.doesNotMatch(fn.toString(), /\bimport\b|\brequire\(/);
     assert.doesNotThrow(() => new Function(`return (${fn})`));
   }
@@ -118,27 +119,31 @@ const wanted = { kind: 'turnstile', sitekey: '0x4', action: 'submit', cdata: '',
 const site = 'https://tools.example', form = `${site}/submit`, robots = `${site}/robots.txt`, front = `${site}/`;
 
 /**
- * A site as somebody finds it who isn't signed in. For each path: `box`, what comes of the check there (`drawn`, `passed`, `failed`,
- * `no`, or nothing in time); `barred`, the page forbids what the check needs; `frame: false`, its box stays empty; `silent`, it has none to show; `late`, it shows after that many looks at it; `own`, the site's
- * own widget of this check, showing its `box` or only `there`, or its frames' addresses; `status`; `to`, where the site sends them; `wall`; `down`; `drops`,
- * the page puts its own address back; `moves`, it loads once more as it starts; and `links`. A path it doesn't have is a 404.
+ * A site as somebody finds it who isn't signed in. A path it doesn't have is a 404. For each path:
+ * - `box`: what comes of the check there (`drawn`, `passed`, `failed`, `no`, or nothing in time), and `then`: what it says later;
+ * - `barred`: the page forbids what the check needs; `refused`: the box says that its key doesn't belong here;
+ * - `frame: false`: the box stays empty; `silent`: there is none to show; `late`: it shows after that many looks at it;
+ * - `own`: the site's own widget of this check, showing its `box`, a `compact` one or only `there`, or its frames' addresses;
+ * - `status`, `wall`, `down`; `to`: where the site sends them; `drops`: the page puts its own address back; `moves`: it loads
+ *   once more as it starts; `takes`: how long it needs to open, on the `clock`; and `links`.
  */
-function fakeSite(paths) {
+function fakeSite(paths, clock = { time: 0 }) {
   let at = 'about:blank', own = {}, looks = 0, sized = 0;
   const main = { isDetached: () => false, url: () => at };
   const widget = (ours, size, address = 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/ov2/av0/rch/x1/0x4/auto/fbE/new/normal') => ({
-    isDetached: () => false, url: () => address,
+    isDetached: () => false, url: () => address, evaluate: async (fn) => { assert.equal(fn, isRefused); return !!own.refused; },
     frameElement: async () => ({ evaluate: async (fn) => { assert.equal(fn, isOurs); return ours; }, boundingBox: async () => (ours && (sized += 1) <= (own.late ?? 0) ? null : size) }) });
-  const page = { opened: [], routes: 0, url: () => at, mainFrame: () => main, waitForTimeout: async () => {},
+  const page = { opened: [], routes: 0, url: () => at, mainFrame: () => main, waitForTimeout: async (ms) => { clock.time += ms; },
     frames: () => [main, ...(own.box === 'drawn' && own.frame !== false ? [widget(true, own.silent ? null : { width: 300, height: 65 })] : []),
       ...(Array.isArray(own.own) ? own.own.map((address) => widget(false, { width: 1280, height: 800 }, address))
-        : own.own ? [widget(false, own.own === 'box' ? { width: 300, height: 65 } : null)] : [])],
+        : own.own ? [widget(false, { box: { width: 300, height: 65 }, compact: { width: 150, height: 140 } }[own.own] ?? null)] : [])],
     route: async () => { page.routes += 1; }, unroute: async () => { page.routes -= 1; },
     goto: async (address) => {
       const { pathname, hash } = new URL(address);
       own = paths[pathname] ?? { status: 404 };
       looks = sized = 0;
       page.opened.push(pathname);
+      clock.time += own.takes ?? 0;
       if (own.down) throw new Error('page.goto: Timeout 12000ms exceeded.');
       at = (own.to ?? address.split('#')[0]) + (own.drops ? '' : hash);
       return { status: () => own.status ?? 200 };
@@ -149,7 +154,7 @@ function fakeSite(paths) {
       assert.equal(fn, askForBox);
       looks += 1;
       if (own.moves && looks === 2) throw new Error('Execution context was destroyed, most likely because of a navigation');
-      return { said: looks < 3 ? 'asked' : own.box ?? 'asked', barred: looks > 3 && !!own.barred, kept: at.includes('#oma=') };
+      return { said: looks < 3 ? 'asked' : (looks > 3 && own.then) || (own.box ?? 'asked'), barred: looks > 3 && !!own.barred, kept: at.includes('#oma=') };
     } };
   return page;
 }
@@ -173,7 +178,8 @@ test("the owner gets only pages on which OMA saw the site's box come up", async 
 
 test('a page where the bookmark would show nothing is no page for the owner', async () => {
   for (const [own, why] of [[forbids, 'the page keeps the script out'], [{ box: 'drawn', frame: false, barred: true }, 'the page keeps the box out'],
-    [{ box: 'no' }, "the check doesn't know this address"], [{}, 'nothing came in time'], [{ ...works, frame: false }, 'an empty box'],
+    [{ box: 'no' }, "the check doesn't know this address"], [{ ...works, then: 'no' }, 'it says so only after it drew its box'],
+    [{ ...works, refused: true }, 'or in the box itself, as reCAPTCHA does'], [{}, 'nothing came in time'], [{ ...works, frame: false }, 'an empty box'],
     [{ ...works, drops: true }, 'the page puts its own address back, and the bookmark needs what is behind the #'],
     [{ ...works, status: 404 }, 'there is no such page'], [{ ...works, to: 'https://id.example/login' }, 'another site, where the code is worth nothing']]) {
     assert.deepEqual((await look({ '/submit': own, '/robots.txt': forbids, '/': works })).pages, [front], why);
@@ -185,6 +191,7 @@ test("the site's own box on the form's page is the one the owner ticks", async (
   const shows = async (own) => { const seen = await look({ '/submit': own, '/robots.txt': forbids, '/': works }); return [seen.pages, seen.box]; };
   assert.deepEqual(await shows({ ...works, own: 'box' }), [[form, front], true]);
   assert.deepEqual(await shows({ ...works, own: 'there' }), [[form, front], false], 'an invisible one');
+  assert.deepEqual(await shows({ ...works, own: 'compact', drops: true }), [[form, front], true], 'a small box is one as well');
   // The site lets in only scripts it marked itself. Its own one is there, so the box works, and so does the bookmark.
   assert.deepEqual(await shows({ ...forbids, own: 'box' }), [[form, front], true]);
   // The bookmark takes a ticked box as it is, without what is behind the #.
@@ -244,6 +251,24 @@ test('only a page that is known to keep the check out counts against its site', 
   const refused = { page: fakeSite({}), url: form };
   await assert.rejects(desk().look({ ...refused, url: 'file:///etc/passwd', check: wanted }), { statusCode: 422 });
   await assert.rejects(desk().look({ ...refused, check: { kind: 'arkose' } }), { statusCode: 422 });
+});
+
+test('a page OMA had no time left to try is no reason to give up on its site', async () => {
+  const contact = `${site}/contact`, forbidsSlowly = { ...forbids, takes: 50000 };
+  for (const [paths, unsure] of [[{ '/submit': forbidsSlowly, '/robots.txt': forbids, '/': works }, [robots, front]],
+    [{ '/submit': forbids, '/robots.txt': forbids, '/': { ...forbidsSlowly, links: [contact] }, '/contact': works }, [contact]]]) {
+    const clock = { time: 0 }, handovers = createHandovers({ log: () => {}, probe: async () => ({}), now: () => clock.time });
+    const seen = await handovers.look({ page: fakeSite(paths, clock), url: form, check: wanted });
+    assert.deepEqual([seen.pages, seen.unsure], [[], unsure]);
+  }
+});
+
+test('a link to a page is followed whatever its address ends in, and one to a file is not', () => {
+  const links = ['https://tools.example/about', 'https://tools.example/submit.php?plan=free', 'https://www.tools.example/contact.html', 'https://tools.example/logo.png',
+    'https://tools.example/press.pdf', 'https://tools.example/feed.xml', 'https://tools.example/logout.php', 'https://other.example/submit', 'mailto:hi@tools.example'];
+  const found = vm.runInNewContext(`(${linksOf})(9)`, { document: { querySelectorAll: () => links.map((link) => new URL(link)) },
+    location: { hostname: 'www.tools.example' } });
+  assert.deepEqual([...found], ['https://tools.example/submit.php', 'https://www.tools.example/contact.html', 'https://tools.example/about']);
 });
 
 test('OMA never looks for longer than its own request takes', async () => {

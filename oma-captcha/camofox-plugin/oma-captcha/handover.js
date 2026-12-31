@@ -33,6 +33,7 @@ const BOX_TIMEOUT_MS = 10000;
 const SHOW_TIMEOUT_MS = 3000;
 const LOOK_MS = 40000;
 const LINKS_MOST = 4;
+const UNSURE_MOST = 3;
 const NAMED_TIMEOUT_MS = 1500;
 const TEXT_MAX = 1500;
 // The stand-in's own words on the page, which change as the code comes: no part of what the site says.
@@ -449,11 +450,18 @@ export function isOurs(frame) {
   return false;
 }
 
+/** Whether a check says in its own box that its key doesn't belong to this site, as reCAPTCHA does (self-contained). */
+export function isRefused() {
+  return !!document.querySelector('.rc-anchor-error-message');
+}
+
 /** The other pages of its site that this one links to, those that often have a check first (self-contained). */
 export function linksOf(most) {
-  const found = new Set(), often = /log-?in|sign-?(?:in|up)|register|join|submit|contact/i;
+  const found = new Set(), often = /log-?in|sign-?(?:in|up)|register|join|submit|contact/i, bare = (name) => name.replace(/^www\./, '');
+  const files = /\.(?:png|jpe?g|gif|svg|webp|avif|ico|pdf|zip|gz|dmg|exe|css|js|json|xml|rss|txt|md|csv|mp[34]|webm|mov|docx?|xlsx?|pptx?)$/i;
   for (const { protocol, hostname, origin, pathname } of document.querySelectorAll('a[href]')) {
-    if (/^https?:$/.test(protocol) && hostname === location.hostname && !/\.\w{2,5}$|(?:log|sign)-?out/i.test(pathname)) found.add(origin + pathname);
+    if (!/^https?:$/.test(protocol) || bare(hostname) !== bare(location.hostname)) continue;
+    if (!files.test(pathname) && !/(?:log|sign)-?out/i.test(pathname)) found.add(origin + pathname);
   }
   return [...found].sort((a, b) => often.test(b) - often.test(a)).slice(0, most);
 }
@@ -733,11 +741,17 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
         const el = await frame.frameElement().catch(() => null), mine = await el?.evaluate(isOurs).catch(() => undefined);
         if (mine === undefined) continue;                                     // gone meanwhile
         const size = BOXES[kind].test(frame.url()) ? await el.boundingBox().catch(() => null) : null, whose = mine ? 'ours' : 'theirs';
-        here[whose] = size?.width >= 200 && size.height >= 50 ? 'box' : here[whose] || 'there';
+        here[whose] = size?.width >= 100 && size.height >= 50 ? 'box' : here[whose] || 'there';  // a compact one is 150 wide
       }
       return here;
     }
     const shown = ({ ours, theirs }) => ours === 'box' || theirs === 'box';
+    async function refused() {
+      for (const frame of page.frames()) {
+        if (FRAMES[kind].test(frame.url()) && frame.url().includes(check.sitekey) && await frame.evaluate(isRefused).catch(() => false)) return true;
+      }
+      return false;
+    }
 
     async function comesUp(address) {
       const opened = await page.goto(`${bare(address)}#oma=look`, { waitUntil: 'domcontentloaded', timeout: OPEN_TIMEOUT_MS }).catch(() => null);
@@ -759,14 +773,17 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
       if (!check.score) shows = await until(page, SHOW_TIMEOUT_MS, async () => shown(await widgets())) || shows;
       const { theirs } = await widgets();
       if (address === url) box = theirs === 'box';
-      if (theirs !== 'box' && !(await ask())?.kept) return 'no';
+      const { said, kept } = await ask() ?? {};
+      // A key that doesn't belong here gets its box drawn first, and the check says so a moment later.
+      if ((theirs !== 'box' && (said === 'no' || !kept)) || await refused()) return 'no';
       // The site shows them another page there, such as its sign-in: one that asks for nothing is easier.
       return new URL(page.url()).pathname === new URL(address).pathname ? 'yes' : 'elsewhere';
     }
 
     async function tryOut(address, enough) {
-      if (seen.has(bare(address)) || found.yes.length >= enough || now() > end) return;
+      if (seen.has(bare(address)) || found.yes.length >= enough) return;
       seen.add(bare(address));
+      if (now() > end) return void found.unsure.push(address);                // no time for it says nothing about the page
       found[await comesUp(address)].push(address);
       links.push(...await page.evaluate(linksOf, LINKS_MOST).catch(() => []));
     }
@@ -774,7 +791,7 @@ export function createHandovers({ log, probe, now = Date.now, makeId = () => cry
     // Some sites let a check in only where they use it, such as their contact page.
     if (!found.elsewhere.length) for (const address of links.slice()) await tryOut(address, 1);
     const pages = [...found.yes, ...found.elsewhere].slice(0, 2);
-    return { pages, box: box && pages[0] === url, silent: pages.length > 0 && !shows, unsure: found.unsure };
+    return { pages, box: box && pages[0] === url, silent: pages.length > 0 && !shows, unsure: found.unsure.slice(0, UNSURE_MOST) };
   }
 
   /** What the page says now, for the agent that carries on from it. */

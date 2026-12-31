@@ -264,6 +264,10 @@ test("an owner who saw no box on any page hears what hides it, and can go on wit
     assert.deepEqual([page, again], [tickAddress(opened.pages[1], check), true]);
     assert.match(text, /came up there for OMA.*ad blocker.*Shields.*open the page again.*Skip/);
   }
+  // They ticked another box on the only page: it is that page again, and the words say so.
+  const other = next([only], only.pages[0], { recaptcha: code })!;
+  assert.deepEqual([other.page, other.again], [tickAddress(only.pages[0], check), true]);
+  assert.match(other.text, /another box than the one OMA needs\. Open the page again/);
   // Nobody knows that it works there when the site kept OMA out.
   const guessed = next([{ ...opened, tried: false }], opened.pages[1])!;
   assert.match(guessed.text, /couldn’t try.*ad blocker.*Skip/);

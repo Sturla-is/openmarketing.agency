@@ -139,6 +139,11 @@ def _to_bring_up(check: dict) -> dict:
             **{key: check.get(key) is True for key in ("enterprise", "invisible", "score")}}
 
 
+def _guess(url: str) -> list[str]:
+    """The pages for a check nobody could try: a plain one, then its own."""
+    return list(dict.fromkeys([urljoin(url, _PLAIN), url]))
+
+
 def where(home: Path, campaign_id: str, url: str, check: dict, *, refused: bool = False) -> dict:
     """The ``pages`` of the site the owner can pass this check on, the best one first, and whether that one shows its ``box``.
 
@@ -153,7 +158,7 @@ def where(home: Path, campaign_id: str, url: str, check: dict, *, refused: bool 
             seen = browser.post(f"/tabs/{browser.new_tab()}/captcha/handover/look", {"url": url, "check": _to_bring_up(check)})
     except (LiveBrowserError, OSError, KeyError) as error:
         _LOG.info("Nobody could look at the page for the owner's tick: %s", type(error).__name__)
-        seen = {"unsure": [urljoin(url, _PLAIN), url]}
+        seen = {"unsure": _guess(url)}
     tried = bool(seen.get("pages"))
     pages = list(seen.get("pages") or seen.get("unsure") or [])
     if refused:
@@ -164,8 +169,7 @@ def where(home: Path, campaign_id: str, url: str, check: dict, *, refused: bool 
 def on_site(step: dict) -> dict:
     """What the owner's browser needs for a step: the ``pages``, ``box`` and ``tried`` of ``where``, and the ``check`` itself."""
     check = step["check"]
-    page = check.get("at") or step["url"]
-    return {"pages": step.get("pages") or [urljoin(page, _PLAIN), page], "box": step.get("box") is True,
+    return {"pages": step.get("pages") or _guess(check.get("at") or step["url"]), "box": step.get("box") is True,
             "tried": step.get("tried") is True, "check": _to_bring_up(check)}
 
 
@@ -228,8 +232,8 @@ def ask(home: Path, campaign_id: str, directory: Path, task_id: str, run_id: int
     if not ways["pages"]:
         return {"status": "no_page", "message": NO_PAGE.format(site=site_of(check.get("at") or url))}
     silent = ways.pop("silent")
-    if check["kind"] == "turnstile" and ways["tried"]:
-        check["invisible"] = silent  # its key decides that, whatever the page asks for, and OMA has just seen it
+    if check["kind"] == "turnstile":
+        check["invisible"] = ways["tried"] and silent  # its key decides that, whatever the page asks for, so only a try tells
     publications.save_browser_step(directory, task_id, {
         "kind": KIND, "url": url, **ways, "reason": reason, "asked_at": publications._now(), "run_id": run_id,
         "check": {key: check.get(key) for key in _CHECK}})
