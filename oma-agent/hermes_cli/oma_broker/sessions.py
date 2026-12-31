@@ -53,7 +53,8 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # What a play's rules have the team keep beside the campaign's own records: single files, then folders.
 _PLAYS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "founder-posts": (("voice.md",), ()),
-    "product-social": (("product-facts.md", "post-log.md", "reply-log.md", "trends.md", "brand-voice.md"), ("generated", "look")),
+    "product-social": (("product-facts.md", "post-log.md", "reply-log.md", "trends.md", "brand-voice.md", "take-ledger.md"),
+                       ("generated", "look")),
     "ugc": (("product-facts.md", "post-log.md", "reply-log.md", "trends.md", "brand-voice.md", "take-ledger.md"), ("generated", "look")),
     "buying-intent-listening": ((), ("listening",)),
     "technical-seo-sweep": ((), ("site-health",)),

@@ -1,13 +1,13 @@
 ---
 name: story-video
-version: 4
+version: 5
 description: >-
   Makes a short story film (vertical, up to 60 s) with one to three characters, a problem, a turn and an
   ending, by a video tool or drawn in code, in which the brand's product or service helps. It does not post.
 humanize: false
 ---
 
-# Story video (v4)
+# Story video (v5)
 
 A small film with somebody in it. They want something, it goes wrong, the product or service helps, and the ending makes people smile.
 
@@ -21,9 +21,9 @@ A small film with somebody in it. They want something, it goes wrong, the produc
 | Look | One style, said once in the prompt: soft 3D animation, stop motion, paper, or live action with made-up people | Flat shapes |
 
 1. **One sheet for the characters:** the writer makes one picture of each character, from the front, whole, on a plain ground, and looks at it. These pictures and 1 to 4 real photos of the product are the references.
-2. **One prompt for the whole story,** shot by shot, with the beats of the script: the style, the characters and the place once at the start, then what happens in each shot, and what the face shows. The turn gets the longest shot. The storyteller, the words on screen, the music and the last shot are in it too ([The prompt is the whole script](../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script)). In an animated film the characters don't speak: only the storyteller does. In live action people say a few short lines themselves, and the prompt can be [a story in plain sentences](../../oma/oma-campaigns/references/generated-video.md#two-ways-to-ask-for-it). The video maker sends it.
-3. **The check, shot by shot,** from the picture sheet: the same characters from start to end, hands and faces whole, the product as in the photos, every word as in the script. The transcript matches the lines. A wrong shot is cut out or made once more.
-4. **The finish** is one command, `finish_film.py` ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)): it makes the cover and keeps the tool's own sound. The small logo and the last card are the tool's, which gets them [as references](../../oma/oma-campaigns/references/generated-video.md#the-brand-goes-in-as-a-reference): `--brand` adds only what it missed. The real photo or screen before the ending: ask for the product from its photos in that shot. Must a real screen or clip go in full frame, or did the tool's words or voice fail: make a small Cinetic film with step 3, without `rig.tsx`, with the tool's film as `<Footage>`, the words, `<Music>` and the last line. `lay_voice.py` then lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. Both ways end with the check and `CREDITS.md` of step 8, and step 9.
+2. **One prompt for the whole story,** shot by shot, with the beats of the script: the style, the characters and the place once at the start, then what happens in each shot, and what the face shows. The turn gets the longest shot, large and in the picture: what helps is opened, put on or handed over, and doesn't just appear after a cut. The storyteller, the music and the last shot are in it too ([The prompt is the whole script](../../oma/oma-campaigns/references/generated-video.md#the-prompt-is-the-whole-script)). In an animated film the characters don't speak: only the storyteller does. In live action people say a few short lines themselves, and the prompt can be [a story in plain sentences](../../oma/oma-campaigns/references/generated-video.md#two-ways-to-ask-for-it). The video maker sends it.
+3. **The check, shot by shot,** from the picture sheet: the same characters from start to end, hands and faces whole, the product as in the photos and in no pose, length or side that they don't show, and no letters or logos from the tool. The transcript matches the lines. A wrong shot is cut out or made once more.
+4. **The finish** is one command, `finish_film.py` ([how](../../oma/oma-campaigns/references/generated-video.md#checking-and-finishing-it)): it lays on the small logo and the last card, and keeps the tool's own sound. Then come the words on screen, and the check of the [first two seconds](../../oma/oma-campaigns/references/generated-video.md#the-first-two-seconds). The tool draws [none of the three](../../oma/oma-campaigns/references/generated-video.md#logo-words-and-card-go-on-in-the-finish). The real photo or screen before the ending: ask for the product from its photos in that shot. Must a real screen or clip go in full frame, or did the tool's voice fail: make a small Cinetic film with step 3, without `rig.tsx`, with the tool's film as `<Footage>`, the words, `<Music>` and the last line. `lay_voice.py` then lays the lines over `out/main.mp4` and writes `video.mp4` ([Making the voice](../../oma/oma-campaigns/references/video-types.md#making-the-voice)). It takes the place of `voice.py`, which is for drawn mouths. Both ways end with the check and `CREDITS.md` of step 8, and step 9.
 
 ## When to use it
 - The product solves a problem that everybody knows, and you can tell it in two sentences.

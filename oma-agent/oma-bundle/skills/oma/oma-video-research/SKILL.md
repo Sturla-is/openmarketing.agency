@@ -1,7 +1,7 @@
 ---
 name: oma-video-research
 description: Find short videos that beat their creator's usual views on TikTok, Reels and YouTube, watch them, and turn what works into video ideas for the brand.
-version: 0.1.0
+version: 0.2.0
 author: Open Marketing Agency (OMA)
 license: MIT
 platforms: [linux, macos, windows]
@@ -18,7 +18,7 @@ Answer questions such as "which videos work in our trade now, and what should we
 ## When to Use
 
 - The owner wants video ideas, rising formats, openings that work, or to know why one video took off.
-- For a known competitor's posts and ads, use `oma-creatives`. A campaign's scout uses this skill too: `references/trend-scouting.md` of `oma-campaigns` says how often, which way and how much it may spend, and it wins over this file.
+- Which videos of the competitors did best: `--competitors`. For a full record of one competitor's posts and ads, use `oma-creatives`. A campaign's scout uses this skill too: `references/trend-scouting.md` of `oma-campaigns` says how often, which way and how much it may spend, and it wins over this file.
 
 ## Prerequisites
 
@@ -51,6 +51,7 @@ Then, in both: `python3 -I <script> watch <folder> <id> <id> <id> --speech`
 | `--budget` | `cell`: the most the run may cost, in dollars | 0.50 |
 | `--reads` | `find`: the file behind the cell's link | The free way |
 | `--creators`, `--creator` | `find`: TikTok handles, from a file with one a line, or one by one | No creators |
+| `--competitors` | A file with one TikTok, Instagram or YouTube profile link a line. `cell` reads TikTok and Reels, `find` reads Shorts, and TikTok in the free way. Give it to both. Their lines say `COMPETITOR`; they count from 1,000 views and for 90 days | No competitors |
 | `--tag` | `find`: a TikTok tag. Its best-known videos are old: it finds creators, and their newest videos are read | |
 | `--days`, `--min-views` | How old a video may be, and the fewest views. The same in `cell` and `find` | 90, 10000 |
 | `--times` | How many times the creator's usual views | 3 |

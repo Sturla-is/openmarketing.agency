@@ -24,6 +24,7 @@ Version: presenter, label "AI presenter" from the first frame to the last
 | 3 | Glass: lid off, then heat it | a hand sets the glass box in the microwave | take-box-microwave |
 | 4 | Steel: for a full backpack | the steel box slides in beside a book | take-box-backpack |
 | 5 | Both hold 900 ml | the same soup goes into both | clip-box-soup |
+Words at: 1 the wall above both boxes; 2 the wall above the scale; 3 the microwave's door frame, above; 4 the backpack's plain flap; 5 the table above
 Spoken:
 1 (3 s): Steel or glass? Both hold the same.
 2 (3 s): Steel weighs less than half.

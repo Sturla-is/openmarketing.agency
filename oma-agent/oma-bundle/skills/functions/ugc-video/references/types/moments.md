@@ -25,6 +25,7 @@ Version: hands, words only
 | 4 | Three steps of light | the lamp at each step, side by side | photo-lamp-steps |
 | 5 | 22:00 One more page | the hand clips it on the headboard over a book | take-lamp-bed |
 | 6 | 20 hours on one charge | the port at the back, close | photo-lamp-port |
+Words at: every beat the plain wall above the lamp
 Spoken: nobody, each beat 3 s
 Use: beat 5, take-lamp-bed
 Closing: Where would you clip it? + lamps.example

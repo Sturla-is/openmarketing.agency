@@ -53,7 +53,7 @@ TOP_REQUIRED = [
     "requires", "roster", "deliverables", "jobs", "kpis", "limits", "slots", "kickoff",
     "plan", "rules",
 ]
-TOP_OPTIONAL = ["notice", "tools", "integration_groups", "questions", "flow", "pairs_with", "based_on", "example", "ideas", "results"]
+TOP_OPTIONAL = ["notice", "offered", "tools", "integration_groups", "questions", "flow", "pairs_with", "based_on", "example", "ideas", "results"]
 NOTICE_LENGTH = 160
 FITS_KEYS = {"product_types", "stages", "best_when", "avoid_when"}
 REQUIRE_KEYS = {"channel", "mode", "fallback", "optional", "note"}
@@ -398,6 +398,8 @@ def _load_play_manifest(pid: str, info: dict, where: str, rep: Report):
     for key in ("name", "summary", "outcome", "time_to_signal"):
         if key in data and not nonempty_str(data[key]):
             rep.err(where, f"{key} must be a non-empty string")
+    if not isinstance(data.get("offered", True), bool):
+        rep.err(where, "offered must be true or false")
     notice = data.get("notice")
     if "notice" in data and not (nonempty_str(notice) and len(notice) <= NOTICE_LENGTH and "\n" not in notice.strip()):
         rep.err(where, f"notice must be one line of 1 to {NOTICE_LENGTH} characters")
@@ -965,7 +967,7 @@ def validate_play(pid: str, info: dict, vocab: dict, rep: Report, skill_ids):
 
 def build_catalog(valid: dict, plays: dict, vocab) -> dict:
     entries = []
-    for pid in sorted(valid):
+    for pid in sorted(pid for pid, data in valid.items() if data.get("offered", True)):
         entry = play_entry(pid, valid[pid], plays[pid], vocab)
         entry.pop("source")
         entry["path"] = f"plays/{pid}/play.yaml"
@@ -1222,7 +1224,8 @@ def cmd_list(args) -> int:
     entries = []
     for pid, info in plays.items():
         data = load_yaml(info["dir"] / "play.yaml", rep, f"{info['rel']}/play.yaml")
-        if isinstance(data, dict):
+        # A play that is no longer offered stays readable for the campaigns made from it.
+        if isinstance(data, dict) and data.get("offered", True):
             entries.append(play_entry(pid, data, info, vocab))
     if args.json:
         print(json.dumps({"home": str(home) if home else None, "plays": entries,

@@ -24,6 +24,7 @@ Version: hands, voice-over
 | 3 | Pour it in slowly | a thin stream goes into the spout | take-pot-fill |
 | 4 | Red float up? Stop | the red float rises to the line | clip-pot-float |
 | 5 | Full is 0.8 litres | the plant stands green on its shelf | photo-pot-shelf |
+Words at: 1 to 4 the wall above the pot; 5 the wall beside the shelf
 Spoken:
 1 (3 s): Water from the top just runs off.
 2 (3 s): It goes into the spout down here.
@@ -40,7 +41,7 @@ Closing: Is your pot full? + pots.example
 
 ## Variations
 - **Open on the right way:** the stream in the spout, "Down here, not up there".
-- **Open on the riddle:** the spout, very close, "What is this hole for?"
+- **Open on the riddle:** a finger comes in and points at the spout, very close, "What is this hole for?"
 
 ## Mistakes
 - "Stop doing this!" over something that does no harm.

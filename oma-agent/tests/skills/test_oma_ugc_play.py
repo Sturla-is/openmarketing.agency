@@ -1,4 +1,5 @@
-"""The `ugc` play: creator-style product videos with several openings tested against each other."""
+"""The `ugc` play: creator-style product videos. It is not offered for new campaigns any more: `product-social` makes these
+videos. Campaigns made from it still read its rules, so they have to hold together."""
 
 import json
 import os
@@ -55,6 +56,21 @@ def test_the_play_validates(tmp_path):
     assert result.returncode == 0 and answer["errors"] == [] and answer["warnings"] == [], result.stdout
 
 
+def test_no_new_campaign_is_offered_the_play_and_old_ones_still_find_it(tmp_path):
+    def plays(*command):
+        result = subprocess.run(
+            [sys.executable, str(CAMPAIGNS / "scripts/plays.py"), *command, "--home", str(tmp_path), "--json"],
+            capture_output=True, text=True, timeout=60, check=False, env={**os.environ, "PYTHONPATH": str(SKILLS.parents[1])})
+        assert result.returncode == 0, result.stdout
+        return json.loads(result.stdout)
+
+    offered = {play["id"] for play in plays("list")["plays"]}
+    catalog = yaml.safe_load((CAMPAIGNS / "plays/catalog.yaml").read_text(encoding="utf-8"))
+    assert "product-social" in offered and "ugc" not in offered
+    assert {play["id"] for play in catalog["plays"]} == offered
+    assert Path(plays("show", "ugc")["rules_md"]) == FOLDER / "rules.md"
+
+
 def test_only_the_role_that_reads_nothing_from_strangers_has_a_terminal():
     maker = ROLES["video-maker"]
     assert maker["untrusted_input"] is False and not maker.get("reads")
@@ -78,7 +94,7 @@ def test_the_scout_hands_over_ideas_inside_its_caps_and_nothing_waits_for_it():
 
     rules = _section("The scout's list")
     guide = (CAMPAIGNS / "references/trend-scouting.md").read_text(encoding="utf-8")
-    assert "trend-scouting.md#for-ugc)" in rules and "GETANYAPI_TIKTOK_TOP_ADS_SEARCH" in _section("For UGC", guide)
+    assert "trend-scouting.md#for-creator-style-videos)" in rules and "GETANYAPI_TIKTOK_TOP_ADS_SEARCH" in _section("For creator-style videos", guide)
     assert "trend-scouting.md#two-scouts-in-one-brand)" in rules
     shared, alone, first = (LIMITS[f"max_trend_usd_{name}"] for name in ("per_scan_with_a_shared_list", "per_scan", "first_research"))
     assert 0 < shared < alone < first

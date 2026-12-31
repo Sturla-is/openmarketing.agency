@@ -46,6 +46,9 @@ FRESH = 2  # days in which a TikTok still collects its views, so it says little 
 SHORTS = 30  # the newest Shorts of a channel that say what is usual there
 NEWEST = 20  # the newest videos of a creator in --reads that say what is usual there
 SHOWN = 120
+COMPETITOR_VIEWS = 1000  # the fewest views of a competitor's video: many are small, and only their own usual views count
+COMPETITOR_DAYS = 90
+COMPETITOR_SHORTS = 5  # the most Shorts of one competitor whose own page is opened
 WINDOWS = (1, 7, 30, 90, 180)  # the days TikTok's search can be narrowed to
 TIKTOK_CLIPS = re.compile(r"(^|\.)(tiktok(cdn(-[a-z0-9]+)?|v(-[a-z0-9]+)?)?|byteoversea|ibytedtos)\.com$")
 REEL_CLIPS = re.compile(r"(^|\.)(cdninstagram\.com|fbcdn\.net)$")
@@ -254,10 +257,26 @@ def handles(names):
     return list(found.values())
 
 
+def profiles(path):
+    """The competitors' accounts by platform, from a file with one profile link a line."""
+    found = {"tiktok": [], "instagram": [], "youtube": []}
+    for text in path.read_text(encoding="utf-8").splitlines() if path else []:
+        text = text.split("#")[0].strip()
+        link = re.match(r"(?:https?://)?(?:www\.|m\.)?(tiktok|instagram|youtube)\.com/((?:(?:channel|c|user)/)?@?[\w.-]+)", text)
+        if link:
+            platform, name = link.groups()
+            name = name if platform == "youtube" else name.lstrip("@")
+            if name.lower() not in (known.lower() for known in found[platform]):
+                found[platform].append(name)
+        elif text:
+            print(f"Not a TikTok, Instagram or YouTube profile link, left out: {text[:60]}", file=sys.stderr)
+    return found
+
+
 def read_before(path, now):
     try:
         reads = json.loads(path.read_text(encoding="utf-8"))
-        return beside_their_creators(reads["videos"], reads["accounts"], now), {key: reads[key] for key in ("calls", "cost_usd", "failed")}
+        return beside_their_creators(reads["videos"], reads["accounts"], now), {key: reads[key] for key in ("calls", "cost_usd", "failed", "accounts")}
     except (OSError, *ODD):
         raise SystemExit(f"{path} isn't the file that the cell's link gives") from None
 
@@ -314,23 +333,52 @@ def find(args, web, now):
     people = [*args.creator, *(args.creators.read_text(encoding="utf-8").splitlines() if args.creators else [])]
     for videos, _ in each("TikTok tags", lambda tag: tiktok_list(web, f"tag/{quote(tag.lstrip('#'))}"), args.tag):
         people += [video.get("authorUniqueId") or "" for video in videos]
-    people = handles(people)
+    rivals = profiles(args.competitors)
+    already = {name.lower() for name in reads.get("accounts", {})}  # the paid reads have them
+    for name in rivals["instagram"]:
+        if f"instagram:{name.lower()}" not in already:
+            failed.append(f"Instagram @{name}: a competitor that only the paid reads can show")
+    known = {name.lower() for name in rivals["tiktok"]}
+    people = handles([*people, *(name for name in rivals["tiktok"] if f"tiktok:{name.lower()}" not in already)])
+    hits = []
+    for listed in each("YouTube competitors", lambda name: shorts_at(web, f"https://www.youtube.com/{name}/shorts?hl=en&gl=US", f"YouTube {name}"), rivals["youtube"]):
+        listed = [short for short in listed if short[0] not in shorts]
+        steps["videos_seen"] += len(listed)
+        good = []
+        for short in listed:
+            _, often = verdict(short[2], [other[2] for other in listed if other[0] != short[0]][:SHORTS])
+            why = ("too_few_views" if short[2] < min(args.min_views, COMPETITOR_VIEWS) else "too_little_to_compare" if often is None
+                   else "usual_for_the_creator" if often < args.times else None)
+            if why:
+                steps[why] += 1
+            else:
+                good.append(short)
+        good.sort(key=lambda short: -short[2])
+        steps["not_checked"] += len(good[COMPETITOR_SHORTS:])
+        hits += good[:COMPETITOR_SHORTS]
+    checked += [{**item, "competitor": True} for item in each("Competitors' Shorts", check, hits)]
     tiktoks = [item for items in each("TikTok creators", lambda name: creator_tiktoks(web, name, now), people) for item in items]
     pool.shutdown()
+    for item in tiktoks:
+        if item["creator"].lstrip("@").lower() in known:
+            item["competitor"] = True
     here = {item["id"] for item in searched}
     tiktoks = [item for item in tiktoks if item["id"] not in here]
     steps["videos_seen"] += len(tiktoks) + len(here)
     failed += reads.get("failed", [])
 
-    kept, oldest = [], (now - dt.timedelta(days=args.days)).date().isoformat()
+    kept = []
     for item in checked + tiktoks + searched:
-        why = ("too_old" if item["posted"] < oldest else "views_hidden" if item["views"] is None else "too_few_views" if item["views"] < args.min_views
+        # A competitor is often small, and what worked for it stays useful longer.
+        days, least = (max(args.days, COMPETITOR_DAYS), min(args.min_views, COMPETITOR_VIEWS)) if item.get("competitor") else (args.days, args.min_views)
+        oldest = (now - dt.timedelta(days=days)).date().isoformat()
+        why = ("too_old" if item["posted"] < oldest else "views_hidden" if item["views"] is None else "too_few_views" if item["views"] < least
                else "not_checked" if not item.get("creator_read", True) else "too_little_to_compare" if item["times"] is None else "usual_for_the_creator" if item["times"] < args.times else "kept")
         steps[why] += 1
         if why == "kept":
             kept.append({key: value for key, value in item.items() if key not in ("boards", "clip", "cover", "creator_read")})
     kept.sort(key=lambda item: -item["times"])
-    asked = {"search": args.search, "tag": args.tag, "tiktok_creators": people, "days": args.days, "times": args.times,
+    asked = {"search": args.search, "tag": args.tag, "tiktok_creators": people, "competitors": rivals, "days": args.days, "times": args.times,
              "min_views": args.min_views}
     way = "getanyapi" if args.reads else "free"
     paid = {"paid_reads": reads["calls"], "cost_usd": reads["cost_usd"]} if reads else {}
@@ -340,12 +388,13 @@ def find(args, web, now):
 def line(item):
     text = " ".join(item["text"].split())[:110]
     liked = f", {100 * item['likes'] / item['views']:.1f}% liked" if item.get("likes") and item["views"] else ""
-    return f"{item['id']} {item['platform']} {item['creator']} {item['times']}x {item['views']} views{liked}{' AD' if item.get('paid') else ''} {item['posted']} | {text}"
+    return f"{item['id']} {item['platform']} {item['creator']} {item['times']}x {item['views']} views{liked}{' AD' if item.get('paid') else ''}{' COMPETITOR' if item.get('competitor') else ''} {item['posted']} | {text}"
 
 
 def cell(args):
     """The code for one call of Composio's workbench."""
-    want = {"search": list(dict.fromkeys(args.search)), "days": args.days, "min_views": args.min_views, "budget": args.budget, "accounts": args.accounts,
+    rivals = profiles(args.competitors)
+    want = {"search": list(dict.fromkeys(args.search)), "competitors": [[platform, name] for platform in ("tiktok", "instagram") for name in rivals[platform]], "days": args.days, "min_views": args.min_views, "budget": args.budget, "accounts": args.accounts,
             "window": next((days for days in WINDOWS if days >= args.days), 0), "seconds": 150, "file": "/mnt/files/video_reads.json"}
     return f"WANT = {want!r}\n" + (Path(__file__).resolve().parent / "getanyapi_cell.py").read_text(encoding="utf-8")
 
@@ -542,17 +591,20 @@ def main(argv=None, web=None, now=None):
     for command in (zero, one):
         command.add_argument("--days", type=int, default=90)
         command.add_argument("--min-views", type=int, default=10000)
+        command.add_argument("--competitors", type=Path, help="a file with one TikTok, Instagram or YouTube profile link a line")
     one.add_argument("--check", type=int, default=40, help="the most Shorts whose channel is opened, those with most views first")
     two = commands.add_parser("watch")
     two.add_argument("folder", type=Path)
     two.add_argument("videos", nargs="+", metavar="ID_OR_URL")
     two.add_argument("--speech", action="store_true", help="also write down what is said in the TikToks")
     args = parser.parse_args(argv)
+    if args.command != "watch" and args.competitors and not args.competitors.is_file():
+        parser.error(f"{args.competitors} is not there")
     if args.command == "cell":
         print(cell(args))
         return 0
-    if args.command == "find" and not (args.search or args.tag or args.creator or args.creators or args.reads):
-        parser.error("find needs --reads, a --search, a --tag, a --creator or --creators")
+    if args.command == "find" and not (args.search or args.tag or args.creator or args.creators or args.reads or args.competitors):
+        parser.error("find needs --reads, a --search, a --tag, a --creator, --creators or --competitors")
     if args.command == "find" and args.creators and not args.creators.is_file():
         parser.error(f"{args.creators} is not there")
     args.folder.mkdir(parents=True, exist_ok=True)

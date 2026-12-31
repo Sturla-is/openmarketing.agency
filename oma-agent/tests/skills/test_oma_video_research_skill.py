@@ -331,6 +331,50 @@ def test_a_video_from_the_reads_is_watched_by_its_id_and_keeps_its_numbers(tool,
     assert (seen["times"], seen["usual"], seen["clip"]) == (90.0, 1_000, "clip.mp4")
 
 
+def rivals_file(tmp_path, *lines):
+    path = tmp_path / "competitors.txt"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return str(path)
+
+
+def test_paid_reads_take_the_competitors_first_and_judge_them_by_their_own_views(tool, tmp_path, monkeypatch, capsys):
+    """A small competitor counts from 1,000 views and for 90 days. The same video from a stranger falls out."""
+    def answer(name, asked):
+        if asked.get("handle") == "Rival":
+            return [row("8001", 6_000, 60), *(row(str(200 + n), 500, n + 3) for n in range(12))], None
+        if asked.get("handle") == "rival.shop":
+            return [row("5", 9_000, 40, shortcode="RivalReel"), *(row(str(n), 700, n + 3, shortcode=f"r{n}") for n in range(12))], None
+        rows, error = paid_reads(name, asked)
+        return rows + ([row("9001", 6_000, 60, author="stranger")] if "SEARCH_KEYWORD" in name else []), error
+
+    file = rivals_file(tmp_path, "https://www.tiktok.com/@Rival?lang=en", "instagram.com/rival.shop/  # Reels", "tiktok.com/@rival")
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--days", "30", "--competitors", file)
+    handles = [arguments["handle"] for _, arguments in asked if "handle" in arguments]
+    assert set(handles[:2]) == {"Rival", "rival.shop"} and len(handles) == len(set(handles))
+    web = FakeWeb(tool, {})
+    code, result = run_find(tool, tmp_path, capsys, web, "--reads", str(tmp_path / "reads.json"), "--days", "30", "--competitors", file)
+    assert code == 0 and web.asked == [] and result["failed"] == [], "what was paid for is not read again"
+    assert {(v["id"], v.get("competitor", False)) for v in result["videos"]} == {("8001", True), ("RivalReel", True), ("7001", False)}
+    assert next(v for v in result["videos"] if v["id"] == "8001")["times"] == 12.0
+    steps = result["steps"]
+    assert steps["videos_seen"] == sum(count for step, count in steps.items() if step != "videos_seen")
+
+
+def test_the_free_way_reads_competitors_tiktoks_and_shorts_and_names_the_reels_it_cannot_see(tool, tmp_path, capsys):
+    usual = [(f"usual{i:06d}", f"Usual {i}, 1.2 thousand views - play Short") for i in range(12)]
+    web = FakeWeb(tool, {
+        "embed/@rival": tiktok("rival", [(20, 9_000), *((n + 3, 500) for n in range(11))]),
+        "youtube.com/@rival/shorts": shorts(("rivalshort1", "A hit, 9 thousand views - play Short"), *usual),
+        "shorts/rivalshort1": short_page("UCrival", 9_000), "channel/UCrival/shorts": channel(12)})
+    file = rivals_file(tmp_path, "https://www.tiktok.com/@rival", "https://www.youtube.com/@rival", "https://www.instagram.com/rival/", "a shop in town")
+    code, result = run_find(tool, tmp_path, capsys, web, "--competitors", file)
+    assert code == 0 and {v["platform"] for v in result["videos"]} == {"tiktok", "youtube"}
+    assert all(v["competitor"] and v["times"] >= 3 for v in result["videos"])
+    assert [line for line in result["failed"] if "Instagram @rival" in line]
+    steps = result["steps"]
+    assert steps["videos_seen"] == 25 == sum(count for step, count in steps.items() if step != "videos_seen")
+
+
 def test_the_budget_ends_the_reads_and_says_so(tool, tmp_path, monkeypatch, capsys):
     asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs", "--budget", "0.003")
     assert asked == [] and "the budget was used up" in shown
