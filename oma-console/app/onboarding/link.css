@@ -103,8 +103,6 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.flow-start-note strong { color: var(--ds-ink); }
-.flow-start-note .ds-quiet-link { margin-left: 4px; }
 .flow-start-error { color: var(--negative); font-weight: 600; }
 
 /* Files about the business: a paperclip at the start of the field, and a chip per file under it. */

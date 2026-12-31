@@ -8,7 +8,6 @@
 "use client";
 
 import { ArrowRight, FileText, Paperclip, X } from "lucide-react";
-import Link from "next/link";
 import { useActionState, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { submitProjectSetup, type ProjectSetupFormState } from "@/app/actions/project-setup";
@@ -27,12 +26,6 @@ const maxFiles = 10; // maxProjectFiles in lib/server/onboarding/project-setup.t
 /** A file given at onboarding, as the agent workspace saved it. */
 export type OnboardingFile = { id: string; name: string; size: number; type: string };
 type Upload = { key: string; name: string; size: number; status: "uploading" | "ready" | "failed"; error?: string; saved?: OnboardingFile };
-
-/** The host the link points at, or the owner/project path for a GitHub repository. */
-function domainOf(link: string) {
-  const clean = link.trim().replace(hasScheme, "").replace(/^www\./i, "").replace(/\/+$/, "");
-  return /^github\.com\//i.test(clean) ? clean : clean.split("/")[0];
-}
 
 export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetry }: {
   /** This Console runs inside the desktop app. */
@@ -57,7 +50,6 @@ export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetr
   const empty = !trimmed && !files.length;
   const start = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const business = described || (!trimmed && files.length > 0);
 
   // Enter sends, as in a one-line field; Shift+Enter starts a new line in a longer description.
   function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -145,13 +137,11 @@ export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetr
       </ul>}
       {error
         ? <p className="flow-start-note flow-start-error" id="project-link-error" role="alert">{error}</p>
-        : <p className="flow-start-note" id="project-link-hint" role={pending ? "status" : undefined}>
-          {pending ? <><span className="ds-live" aria-hidden="true" />Casting off for <strong>{business ? "your business" : domainOf(link) || "your brand"}</strong>
-            <Link href="/onboarding/progress" className="ds-quiet-link" data-tone="soft">Follow along</Link></>
-            : needsRetry ? "Your details are saved. Correct them if needed, then press Try again."
+        : <p className="flow-start-note" id="project-link-hint">
+          {needsRetry ? "Your details are saved. Correct them if needed, then press Try again."
             : !trimmed && files.length ? "OMA reads your files and looks for your public pages from them."
             : described ? "No website yet? That’s fine. OMA looks for your public profiles from this."
-            : "Free and open source · Takes about 15 minutes"}
+            : "Free and open source · Takes around 15 minutes"}
         </p>}
     </form>
   );

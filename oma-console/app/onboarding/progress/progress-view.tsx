@@ -18,7 +18,6 @@ import {
 } from "@/components/design-system";
 import { captureUsage } from "@/components/shell/product-analytics";
 import { MarkdownContent } from "@/components/documents/workspace-document";
-import { minutesLeft, researchRemaining, typicalMs, waitText } from "@/lib/onboarding/onboarding-eta";
 import type { CampaignPreview, Finding, FindingStep, MarketStat, PostPreview } from "@/lib/onboarding/onboarding-findings";
 import { mergeActivity, type FeedItem, type ResearchStep, type StepId } from "@/lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "@/lib/server/onboarding/onboarding-progress";
@@ -47,6 +46,12 @@ const reportTitle: Record<FindingStep, string> = {
 
 /** The steps that write the plan; the ones before them only find things out. */
 const planSteps: ReadonlySet<StepId> = new Set(["playbook", "campaigns"]);
+
+const minute = 60_000;
+/** Usual step lengths. They only pace the bar: a run can take far longer, so the page never says how long is left. */
+const typicalMs: Record<Exclude<StepId, "campaigns">, number> = {
+  brand: 4 * minute, market: 4 * minute, search: 6 * minute, posts: 3.5 * minute, playbook: 5 * minute,
+};
 
 const shownThoughts = 6;
 /** Beside the coffee card, which takes the room of the others. */
@@ -95,7 +100,6 @@ export function ProgressView({ initial, site, desktop = false }: {
   const steps = progress?.steps.length ? progress.steps : placeholderSteps;
   const done = steps.filter(({ state }) => state === "done").length;
   const name = progress?.brandName ?? site;
-  const left = progress?.phase === "researching" && now !== null ? researchRemaining(steps, now) : null;
   useTabTitle(ready ? `✓ Your plan is ready · ${name}` : `(${done}/${steps.length}) Researching ${name}`);
 
   const found = new Map((progress?.findings ?? []).map((finding) => [finding.step, finding]));
@@ -104,9 +108,9 @@ export function ProgressView({ initial, site, desktop = false }: {
 
   return (
     <DesktopMode.Provider value={desktop}><div className="flow-research-page" data-sail-in={sailing || undefined}>
-      <TopBar progress={progress} steps={steps} ready={ready} now={now} left={left} />
+      <TopBar progress={progress} steps={steps} ready={ready} now={now} />
       <div className="flow-research">
-        <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} left={left} site={site} />
+        <Thinking progress={progress} steps={steps} ready={ready} offline={offline} problem={problem} look={look} now={now} site={site} />
         <main id="main-content" tabIndex={-1} className="flow-board" aria-labelledby="flow-board-title">
           <h1 id="flow-board-title">{ready ? "Your marketing plan" : `Researching ${name}`}</h1>
           <ol className="flow-cards">
@@ -122,18 +126,17 @@ export function ProgressView({ initial, site, desktop = false }: {
   );
 }
 
-/** Leave, how far along the setup is, and how long is left. */
-function TopBar({ progress, steps, ready, now, left }: {
-  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null; left: number | null;
+/** Leave, and how far along the setup is. */
+function TopBar({ progress, steps, ready, now }: {
+  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null;
 }) {
   const done = steps.filter(({ state }) => state === "done").length;
   const running = steps.filter(({ state }) => state === "running" && now !== null);
   // The bar fills as the running steps near their usual length, and never claims to be finished.
   const fill = ready || !running.length ? 0 : Math.min(0.92, Math.max(0.04, running.reduce((sum, step) =>
     sum + (now! - (step.startedAt ?? now!)) / typicalMs[step.id === "campaigns" ? "playbook" : step.id], 0) / running.length));
-  const label = ready ? "Plan ready" : !progress || progress.phase === "starting" ? "About 15m"
-    : left === null ? (steps.some(({ state }) => state === "blocked") ? "Needs a look" : "")
-      : left < 45_000 ? "Almost done" : `${minutesLeft(left)}m remaining`;
+  const label = ready ? "Plan ready" : !progress || progress.phase === "starting" ? "Getting started"
+    : steps.some(({ state }) => state === "blocked") ? "Needs a look" : `${done} of ${steps.length} done`;
   const upcoming = ready ? 0 : Math.max(0, steps.length - done - 1);
   return (
     <header className="flow-topbar">
@@ -148,14 +151,14 @@ function TopBar({ progress, steps, ready, now, left }: {
         <span className="flow-meter-bar"><span style={{ "--fill": fill } as CSSProperties} /></span>
         {Array.from({ length: upcoming }, (_, index) => <span key={index} className="flow-meter-pill" />)}
       </div>
-      <span className="flow-topbar-left" role="status">{label}{label && <Zap size={17} fill="currentColor" strokeWidth={0} aria-hidden="true" />}</span>
+      <span className="flow-topbar-left" role="status">{label}<Zap size={17} fill="currentColor" strokeWidth={0} aria-hidden="true" /></span>
     </header>
   );
 }
 
 /** OMA's thoughts: what the research workers are doing, then what they found, then the way on. */
-function Thinking({ progress, steps, ready, offline, problem, look, now, left, site }: Lost & {
-  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null; left: number | null;
+function Thinking({ progress, steps, ready, offline, problem, look, now, site }: Lost & {
+  progress?: OnboardingProgress; steps: ResearchStep[]; ready: boolean; now: number | null;
   site: string;
 }) {
   const starts = steps.flatMap(({ startedAt }) => startedAt === null ? [] : [startedAt]);
@@ -181,7 +184,7 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, left, s
 
   return (
     <aside className="flow-think" aria-label="What OMA is doing" data-ready={ready || undefined}>
-      {waiting && <Coffee left={left} />}
+      {waiting && <Coffee />}
       <div className="flow-think-top">
         <p className="flow-think-head" data-ready={ready || undefined}>
           <span className="flow-think-dot" aria-hidden="true" />{ready ? "Plan ready" : "Thinking"}{time && <>&nbsp;&nbsp;·&nbsp;&nbsp;{time}</>}
@@ -209,8 +212,8 @@ function Thinking({ progress, steps, ready, offline, problem, look, now, left, s
   );
 }
 
-/** The wait is long enough for a coffee: how long is left, the same as in the top bar, beside a steaming cup. */
-function Coffee({ left }: { left: number | null }) {
+/** The wait is long enough for a coffee: a steaming cup, and that nobody has to sit and watch. */
+function Coffee() {
   return (
     <div className="flow-coffee">
       <span className="flow-coffee-cup" aria-hidden="true">
@@ -225,7 +228,7 @@ function Coffee({ left }: { left: number | null }) {
           </svg>
         ))}
       </span>
-      <p><strong>Grab a coffee.</strong> {waitText(left)}</p>
+      <p><strong>Grab a coffee.</strong> This takes a while. OMA keeps working if you leave this page.</p>
     </div>
   );
 }

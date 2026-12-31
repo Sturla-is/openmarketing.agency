@@ -76,6 +76,21 @@ test("the coffee card stands by while the research goes on by itself, and never 
   assert.equal(shown({ phase: "review", steps: [step("done")] }), false);
 });
 
+test("the research says how many steps are done, and never how long is left", (t) => {
+  stub(t, "server-only", {});
+  const { ProgressView } = require("../app/onboarding/progress/progress-view.tsx") as typeof import("../app/onboarding/progress/progress-view");
+  const shown = (fields: object) => renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: {} as never },
+    createElement(ProgressView, { site: "example.com", initial: {
+      phase: "researching", setupRun: "active", site: "example.com", brandName: null, feed: [], campaigns: [], steps: [], ...fields,
+    } as unknown as OnboardingProgress })));
+  const step = (id: string, state: string) => ({ id, label: id, state, now: "", startedAt: 1, completedAt: null, problem: "" });
+  const starting = shown({ phase: "starting" });
+  const running = shown({ steps: [step("brand", "done"), step("market", "running"), step("posts", "waiting")] });
+  assert.match(starting, /Getting started/);
+  assert.match(running, />1 of 3 done</);
+  for (const html of [starting, running]) assert.doesNotMatch(html, /\d+ ?m(in|inutes)?\b|remaining/);
+});
+
 test("the campaigns card names every campaign of the plan, in its order", (t) => {
   stub(t, "server-only", {});
   const { ProgressView } = require("../app/onboarding/progress/progress-view.tsx") as typeof import("../app/onboarding/progress/progress-view");
