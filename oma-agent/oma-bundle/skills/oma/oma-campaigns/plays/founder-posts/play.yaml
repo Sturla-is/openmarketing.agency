@@ -1,5 +1,5 @@
 id: founder-posts
-version: 35
+version: 36
 name: Founder Posts on LinkedIn and X
 summary: Turn the founder's weekly material (what shipped, a number, a story, an opinion) into posts in the founder's own voice on LinkedIn and X, approved under the campaign's OMA approval mode and published through OMA. Answer the comments in the first hours, bring leads to the founder, and count signups each week.
 ideas: [43, 51, 52]
@@ -46,6 +46,13 @@ questions:
       - {id: linkedin-7, label: 7 a week (1 a day)}
       - {id: linkedin-10, label: 10 a week (2 a weekday)}
       - {id: linkedin-14, label: 14 a week (2 a day)}
+  - id: outside-comments
+    ask: Will you post comments on other people’s posts? OMA finds the posts and writes the comments.
+    options:
+      - {id: "no", label: "No"}
+      - {id: comments-5, label: "5 a day, about 5 minutes"}
+      - {id: comments-10, label: "10 a day, about 10 minutes"}
+      - {id: comments-20, label: "20 a day, about 20 minutes"}
   - id: visits
     ask: How do you count visits to your site?
     options:
@@ -73,12 +80,12 @@ roster:
     untrusted_input: true
     skills: [content-pillars, content-calendar, analytics-and-reporting, voice-builder, weekly-review]
   - role: writer
-    does: Writes each planned post by calling its pinned function (x-post, x-thread or linkedin-post) with the plan's job, angle and material, runs the gates, sends a failed draft back once with the reason, and saves the pick as an OMA publication with the second draft attached. Answers the comments that the orchestrator sends from its activity cards with the comment-reply function, and catches any that the watchers missed in a daily check.
+    does: Writes each planned post by calling its pinned function (x-post, x-thread or linkedin-post) with the plan's job, angle and material, runs the gates, sends a failed draft back once with the reason, and saves the pick as an OMA publication with the second draft attached. Answers the comments that the orchestrator sends from its activity cards with the comment-reply function, and catches any that the watchers missed in a daily check. When the founder said yes to comments on other people's posts, finds fresh posts by the people on the list and writes each comment with the post-comment function, for the founder to post by hand.
     per_run: Each assigned post saved as a publication that names the function and version, the job and angle and the material ids, or a missing-input note for the orchestrator when the function returned needs_input. For the comment desk, each new comment with a reply saved as a publication, a skip, or a note for the founder, all in the desk log.
     toolsets: [file, web, skills, memory, kanban, integrations]
     reads: [linkedin, x]
     untrusted_input: true
-    skills: [x-post, x-thread, linkedin-post, comment-reply]
+    skills: [x-post, x-thread, linkedin-post, comment-reply, post-comment]
   - role: designer
     does: Makes each planned carousel with the linkedin-carousel function and its render step, and the image or video that a plan row asks for (a screenshot, a designed image with Gemini through Composio, or a short video with the pinned screen-tutorial or motion-explainer function; rules, Images and video).
     per_run: Each assigned carousel as a gated, rendered PDF with its caption, each assigned video as a checked render with captions, or each assigned screenshot with alt text.
@@ -103,6 +110,7 @@ deliverables:
   - {id: page-post, what: "Company page post for a launch or a feature", cadence: per_event, owner: writer, approval: per_item, standing_ok: true}
   - {id: post-media, what: "Screenshots and short screen recordings for launch and feature posts", cadence: per_event, owner: designer, approval: none}
   - {id: comment-reply, what: "Reply in the founder's name to a comment or reply on the founder's own post", cadence: per_event, owner: writer, approval: per_item, standing_ok: true}
+  - {id: outside-comment, what: "Comment on somebody else's LinkedIn or X post, which the founder posts by hand, when the founder said yes to it at the setup", cadence: per_event, owner: writer, approval: per_item}
   - {id: weekly-review, what: "The founder's Monday message: signups, leads, the best post and one change, computed by the weekly-review program", cadence: weekly, owner: orchestrator, approval: none}
 
 jobs:
@@ -126,6 +134,7 @@ jobs:
     checks:
       - Publications refused, waiting or failed since the last review, and the next step each needs
       - Posts past their go-live time that still wait for the founder's approval
+      - "Only when the plan has a number of comments a day on other people's posts: today's comment card for the writer (rules, Comments on other people's posts)"
       - "When `umami_tracking` is among the tools and the notes have no first day of data or no `signups_since` yet: the open step in references/umami.md"
     max_items: 30
   - id: weekly-review
@@ -156,6 +165,9 @@ limits:
   max_linkedin_page_posts_per_week: 2
   max_x_posts_with_a_link_per_week: 1
   hashtags_per_post: 0
+  max_outside_comments_per_day: 20
+  days_between_comments_to_one_person: 3
+  max_people_read_on_linkedin_per_day: 25
   days_before_an_idea_repeats_on_linkedin: 14
   days_before_an_idea_repeats_on_x: 7
   max_share_of_posts_about_the_product: 0.5

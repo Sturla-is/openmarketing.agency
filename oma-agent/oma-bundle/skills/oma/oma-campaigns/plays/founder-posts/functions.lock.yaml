@@ -1,7 +1,7 @@
 # Function versions this play calls. A pin moves only after the new version passes all its gates and the
 # claim check, and wins or ties its blind duels against the pinned version or a control.
 play: founder-posts
-play_version: 35
+play_version: 36
 contract: 2
 claim_check: 2
 functions:
@@ -10,6 +10,7 @@ functions:
   linkedin-post: 5
   linkedin-carousel: 6
   comment-reply: 3
+  post-comment: 1
   weekly-review: 4
   brand-look: 1
   screen-tutorial: 3

@@ -30,7 +30,7 @@ plans:
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
 | founder-posts__orchestrator | The next 3 days' posts reserved and the next day's planned (account, function, job, angle, material, time), or the review with each post's ratio to the median | file, web, skills, memory, session_search, kanban, integrations | content-pillars, content-calendar, analytics-and-reporting, voice-builder |
-| founder-posts__writer | Each post saved as a publication from its function, with the second draft attached | file, web, skills, memory, kanban | x-post, x-thread, linkedin-post, humanizer |
+| founder-posts__writer | Each post saved as a publication from its function, with the second draft attached | file, web, skills, memory, kanban | x-post, x-thread, linkedin-post, comment-reply, post-comment |
 | founder-posts__designer | The carousel PDF, and the screenshots or clips for launch and feature posts | file, web, skills, memory, kanban | linkedin-carousel, design-and-templates |
 | founder-posts__publisher | Approved posts delivered at their time, URLs recorded | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
@@ -39,4 +39,5 @@ plans:
 - LinkedIn: Monday, her Sunday nights with paper rotas (`story`); Tuesday, the free-plan lesson (`lesson`, `claim-and-receipt`); Wednesday, the story of Joel's call (`story`, `event-first`); Thursday, the 4-minute rota (`numbers`, `then-vs-now`); Friday, the accountant she hired too late (`lesson`).
 - X: Monday, the shift-swap feature with a 10-second clip (`feature`, `long-asked-fix`); Tuesday, the 4-minute number (`numbers`, `then-vs-now`, written again for X); Wednesday, the free-plan claim; Thursday, a setup tip (`how-to`, `one-setting`) and a short form of her Sunday nights; Friday, a short form of Joel's story. The accountant lesson goes on X the Monday after.
 - That made six X posts, not ten: no other idea had material. The next intake card asked Ines for two more opinions and a customer moment, and nothing was made up to fill the week.
+- Ines picked 5 comments a day. On Wednesday four posts by café owners on her list had something she could add to, so Approvals had four comments. She posted three and skipped one.
 - Ines approved eleven posts and changed two lines. The writer had both changes before the next draft, and the Monday review kept the one that came back as a line in `voice.md`.

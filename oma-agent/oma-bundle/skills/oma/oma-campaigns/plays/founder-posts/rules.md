@@ -202,6 +202,22 @@ For each comment:
 - On X, the desk replies only to people who replied to the founder's post or mentioned the founder.
 - The founder can switch the desk off for one post (a sensitive topic) or for the whole play.
 
+## Comments on other people's posts
+Comments under posts that the audience already reads bring a small account its first readers. The APIs don't let OMA send them, so OMA finds the posts and writes the comments, and the founder posts each one by hand. Do this only when the founder picked a number at the setup (`outside-comments`) or asked for it later. With "No" or no answer, do none of it, and don't ask again. The number goes into the campaign's `plans`; the founder can change or stop it in the chat.
+
+1. **The people** (orchestrator, once, then a look each month): keep `people.md` in the campaign folder, with 20 to 60 people whose posts the audience reads: voices of the market, customers and partners who post, and people who commented on the founder's posts. Each row has the name, the LinkedIn profile link or X handle, and why the audience reads them. Leave out competitors and everybody the founder keeps out. The founder can add and remove people at any time.
+2. **Today's card** (orchestrator, in the daily campaign review): one card for the writer with the day's number, split over the connected or used platforms. No card when comments of the day before still wait in Approvals for half the number or more: the founder is behind, and more drafts don't help.
+3. **Find posts** (writer). X: `GETANYAPI_TWITTER_SEARCH` (query_type Latest) with `from:` queries for the people on the list, then the founder's topics. LinkedIn: `GETANYAPI_LINKEDIN_PROFILE_POSTS_THIN` for at most 25 people a day, those not read for the longest time first (`limit: 3`, `max_cost_usd` of `0.01`). When the answer has no full text, open the post's link; without the whole text there is no comment. Record the paid reads with `spend-record`. On X take posts under 12 hours old, on LinkedIn under 60 hours.
+4. **Pick** the posts where a material item or a real question of the founder's adds something. Pass `founder` items first. When only 6 good posts are there, the day has 6 comments, not 20.
+5. **Write** each comment with the pinned `post-comment` function, run its gates and the claim check, and save it with its `publication` command and `publications save`. It is a "you post" draft (`delivery: person`, `target.elsewhere`) with the time until which it is worth posting. Approvals shows the post with the comment under it; the founder corrects or approves it, opens the post, pastes the comment and taps "I posted it", or skips it.
+6. **Answers** to the founder's comment belong to the founder. When a watcher brings one, it goes on the founder's list with its link.
+
+- The comment never names or hints at the product, and never has a link.
+- One comment for a post, and one for a person in 3 days. `outside-comments.json` in the campaign folder is the log.
+- The same comment material is not a post of the week: what a comment told can still become a post, in new words.
+- Monday: the orchestrator counts the comments made, posted and skipped. When fewer than half were posted two weeks in a row, suggest a lower number to the founder once. Keep the number until they answer.
+- A post where somebody asks for a product like this one is work for the `buying-intent-listening` campaign, when the brand has it: share the link with it (`oma-campaign-comms`), and write no comment here.
+
 ## Approvals
 - The campaign's OMA approval mode decides how a post is approved: one by one, a day's posts together, or under a standing approval.
 - Default: the founder approves the next day's posts together. The founder can give a standing approval for any deliverable in this play.
@@ -222,7 +238,7 @@ For each comment:
 - A post goes out only when the campaign's OMA approval mode allows it. Nothing is posted around Approvals.
 - A topic or a name that the founder keeps out appears in no post and no reply.
 - No hashtags. No requests for likes, reposts, follows or comment keywords.
-- On X, no replies or @mentions to people who did not reply to the founder's post or mention the founder.
+- On X, OMA sends no replies or @mentions to people who did not reply to the founder's post or mention the founder. A comment on somebody else's post, on X or LinkedIn, is always a "you post" draft: the founder posts it by hand, and OMA never does.
 - In public, never ask for or repeat an email, a phone number, an order or a customer's private detail.
 - OMA's connectors only: the connected accounts and the paid read APIs through Composio. No browser extensions, session cookies, engagement pods or bought reactions.
 - Not the same text on both platforms, and not the same post again within 90 days.
