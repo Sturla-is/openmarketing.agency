@@ -8,11 +8,24 @@ says how to build and submit it.
 
 | What | What happens without it | What it needs |
 | --- | --- | --- |
-| **The sandbox of agents' commands** | No command of an agent runs: OMA never runs one outside its sandbox. Cards of campaigns wait, and onboarding says so and doesn't start, because its research runs as such cards. Chat works | `@anthropic-ai/sandbox-runtime` has a program for it (`vendor/srt-win`). It works with an account of its own and rules in the firewall, which an administrator has to allow once. Agents' commands also run in `bash`, so the payload needs one |
+| **The sandbox of agents' commands** | No command of an agent runs: OMA never runs one outside its sandbox. Cards of campaigns wait, and onboarding says so and doesn't start, because its research runs as such cards. Chat works | An AppContainer and a shell that runs in one: see [below](#the-sandbox-still-to-be-built) |
 | The agents' browser | Agents have no browser | `oma-desktop/browser` for Windows |
 | Limits on heavy work | Heavy work runs without a queue, and Settings doesn’t ask how much of the computer OMA may use | `hermes_cli.oma_desktop` for Windows |
 | Sign in with a Claude subscription in the Console | An API key works | A terminal for it: `claude_sign_in.py` uses a Unix one |
 | Checks of the built app | `npm run check` is for the Mac | The same for the installed package |
+
+### The sandbox, still to be built
+
+`@anthropic-ai/sandbox-runtime`, which the Mac uses, has a program for Windows too (`vendor/srt-win`). OMA can't use it: an administrator has to
+allow it once, and [the Store accepts no app that needs one for any part of it](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-prepare).
+
+An AppContainer needs no administrator. A trial with Python, Node and Git on Windows 11 showed what a program in one can do:
+
+- It reads Windows, `Program Files` and the folders that OMA gives the container, and writes only where OMA lets it. Other files of the person are refused.
+- It can listen on a port and connect to it, also from a program it started. Every other port of the computer and every network are refused, so a session's way out
+  has to go through pipes that it gets at its start.
+- It can't end a program outside.
+- Git's `bash` doesn't start (`0xC0000142`), so the payload needs a shell that is a plain Windows program.
 
 ## What is different from a Mac
 
