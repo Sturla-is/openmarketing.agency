@@ -60,11 +60,17 @@ def read(tool, keep=0, **asked):
     return data
 
 
+def listed(data, name):
+    """The rows of a list in an answer, without anything in another form: one odd row must not lose what was paid for."""
+    rows = (data or {}).get(name)
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
 def insta(row, handle=None, whole=False):
     """One Instagram post in our form. *whole*: its media list is known to hold every page."""
     link = re.search(r"/(?:p|reels?)/([\w-]+)", str(row.get("url") or ""))
     code = str(row.get("shortcode") or (link[1] if link else ""))
-    media = [each for each in row.get("media") or [] if isinstance(each, dict)]
+    media = listed(row, "media")
     kind_of, surface, count = str(row.get("type") or ""), row.get("productType"), int(row.get("carouselCount") or 0)
     if surface == "carousel_container" or "Sidecar" in kind_of or count > 1 or len(media) > 1:
         kind = "carousel"
@@ -82,10 +88,10 @@ def insta(row, handle=None, whole=False):
 
 
 def tiktok(row, handle=None, photo=False):
-    """One TikTok in our form. A creator's list doesn't say which posts are photo posts: only a photo search and
-    TIKTOK_PHOTOS do."""
-    images = [each.get("image") for each in row.get("images") or [] if isinstance(each, dict) and each.get("image")]
-    return {"platform": "tiktok", "id": str(row.get("id") or ""), "creator": handle or row.get("author"), "kind": "photo" if photo else None,
+    """One TikTok in our form. A creator's list doesn't always say which posts are photo posts: a photo search does,
+    pictures on the row do, and else TIKTOK_PHOTOS."""
+    images = [each["image"] for each in listed(row, "images") if each.get("image")]
+    return {"platform": "tiktok", "id": str(row.get("id") or ""), "creator": handle or row.get("author"), "kind": "photo" if photo or images else None,
             "views": row.get("views"), "likes": row.get("likes"), "comments": row.get("comments"), "saves": row.get("saves"),
             "shares": row.get("shares"), "followers": row.get("authorFollowers"), "posted": row.get("createdUtc"),
             "text": (row.get("caption") or row.get("title") or "")[:400], "paid": bool(row.get("paidPartnership")),
@@ -110,13 +116,13 @@ def account(platform, name, keep=0):
     """The newest posts of one account, or None when it couldn't be read."""
     if platform == "tiktok":
         data = read("TIKTOK_PROFILE_VIDEOS", keep, handle=name)
-        return None if data is None else [tiktok(row, name) for row in data.get("videos") or []]
+        return None if data is None else [tiktok(row, name) for row in listed(data, "videos")]
     posts, cursor = {}, None
     for number in range(PAGES_OF_A_LIST):
         data = read("INSTAGRAM_USER_POSTS", keep, handle=name, **({"cursor": cursor} if cursor else {}))
         if data is None:
             return list(posts.values()) if number else None
-        posts.update((post["id"], post) for post in (insta(row, name) for row in data.get("posts") or []) if post["id"])
+        posts.update((post["id"], post) for post in (insta(row, name) for row in listed(data, "posts")) if post["id"])
         cursor = data.get("nextCursor")
         if not cursor or sum(post["kind"] != "video" and not post["pinned"] for post in posts.values()) > OTHERS:
             break
@@ -146,7 +152,7 @@ def pages_of(post):
         data = read("TIKTOK_PHOTOS", url=f"https://www.tiktok.com/@{post['creator']}/video/{post['id']}")
         if data is None:
             return
-        images = [each.get("image") for each in data.get("images") or [] if each.get("image")]
+        images = [each["image"] for each in listed(data, "images") if each.get("image")]
         post.update(kind="photo" if images else "video", images=images, pages=len(images) or None)
     elif post["kind"] != "image" and not (post["pages"] and len(post["images"]) >= post["pages"]):
         data = read("GET_INSTAGRAM_POST", url=f"https://www.instagram.com/p/{post['id']}/")
@@ -167,7 +173,7 @@ def searches():
 
     def one(job):
         kind, words, tool, asked = job
-        rows = (read(tool, keep, **asked) or {}).get("posts") or []
+        rows = listed(read(tool, keep, **asked), "posts")
         return (words, [tiktok(row, photo=True) for row in rows]) if kind == "search" else ("#" + words, [insta(row) for row in rows])
 
     with ThreadPoolExecutor(8) as pool:
@@ -211,7 +217,10 @@ def main():
         good = [post for post in found.values() if post["kind"] != "video" and (value_of(post) or 0) >= floor(post["platform"], False)
                 and (post["posted"] or 0) >= since]
         good.sort(key=lambda post: (-len(post["found_by"]), -value_of(post)))  # what several searches found is about the subject
-        names = [one for one in dict.fromkeys((post["platform"], post["creator"]) for post in good) if account_key(*one) not in accounts]
+        names = {}  # one read for an account, however a hit spells its name
+        for post in good:
+            names.setdefault(account_key(post["platform"], post["creator"]), (post["platform"], post["creator"]))
+        names = [one for key, one in names.items() if key not in accounts]
         names = [one for one in names if one[0] == "tiktok"][:WANT["accounts"]] + [one for one in names if one[0] == "instagram"][:WANT["accounts"]]
         for (platform, name), posts in zip(names, list(pool.map(lambda one: account(*one, keep), names))):
             if posts is None:

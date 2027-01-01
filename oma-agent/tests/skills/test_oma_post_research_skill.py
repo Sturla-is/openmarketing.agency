@@ -253,6 +253,58 @@ def test_paid_tiktok_photo_posts_keep_every_page_and_the_saves_share(tool, tmp_p
     assert "10.0% saved" in shown
 
 
+def test_one_odd_row_loses_nothing_that_was_paid_for_and_no_account_is_read_twice(tool, tmp_path, monkeypatch, capsys):
+    """A competitor's list may already hold a photo post's pictures, and any list may hold something in another form."""
+    def post(name, views, days, **more):
+        return {"id": name, "author": "rival", "views": views, "createdUtc": int(NOW.timestamp() - days * DAY), "caption": "swipe", **more}
+
+    pictures = [{"image": f"https://p16.tiktokcdn-us.com/{n}.jpg"} for n in (1, 2)]
+
+    def answer(name, asked):
+        if name == "TIKTOK_PROFILE_VIDEOS":
+            hits = [post("8000001", 80_000, 10, images=pictures), post("8000002", 80_000, 10), None, "odd"] if asked["handle"] == "rival" else []
+            return {"videos": [*hits, *(post(f"900000{n}", 1_000, n + 3) for n in range(9))]}
+        if name == "TIKTOK_PHOTOS":
+            return {"images": ["https://p16.tiktokcdn-us.com/odd.jpg", None]}
+        return {"posts": [None, *({**post(f"700000{n}", 90_000, 10, images=pictures), "author": who} for n, who in enumerate(("Foo", "foo")))]}
+
+    file = rivals_file(tmp_path, "tiktok.com/@rival")
+    asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--competitors", file)
+    assert "LINK https://files/x" in shown
+    assert [a["handle"] for name, a in asked if name == "TIKTOK_PROFILE_VIDEOS"] == ["rival", "Foo"]
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"), "--competitors", file)
+    assert {p["id"]: p["pages"] for p in result["posts"]} == {"8000001": 2, "7000000": 2, "7000001": 2}
+
+
+def test_a_converter_that_hangs_keeps_the_picture_and_the_other_pages(tool, tmp_path, monkeypatch):
+    def hangs(command, **_):
+        raise tool.subprocess.TimeoutExpired(command, 60)
+
+    monkeypatch.setattr(tool.shutil, "which", lambda name: name)
+    monkeypatch.setattr(tool.subprocess, "run", hangs)
+    web = FakeWeb(tool, files={"1.jpg": b"\0\0\0\x18ftypheic", "2.jpg": JPG})
+    pictures, missing = tool.fetch_pages(web, "instagram", [f"https://x.cdninstagram.com/{n}.jpg" for n in (1, 2)], tmp_path)
+    assert pictures == ["page-1.heic", "page-2.jpg"] and "no converter" in missing[0]
+
+
+def test_only_tiktoks_own_pages_count_towards_giving_up_on_it(tool, monkeypatch):
+    def too_many(request, **_):
+        raise tool.HTTPError(request.full_url, 429, "", {}, None)
+
+    monkeypatch.setattr(tool.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(tool, "build_opener", lambda *_: type("Opener", (), {"open": staticmethod(too_many)}))
+    monkeypatch.setattr(tool, "urlopen", too_many)
+    web = tool.Web()
+    for _ in range(tool.REFUSALS + 1):
+        with pytest.raises(tool.Unread, match="answered 429"):
+            web.file("https://p16.tiktokcdn.com/a.jpg")
+    for _ in range(tool.REFUSALS):
+        with pytest.raises(tool.Unread, match="answered 429"):
+            web.page("https://www.tiktok.com/embed/@ana")
+    with pytest.raises(tool.Unread, match="refuses more requests"):
+        web.page("https://www.tiktok.com/embed/@ana")
+
+
 def test_a_wrong_reads_file_is_noticed_before_anything_is_read(tool, tmp_path):
     web = FakeWeb(tool)
     (tmp_path / "reads.json").write_text("<html>expired</html>", encoding="utf-8")

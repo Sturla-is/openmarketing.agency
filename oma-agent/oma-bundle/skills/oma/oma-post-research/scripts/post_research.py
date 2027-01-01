@@ -57,6 +57,10 @@ class Unread(Exception):
     """A page that could not be read, or that no longer has the data in the place where it was."""
 
 
+class Refused(Unread):
+    """The site answered that these were too many requests."""
+
+
 class _Stay(HTTPRedirectHandler):
     def redirect_request(self, *_):
         return None  # a picture's host is checked before it is asked; a redirect would go around that
@@ -84,8 +88,7 @@ class Web:
                 return data
             except HTTPError as error:
                 if wait is None or error.code not in (429, 500, 502, 503):
-                    self._refused += error.code == 429
-                    raise Unread(f"{host} answered {error.code}: {url.split('?')[0]}") from None
+                    raise (Refused if error.code == 429 else Unread)(f"{host} answered {error.code}: {url.split('?')[0]}") from None
             except (OSError, HTTPException) as error:  # the second: an answer that was cut off
                 if wait is None:
                     raise Unread(f"{host}: {error}") from None
@@ -95,8 +98,14 @@ class Web:
         if self._refused >= REFUSALS:
             raise Unread(f"TikTok refuses more requests for now, so this wasn't asked: {url.split('?')[0]}")
         self._turn()
-        data = self._read(url, urlopen)
-        self._refused = 0
+        try:
+            data = self._read(url, urlopen)
+        except Refused:  # only pages count: pictures come from other servers
+            with self._lock:
+                self._refused += 1
+            raise
+        with self._lock:
+            self._refused = 0
         return data.decode("utf-8", "replace")
 
     def file(self, url):
@@ -315,11 +324,16 @@ def as_jpg(path):
     for tool, command in (("sips", ["-s", "format", "jpeg", str(path), "--out", str(target)]),
                           ("heif-convert", [str(path), str(target)]),
                           ("ffmpeg", ["-v", "error", "-nostdin", "-y", "-i", str(path), "-frames:v", "1", str(target)])):
-        if shutil.which(tool):
+        if not shutil.which(tool):
+            continue
+        try:
             run = subprocess.run([tool, *command], capture_output=True, check=False, timeout=60)
-            if not run.returncode and target.is_file():
-                path.unlink()
-                return target
+        except (OSError, subprocess.TimeoutExpired):  # the next tool may open it
+            target.unlink(missing_ok=True)
+            continue
+        if not run.returncode and target.is_file():
+            path.unlink()
+            return target
     return path
 
 
