@@ -60,6 +60,16 @@ test("the field shows its choice, and gives it to its form", () => {
   assert.doesNotMatch(html, /role="listbox"|All activity/, "the list is there only while it is open");
 });
 
+test("options that are still on their way: the field says so, and keeps the choice it knows with its picture", () => {
+  const options = [{ value: "openrouter", label: "OpenRouter", icon: createElement("img", { src: "/openrouter.svg", alt: "" }) }];
+  const draw = (value: string, loading?: string) => renderToStaticMarkup(createElement(Select, { "aria-label": "Provider", required: true, placeholder: "Choose a provider", loading, value, options }));
+  const empty = draw("", "Loading providers…");
+  assert.match(empty, /<button[^>]* aria-busy="true"[^>]*><span class="ds-select-value" data-empty="true">Loading providers…<\/span><svg[^>]* class="[^"]*spin"/);
+  assert.match(empty, /<select[^>]* required=""><option value="" selected="">/, "its form still asks for one");
+  assert.match(draw("openrouter", "Loading providers…"), /<span class="ds-select-icon"><img src="\/openrouter\.svg" alt=""\/><\/span><span class="ds-select-value">OpenRouter<\/span><svg[^>]* class="[^"]*spin"/);
+  assert.doesNotMatch(draw("openrouter"), /aria-busy|spin/);
+});
+
 test("a field without a choice says so, and its form asks for one", () => {
   const options = [{ value: "a", label: "Sneaker Lab" }];
   const html = renderToStaticMarkup(createElement(Select, { "aria-label": "Post from", required: true, placeholder: "Choose an account", value: "", options }));

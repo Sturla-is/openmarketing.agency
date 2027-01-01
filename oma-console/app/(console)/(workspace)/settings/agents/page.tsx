@@ -8,6 +8,7 @@ import { SandboxSettings } from "@/components/settings/sandbox-settings";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import { StandaloneModelSettings } from "@/components/settings/standalone-model-settings";
 import { requireUser } from "@/lib/auth/dal";
+import { pageModelCatalog } from "@/lib/server/agent/agent-workspace";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 import { readComputerShare } from "@/lib/server/desktop/heavy-work";
 import { readMaintenance } from "@/lib/server/settings/apps-http";
@@ -29,9 +30,10 @@ const onWindows = () => isDesktop() && process.platform === "win32";
 
 async function AgentSettings() {
   await requireUser();
-  const desktop = isDesktop();
+  const desktop = isDesktop(), hostKeys = hostSuppliesKeys();
   // The app has no page that switches Maintenance, so it doesn't say whether that is on.
-  const [{ records, error }, maintenance, sandbox] = await Promise.all([loadPageWorkspace(), desktop ? null : readMaintenance(), readSandbox()]);
+  const [{ records, error }, maintenance, sandbox, known] = await Promise.all([loadPageWorkspace(), desktop ? null : readMaintenance(), readSandbox(),
+    hostKeys ? undefined : pageModelCatalog()]);
   if (!records?.standaloneModels) {
     // Without an error OMA did answer: it can't read the models it saved.
     if (desktop) return <StillStarting line={error ?? "OMA can’t read your agents’ settings."} />;
@@ -46,7 +48,7 @@ async function AgentSettings() {
       : desktop && sandbox.state !== "on" && <StillStarting line={sandbox.state === "unknown"
       ? "OMA can’t see whether your agents’ safe space is on. Try again in a moment."
       : "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment."} />}
-    <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostSuppliesKeys()} />
+    <StandaloneModelSettings models={records.standaloneModels} maintenance={maintenance?.enabled ?? null} hostKeys={hostKeys} known={known} />
     {!desktop && <SandboxSettings status={sandbox} />}
   </>;
 }

@@ -266,16 +266,27 @@ export type StandaloneModels = z.infer<typeof standaloneModels>;
 /** `unconfirmed`: the settings and keys are saved, but the model or Composio gave no yes. */
 export type StandaloneModelResult = { models?: StandaloneModels; error?: string; unconfirmed?: true };
 
+/** The last list the agent gave. On the process, as a page and an API route each have a copy of this file. */
+const last = globalThis as typeof globalThis & { omaModelCatalog?: ModelCatalog };
+
 /** This installation's Hermes providers and models; undefined when the agent predates the catalog.
  *  `refresh` has the agent rediscover models live instead of serving its cache. */
 export async function loadModelCatalog(refresh = false): Promise<ModelCatalog | undefined> {
   try {
     const path = "/workspace/agents/model-catalog" + (refresh ? "?refresh=1" : "");
     const parsed = modelCatalog.safeParse(await workspaceRequest(path));
-    return parsed.success ? parsed.data : undefined;
+    if (!parsed.success) return undefined;
+    last.omaModelCatalog = parsed.data;
+    return parsed.data;
   } catch {
     return undefined;
   }
+}
+
+/** The providers and models for a page to show at once: the last ones the agent gave, else what it answers within a moment.
+ *  For showing only: the form reads them anew by itself (`useModelCatalog`), and a save checks against the agent's own list. */
+export async function pageModelCatalog(): Promise<ModelCatalog | undefined> {
+  return last.omaModelCatalog ?? Promise.race([loadModelCatalog(), delay(1_500, undefined, { ref: false })]);
 }
 
 const inventory = z.object({

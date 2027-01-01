@@ -14,7 +14,7 @@ import { OmaLogo } from "@/components/shared/oma-logo";
 import { AgentSetupForm } from "@/components/settings/standalone-model-settings";
 import { requireUser } from "@/lib/auth/dal";
 import { needsAgentSetup } from "@/lib/server/agent/agent-setup";
-import { agentKeysProblem, loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import { agentKeysProblem, loadAgentWorkspace, pageModelCatalog } from "@/lib/server/agent/agent-workspace";
 import { plain } from "@/lib/server/desktop/plain";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
 import { isDesktop } from "@/lib/server/shared/desktop";
@@ -32,7 +32,7 @@ async function AgentSetup({ searchParams }: { searchParams: Search }) {
   if (!needsAgentSetup(user.id)) {
     redirect(isProjectSetupComplete(readProjectSetup(user.id)) ? "/home" : "/onboarding");
   }
-  const { records, error } = await loadAgentWorkspace();
+  const [{ records, error }, known] = await Promise.all([loadAgentWorkspace(), pageModelCatalog()]);
   if (!records?.standaloneModels) {
     return (
       <p className="ds-warn" data-tone="bad" role="alert">{error ?? plain("Both agents must be available. Check that oma-agent is running and reload this page.")}</p>
@@ -42,7 +42,7 @@ async function AgentSetup({ searchParams }: { searchParams: Search }) {
   const problem = (await searchParams).keys === "refused" ? await agentKeysProblem() : undefined;
   return <>
     {problem && <p className="ds-warn" data-tone="bad" role="alert">{problem}</p>}
-    <AgentSetupForm models={records.standaloneModels} desktop={isDesktop()} />
+    <AgentSetupForm models={records.standaloneModels} desktop={isDesktop()} known={known} />
   </>;
 }
 

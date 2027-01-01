@@ -6,7 +6,8 @@ import { useActionState, useRef, useState, type ReactNode } from "react";
 import { deployCampaignAction, saveCampaignSettingsAction } from "@/app/actions/workspace";
 import { PauseCircle } from "lucide-react";
 import type { CampaignConfiguration } from "@/lib/server/agent/agent-workspace";
-import { keyFieldLabel, ModelPicker, pickerTakesKey, useClaudeKey, useModelCatalog } from "@/components/settings/model-picker";
+import { keyFieldLabel, ModelPicker, pickerTakesKey, useClaudeKey } from "@/components/settings/model-picker";
+import { useModelCatalog } from "@/components/settings/use-model-catalog";
 
 function CampaignField({ id, label, hint, wide = false, children }: {
   id: string; label: string; hint?: string; wide?: boolean; children: ReactNode;

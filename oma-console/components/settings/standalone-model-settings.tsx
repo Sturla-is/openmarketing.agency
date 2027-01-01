@@ -13,7 +13,7 @@ import { Cushion, Select } from "@/components/design-system";
 import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import { shownModels } from "@/lib/settings/model-catalog";
+import { shownModels, type ModelCatalog } from "@/lib/settings/model-catalog";
 
 import "./standalone-model-settings.css";
 
@@ -31,19 +31,20 @@ function Field({ id, label, hint, wide = false, children }: {
 }
 
 /** The first-run form on its own page, outside the shell that tells the rest of the Console about the desktop app. */
-export function AgentSetupForm({ models, desktop }: { models: StandaloneModels; desktop: boolean }) {
-  return <DesktopMode.Provider value={desktop}><StandaloneModelSettings setup models={models} /></DesktopMode.Provider>;
+export function AgentSetupForm({ models, desktop, known }: { models: StandaloneModels; desktop: boolean; known?: ModelCatalog }) {
+  return <DesktopMode.Provider value={desktop}><StandaloneModelSettings setup models={models} known={known} /></DesktopMode.Provider>;
 }
 
 /**
  * First-run setup asks for everything in one column of panels. Settings → Agents draws the same form as status tiles
  * and a card with a menu of panels (`AgentSettings`); `maintenance` is whether the host's Maintenance agent is on,
- * `hostKeys` whether the hosting service supplies the keys (Settings then asks for none).
+ * `hostKeys` whether the hosting service supplies the keys (Settings then asks for none). `known` is the list of
+ * providers and models the page already has; without it the form loads its own.
  */
-export function StandaloneModelSettings({ models, setup = false, maintenance = null, hostKeys = false }: {
-  models: StandaloneModels; setup?: boolean; maintenance?: boolean | null; hostKeys?: boolean;
+export function StandaloneModelSettings({ models, setup = false, maintenance = null, hostKeys = false, known }: {
+  models: StandaloneModels; setup?: boolean; maintenance?: boolean | null; hostKeys?: boolean; known?: ModelCatalog;
 }) {
-  const form = useAgentModelForm(models, setup), desktop = useDesktopMode();
+  const form = useAgentModelForm(models, setup, known), desktop = useDesktopMode();
   if (!setup) return <AgentSettings form={form} maintenance={maintenance} hostKeys={hostKeys} />;
   const { result, action, pending, refreshing, camofoxBusy, setCamofoxBusy, reloadModels, current, selection, setSelection,
     modelCatalog: { catalog, failed, reload, refreshing: refreshingModels }, takesKey, claudeKey, setClaudeKey, reasoningEffort, setReasoningEffort,

@@ -4,6 +4,8 @@
 .ds-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-select-value[data-empty] { color: var(--ds-faint); }
 .ds-select-field > svg { flex: none; }
+/* A logo, an icon or a letter before a name. */
+.ds-select-icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; color: #4b5862; }
 .ds-select-field > svg:last-child { color: #6b7680; transition: rotate 0.15s ease; }
 .ds-select-field[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
 /* Said twice, so that no page's own field style takes the ring away: here no caret shows where the keyboard is. */
@@ -35,7 +37,7 @@
 .ds-select-part + .ds-select-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ds-rule); }
 .ds-select-heading { display: block; padding: 6px 10px 4px; color: #6b7680; font-size: 12px; font-weight: 500; line-height: 16px; }
 .ds-select-option {
-  position: relative; display: flex; align-items: center; box-sizing: border-box; min-height: 34px; padding: 6px 36px 6px 10px; border-radius: 8px;
+  position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 34px; padding: 6px 36px 6px 10px; border-radius: 8px;
   cursor: pointer; user-select: none;
 }
 .ds-select-option[data-active] { background: var(--ds-well); }
@@ -48,6 +50,7 @@
 .ds-select-option[aria-disabled="true"] .ds-select-words > small { color: inherit; }
 .ds-select-none { flex: none; color: #6b7680; overflow-wrap: anywhere; }
 .ds-select-none:not(:empty) { padding: 8px 10px; }
+.ds-select-loading { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 10px; color: #6b7680; }
 @keyframes ds-select-open { from { opacity: 0; translate: 0 -4px; } }
 
 /* For a finger: taller rows, and a search that doesn't make the phone zoom in. */

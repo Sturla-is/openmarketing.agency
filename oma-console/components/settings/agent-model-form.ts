@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useState, useTransition } from "react";
 
 import { saveStandaloneModelAction } from "@/app/actions/workspace";
-import { pickerTakesKey, useClaudeKey, useModelCatalog } from "@/components/settings/model-picker";
+import { pickerTakesKey, useClaudeKey } from "@/components/settings/model-picker";
+import { useModelCatalog } from "@/components/settings/use-model-catalog";
 import { defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import { speedsFor, type Speed } from "@/lib/settings/model-catalog";
+import { speedsFor, type ModelCatalog, type Speed } from "@/lib/settings/model-catalog";
 import type { StandaloneModels } from "@/lib/server/agent/agent-workspace";
 
 export const reasoningOptions = [
@@ -31,7 +32,8 @@ export const speedLabels: Record<Speed, string> = {
   cold: "Cold start: fast for a conversation’s first message",
 };
 
-export function useAgentModelForm(models: StandaloneModels, setup: boolean) {
+/** `known`: the providers and models the page already has, so that they show at once. */
+export function useAgentModelForm(models: StandaloneModels, setup: boolean, known?: ModelCatalog) {
   const [result, action, pending] = useActionState(saveStandaloneModelAction.bind(null, setup), {});
   const router = useRouter();
   const [refreshing, startTransition] = useTransition();
@@ -50,7 +52,7 @@ export function useAgentModelForm(models: StandaloneModels, setup: boolean) {
     modelId: models.default.modelId || models.maintenance.modelId,
     baseUrl: models.default.baseUrl || models.maintenance.baseUrl,
   });
-  const modelCatalog = useModelCatalog();
+  const modelCatalog = useModelCatalog(known);
   const { catalog, reload } = modelCatalog;
   const takesKey = pickerTakesKey(catalog, selection);
   const { claudeKey, setClaudeKey } = useClaudeKey(catalog, selection, reload);

@@ -8,7 +8,7 @@
 
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import {
   useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyPress, type ReactNode, type Ref,
   type RefObject,
@@ -21,6 +21,8 @@ export type SelectOption<T extends string = string> = {
   label: string;
   /** What else there is to say about it, such as why it can't be chosen. Beside the label in the list, and searched with it. */
   note?: string;
+  /** Goes before the label, such as a logo: in the list, and in the field once it is chosen. */
+  icon?: ReactNode;
   disabled?: boolean;
   /** Stays in the list whatever is searched for, such as "Other model ID…". */
   pinned?: boolean;
@@ -90,11 +92,13 @@ export type SelectProps<T extends string = string> = {
   onChange?: (value: T, searched: string) => void;
   /** Shown while nothing is chosen. */
   placeholder?: string;
+  /** Says that the options are still on their way, such as "Loading providers…". Those known already can be chosen meanwhile. */
+  loading?: string;
   /** What the search of a long list is called, such as "Search models". */
   search?: string;
   /** Gives a short list a search too. */
   searchable?: boolean;
-  /** Goes before the choice, such as a filter's sign. */
+  /** Goes before a choice without one of its own, such as a filter's sign. */
   icon?: ReactNode;
   id?: string;
   /** The name its form gets the choice under. */
@@ -107,8 +111,9 @@ export type SelectProps<T extends string = string> = {
   "aria-describedby"?: string;
 };
 
-export function Select<T extends string = string>({ options, value, defaultValue = "", onChange, placeholder = "Choose one", search = "Search",
-  searchable, icon, id, name, required, disabled, className, ref, "aria-label": label, "aria-describedby": describedBy }: SelectProps<T>) {
+export function Select<T extends string = string>({ options, value, defaultValue = "", onChange, placeholder = "Choose one", loading,
+  search = "Search", searchable, icon, id, name, required, disabled, className, ref, "aria-label": label,
+  "aria-describedby": describedBy }: SelectProps<T>) {
   const own = useId(), fieldId = id ?? own, listId = `${own}-list`;
   const field = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => field.current!, []);
@@ -145,15 +150,16 @@ export function Select<T extends string = string>({ options, value, defaultValue
       {/* Names its list only while that is open: the browser then leaves closing it to this button's own press. */}
       <button ref={field} type="button" id={fieldId} role="combobox" className={className ? `ds-select-field ${className}` : "ds-select-field"}
         aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={label} aria-describedby={describedBy}
-        aria-required={required || undefined} disabled={disabled} popoverTarget={open ? `${listId}-box` : undefined} onKeyDown={press}
+        aria-required={required || undefined} aria-busy={loading ? true : undefined} disabled={disabled} popoverTarget={open ? `${listId}-box` : undefined} onKeyDown={press}
         onClick={(event) => {
           event.preventDefault();
           event.currentTarget.focus({ preventScroll: true });
           setOpened(open ? undefined : "");
         }}>
-        {icon}
-        <span className="ds-select-value" data-empty={!chosen || undefined}>{chosen?.label ?? placeholder}</span>
-        <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+        {chosen?.icon ? <span className="ds-select-icon">{chosen.icon}</span> : icon}
+        <span className="ds-select-value" data-empty={!chosen || undefined}>{chosen?.label ?? loading ?? placeholder}</span>
+        {loading ? <LoaderCircle className="spin" size={16} strokeWidth={2} aria-hidden="true" />
+          : <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />}
       </button>
       {(name || required) && (
         // Never seen or reached. It gives the form the choice, and has the browser stop a form that still needs one.
@@ -163,14 +169,16 @@ export function Select<T extends string = string>({ options, value, defaultValue
           <option value={current}>{chosen?.label}</option>
         </select>
       )}
-      {open && <SelectList id={listId} field={field} named={fieldId} sections={sections} current={current} typed={opened}
-        search={searchable || all.length >= SEARCH_FROM ? search : undefined} onPick={pick} onClose={() => setOpened(undefined)} />}
+      {/* A list opened too early opens anew once its options are there, with room for them and its search. */}
+      {open && <SelectList key={loading ? "loading" : "all"} id={listId} field={field} named={fieldId} sections={sections} current={current} typed={opened}
+        loading={loading} search={!loading && (searchable || all.length >= SEARCH_FROM) ? search : undefined} onPick={pick}
+        onClose={() => setOpened(undefined)} />}
     </span>
   );
 }
 
 /** Mounted while the list is open. In the browser's top layer, so no card, dialog or scrolling page cuts it off. */
-function SelectList<T extends string>({ id, field, named, sections, current, typed, search, onPick, onClose }: {
+function SelectList<T extends string>({ id, field, named, sections, current, typed, loading, search, onPick, onClose }: {
   id: string;
   field: RefObject<HTMLButtonElement | null>;
   /** The field's ID: the list goes by the field's name. */
@@ -178,6 +186,7 @@ function SelectList<T extends string>({ id, field, named, sections, current, typ
   sections: Section<T>[];
   current: string;
   typed: string;
+  loading?: string;
   search?: string;
   onPick: (option: SelectOption<T>, searched: string) => void;
   onClose: () => void;
@@ -187,11 +196,14 @@ function SelectList<T extends string>({ id, field, named, sections, current, typ
   const letters = useRef({ text: typed, at: 0 });
   const [query, setQuery] = useState(search ? typed : "");
   const shown = matching(sections, query), options = shown.flatMap((section) => section.options);
-  const [at, setAt] = useState(() => {
+  /** The option the keyboard is on. Known by its value as well, for a newer list may take the place of this one while it is open. */
+  const [mark, setMark] = useState(() => {
     const chosen = options.findIndex((option) => option.value === current && !option.disabled);
-    if (typed && !search) return optionStarting(options, chosen, typed);
-    return typed || chosen < 0 ? optionFrom(options, -1, 1) : chosen;
+    const index = typed && !search ? optionStarting(options, chosen, typed) : typed || chosen < 0 ? optionFrom(options, -1, 1) : chosen;
+    return { index, value: options[index]?.value };
   });
+  const at = options[mark.index]?.value === mark.value ? mark.index : options.findIndex((option) => option.value === mark.value);
+  const setAt = (index: number, among = options) => setMark({ index, value: among[index]?.value });
   const active = options[at] ? `${id}-${at}` : undefined;
 
   /** Under its field, over it where that leaves more room, or across it where neither leaves enough. */
@@ -324,12 +336,14 @@ function SelectList<T extends string>({ id, field, named, sections, current, typ
         role="combobox" aria-expanded="true" aria-controls={id} aria-autocomplete="list" aria-activedescendant={active}
         autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done"
         onChange={({ target }) => {
+          const found = matching(sections, target.value).flatMap((section) => section.options);
           setQuery(target.value);
-          setAt(optionFrom(matching(sections, target.value).flatMap((section) => section.options), -1, 1));
+          setAt(optionFrom(found, -1, 1), found);
           if (list.current) list.current.scrollTop = 0;
         }} />}
       {search && <span className="ds-select-none" role="status">{query.trim() && options.every((option) => option.pinned) && `Nothing matches “${query.trim()}”.`}</span>}
-      <span ref={list} id={id} role="listbox" tabIndex={-1} aria-labelledby={named} aria-activedescendant={active} className="ds-select-options">
+      <span ref={list} id={id} role="listbox" tabIndex={-1} aria-labelledby={named} aria-activedescendant={active}
+        aria-busy={loading ? true : undefined} className="ds-select-options">
         {shown.map((section, part) => (
           <span key={section.label ?? part} className="ds-select-part" role={section.label ? "group" : "presentation"}
             aria-labelledby={section.label ? `${id}-part-${part}` : undefined}>
@@ -343,6 +357,7 @@ function SelectList<T extends string>({ id, field, named, sections, current, typ
                   // The keyboard stays in the search, and a label around the field doesn't press it again.
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={(event) => { event.preventDefault(); if (!option.disabled) onPick(option, query); }}>
+                  {option.icon && <span className="ds-select-icon">{option.icon}</span>}
                   <span className="ds-select-words"><span>{option.label}</span>{option.note && <small>{option.note}</small>}</span>
                   {option.value === current && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}
                 </span>
@@ -351,6 +366,7 @@ function SelectList<T extends string>({ id, field, named, sections, current, typ
           </span>
         ))}
       </span>
+      {loading && <span className="ds-select-loading" role="status"><LoaderCircle className="spin" size={16} strokeWidth={2} aria-hidden="true" />{loading}</span>}
     </span>
   );
 }

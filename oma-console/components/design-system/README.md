@@ -21,8 +21,9 @@ headings over Figtree, pastel surfaces, and a few mascots that move. Screens are
 - Before something that is hard to take back, ask with `confirmAction`, which resolves to whether the person went ahead.
   Name its button after what it does. Lint refuses the browser's own `confirm`, `alert` and `prompt`.
 - Choose from a list with `Select`, which takes the class of the page's other fields and adds a search to a long list. Lint
-  refuses the browser's own `<select>`.
-- Ask `art.ts` for pictures by name. Never hard-code a picture's path in a screen.
+  refuses the browser's own `<select>`. Options that arrive later say so with `loading`, never with another kind of field meanwhile.
+- Ask `art.ts` for pictures by name, and `components/settings/provider-logos.ts` for a model provider's logo. Never hard-code a
+  picture's path in a screen.
 - Every loop in `motion.css` stops under `prefers-reduced-motion`; a screen's own animations must too.
 
 ## Art
