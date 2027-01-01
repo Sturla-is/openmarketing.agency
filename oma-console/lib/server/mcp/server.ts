@@ -211,7 +211,7 @@ export async function handleMcpRequest(request: Request, tools?: ConsoleTool[]):
   if (!allowedOrigin(request)) return jsonRpcError(403, "Requests from this origin are not allowed.");
   // Checked before the key so a turned-off server says nothing about which keys are valid.
   if (!mcpServerEnabled()) {
-    return jsonRpcError(403, "OMA's MCP server is turned off. The owner can turn it on in Console under Settings → AI clients, or with oma mcp enable.");
+    return jsonRpcError(403, "OMA's MCP server is turned off. The owner can turn it on in Console under Connections → AI clients, or with oma mcp enable.");
   }
   const token = bearer(request);
   if (!token) return unauthorized(request, "Sign in with OAuth, or send an OMA MCP API key as a Bearer token. Create one in Console under API keys.");

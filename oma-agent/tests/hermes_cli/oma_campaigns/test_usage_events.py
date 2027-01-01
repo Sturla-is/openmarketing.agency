@@ -108,8 +108,6 @@ ROUTES = [
     ("POST", "/workspace/ticks", {"action": "open", "campaign": "acme", "task": "t_acme"}, ("human_check_opened", {})),
     ("POST", "/workspace/ticks", {"action": "code", "page": "https://acme.example", "codes": {"acme": "acme"}},
      ("human_check_answered", {})),
-    ("POST", "/workspace/accounts/product_acme/reveal", {}, ("saved_password_shown", {"kind": "product"})),
-    ("POST", "/workspace/accounts/acme/reveal", {}, ("saved_password_shown", {"kind": "site"})),
     ("POST", "/workspace/sandbox/approvals/acme", {"approve": False},
      ("sandbox_request_answered", {"approved": False, "state": None})),
     ("POST", "/workspace/campaigns/acme/analytics/refresh", None, None),

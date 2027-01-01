@@ -256,7 +256,7 @@ def tracking(home: Path, binding: dict, agent: str, arguments: dict) -> dict:
         return _message("The campaign's umami connection is unavailable. Reconnect it in Campaign → Tools.")
     if url.scheme != "https" or (url.hostname or "").endswith((".trycloudflare.com", ".localhost")):
         return _message("Umami has no lasting public HTTPS address yet, so visitors' browsers can't reach it. The owner "
-                        "gives it one in Settings → Apps → Umami → Domains, or with `oma hosting setup --mode tunnel` on the server. "
+                        "gives it one in Connections → Apps → Umami → Domains, or with `oma hosting setup --mode tunnel` on the server. "
                         "Don't add a tag before that.")
 
     def request(method, **details):
@@ -306,7 +306,7 @@ def call(home: Path, app: str, binding: dict, agent: str, name: str, arguments: 
     if _creates_short_link(app, method, path) and not _short_links_open(target["url"]):
         return _message("Shlink has no lasting web address yet, so readers could not open its links. Use the full link "
                         "and go on with the work; don't make a card for this. The owner gives Shlink an address with "
-                        "`oma hosting setup --mode tunnel` on the server, or with a domain in Settings → Apps.")
+                        "`oma hosting setup --mode tunnel` on the server, or with a domain in Connections → Apps.")
     request = {}
     if "file" in arguments:
         try:

@@ -3,7 +3,7 @@ title: Hosting modes
 description: Choose how people reach your OMA Console from outside the host, and switch between modes safely.
 ---
 
-A fresh install is private: the Console is only on the host, at `http://localhost:3000`. A hosting mode decides how the Console and your app domains are reached from other machines. You set it in **Settings → Hosting** or with `oma hosting setup`.
+A fresh install is private: the Console is only on the host, at `http://localhost:3000`. A hosting mode decides how the Console and your app domains are reached from other machines. You set it in **Server → Hosting** or with `oma hosting setup`.
 
 The mode covers the whole installation. Domains for single apps are set separately, on each app. See [Ingress and domains](/docs/user/ingress-and-domains).
 
@@ -43,7 +43,7 @@ The same modes work in a source checkout. See [Dev environment](/docs/developer/
 
 The Console and apps listen on loopback only. No hostname, certificate or DNS record is needed. This is the default on a fresh install.
 
-To return to Private only from another mode, choose **Private only** in **Settings → Hosting** and apply, or run:
+To return to Private only from another mode, choose **Private only** in **Server → Hosting** and apply, or run:
 
 ```sh
 oma hosting setup --mode local --plan
@@ -58,7 +58,7 @@ Traefik becomes the public HTTPS server. It listens on port `80` for the Let's E
 
 1. Point an `A` record for each hostname at the server's public IP (on EC2, the Elastic IP). Add an `AAAA` record only if IPv6 really reaches the server.
 2. Allow inbound TCP `80` and `443`. Keep the recovery and Agent ports closed.
-3. In **Settings → Hosting**, choose **Direct HTTPS**. Enter the **Console URL** (for example `https://console.example.com`, with no path) and an **ACME contact email**. Review and apply.
+3. In **Server → Hosting**, choose **Direct HTTPS**. Enter the **Console URL** (for example `https://console.example.com`, with no path) and an **ACME contact email**. Review and apply.
 
 Or from the host:
 
@@ -77,7 +77,7 @@ On macOS, the Docker VM must forward ports `80` and `443` to an interface other 
 
 Your proxy handles public TLS and forwards plain HTTP to OMA's Traefik. The default origin listener is `127.0.0.1:8080`.
 
-1. In **Settings → Hosting**, choose **Your own proxy**.
+1. In **Server → Hosting**, choose **Your own proxy**.
 2. Enter the public **Console URL** and the **Trusted proxy IPs or CIDRs**. Use the address that Traefik actually sees as the connection source, not a value from `X-Forwarded-For`. You can enter up to 32 entries. `/0` is not allowed.
 3. Under the advanced options, set the bind address and HTTP port if needed. Keep the listener on loopback for a proxy on the same host. For a remote proxy, use a private interface and allow only the proxy through the firewall.
 4. Review and apply.
@@ -96,7 +96,7 @@ oma hosting setup --mode external --console https://console.example.com \
 
 Cloudflare ends TLS and reaches OMA through an outbound `cloudflared` connector that OMA runs. You own the Cloudflare tunnel and choose which hostnames to publish. The server needs no public IP and no open ports.
 
-There are two ways to set it up. From Private only or Public HTTP, **Settings → Hosting → Your Cloudflare tunnel** lets you choose:
+There are two ways to set it up. From Private only or Public HTTP, **Server → Hosting → Your Cloudflare tunnel** lets you choose:
 
 - **Automatic (terminal):** run `oma hosting setup --mode tunnel` on the server. It uses a Cloudflare API token to create the tunnel, the routes and the DNS records, and gives each running app an address. See [Run a tunnel with your own Cloudflare API token](/docs/user/managed-tunnel#run-a-tunnel-with-your-own-cloudflare-api-token).
 - **Manual (connector token):** create the tunnel in Cloudflare and add each address there yourself, with the steps below. From Direct HTTPS or your own proxy, this is the only way.
@@ -106,7 +106,7 @@ In the manual way, the connector sends traffic to OMA's private origin, `http://
 <Steps>
 <Step>
 
-**Create the tunnel.** In **Settings → Hosting**, choose **Your Cloudflare tunnel**. You can start from any mode that is not a tunnel. Select **Open Cloudflare Tunnels** to create or open a remotely managed tunnel. Choose **Docker** and copy the command Cloudflare shows. Do not run it yourself.
+**Create the tunnel.** In **Server → Hosting**, choose **Your Cloudflare tunnel**. You can start from any mode that is not a tunnel. Select **Open Cloudflare Tunnels** to create or open a remotely managed tunnel. Choose **Docker** and copy the command Cloudflare shows. Do not run it yourself.
 
 </Step>
 <Step>
@@ -131,7 +131,7 @@ In the manual way, the connector sends traffic to OMA's private origin, `http://
 </Step>
 </Steps>
 
-For the manual way from the host, add `--manual`. `--apply` starts the connector. Do not run `oma hosting start` as well. Pass the connector token on standard input from a secure source, not on the command line. If you already connected in **Settings → Hosting**, you can leave out `--connector-token-stdin`.
+For the manual way from the host, add `--manual`. `--apply` starts the connector. Do not run `oma hosting start` as well. Pass the connector token on standard input from a secure source, not on the command line. If you already connected in **Server → Hosting**, you can leave out `--connector-token-stdin`.
 
 ```sh
 oma hosting setup --mode tunnel --manual --console https://console.example.com --plan
@@ -149,7 +149,7 @@ To publish an app through the same tunnel, see [Ingress and domains](/docs/user/
 
 A hosting controller owns the tunnel, gives the installation a fixed Console address, and publishes it for you. You start from Private only and enroll with a one-time token. After enrollment, the mode and Console address are locked.
 
-See [Managed tunnel](/docs/user/managed-tunnel) for setup. On a hosting service that also supplies the AI keys, such as OMA Cloud, there is nothing to set up: **Settings → Hosting** then only says who takes care of what.
+See [Managed tunnel](/docs/user/managed-tunnel) for setup. On a hosting service that also supplies the AI keys, such as OMA Cloud, there is nothing to set up: **Server → Hosting** then only says who takes care of what.
 
 ## Public HTTP
 
@@ -180,11 +180,11 @@ To turn it off, run `oma hosting setup --mode local --apply` and remove the inbo
 oma hosting status
 ```
 
-Add `--output json` for scripts. The Console shows the same information in **Settings → Hosting**.
+Add `--output json` for scripts. The Console shows the same information in **Server → Hosting**.
 
 ## Stop edits from the Console
 
-You can make **Settings → Hosting** and the app **Domains** dialog read-only. Run these on the host:
+You can make **Server → Hosting** and the app **Domains** dialog read-only. Run these on the host:
 
 ```sh
 oma console set settings.hosting false

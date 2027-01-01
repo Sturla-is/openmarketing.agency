@@ -24,7 +24,7 @@ async function Privacy() {
 export default function PrivacySettingsPage() {
   return (
     <SettingsPage current="privacy">
-      <Suspense fallback={<SettingsBodySkeleton label="Loading privacy settings…" />}>
+      <Suspense fallback={<SettingsBodySkeleton tab="privacy" />}>
         <Privacy />
       </Suspense>
     </SettingsPage>

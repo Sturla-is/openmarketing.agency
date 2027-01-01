@@ -3,7 +3,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Context } from './core/context';
 import { acquireLock, alive, decodeLockOwner } from './core/lock';
-import { fs, json, now, parseEnv, path } from './core/fs';
+import { fs, json, now, path } from './core/fs';
 import { assert, OmaError } from './core/errors';
 import { catalogMetadata, fingerprint, listManifests, resolveOrder } from './catalog';
 import { render } from './catalog/templates';
@@ -14,7 +14,7 @@ import { applyInstall, applyLifecycle, applyRemoval, hostname, installPlan, remo
 import { verifyApp } from './apps/hooks';
 import { mutate, planFor } from './core/operation';
 import type { ReportAppProgress } from './core/progress';
-import { AdminLogin, AppId, DeploymentId, type AppManifest, type InstalledApp, type InstanceConfig } from './schemas';
+import { AppId, DeploymentId, type AppManifest, type InstalledApp, type InstanceConfig } from './schemas';
 
 export type DeploymentState = 'running' | 'stopped' | 'starting' | 'unhealthy' | 'failed' | 'unknown';
 export type Setting = { name: string; required: boolean; description?: string; default?: string; secret?: boolean };
@@ -136,7 +136,7 @@ export async function inventory(ctx: Context, observe = containers): Promise<Inv
       app_id: id, name: manifest.name, description: manifest.description, version: manifest.version,
       installable: id !== 'traefik' && catalogById.has(id),
       settings: id !== 'traefik' && catalogById.has(id) ? installSettings(manifest) : [],
-      // Whether the installed deployment has operator settings (Workspace → Apps → Settings).
+      // Whether the installed deployment has operator settings (Connections → Apps → Settings).
       configurable: !!app && app.manifest.config.length > 0 && !!app.manifest.hooks.configure,
       deployment: app ? {
         deployment_id: app.deployment_id, version: app.version,
@@ -145,51 +145,6 @@ export async function inventory(ctx: Context, observe = containers): Promise<Inv
     };
   }));
   return { instance_id: config.instance_id, initialized: true, apps };
-}
-
-/**
- * The administrator each app's own setup creates once, by the env entries that hold its sign-in. An app whose owner
- * makes the first account in it, or that only has an API key, is not here. This stays out of the manifests: an
- * installed app keeps a copy of its manifest, and an older release, after a rollback, refuses one with a new field.
- */
-const ADMIN_LOGINS: Partial<Record<string, { username: string; password_env: string } | { username_env: string; password_env: string }>> = {
-  ghost: { username_env: 'GHOST_ADMIN_EMAIL', password_env: 'GHOST_ADMIN_PASSWORD' },
-  listmonk: { username_env: 'LISTMONK_ADMIN_USER', password_env: 'LISTMONK_ADMIN_PASSWORD' },
-  umami: { username: 'admin', password_env: 'UMAMI_ADMIN_PASSWORD' },
-  wordpress: { username_env: 'WORDPRESS_ADMIN_USER', password_env: 'WORDPRESS_ADMIN_PASSWORD' },
-};
-
-/** Where an installed app keeps its admin sign-in, or null when the version that was installed made no admin. */
-export function adminLoginSource({ id, manifest }: Pick<InstalledApp, 'id' | 'manifest'>) {
-  const login = ADMIN_LOGINS[id];
-  if (!login) return null;
-  const made = manifest.env.some((entry) => entry.name === login.password_env && entry.secret && entry.generate?.startsWith('password:'));
-  const named = !('username_env' in login) || manifest.env.some((entry) => entry.name === login.username_env && !entry.secret);
-  return made && named ? login : null;
-}
-
-/** The admin sign-in OMA made for each installed app. It returns no other value of an app's .env. */
-export async function adminLogins(ctx: Context): Promise<AdminLogin[]> {
-  const config = await configured(ctx);
-  if (!config) return [];
-  const logins = await Promise.all((await ctx.apps()).map(async (app) => {
-    // Until its setup has finished, the app may still have no admin or its default one.
-    if (app.setup_pending) return null;
-    const source = adminLoginSource(app);
-    if (!source) return null;
-    try {
-      const env = parseEnv(await fs.readFile(path.join(ctx.appDir(app.id), '.env'), 'utf8'));
-      return AdminLogin.parse({
-        app_id: app.id, name: app.manifest.name, url: await siteUrl(ctx, config, app),
-        identifier: 'username' in source ? source.username : env[source.username_env], password: env[source.password_env],
-      });
-    } catch {
-      // The error can quote the file, so it goes nowhere. One broken app never hides the others.
-      console.error(`Could not read the admin login of ${app.id}. Check its .env file on this host.`);
-      return null;
-    }
-  }));
-  return logins.filter((login) => login !== null).sort((a, b) => a.app_id.localeCompare(b.app_id));
 }
 
 const target = z.strictObject({

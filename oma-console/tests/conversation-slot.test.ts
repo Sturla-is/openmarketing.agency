@@ -14,6 +14,6 @@ function pages(root: string) {
 // whose slot is empty, the chat beside it would open with nothing in it.
 test("every workspace page has its own entry in the chat slot", () => {
   const slot = new Set(pages(path.join(app, "@conversation")));
-  const missing = pages(path.join(app, "(workspace)")).filter((page) => !slot.has(page));
+  const missing = ["(workspace)", "(anytime)"].flatMap((group) => pages(path.join(app, group))).filter((page) => !slot.has(page));
   assert.deepEqual(missing, []);
 });

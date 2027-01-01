@@ -46,7 +46,7 @@ export function ConnectForm({ asked, email, site, name, returnHost, canWrite }: 
           {returnHost
             ? <>You’ll go back to <strong>{returnHost}</strong>. </>
             : <>You’ll go back to <strong>an app on this computer</strong>. OMA can’t check which one. </>}
-          Only allow this if you just started connecting it yourself. You can disconnect it in Settings → AI clients.
+          Only allow this if you just started connecting it yourself. You can disconnect it in Connections → AI clients.
         </p>
         {state.error && <p className="ds-problem" role="alert">{state.error}</p>}
         <Cushion type="submit" name="answer" value="allow" tone="coal" size="sm" className="auth-submit" disabled={pending}>

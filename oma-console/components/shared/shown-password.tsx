@@ -1,4 +1,4 @@
-/** A password the owner asked to see, with its Copy button. Approvals and Settings → Passwords both show one this way. */
+/** A password the owner asked to see, with its Copy button. Approvals shows one this way. */
 
 "use client";
 

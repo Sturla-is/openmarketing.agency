@@ -90,7 +90,8 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
     home, _, path, *_ = campaign("technical-seo-sweep")
     [first, second] = play("technical-seo-sweep")["questions"]
     yes, no = {"id": "yes", "label": "Yes", "tools": ["github"]}, {"id": "no", "label": "No"}
-    for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second], [first, {**second, "after": [CODE]}],
+    for broken in ([], "ask", [{**first, "options": [yes]}], [first, first], [{**first, "after": SYSTEM}, second], [first, {**second, "after": []}],
+                   [first, {**second, "after": [CODE, "gone"]}], [first, {**second, "after": [[CODE]]}], [first, {**second, "after": {"id": CODE}}],
                    [{**first, "options": [{**yes, "tools": ["no-such-tool"]}, no]}], [{**first, "options": [yes, {**no, "optional": True}]}],
                    [{**first, "hint": "x"}], [first, {**second, "after": CODE, "only": ["maybe"]}], [first, {**second, "only": ["yes"]}],
                    [{**first, "options": [yes, {**no, "jobs": {"trend-scan": "hourly"}}]}], [{**first, "options": [yes, {**no, "jobs": ["trend-scan"]}]}],
@@ -109,7 +110,23 @@ def test_gemini_can_be_picked_and_stays_whatever_is_picked(campaign):
     for picked, left in ((["gemini"], []), (["gemini", "kling"], ["kling"]), (["kling"], ["kling"]), (["none"], [])):
         record = {**read_mapping(path), "integrations": ["instagram", "gemini", *VIDEO],
                   "integration_groups": play("product-social")["integration_groups"]}
-        assert tools_after(home, record, {"video-tool": picked}) == ["instagram", "gemini", *left], picked
+        assert tools_after(home, record, {"picture-tool": picked}) == ["instagram", "gemini", *left], picked
+
+
+def test_videos_and_pictures_have_their_own_tools(campaign):
+    """A tool stays when either answer picks it, and the limit is asked with a tool for either."""
+    home, _, path, *_ = campaign("product-social")
+    for videos, pictures, left, limited in ((["kling"], ["fal-ai"], ["fal-ai", "kling"], True), (["none"], ["fal-ai"], ["fal-ai"], True),
+                                            (["kling"], ["none"], ["kling"], True), (["kling"], ["kling"], ["kling"], True),
+                                            (["none"], ["gemini"], [], False), (["none"], ["none"], [], False)):
+        record = {**read_mapping(path), "integrations": ["instagram", "gemini", *VIDEO],
+                  "integration_groups": play("product-social")["integration_groups"]}
+        answers = {"video-tool": videos, "picture-tool": pictures, "video-limit": ["usd-25"]}
+        assert tools_after(home, record, answers) == ["instagram", "gemini", *left], answers
+        given = setup_questions.checked(setup_questions.play_questions(home, record), answers)
+        assert ("video-limit" in given) is limited, answers
+    words = setup_questions.as_lines(setup_questions.described(home, read_mapping(path), {"video-tool": ["kling"], "picture-tool": ["fal-ai"]}))
+    assert re.search(r"your videos\? Kling\n.*your pictures\?.* fal\.ai$", words), "the plan and the agents read which is for what"
 
 
 def test_only_the_picked_video_tools_are_left(campaign):

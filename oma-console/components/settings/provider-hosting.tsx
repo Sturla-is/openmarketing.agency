@@ -1,5 +1,5 @@
 /**
- * Settings → Hosting on an OMA that a hosting service runs. Its server, address and certificate are the service's
+ * Server → Hosting on an OMA that a hosting service runs. Its server, address and certificate are the service's
  * work: the modes, the provisioning and the recovery over SSH that the owner of a server gets (hosting-settings.tsx)
  * would do nothing here, or fail. So this only says who takes care of it, and where the owner's own domains are.
  */

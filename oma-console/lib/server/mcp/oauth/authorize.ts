@@ -70,8 +70,8 @@ export function deniedAddress(request: ConnectionRequest, origin: string): strin
 /** Call only for the signed-in owner: it may fetch the app's metadata document. */
 export async function checkAuthorize(params: AuthorizeParams | null, origin: string, find: (id: string) => Promise<OAuthClient | null> = findClient): Promise<AuthorizeCheck> {
   const refused = (message: string): AuthorizeCheck => ({ ok: false, message });
-  if (!mcpServerEnabled()) return refused("OMA’s MCP server is turned off. Turn it on in Settings → AI clients, then connect again.");
-  if (!oauthAvailable(origin)) return refused("Signing in from an app needs an HTTPS Console address. Set one up under Settings → Hosting, or use an API key.");
+  if (!mcpServerEnabled()) return refused("OMA’s MCP server is turned off. Turn it on in Connections → AI clients, then connect again.");
+  if (!oauthAvailable(origin)) return refused("Signing in from an app needs an HTTPS Console address. Set one up under Server → Hosting, or use an API key.");
   if (!params?.client_id || !params.redirect_uri) return refused("The link from the app is incomplete. Start again from the app.");
   const client = await find(params.client_id);
   if (!client) return refused("OMA doesn’t know this app or couldn’t read its details. Remove the connection in the app and add it again.");

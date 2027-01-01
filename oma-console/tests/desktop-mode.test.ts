@@ -57,7 +57,7 @@ const origin = "http://localhost:3000";
 const hiddenPages = ["/apps", "/incidents", "/settings/hosting", "/settings/console", "/settings/updates", "/settings/backups"];
 const hiddenApis = ["/api/apps", "/api/apps/camofox", "/api/apps/catalog/wordpress", "/api/incidents", "/api/incidents/maintenance", "/api/settings/hosting",
   "/api/settings/console-domain", "/api/settings/updates", "/api/settings/backups", "/api/settings/sandbox"];
-const shown = ["/", "/home", "/settings", "/settings/passwords", "/settings/privacy", "/settings/mcp", "/external-mcps", "/appsx", "/campaigns",
+const shown = ["/", "/home", "/settings", "/settings/privacy", "/settings/mcp", "/external-mcps", "/appsx", "/campaigns",
   "/api/settings/analytics", "/api/settings/mcp-keys", "/api/external-mcps", "/api/approvals/waiting", "/api/approvals/sandbox"];
 
 /** A connection with a hosted app, as the agent workspace reports it. */
@@ -128,7 +128,7 @@ test("only OMA_DESKTOP=1 turns desktop mode on", () => {
 
 test("each hidden address is a real page or route, so a renamed one can't come back unseen", () => {
   const app = join(import.meta.dirname, "../app");
-  for (const page of ["apps", "incidents", "(console)/(workspace)/settings/hosting", "(console)/(workspace)/settings/console", "(console)/(workspace)/settings/updates"]) {
+  for (const page of ["(console)/(anytime)/apps", "(console)/(anytime)/incidents", "(console)/(workspace)/settings/hosting", "(console)/(workspace)/settings/console", "(console)/(workspace)/settings/updates"]) {
     assert.ok(existsSync(join(app, page, "page.tsx")), page);
   }
   for (const api of ["apps/[[...segments]]", "incidents", "settings/hosting", "settings/console-domain", "settings/updates", "settings/backups", "settings/sandbox"]) {
@@ -316,7 +316,8 @@ const custom = { id: "custom:mine", name: "Mine", provider: "custom", auth: "api
 /** Every part whose words differ in the app, and what a server says there. */
 const parts: [name: string, element: ReactElement, server: RegExp][] = [
   ["Settings", createElement(SettingsNavigation, { current: "agents" }),
-    /how OMA is reached[\s\S]*Agents<\/a>.*Hosting<\/a>.*Incidents<\/a>.*Apps<\/a>.*Passwords<\/a>.*External MCP<\/a>.*AI clients<\/a>.*Privacy<\/a>.*Updates &amp; backups<\/a>/],
+    /Agents<\/a>.*Privacy<\/a>/],
+  ["Connections", createElement(SettingsNavigation, { current: "external-mcp" }), /Messaging<\/a>.*External MCP<\/a>.*href="\/apps">Apps<\/a>.*AI clients<\/a>/],
   ["Agents", createElement(StandaloneModelSettings, { models: { revision: "a".repeat(64), default: selection, maintenance: selection, composioUrl: "", hasComposioKey: false } } as never), /Agent browser/],
   ["Privacy", createElement(PrivacySettings, { setting: { enabled: true, installId: "id-1" } as never }), /which CLI commands ran[\s\S]*On the host, <code>oma analytics disable<\/code>/],
   ["Privacy unread", createElement(PrivacySettings, { setting: null }), /On the host, run <code>oma analytics status<\/code>/],
@@ -341,6 +342,6 @@ test("the app's words are plain: no Hermes, terminal, Docker or host commands, a
   // The app has no part that keeps this setting, so "still starting" would stand there for good.
   const unread = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, createElement(PrivacySettings, { setting: null })));
   assert.ok(unread.includes("OMA can’t read this setting.") && !unread.includes("still starting"));
-  const tabs = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, parts[0][1]));
-  assert.deepEqual([...tabs.matchAll(/class="stg-tab"[^>]*>([^<]+)</g)].map(([, label]) => label), ["Agents", "Passwords", "External MCP", "AI clients", "Privacy"]);
+  const tabs = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, parts[1][1]));
+  assert.deepEqual([...tabs.matchAll(/class="stg-tab"[^>]*>([^<]+)</g)].map(([, label]) => label), ["Messaging", "External MCP", "AI clients"]);
 });

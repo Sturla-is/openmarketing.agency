@@ -538,7 +538,7 @@ const setProductAnalytics = defineTool({
 const readUpdates = defineTool({
   name: "read_updates",
   title: "Read OMA updates",
-  description: "Read the installed OMA version, whether a newer release is out (Settings → Updates & backups), and how a running or the last update went. "
+  description: "Read the installed OMA version, whether a newer release is out (Server → Updates & backups), and how a running or the last update went. "
     + "Pass check to ask the release server now instead of using the last hourly check.",
   access: "read",
   input: { check: z.boolean().optional().describe("true to look for a newer release now.") },
@@ -565,7 +565,7 @@ const backupInput = { id: z.string().min(1).max(80).describe("A backup's id from
 const readBackups = defineTool({
   name: "read_backups",
   title: "Read OMA backups",
-  description: "List the backups of OMA's own data on its host (Settings → Updates & backups): when each was made, its OMA version and size, and whether OMA can go back to it. "
+  description: "List the backups of OMA's own data on its host (Server → Updates & backups): when each was made, its OMA version and size, and whether OMA can go back to it. "
     + "Also the free disk space, and how a running or the last backup or rollback went. Hosted apps aren't in these backups.",
   access: "read",
   input: {},
@@ -622,7 +622,7 @@ const readHosting = defineTool({
 const changeHosting = defineTool({
   name: "change_hosting",
   title: "Change hosting",
-  description: "Preview (plan), apply or resume a hosting change, or confirm public access, as Settings → Hosting does. Plan first and "
+  description: "Preview (plan), apply or resume a hosting change, or confirm public access, as Server → Hosting does. Plan first and "
     + "show the owner the result; apply changes how OMA is reached from the internet. Tunnel connector and enrollment credentials are "
     + "accepted only from the private loopback Console or the host CLI, so they can't be sent here.",
   access: "write",
@@ -693,7 +693,7 @@ const listExternalMcps = defineTool({
     + "authorized. Header values are never returned, only whether some are saved.",
   access: "read",
   input: {},
-  covers: ["route:app/api/external-mcps/route.ts#GET", "page:app/external-mcps/page.tsx"],
+  covers: ["route:app/api/external-mcps/route.ts#GET", "page:app/(console)/(anytime)/external-mcps/page.tsx"],
   run: (_input, context) => externalMcps(context),
 });
 
@@ -800,7 +800,7 @@ const listApps = defineTool({
     + "installed and running, its URL, the install settings it takes, and which campaigns use it.",
   access: "read",
   input: {},
-  covers: [APPS_GET, "page:app/apps/page.tsx"],
+  covers: [APPS_GET, "page:app/(console)/(anytime)/apps/page.tsx"],
   run: async (_input, context) => {
     const [inventory, { records }] = await Promise.all([apps(context, []), loadAgentWorkspace()]);
     return { ...(inventory as object), usage: records ? appUsage(records.campaigns) : null };
@@ -1218,9 +1218,7 @@ export const area: ToolArea = {
     "route:app/api/settings/mcp-keys/route.ts#DELETE": "Keys are revoked by the owner in Console so a leaked key cannot lock the owner out.",
     "route:app/api/settings/mcp-keys/route.ts#PUT": "Turning the MCP server on or off is for the owner in Console or the host CLI, never for a key holder.",
     "page:app/(console)/(workspace)/settings/mcp/page.tsx": "The MCP server and its connected apps are managed only by the owner in Console.",
-    "page:app/(console)/(workspace)/settings/passwords/page.tsx": "The accounts OMA keeps passwords for are listed only to the signed-in owner in Console, never to a key holder.",
-    "route:app/api/settings/passwords/[id]/route.ts#POST": "A saved password is shown only to the signed-in owner in Console; it must never pass through MCP or an agent.",
-    "page:app/(console)/(workspace)/api-keys/page.tsx": "MCP keys are managed only by the owner in Console.",
+    "page:app/(console)/(workspace)/api-keys/page.tsx": "Redirect-only page to /settings/mcp, where the owner manages the MCP keys.",
     "route:app/ingest/e/route.ts#POST": "Carries the browser's own product analytics events; there is nothing for a client to do with it.",
     "action:app/actions/survey.ts#answerSurvey": "Home's question about how OMA works for the owner; only the person can answer it, not a client on their behalf.",
     "route:app/mcp/route.ts#GET": "The MCP endpoint itself.",

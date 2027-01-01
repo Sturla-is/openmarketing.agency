@@ -64,7 +64,7 @@ export default function AgentSettingsPage() {
       <Suspense fallback={null}>
         <ComputerShare />
       </Suspense>
-      <Suspense fallback={<SettingsBodySkeleton label="Loading agent settings…" />}>
+      <Suspense fallback={<SettingsBodySkeleton tab="agents" />}>
         <AgentSettings />
       </Suspense>
     </SettingsPage>

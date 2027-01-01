@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { QuestionsStep } from "../app/onboarding/plan/questions-step";
 import { installApp, untilRunning } from "../lib/apps/install-app";
-import { appsToInstall, askedQuestions, givenAnswers, openingAnswers, pressOption, type SetupAnswers, type SetupQuestion } from "../lib/onboarding/setup-questions";
+import { appsToInstall, askedQuestions, givenAnswers, openingAnswers, pressOption, setupQuestion, type SetupAnswers, type SetupQuestion } from "../lib/onboarding/setup-questions";
 
 const option = (id: string, tool = true, alone = false) => ({ id, label: id.toUpperCase(), tool, alone });
 const video: SetupQuestion = { id: "video", ask: "Which video tool?", multiple: true, suggested: [], options: [option("kling"), option("fal"), option("none", false, true)] };
@@ -28,6 +28,15 @@ test("the limit is asked and sent only with a tool to spend it on", () => {
   assert.deepEqual([ids({}), ids({ video: ["none"] }), ids({ video: ["kling"] })], [["video"], ["video"], ["video", "limit"]]);
   assert.deepEqual(givenAnswers(questions, { video: ["none"], limit: ["low"] }), { video: ["none"] });
   assert.deepEqual(givenAnswers(questions, { video: [] }), {});
+});
+
+test("a limit for two kinds of tools is asked with a tool for either, and once", () => {
+  const pictures: SetupQuestion = { ...video, id: "pictures", options: [option("gemini", false), option("fal"), option("none", false, true)] };
+  const both = [video, pictures, { ...limit, after: ["video", "pictures"] }];
+  const asks = (answers: SetupAnswers) => askedQuestions(both, answers).filter(({ id }) => id === "limit").length;
+  assert.deepEqual([asks({}), asks({ video: ["none"], pictures: ["gemini"] }), asks({ video: ["none"], pictures: ["fal"] }), asks({ video: ["kling"] }),
+    asks({ video: ["kling"], pictures: ["fal"] })], [0, 0, 1, 1, 1]);
+  assert.deepEqual(both.map((question) => setupQuestion.parse(question).after), [undefined, undefined, ["video", "pictures"]]);
 });
 
 test("the research picks ahead until the owner answered, also when they left all open", () => {

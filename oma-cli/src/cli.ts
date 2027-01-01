@@ -296,8 +296,8 @@ export async function main([command, ...args]: string[], { hasNativeStack, proje
             : 'Settings not yet applied.')),
         ...(result.publicAccess === 'verified' ? ['Public access verified automatically from another network.']
           : result.publicAccess === 'confirmed' ? ['Public access confirmed by an operator.'] : result.publicAccess === 'unconfirmed'
-          ? [result.verificationEnabled ? 'Automatic public access verification is pending. You can still confirm manually in Settings → Hosting.'
-            : 'After checking the public address from another network, use Settings → Hosting → Confirm public access.'] : []),
+          ? [result.verificationEnabled ? 'Automatic public access verification is pending. You can still confirm manually in Server → Hosting.'
+            : 'After checking the public address from another network, use Server → Hosting → Confirm public access.'] : []),
         ...(result.mode === 'public-http' ? [`Public HTTP is unencrypted. Restrict inbound TCP ${result.httpPort} to trusted clients.`,
           `Private recovery: http://localhost:${result.recoveryPort}`] : []),
         ...('stopsOwnConnector' in result && result.stopsOwnConnector ? [input?.action === 'plan'

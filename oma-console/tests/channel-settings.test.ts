@@ -168,7 +168,7 @@ const allChannels = channelSettings.parse({
 test("Channels draws the four chat apps round OMA with their status and how many are connected", (t) => {
   const { ChannelsSettings } = channelsView(t);
   const html = renderToStaticMarkup(createElement(ChannelsSettings, { initial: allChannels }));
-  assert.match(html, /<h1>.*Channels<\/h1>/);
+  assert.match(html, /Connections<\/h1>.*aria-current="page" href="\/channels">Messaging</);
   assert.match(html, /Connect a channel/);
   assert.match(html, /Each channel only answers the people you allow\./);
   assert.match(html, /Refresh status/);
