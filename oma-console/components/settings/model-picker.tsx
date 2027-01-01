@@ -2,50 +2,18 @@
 
 "use client";
 
+import { Bot } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { catalogRowFor, modelCatalog, type ModelCatalog, type ModelCatalogProvider, type SavedModel } from "@/lib/settings/model-catalog";
+import { catalogRowFor, type ModelCatalog, type ModelCatalogProvider, type SavedModel } from "@/lib/settings/model-catalog";
 import type { ProviderAuthStarted, ProviderAuthStatus } from "@/lib/settings/provider-auth";
+import { Select, type SelectGroup, type SelectOption } from "@/components/design-system";
 import { Button } from "@/components/ui/button";
 import { ClaudeSubscriptionGuide } from "@/components/settings/claude-subscription";
+import { ProviderLogo } from "@/components/settings/provider-logo";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 
 export type PickerField = ComponentType<{ id: string; label: string; hint?: string; wide?: boolean; children: ReactNode }>;
-
-/** The catalog loads after hydration; until then, and if the agent can't list providers, fields stay free text.
- *  The agent's saved list shows first, then a live one replaces it, so new models appear without asking.
- *  `reload(true)` has the agent rediscover models live, e.g. right after an account sign-in. */
-export function useModelCatalog() {
-  const [state, setState] = useState<{ catalog?: ModelCatalog; failed?: boolean }>({});
-  const [request, setRequest] = useState({ version: 0, refresh: false });
-  const [refreshing, setRefreshing] = useState(false);
-  const reload = useCallback((refresh = false) => {
-    if (refresh) setRefreshing(true);
-    setRequest((value) => ({ version: value.version + 1, refresh }));
-  }, []);
-  useEffect(() => {
-    const first = request.version === 0;
-    const controller = new AbortController();
-    fetch(`/api/agent/model-catalog${request.refresh ? "?refresh=1" : ""}`, { signal: controller.signal, cache: "no-store" })
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error(String(response.status))))
-      .then((data) => {
-        const parsed = modelCatalog.safeParse(data);
-        if (!parsed.success) throw new Error("Invalid model catalog");
-        setState({ catalog: parsed.data });
-        return true;
-      })
-      // A list that already shows stays usable when a later read fails.
-      .catch(() => { if (!controller.signal.aborted) setState((previous) => previous.catalog ? previous : { failed: true }); })
-      .then((loaded) => {
-        if (controller.signal.aborted) return;
-        setRefreshing(false);
-        if (first && loaded) reload(true);
-      });
-    return () => controller.abort();
-  }, [request, reload]);
-  return { ...state, reload, refreshing };
-}
 
 /** Whether the chosen provider takes an API key; unknown providers keep the key field. */
 export function pickerTakesKey(catalog: ModelCatalog | undefined, value: SavedModel) {
@@ -105,14 +73,15 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
 }) {
   const desktop = useDesktopMode();
   const row = catalog ? catalogRowFor(catalog, value) : undefined;
-  // Every listed model shows in a select; a saved ID the list lacks, or "Other", keeps free text.
-  const listed = row?.models ?? [];
+  // Until the list is there, the fields say so and show what is saved. Without one they are free text.
+  const loading = !catalog && !failed;
+  const modelsLoading = loading && Boolean(value.provider) && value.provider !== "custom";
+  // Every listed model shows in a list; a saved ID it lacks, or "Other", keeps free text.
+  const listed = modelsLoading ? [value.modelId].filter(Boolean) : row?.models ?? [];
   const [customModel, setCustomModel] = useState(false);
   const otherModel = customModel || (Boolean(value.modelId) && !listed.includes(value.modelId));
-  const named = catalog?.providers.filter((item) => item.provider !== "custom") ?? [];
-  const custom = catalog?.providers.filter((item) => item.provider === "custom" && item.id !== "custom") ?? [];
-  const generic = catalog?.providers.find((item) => item.id === "custom");
   const selected = row?.id ?? (value.provider || value.baseUrl ? SAVED : "");
+  const savedName = value.provider || "Custom endpoint";
   const required = !optional || Boolean(value.provider || value.baseUrl);
   const fromHermes = row && row.provider === "custom" && row.id !== "custom";
   // Named providers use their standard endpoint; a saved URL stays visible so saving doesn't silently drop it.
@@ -131,31 +100,25 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
     onChange({ provider: next.provider, modelId: keepModel ? value.modelId : "", baseUrl: next.baseUrl });
   }
 
-  function pickModel(model: string) {
+  function pickModel(model: string, searched: string) {
     setCustomModel(model === OTHER);
-    if (model !== OTHER) onChange({ ...value, modelId: model });
+    // An ID searched for that the list lacks goes on into the field for it.
+    if (model !== OTHER || searched.trim()) onChange({ ...value, modelId: model === OTHER ? searched.trim() : model });
   }
 
   return (
     <>
       <Field id={`${idPrefix}-provider`} label="Provider"
-        hint={failed ? `Couldn’t load the agent’s provider list. Enter a ${desktop ? "" : "Hermes "}provider ID.` : undefined}>
-        {catalog ? (
+        hint={failed ? `Couldn’t load the agent’s provider list yet, still trying. Enter a ${desktop ? "" : "Hermes "}provider ID to go on without it.` : undefined}>
+        {catalog || loading ? (
           <>
-            <NativeSelect id={`${idPrefix}-provider`} value={selected} required={!optional}
-              onChange={(event) => choose(event.target.value)}>
-              {(optional || !selected) && <NativeSelectOption value="">{optional ? "Default agent model" : "Choose a provider"}</NativeSelectOption>}
-              {selected === SAVED && <NativeSelectOption value={SAVED}>{value.provider || "Custom endpoint"} (current)</NativeSelectOption>}
-              <NativeSelectOptGroup label="Providers">
-                {named.map((item) => <NativeSelectOption key={item.id} value={item.id}>{providerLabel(item)}</NativeSelectOption>)}
-              </NativeSelectOptGroup>
-              {custom.length > 0 && (
-                <NativeSelectOptGroup label={desktop ? "Your own providers" : "Hermes custom providers"}>
-                  {custom.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
-                </NativeSelectOptGroup>
-              )}
-              {generic && <NativeSelectOption value={generic.id}>{generic.name}</NativeSelectOption>}
-            </NativeSelect>
+            <Select id={`${idPrefix}-provider`} className="ds-input" value={selected} required={!optional} onChange={choose}
+              placeholder="Choose a provider" loading={loading ? "Loading providers…" : undefined} search="Search providers" searchable options={[
+                ...(optional ? [{ value: "", label: "Default agent model", icon: <Bot size={18} strokeWidth={1.75} aria-hidden="true" /> }] : []),
+                ...(selected === SAVED ? [{ value: SAVED, label: loading ? savedName : `${savedName} (current)`,
+                  icon: <ProviderLogo id={value.provider} name={savedName} own={!value.provider || value.provider === "custom"} /> }] : []),
+                ...providerOptions(catalog?.providers ?? [], desktop),
+              ]} />
             <input type="hidden" name="provider" value={value.provider} />
           </>
         ) : (
@@ -166,21 +129,24 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
         )}
       </Field>
       <Field id={`${idPrefix}-model`} label={modelLabel}>
-        {listed.length > 0 ? (
+        {!failed && !optional && !selected ? (
           <>
-            <NativeSelect id={`${idPrefix}-model`} value={otherModel ? OTHER : value.modelId} required={required}
-              onChange={(event) => pickModel(event.target.value)}>
-              {(optional || !value.modelId) && !otherModel && (
-                <NativeSelectOption value="">{required ? "Choose a model" : "Default agent model"}</NativeSelectOption>
-              )}
-              {listed.map((model) => <NativeSelectOption key={model} value={model}>{model}</NativeSelectOption>)}
-              <NativeSelectOption value={OTHER}>Other model ID…</NativeSelectOption>
-            </NativeSelect>
+            <Select id={`${idPrefix}-model`} className="ds-input" options={[]} placeholder="Choose a provider first" disabled />
+            <input type="hidden" name="modelId" value={value.modelId} />
+          </>
+        ) : modelsLoading || listed.length > 0 ? (
+          <>
+            <Select id={`${idPrefix}-model`} className="ds-input" value={otherModel ? OTHER : value.modelId} required={required} onChange={pickModel}
+              placeholder="Choose a model" loading={modelsLoading ? "Loading models…" : undefined} search="Search models" searchable options={[
+                ...(required ? [] : [{ value: "", label: "Default agent model" }]),
+                ...listed.map((model) => ({ value: model, label: model })),
+                { value: OTHER, label: "Other model ID…", pinned: true },
+              ]} />
             {otherModel ? (
               <Input id={`${idPrefix}-model-other`} name="modelId" value={value.modelId} required={required}
                 className="model-other"
                 aria-label="Other model ID" onChange={(event) => onChange({ ...value, modelId: event.target.value })}
-                maxLength={200} placeholder={listed[0]} spellCheck={false} autoFocus={!value.modelId} />
+                maxLength={200} placeholder={listed[0]} spellCheck={false} autoFocus={customModel} />
             ) : <input type="hidden" name="modelId" value={value.modelId} />}
           </>
         ) : (
@@ -217,10 +183,23 @@ export function ModelPicker({ idPrefix, catalog, failed, reload, refreshing = fa
   );
 }
 
-function providerLabel(row: ModelCatalogProvider) {
-  if (row.id === "anthropic") return `${row.name} · API key or Claude subscription`;
-  if (row.auth === "account") return `${row.name} · ${row.signedIn ? "signed in" : "account sign-in"}`;
-  return row.auth === "unsupported" ? `${row.name} · sign in on the agent host` : row.name;
+/** The providers to choose from: the known ones, the owner's own, and an endpoint to fill in. */
+export function providerOptions(providers: ModelCatalogProvider[], desktop: boolean): (SelectOption | SelectGroup)[] {
+  const option = (item: ModelCatalogProvider) => ({
+    value: item.id, label: item.name, note: providerNote(item), icon: <ProviderLogo id={item.id} name={item.name} own={item.provider === "custom"} />,
+  });
+  return [
+    { label: "Providers", options: providers.filter(({ provider }) => provider !== "custom").map(option) },
+    { label: desktop ? "Your own providers" : "Hermes custom providers", options: providers.filter(({ id, provider }) => provider === "custom" && id !== "custom").map(option) },
+    ...providers.filter(({ id }) => id === "custom").map(option),
+  ];
+}
+
+/** How a provider lets the agents in, beside its name in the list. */
+function providerNote(row: ModelCatalogProvider) {
+  if (row.id === "anthropic") return "API key or Claude subscription";
+  if (row.auth === "account") return row.signedIn ? "Signed in" : "Account sign-in";
+  return row.auth === "unsupported" ? "Sign in on the agent host" : undefined;
 }
 
 async function providerAuth<T>(body: object): Promise<T> {

@@ -1,0 +1,66 @@
+/**
+ * The logo of every model provider the agents can think with, by the provider's ID. The files are in
+ * `public/design-system/logos/providers/`, with where each one comes from in its `CREDITS.md`.
+ */
+
+const files: Record<string, string> = {
+  nous: "nous-research",
+  fireworks: "fireworks",
+  openrouter: "openrouter",
+  novita: "novita",
+  lmstudio: "lm-studio",
+  anthropic: "anthropic",
+  "openai-codex": "openai",
+  "openai-api": "openai",
+  alibaba: "qwen",
+  "qwen-oauth": "qwen",
+  "alibaba-cn": "alibaba-cloud",
+  "alibaba-coding-plan": "alibaba-cloud",
+  "alibaba-coding-plan-cn": "alibaba-cloud",
+  "alibaba-token-plan": "alibaba-cloud",
+  "alibaba-token-plan-cn": "alibaba-cloud",
+  xai: "xai",
+  "xai-oauth": "grok",
+  xiaomi: "xiaomi",
+  "tencent-tokenhub": "tencent-cloud",
+  "tencent-tokenplan": "tencent-cloud",
+  nvidia: "nvidia",
+  huggingface: "hugging-face",
+  vertex: "vertex-ai",
+  deepseek: "deepseek",
+  zai: "zai",
+  "kimi-coding": "kimi",
+  "kimi-coding-cn": "kimi",
+  stepfun: "stepfun",
+  minimax: "minimax",
+  "minimax-oauth": "minimax",
+  "minimax-cn": "minimax",
+  "ollama-cloud": "ollama",
+  arcee: "arcee",
+  gmi: "gmi-cloud",
+  kilocode: "kilo-code",
+  "opencode-zen": "opencode",
+  "opencode-go": "opencode",
+  bedrock: "aws",
+  "azure-foundry": "azure-ai",
+  "ai-gateway": "vercel",
+  commandcode: "command-code",
+  "commandcode-anthropic": "command-code",
+  deepinfra: "deepinfra",
+  "meta-ai": "meta",
+  "nebius-token-factory": "nebius",
+  upstage: "upstage",
+  // These come with the agent's Google add-on, whose code is not in this repository.
+  gemini: "gemini",
+  "google-ai-ultra": "gemini",
+  // The agent lists these only once it has a key of theirs.
+  google: "gemini",
+  groq: "groq",
+  mistral: "mistral",
+  togetherai: "together",
+  perplexity: "perplexity",
+  cohere: "cohere",
+};
+
+/** The address of a provider's logo; undefined for one without, such as an endpoint of the owner's own. */
+export const providerLogo = (id: string) => Object.hasOwn(files, id) ? `/design-system/logos/providers/${files[id]}.svg` : undefined;

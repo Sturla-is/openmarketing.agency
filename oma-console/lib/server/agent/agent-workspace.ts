@@ -29,6 +29,8 @@ export const captchaHandling = z.enum(["ask", "skip"]);
  * them, or OMA leaves those directories out. */
 export const badgeHandling = z.enum(["github", "owner", "skip"]);
 export type BadgeHandling = z.infer<typeof badgeHandling>;
+/** The most directory badges OMA adds to the product's site. */
+export const badgeLimit = z.number().int().min(1).max(50);
 const publicationCampaignId = z.string().max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const publicationId = z.string().regex(/^[a-f0-9]{32}$/);
 export const publicationRevision = z.number().int().positive();
@@ -172,7 +174,7 @@ const campaignConfiguration = z.object({
   hasModelKey: z.boolean(), mode: campaignMode.optional(), replies: replyApproval.optional(),
   captchas: captchaHandling.optional(),
   // The owner's badge choice, asked once before the first start of a campaign that lists on badge directories.
-  badges: badgeHandling.nullish(), asksBadges: z.boolean().optional(),
+  badges: badgeHandling.nullish(), asksBadges: z.boolean().optional(), badgeLimit: badgeLimit.optional(),
 });
 // Composio prefixes some digit-led toolkit slugs, such as _1password, with an underscore.
 const toolkitSlug = z.string().regex(/^(?=[a-z0-9]|_[0-9])[a-z0-9_-]{1,128}$/);
@@ -266,16 +268,27 @@ export type StandaloneModels = z.infer<typeof standaloneModels>;
 /** `unconfirmed`: the settings and keys are saved, but the model or Composio gave no yes. */
 export type StandaloneModelResult = { models?: StandaloneModels; error?: string; unconfirmed?: true };
 
+/** The last list the agent gave. On the process, as a page and an API route each have a copy of this file. */
+const last = globalThis as typeof globalThis & { omaModelCatalog?: ModelCatalog };
+
 /** This installation's Hermes providers and models; undefined when the agent predates the catalog.
  *  `refresh` has the agent rediscover models live instead of serving its cache. */
 export async function loadModelCatalog(refresh = false): Promise<ModelCatalog | undefined> {
   try {
     const path = "/workspace/agents/model-catalog" + (refresh ? "?refresh=1" : "");
     const parsed = modelCatalog.safeParse(await workspaceRequest(path));
-    return parsed.success ? parsed.data : undefined;
+    if (!parsed.success) return undefined;
+    last.omaModelCatalog = parsed.data;
+    return parsed.data;
   } catch {
     return undefined;
   }
+}
+
+/** The providers and models for a page to show at once: the last ones the agent gave, else what it answers within a moment.
+ *  For showing only: the form reads them anew by itself (`useModelCatalog`), and a save checks against the agent's own list. */
+export async function pageModelCatalog(): Promise<ModelCatalog | undefined> {
+  return last.omaModelCatalog ?? Promise.race([loadModelCatalog(), delay(1_500, undefined, { ref: false })]);
 }
 
 const inventory = z.object({
@@ -1336,7 +1349,7 @@ async function syncCampaignRecord(
 export async function saveCampaignMode(id: string, input: unknown) {
   const parsed = z.object({
     revision, mode: campaignMode, replies: replyApproval.optional(), captchas: captchaHandling.optional(),
-    badges: badgeHandling.optional(),
+    badges: badgeHandling.optional(), badgeLimit: badgeLimit.optional(),
   }).safeParse(input);
   if (!workspaceId.safeParse(id).success || !parsed.success) {
     throw new WorkspaceRequestError(422, "Choose an available campaign mode.");
@@ -1347,10 +1360,12 @@ export async function saveCampaignMode(id: string, input: unknown) {
         mode: parsed.data.mode, revision: currentRevision, ...(parsed.data.replies && { replies: parsed.data.replies }),
         ...(parsed.data.captchas && { captchas: parsed.data.captchas }),
         ...(parsed.data.badges && { badges: parsed.data.badges }),
+        ...(parsed.data.badgeLimit && { badgeLimit: parsed.data.badgeLimit }),
       }));
       if (saved.mode !== parsed.data.mode || (parsed.data.replies && saved.replies !== parsed.data.replies)
         || (parsed.data.captchas && saved.captchas !== parsed.data.captchas)
-        || (parsed.data.badges && saved.badges !== parsed.data.badges)) {
+        || (parsed.data.badges && saved.badges !== parsed.data.badges)
+        || (parsed.data.badgeLimit && saved.badgeLimit !== parsed.data.badgeLimit)) {
         throw new Error("Unexpected saved mode");
       }
       return saved.revision;

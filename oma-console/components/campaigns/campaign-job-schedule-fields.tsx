@@ -3,20 +3,22 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore } from "react";
+import { Select, type SelectOption } from "@/components/design-system";
 import {
   isOneTimeSchedule, localScheduleInput, readScheduleDraft, scheduleFromDraft, scheduleUnits, scheduleWeekdays,
   type ScheduleDraft,
 } from "@/lib/campaigns/job-schedule";
 
-const scheduleOptions: { kind: ScheduleDraft["kind"]; label: string }[] = [
-  { kind: "daily", label: "Daily" },
-  { kind: "weekly", label: "Weekly" },
-  { kind: "monthly", label: "Monthly" },
-  { kind: "interval", label: "Fixed interval" },
-  { kind: "once", label: "One time at a date and time" },
-  { kind: "delay", label: "One time after a delay" },
-  { kind: "custom", label: "Custom schedule" },
+const scheduleOptions: SelectOption<ScheduleDraft["kind"]>[] = [
+  { value: "daily", label: "Daily" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "interval", label: "Fixed interval" },
+  { value: "once", label: "One time at a date and time" },
+  { value: "delay", label: "One time after a delay" },
+  { value: "custom", label: "Custom schedule" },
 ];
+const unitOptions = Object.entries(scheduleUnits).map(([unit, label]) => ({ value: unit as keyof typeof scheduleUnits, label }));
 
 const subscribe = () => () => {};
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -69,15 +71,13 @@ export function CampaignJobScheduleFields({ job, disabled }: {
     <input type="hidden" name="schedule" value={schedule} />
     <input type="hidden" name="timezone" value={submittedTimezone} />
     <input type="hidden" name="repeat" value={repeatField} />
-    <label className={labelClass}>Frequency
-      <select className="ds-input" value={draft.kind} onChange={(event) => {
-        const kind = event.target.value as ScheduleDraft["kind"];
+    <div className={labelClass}>
+      <label htmlFor={`${id}-kind`}>Frequency</label>
+      <Select id={`${id}-kind`} className="ds-input" value={draft.kind} options={scheduleOptions} onChange={(kind) => {
         if (kind === "custom" && draft.kind === "once") setTimezone(submittedTimezone);
         setDraft(kind === initial.kind && schedule === job.schedule ? initial : changeKind(kind, draft, schedule));
-      }}>
-        {scheduleOptions.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
-      </select>
-    </label>
+      }} />
+    </div>
     {"time" in draft && <label className={labelClass}>Time of day
       <input className="ds-input" type="time" required value={draft.time} onChange={(event) => setDraft({ ...draft, time: event.target.value })} />
     </label>}
@@ -107,11 +107,10 @@ export function CampaignJobScheduleFields({ job, disabled }: {
         <input className="ds-input" type="number" required min={1} step={1} max={Number.MAX_SAFE_INTEGER} value={draft.amount}
           onChange={(event) => setDraft({ ...draft, amount: event.target.value })} />
       </label>
-      <label className={labelClass}>Unit
-        <select className="ds-input" value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value as keyof typeof scheduleUnits })}>
-          {Object.entries(scheduleUnits).map(([unit, label]) => <option key={unit} value={unit}>{label}</option>)}
-        </select>
-      </label>
+      <div className={labelClass}>
+        <label htmlFor={`${id}-unit`}>Unit</label>
+        <Select id={`${id}-unit`} className="ds-input" value={draft.unit} options={unitOptions} onChange={(unit) => setDraft({ ...draft, unit })} />
+      </div>
     </div>}
     {draft.kind === "delay" && <p className={helpClass}>The delay starts when the schedule is applied to the agent. The job can expire while the campaign is paused.</p>}
     {draft.kind === "once" && <div className="grid gap-1.5">

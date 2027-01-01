@@ -12,7 +12,7 @@
 
 import { useEffect } from "react";
 
-import { changedField, pressedControl } from "@/lib/shared/control-usage";
+import { changedField, pickedOption, pressedControl } from "@/lib/shared/control-usage";
 import { INGEST_PATH, POSTHOG_PROJECT_KEY, POSTHOG_UI_HOST, SURFACE, scrubEvent, type ConsoleAnalytics } from "@/lib/shared/product-analytics";
 
 type PostHog = typeof import("posthog-js").default;
@@ -61,6 +61,11 @@ async function watchControls(posthog: PostHog) {
   };
   document.addEventListener("click", count(pressedControl), true);
   document.addEventListener("change", count(changedField), true);
+  // A `Select` tells of an option the person picked in it: for the browser it is no field of its own.
+  document.addEventListener("ds-select", (event) => {
+    const { target, detail } = event as CustomEvent<string>;
+    if (target instanceof HTMLButtonElement) posthog.capture("control_used", pickedOption(target, detail, labels));
+  }, true);
 }
 
 const REPORTS = 10;

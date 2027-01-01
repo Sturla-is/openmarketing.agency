@@ -13,4 +13,5 @@ export { Cushion, type CushionSize, type CushionTone } from "./cushion";
 export { HarborDialog } from "./dialog";
 export { Scene } from "./scene";
 export { Sailboat, Sea } from "./sea";
+export { Select, type SelectGroup, type SelectOption } from "./select";
 export { StepPills, type PillStep } from "./step-pills";

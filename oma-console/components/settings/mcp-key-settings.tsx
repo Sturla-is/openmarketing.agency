@@ -8,7 +8,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, Copy, FileJson, Globe, KeyRound, Plug, SquareTerminal, TriangleAlert } from "lucide-react";
 
-import { confirmAction } from "@/components/design-system";
+import { confirmAction, Select } from "@/components/design-system";
 import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 
@@ -347,10 +347,7 @@ export function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: 
         </div>
         <div className="mcp-field">
           <label className="mcp-label" htmlFor="mcp-key-expiry">Expires</label>
-          <select className="mcp-input" id="mcp-key-expiry" value={expiresIn} disabled={locked}
-            onChange={(event) => setExpiresIn(event.target.value as typeof expiresIn)}>
-            {expiryChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-          </select>
+          <Select className="mcp-input" id="mcp-key-expiry" value={expiresIn} disabled={locked} onChange={setExpiresIn} options={expiryChoices} />
         </div>
         <button type="submit" className="hst-primary mcp-submit" disabled={locked || !name.trim()}>{busy ? "Working…" : "Create key"}</button>
         <label className="mcp-check">

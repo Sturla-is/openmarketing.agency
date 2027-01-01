@@ -246,7 +246,7 @@ export function DraftEditor({ campaign, item, from, author, hashtags = [] }: {
     if (!editable) return;
     const key = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z") return;
-      if ((event.target as HTMLElement | null)?.closest("textarea, input, select, [contenteditable]")) return;
+      if ((event.target as HTMLElement | null)?.closest("textarea, input, [contenteditable]")) return;
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     };

@@ -1261,7 +1261,7 @@ button.agc-face { padding: 0; cursor: pointer; }
 .set-cards .campaign-model-field[data-wide] { grid-column: 1 / -1; }
 .set-cards .campaign-model-field > label { color: #14232e; font-size: 13.5px; font-weight: 600; line-height: 18px; }
 .set-cards .campaign-model-field > p { margin: 0; color: #9aa3aa; font-size: 12px; line-height: 16px; }
-.set-cards .set-card-form .ds-input, .set-cards .set-card-form select {
+.set-cards .set-card-form .ds-input {
   height: 44px;
   padding: 0 14px;
   border: 0;

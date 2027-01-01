@@ -66,20 +66,16 @@
   padding: 0; color: var(--stg-ink); font-size: 13.5px; font-weight: 600; line-height: 18px;
 }
 .agt-field small, .agt-speed small { color: var(--stg-muted); font-size: 12px; line-height: normal; }
-.agt-panel :is(.agt-input, select[data-slot="native-select"], input[data-slot="input"]) {
+.agt-panel :is(.agt-input, .ds-select-field, input[data-slot="input"]) {
   width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--stg-well);
   box-shadow: var(--stg-field-inset); color: var(--stg-ink); font: inherit; font-size: 15px; line-height: 22px; outline: none;
 }
-.agt-panel select:is(.agt-input, [data-slot="native-select"]) {
-  padding-right: 36px; appearance: none; cursor: pointer;
-  background: var(--stg-well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6s2.946 4 4 4 4-4 4-4' stroke='%239AA3AA' stroke-width='1.467' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;
-}
-.agt-panel [data-slot="native-select-icon"] { display: none; }
-.agt-panel :is(.agt-input, select[data-slot="native-select"], input[data-slot="input"])::placeholder { color: var(--stg-faint); }
-.agt-panel :is(.agt-input, select[data-slot="native-select"], input[data-slot="input"]):focus-visible {
+.agt-panel .ds-select-field > svg:last-child { color: #9aa3aa; }
+.agt-panel :is(.agt-input, input[data-slot="input"])::placeholder { color: var(--stg-faint); }
+.agt-panel input:is(.agt-input, [data-slot="input"]):focus-visible {
   background-color: #fff; box-shadow: 0 0 0 2px #1f6f8240, var(--stg-field-inset);
 }
-.agt-panel :is(.agt-input, input[data-slot="input"]):disabled { cursor: not-allowed; opacity: 0.6; }
+.agt-panel :is(.agt-input, .ds-select-field, input[data-slot="input"]):disabled { cursor: not-allowed; opacity: 0.6; }
 .agt-panel .model-other { margin-top: 6px; }
 /* Refresh models sits at the end of the Model label's row, so the fields keep the design's height. It is centred on
    that row: on a phone every button is 44px tall, and from the row's top it would hang over the field. */
@@ -197,7 +193,7 @@
 .agt-zone > div > span { color: #46576b; font-size: 13.5px; }
 .agt-zone .agt-soft { background: #fff; }
 .agt-zone-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 12px; background: var(--stg-subtle); }
-.agt-zone-form .agt-input { background-color: #fff; }
+.agt-panel .agt-zone-form .agt-input { background: #fff; }
 .agt-zone-form .agt-foot { margin-top: 0; }
 .agt-used { display: flex; flex-direction: column; gap: 10px; }
 .agt-used > p { margin: 0; color: var(--stg-ink); font-size: 13.5px; font-weight: 600; line-height: normal; }

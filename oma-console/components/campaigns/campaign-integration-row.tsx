@@ -5,12 +5,12 @@
 
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { composioSignInAction, saveCampaignIntegrationConnectionAction, updateCampaignToolAction } from "@/app/actions/workspace";
 import { OperationProgress } from "@/components/apps/apps-runtime";
 import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
-import { confirmAction, Cushion } from "@/components/design-system";
+import { confirmAction, Cushion, Select } from "@/components/design-system";
 import { InstallConfirm } from "@/components/apps/install-confirm";
 import { MoreMenu } from "@/components/shared/more-menu";
 import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-account";
@@ -64,7 +64,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
   const [installCheck, setInstallCheck] = useState<{ check: InstallCheck; app?: LocalApp; error?: string }>();
   const [installReview, setInstallReview] = useState<{ check: InstallCheck; app: LocalApp }>();
   const installTrigger = useRef<HTMLButtonElement>(null);
-  const sourcePicker = useRef<HTMLSelectElement>(null);
+  const sourceField = useId(), sourcePicker = useRef<HTMLButtonElement>(null);
   const { source } = selection;
   const local = localAppPreview(row);
   const current = row.binding;
@@ -269,27 +269,24 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
         && <ComposioWalletNote name={row.name} className="set-wallet" />}
       {!editing && error && <p className="ds-problem" role="alert">{error}</p>}
       {editing && <div className="campaign-integration-panel">
-        <label>Connection source
-          <select className="ds-input" ref={sourcePicker} value={sourceValue} disabled={!canEdit}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
+        <div className="campaign-integration-source">
+          <label htmlFor={sourceField}>Connection source</label>
+          <Select ref={sourcePicker} id={sourceField} className="ds-input" value={sourceValue} disabled={!canEdit} placeholder="Choose a source"
+            search="Search sources" onChange={(value) => {
               const named = externalChoices.find(({ value: option }) => option === value);
               if (named) return void chooseConnection(named.selection);
               const source = sources.find(({ source: option, enabled }) => enabled && option === value)?.source;
               if (source || value === "") void chooseConnection({ source: source ?? "" });
-            }}>
-            <option value="">Choose a source</option>
-            {sources.map(({ source: option, enabled }) => <option key={option} value={option} disabled={!enabled}>
-              {labels[option]}{!enabled && option === "oma-managed" && " — no connector yet"}
-              {!enabled && option === "composio" && " — no toolkit mapping"}
-              {option === "composio" && composioConnected === true && " — authorized"}
-              {option === "composio" && composioConnected !== true && row.composio_instant && (status.hostKeys ? " — no account needed" : " — Instant, no account needed")}
-            </option>)}
-            {externalChoices.length > 0 && <optgroup label="External MCPs">
-              {externalChoices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </optgroup>}
-          </select>
-        </label>
+            }} options={[
+              // Takes back a source that was only looked at.
+              ...(source ? [{ value: "", label: "Choose a source" }] : []),
+              ...sources.map(({ source: option, enabled }) => ({ value: option as string, label: labels[option], disabled: !enabled,
+                note: option === "oma-managed" && !enabled ? "No connector yet" : option !== "composio" ? undefined
+                  : !enabled ? "No toolkit mapping" : composioConnected === true ? "Authorized"
+                    : row.composio_instant ? (status.hostKeys ? "No account needed" : "Instant, no account needed") : undefined })),
+              { label: "External MCPs", options: externalChoices.map(({ value, label }) => ({ value, label })) },
+            ]} />
+        </div>
         <p className="campaign-integration-confirm">
           {hasSavedSource ? `Current source: ${currentSource}.` : "No source chosen."} No connection
           prevents automatic Composio selection without revoking account authorization. Changes reach the agents

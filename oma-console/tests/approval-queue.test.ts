@@ -662,8 +662,7 @@ test("asks for what a held publication needs: answers, a browser step, a passwor
       { id: "17841", displayName: "Shiva", handle: "shiva.r", avatar: "" },
       { id: "17842", displayName: "Sneaker Lab", handle: "sneakerlab", avatar: "" },
     ] }));
-  assert.match(choosing, /<label for="[^"]+">Post from<\/label><select[^>]*required/);
-  assert.match(choosing, /<option value="17842">Sneaker Lab · @sneakerlab<\/option>/);
+  assert.match(choosing, /<label for="([^"]+)">Post from<\/label><span class="ds-select"><button type="button" id="\1" role="combobox"[^>]* aria-required="true"><span class="ds-select-value" data-empty="true">Choose a connected account<\/span>/);
   assert.match(choosing, /class="cb pri q-cush" disabled=""><svg[^]*?<\/svg>Approve<\/button>/, "Approve waits for the account");
   clock = Date.parse("2035-01-01T08:00:00+00:00");
   try {
@@ -683,7 +682,7 @@ test("filters by campaign and channel, and says all caught up when nothing waits
     { id: "seo", name: "Retail search", skipped: 0, items: [publication("l1", "pending_approval", "Spring sale starts today")] },
   ];
   const html = render(createElement(ApprovalQueue, { groups, campaign: "social" }));
-  assert.match(html, /<option value="social" selected="">Social &amp; Community<\/option>/);
+  assert.match(html, /aria-label="Campaign"><svg[^]*?<\/svg><span class="ds-select-value">Social &amp; Community<\/span>/);
   assert.match(html, /aria-selected="true">Replies<em>2<\/em>/, "with only replies waiting, the page opens on them");
   assert.match(html, /aria-pressed="true">All<\/button>/);
   assert.match(html, /aria-pressed="false"><img[^>]*x\.svg[^>]*\/>X<em>1<\/em>/);

@@ -46,7 +46,7 @@ const { DesktopMode } = require("../components/shell/desktop-mode") as typeof im
 const { SettingsNavigation } = require("../components/settings/settings-navigation") as typeof import("../components/settings/settings-navigation");
 const { AgentSetupForm, StandaloneModelSettings } = require("../components/settings/standalone-model-settings") as typeof import("../components/settings/standalone-model-settings");
 const { PrivacySettings } = require("../components/settings/privacy-settings") as typeof import("../components/settings/privacy-settings");
-const { ModelPicker } = require("../components/settings/model-picker") as typeof import("../components/settings/model-picker");
+const { ModelPicker, providerOptions } = require("../components/settings/model-picker") as typeof import("../components/settings/model-picker");
 const { ClaudeSubscriptionGuide } = require("../components/settings/claude-subscription") as typeof import("../components/settings/claude-subscription");
 const { HermesPrompt } = require("../components/chat/hermes-prompt") as typeof import("../components/chat/hermes-prompt");
 const { CampaignLibrary } = require("../components/campaigns/campaign-library") as typeof import("../components/campaigns/campaign-library");
@@ -323,7 +323,7 @@ const parts: [name: string, element: ReactElement, server: RegExp][] = [
   ["Privacy unread", createElement(PrivacySettings, { setting: null }), /On the host, run <code>oma analytics status<\/code>/],
   ["Models failed", createElement(ModelPicker, { idPrefix: "p", failed: true, reload() {}, value: selection, onChange() {}, Field } as never), /Enter a Hermes provider ID/],
   ["Models", createElement(ModelPicker, { idPrefix: "p", catalog: { providers: [custom] }, reload() {}, value: { ...selection, provider: "custom", baseUrl: custom.baseUrl }, onChange() {}, Field } as never),
-    /Hermes custom providers[\s\S]*From the Hermes custom provider “Mine”/],
+    /From the Hermes custom provider “Mine”/],
   ["Claude", createElement(ClaudeSubscriptionGuide, { id: "c", claudeKey: "", onClaudeKey() {} }), /Use a terminal instead[\s\S]*claude setup-token/],
   ["Approval in the chat", createElement(HermesPrompt, { prompt: { kind: "approval", id: "1", command: "ls", description: "" }, onAnswer: async () => undefined } as never), /Hermes is asking to run a command/],
   ["Campaigns", createElement(CampaignLibrary, {}), /Start the full Docker stack/],
@@ -339,6 +339,10 @@ test("the app's words are plain: no Hermes, terminal, Docker or host commands, a
     assert.doesNotMatch(app, technical, name);
     assert.equal(renderToStaticMarkup(createElement(DesktopMode.Provider, { value: false }, element)), plain, name);
   }
+  // The list of providers is on the page only while it is open.
+  const groups = (desktop: boolean) => providerOptions([custom] as never, desktop).map(({ label }) => label);
+  assert.deepEqual(groups(false), ["Providers", "Hermes custom providers"]);
+  assert.deepEqual(groups(true), ["Providers", "Your own providers"]);
   // The app has no part that keeps this setting, so "still starting" would stand there for good.
   const unread = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, createElement(PrivacySettings, { setting: null })));
   assert.ok(unread.includes("OMA can’t read this setting.") && !unread.includes("still starting"));

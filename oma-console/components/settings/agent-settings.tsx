@@ -13,7 +13,7 @@ import { Check } from "lucide-react";
 import { reasoningOptions, type AgentModelForm } from "@/components/settings/agent-model-form";
 import { useCamofox, type CamofoxState } from "@/components/settings/camofox-settings";
 import { ClaudeSubscriptionGuide } from "@/components/settings/claude-subscription";
-import { agents, type Art } from "@/components/design-system";
+import { agents, Select, type Art } from "@/components/design-system";
 import { acceptsClaudeToken, keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { TimeZoneSettings } from "@/components/settings/time-zone-settings";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
@@ -182,10 +182,8 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
               <ModelPicker idPrefix="standalone" catalog={catalog} failed={failed} reload={reload} refreshing={refreshingModels}
                 value={selection} onChange={setSelection} Field={Field} modelLabel="Model" />
               <Field id="standalone-reasoning" label="Thinking effort">
-                <select className="agt-input" id="standalone-reasoning" name="reasoningEffort"
-                  value={reasoningEffort} onChange={(event) => setReasoningEffort(event.target.value)}>
-                  {reasoningOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
+                <Select className="agt-input" id="standalone-reasoning" name="reasoningEffort" value={reasoningEffort} onChange={setReasoningEffort}
+                  options={reasoningOptions.map(([value, label]) => ({ value, label }))} />
               </Field>
             </fieldset>
             <fieldset className="agt-speed" disabled={pending || speedOptions.length < 2} aria-describedby="standalone-speed-hint">

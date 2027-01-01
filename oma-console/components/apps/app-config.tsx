@@ -3,7 +3,7 @@
 import { Lock } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 
-import { HarborDialog, Cushion } from "@/components/design-system";
+import { HarborDialog, Cushion, Select } from "@/components/design-system";
 import type { AppConfig, LocalApp } from "@/lib/apps/apps";
 import { appsClient, appsError } from "@/lib/apps/apps-client";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
@@ -38,10 +38,10 @@ function ConfigInput({ field, disabled }: { field: Field; disabled: boolean }) {
   const [replacing, setReplacing] = useState(false);
   const common = { id: `config-${field.name}`, name: field.name, disabled, "aria-describedby": field.help ? `config-${field.name}-help` : undefined };
   if (field.type === "select") {
-    return <select {...common} className="ds-input" defaultValue={field.value ?? field.default ?? ""}>
-      {!field.required && !field.default && <option value="">Not set</option>}
-      {field.options?.map((option) => <option key={option} value={option}>{option}</option>)}
-    </select>;
+    const choices = (field.options ?? []).map((option) => ({ value: option, label: option }));
+    const needed = field.required || Boolean(field.default);
+    return <Select {...common} className="ds-input" defaultValue={field.value ?? field.default ?? (needed ? choices[0]?.value : "")}
+      options={needed ? choices : [{ value: "", label: "Not set" }, ...choices]} />;
   }
   if (field.type === "boolean") {
     return <input {...common} type="checkbox" className="apps-config-check" defaultChecked={(field.value ?? field.default) === "true"} />;

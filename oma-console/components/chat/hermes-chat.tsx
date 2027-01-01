@@ -46,7 +46,7 @@ import "@/app/(console)/(workspace)/approvals/approvals.css";
 import "@/components/campaigns/app-login.css";
 import "@/components/publications/block-questions-form.css";
 import "./reply/reply-blocks.css";
-import { CrewAvatar, CrewStack, Cushion, logos, objects } from "@/components/design-system";
+import { CrewAvatar, CrewStack, Cushion, logos, objects, Select } from "@/components/design-system";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { Problem } from "@/components/shell/still-starting";
 
@@ -264,7 +264,7 @@ export function HermesChat({
   const opened = useContext(ChatFocusContext);
   useEffect(() => {
     // Not while they write somewhere else, such as on the card in Approvals that a click opened this chat for.
-    if (opened && !document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) box.current?.focus({ preventScroll: true });
+    if (opened && !document.activeElement?.matches("input, textarea, [role=combobox], [role=listbox], [contenteditable=true]")) box.current?.focus({ preventScroll: true });
   }, [opened]);
   // The saved chats: in the panel they take its place, on the chat page they drop down under their button.
   const [listing, setListing] = useState(false);
@@ -786,11 +786,9 @@ export function HermesChat({
       </header>}
       {side?.mode === "panel" && listing && <div id={headingId + "-history"} className="chat-history-panel">{historyList}</div>}
       {(!panel || panel.history) && !side && <div className="runtime-chat-history">
-        <select className="ds-input" aria-label="Chat history" value={selectionListed ? history.active?.id : ""}
-          disabled={navigating || sending || !history.chats.length} onChange={(event) => openChat(event.target.value)}>
-          {!selectionListed && <option value="" disabled>{history.chats.length ? "New conversation" : "No saved chats"}</option>}
-          {history.chats.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select>
+        <Select className="ds-input" aria-label="Chat history" search="Search chats" value={selectionListed ? history.active?.id : ""}
+          placeholder={history.chats.length ? "New conversation" : "No saved chats"} disabled={navigating || sending || !history.chats.length}
+          onChange={openChat} options={history.chats.map((item) => ({ value: item.id, label: item.title }))} />
         <Cushion type="button" size="sm" disabled={navigating || sending || !(history.active || pending)}
           onClick={() => openChat("new")}><Plus size={16} aria-hidden="true" /> New chat</Cushion>
       </div>}

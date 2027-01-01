@@ -9,11 +9,11 @@ import { Check } from "lucide-react";
 import { AgentSettings } from "@/components/settings/agent-settings";
 import { reasoningOptions, speedLabels, useAgentModelForm } from "@/components/settings/agent-model-form";
 import { CamofoxSettings } from "@/components/settings/camofox-settings";
-import { Cushion } from "@/components/design-system";
+import { Cushion, Select } from "@/components/design-system";
 import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import { shownModels, type Speed } from "@/lib/settings/model-catalog";
+import { shownModels, type ModelCatalog } from "@/lib/settings/model-catalog";
 
 import "./standalone-model-settings.css";
 
@@ -31,19 +31,20 @@ function Field({ id, label, hint, wide = false, children }: {
 }
 
 /** The first-run form on its own page, outside the shell that tells the rest of the Console about the desktop app. */
-export function AgentSetupForm({ models, desktop }: { models: StandaloneModels; desktop: boolean }) {
-  return <DesktopMode.Provider value={desktop}><StandaloneModelSettings setup models={models} /></DesktopMode.Provider>;
+export function AgentSetupForm({ models, desktop, known }: { models: StandaloneModels; desktop: boolean; known?: ModelCatalog }) {
+  return <DesktopMode.Provider value={desktop}><StandaloneModelSettings setup models={models} known={known} /></DesktopMode.Provider>;
 }
 
 /**
  * First-run setup asks for everything in one column of panels. Settings → Agents draws the same form as status tiles
  * and a card with a menu of panels (`AgentSettings`); `maintenance` is whether the host's Maintenance agent is on,
- * `hostKeys` whether the hosting service supplies the keys (Settings then asks for none).
+ * `hostKeys` whether the hosting service supplies the keys (Settings then asks for none). `known` is the list of
+ * providers and models the page already has; without it the form loads its own.
  */
-export function StandaloneModelSettings({ models, setup = false, maintenance = null, hostKeys = false }: {
-  models: StandaloneModels; setup?: boolean; maintenance?: boolean | null; hostKeys?: boolean;
+export function StandaloneModelSettings({ models, setup = false, maintenance = null, hostKeys = false, known }: {
+  models: StandaloneModels; setup?: boolean; maintenance?: boolean | null; hostKeys?: boolean; known?: ModelCatalog;
 }) {
-  const form = useAgentModelForm(models, setup), desktop = useDesktopMode();
+  const form = useAgentModelForm(models, setup, known), desktop = useDesktopMode();
   if (!setup) return <AgentSettings form={form} maintenance={maintenance} hostKeys={hostKeys} />;
   const { result, action, pending, refreshing, camofoxBusy, setCamofoxBusy, reloadModels, current, selection, setSelection,
     modelCatalog: { catalog, failed, reload, refreshing: refreshingModels }, takesKey, claudeKey, setClaudeKey, reasoningEffort, setReasoningEffort,
@@ -68,18 +69,14 @@ export function StandaloneModelSettings({ models, setup = false, maintenance = n
             </Field>
           ) : <input type="hidden" name="modelKey" value={claudeKey} />}
           <Field id="standalone-reasoning" label="Reasoning effort">
-            <select className="ds-input" id="standalone-reasoning" name="reasoningEffort"
-              value={reasoningEffort} onChange={(event) => setReasoningEffort(event.target.value)}>
-              {reasoningOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <Select className="ds-input" id="standalone-reasoning" name="reasoningEffort" value={reasoningEffort} onChange={setReasoningEffort}
+              options={reasoningOptions.map(([value, label]) => ({ value, label }))} />
           </Field>
           <Field id="standalone-speed" label="Speed"
             hint={speedOptions.length > 1 ? "Faster speeds cost more per token." : "This model runs at Standard speed only."}>
-            <select className="ds-input" id="standalone-speed" name="speed" aria-describedby="standalone-speed-hint"
-              value={shownSpeed} onChange={(event) => setSpeed(event.target.value as Speed)} disabled={speedOptions.length < 2}>
-              {speedOptions.map((value) => <option key={value} value={value}>{speedLabels[value]}</option>)}
-            </select>
-            {/* A disabled select isn't submitted; send Standard explicitly. */}
+            <Select className="ds-input" id="standalone-speed" name="speed" aria-describedby="standalone-speed-hint" value={shownSpeed}
+              onChange={setSpeed} disabled={speedOptions.length < 2} options={speedOptions.map((value) => ({ value, label: speedLabels[value] }))} />
+            {/* A disabled field isn't submitted; send Standard explicitly. */}
             {speedOptions.length < 2 && <input type="hidden" name="speed" value="" />}
           </Field>
         </div>

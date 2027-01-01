@@ -245,7 +245,7 @@ test("shows what needs the reviewer: missing tools, then one deck with the listi
   assert.match(drafts, history);
   const all = renderToStaticMarkup(createElement(CampaignAgentActivity, { campaign: "launch", agents: { launch__scout: "Scout", launch__writer: "Writer" } }));
   assert.match(all, history);
-  assert.match(all, /<option value="launch__writer">Writer<\/option>/, "the agent to pick stays beside it");
+  assert.match(all, /role="combobox"[^>]* aria-label="Agent"><span class="ds-select-value">Everyone<\/span>/, "the agent to pick stays beside it");
 
   const empty = render([published]);
   assert.doesNotMatch(empty, /cmp-alert|cmp-dq|role="tab"|cmp-bq|cmp-count/);

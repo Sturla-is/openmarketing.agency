@@ -45,9 +45,14 @@ test("agent setup leaves submission available for browser validation before hydr
   for (const field of ["provider", "modelId", "baseUrl", "modelKey", "composioUrl", "composioKey"]) {
     const input = html.match(new RegExp(`<input(?=[^>]*name="${field}")[^>]*>`))?.[0];
     assert.ok(input, `Missing input for ${field}`);
-    // Named providers default to their standard endpoint, so only a custom provider needs a base URL. Composio is required.
-    assert.equal(/\brequired\b/.test(input), field !== "baseUrl", field);
+    // The provider's list asks for it, and the model's once there is a provider. Named providers default to their standard
+    // endpoint, so only a custom provider needs a base URL. Composio is required.
+    assert.equal(/\brequired\b/.test(input), !["provider", "modelId", "baseUrl"].includes(field), field);
   }
+  // Until the agent's list is there, the provider's field says so: no text box that later turns into a list.
+  const list = (page: string, field: string) => page.match(new RegExp(`<button[^>]*id="standalone-${field}"[^>]*>.*?</button>(?:<select[^>]*>)?`))?.[0] ?? "";
+  assert.match(list(html, "provider"), /aria-busy="true".*>Loading providers…<\/span><svg[^>]* spin".*<select[^>]* required=""/);
+  assert.match(list(html, "model"), /disabled="".*>Choose a provider first</);
   // Composio's endpoint comes filled in; a saved key for that endpoint isn't asked for again.
   assert.match(html, /<input(?=[^>]*name="composioUrl")(?=[^>]*value="https:\/\/connect\.composio\.dev\/mcp")[^>]*>/);
   assert.match(html, /<h3 aria-hidden="true">Composio tools<\/h3>/);
@@ -55,7 +60,6 @@ test("agent setup leaves submission available for browser validation before hydr
     models: { ...models, composioUrl: "https://tools.example.test/mcp", hasComposioKey: true } }));
   assert.match(savedComposio, /<input(?=[^>]*name="composioUrl")(?=[^>]*value="https:\/\/tools\.example\.test\/mcp")(?=[^>]*required)[^>]*>/);
   assert.doesNotMatch(savedComposio.match(/<input(?=[^>]*name="composioKey")[^>]*>/)?.[0] ?? "", /\brequired\b/);
-  assert.match(html, /<input(?=[^>]*name="modelId")[^>]*placeholder="deepseek\/deepseek-v4\.1-flash"/);
   // Before the catalog loads, a named or empty provider shows no base URL field to retract later.
   assert.doesNotMatch(html, /Provider base URL/);
 
@@ -68,6 +72,18 @@ test("agent setup leaves submission available for browser validation before hydr
   const saved = renderToStaticMarkup(createElement(StandaloneModelSettings, { models: seededModels }));
   assert.match(saved, /<input(?=[^>]*name="provider")(?=[^>]*value="openrouter")[^>]*>/);
   assert.doesNotMatch(saved, /Provider base URL/);
+  // What is saved shows while the lists load, and keeps going out with the form.
+  assert.match(list(saved, "provider"), /aria-busy="true".*providers\/openrouter\.svg".*>openrouter</);
+  assert.match(list(saved, "model"), /aria-busy="true".*>deepseek\/deepseek-v4\.1-flash</);
+  // A page that has the list already shows it on the first paint.
+  const row = { provider: "", auth: "api_key", signedIn: false, canSignIn: false, models: [], needsBaseUrl: false, baseUrl: "" } as const;
+  const known = { providers: [{ ...row, id: "openrouter", name: "OpenRouter", provider: "openrouter", models: ["deepseek/deepseek-v4.1-flash"] }] };
+  const atOnce = renderToStaticMarkup(createElement(StandaloneModelSettings, { models: seededModels, known }));
+  assert.match(list(atOnce, "provider"), /providers\/openrouter\.svg".*>OpenRouter</);
+  assert.match(atOnce, /<small>OpenRouter · Default effort<\/small>/);
+  const firstRun = renderToStaticMarkup(createElement(StandaloneModelSettings, { setup: true, models: seededModels, known }));
+  assert.match(list(firstRun, "provider"), />Choose a provider</);
+  for (const page of [atOnce, firstRun]) assert.doesNotMatch(list(page, "provider") + list(page, "model"), /Loading|aria-busy|spin/);
   const custom = { ...seeded, provider: "custom" };
   assert.match(renderToStaticMarkup(createElement(StandaloneModelSettings, { models: { ...models, default: custom, maintenance: custom } })),
     /Provider base URL/);
