@@ -8,6 +8,7 @@ import { createElement, type ComponentProps, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { guidedCampaign, guideSteps } from "../lib/onboarding/first-campaign";
+import { starterRules, toggleRule } from "../lib/onboarding/starter-rules";
 import type { CampaignToolConnections, ToolIntegration } from "../lib/server/agent/agent-workspace";
 
 // The step's server actions need a request, and these tests only render it. Stylesheets load as nothing here.
@@ -19,7 +20,8 @@ actions.loaded = true;
 require.cache[actions.id] = actions;
 require.extensions[".css"] = () => {};
 const { ConnectStep } = require("../app/onboarding/plan/connect-step.tsx") as typeof import("../app/onboarding/plan/connect-step");
-const { PickStep, RunningStep, StepFoot, TeamStep } = require("../app/onboarding/plan/steps.tsx") as typeof import("../app/onboarding/plan/steps");
+const { InstructionsStep } = require("../app/onboarding/plan/instructions-step.tsx") as typeof import("../app/onboarding/plan/instructions-step");
+const { PickStep, RunningCard, StepFoot, TeamStep } = require("../app/onboarding/plan/steps.tsx") as typeof import("../app/onboarding/plan/steps");
 
 const noop = () => {};
 const render = (element: ReactElement) => renderToStaticMarkup(createElement(AppRouterContext.Provider, {
@@ -110,11 +112,11 @@ test("the row under a step leads back to the one before it, which the plan has n
 });
 
 test("the setup ends with the running campaign and offers nothing more", () => {
-  const running = (more: Partial<ReturnType<typeof campaign>> = {}) =>
-    render(createElement(RunningStep, { campaign: { ...campaign("installed"), running: true, ...more } }));
+  const running = (more: Partial<ReturnType<typeof campaign>> = {}, board?: ComponentProps<typeof RunningCard>["board"]) =>
+    render(createElement(RunningCard, { campaign: { ...campaign("installed"), running: true, ...more }, board }));
   const html = running();
   assert.match(text(html), new RegExp("Directory Listings is running The first drafts come to Approvals today\\. "
-    + "Researcher Now Finds where you are listed\\. You Approve the drafts Today Nothing goes out until you do\\.$"));
+    + "Researcher Starting Finds where you are listed\\. You Approve the drafts Today Nothing goes out until you do\\.$"));
   assert.doesNotMatch(html, /<button|another one/);
   assert.equal(html.match(/<img /g)?.length, 3, "the team of two on the band, and the one at work");
 
@@ -124,9 +126,9 @@ test("the setup ends with the running campaign and offers nothing more", () => {
     ...campaign("installed").plan!.flow.steps,
   ];
   const plan = { flow: { goal: "Be found.", steps }, own: true };
-  assert.match(text(running({ plan })), /Team lead Now Picks the directories\. Researcher Next Finds where you are listed\. You /, "next is someone else’s turn");
+  assert.match(text(running({ plan })), /Team lead Starting Picks the directories\. Researcher Next Finds where you are listed\. You /, "next is someone else’s turn");
   // One that publishes without asking needs nothing from the owner.
-  assert.match(text(running({ approves: false })), /is running Your team is on it now\. Researcher Now Finds where you are listed\.$/);
+  assert.match(text(running({ approves: false })), /is running Your team is on it now\. Researcher Starting Finds where you are listed\.$/);
   assert.match(text(running({ plan: undefined })), /is running The first drafts come to Approvals today\.$/);
 });
 
@@ -255,4 +257,48 @@ test("the team step marks the lead, and shows the owner unless everything goes o
   assert.match(text(show(true)), /These 2 agents do the work\..* You Your approval Nothing goes out until you approve it\.$/, "Approve and Control");
   assert.doesNotMatch(show(false), /data-you|Nothing goes out/, "Yolo");
   assert.doesNotMatch(text(show(true)), /0[1-9]/);
+});
+
+test("the instructions step offers rules that suit the campaign, and shows the count only near the end", () => {
+  const show = (written: string, done = false) => render(createElement(InstructionsStep, { campaign: campaign("installed"), text: written, maxLength: 100, done, onChange: noop }));
+  const [first] = starterRules(campaign("installed"));
+  assert.equal(first, "Only use free listings.");
+  assert.match(show(""), /aria-pressed="false"[^>]*>Only use free listings\./);
+  assert.match(show(first), /aria-pressed="true"[^>]*>Only use free listings\./);
+  assert.match(text(show("")), /Don’t put passwords, API keys or other secrets here\./);
+  assert.doesNotMatch(show(""), /fc-count/);
+  assert.match(text(show("x".repeat(81))), /81 \/ 100/);
+  assert.match(show("x".repeat(99)), /<button[^>]*disabled=""[^>]*>Only use free listings\./, "one that doesn't fit");
+  assert.doesNotMatch(show(first, true), /Tap to add|secrets/, "once they went on");
+  assert.ok(!starterRules({ name: "Comparison pages", description: "" }).includes("Don’t name competitors."));
+});
+
+test("a rule is added as the next line, and taken out without touching the rest", () => {
+  assert.equal(toggleRule("", "A."), "A.");
+  assert.equal(toggleRule("Mine.\n", "A."), "Mine.\nA.");
+  assert.equal(toggleRule("Mine.\nA.\nAlso mine.", "A."), "Mine.\nAlso mine.");
+});
+
+test("the running card follows who is at work on the board", () => {
+  const plan = { flow: { goal: "Be found.", steps: [
+    { title: "Picks", text: "Picks the directories.", agent: "orchestrator", glyph: "schedule" as const },
+    ...campaign("installed").plan!.flow.steps,
+  ] }, own: true };
+  const show = (board?: ComponentProps<typeof RunningCard>["board"]) =>
+    render(createElement(RunningCard, { campaign: { ...campaign("installed"), running: true, plan }, board }));
+  const task = (role: string, status: string, startedAt: number | null, completedAt: number | null = null) =>
+    ({ id: role, title: `The ${role}’s task`, status, assignee: `listings__${role}`, startedAt, completedAt }) as never;
+  const ready = (...tasks: never[]) => show({ state: "ready", tasks });
+
+  assert.match(text(ready()), /Team lead Starting .* Researcher Next /, "nothing was picked up yet");
+  const lead = ready(task("orchestrator", "running", 1));
+  assert.match(text(lead), /Team lead Now Picks the directories\. Researcher Next /);
+  assert.equal(lead.match(/data-busy/g)?.length, 1, "only the one at work hops on the band");
+  const researcher = text(ready(task("orchestrator", "done", 1, 2), task("researcher", "running", 3)));
+  assert.match(researcher, /Researcher Now Finds where you are listed\. You /);
+  assert.doesNotMatch(researcher, /Team lead/);
+  assert.match(text(ready(task("orchestrator", "running", 1), task("researcher", "running", 2))), /Team lead Now .* Researcher Now /);
+  assert.match(text(ready(task("orchestrator", "done", 1, 2))), /Team lead Done .* Researcher Next /);
+  assert.match(text(show({ state: "unavailable" })), /Team lead First .* Researcher Next /, "never says who is at work without knowing");
+  assert.doesNotMatch(text(ready(task("analyst", "running", 1))), /analyst|Now/i, "one who isn’t on the card");
 });

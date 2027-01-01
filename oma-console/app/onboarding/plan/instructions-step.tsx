@@ -12,6 +12,7 @@ import { useId, useState } from "react";
 import { agents as mascots } from "@/components/design-system";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
+import { hasRule, starterRules, toggleRule } from "@/lib/onboarding/starter-rules";
 
 import { Stepper } from "./steps";
 
@@ -39,7 +40,8 @@ export function InstructionsStep({ campaign, text, maxLength = 4000, done, onCha
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const count = (
+  // Only once the end is near: until then it is one more thing to read.
+  const count = text.length > maxLength * 0.8 && (
     <span className="fc-count" data-over={text.length > maxLength || undefined} role={text.length > maxLength ? "alert" : undefined}>
       {text.length.toLocaleString("en-GB")} / {maxLength.toLocaleString("en-GB")}
     </span>
@@ -74,8 +76,20 @@ export function InstructionsStep({ campaign, text, maxLength = 4000, done, onCha
             </div>
             <Lines id={id} text={text} onChange={done ? undefined : onChange} />
           </div>
+          {!done && (
+            <div className="fc-starters" role="group" aria-label="Rules to add">
+              <span aria-hidden="true">Tap to add</span>
+              {starterRules(campaign).map((rule) => {
+                const next = toggleRule(text, rule);
+                return (
+                  <button key={rule} type="button" className="fc-answer" aria-pressed={hasRule(text, rule)}
+                    disabled={next.length > maxLength && next.length > text.length} onClick={() => onChange(next)}>{rule}</button>
+                );
+              })}
+            </div>
+          )}
+          {!done && <p className="fc-secrets" id={`${id}-help`}>Don’t put passwords, API keys or other secrets here. You connect tools in the next step.</p>}
           <Readers campaign={campaign} />
-          {!done && <p className="sr-only" id={`${id}-help`}>Don’t put passwords, API keys or other secrets here. You connect tools in the next step.</p>}
         </section>
       )}
     </>

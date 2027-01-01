@@ -170,6 +170,9 @@
 }
 .fc-lines > textarea:focus { outline: none; }
 .fc-lines > textarea::placeholder { color: #a0a6ac; }
+.fc-starters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fc-starters > span { margin-right: 2px; color: #6b7680; font-size: 12.5px; line-height: 18px; }
+.fc-rules > .fc-secrets { margin: 0; color: #6b7680; font-size: 12.5px; line-height: 18px; }
 .plan-graph-dialog.fc-rules-dialog { max-width: 760px; max-height: 920px; }
 .fc-rules-dialog .fc-count { font-size: 13px; }
 .fc-readers { display: flex; align-items: center; gap: 10px; }
@@ -249,7 +252,7 @@
 }
 .fc-running-band > .ds-harbor-word[data-size] { align-self: center; font-size: min(58px, (100cqi - var(--mascot) * var(--team) - 14px) / (var(--letters) * 0.78)); font-weight: 900; }
 .fc-running-team { display: flex; padding-bottom: 14px; }
-.fc-running-team > img { width: var(--mascot); height: var(--mascot); object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 4px 4px var(--harbor-shade)); }
+.fc-running-team img { display: block; width: var(--mascot); height: var(--mascot); object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 4px 4px var(--harbor-shade)); }
 .fc-running-head { padding: 20px 24px 18px; }
 .fc-running-head > strong { display: block; color: #14232e; font-size: 18px; font-weight: 600; line-height: 23px; }
 .fc-running-head > strong > span { white-space: nowrap; }
@@ -263,12 +266,14 @@
 .fc-running-face > img { width: 30px; height: 30px; object-fit: contain; }
 .fc-running-turns b { color: #14232e; font-size: 14px; font-weight: 600; line-height: 19px; }
 .fc-running-turns small { padding: 3px 9px; border-radius: 99px; background: #f3f1ec; color: #5a626a; font-size: 11.5px; font-weight: 600; line-height: 14px; }
-.fc-running-turns small[data-now] { background: #e8f6ed; color: #1a7f37; }
+.fc-running-turns > li:is([data-state="now"], [data-state="done"]) > small { background: #e8f6ed; color: #1a7f37; }
+.fc-running-turns > li[data-state="now"] > small::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #2e9e62; vertical-align: 1px; }
 .fc-running-turns > li > span:last-child { grid-column: 2 / -1; color: #505a62; font-size: 13.5px; line-height: 19px; }
 /* The owner's part, in the colours "You" has in the plan. */
 .fc-running-turns > li[data-you] > :is(.fc-running-face, small) { background: #ffedd5; color: #aa5a14; }
 .fc-running-turns > li[data-you] > .fc-running-face { font-size: 12px; font-weight: 600; }
 /* The team hops on once the card is there. On the Agents step each then bobs a little in its own time, and looks up when pointed at. */
+@keyframes fc-hop { 0%, 55%, 100% { transform: none; } 12% { transform: scale(1.05, 0.93); } 30% { transform: translateY(-16%) scale(0.98, 1.03); } 45% { transform: scale(1.03, 0.96); } }
 @keyframes fc-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: no-preference) {
   .fc-chat :is(.chat-guide-step:last-child, .chat-guide-step:has(+ .chat-guide-foot)) .fc-team > li > :is(img, .fc-team-you) {
@@ -276,7 +281,12 @@
   }
   .fc-team > li > :is(img, .fc-team-you) { transition: translate 0.35s var(--spring), rotate 0.35s var(--spring), scale 0.35s var(--spring); }
   .fc-team > li:hover > :is(img, .fc-team-you) { translate: -50% -4px; rotate: -5deg; scale: 1.08; }
-  .fc-chat :is(.chat-guide-step:last-child, .chat-guide-step:has(+ .chat-guide-foot)) .fc-running-team > img { animation: ds-pop 0.5s var(--spring) calc(0.4s + var(--turn) * 0.08s) backwards; }
+  /* The running card's team does the same. Whoever is at work hops, on the band and in the list under it. */
+  .fc-chat :is(.chat-guide-step:last-child, .chat-guide-step:has(+ .chat-guide-foot)) .fc-running-team > span { animation: ds-pop 0.5s var(--spring) calc(0.4s + var(--turn) * 0.08s) backwards; }
+  .fc-running-team img { animation: fc-idle 3.2s ease-in-out calc(1.4s + var(--turn) * 0.35s) infinite; transition: translate 0.35s var(--spring), rotate 0.35s var(--spring), scale 0.35s var(--spring); }
+  .fc-running-team > span:hover > img { translate: 0 -4px; rotate: -5deg; scale: 1.08; }
+  .fc-running-team > span[data-busy] > img, .fc-running-turns > li[data-state="now"] > .fc-running-face > img { transform-origin: 50% 100%; animation: fc-hop 1.5s ease-in-out infinite; }
+  .fc-running-turns > li[data-state="now"] > small::before { animation: ds-pulse 1.8s ease-in-out infinite; }
 }
 
 @media (max-width: 700px) {

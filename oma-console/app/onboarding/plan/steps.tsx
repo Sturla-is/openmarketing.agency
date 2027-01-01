@@ -10,11 +10,13 @@ import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
 import { agents as mascots, Cushion, HarborWord, type AgentName } from "@/components/design-system";
 import { PlanWindow, type PlanDrawing } from "@/components/campaigns/plan/plan-graph";
+import { useCampaignFeed } from "@/components/campaigns/use-campaign-feed";
 import { agentLabel } from "@/lib/campaigns/campaign-agents";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { guideSteps, type GuidedCampaign, type GuideStep, type Idea } from "@/lib/onboarding/first-campaign";
-import { PERSON } from "@/lib/campaigns/plan-flow";
+import { runningTurns } from "@/lib/onboarding/running-turns";
+import type { CampaignProgressSnapshot } from "@/lib/server/campaigns/campaign-progress";
 
 import { campaignWord } from "../campaign-look";
 
@@ -211,20 +213,33 @@ export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
 
 /** The campaign started: its team on its colour, who is on it now and who is next, and when the owner is needed. */
 export function RunningStep({ campaign }: { campaign: GuidedCampaign }) {
+  const feed = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaign.id)}/progress`, 0);
+  // A look that failed keeps what the one before it saw; without any, nobody can tell who is at work.
+  return <RunningCard campaign={campaign} board={feed?.data?.board ?? (feed?.error ? { state: "unavailable" } : undefined)} />;
+}
+
+export function RunningCard({ campaign, board }: {
+  campaign: GuidedCampaign;
+  /** The campaign's tasks as last read; none until the first look. */
+  board?: CampaignProgressSnapshot["board"];
+}) {
   const { name, plan, team, agentIds, orchestrator, approves } = campaign;
   const draftsBy = useDraftsBy();
   const word = campaignWord(name, campaign.description);
   const tone = campaignTone(campaign);
   const agents = flowAgents(agentIds, orchestrator);
-  const work = plan?.flow.steps.filter(({ agent }) => agent !== PERSON) ?? [];
-  // An agent can have several steps in a row, and what comes next is someone else's.
-  const turns = [work[0], work.find(({ agent }) => agent !== work[0].agent)].flatMap((step) => step ?? []);
+  const short = (agent: string) => agent.split("__").at(-1)!;
+  const same = (a: string, b: string) => short(a) === short(b) || (agents[short(a)] !== undefined && agents[short(a)] === agents[short(b)]);
+  const turns = runningTurns(plan?.flow, team.map(({ id }) => id), board, same);
+  const busy = (id: string) => turns.some(({ agent, state }) => state === "Now" && same(agent, id));
   return (
     <section className="fc-running">
       <div className="fc-running-band" data-tint={tone} style={{ "--letters": word.length, "--team": team.length } as CSSProperties}>
         <HarborWord word={word} tone={tone} />
         <span className="fc-running-team">
-          {team.map(({ id }, index) => <Mascot key={id} name={mascotOf(id, agents)} style={{ "--turn": index } as CSSProperties} />)}
+          {team.map(({ id }, index) => (
+            <span key={id} data-busy={busy(id) || undefined} style={{ "--turn": index } as CSSProperties}><Mascot name={mascotOf(id, agents)} /></span>
+          ))}
         </span>
       </div>
       <div className="fc-running-head">
@@ -233,11 +248,11 @@ export function RunningStep({ campaign }: { campaign: GuidedCampaign }) {
       </div>
       {turns.length > 0 && (
         <ol className="fc-running-turns">
-          {turns.map(({ agent, text }, index) => (
-            <li key={agent}>
+          {turns.map(({ agent, text, state }) => (
+            <li key={agent} data-state={state.toLowerCase()}>
               <span className="fc-running-face"><Mascot name={mascotOf(agent, agents)} /></span>
-              <b>{agents[agent]?.label ?? agentLabel(agent, orchestrator)}</b>
-              <small data-now={index === 0 || undefined}>{index === 0 ? "Now" : "Next"}</small>
+              <b>{agents[short(agent)]?.label ?? agentLabel(agent, orchestrator)}</b>
+              <small>{state}</small>
               <span>{text}</span>
             </li>
           ))}

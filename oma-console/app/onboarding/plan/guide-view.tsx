@@ -208,7 +208,7 @@ export function GuideView({ desktop, screen, version, status, history, tools, ap
       plan: { label: "Continue", disabled: held, press: () => goOnFrom("plan") },
       agents: { label: "Continue", disabled: held, press: () => goOnFrom("agents") },
       instructions: {
-        label: "Continue", disabled: held || over,
+        label: text.trim() || instructions?.text.trim() ? "Continue" : "Skip for now", disabled: held || over,
         press: () => text.trim() === (instructions?.text ?? "").trim() ? goOnFrom("instructions")
           : finish("instructions", sent, () => finishInstructionsAction(campaign.id, text, sent)),
       },
