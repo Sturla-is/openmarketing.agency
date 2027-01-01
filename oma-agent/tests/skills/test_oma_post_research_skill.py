@@ -88,7 +88,10 @@ def run_cell(tool, monkeypatch, capsys, tmp_path, answer, *args):
     def run_composio_tool(name, arguments):
         asked.append((name.removeprefix("GETANYAPI_"), arguments))
         print("a long preview")
-        return {"data": {"output": {"data": answer(name.removeprefix("GETANYAPI_"), arguments)}}, "instant_charge": {"amount": "0.000250"}}, None
+        data = answer(name.removeprefix("GETANYAPI_"), arguments)
+        if isinstance(data, tuple):  # the whole (answer, error)
+            return data
+        return {"data": {"output": {"data": data}}, "instant_charge": {"amount": "0.000250"}}, None
 
     exec(compile(code, "cell", "exec"), {"run_composio_tool": run_composio_tool, "upload_local_file": lambda path: ({"s3_url": "https://files/x"}, None)})
     return asked, capsys.readouterr().out
@@ -322,6 +325,84 @@ def test_a_read_that_failed_without_a_price_counts_towards_the_budget(tool, tmp_
     run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs")
     reads = json.loads((tmp_path / "reads.json").read_text(encoding="utf-8"))
     assert (reads["calls"], reads["cost_usd"]) == (1, 0.0005)
+
+
+def test_no_field_in_another_form_ends_the_run(tool, tmp_path, monkeypatch, capsys):
+    """Every field that is read, with every odd value, in the searches, the accounts' lists and the single reads."""
+    values = ("1.2K", "", "12", -1, 2.5, 10**20, True, [], ["x"], {}, {"x": 1}, None)
+    photo = {"id": "7000001", "author": "bo", "authorHandle": "bo", "username": "bo", "views": 90_000, "likes": 9, "comments": 1, "saves": 5,
+             "shares": 1, "authorFollowers": 10, "createdUtc": int(NOW.timestamp() - 10 * DAY), "caption": "swipe", "title": "t",
+             "paidPartnership": False, "isPinned": False, "images": [{"image": "https://p16.tiktokcdn-us.com/1.jpg"}]}
+    still = {**grid("ana", "breakout1", 600, 10, pages=2), "type": "Sidecar", "displayUrl": "https://x.cdninstagram.com/d.jpg", "views": None,
+             "author": "ana", "authorHandle": "ana", "countsHidden": False, "isAd": False, "isPinned": False, "paidPartnership": False}
+
+    def odd(row, name):
+        rows = [{**row, "author": name, "authorHandle": name, "username": name, field: value} for field in row for value in values]
+        rows += [{**row, "author": name, "username": name, pages: [{**row[pages][0], field: value}]} for pages in ("images", "media") if pages in row
+                 for field in row[pages][0] for value in values]
+        for number, item in enumerate(rows):
+            for field in ("id", "shortcode"):
+                if field in item and item[field] == row[field]:
+                    item[field] = f"{number + 5_000_000}"
+            if "url" in item and item["url"] == row["url"]:  # an odd post must not pass for the good one by its link
+                item["url"] = f"https://www.instagram.com/p/{number + 5_000_000}/"
+        return rows
+
+    tiktoks, stills = odd(photo, "oddtok"), odd(still, "oddgram")
+
+    def answer(name, asked):
+        if name == "TIKTOK_SEARCH_PHOTOS":
+            return {"posts": [*tiktoks, photo]}
+        if name == "TIKTOK_PROFILE_VIDEOS":
+            return {"videos": [{**photo, "id": f"900000{n}", "views": 1_000} for n in range(9)] if asked["handle"] == "bo" else tiktoks}
+        if name == "INSTAGRAM_USER_POSTS":
+            return {"posts": [still, *usual("ana")] if asked["handle"] == "ana" else stills, "nextCursor": ["x"]}
+        if name == "GET_INSTAGRAM_POST":
+            return stills[len(asked["url"]) % len(stills)]
+        return {"images": ["x", {"image": []}]} if name == "TIKTOK_PHOTOS" else {"posts": [*stills, still]}
+
+    file = rivals_file(tmp_path, "tiktok.com/@oddrival", "instagram.com/oddrival")
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--tag", "clogs", "--competitors", file)
+    assert "LINK https://files/x" in shown
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"), "--competitors", file)
+    assert {"7000001", "breakout1"} <= {p["id"] for p in result["posts"]}
+
+
+def good_price(data):
+    return {"data": {"output": {"data": data}}, "instant_charge": {"amount": "0.000250"}}
+
+
+@pytest.mark.parametrize("whole", ["an error text", ["x"], {"data": "x"}, {"data": {"output": ["x"]}}, good_price("x"), good_price(["x"]),
+                                   good_price({"posts": "x"}), {**good_price({"posts": []}), "instant_charge": "x"},
+                                   {**good_price({"posts": []}), "instant_charge": {"amount": "free"}}])
+def test_no_answer_in_another_form_ends_the_run(tool, tmp_path, monkeypatch, capsys, whole):
+    breakout = grid("ana", "breakout1", 600, 10)
+    of_instagram = instagram({"ana": [breakout, *usual("ana")]}, [breakout])
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, lambda name, asked: (whole, None) if "TIKTOK" in name else of_instagram(name, asked),
+                        "--search", "clogs", "--tag", "clogs")
+    assert "LINK https://files/x" in shown
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"))
+    assert [p["id"] for p in result["posts"]] == ["breakout1"]
+
+
+def test_a_hit_keeps_its_account_whatever_the_field_is_called(tool, tmp_path, monkeypatch, capsys):
+    def renamed(row, old, new):
+        return {**{key: value for key, value in row.items() if key != old}, new: row[old]}
+
+    hit = {"id": "7000001", "author": "bo", "views": 90_000, "createdUtc": int(NOW.timestamp() - 10 * DAY)}
+    still = renamed(grid("ana", "breakout1", 600, 10), "username", "authorHandle")
+    of_instagram = instagram({}, [still])
+    run_cell(tool, monkeypatch, capsys, tmp_path, lambda name, asked: {"posts": [renamed(hit, "author", "authorHandle")]}
+             if name == "TIKTOK_SEARCH_PHOTOS" else of_instagram(name, asked), "--search", "clogs", "--tag", "clogs")
+    reads = json.loads((tmp_path / "reads.json").read_text(encoding="utf-8"))
+    assert {p["id"]: p["creator"] for p in reads["posts"]} == {"7000001": "bo", "breakout1": "ana"}
+
+
+def test_an_unknown_view_count_does_not_lower_what_is_usual(tool):
+    page = embed([(20, 40_000, True), *((n, 20_000, False) for n in range(3, 11)), *((n, None, False) for n in range(11, 16))])
+    posts, rows = tool.creator_posts(FakeWeb(tool, {"embed/@ana": page}), "ana")
+    assert tool.rule.judge("tiktok", posts[0]["id"], 40_000, rows, NOW.timestamp()) == (20_000, 2.0, 8)
+    assert tool.handles(["m.tiktok.com/@foo", "https://m.tiktok.com/@bar?x=1"]) == ["foo", "bar"]
 
 
 def test_a_converter_that_hangs_keeps_the_picture_and_the_other_pages(tool, tmp_path, monkeypatch):

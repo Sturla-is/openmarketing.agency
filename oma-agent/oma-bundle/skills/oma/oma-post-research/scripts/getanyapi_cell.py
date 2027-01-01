@@ -20,6 +20,31 @@ STOP = time.time() + WANT["seconds"]  # the workbench ends a cell that runs too 
 spent, held, calls, failed, lock = [0.0], [0.0], [0], [], Condition()
 
 
+NUMBERS = {"views", "likes", "comments", "saves", "shares", "authorFollowers", "createdUtc", "carouselCount"}
+TEXTS = {"id", "shortcode", "url", "caption", "title", "author", "authorHandle", "username", "type", "productType", "displayUrl", "image"}
+
+
+def part(data, name):
+    value = data.get(name) if isinstance(data, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def number(value):
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e11 else None
+
+
+def words_of(value):
+    return value if isinstance(value, str) else str(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def tidy(row):
+    """The row with every number a number and every text a text. What has another form becomes None: it isn't guessed,
+    and it must not end the run, which would lose everything that was paid for."""
+    return {key: number(value) if key in NUMBERS else words_of(value) if key in TEXTS else value for key, value in row.items()}
+
+
 def read(tool, keep=0, **asked):
     """The data of one read. *keep* is money left for later reads. A second try has the same key, so it is never paid
     twice. Only when Composio threw the answer away for its form does a new key ask for a new one."""
@@ -46,14 +71,17 @@ def read(tool, keep=0, **asked):
         if "validation error" in str(error):
             key, lost = uuid.uuid4().hex, lost + 1
         time.sleep(wait)
-    paid = float(((answer or {}).get("instant_charge") or {}).get("amount") or 0)
-    if (error or not answer) and not paid and "validation error" not in str(error):
+    try:
+        paid = float(part(answer, "instant_charge").get("amount") or 0)
+    except (TypeError, ValueError):
+        paid = UNSURE
+    if (error or not isinstance(answer, dict)) and not paid and "validation error" not in str(error):
         lost += 1  # it may have been charged all the same
     with lock:
         held[0] = max(round(held[0] - CAP, 6), 0.0)
         spent[0] += paid + lost * UNSURE
         lock.notify_all()
-        output = ((answer or {}).get("data") or {}).get("output") or {}
+        output = part(part(answer, "data"), "output")
         data = output.get("data")
         if not error and output.get("found") is False:
             return {}
@@ -64,9 +92,9 @@ def read(tool, keep=0, **asked):
 
 
 def listed(data, name):
-    """The rows of a list in an answer, without anything in another form: one odd row must not lose what was paid for."""
+    """The tidy rows of a list in an answer, without anything that is no row."""
     rows = (data or {}).get(name)
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    return [tidy(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
 def insta(row, handle=None, whole=False):
@@ -85,7 +113,7 @@ def insta(row, handle=None, whole=False):
     pages = count or (len(media) if whole and media else 1 if kind == "image" else None)
     likes = row.get("likes")
     hidden = row.get("countsHidden") is True or likes is None or likes < 0
-    return {"platform": "instagram", "id": code, "creator": handle or row.get("username"), "kind": kind, "likes": None if hidden else likes,
+    return {"platform": "instagram", "id": code, "creator": handle or row.get("username") or row.get("author") or row.get("authorHandle"), "kind": kind, "likes": None if hidden else likes,
             "comments": row.get("comments"), "hidden": hidden, "posted": row.get("createdUtc"), "text": (row.get("caption") or "")[:400],
             "paid": bool(row.get("paidPartnership") or row.get("isAd")), "pinned": bool(row.get("isPinned")), "images": images, "pages": pages}
 
@@ -94,7 +122,8 @@ def tiktok(row, handle=None, photo=False):
     """One TikTok in our form. A creator's list doesn't always say which posts are photo posts: a photo search does,
     pictures on the row do, and else TIKTOK_PHOTOS."""
     images = [each["image"] for each in listed(row, "images") if each.get("image")]
-    return {"platform": "tiktok", "id": str(row.get("id") or ""), "creator": handle or row.get("author"), "kind": "photo" if photo or images else None,
+    name = handle or row.get("author") or row.get("authorHandle") or row.get("username")
+    return {"platform": "tiktok", "id": str(row.get("id") or ""), "creator": name, "kind": "photo" if photo or images else None,
             "views": row.get("views"), "likes": row.get("likes"), "comments": row.get("comments"), "saves": row.get("saves"),
             "shares": row.get("shares"), "followers": row.get("authorFollowers"), "posted": row.get("createdUtc"),
             "text": (row.get("caption") or row.get("title") or "")[:400], "paid": bool(row.get("paidPartnership")),
@@ -162,7 +191,7 @@ def pages_of(post, keep=0):
         data = read("GET_INSTAGRAM_POST", keep, url=f"https://www.instagram.com/p/{post['id']}/")
         if not data:
             return
-        full = insta(data, post["creator"], whole=True)
+        full = insta(tidy(data), post["creator"], whole=True)
         if len(full["images"]) >= len(post["images"]):
             post.update(images=full["images"], pages=full["pages"] or post["pages"], kind=full["kind"] or post["kind"], paid=post["paid"] or full["paid"])
 

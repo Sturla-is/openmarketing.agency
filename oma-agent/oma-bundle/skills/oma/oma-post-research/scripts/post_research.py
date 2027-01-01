@@ -44,7 +44,7 @@ ODD = (AttributeError, IndexError, KeyError, TypeError, ValueError)  # what a pa
 REFUSALS = 3  # pages in a row that TikTok refuses before the rest is left alone
 MOST = 12 << 20  # the most bytes of a page or a picture
 SHOWN = 120
-PICTURES = {"tiktok": re.compile(r"(^|\.)(tiktok(cdn(-[a-z0-9]+)?|v(-[a-z0-9]+)?)?|byteoversea|ibytedtos)\.com$"),
+PICTURES = {"tiktok": re.compile(r"(^|\.)(tiktok(cdn(-[a-z0-9]+)?|v(-[a-z0-9]+)?)?|byteoversea|ibytedtos|ibyteimg)\.com$"),
             "instagram": re.compile(r"(^|\.)(cdninstagram\.com|fbcdn\.net)$")}
 HANDLE = re.compile(r"(?=.*\w)[A-Za-z0-9_.]{1,30}")
 POST_ID = re.compile(r"[A-Za-z0-9_-]{5,40}")
@@ -155,7 +155,8 @@ def creator_posts(web, handle):
     for video in videos:
         if video.get("privateItem"):
             continue
-        post, photo, views = str(video["id"]), is_photo(video), int(video.get("playCount") or 0)
+        post, photo, count = str(video["id"]), is_photo(video), video.get("playCount")
+        views = None if count is None else int(count)  # unknown is not 0: that would lower what is usual
         when = int(post) >> 32  # a TikTok's id holds the second in which it was posted
         rows.append([post, views, when, False, photo, False])  # this page doesn't say which posts are pinned
         posts.append({"platform": "tiktok", "id": post, "creator": handle, "kind": "photo" if photo else "video", "views": views,
@@ -170,7 +171,7 @@ def handles(names):
     found = {}
     for name in names:
         name = name.split("#")[0].strip()
-        name = re.sub(r"^(https?://)?(www\.)?tiktok\.com/", "", name).split("/")[0].split("?")[0].lstrip("@")
+        name = re.sub(r"^(https?://)?(www\.|m\.)?tiktok\.com/", "", name).split("/")[0].split("?")[0].lstrip("@")
         if name and HANDLE.fullmatch(name):
             found.setdefault(name.lower(), name)
         elif name:
