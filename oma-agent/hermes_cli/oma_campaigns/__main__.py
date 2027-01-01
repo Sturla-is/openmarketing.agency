@@ -495,10 +495,12 @@ def main(argv=None) -> int:
     existing.add_argument("--place", choices=("any", "footer", "homepage"),
                           help="badge: where the directory accepts its badge: any page of the site, such as its "
                                "\"Featured on\" page, or only the footer or the homepage")
-    desk = commands.add_parser("directory-desk", help="Keep a listings campaign's progress: after each review, whether "
-                               "any work is left; after a search that found no new directory, its day")
-    desk.add_argument("action", choices=("save", "refill-empty"))
-    desk.add_argument("--shortlist", type=Path, help="save: the file with shortlist.py's output (SHORTLIST.json)")
+    desk = commands.add_parser("directory-desk", help="Save a finished search for more directories, so the next one "
+                               "goes another way or uses other words")
+    desk.add_argument("action", choices=("searched",))
+    desk.add_argument("--way", required=True, help="The way shortlist.py asked for (refill.way)")
+    desk.add_argument("--query", action="append", default=[], help="A search you made; repeat for each one")
+    desk.add_argument("--added", type=int, required=True, help="How many new directories it added")
     imap = commands.add_parser("directory-imap",
                                help="Save IMAP access for a listing inbox that is not on Gmail (JSON on stdin)")
     imap.add_argument("email")
@@ -755,14 +757,15 @@ def main(argv=None) -> int:
             if args.command == "launch-list":
                 output = {"campaign_id": campaign_id, "launches": campaign_launches(home, campaign_id)}
             else:
-                from .directory_desk import refill_empty_on
-                from .publications import _campaign, badge_limit, campaign_badge_route
+                from .directory_desk import searches
+                from .publications import _campaign, _connected_platforms, badge_limit, campaign_badge_route
 
                 # shortlist.py reads the badge route from here, so the program, not the model, follows the choice.
                 output = {"campaign_id": campaign_id, "listings": campaign_listings(home, campaign_id),
                           "badges": campaign_badge_route(home, campaign_id)}
                 directory, config = _campaign(home, campaign_id)
-                output.update(badge_limit=badge_limit(config), refill_empty_on=refill_empty_on(directory))
+                output.update(badge_limit=badge_limit(config), github="github" in _connected_platforms(config),
+                              searches=searches(directory))
             print(json.dumps(output, indent=2))
             return 0
         if args.command == "directory-saas-page-key":
@@ -858,13 +861,7 @@ def main(argv=None) -> int:
             from .publications import _agent_campaign
 
             home, campaign_id, _agent = _agent_campaign()
-            if args.action == "refill-empty":
-                result = directory_desk.save_empty_refill(home, campaign_id)
-            elif args.shortlist is None:
-                raise ValueError("Add --shortlist with shortlist.py's output.")
-            else:
-                result = directory_desk.save_shortlist(home, campaign_id,
-                                                       json.loads(args.shortlist.read_text(encoding="utf-8")))
+            result = directory_desk.save_search(home, campaign_id, args.way, args.query, args.added)
             print(json.dumps(result, indent=2))
             return 0
         if args.command in {"directory-account", "directory-inbox"}:

@@ -33,14 +33,7 @@ const schedule = z.object({
 const modelBudget = z.object({
   text: z.string(), provider: z.string(), since: z.number().int(), lastSeen: z.number().int(), cards: z.number().int(),
 });
-/** A listings campaign with no directory left to list on, and what came of them; absent while there is work left. */
-const directoriesDone = z.object({
-  /** waiting: some directories are still reviewing a listing, or badge directories wait for GitHub. */
-  state: z.enum(["waiting", "done"]), since: z.string(),
-  live: z.number().int(), inReview: z.number().int(), already: z.number().int(), you: z.number().int(),
-  skipped: z.number().int(), badgesWaiting: z.number().int(), nextPlays: z.array(z.string()),
-});
-const workspaceProgress = z.object({ board, schedule, modelBudget: modelBudget.optional(), directories: directoriesDone.optional() });
+const workspaceProgress = z.object({ board, schedule, modelBudget: modelBudget.optional() });
 const taskActivity = z.object({
   body: z.string(), userSummary: z.string().nullish(), result: z.string(), blockReason: z.string(),
   events: z.array(z.object({ id: z.number().int(), kind: z.string(), at: timestamp })),
@@ -52,7 +45,6 @@ const taskActivity = z.object({
 
 export type CampaignTask = z.infer<typeof task>;
 export type ModelBudget = z.infer<typeof modelBudget>;
-export type DirectoriesDone = z.infer<typeof directoriesDone>;
 export type CampaignTaskActivity = z.infer<typeof taskActivity>;
 export type CampaignProgressSnapshot = Awaited<ReturnType<typeof readCampaignProgress>>;
 

@@ -1,5 +1,6 @@
 """What the publisher's delivery card tells it to do: the task bodies OMA writes for each kind of publication."""
 
+from hermes_cli.oma_campaigns.directory_catalog import takes_pull_requests
 from hermes_cli.oma_campaigns.launch_catalog import get_launch
 from hermes_cli.oma_campaigns.source import PUBLICATION_APPROVAL_GUIDANCE, PUBLICATION_DELIVERY_GUIDANCE
 
@@ -210,6 +211,27 @@ def _web_listing_body(publication_id: str, revision: int, captcha: str = "ask", 
             "<listing URL>\" and `next_step` `already_listed`.")
 
 
+def _github_list_body(publication_id: str, revision: int) -> str:
+    command = "hermes --run-module hermes_cli.oma_campaigns.publications"
+    return (f"Publication ID: {publication_id}; revision: {revision}. {PUBLICATION_APPROVAL_GUIDANCE} "
+            "This directory is a list on GitHub that takes new entries as pull requests, so there is no form and no "
+            f"account to make. Claim it with `{command} claim {publication_id} {revision}`, then use the campaign's "
+            "connected GitHub tools. The approved text names the file, the section, the exact entry, and the pull "
+            "request's title and description. First search the list and its open and closed pull requests for the "
+            "product: when it is there, open nothing and finish with `error` \"Already listed on <list>: <link>\" and "
+            "`next_step` `already_listed`. Read the list's contributing guide and pull request template again. When its "
+            "rules turn the product or this entry down, open nothing and finish with `error` saying which rule. "
+            "Otherwise fork the repository, make a new branch from its current default branch, add "
+            "exactly the approved entry in the approved place and change nothing else, and open one pull request to "
+            "the list's repository with the approved title and description. Fill in the template truthfully, and say that OMA "
+            "prepared it when the list asks about AI help. Never push to a default branch, never merge, never open a "
+            "second pull request or an issue about it, and never ask for stars. When the list needs something only the "
+            "person can do, such as signing an agreement, finish with `error` saying what and `next_step` `manual`. "
+            f"When GitHub is not connected, hold with `{command} retry` (`reason` \"GitHub is not connected\"). Finish "
+            f"with `{command} finish {publication_id} {revision}` and `result` `{{provider_id, url}}`: the pull "
+            "request's number and its link. It counts as sent; the weekly check sees when the list has merged it.")
+
+
 def _web_launch_body(publication_id: str, revision: int, platform: str, captcha: str = "ask") -> str:
     command = "hermes --run-module hermes_cli.oma_campaigns.publications"
     tools = "hermes --run-module hermes_cli.oma_campaigns"
@@ -328,6 +350,8 @@ def _task_body(publication_id: str, revision: int, *, directory_listing: bool = 
         return f"{_pull_request_body(publication_id, revision)} {BLOCKED_FINISH}"
     if web_listing and launch_platform:
         return f"{_web_launch_body(publication_id, revision, launch_platform, captcha)} {BLOCKED_FINISH}"
+    if web_listing and takes_pull_requests(listing_platform):
+        return f"{_github_list_body(publication_id, revision)} {BLOCKED_FINISH}"
     if web_listing:
         return f"{_web_listing_body(publication_id, revision, captcha, badges)} {BLOCKED_FINISH}"
     if directory_listing and launch_platform:

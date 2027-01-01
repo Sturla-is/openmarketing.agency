@@ -199,12 +199,22 @@ BADGE_NEXT = {
 }
 
 
-def _badge_refused(records: dict, directory_id: str, place: str | None, route: str, limit: int) -> tuple[str, str] | None:
+def _badges_given_up(home: Path, campaign_id: str) -> set[str]:
+    """Directories whose listing ended without one, under every name: their badge has no place on the site any more."""
+    from .launches import campaign_listings
+
+    return {name for item in campaign_listings(home, campaign_id)
+            if item["stage"] in ("skipped", "failed", "already_listed") for name in directory_names(item["directory"])}
+
+
+def _badge_refused(records: dict, directory_id: str, place: str | None, route: str, limit: int,
+                   given_up: set[str]) -> tuple[str, str] | None:
     """Why this badge does not go on the product's site: the skip's reason and its detail. None when it does."""
-    if why := badge_not_worth(get_directory(directory_id) or {}):
+    names = directory_names(directory_id)
+    if why := badge_not_worth(next((entry for name in names if (entry := get_directory(name))), {})):
         return "badge_not_worth", why
-    others = [entry for key, entry in records.items()
-              if key not in directory_names(directory_id) and entry.get("badge") and not entry.get("skipped")]
+    others = {directory_names(key)[0]: entry for key, entry in records.items()
+              if key not in names and key not in given_up and entry.get("badge") and not entry.get("skipped")}.values()
     if place in ("footer", "homepage") and sum(
             entry.get("badge_place") in ("footer", "homepage") for entry in others) >= MAX_PROMINENT_BADGES:
         return "badge_place", f"{MAX_PROMINENT_BADGES} badges stand there already"
@@ -223,6 +233,7 @@ def badge(home: Path, campaign_id: str, directory_id: str, *, rule: str, route: 
         raise ExistingListingError("Say the badge rule in one short line.")
     if place is not None and place not in BADGE_PLACES:
         raise ExistingListingError("The badge's place is " + ", ".join(BADGE_PLACES) + ".")
+    given_up = _badges_given_up(home, campaign_id)
     with _locked(home, campaign_id):
         records = load(home, campaign_id)
         previous = records.get(directory_id) or {}
@@ -237,7 +248,7 @@ def badge(home: Path, campaign_id: str, directory_id: str, *, rule: str, route: 
         if place := place or previous.get("badge_place"):
             entry["badge_place"] = place
         if not entry.get("skipped") and route != "skip" and (
-                refused := _badge_refused(records, directory_id, place, route, limit)):
+                refused := _badge_refused(records, directory_id, place, route, limit, given_up)):
             entry.update(skipped=refused[0], detail=refused[1], found_at=_now())
         records[directory_id] = entry
         _save(home, campaign_id, records)

@@ -99,16 +99,39 @@ def _https(url: object, what: str) -> tuple[str, str]:
     return url, host.removeprefix("www.")
 
 
+# A list on GitHub that takes new entries as pull requests. GitHub holds many, so each goes by its repository.
+PULL_REQUEST = "pull_request"
+_REPOSITORY = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
+
+
+def takes_pull_requests(directory_id: object) -> bool:
+    """Whether this directory is a list on GitHub, so its listing is a pull request and it has no account or form."""
+    return isinstance(directory_id, str) and (get_directory(directory_id) or {}).get("submits_by") == PULL_REQUEST
+
+
+def _github_list(url: str) -> dict:
+    """What an added GitHub list has of its own. GitHub marks the links in a README nofollow."""
+    repository = "/".join(urlsplit(url).path.strip("/").split("/")[:2]).removesuffix(".git")
+    if not _REPOSITORY.fullmatch(repository) or repository.split("/")[1] in (".", ".."):
+        raise ValueError("Give the list's repository, such as https://github.com/owner/awesome-tools.")
+    return {"id": "github-" + re.sub(r"[^a-z0-9]+", "-", repository.lower()).strip("-"), "name": repository,
+            "website": f"https://github.com/{repository}", "submits_by": PULL_REQUEST, "free_terms": {"nofollow": True}}
+
+
 def add_directory(url: str, *, name: str | None = None, submission_url: str | None = None,
                   notes: str | None = None, domain_rating: int | None = None, cost: str = "unknown") -> dict:
-    """Add a directory that is not in the catalog, or one the catalog left out, so OMA can list there."""
+    """Add a directory that is not in the catalog, or one the catalog left out, so OMA can list there. A GitHub
+    repository is a list that takes pull requests."""
     url, host = _https(url, "directory's address")
+    github = _github_list(url) if host == "github.com" else {}
+    if github:
+        url, domain_rating = github["website"], None  # GitHub's own rating says nothing about one list
     submit = _https(submission_url, "submit page")[0] if submission_url else url
-    directory_id = re.sub(r"[^a-z0-9]+", "-", host.lower()).strip("-")
+    directory_id = github.get("id") or re.sub(r"[^a-z0-9]+", "-", host.lower()).strip("-")
     for directory in _catalog()["directories"]:
         if directory["id"] == directory_id:
             return deepcopy(directory)
-    label = (name or host).strip()
+    label = (name or github.get("name") or host).strip()
     if not label or len(label) > 120 or not label.isprintable():
         raise ValueError("Give the directory's name in at most 120 characters.")
     if notes is not None and (len(notes) > 500 or not notes.isprintable()):
@@ -124,6 +147,7 @@ def add_directory(url: str, *, name: str | None = None, submission_url: str | No
              "agent_api": None, "notes": notes or "", "added": True,
              "evidence": {"checked_on": datetime.now(UTC).date().isoformat(), "url": submit,
                           "source": "added by a campaign"}}
+    entry.update({key: github[key] for key in ("website", "submits_by", "free_terms") if github})
     path = _added_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     additions = added_directories()

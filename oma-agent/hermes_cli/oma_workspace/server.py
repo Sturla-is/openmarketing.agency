@@ -1104,7 +1104,7 @@ _BADGE_PLAYS = frozenset({"directory-listings"})
 def update_campaign_mode(root, campaign_id, update):
     if (not isinstance(update, dict) or not {"revision", "mode"} <= update.keys() <= {"revision", "mode", *_PUBLISHING}
             or not MIGRATION_ID.fullmatch(string(update["revision"])) or update["mode"] not in CAMPAIGN_MODES
-            or any(update[name] not in values for name, (_, values) in _PUBLISHING.items() if name in update)):
+            or any(type(update[name]) is not type(values[0]) or update[name] not in values for name, (_, values) in _PUBLISHING.items() if name in update)):
         raise WorkspaceError(422, "Choose an available campaign mode.")
     with editable_record(root, "campaigns", campaign_id) as (record, source, _):
         if update["revision"] != sha256(source).hexdigest():
@@ -2599,13 +2599,6 @@ def campaign_progress(root, campaign_id):
     # Workspace-wide, but shown where the held-back cards are: the model account ran out of money.
     if (budget := model_budget(root.parent)) is not None:
         progress["modelBudget"] = budget
-    from hermes_cli.oma_campaigns import directory_desk
-    try:
-        if (finished := directory_desk.progress(root.parent, campaign_id)) is not None:
-            progress["directories"] = finished
-    except (OSError, ValueError, sqlite3.Error):
-        # The board and the schedule still show; the next read tries again.
-        pass
     return progress
 
 

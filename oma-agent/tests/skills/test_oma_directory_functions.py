@@ -413,7 +413,6 @@ def test_shortlist_starts_with_five_free_listings_by_domain_rating(tmp_path):
     assert [p["id"] for p in plan["picks"]] == ["bravo", "foxtrot", "juliet", "golf", "kilo"]
     assert plan["quota"] == 5 and plan["badge_batch"]["waiting_for"].startswith("GitHub")
     assert {row["id"]: row["reason"] for row in plan["set_aside"]} == {"india": "niche 'Local business' does not fit"}
-    assert not plan["done"]
 
 
 def test_shortlist_puts_free_tiers_that_ask_more_after_the_plain_free_ones(tmp_path):
@@ -474,12 +473,12 @@ def test_badge_directories_go_together_once_the_free_ones_are_done(tmp_path):
     plan = _shortlist(tmp_path, done, existing, "--badges", today="2027-01-20", started="2027-01-02")
     assert plan["picks"] == [] and plan["badge_batch"]["ready"]
     assert [d["id"] for d in plan["badge_batch"]["directories"]] == ["delta", "lima"]
-    assert [r["id"] for r in plan["review_existing"]] == ["india"] and not plan["done"]
+    assert [r["id"] for r in plan["review_existing"]] == ["india"]
     reviewed = [{**existing[0], "reviewed_at": "2027-01-19T09:00:00+00:00"}]
-    without = _shortlist(tmp_path, done, reviewed, "--refill-empty", today="2027-01-20", started="2027-01-02")
-    # Without GitHub the badge directories wait: the campaign rests, but it is not done.
+    without = _shortlist(tmp_path, done, reviewed, today="2027-01-20", started="2027-01-02")
+    # Without GitHub the badge directories wait.
     assert not without["badge_batch"]["ready"] and without["badge_batch"]["waiting_for"].startswith("GitHub")
-    assert without["rest"] and not without["done"] and without["badge_left"] == 2
+    assert without["badge_left"] == 2
     # directory-list says GitHub is connected: the same batch, without a flag from the model.
     assert _shortlist(tmp_path, done, existing, today="2027-01-20", started="2027-01-02",
                       badges="github")["badge_batch"]["ready"]
@@ -534,23 +533,74 @@ def test_a_badge_directory_has_to_be_worth_its_badge(tmp_path):
         assert bool(desk(row)) == bool(badge_not_worth(row)), row["id"]
 
 
-def test_the_campaign_rests_while_directories_review_and_searches_again_after_a_month(tmp_path):
-    reviewing = [*DONE[:-1], _listing("kilo", "in_review", "2027-01-02T04:00:00+00:00")]
+def test_searches_for_more_never_end_and_take_turns_between_the_ways(tmp_path):
+    from hermes_cli.oma_campaigns import directory_desk
 
-    def plan(listings, today="2027-02-10", **saved):
-        return _shortlist(tmp_path, listings, (), today=today, started="2027-01-02", badges="skip", **saved)
+    ways = runpy.run_path(str(DESK / "shortlist.py"))["WAYS"]
+    assert tuple(ways) == directory_desk.WAYS
 
-    assert not plan(DONE)["rest"] and plan(DONE)["refill"]["needed"]
-    # The search of 20 January found nothing: no new one for a month, without a flag from the model.
-    resting = plan(DONE, refill_empty_on="2027-01-20")
-    assert resting["rest"] and resting["done"]
-    waiting = plan(reviewing, refill_empty_on="2027-01-20")
-    assert waiting["rest"] and not waiting["done"]
-    again = plan(DONE, today="2027-02-19", refill_empty_on="2027-01-20")
-    assert again["refill"]["needed"] and not again["rest"] and not again["done"]
+    def refill(searches, **saved):
+        plan = _shortlist(tmp_path, DONE, (), today="2027-02-10", started="2027-01-02", badges="skip",
+                          searches=searches, **saved)
+        assert "done" not in plan and "rest" not in plan
+        return plan["refill"]
+
+    made = []
+    for way in ways:
+        ask = refill(made, github=True)
+        assert ask["needed"] and (ask["way"], ask["round"]) == (way, 1) and f"--way {way}" in ask["ask"]
+        made.append({"way": way, "queries": [f"{way} words"], "added": 0})  # an empty search never ends it
+    again = refill(made, github=True)
+    assert (again["way"], again["round"]) == ("web", 2) and "use other words: web words." in again["ask"]
+    # Without GitHub its lists are not searched for; nobody could send them anything.
+    assert refill(made[:1])["way"] == "competitors"
 
 
-def test_the_campaign_is_done_only_after_the_reviews_and_an_empty_refill(tmp_path):
+def test_github_lists_go_one_a_day_and_only_with_github(tmp_path):
+    def repo(n):
+        return {**_directory(f"github-acme-list{n}", niche="Added by a campaign"), "submits_by": "pull_request",
+                "free_terms": {"nofollow": True}}
+
+    more = tmp_path / "MORE.json"
+    more.write_text(json.dumps({"directories": [repo(n) for n in range(7)]
+                                + [_directory(f"site{n}", dr=30 + n, niche="Added by a campaign") for n in range(3)]}))
+
+    def plan(listings=(), *extra, **saved):
+        return _shortlist(tmp_path, [*DONE, *listings], (), "--directories", more, *extra, today="2027-01-20",
+                          started="2027-01-02", badges="skip", **saved)
+
+    without = plan()
+    assert [p["id"] for p in without["picks"]] == ["site2", "site1", "site0"]
+    assert without["github_lists"] == {"left": 7, "waiting_for": "GitHub"}
+    first = plan(github=True)
+    assert [(p["id"], p["route"]) for p in first["picks"]] == [
+        ("site2", "browser"), ("site1", "browser"), ("github-acme-list0", "github")]
+    # Enough lists wait already, so the searches go another way, though few other directories are left.
+    searched = [{"way": "web", "queries": ["a"], "added": 9}]
+    assert plan(github=True, searches=searched)["refill"]["way"] == "competitors"
+    sent = _listing("github-acme-list0", "waiting_approval", "2027-01-20T04:00:00+00:00")
+    assert [p["id"] for p in plan([sent], github=True)["picks"]] == ["site2", "site1"]
+    assert "github-acme-list1" not in {p["id"] for p in plan((), "--queued", "github-acme-list0", github=True)["picks"]}
+    # A plan's lowest Domain Rating says nothing about a list on GitHub, which has none of its own.
+    assert "github-acme-list0" in {p["id"] for p in plan((), "--min-dr", "30", github=True)["picks"]}
+
+
+def test_badges_and_existing_listings_wait_only_for_the_catalogs_directories(tmp_path):
+    more = tmp_path / "MORE.json"
+    more.write_text(json.dumps({"directories": [_directory(f"site{n}", dr=30, niche="Added by a campaign") for n in range(9)]}))
+    existing = [{"directory": "india", "listed": True, "url": "https://india.example/t"}]
+
+    def plan(*extra):
+        return _shortlist(tmp_path, DONE, existing, "--directories", more, *extra, today="2027-01-20",
+                          started="2027-01-02", badges="github")
+
+    first = plan()
+    assert len(first["picks"]) == 3 and first["badge_batch"]["ready"] and first["review_existing"]
+    # The badge cards wait for the owner's merge; the searches' directories keep their pace meanwhile.
+    assert len(plan("--queued", "delta", "--queued", "lima")["picks"]) == 3
+
+
+def test_existing_listings_are_reviewed_once_whatever_their_niche(tmp_path):
     done = [_listing(d, "live", "2027-01-02T04:00:00+00:00") for d in
             ("alpha", "bravo", "charlie", "echo", "foxtrot", "golf", "hotel", "juliet", "kilo")]
     # Found on day 1: one outside the plan's niches, one only this campaign's own draft ran into. The launch board
@@ -566,14 +616,8 @@ def test_the_campaign_is_done_only_after_the_reviews_and_an_empty_refill(tmp_pat
 
     assert [r["id"] for r in plan(existing)["review_existing"]] == ["india", "zulu"]
     assert [r["id"] for r in plan(existing, listings=found)["review_existing"]] == ["india", "kilo", "zulu"]
-    assert not plan(existing, "--refill-empty")["done"]
     reviewed = [{**entry, "reviewed_at": "2027-01-19T09:00:00+00:00"} for entry in existing]
-    # Reviewed, but nobody has searched for more yet: the refill still comes first.
-    assert not plan(reviewed)["done"] and plan(reviewed)["refill"]["needed"]
-    finished = plan(reviewed, "--refill-empty")
-    assert finished["rest"] and finished["refill"] == {"needed": False, "ask": None}
-    # A listing card that is still open is work left.
-    assert not plan(reviewed, "--refill-empty", "--queued", "india")["done"]
+    assert plan(reviewed)["review_existing"] == [] and plan(reviewed)["refill"]["needed"]
 
 
 def test_a_directory_with_a_direct_route_is_known_by_both_its_names(tmp_path):
@@ -640,6 +684,28 @@ def _page(tmp_path, did, html):
     pages = tmp_path / "pages"
     pages.mkdir(exist_ok=True)
     (pages / f"{did}.html").write_text(html)
+
+
+def test_linkcheck_counts_a_github_list_only_once_the_list_has_the_entry(tmp_path):
+    pull = "https://github.com/acme/awesome-tools/pull/12"
+    listing = {"directory": "github-acme-awesome-tools", "name": "Awesome Tools", "stage": "submitted", "listing_url": pull}
+    (tmp_path / "LISTINGS.json").write_text(json.dumps({"listings": [listing]}))
+    page = tmp_path / "pages" / "github-acme-awesome-tools.html"
+    page.parent.mkdir()
+
+    def check(html):
+        page.write_text(html)
+        run = _run(DESK / "linkcheck.py", "--product", "https://tidewell.example/", "--listings", tmp_path / "LISTINGS.json",
+                   "--html", page.parent)
+        assert run.returncode == 0, run.stderr
+        out = json.loads(run.stdout)
+        return out["results"][0], out["summary"]["actions"]
+
+    row, actions = check("<a href='https://other.example/'>Other</a>")
+    assert row["status"] == "no_link" and pull in actions[0] and "never send it again" in actions[0]
+    row, actions = check("<a rel='nofollow' href='https://tidewell.example/'>Tidewell</a>")
+    assert (row["status"], row["url"], row["dofollow"]) == ("linked", "https://github.com/acme/awesome-tools", False)
+    assert actions == []
 
 
 def test_linkcheck_reads_saved_pages_and_tells_a_followed_link_from_a_nofollow_one(tmp_path):

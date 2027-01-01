@@ -6,8 +6,7 @@
 - The orchestrator's own scheduled jobs: only the campaign review (at least daily) gets steps. Every fire re-checks
   blocked cards whose blocker may have gone; the first fire of each UTC day also learns (``LEARN_STEP``) and plans the
   posts of the next days (``PLAN_STEP``), so a review that runs many times a day still does both
-  once. Added per fire, so stored jobs and authored prompts never change. Once a listings campaign has nothing left
-  to list, its review rests until a week passed or something new can be listed.
+  once. Added per fire, so stored jobs and authored prompts never change.
 """
 
 from datetime import UTC, datetime
@@ -49,29 +48,13 @@ def _with_review_steps(job: dict, home: Path, extra_prompt: Optional[str]) -> Op
     return f"{extra_prompt}\n\n{steps}" if extra_prompt else steps
 
 
-def _review_rests(job: dict, home: Path) -> bool:
-    """A scheduled review of a listings campaign with nothing left to do (``directory_desk.resting``). The owner's own
-    "Run now" always runs."""
-    from hermes_cli.oma_campaigns.analytics import campaign_dir
-    from hermes_cli.oma_campaigns.directory_desk import resting
-    from hermes_cli.oma_campaigns.watchers_cron import orchestrator_profile
-
-    if job.get("oma_job_id") != _REVIEW_JOB or job.get("manual_run_at") or not orchestrator_profile(home):
-        return False
-    return resting(campaign_dir(home.parent.parent, home.name.partition("__")[0]))
-
-
 def result_before_admission(job: dict, home: Path, silent: str) -> Optional[_RunResult]:
-    """The activity watchers' result, a resting review's, or None for a job the gateway has to run.
+    """The activity watchers' result, or None for a job the gateway has to run.
 
     The watchers never reach a model and run every few minutes. Admitted to the gateway, each run would leave a
     session row, a receipt and a route behind."""
     from hermes_cli.oma_campaigns.watchers_cron import JOB_ID, run_scheduled
 
-    if _review_rests(job, home):
-        name = str(job.get("name") or _REVIEW_JOB)
-        return (True, f"# {name}\n\nEvery directory is done, so this review rested. OMA looks again within a week.",
-                silent, None)
     if job["id"] != JOB_ID:
         return None
     return run_scheduled(home, job, str(job.get("name") or JOB_ID), silent)

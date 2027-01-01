@@ -1,16 +1,17 @@
-"""The listing shortlist: which directories get a listing today, which wait, and when to find more.
+"""The listing shortlist: which directories get a listing today, which wait, and how to find more.
 
 Usage:
   python3 -I shortlist.py --directories DIRS.json [--directories MORE.json] --existing EXISTING.json
                           --listings LISTINGS.json --today 2027-01-12 --started 2027-01-11 [--utc-offset +05:45]
                           [--niche "General startups/SaaS" ...] [--exclude ID ...] [--queued ID ...] [--min-dr 0]
-                          [--badges github|owner|skip|wait] [--badge-limit 10] [--refill-empty] [--first 5] [--daily 3]
+                          [--badges github|owner|skip|wait] [--badge-limit 10] [--first 5] [--daily 3]
 
 Inputs are the commands' own output, saved as they print:
   DIRS.json      `directories --niche "<niche>" --limit 1000` per niche that fits, and `--niche "Added by a campaign"`
                  for the directories refills added ({"directories": [...]}); give each file with --directories
   EXISTING.json  `directory-existing list` (a list of records)
-  LISTINGS.json  `directory-list` ({"listings": [...], "badges": "<route>", "badge_limit": 10, "refill_empty_on": "<day>"})
+  LISTINGS.json  `directory-list` ({"listings": [...], "badges": "<route>", "badge_limit": 10, "github": true,
+                 "searches": [...]})
 --today and --started are days in the campaign's time zone; --utc-offset is that zone's offset, used to read the
 listings' UTC times. --queued names directories whose listing card is open but not saved yet (they count as today's
 and are not picked again). The badge route comes from LISTINGS.json, as the owner chose it: github (badge pull
@@ -19,16 +20,19 @@ so badge directories are picked like the others, after them), skip (left out) or
 --badges overrides it; a bare --badges means github. A form read that found a badge (`directory-existing badge`)
 makes the directory a badge directory whatever the catalog said. A badge directory counts only when it is worth a
 badge on the site (Domain Rating, queue, followed link, sign-in), and only the best ones up to the owner's badge limit,
-both from LISTINGS.json. A search that found no new directory is saved with `directory-desk refill-empty`; LISTINGS.json
-then carries its day, and the next search is asked for a month later. --refill-empty says the same for today.
+both from LISTINGS.json.
+
+The campaign never runs out: whenever few directories are left, `refill` asks for one more search. The searches take turns
+between the WAYS below; each is saved with `directory-desk searched`, and LISTINGS.json carries them, so a way that
+comes round again is asked for with other words. A list on GitHub (`submits_by: pull_request`) gets its entry as a pull
+request: one a day at most, and only while GitHub is connected.
 
 A directory with a direct route has two names: its catalog ID (curlship-com) and the route's own (curlship), which its
 drafts and records carry. The catalog row names its route, so every name given here counts as that one directory.
 
 Prints JSON: today's picks, the queue left, what is in flight, parked, stuck, set aside and why, the badge batch,
-whether to refill the shortlist, the existing listings to review, whether the campaign can rest (`rest`: nothing to do
-until something changes) and whether it is done (`done`: also nothing in review or waiting for GitHub). The orchestrator
-follows it; the program decides the order and the pace.
+the next search for more directories, and the existing listings to review. The orchestrator follows it; the program
+decides the order and the pace.
 """
 import argparse
 import json
@@ -57,12 +61,37 @@ BADGE_LIMIT = 10
 BADGES_PER_PULL_REQUEST = 5
 SOCIAL_SIGN_IN = {"google", "github", "gitlab", "microsoft", "discord", "x", "twitter", "linkedin", "facebook", "apple",
                   "slack"}
-# A search of the catalog and the web that found nothing is repeated after this many days: new directories open.
-REFILL_AGAIN_DAYS = 30
-REFILL_ASK = ("Find 10 to 15 more free directories that fit the product: the catalog (`directories` with other "
-              "words and niches) and a web search (the buyer's niche plus \"directory\", \"submit your tool\", "
-              "\"list your startup\"; curated awesome lists; where competitors are listed). Add each with "
-              "`directory-add --dr --cost`, then run the existing-listing check on them.")
+PULL_REQUEST = "pull_request"
+# New pull requests to other people's lists a day: GitHub bans bulk ones, and the owner's account sends them.
+GITHUB_LISTS_A_DAY = 1
+# With this many GitHub lists in the queue, more of them are not worth a search.
+GITHUB_LISTS_ENOUGH = 5
+# The ways to find more places, in turn: the one searched least often comes next (directory_desk.py has the same names).
+WAYS = {
+    "web": "a web search for the product's niche plus \"directory\", \"submit your tool\" or \"list your startup\", and "
+           "OMA's catalog (`directories` with other words and niches; give the team lead a niche that fits after all)",
+    "github-lists": "GitHub repositories that take new entries as pull requests: \"awesome\" lists and other curated lists "
+                    "of the product's topic, its use cases and its kind (open source, self-hosted, API, free tier). Take "
+                    "one only when it is public and not archived, its contributing guide or recent pull requests "
+                    "show that outside entries are welcome, it merged one in the last 90 days, and its rules (on "
+                    "commercial products, age, stars, AI help) let this product in",
+    "competitors": "where the products buyers compare it with are listed: search each one's name and domain in quotes, and "
+                   "take the directories that list them and not this product",
+    "audience": "directories and resource sites for the people who buy it: their job, industry, company size and the "
+                "task they have",
+    "registries": "registries for what the product also is: an MCP server, a browser or editor extension, a plugin, a "
+                  "package, an API, a template, a mobile app. Only kinds the product really has",
+    "integrations": "app galleries, partner pages and directories of the tools the product works with, where a free "
+                    "listing is open to it",
+    "regions": "startup and software directories of the countries and languages the product serves",
+    "roundups": "curated resource pages, tool roundups and newsletters with a free, open form to suggest a tool",
+    "like-the-best": "more places like the ones that worked: read which listings went live, link to the product and brought "
+                     "visits (the last REPORT.json and learnings.md), and look for their kind",
+}
+REFILL_ASK = ("Find 10 to 15 more free places that fit the product, this time through {what}. Add each new one with "
+              "`directory-add --dr --cost` (a GitHub list by its repository's address), run the existing-listing check on "
+              "them, then save the search with `directory-desk searched --way {way} --query \"<a search you made>\" ... "
+              "--added <how many>`, also when it added none.")
 
 
 def load(path):
@@ -133,6 +162,9 @@ def brief(entry, reason=None):
         out["submission_url"] = entry["submission_url"]
     if entry.get("free_terms"):
         out["free_terms"] = {k: v for k, v in entry["free_terms"].items() if k != "checked_on"}
+    if entry.get("submits_by"):
+        out["submits_by"] = entry["submits_by"]
+        out["route"] = "github"
     if entry.get("badge_rule"):
         out["badge_rule"] = entry["badge_rule"]
     if reason:
@@ -175,8 +207,20 @@ def to_review(records, latest, directories, queued):
             and (did in directories or record.get("how") != SENT_BY_OMA)]
 
 
+def next_search(searches, *, skip=()):
+    """The way to search next, and what to ask: the least searched one, with the words it used before to leave out."""
+    done = [row for row in searches if isinstance(row, dict)]
+    count = {way: sum(1 for row in done if row.get("way") == way) for way in WAYS if way not in skip}
+    way = min(count, key=count.get)
+    used = list(dict.fromkeys(query for row in done if row.get("way") == way for query in row.get("queries") or []))[-30:]
+    ask = REFILL_ASK.format(way=way, what=WAYS[way])
+    if used:
+        ask += " These searches were made before, so use other words: " + "; ".join(used) + "."
+    return {"way": way, "round": count[way] + 1, "ask": ask}
+
+
 def plan(directories, existing, listings, *, today, started, tz, niches=(), exclude=(), queued=(), min_dr=None,
-         badges="wait", badge_limit=BADGE_LIMIT, refill_empty=False, first=5, daily=3):
+         badges="wait", badge_limit=BADGE_LIMIT, github=False, searches=(), first=5, daily=3):
     if badges is True or badges is False:
         badges = "github" if badges else "wait"
     if badges not in BADGE_ROUTES:
@@ -207,7 +251,7 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
             set_aside.append(brief(entry, "left out by the plan"))
         elif niches and entry.get("niche") not in niches | {ADDED}:
             set_aside.append(brief(entry, f"niche {entry.get('niche')!r} does not fit"))
-        elif min_dr is not None and (rating(entry) or -1) < min_dr:
+        elif min_dr is not None and entry.get("submits_by") != PULL_REQUEST and (rating(entry) or -1) < min_dr:
             set_aside.append(brief(entry, f"Domain Rating under {min_dr}"))
         elif badges == "skip" and entry.get("cost") == "free_with_badge":
             set_aside.append(brief(entry, "badge: the owner chose to leave badge directories out"))
@@ -223,14 +267,25 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     # The owner adds badges themselves: badge directories go one by one after the others, each badge on its card.
     plain = [e for e in queue if badges == "owner" or e.get("cost") != "free_with_badge"]
     badge = [e for e in queue if badges != "owner" and e.get("cost") == "free_with_badge"]
+    lists = [e for e in plain if e.get("submits_by") == PULL_REQUEST]
+    plain = [e for e in plain if e.get("submits_by") != PULL_REQUEST]
+    # Searches never end, so what waits for "the free listings" waits for the catalog's, not for every one found since.
+    catalog_left = any(e.get("niche") != ADDED for e in plain)
 
     new_today = [i for i in listings if local_day(i.get("created_at"), tz) == today and i.get("stage") not in NOT_COUNTED]
     first_day = today <= started or not (listings or queued)
     quota = first if first_day else daily
     open_cards = queued - set(latest)
-    room = max(0, quota - len(new_today) - len(open_cards))
-    picks = [brief(e) for e in plain[:room]]
-    left = plain[len(picks):]
+    badge_cards = [did for did in open_cards if did in directories and (
+        directories[did].get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))]
+    # With GitHub, badge cards wait for the owner to merge their pull request; the other listings go on meanwhile.
+    room = max(0, quota - len(new_today) - len(open_cards) + (len(badge_cards) if badges == "github" else 0))
+    lists_today = sum(1 for did in open_cards | {names.get(i.get("directory"), i.get("directory")) for i in new_today}
+                      if (directories.get(did) or {}).get("submits_by") == PULL_REQUEST)
+    list_picks = lists[:min(room, max(0, GITHUB_LISTS_A_DAY - lists_today))] if github else []
+    site_picks = plain[:room - len(list_picks)]
+    picks = [brief(e) for e in [*site_picks, *list_picks]]
+    left, lists_left = plain[len(site_picks):], lists[len(list_picks):]
 
     in_flight, parked, stuck, redraft = [], [], [], []
     for item in latest.values():
@@ -248,23 +303,18 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
         elif stage == "refused":
             redraft.append({**row, "why": item.get("error"), "do": "a new draft for this directory with the fix"})
 
-    badge_cards = [did for did in open_cards if did in directories and (
-        directories[did].get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))]
     batch = {"ready": False, "directories": [], "waiting_for": None}
     if badge:
         if badges == "wait":
             batch["waiting_for"] = "GitHub and the site's repository (badge directories go once they are connected)"
-        elif plain:
-            batch["waiting_for"] = "the free listings without a badge, which go first"
+        elif catalog_left:
+            batch["waiting_for"] = "the catalog's free listings without a badge, which go first"
         elif badge_cards:
             batch["waiting_for"] = "the badges of the pull request before, whose listings are still open"
         else:
             batch = {"ready": True, "directories": [brief(e) for e in badge[:BADGES_PER_PULL_REQUEST]], "waiting_for": None}
-    refill = not refill_empty and len(left) < 2 * daily
-    # A directory's own review takes weeks and needs nothing from OMA meanwhile: the weekly link check follows it.
-    moving = [row for row in in_flight if row["stage"] != "in_review"]
-    rest = not (plain or open_cards or batch["ready"] or moving or redraft or review or refill)
-    done = rest and not badge and len(moving) == len(in_flight)
+    refill = len(left) < 2 * daily
+    search = next_search(searches, skip=() if github and len(lists_left) < GITHUB_LISTS_ENOUGH else ("github-lists",))
     return {
         "today": today.isoformat(), "quota": quota, "new_today": len(new_today), "picks": picks,
         "queue_left": len(left), "next": [brief(e) for e in left[:daily]],
@@ -272,24 +322,15 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
         "badges": badges, "badge_batch": batch, "badge_left": len(badge), "badge_limit": badge_limit,
         # Listings of a badge batch whose badges are live, saved as drafts today at the same pace as the others.
         "badge_drafts_today": max(0, quota - len(new_today)),
-        "refill": {"needed": refill, "ask": REFILL_ASK if refill else None},
-        "review_existing": review if not plain else [],
+        "github_lists": {"left": len(lists_left), "waiting_for": "GitHub" if lists and not github else None},
+        "refill": {"needed": True, **search} if refill else {"needed": False, "ask": None},
+        "review_existing": review if not catalog_left else [],
         "set_aside": set_aside,
         "counts": {"live_or_submitted": sum(1 for i in latest.values() if i.get("stage") in DONE_STAGES),
                    "in_flight": len(in_flight), "parked": len(parked),
                    "closed": sum(1 for i in latest.values() if i.get("stage") in CLOSED),
-                   "queue": len(plain) + len(badge)},
-        "rest": rest,
-        "done": done,
+                   "queue": len(plain) + len(lists) + len(badge)},
     }
-
-
-def searched_lately(day, today):
-    """Whether the last search that found no new directory is too recent to ask for another."""
-    try:
-        return (today - date.fromisoformat(day)).days < REFILL_AGAIN_DAYS
-    except (TypeError, ValueError):
-        return False
 
 
 def main():
@@ -306,7 +347,6 @@ def main():
     ap.add_argument("--min-dr", type=int)
     ap.add_argument("--badges", nargs="?", const="github", choices=BADGE_ROUTES)
     ap.add_argument("--badge-limit", type=int)
-    ap.add_argument("--refill-empty", action="store_true")
     ap.add_argument("--first", type=int, default=5)
     ap.add_argument("--daily", type=int, default=3)
     a = ap.parse_args()
@@ -319,7 +359,8 @@ def main():
     result = plan(candidates_from(a.directories), load(a.existing), saved.get("listings", []), today=a.today, started=a.started,
                   tz=offset(a.utc_offset), niches=set(a.niche), exclude=set(a.exclude), queued=set(a.queued),
                   min_dr=a.min_dr, badges=route, badge_limit=limit,
-                  refill_empty=a.refill_empty or searched_lately(saved.get("refill_empty_on"), a.today), first=a.first, daily=a.daily)
+                  github=saved.get("github") is True or route == "github",
+                  searches=saved.get("searches") or (), first=a.first, daily=a.daily)
     print(json.dumps(result, indent=1, ensure_ascii=False))
     return 0
 

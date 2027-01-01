@@ -28,7 +28,7 @@ goals:
 plans:
   - "Day 1: existing-listing check on the 112 candidates in General startups/SaaS and Software reviews (two found and recorded), product facts from the site and pricing page, captures of the reminder timeline and settings, the copy deck and the listing kit; shortlist.py's first five drafted and in Approvals."
   - "Every day after: shortlist.py's three, free with no badge first and highest Domain Rating first, each read from its own form and written in its own words; the publisher submits with OMA's account on hello@quillmark.example and clears confirmations and CAPTCHAs itself."
-  - "When the shortlist runs low: 10 to 15 more free directories from the catalog and a web search."
+  - "When the shortlist runs low: another search, each time another way, such as GitHub lists for invoicing tools that take pull requests, or where Quillmark's competitors are listed."
   - "After the free listings: the eight badge directories worth a badge, in two pull requests that add them to quillmark.example/featured-on; then the two existing listings corrected to the deck (the $7 price to $9)."
   - "Every week: linkcheck.py and report.py with Plausible's referral rows."
 kickoff:
