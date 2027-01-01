@@ -116,13 +116,13 @@ def read(path, seconds):
 
 def one_line(item, seconds, folder):
     wrong = [f'"{name}" is not known. Use text or picture, from, to, look, place.' for name in item if name not in {"text", "picture", "from", "to", "look", "place"}]
-    text, look, place = item.get("text"), item.get("look", "line"), item.get("place", "")
+    text, look, place = item.get("text"), item.get("look") or "line", item.get("place") or ""
     start, end = item.get("from"), item.get("to")
     if not isinstance(text, str) or not text.strip():
         return None, [*wrong, '"text" is missing. A line with a "picture" needs it too: it says what the picture reads.']
-    if look not in LOOKS:
+    if not isinstance(look, str) or look not in LOOKS:
         wrong.append(f'"look" is one of {", ".join(LOOKS)}, not {look!r}.')
-    if place and place not in PLACES:
+    if place and (not isinstance(place, str) or place not in PLACES):
         wrong.append(f'"place" is one of {", ".join(PLACES)}, not {place!r}. Leave it out and a free place is found.')
     if text.count("*") not in {0, 2} or re.search(r"\*[^*]*\s[^*]*\*|\*\*", text):
         wrong.append('only one single word may stand between stars, like "Dry *all* night".')
@@ -202,10 +202,11 @@ def lacks(face, text):
 
 
 def face_of(file, size, weight):
-    """The font at this size. Without a file, Pillow's own."""
-    if file is None:
+    """The font at this size. Without a file that opens, Pillow's own."""
+    try:
+        face = ImageFont.truetype(str(file), size) if file else ImageFont.load_default(size)
+    except (OSError, ValueError):
         return ImageFont.load_default(size)
-    face = ImageFont.truetype(str(file), size)
     try:
         axes = face.get_variation_axes()
         face.set_variation_by_axes([min(max(weight, axis["minimum"]), axis["maximum"]) if b"eight" in axis["name"] else axis["default"] for axis in axes])
@@ -325,7 +326,8 @@ def fits_when(line, lines, frames, file, taken, fps):
         while end < len(numbers) and good(first, numbers[end]):
             end += 1
         if end > start:
-            found.append((math.ceil(first / fps * 10) / 10, math.floor(numbers[end - 1] / fps * 10) / 10))
+            # in hundredths of a second, so that the line's first and last frames are the very ones that were looked at
+            found.append((math.ceil(first / fps * 100) / 100, math.floor((numbers[end - 1] + 1) / fps * 100) / 100))
     if found := [(start, end) for start, end in found if end - start >= need]:
         start, end = min(found, key=lambda span: max(0, span[0] - line.start) + max(0, line.end - span[1]))
         return f"It fits from {start:g} to {end:g} s."

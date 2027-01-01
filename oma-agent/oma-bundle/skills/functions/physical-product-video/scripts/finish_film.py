@@ -150,27 +150,29 @@ def which_card(text):
     return (found[1], None) if found[1] else (int(found[2]), None) if found[2] else (0, float(found[3]))
 
 
-def brand_of(args):
-    """The brand record, in the letters of the campaign's look."""
+def brand_of(args, last):
+    """The brand record in the letters of the campaign's look, and the lines of --words. *last* is the number of frames that
+    may have words. The lines are read first: a mistake in them is named before any tool is installed."""
     needs = "--brand needs Pillow and a YAML reader ({}): run it with OMA's own python3."
     try:
         import oma_session
         oma_session.packages({"PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"})
-        from sv import brand, film
+        from sv import brand, film, words
     except ImportError as error:
         stop(needs.format(error))
     try:
         record = brand.load(args.brand)
+        lines = words.read(args.words, last / FPS) if args.words else []
         if args.look:
             brand.wear(record, Path(args.look))
             record.font = film.font_of(film.tools(), record)
     except ImportError as error:  # the record's reader is only looked for here
         stop(needs.format(error))
-    except (brand.NoBrand, film.Stop) as error:
+    except (brand.NoBrand, film.Stop, words.Wrong) as error:
         stop(str(error))
     if not record.url:
         stop(f"{record.folder / 'config.yaml'} has no website url: the last card shows the address.")
-    return record
+    return record, lines
 
 
 def branded(args, record, folder):
@@ -187,12 +189,11 @@ def branded(args, record, folder):
     return shown, card, round(CARD * FPS)
 
 
-def worded(args, parts, total, record, folder, mark):
+def worded(args, parts, total, last, record, lines, folder, mark):
     """The lines of --words, each with its place and its drawing."""
     from PIL import Image
     from sv import film, words
     from sv.photos import SIDE
-    last = total if args.card[1] is None else round(args.card[1] * FPS)  # the tool's own card has no room for words
     empty = []
 
     def look_at(numbers):
@@ -354,13 +355,16 @@ def main(argv=None):
         stop(f"--card 0@{args.card[1]}: the film runs {seconds:.2f} s, and the small logo comes in after {MARK_FROM:.0f} s.")
     if args.cover is not None and not 0 <= args.cover < seconds:
         stop(f"--cover {args.cover}: the film runs {seconds:.2f} s.")
+    if args.over:
+        overlay(args.over)  # its size is checked before --words reads it
     with tempfile.TemporaryDirectory() as folder:
         mark, card, held, lines = None, None, 0, []
         if args.brand:
-            record = brand_of(args)
+            last = total if args.card[1] is None else round(args.card[1] * FPS)  # the tool's own card has no room for words
+            record, lines = brand_of(args, last)
             mark, card, held = branded(args, record, Path(folder))
-            if args.words:
-                lines = worded(args, parts, total, record, Path(folder), mark)
+            if lines:
+                lines = worded(args, parts, total, last, record, lines, Path(folder), mark)
         whole = seconds + held / FPS
         sound = track(args.track, whole) if args.track else sound_of(parts)
         if held and not args.track:
@@ -382,8 +386,10 @@ def main(argv=None):
             cover = Path(args.out).with_name("cover.jpg")
             shutil.move(still, cover)
             print(f"wrote {cover}")
-        for old in Path(args.out).parent.glob("words-*.jpg") if lines else ():
-            old.unlink()
+        # an earlier run can have left more of them: they show words that this film doesn't have
+        for old in Path(args.out).parent.glob("words-*.jpg"):
+            if re.fullmatch(r"words-\d+\.jpg", old.name):
+                old.unlink()
         for number, line in enumerate(lines, 1):
             shutil.move(Path(folder) / f"words-{number}.jpg", Path(args.out).with_name(f"words-{number}.jpg"))
             print(f"words-{number}.jpg: {line.named}, {line.look}, {f'{line.size} px' if line.size else 'your picture'}, from {line.x}, {line.y}")

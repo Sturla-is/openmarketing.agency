@@ -61,8 +61,9 @@ def wear(brand, folder):
     if chosen not in TYPE_SETS and chosen != "brand":
         raise NoBrand(f'{folder / "look.json"} has the type set "{chosen}". Use one of: {", ".join(TYPE_SETS)}, brand.')
     brand.type_set = "" if chosen == "brand" else chosen
-    logo = (look.get("logo") or {}).get("on_light")
-    if not brand.mark and logo and (folder / logo).is_file():
+    logo = look.get("logo")
+    logo = logo.get("on_light") if isinstance(logo, dict) else logo
+    if not brand.mark and isinstance(logo, str) and (folder / logo).is_file():
         brand.mark = folder / logo
 
 

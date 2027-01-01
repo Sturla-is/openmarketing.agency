@@ -18,7 +18,7 @@ COLOURED = 0.18  # a logo whose colours are richer than this keeps them
 GAP = 84  # between the logo, the address and the line
 BAND = 120  # the height of the band on the cards 2 and 3
 VEIL = (680, 1060)  # from the top: the brand's ground starts to come up over the last shot, and is full
-OVER_W, OVER_H, OVER_Y = 600, 230, 1110  # the largest the logo may be over the last shot, and where it starts
+OVER_W, OVER_H, OVER_Y = 600, 230, 1080  # the largest the logo may be over the last shot, and where it starts: all ends above 1520
 
 
 def font(brand, size, weight=600):
@@ -76,7 +76,7 @@ def tone(pic):
 def one_colour(pic):
     """Whether the logo is letters or a shape in a single colour, whatever that colour is: it can be shown in white."""
     seen = [p[:3] for p in pic.resize((96, 96)).getdata() if p[3] > 160]
-    return tone(pic) != "tile" and all(max(band) - min(band) < 48 for band in zip(*seen, strict=True))
+    return bool(seen) and tone(pic) != "tile" and all(max(band) - min(band) < 48 for band in zip(*seen, strict=True))
 
 
 def inked(pic, colour):

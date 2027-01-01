@@ -314,6 +314,19 @@ def test_each_line_stands_beside_the_subject_wherever_it_is(staged):
         assert spot[:, 0].min() >= 250 and spot[:, 0].max() < 1520, "clear of the channel's own bar and caption"
     assert not len(_changed(work, 0.2, _frame(work, 0.1))) and "WARN" not in run.stdout
     assert Image.open(work / "words-1.jpg").size == (1080, 1920) and (work / "words-2.jpg").is_file()
+    (work / "words-mine.jpg").write_bytes(b"x")
+    assert _finish(work, "stage.mp4", "--brand", "brand", env=env).returncode == 0
+    assert [file.name for file in work.glob("words-*.jpg")] == ["words-mine.jpg"], "no frames of words that the film no longer has"
+
+
+@pytest.mark.platforms("posix")
+def test_a_font_that_does_not_open_gives_way_to_a_plain_one(staged):
+    work, _ = staged
+    record = json.loads((work / "brand/config.yaml").read_text(encoding="utf-8"))
+    (work / "brand/own.woff2").write_bytes(b"no font")
+    (work / "brand/config.yaml").write_text(json.dumps({**record, "fonts": ["own.woff2"]}), encoding="utf-8")
+    run = _words(staged, [{"text": "Dry all night", "from": 0.5, "to": 2.8}])
+    assert run.returncode == 0, run.stderr
 
 
 @pytest.mark.platforms("posix")
@@ -337,6 +350,10 @@ def test_a_line_keeps_clear_of_the_label_and_a_drawn_one_is_placed_like_the_othe
     label = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     label.paste((0, 0, 0, 255), (40, 260, 500, 900))
     label.save(work / "label.png")
+    label.resize((400, 100)).save(work / "small.png")
+    for wrong, says in (("small.png", "has to be 1080 x 1920"), ("nowhere.png", "can't be read")):
+        run = _words(staged, [{"text": "Dry", "from": 0.5, "to": 2.8}], "--over", wrong)
+        assert run.returncode == 2 and says in run.stderr and "Traceback" not in run.stderr, run.stderr
     drawn = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
     drawn.paste((200, 0, 0, 255), (700, 100, 1000, 200))
     drawn.save(work / "w1.png")
@@ -351,13 +368,16 @@ def test_a_line_keeps_clear_of_the_label_and_a_drawn_one_is_placed_like_the_othe
 @pytest.mark.parametrize(("line", "says"), [
     ({"text": "Bordeaux velvet corset midi", "from": 1, "to": 2}, "too short to read"), ({"text": "Dry", "from": 5, "to": 9}, "not inside the film"),
     ({"text": "Dry", "from": 1, "to": 3, "look": "huge"}, "title, line, tag, caption"), ({"text": "Dry", "from": 1, "to": 3, "x": 40}, '"x" is not known'),
+    ({"text": "Dry", "from": 1, "to": 3, "look": ["title"]}, "title, line, tag, caption"), ({"text": "Dry", "from": 1, "to": 3, "place": ["left"]}, "left, right, top, bottom"),
     ({"from": 1, "to": 3}, '"text" is missing'), ({"text": "Dry", "from": "1", "to": 3}, "are seconds"), ({"text": "*Dry all* night", "from": 1, "to": 4}, "one single word"),
     ({"text": "Dry", "from": 1, "to": 3, "picture": "nowhere.png"}, "can't be read"),
 ])
-def test_a_line_that_is_wrong_is_named_before_the_model_runs(work, line, says):
+def test_a_line_that_is_wrong_is_named_before_any_tool_is_installed(work, line, says):
     _brand(work)
+    (work / "look").mkdir()
+    (work / "look/look.json").write_text(json.dumps({"type": {"set": "editorial"}}), encoding="utf-8")
     (work / "words.json").write_text(json.dumps([line]), encoding="utf-8")
-    run = _finish(work, "film.mp4", "--brand", "brand", "--words", "words.json", env={"SOCIAL_VIDEO_CACHE": str(work / "cache")})
+    run = _finish(work, "film.mp4", "--brand", "brand", "--look", "look", "--words", "words.json", env={"SOCIAL_VIDEO_CACHE": str(work / "cache")})
     assert run.returncode == 2 and "line 1: " in run.stderr and says in run.stderr and not (work / "out.mp4").exists(), run.stderr
     assert not (work / "cache").exists(), "nothing was installed for it"
 
@@ -395,6 +415,30 @@ def test_the_small_logo_of_one_colour_is_white_and_one_with_more_keeps_them(tmp_
         assert len(shown) and (shown.min() > 240) == (name == "one")
 
 
+def test_the_ending_over_the_last_shot_stays_above_the_channels_caption_with_a_tall_logo(tmp_path):
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        from sv import brand, branding
+    finally:
+        sys.path.remove(str(SCRIPT.parent))
+    _brand(tmp_path)
+    Image.new("RGBA", (300, 300), "#171717").save(tmp_path / "brand/logos/wordmark.png")
+    ending = np.asarray(branding.over_last_shot(brand.load(tmp_path / "brand"), "Join the group today")).astype(int)[1060:, :, :3]
+    rows = np.argwhere(np.abs(ending - ending[-1, 0]).sum(2) > 60)[:, 0] + 1060
+    assert rows.max() > 1450 and rows.max() < 1520
+
+
+def test_a_faint_logo_with_colours_is_not_taken_for_one_colour():
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        from sv import branding
+    finally:
+        sys.path.remove(str(SCRIPT.parent))
+    logo = Image.new("RGBA", (200, 100), (188, 64, 67, 120))
+    logo.paste((34, 85, 255, 120), (100, 0, 200, 100))
+    assert not branding.one_colour(logo)
+
+
 def test_the_guides_example_of_a_words_file_is_one_that_the_script_takes(tmp_path):
     guide = (SCRIPT.parents[3] / "oma/oma-campaigns/references/generated-video.md").read_text(encoding="utf-8")
     example = re.search(r"`(\[\{.+\}\])`", guide)[1]
@@ -418,9 +462,10 @@ def test_a_brand_without_a_logo_file_closes_with_the_one_of_its_look(tmp_path):
     look = tmp_path / "look"
     look.mkdir()
     Image.new("RGBA", (300, 90), (188, 64, 67, 255)).save(look / "wordmark.png")
-    (look / "look.json").write_text(json.dumps({"type": {"set": "editorial"}, "logo": {"on_light": "wordmark.png"}}), encoding="utf-8")
-    for logo, used in ((None, "wordmark.png"), ("#171717", "logos/wordmark.png")):
-        work = tmp_path / str(bool(logo))
+    cases = ((None, {"on_light": "wordmark.png"}, "wordmark.png"), (None, "wordmark.png", "wordmark.png"), ("#171717", {"on_light": "wordmark.png"}, "logos/wordmark.png"))
+    for number, (logo, named, used) in enumerate(cases):
+        (look / "look.json").write_text(json.dumps({"type": {"set": "editorial"}, "logo": named}), encoding="utf-8")
+        work = tmp_path / str(number)
         work.mkdir()
         _brand(work, logo)
         record = brand.load(work / "brand")
