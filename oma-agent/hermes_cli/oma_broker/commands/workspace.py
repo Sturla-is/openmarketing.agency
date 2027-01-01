@@ -31,6 +31,7 @@ _HOURS = 3600.0
 
 REFUSED = {
     ("old_releases",): "OMA removes old releases.",
+    ("onboarding_ready",): "OMA checks the keys before onboarding starts.",
     ("server",): "OMA runs the workspace server.",
     ("sync_standalone",): "OMA runs it when it installs.",
 }
