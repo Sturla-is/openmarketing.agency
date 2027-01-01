@@ -145,6 +145,16 @@ def model(say=print):
     return path
 
 
+def subjects(frames, say=print):
+    """Where the subject is in each frame of a film (pictures.SIDE squared, as RGB bytes)."""
+    try:
+        return list(pictures.masks(frames, tools(say), model(say), cache()))
+    except FileNotFoundError:
+        raise Stop("node is not on the PATH.") from None
+    except subprocess.CalledProcessError as e:
+        raise Stop(f"Finding the subject in the film failed (exit {e.returncode}). It needs about 1 GB of free memory.") from None
+
+
 def prepare_photos(files, say=print):
     try:
         return pictures.prepared(files, cache(), lambda: (tools(say), model(say)), say)
@@ -284,6 +294,14 @@ def font_of(home, brand):
         return brand.font
     name = brands.TYPE_SETS.get(brand.type_set, "inter")
     return home / "node_modules" / "@fontsource-variable" / name / "files" / f"{name}-latin-wght-normal.woff2"
+
+
+def letters_of(home, brand):
+    """The fonts of words on a filmed picture: (titles, plain lines). Only the editorial set has a serif, for its titles."""
+    title = font_of(home, brand)
+    plain = brands.TYPE_SETS["clean"] if brand.type_set == "editorial" else None
+    files = (title, home / "node_modules" / "@fontsource-variable" / plain / "files" / f"{plain}-latin-wght-normal.woff2" if plain else title)
+    return tuple(file if file.is_file() else None for file in files)
 
 
 def stage(home, film, brand, photos, job):

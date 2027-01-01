@@ -1,18 +1,28 @@
-"""Finish a film that a video tool made whole: post size, -14 LUFS, and the brand on it where the tool missed it. Its voice, words and music stay as
-they are.
+"""Finish a film that a video tool made whole: post size, -14 LUFS, the words on screen and the brand. Its voice, music and effects stay as they are.
 
 Usage:
-  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--line WORDS] [--card 1|2|3|0@SECOND] [--watermark high|low|off]
+  python3 -I finish_film.py OUT.mp4 PART [PART ...] --brand FOLDER [--look FOLDER] [--words WORDS.json] [--line WORDS]
+                            [--card film|1|2|3|0@SECOND] [--watermark high|low|off]
                             [--over LABEL.png] [--patch SHOT.mp4[@FROM-TO]=SECOND]
                             [--track MUSIC.mp3[@SECOND] | --under MUSIC.mp3[@SECOND]] [--cover SECOND]
   python3 -I finish_film.py OUT.mp4 PART [PART ...] --end END.png@SECOND [the others]
 
   PART     a film, or seconds of it: film.mp4, film.mp4@3-, film.mp4@0-9.5. Several follow each other, which cuts a wrong
            shot out or puts another opening in front: opening-b.mp4@0-3 film.mp4@3-
-  --brand  only for what the tool missed: it gets the brand as references (brand_refs.py). The brand record's folder. A small see-through logo stands at the top right after the
-           first second, and a card with the logo and the address comes after the film's last picture. Both are made from the record.
+  --brand  the brand record's folder. A small see-through logo stands at the top right after the first second, and the logo and the address close the
+           film. Both are made from the record.
+  --look   the campaign's look folder, with its look.json: its letters, and its logo when the record has none
+  --words  the words on screen, as a list: [{"text": "Dry *all* night", "from": 1, "to": 3.5, "look": "title"}]. The seconds are those of the finished
+           film. Each line gets the largest letters and the calmest place that stay clear of the person and the product in all of its seconds. A line
+           without such a place is refused, and nothing is written. words-1.jpg and so on, beside OUT, show each line in full size.
+             look     title (large, for the opening and names), line (the default), tag (on a plate in the brand's colour, for a price or a fact),
+                      caption (spoken words: white with a dark edge)
+             place    left, right, top or bottom, when the script wants one of them
+             picture  a see-through picture of the line, for letters that the font doesn't have. It is placed and checked like the others
   --line   one short line under the address, such as "Join the club". Only what the plan names as the next step.
-  --card   0@SECOND: no card, because the film ends on the tool's own from that second. 1 (the default), 2 or 3: another look of the card, so that the same film gets a file of its own for each account
+  --card   film (the default): the ending comes up over the last shot, which stays in sight above it. 1, 2 or 3: a card of its own after the film. Each
+           account gets another one, so that the same film has a file of its own there. 0@SECOND: none, because the film ends on the tool's own from
+           that second
   --watermark  high (the default); low, under words that stand at the top of the film; off, when the owner doesn't want it
   --end    in place of --brand: a see-through 1080 x 1920 PNG, shown over the film from that second to the end
   --over   a see-through 1080 x 1920 PNG over the whole film and its card, such as the "AI presenter" label
@@ -23,7 +33,8 @@ Usage:
   --cover  the second of the finished film that becomes cover.jpg beside OUT: give each post a folder of its own
 
 Exit 0: done. 2: wrong usage, a missing tool or a file that doesn't fit; nothing is written.
-Needs ffmpeg, ffprobe and numpy. --brand also needs Pillow and a YAML reader, which OMA's own python3 has.
+Needs ffmpeg, ffprobe and numpy. --brand also needs Pillow and a YAML reader, which OMA's own python3 has. --look and --words also need node: the first
+run installs the video tools and the cut-out model of this skill (about 500 MB). Then --words takes 1 to 3 seconds for each second with words.
 """
 import argparse
 import json
@@ -132,30 +143,41 @@ def air(size, loud):
 
 
 def which_card(text):
-    """(the kind, the second from which the tool's own card shows) of "2" or "0@13.2"."""
-    found = re.fullmatch(r"([123])|0@(\d+(?:\.\d+)?)", text)
+    """(the kind, the second from which the tool's own card shows) of "film", "2" or "0@13.2"."""
+    found = re.fullmatch(r"(film)|([123])|0@(\d+(?:\.\d+)?)", text)
     if not found:
-        raise argparse.ArgumentTypeError('1, 2, 3, or 0@SECOND with the second from which the tool\'s own card shows, such as 0@13.2')
-    return (int(found[1]), None) if found[1] else (0, float(found[2]))
+        raise argparse.ArgumentTypeError('film, 1, 2, 3, or 0@SECOND with the second from which the tool\'s own card shows, such as 0@13.2')
+    return (found[1], None) if found[1] else (int(found[2]), None) if found[2] else (0, float(found[3]))
 
 
-def branded(args, folder):
-    """The mark and the card of the brand as files, and the frames the card takes."""
+def brand_of(args, last):
+    """The brand record in the letters of the campaign's look, and the lines of --words. *last* is the number of frames that
+    may have words. The lines are read first: a mistake in them is named before any tool is installed."""
     needs = "--brand needs Pillow and a YAML reader ({}): run it with OMA's own python3."
     try:
         import oma_session
         oma_session.packages({"PIL": "pillow>=12,<14", "ruamel.yaml": "ruamel.yaml>=0.18,<0.20"})
-        from sv import brand, branding
+        from sv import brand, film, words
     except ImportError as error:
         stop(needs.format(error))
     try:
         record = brand.load(args.brand)
+        lines = words.read(args.words, last / FPS) if args.words else []
+        if args.look:
+            brand.wear(record, Path(args.look))
+            record.font = film.font_of(film.tools(), record)
     except ImportError as error:  # the record's reader is only looked for here
         stop(needs.format(error))
-    except brand.NoBrand as error:
+    except (brand.NoBrand, film.Stop, words.Wrong) as error:
         stop(str(error))
     if not record.url:
         stop(f"{record.folder / 'config.yaml'} has no website url: the last card shows the address.")
+    return record, lines
+
+
+def branded(args, record, folder):
+    """The mark and the card of the brand as files, and the frames the card takes."""
+    from sv import branding
     mark, card = folder / "mark.png", folder / "card.png"
     if args.watermark != "off":
         branding.watermark(record, low=args.watermark == "low").save(mark)
@@ -163,12 +185,53 @@ def branded(args, folder):
     shown = None if args.watermark == "off" else mark
     if args.card[0] == 0:
         return shown, None, 0
-    branding.card(record, args.line, args.card[0]).save(card)
+    (branding.over_last_shot(record, args.line) if args.card[0] == "film" else branding.card(record, args.line, args.card[0])).save(card)
     return shown, card, round(CARD * FPS)
 
 
-def picture(args, parts, total, out, mark=None, card=None, held=0):
-    """The film's picture at post size, with the patches, the brand, the label and the ending on it, without sound."""
+def worded(args, parts, total, last, record, lines, folder, mark):
+    """The lines of --words, each with its place and its drawing."""
+    from PIL import Image
+    from sv import film, words
+    from sv.photos import SIDE
+    empty = []
+
+    def look_at(numbers):
+        """What is seen in these frames of the film, after the edit and before the brand."""
+        if not numbers:
+            return {}
+        command, graph, _, shown = cut(args, parts, total)
+        graph.append(f"[v{shown}]select='{'+'.join(f'eq(n,{number})' for number in numbers)}',scale={SIDE}:{SIDE}:flags=area,format=rgb24[looks]")
+        raw = folder / "looks.rgb"
+        command += ["-filter_complex", ";".join(graph), "-map", "[looks]", "-fps_mode", "passthrough", "-f", "rawvideo", str(raw)]
+        run = subprocess.run(command, check=False, capture_output=True, text=True)
+        if run.returncode or raw.stat().st_size != len(numbers) * SIDE * SIDE * 3:
+            stop(f"ffmpeg could not take the frames under the words: {run.stderr[-500:]}")
+        pixels = np.memmap(raw, np.uint8, "r").reshape(-1, SIDE, SIDE, 3)
+        print(f"Looking for the subject in {len(numbers)} frames ...", flush=True)
+        masks = film.subjects(frame.tobytes() for frame in pixels)
+        found = {number: words.seen(frame, mask) for number, frame, mask in zip(numbers, pixels, masks, strict=True)}
+        empty.extend(number for number, frame in found.items() if not frame.subject.any())
+        return found
+
+    try:
+        lines = words.read(args.words, last / FPS)
+        marks = [Image.open(file).convert("RGBA") for file in (mark, args.over) if file]
+        lines = words.place(lines, look_at, last, record, film.letters_of(film.tools(), record), marks, FPS)
+    except words.Wrong as error:
+        stop("\n".join(error.list))
+    except film.Stop as error:
+        stop(str(error))
+    if empty:
+        print(f"WARN no subject was found at {', '.join(f'{number / FPS:.1f}' for number in empty[:6])} s: look at the words there.")
+    if lines[0].start > words.LATE:
+        print(f"WARN the first words come at {lines[0].start:g} s: many people watch without sound, and leave before that.")
+    return lines
+
+
+def cut(args, parts, total):
+    """The start of an ffmpeg command and its graph: the parts at post size with the patches on them. Also the number of the
+    next input, and of the last picture in the graph."""
     seconds = total / FPS
     command, graph = ["ffmpeg", "-nostdin", "-v", "error", "-y"], []
     for n, (file, first, count) in enumerate(parts):
@@ -186,6 +249,28 @@ def picture(args, parts, total, out, mark=None, card=None, held=0):
         graph.append(f"[{at}:v]trim=start={first},setpts=PTS-STARTPTS,{FIT},trim=end_frame={count},setpts=PTS-STARTPTS+{begin / FPS}/TB[s{at}]")
         graph.append(f"[v{shown}][s{at}]overlay=0:0:eof_action=pass:enable='between(n,{begin},{begin + count - 1})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
+    return command, graph, at, shown
+
+
+def picture(args, parts, total, out, mark=None, card=None, held=0, lines=()):
+    """The film's picture at post size, with the patches, the words, the brand, the label and the ending on it, without sound."""
+    seconds = total / FPS
+    command, graph, at, shown = cut(args, parts, total)
+    if held:  # before anything is laid on: words or the small logo would stay in the picture that is held
+        graph.append(f"[v{shown}]tpad=stop_mode=clone:stop={held}[v{shown + 1}]")
+        shown += 1
+    for line in lines:
+        from sv import words
+        file = Path(out).with_name(f"line-{at}.png")
+        line.drawn.save(file)
+        command += ["-loop", "1", "-framerate", str(FPS), "-i", str(file)]
+        first, last = words.frames_of(line, FPS)
+        moves = line.look != "caption"  # spoken words are there at once
+        fades = f",fade=in:st={first / FPS}:d={words.RISE_TIME}:alpha=1,fade=out:st={(last + 1) / FPS - words.LEAVE}:d={words.LEAVE}:alpha=1" if moves else ""
+        y = f"'{line.y}+{words.RISE}*pow(max(0,1-(t-{first / FPS})/{words.RISE_TIME}),3)'" if moves else line.y
+        graph.append(f"[{at}:v]format=rgba{fades}[w{at}]")
+        graph.append(f"[v{shown}][w{at}]overlay=x={line.x}:y={y}:enable='between(n,{first},{last})'[v{shown + 1}]")
+        at, shown = at + 1, shown + 1
     if mark:
         until = total if args.card[1] is None else round(args.card[1] * FPS)  # the tool's own card has the logo already
         command += overlay(mark)
@@ -194,8 +279,11 @@ def picture(args, parts, total, out, mark=None, card=None, held=0):
         at, shown = at + 1, shown + 1
     if card:
         command += overlay(card)
-        graph.append(f"[v{shown}]tpad=stop_mode=clone:stop={held}[long]")
-        graph.append(f"[long][{at}:v]overlay=x=0:y='H*pow(max(0,1-(t-{seconds})/{CARD_RISE}),3)':enable='gte(n,{total})'[v{shown + 1}]")
+        if args.card[0] == "film":
+            graph.append(f"[{at}:v]format=rgba,fade=in:st={seconds}:d={END_FADE}:alpha=1[card]")
+            graph.append(f"[v{shown}][card]overlay=0:0:enable='gte(n,{total})'[v{shown + 1}]")
+        else:
+            graph.append(f"[v{shown}][{at}:v]overlay=x=0:y='H*pow(max(0,1-(t-{seconds})/{CARD_RISE}),3)':enable='gte(n,{total})'[v{shown + 1}]")
         at, shown = at + 1, shown + 1
     if args.over:
         command += overlay(args.over)
@@ -217,11 +305,20 @@ def picture(args, parts, total, out, mark=None, card=None, held=0):
         stop(f"ffmpeg could not make the picture: {run.stderr[-500:]}")
 
 
+def frame_at(film, second, out, what):
+    run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(second), "-i", str(film), "-frames:v", "1", "-q:v", "2", str(out)],
+                         check=False, capture_output=True, text=True)
+    if run.returncode or not out.is_file():
+        stop(f"{what}: ffmpeg could not take that frame. {run.stderr[-300:]}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Finish a film that a video tool made whole.")
     parser.add_argument("out")
     parser.add_argument("parts", nargs="+", metavar="PART")
     parser.add_argument("--brand")
+    parser.add_argument("--look")
+    parser.add_argument("--words")
     parser.add_argument("--line", default="")
     parser.add_argument("--card", type=which_card)
     parser.add_argument("--watermark", choices=("high", "low", "off"))
@@ -239,9 +336,9 @@ def main(argv=None):
         stop("--brand makes the ending from the brand record and --end is one you made: give one of them.")
     if args.card and args.card[0] == 0 and (args.line or args.watermark == "off"):
         stop("--card 0@SECOND adds only the small logo: --line and --watermark off have nothing to do there.")
-    if not args.brand and (args.line or args.card is not None or args.watermark):
-        stop("--line, --card and --watermark belong to --brand.")
-    args.card = args.card or (1, None)
+    if not args.brand and (args.line or args.look or args.words or args.card is not None or args.watermark):
+        stop("--look, --words, --line, --card and --watermark belong to --brand.")
+    args.card = args.card or ("film", None)
     parts = [piece(text) for text in args.parts]
     if Path(args.out).resolve() in {Path(file).resolve() for file, *_ in parts}:
         stop("OUT has to be another file than the tool's film: keep the film as it came.")
@@ -258,8 +355,16 @@ def main(argv=None):
         stop(f"--card 0@{args.card[1]}: the film runs {seconds:.2f} s, and the small logo comes in after {MARK_FROM:.0f} s.")
     if args.cover is not None and not 0 <= args.cover < seconds:
         stop(f"--cover {args.cover}: the film runs {seconds:.2f} s.")
+    if args.over:
+        overlay(args.over)  # its size is checked before --words reads it
     with tempfile.TemporaryDirectory() as folder:
-        mark, card, held = branded(args, Path(folder)) if args.brand else (None, None, 0)
+        mark, card, held, lines = None, None, 0, []
+        if args.brand:
+            last = total if args.card[1] is None else round(args.card[1] * FPS)  # the tool's own card has no room for words
+            record, lines = brand_of(args, last)
+            mark, card, held = branded(args, record, Path(folder))
+            if lines:
+                lines = worded(args, parts, total, last, record, lines, Path(folder), mark)
         whole = seconds + held / FPS
         sound = track(args.track, whole) if args.track else sound_of(parts)
         if held and not args.track:
@@ -270,18 +375,24 @@ def main(argv=None):
             music = track(args.under, whole)
             sound = sound + music * 10 ** ((level(sound) - UNDER - level(music)) / 20)
         silent, still = Path(folder) / "picture.mp4", Path(folder) / "cover.jpg"
-        picture(args, parts, total, silent, mark, card, held)
+        picture(args, parts, total, silent, mark, card, held, lines)
         if args.cover is not None:
-            run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(args.cover), "-i", str(silent), "-frames:v", "1", "-q:v", "2",
-                                  str(still)], check=False, capture_output=True, text=True)
-            if run.returncode or not still.is_file():
-                stop(f"--cover {args.cover}: ffmpeg could not take that frame. {run.stderr[-300:]}")
+            frame_at(silent, args.cover, still, f"--cover {args.cover}")
+        for number, line in enumerate(lines, 1):
+            frame_at(silent, (line.start + line.end) / 2, Path(folder) / f"words-{number}.jpg", line.named)
         loud, peak = master(silent, sound, args.out)
         print(f"wrote {args.out}: {W}x{H}, {whole:.2f} s, {loud:.1f} LUFS, peak {peak:.1f} dB")
         if args.cover is not None:
             cover = Path(args.out).with_name("cover.jpg")
             shutil.move(still, cover)
             print(f"wrote {cover}")
+        # an earlier run can have left more of them: they show words that this film doesn't have
+        for old in Path(args.out).parent.glob("words-*.jpg"):
+            if re.fullmatch(r"words-\d+\.jpg", old.name):
+                old.unlink()
+        for number, line in enumerate(lines, 1):
+            shutil.move(Path(folder) / f"words-{number}.jpg", Path(args.out).with_name(f"words-{number}.jpg"))
+            print(f"words-{number}.jpg: {line.named}, {line.look}, {f'{line.size} px' if line.size else 'your picture'}, from {line.x}, {line.y}")
     return 0
 
 
