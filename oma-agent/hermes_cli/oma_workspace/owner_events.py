@@ -301,12 +301,6 @@ def _sandbox_request(change: Change) -> Event:
                                         "state": state if state in _SANDBOX_STATES else None}
 
 
-def _password_shown(change: Change) -> Event:
-    item = str(change.parts[0])
-    return "saved_password_shown", {
-        "kind": "app" if item.startswith("app_") else "product" if item.startswith("product_") else "site"}
-
-
 def _human_check(change: Change) -> Event | None:
     name = {"open": "human_check_opened", "code": "human_check_answered"}.get(str(change.body.get("action")))
     return (name, {}) if name else None
@@ -354,7 +348,6 @@ _ROUTES: tuple[tuple[str, re.Pattern[str], Callable[[Change], Event | None]], ..
         ("POST", rf"{_CAMPAIGN}/publications/([a-f0-9]+)/([a-z-]+)", _publication_changed),
         ("POST", rf"{_CAMPAIGN}/directory-browser", _own_browser),
         ("POST", r"/workspace/ticks", _human_check),
-        ("POST", r"/workspace/accounts/([A-Za-z0-9_-]{1,80})/reveal", _password_shown),
         ("POST", r"/workspace/sandbox/approvals/[A-Za-z0-9_-]{1,64}", _sandbox_request),
         ("POST", rf"{_CAMPAIGN}/planned-posts(?:/[a-f0-9]{{32}}/(update|remove))?", _planned_post),
         ("PUT", rf"{_CAMPAIGN}/mode", _mode),

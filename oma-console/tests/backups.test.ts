@@ -1,4 +1,4 @@
-/** Settings → Updates & backups, the backups: the host bridge behind it and what the page shows in each state. */
+/** Server → Updates & backups, the backups: the host bridge behind it and what the page shows in each state. */
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

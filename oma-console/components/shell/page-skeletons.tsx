@@ -3,6 +3,7 @@
  * under it, its tabs) as they will be, and bones where its data goes. Each page passes its skeleton to its Suspense.
  */
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, History as HistoryIcon } from "lucide-react";
 
@@ -204,41 +205,92 @@ export function HistorySkeleton() {
   </div>;
 }
 
-/** Channels: its title, then the card with the map of messaging apps and its legend. */
-export function ChannelsSkeleton() {
-  return <div className="chn-page">
-    <header className="chn-head">
-      <div>
-        <h1><OmaIcon name="railMention" />Channels</h1>
-        <p>Message your agents from the apps you already use, and get their alerts there too.</p>
-      </div>
-      <Bone w={140} h={40} r={999} />
-    </header>
-    <Busy label="Loading channels…" className="chn-card sk-channels">
-      <span className="sk-inline sk-between"><Bone w={280} h={13} /><Bone w={132} h={34} r={999} /></span>
-      <span className="sk-orbit">{count(8).map((index) => <Bone key={index} w={56} h={56} r="50%" />)}</span>
-      <span className="sk-inline"><Bone w={120} h={13} /><Bone w={90} h={11} /><Bone w={100} h={11} /></span>
-    </Busy>
-  </div>;
+/** A map of round tiles with its legend, as Messaging and External MCP draw them while they load. */
+export function MapBones() {
+  return <>
+    <span className="sk-map">{[0, 1, 2, 3, 4].map((index) => <Bone key={index} w={index ? 64 : 80} h={index ? 64 : 80} r={index ? 18 : 22} />)}</span>
+    <span className="sk-inline sk-map-legend"><Bone w={110} h={13} /><Bone w={80} h={11} /><Bone w={90} h={11} /></span>
+  </>;
 }
 
-/** A Settings tab: the shared top with its tabs, then cards of fields. For pages that draw the top themselves. */
-export function SettingsSkeleton({ current, label }: { current: SettingsTab; label: string }) {
+const heading = (w: number, line: number | string = "56%") => <span className="sk-grow sk-lines"><Bone w={w} h={16} /><Bone w={line} h={12} /></span>;
+const field = (key: number) => <span key={key} className="sk-field"><Bone w={[110, 150, 90][key % 3]} h={11} /><Bone h={40} r={10} /></span>;
+
+/** What each tab holds while it loads, in the shape and about the height of the real thing. */
+const bodies: Record<SettingsTab, { label: string; draw: () => ReactNode }> = {
+  messaging: { label: "Loading messaging…", draw: () => <MapCard /> },
+  "external-mcp": { label: "Loading External MCP…", draw: () => <MapCard /> },
+  apps: { label: "Checking local apps…", draw: () => <span className="sk-card">
+    <span className="sk-inline">{heading(110, "48%")}<Bone w={72} h={32} r={8} /></span>
+    <span className="sk-app-grid">{count(6).map((index) => <span key={index} className="sk-app">
+      <span className="sk-inline"><Bone w={44} h={44} r={12} /><span className="sk-grow sk-lines"><Bone w="56%" h={13} /><Bone w="38%" h={10} /></span></span>
+      <Lines count={2} h={11} />
+      <span className="sk-inline sk-between"><Bone w={70} h={10} /><Bone w={62} h={28} r={8} /></span>
+    </span>)}</span>
+  </span> },
+  clients: { label: "Loading AI clients…", draw: () => <>
+    <span className="sk-card"><span className="sk-inline"><Bone w={40} h={40} r={11} />{heading(110)}<Bone w={40} h={24} r={12} /></span></span>
+    <span className="sk-card">{heading(170, "80%")}{count(1).map(field)}<Bone h={150} r={12} /></span>
+    <span className="sk-card">{heading(80, "84%")}<span className="sk-inline"><span className="sk-grow">{field(0)}</span><Bone w={120} h={40} r={10} /></span></span>
+  </> },
+  hosting: { label: "Loading hosting settings…", draw: () => <>
+    <span className="sk-card">
+      <span className="sk-inline">{heading(210)}<Bone w={97} h={28} r={8} /></span>
+      <Bone h={232} r={12} />
+      <span className="sk-halves"><Bone h={78} r={10} /><Bone h={78} r={10} /></span>
+      <Bone w="44%" h={13} />
+    </span>
+    <span className="sk-card">{heading(240)}<Bone h={38} r={10} /><span className="sk-modes">{count(6).map((index) => <Bone key={index} h={124} r={12} />)}</span></span>
+  </> },
+  updates: { label: "Loading updates and backups…", draw: () => <>
+    <span className="sk-card"><span className="sk-inline"><Bone w={44} h={44} r={12} />{heading(130, "44%")}<Bone w={100} h={32} r={8} /></span></span>
+    <span className="sk-card"><span className="sk-inline">{heading(100, "60%")}<Bone w={110} h={32} r={8} /></span>{rows(3)}</span>
+  </> },
+  incidents: { label: "Loading incidents…", draw: () => <>
+    <span className="sk-incidents">
+      <span className="sk-card"><span className="sk-inline sk-between"><Bone w={120} h={16} /><Bone w={170} h={30} r={10} /></span>{rows(3)}</span>
+      <span className="sk-card sk-center"><Dot size={88} /><Bone w="60%" h={16} /><Bone w="90%" h={11} /><Bone w="44%" h={11} /></span>
+    </span>
+    <span className="sk-card">{rows(1)}</span>
+  </> },
+  agents: { label: "Loading agent settings…", draw: () => <>
+    <span className="sk-agent-tiles">{count(3).map((index) => <span key={index} className="sk-agent-tile">
+      <Dot size={40} /><span className="sk-grow sk-lines"><Bone w="60%" h={12} /><Bone w="78%" h={10} /></span>
+    </span>)}</span>
+    <span className="sk-agent-card">
+      <span className="sk-agent-menu">{count(5).map((index) => <Bone key={index} h={34} r={8} />)}</span>
+      <span className="sk-agent-panel">{heading(120)}{count(3).map(field)}</span>
+    </span>
+  </> },
+  privacy: { label: "Loading privacy settings…", draw: () => <span className="sk-card">
+    <span className="sk-inline">{heading(150, "70%")}<Bone w={40} h={24} r={12} /></span>
+    <span className="sk-halves"><Bone h={354} r={12} /><Bone h={354} r={12} /></span>
+    <Bone w="48%" h={12} />
+  </span> },
+};
+
+function rows(length: number) {
+  return <span className="sk-rows">{count(length).map((index) => <span key={index} className="sk-row-item">
+    <Bone w={36} h={36} r={10} /><span className="sk-grow sk-lines"><Bone w={["58%", "44%", "66%"][index % 3]} h={13} /><Bone w="30%" h={10} /></span><Bone w={70} h={28} r={8} />
+  </span>)}</span>;
+}
+
+function MapCard() {
+  return <span className="sk-card sk-map-card"><span className="sk-inline sk-between"><Bone w="54%" h={13} /><Bone w={126} h={32} r={8} /></span><MapBones /></span>;
+}
+
+/** A tab's own content while it loads. */
+export function SettingsBodySkeleton({ tab }: { tab: SettingsTab }) {
+  return <Busy label={bodies[tab].label} className="sk-settings">{bodies[tab].draw()}</Busy>;
+}
+
+/** A tab of Connections, Server or Settings: the shared top, already as it will be, and the tab's content in bones. */
+export function SettingsSkeleton({ current }: { current: SettingsTab }) {
+  const button = current === "messaging" || current === "external-mcp";
   return <div className="stg-page">
-    <SettingsNavigation current={current} />
-    <SettingsBodySkeleton label={label} />
+    <SettingsNavigation current={current} action={button ? <Bone w={150} h={36} r={8} /> : undefined} />
+    <SettingsBodySkeleton tab={current} />
   </div>;
-}
-
-/** A Settings tab's own content while it loads: two cards with a heading, a line under it and fields. */
-export function SettingsBodySkeleton({ label }: { label: string }) {
-  return <Busy label={label} className="sk-settings">
-    {[3, 2].map((fields, index) => <span key={index} className="sk-card">
-      <Bone w={index ? 160 : 200} h={18} />
-      <Bone w="64%" h={12} />
-      {count(fields).map((field) => <span key={field} className="sk-field"><Bone w={[110, 150, 90][field]} h={11} /><Bone h={40} r={10} /></span>)}
-    </span>)}
-  </Busy>;
 }
 
 /** An agent's profile: the way back, its name, then its profile beside its configuration. */

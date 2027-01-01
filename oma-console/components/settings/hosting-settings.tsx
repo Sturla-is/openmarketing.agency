@@ -10,7 +10,7 @@ import { Cushion, objects } from "@/components/design-system";
 import { usePublicAccessPolling } from "@/lib/apps/public-access-polling";
 import { CLOUDFLARE_TOKENS_URL, TUNNEL_COMMAND, needsWebAddress, unencryptedPage } from "@/lib/apps/web-address";
 import { CloudflareDashboardLink } from "./cloudflare-dashboard-link";
-import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 
 const modeNames = {
   local: "Private only",
@@ -942,7 +942,7 @@ export function HostingEditor({ initial, startTunnel = false, children }: { init
 
 type LoadState = { status: "loading" } | { status: "ready"; hosting: HostingStatus } | { status: "unavailable"; error: string };
 
-/** Settings → Hosting. `?setup=tunnel` (from Home's web address prompt) opens the tunnel step, with a fresh status. */
+/** Server → Hosting. `?setup=tunnel` (from Home's web address prompt) opens the tunnel step, with a fresh status. */
 export function HostingSettings() {
   const startTunnel = useSearchParams()?.get("setup") === "tunnel";
   return <HostingSection key={String(startTunnel)} startTunnel={startTunnel} />;
@@ -966,7 +966,7 @@ function HostingSection({ startTunnel }: { startTunnel: boolean }) {
   }, [load.status]);
 
   return <section className="hosting" aria-label="Console hosting">
-    {load.status === "loading" && <SectionSkeleton label="Loading hosting settings…" shape="fields" count={4} />}
+    {load.status === "loading" && <SettingsBodySkeleton tab="hosting" />}
     {load.status === "unavailable" && <div className="hst-foot">
       <p className="hst-problem" role="alert">{load.error}</p>
       <button type="button" className="hst-soft" onClick={() => setLoad({ status: "loading" })}>Retry</button>

@@ -1,16 +1,15 @@
 /**
- * Settings → AI clients (the MCP endpoint, copy-ready client setup and the apps connected with OAuth) and the API keys
- * page (the owner's MCP API keys). Both read the same settings.
+ * Connections → AI clients: the MCP endpoint, copy-ready client setup, the owner's API keys and the apps connected with
+ * OAuth.
  */
 
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, Copy, FileJson, Globe, KeyRound, Plug, SquareTerminal, TriangleAlert } from "lucide-react";
 
 import { confirmAction } from "@/components/design-system";
-import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 
 type Scope = "oma:read" | "oma:write";
@@ -123,7 +122,7 @@ function ClientSetup({ endpoint, apiKey, filled }: { endpoint: string; apiKey: s
       </div>
       <p className="mcp-hint">
         {current.help}{" "}
-        {client === "web" ? null : filled ? "Your new key is filled in." : <>Replace <code>&lt;YOUR_KEY&gt;</code> with a key from <Link href="/api-keys">API keys</Link>.</>}
+        {client === "web" ? null : filled ? "Your new key is filled in." : <>Replace <code>&lt;YOUR_KEY&gt;</code> with a key from <a href="#api-keys">API keys</a>.</>}
       </p>
     </div>
   );
@@ -151,7 +150,7 @@ function LoadFailed({ error, retry }: { error: string; retry: () => void }) {
   </div>;
 }
 
-/** Settings → AI clients. */
+/** Connections → AI clients. */
 export function AiClientSettings() {
   const [load, setLoad] = useMcpSettings();
   const [busy, setBusy] = useState(false);
@@ -193,7 +192,7 @@ export function AiClientSettings() {
     }
   }
 
-  if (load.status === "loading") return <SectionSkeleton label="Loading AI clients…" count={3} />;
+  if (load.status === "loading") return <SettingsBodySkeleton tab="clients" />;
   if (load.status === "failed") return <LoadFailed error={load.error} retry={() => setLoad({ status: "loading" })} />;
 
   const loopback = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(load.endpoint);
@@ -234,12 +233,14 @@ export function AiClientSettings() {
       {!load.oauth && <p className="mcp-warn" role="note">
         <TriangleAlert size={15} aria-hidden="true" />
         <span>
-          Apps can’t sign in over plain HTTP, so they need an <Link href="/api-keys">API key</Link>. Set up an HTTPS address under
+          Apps can’t sign in over plain HTTP, so they need an <a href="#api-keys">API key</a>. Set up an HTTPS address under
           Hosting to connect Claude and ChatGPT.
         </span>
       </p>}
       <ClientSetup endpoint={load.endpoint} apiKey="<YOUR_KEY>" filled={false} />
     </section>}
+
+    <ApiKeys load={load} setLoad={setLoad} />
 
     {(load.connections.length > 0 || load.enabled && load.oauth) && <section className="mcp-card" aria-labelledby="mcp-connections-heading">
       <div className="mcp-head">
@@ -266,9 +267,8 @@ export function AiClientSettings() {
   </div>;
 }
 
-/** The API keys page: create a key, see it once, and revoke the ones no longer used. */
-export function ApiKeys() {
-  const [load, setLoad] = useMcpSettings();
+/** The API keys: create one, see it once, and revoke the ones no longer used. */
+function ApiKeys({ load, setLoad }: { load: Extract<Load, { status: "ready" }>; setLoad: (load: Load) => void }) {
   const [name, setName] = useState("");
   const [write, setWrite] = useState(true);
   const [expiresIn, setExpiresIn] = useState<(typeof expiryChoices)[number]["value"]>("90");
@@ -276,9 +276,14 @@ export function ApiKeys() {
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<{ key: string; name: string }>();
 
+  // The keys show only once they are loaded, after the browser looked for the address's #api-keys.
+  useEffect(() => {
+    if (window.location.hash === "#api-keys") document.getElementById("api-keys")?.scrollIntoView();
+  }, []);
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || load.status !== "ready") return;
+    if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -300,7 +305,7 @@ export function ApiKeys() {
   }
 
   async function revoke(key: McpKey) {
-    if (busy || load.status !== "ready" || !(await confirmAction({ title: `Revoke “${key.name}”?`,
+    if (busy || !(await confirmAction({ title: `Revoke “${key.name}”?`,
       about: "Clients using it stop working at once.", yes: "Revoke key", danger: true }))) return;
     setBusy(true);
     setError(undefined);
@@ -314,15 +319,15 @@ export function ApiKeys() {
     }
   }
 
-  if (load.status === "loading") return <SectionSkeleton label="Loading API keys…" count={3} />;
-  if (load.status === "failed") return <LoadFailed error={load.error} retry={() => setLoad({ status: "loading" })} />;
-
-  return <div className="mcp-page">
-    {!load.enabled && <p className="mcp-warn" role="note">
-      <TriangleAlert size={15} aria-hidden="true" />
-      <span>The MCP server is off, so every key is refused. Turn it on in <Link href="/settings/mcp">Settings → AI clients</Link>.</span>
-    </p>}
-    <section className="mcp-card" aria-label="Your API keys">
+  return <>
+    <section className="mcp-card" id="api-keys" aria-labelledby="mcp-keys-heading">
+      <div className="mcp-head">
+        <h3 id="mcp-keys-heading">API keys</h3>
+        <p>
+          A key lets an AI client use OMA as you. Give each client its own key, and revoke one you no longer use or that may have leaked.
+          To rotate a key, create a new one, switch the client to it, then revoke the old one.
+        </p>
+      </div>
       {created && <div className="mcp-new" role="status">
         <p><Check size={15} strokeWidth={3} aria-hidden="true" />Key “{created.name}” created. Copy it now: it is not shown again.</p>
         <div className="mcp-value"><code>{created.key}</code><CopyButton label="New key" text={created.key} quiet /></div>
@@ -371,5 +376,5 @@ export function ApiKeys() {
     {created && load.enabled && <section className="mcp-card" aria-label="Set up a client with the new key">
       <ClientSetup endpoint={load.endpoint} apiKey={created.key} filled />
     </section>}
-  </div>;
+  </>;
 }

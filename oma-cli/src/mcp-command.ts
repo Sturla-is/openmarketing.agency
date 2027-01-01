@@ -23,16 +23,16 @@ Claude Code, Cursor, Claude Desktop and Hermes. oma mcp url prints only the endp
 
 The MCP server is off until you turn it on. oma mcp enable turns it on, oma mcp disable turns it
 off (every client is refused; keys are kept), and oma mcp status shows which. The Console owner can
-do the same in Console under Settings → AI clients. These need the installation's Console running.
+do the same in Console under Connections → AI clients. These need the installation's Console running.
 
 The server speaks Streamable HTTP and needs an OMA MCP API key. Create, list and revoke keys with
-oma mcp key (see oma mcp key --help) or in Console under Settings → AI clients.`;
+oma mcp key (see oma mcp key --help) or in Console under Connections → AI clients.`;
 
 /** What oma mcp status, enable and disable print. */
 export function mcpStateText(enabled: boolean, endpoint: McpEndpoint): string {
   return enabled
-    ? `The MCP server is on at ${endpoint.url}. AI clients connect with a key from Settings → AI clients (${endpoint.keySettingsUrl}).`
-    : 'The MCP server is off: every AI client is refused. Turn it on with oma mcp enable or in Console under Settings → AI clients.';
+    ? `The MCP server is on at ${endpoint.url}. AI clients connect with a key from Connections → AI clients (${endpoint.keySettingsUrl}).`
+    : 'The MCP server is off: every AI client is refused. Turn it on with oma mcp enable or in Console under Connections → AI clients.';
 }
 
 export const mcpKeyPlaceholder = '<YOUR_KEY>';
@@ -104,7 +104,7 @@ export function mcpText(endpoint: McpEndpoint): string {
     'The server is off by default. Turn it on with oma mcp enable; oma mcp status shows whether it is on.',
     '',
     ...(oauthWorks(endpoint) ? ['Claude, ChatGPT, Claude Code and Cursor need only this URL: they open the Console, where you sign in and allow them.', ''] : []),
-    `For other clients, create a key with oma mcp key create, or in Console: Settings → AI clients (${endpoint.keySettingsUrl}). A key is shown once.`,
+    `For other clients, create a key with oma mcp key create, or in Console: Connections → AI clients (${endpoint.keySettingsUrl}). A key is shown once.`,
     'Scopes: oma:read (read tools only) or oma:read + oma:write (every tool). Revoke a leaked key there.',
     ...mcpNotes(endpoint).map(note => `Note: ${note}`),
     '',

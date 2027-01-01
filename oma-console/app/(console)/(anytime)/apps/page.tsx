@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 
-import { ConsoleShell } from "@/components/shell/console-shell";
 import { requireUser } from "@/lib/auth/dal";
 import { readAppsSelection } from "@/lib/apps/apps-view";
 import { AppsManager } from "@/components/apps/apps-manager";
@@ -12,20 +11,19 @@ import "@/components/settings/settings-shell.css";
 import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 
 export const metadata = { title: "Apps" };
-// This route deliberately does not use the campaign workspace / agent-setup layout.
-export const instant = false;
+// Under (anytime): apps can be installed before the agents are set up.
 
 type Props = PageProps<"/apps">;
 
 async function SignedInApps({ searchParams }: Props) {
-  const user = await requireUser();
+  await requireUser();
   const [selection, { records }] = await Promise.all([searchParams.then(readAppsSelection), loadAgentWorkspace()]);
-  return <ConsoleShell email={user.email}><AppsManager selection={selection} usage={records && appUsage(records.campaigns)} /></ConsoleShell>;
+  return <AppsManager selection={selection} usage={records && appUsage(records.campaigns)} />;
 }
 
 export default function AppsPage(props: Props) {
   return (
-    <Suspense fallback={<ConsoleShell><SettingsSkeleton current="apps" label="Loading Apps…" /></ConsoleShell>}>
+    <Suspense fallback={<SettingsSkeleton current="apps" />}>
       <SignedInApps {...props} />
     </Suspense>
   );

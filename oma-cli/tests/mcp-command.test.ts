@@ -26,7 +26,7 @@ test('oma mcp prints the configured Console MCP endpoint with client setup', () 
   const result = command(cwd);
   expect(result.code).toBe(0);
   expect(result.out).toContain('OMA MCP endpoint: https://console.example.com/mcp');
-  expect(result.out).toContain('Settings → AI clients (https://console.example.com/settings/mcp)');
+  expect(result.out).toContain('Connections → AI clients (https://console.example.com/settings/mcp)');
   expect(result.out).toContain('claude mcp add --transport http oma https://console.example.com/mcp --header "Authorization: Bearer <YOUR_KEY>"');
   expect(result.out).toContain('"url": "https://console.example.com/mcp"');
   expect(result.out).toContain('mcp_servers:\n    oma:\n      url: "https://console.example.com/mcp"\n      headers:\n        Authorization: "Bearer <YOUR_KEY>"');
@@ -120,7 +120,7 @@ test('a created key is printed only when it was not copied, with ready Claude Co
 
 test('status, enable and disable say whether clients can connect and how to change it', () => fixture(cwd => {
   const endpoint = mcpEndpoint(cwd);
-  expect(mcpStateText(true, endpoint)).toBe('The MCP server is on at https://console.example.com/mcp. AI clients connect with a key from Settings → AI clients (https://console.example.com/settings/mcp).');
+  expect(mcpStateText(true, endpoint)).toBe('The MCP server is on at https://console.example.com/mcp. AI clients connect with a key from Connections → AI clients (https://console.example.com/settings/mcp).');
   expect(mcpStateText(false, endpoint)).toContain('oma mcp enable');
   expect(mcpText(endpoint)).toContain('The server is off by default. Turn it on with oma mcp enable; oma mcp status shows whether it is on.');
   expect(mcpText(endpoint)).not.toContain('off until you turn it on');

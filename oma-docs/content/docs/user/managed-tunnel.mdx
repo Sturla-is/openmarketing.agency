@@ -27,11 +27,11 @@ Both the Console and the CLI work. Use either one.
    ```
 
    The Console only enrolls with this exact HTTPS origin. Hosting reads the file each time you make a change, so no restart is needed. On an administrator-managed install, the file is owned by root.
-2. In **Settings → Hosting**, choose **Managed tunnel**.
+2. In **Server → Hosting**, choose **Managed tunnel**.
 3. Check the **Provisioning URL** and enter the **Installation ID**. Review the change.
 4. Enter the **One-time enrollment token** and apply.
 
-OMA saves the enrollment, starts the connector and asks the controller to publish your Console address. Once it is live, **Settings → Hosting** shows the Console URL as **Managed by OMA**.
+OMA saves the enrollment, starts the connector and asks the controller to publish your Console address. Once it is live, **Server → Hosting** shows the Console URL as **Managed by OMA**.
 
 If the page shows **Resume provisioning**, select it. You do not need a new token.
 
@@ -114,7 +114,7 @@ For the controller side and the step-by-step commands a hosting provider runs ov
 
 ## Run a tunnel with your own Cloudflare API token
 
-On an installation that is **not** enrolled with a controller, `oma hosting setup --mode tunnel` uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. This is the **Automatic (terminal)** way under **Your Cloudflare tunnel** in **Settings → Hosting**. The manual way there needs only a connector token.
+On an installation that is **not** enrolled with a controller, `oma hosting setup --mode tunnel` uses a Cloudflare API token to create the tunnel, routes and DNS records in one zone for you. This is the **Automatic (terminal)** way under **Your Cloudflare tunnel** in **Server → Hosting**. The manual way there needs only a connector token.
 
 <Callout type="info">
 

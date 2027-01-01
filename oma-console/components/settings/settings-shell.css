@@ -28,8 +28,10 @@
 }
 .stg-page *, .stg-page *::before, .stg-page *::after { box-sizing: border-box; }
 
-.stg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.stg-head > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* The title's row is as high as its button, and the line under it runs the full width, so a tab with a button, or whose
+   button comes later, has its tabs and content at the same height as one without. */
+.stg-head { display: flex; flex-direction: column; gap: 4px; }
+.stg-head > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; min-height: 36px; }
 .stg-head h1 {
   display: flex; align-items: center; gap: 8px; margin: 0; color: #1f1f1f; font-size: 22px; font-weight: 500;
   letter-spacing: -0.015em; line-height: 26px;
@@ -37,6 +39,9 @@
 .stg-head h1:focus { outline: none; }
 .stg-head h1 svg { flex: none; width: 22px; height: 22px; color: #000; }
 .stg-head p { margin: 0; color: #6e6e74; font-size: 16px; font-weight: 400; line-height: 20px; }
+
+/* A short tab and a long one have the same width: the scrollbar's place is always taken. */
+html:has(.stg-page) { overflow-y: scroll; }
 
 /* The tabs: a pressed well holding one segment per tab; the current one is a raised white segment. */
 .stg-tabs {
@@ -54,7 +59,6 @@
 
 @media (max-width: 700px) {
   .stg-page { padding: 24px 16px 56px; }
-  .stg-head { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stg-tab { transition: none; }

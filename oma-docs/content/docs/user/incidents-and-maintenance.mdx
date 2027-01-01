@@ -32,7 +32,7 @@ If nothing answers, OMA checks the connector itself. Two checks in a row with th
 
 ## The Incidents page
 
-Open **Settings → Incidents** in the Console. It has four parts:
+Open **Server → Incidents** in the Console. It has four parts:
 
 - **Host incidents:** every incident, newest first. Switch between **All**, **Open** and **Recovered**. An open incident shows what has happened so far: OMA spotted it, Maintenance picked it up, and back to normal. A recovered one is a single line; select it for its details.
 - **Maintenance:** the Maintenance agent's card. It says whether the agent is on or off duty.
@@ -43,7 +43,7 @@ Open **Settings → Incidents** in the Console. It has four parts:
 
 The Maintenance agent is **off by default**. While it is off, OMA still checks and records incidents, but it does not give them to the agent, and the Maintenance chat is hidden.
 
-To turn it on, select **Put it on duty** in **Settings → Incidents**, or run:
+To turn it on, select **Put it on duty** in **Server → Incidents**, or run:
 
 ```sh
 oma maintenance enable

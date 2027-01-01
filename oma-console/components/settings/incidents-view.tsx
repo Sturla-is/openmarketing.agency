@@ -1,5 +1,5 @@
 /**
- * Settings → Incidents: the host's incidents in one card (open ones open up with what OMA and Maintenance did so far,
+ * Server → Incidents: the host's incidents in one card (open ones open up with what OMA and Maintenance did so far,
  * recovered ones are a line each), and the Maintenance board as a row under it.
  */
 

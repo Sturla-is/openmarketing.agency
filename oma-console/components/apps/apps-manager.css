@@ -1,6 +1,6 @@
 /* Apps: installed apps and the host's catalog as cards, built on the page kit in design-system/surfaces.css. */
 
-/* Settings → Apps: a banner when a campaign is waiting for apps, then On your server (rows) and More apps (cards). */
+/* Connections → Apps: a banner when a campaign is waiting for apps, then On your server (rows) and More apps (cards). */
 .app-section, .app-needed {
   display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 18px 20px 20px; border: 1px solid var(--stg-edge);
   border-radius: 12px; background: #fff; box-shadow: var(--stg-card-shadow), var(--stg-card-glow);

@@ -1,5 +1,5 @@
 /*
- * Channels: a heading with "Connect a channel", then one white card holding the map of chat apps round OMA's face,
+ * Connections → Messaging: the section's top with "Connect a channel", then one white card holding the map of chat apps round OMA's face,
  * and the legend under it. Choosing an app opens its connect dialog over the page.
  */
 
@@ -12,28 +12,7 @@
   --chn-well: #f4f2ee;
   --chn-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
   --chn-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  max-width: 911px;
-  margin-inline: auto;
-  padding: 36px 24px 40px;
-  color: var(--chn-ink);
-  font-family: var(--font);
-  line-height: normal;
 }
-
-/* Heading */
-.chn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.chn-head > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.chn-head h1 {
-  display: flex; align-items: center; gap: 8px; margin: 0; color: #1f1f1f; font-size: 22px; font-weight: 500;
-  letter-spacing: -0.015em; line-height: normal;
-}
-.chn-head h1 svg { flex: none; width: 22px; height: 22px; }
-.chn-head p { margin: 0; color: #6e6e74; font-size: 16px; font-weight: 400; line-height: 20px; }
 
 .chn-connect { position: relative; flex: none; }
 .chn-connect-button {
@@ -329,8 +308,6 @@
 @container (max-width: 640px) { .chn-map { zoom: 0.78; } .chn-map-frame { height: 367px; } }
 @container (max-width: 460px) { .chn-map { zoom: 0.62; } .chn-map-frame { height: 292px; } }
 @media (max-width: 700px) {
-  .chn-page { padding: 24px 16px 56px; }
-  .chn-head { flex-direction: column; }
   .chn-card { padding: 18px 16px 20px; }
   .chn-card-top { flex-wrap: wrap; }
   .chn-dialog { left: 50%; width: calc(100% - 24px); padding: 20px 18px; }

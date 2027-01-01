@@ -1,32 +1,35 @@
-/** Settings → AI clients and the API keys page: the tab, the sidebar item and each panel's first render. */
+/** Connections → AI clients: the tab, the sidebar's sections and the page's first render. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AiClientSettings, ApiKeys } from "../components/settings/mcp-key-settings";
+import { AiClientSettings } from "../components/settings/mcp-key-settings";
 import { SettingsNavigation } from "../components/settings/settings-navigation";
+import { shownTabs } from "../lib/settings/settings-sections";
 import { railGroups } from "../lib/shared/console-rail";
 
-test("Settings navigation links AI clients and marks it current on its page", () => {
-  const html = renderToStaticMarkup(createElement(SettingsNavigation, { current: "mcp" }));
+test("AI clients is a tab of Connections, and marked current on its page", () => {
+  const html = renderToStaticMarkup(createElement(SettingsNavigation, { current: "clients" }));
   assert.match(html, /<a class="stg-tab" aria-current="page" href="\/settings\/mcp">AI clients<\/a>/);
-  assert.match(html, /href="\/settings\/hosting"/);
+  assert.match(html, /Connections<\/h1>/);
+  assert.doesNotMatch(html, /href="\/settings\/hosting"/);
 });
 
-test("the sidebar lists API keys under Set up, above Settings", () => {
-  assert.deepEqual(railGroups.find(({ title }) => title === "Set up")?.items.map(({ href }) => href), ["/channels", "/api-keys", "/settings"]);
+test("the sidebar lists Connections, Server and Settings under Set up", () => {
+  assert.deepEqual(railGroups.find(({ title }) => title === "Set up")?.items.map(({ label, href }) => [label, href]),
+    [["Connections", "/channels"], ["Server", "/settings/hosting"], ["Settings", "/settings"]]);
 });
 
-test("AI clients load on their own, without the API keys", () => {
+test("every tab is in one section, and the desktop app shows none that needs a server", () => {
+  const labels = (desktop: boolean) => (["connections", "server", "settings"] as const).map((id) => shownTabs(id, desktop).map(({ label }) => label));
+  assert.deepEqual(labels(false), [["Messaging", "External MCP", "Apps", "AI clients"], ["Hosting", "Updates & backups", "Incidents"], ["Agents", "Privacy"]]);
+  assert.deepEqual(labels(true), [["Messaging", "External MCP", "AI clients"], [], ["Agents", "Privacy"]]);
+});
+
+test("nothing can be created or connected before AI clients has loaded", () => {
   const html = renderToStaticMarkup(createElement(AiClientSettings));
   assert.match(html, /Loading AI clients/);
-  assert.doesNotMatch(html, /API keys/);
-});
-
-test("API keys load before anything can be created", () => {
-  const html = renderToStaticMarkup(createElement(ApiKeys));
-  assert.match(html, /Loading API keys/);
   assert.doesNotMatch(html, /<form|Create key/);
 });

@@ -4,11 +4,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ChannelsSettings } from "@/components/channels/channels-settings";
-import { ChannelsSkeleton } from "@/components/shell/page-skeletons";
+import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 import { requireUser } from "@/lib/auth/dal";
 import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
 
-export const metadata: Metadata = { title: "Channels" };
+import "@/components/settings/settings-shell.css";
+
+export const metadata: Metadata = { title: "Messaging" };
 
 async function ChannelSettingsContent() {
   await requireUser();
@@ -19,10 +21,10 @@ async function ChannelSettingsContent() {
   return <ChannelsSettings {...props} />;
 }
 
-/** Channels has its own place in the rail, so its page opens on its own heading rather than under Settings' tabs. */
+/** Connections → Messaging, which the rail's Connections opens. */
 export default function ChannelsPage() {
   return (
-    <Suspense fallback={<ChannelsSkeleton />}>
+    <Suspense fallback={<SettingsSkeleton current="messaging" />}>
       <ChannelSettingsContent />
     </Suspense>
   );

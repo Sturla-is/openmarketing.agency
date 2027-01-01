@@ -1,5 +1,5 @@
 /**
- * An app's web addresses (Settings → Apps → Domains): each domain with how far it is, the one thing its owner still
+ * An app's web addresses (Connections → Apps → Domains): each domain with how far it is, the one thing its owner still
  * has to do, and a field to add another. The same dialog serves a self-hosted OMA and one on a hosting service;
  * lib/apps/app-domains.ts has the words. It looks again by itself while something can still change. On a hosting
  * service nearly all of the work happens elsewhere, so there each domain also shows its steps and what a check found.

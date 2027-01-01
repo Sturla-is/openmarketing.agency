@@ -29,29 +29,27 @@ The Console image itself is stored in Docker, not in `.oma`. So are the containe
 
 ## Passwords OMA keeps
 
-**Settings → Passwords** in the Console lists the accounts OMA has a password for. Select **Show** or **Copy** to get one. Only you, signed in, can: agents and [AI clients](/docs/user/mcp-clients) can't open this list.
+OMA keeps the passwords it needs to work for you. Here is where to find each one:
 
-| Account | Where the password comes from |
-| --- | --- |
-| Directories and launch boards | OMA makes one for each site when it signs up, or you enter yours in **Approvals**. |
-| Listing inbox | The password you gave OMA to read an inbox over IMAP. An inbox connected through Composio has none here. |
-| Apps on this server | The admin sign-in OMA made when it installed WordPress, Ghost, Listmonk or Umami. |
-| Your product's test account | The one you entered in a campaign's **Setup**. The list shows the account, but never its password. |
+| Account | Where the password comes from | Where to see it |
+| --- | --- | --- |
+| Directories and launch boards | OMA makes one for each site when it signs up, or you enter yours in **Approvals**. | On the listing in **Approvals**, with **Show the sign-in OMA uses**. |
+| Listing inbox | The password you gave OMA to read an inbox over IMAP. An inbox connected through Composio has none here. | Not shown again. |
+| Apps on this server | OMA makes an admin sign-in when it installs WordPress, Ghost, Listmonk or Umami. | `oma apps credentials <app>` on the host. See [apps](/docs/user/apps). |
+| Your product's test account | The one you entered in a campaign's **Setup**. | Not shown again. |
 
-They are encrypted in `.oma/agent/vault/`. The key is in the same folder, so whoever can copy the folder or a backup of it can read them.
+Directory, inbox and test account passwords are encrypted in `.oma/agent/vault/`. The key is in the same folder, so whoever can copy the folder or a backup of it can read them. An app's sign-in is in that app's own settings on the host.
 
-- **After a password reset,** the list shows the new password, and also the old one until the site has accepted the new one.
-- **A password you change inside an app** isn't known here. The list keeps showing the one from the app's own settings.
 - **Agents don't see a directory password.** OMA fills it into the site's form. There is one exception: with the [session sandbox](/docs/user/session-sandbox) on and the agent browser (Camofox) off, OMA can't reach the page, so the publisher agent gets the password and types it.
 - **An upgrade moves older passwords** into the vault by itself. OMA versions from before the vault can't read them there, so go back to one with [Roll back](#roll-back), which also brings back its data.
 
 ## Backups in the Console
 
-**Settings → Updates & backups** lists the copies of OMA's own data on this host: campaigns, agents, brand, chats, settings and keys. `oma backup` does the same from the host.
+**Server → Updates & backups** lists the copies of OMA's own data on this host: campaigns, agents, brand, chats, settings and keys. `oma backup` does the same from the host.
 
 <Callout type="info">
 
-OMA 0.3.1 and older don't have **Settings → Updates & backups** or `oma backup`. To get the command, run `oma cli upgrade` on the host.
+OMA 0.3.1 and older don't have **Server → Updates & backups** or `oma backup`. To get the command, run `oma cli upgrade` on the host.
 
 </Callout>
 

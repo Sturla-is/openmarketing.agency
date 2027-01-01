@@ -10,9 +10,9 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 
 import { DialogFoot, DialogGuide, DialogSteps, FieldLabel } from "@/components/channels/channel-dialog-parts";
 import { messagingMarks, objects, type MessagingApp } from "@/components/design-system";
-import { OmaIcon } from "@/components/shared/oma-icons";
 import { WhatsAppPanel } from "@/components/channels/whatsapp-link";
 import type { ChannelSettings, ChannelUpdate } from "@/lib/settings/channel-settings";
+import { SettingsNavigation } from "@/components/settings/settings-navigation";
 import { usePlainWords } from "@/components/shell/desktop-mode";
 import { StillStarting } from "@/components/shell/still-starting";
 import { stillStarting } from "@/lib/desktop/plain-words";
@@ -542,17 +542,11 @@ export function ChannelsSettings({ initial, initialError }: { initial?: ChannelS
   const starting = say(error) === stillStarting;
   const connected = settings ? apps.filter((platform) => channelStatus(settings, platform) === "Connected").length : 0;
   return (
-    <div className="chn-page" ref={page}>
-      <header className="chn-head">
-        <div>
-          <h1><OmaIcon name="railMention" />Channels</h1>
-          <p>Message your agents from the apps you already use, and get their alerts there too.</p>
-        </div>
-        <ConnectMenu settings={settings} onOpen={choose} />
-      </header>
+    <div className="stg-page chn-page" ref={page}>
+      <SettingsNavigation current="messaging" action={<ConnectMenu settings={settings} onOpen={choose} />} />
       <section className="chn-card" aria-label="Your channels">
         <div className="chn-card-top">
-          <p>Each channel only answers the people you allow.</p>
+          <p>Message your agents from the apps you already use, and get their alerts there too. Each channel only answers the people you allow.</p>
           {!starting && <button type="button" className="chn-secondary" disabled={busy} onClick={() => void load()}>
             <span aria-hidden="true">↻</span> Refresh status
           </button>}

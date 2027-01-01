@@ -7,7 +7,7 @@
 
 export const TUNNEL_COMMAND = "oma hosting setup --mode tunnel";
 export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
-/** Settings → Hosting, opened at the tunnel step. */
+/** Server → Hosting, opened at the tunnel step. */
 export const TUNNEL_SETUP_PATH = "/settings/hosting?setup=tunnel";
 export const WEB_ADDRESS_PROMPT_CLOSED = "oma.web-address-prompt.closed";
 
