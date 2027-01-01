@@ -278,6 +278,33 @@ def test_paid_reads_find_by_words_and_are_judged_by_the_same_rule(tool, tmp_path
     assert "tiktokcdn" not in (tmp_path / "work/find.json").read_text(encoding="utf-8")
 
 
+def test_no_field_in_another_form_ends_the_paid_run(tool, tmp_path, monkeypatch, capsys):
+    """One odd row would otherwise lose everything that was paid for."""
+    values = ("1.2K", "", "12", -1, 2.5, 10**20, True, [], ["x"], {}, {"x": 1}, None)
+    whole = row("8000", 90_000, 20, author="odd", authorHandle="odd", username="odd", shortcode="odd00", url="https://x", likes=1, comments=1,
+                durationSeconds=9, authorFollowers=5, isPinned=False, paidPartnership=False, videoUrl="https://v16m.tiktokcdn-us.com/o.mp4")
+    odd = [{**whole, "id": f"{8000 + n}", "shortcode": f"odd{n}", field: value}
+           for n, (field, value) in enumerate((field, value) for field in whole for value in values)]
+
+    def answer(name, asked):
+        rows, error = paid_reads(name, asked)
+        return ([None, "x", *odd, *rows] if asked.get("handle") not in ("Ana", "bo") else rows), error
+
+    file = tmp_path / "competitors.txt"
+    file.write_text("tiktok.com/@oddrival\ninstagram.com/oddrival", encoding="utf-8")
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--competitors", str(file))
+    assert "LINK https://files/x" in shown
+    # Most odd rows are kept, more than `find` prints, so its file is what counts here.
+    assert tool.main(["find", str(tmp_path / "work"), "--reads", str(tmp_path / "reads.json")], web=FakeWeb(tool, {}), now=NOW) == 0
+    result = json.loads((tmp_path / "work/find.json").read_text(encoding="utf-8"))
+    assert "7001" in {video["id"] for video in result["videos"]}
+
+
+def test_a_video_without_views_does_not_end_a_run_that_takes_every_video(tool, tmp_path, monkeypatch, capsys):
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs", "--min-views", "0")
+    assert "LINK https://files/x" in shown
+
+
 def test_a_reel_takes_its_clip_link_from_its_creators_list_when_the_search_has_none(tool, tmp_path, monkeypatch, capsys):
     def link_in_the_list_only(name, asked):
         rows, error = paid_reads(name, asked)
