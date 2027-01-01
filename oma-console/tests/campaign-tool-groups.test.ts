@@ -100,7 +100,7 @@ test("the connect step gives each group its own section and counts it once", () 
   assert.equal(group.match(/<article class="cnx-card"/g)?.length, 3);
   // Instant: no account, the wallet pays, and nothing happens until the owner presses the button.
   assert.match(group, /fal\.ai runs on Composio Instant: no account needed, each call is paid from your Composio wallet\.[^]*Paid from your Composio wallet\.[^]*>Use fal\.ai<\/button>/);
-  assert.match(group, /href="\/external-mcps\?campaign=launch&amp;tool=kling">Connect Kling<\/a>/);
+  assert.match(group, /href="\/connections\/external-mcp\?campaign=launch&amp;tool=kling">Connect Kling<\/a>/);
   assert.doesNotMatch(html, /kling\.ai\/mcp/, "the link names the tool, never its address");
   assert.match(html, /<span>1 of 2 connected<\/span>/);
   assert.equal(html.match(/class="cnx-pebble"/g)?.length, 2);

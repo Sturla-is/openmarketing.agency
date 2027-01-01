@@ -176,7 +176,7 @@ test("a picked campaign goes on in the setup chat until it runs, and Home says w
     line: "Its plan is being written. You can go on with its setup meanwhile.", href: chat });
   const quiet = firstSessionThread({ ...picked({ state: "setting-up" }), apps: { telegram: false, slack: false, whatsapp: false, discord: false } });
   assert.match(quiet[0].paragraphs[0], /set up channel below and I’ll tell you there when drafts wait for your OK\.$/);
-  assert.deepEqual(quiet[0].link, { text: "set up channel", href: "/channels" });
+  assert.deepEqual(quiet[0].link, { text: "set up channel", href: "/connections/messaging" });
   const stopped = firstSessionThread({ ...picked({ state: "setting-up" }), setup: { steps: [], running: false, problem: "This step stopped." } });
   assert.match(stopped[0].paragraphs[0], /setup stopped before it finished\. Ask me here/);
 
@@ -209,7 +209,7 @@ test("Home draws the thread as the design does: no heading, faces or Earlier, th
   assert.doesNotMatch(html, /<h1>|Welcome aboard|Earlier ·|hm-mascot/);
   assert.match(html, /<article class="hm-msg"><b class="hm-msg-from">OMA<\/b><p>Setup is done\. Start with Buying-Intent Listening: /);
   assert.match(home({ ...picked({ state: "setting-up" }), apps: { telegram: false, slack: false, whatsapp: false, discord: false } }),
-    /this open: <a href="\/channels">set up channel<\/a> below/);
+    /this open: <a href="\/connections\/messaging">set up channel<\/a> below/);
   assert.match(html, /<a class="hm-camp-row" href="\/campaigns\/presentation-pulse\?view=tools"><span class="hm-camp-text"><b>Presentation Pulse<\/b><small>Needs Resend and Google Analytics<\/small><\/span><span class="hm-status" data-status="paused"><i aria-hidden="true"><\/i>Paused<\/span><\/a>/);
   // Being set up, a campaign opens nothing yet: its pages would offer Start too early.
   assert.match(html, /<div class="hm-camp-row"><span class="hm-camp-text"><b>YouTube tutorials<\/b>/);

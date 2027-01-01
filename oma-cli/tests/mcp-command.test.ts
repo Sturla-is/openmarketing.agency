@@ -26,7 +26,7 @@ test('oma mcp prints the configured Console MCP endpoint with client setup', () 
   const result = command(cwd);
   expect(result.code).toBe(0);
   expect(result.out).toContain('OMA MCP endpoint: https://console.example.com/mcp');
-  expect(result.out).toContain('Connections → AI clients (https://console.example.com/settings/mcp)');
+  expect(result.out).toContain('Connections → AI clients & keys (https://console.example.com/connections/ai-clients)');
   expect(result.out).toContain('claude mcp add --transport http oma https://console.example.com/mcp --header "Authorization: Bearer <YOUR_KEY>"');
   expect(result.out).toContain('"url": "https://console.example.com/mcp"');
   expect(result.out).toContain('mcp_servers:\n    oma:\n      url: "https://console.example.com/mcp"\n      headers:\n        Authorization: "Bearer <YOUR_KEY>"');
@@ -41,7 +41,7 @@ test('oma mcp --output json returns the endpoint, scopes and every client snippe
   const result = command(cwd, '--output=json');
   expect(result.code).toBe(0);
   const report = JSON.parse(result.out);
-  expect(report).toMatchObject({ url: 'http://localhost:3000/mcp', consoleUrl: 'http://localhost:3000', keySettingsUrl: 'http://localhost:3000/settings/mcp',
+  expect(report).toMatchObject({ url: 'http://localhost:3000/mcp', consoleUrl: 'http://localhost:3000', keySettingsUrl: 'http://localhost:3000/connections/ai-clients',
     applied: true, transport: 'streamable-http', scopes: ['oma:read', 'oma:write'] });
   expect(report.clients).toEqual(mcpClientSetup('http://localhost:3000/mcp'));
   expect(report.notes.join('\n')).toContain('only on this machine');
@@ -63,7 +63,7 @@ test('the running Console URL wins over a saved one that is not applied yet', ()
   writeFileSync(join(cwd, '.oma', 'native-install.json'), '{}');
   const settings = (url: string) => () => resolveNativeSettings({ console: { url } });
   const endpoint = mcpEndpoint(cwd, { applied: settings('https://old.example.com'), configured: settings('https://new.example.com') });
-  expect(endpoint).toEqual({ url: 'https://old.example.com/mcp', consoleUrl: 'https://old.example.com', keySettingsUrl: 'https://old.example.com/settings/mcp',
+  expect(endpoint).toEqual({ url: 'https://old.example.com/mcp', consoleUrl: 'https://old.example.com', keySettingsUrl: 'https://old.example.com/connections/ai-clients',
     applied: false, stagedConsoleUrl: 'https://new.example.com' });
   expect(mcpText(endpoint)).toContain('run oma reconfigure');
   const broken = mcpEndpoint(cwd, { applied: () => { throw new Error('bad pin'); }, configured: settings('https://new.example.com') });
@@ -120,7 +120,7 @@ test('a created key is printed only when it was not copied, with ready Claude Co
 
 test('status, enable and disable say whether clients can connect and how to change it', () => fixture(cwd => {
   const endpoint = mcpEndpoint(cwd);
-  expect(mcpStateText(true, endpoint)).toBe('The MCP server is on at https://console.example.com/mcp. AI clients connect with a key from Connections → AI clients (https://console.example.com/settings/mcp).');
+  expect(mcpStateText(true, endpoint)).toBe('The MCP server is on at https://console.example.com/mcp. AI clients connect with a key from Connections → AI clients & keys (https://console.example.com/connections/ai-clients).');
   expect(mcpStateText(false, endpoint)).toContain('oma mcp enable');
   expect(mcpText(endpoint)).toContain('The server is off by default. Turn it on with oma mcp enable; oma mcp status shows whether it is on.');
   expect(mcpText(endpoint)).not.toContain('off until you turn it on');

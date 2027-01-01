@@ -75,10 +75,10 @@ test("a signed-in owner reads and changes backups; nobody else reaches the host"
 test("a signed-out request gets the route's own 401, not the sign-in page", async () => {
   const { proxy } = await import("../proxy");
   assert.equal((await proxy(new NextRequest(origin + "/api/settings/backups"))).headers.get("location"), null);
-  assert.match((await proxy(new NextRequest(origin + "/settings/backups"))).headers.get("location") ?? "", /\/login\?next=%2Fsettings%2Fbackups$/);
+  assert.match((await proxy(new NextRequest(origin + "/server/updates"))).headers.get("location") ?? "", /\/login\?next=%2Fserver%2Fupdates$/);
   const token = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.x`;
   const signedIn = await proxy(new NextRequest(origin + "/settings/backups", { headers: { cookie: `oma_access=${token}` } }));
-  assert.equal(signedIn.headers.get("location"), origin + "/settings/updates", "Backups moved to the Updates page");
+  assert.equal(signedIn.headers.get("location"), origin + "/server/updates", "Backups moved to the Updates page");
 });
 
 test("only the kind of change is counted, never which backup", () => {

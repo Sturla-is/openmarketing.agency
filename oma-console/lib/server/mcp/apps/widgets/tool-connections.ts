@@ -222,7 +222,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
     return preview(!replaced && same && reported === "needs-setup" ? "needs-setup" : "ready");
   }
   function appsLink(row, intent) {
-    return "/apps?app=" + encodeURIComponent(str(row.id)) + "&intent=" + intent + "&campaign=" + encodeURIComponent(campaignId());
+    return "/connections/apps?app=" + encodeURIComponent(str(row.id)) + "&intent=" + intent + "&campaign=" + encodeURIComponent(campaignId());
   }
   // Console's toolStep: what to tell the person and what Connect does (open a page, sign in, save, or check again).
   function toolStep(row, data) {
@@ -235,12 +235,12 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       if (data.early) return { note: "You can choose " + name + " once the plan is ready." };
       if (row.external_match) return { note: name + " is already added to OMA. Use it for this campaign.", save: true };
       return { note: "Uses your own " + name + " account. " + (row.external_mcp.auth === "oauth" ? "You sign in" : "You add its key") + " on the next page.",
-        href: "/external-mcps?campaign=" + encodeURIComponent(campaignId()) + "&tool=" + encodeURIComponent(str(row.id)) };
+        href: "/connections/external-mcp?campaign=" + encodeURIComponent(campaignId()) + "&tool=" + encodeURIComponent(str(row.id)) };
     }
     if (!(binding && binding.source === "oma-managed") && row.composio) {
       if (data.hostKeys && !data.configured) return { note: data.desktop ? name + " can't be connected yet. Try again in a moment."
         : name + " can't be connected yet: your hosting service hasn't turned on app sign-ins.", check: true };
-      if (!data.configured) return { note: "Add your Composio key in Settings to connect " + name + ".", href: "/settings#composio-url" };
+      if (!data.configured) return { note: "Add your Composio key in Settings to connect " + name + ".", href: "/settings/agents#composio-url" };
       var signedIn = signedInTo(row, data) && !row.account_missing;
       if (signedIn || (row.composio_instant && !row.account_missing)) {
         return { note: signedIn ? "Your " + name + " account is signed in. Use it for this campaign."
@@ -256,13 +256,13 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       if (row.account_missing) return { note: "The " + name + " account this campaign uses isn't signed in any more. Sign in again.", composio: true };
       return { note: "Composio opens the " + name + " sign-in. Sign in to the account OMA should use, then come back here.", composio: true };
     }
-    if (data.desktop) return { note: "Add your own " + name + " server to OMA again to use it.", href: "/external-mcps" };
+    if (data.desktop) return { note: "Add your own " + name + " server to OMA again to use it.", href: "/connections/external-mcp" };
     var local = localPreview(row);
     if (local.state === "ready") return { note: name + " is running on your server. Use it for this campaign.", save: true };
     if (local.state === "missing") return { note: "We set up " + name + " on your own server.", href: appsLink(row, "install") };
     if (local.state === "stopped") return { note: "Your " + name + " is stopped. Start it, then come back here.", href: appsLink(row, "start") };
     if (local.state === "starting") return { note: name + " is starting. Check again in a moment.", check: true };
-    return { note: READINESS[local.state] + ".", href: "/apps" };
+    return { note: READINESS[local.state] + ".", href: "/connections/apps" };
   }
   // Console's toolAccounts: Instagram, Threads and X accounts go by their @handle.
   function accountName(row, account) {

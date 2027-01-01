@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 /** Stand-ins for what only runs inside Next.js: the server marker, server actions and the router. */
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "server-only": {},
-  "next/navigation": { redirect: (to: string) => { throw new Error(`redirect:${to}`); }, usePathname: () => "/settings", useRouter: () => ({ refresh() {} }) },
+  "next/navigation": { redirect: (to: string) => { throw new Error(`redirect:${to}`); }, usePathname: () => "/settings/agents", useRouter: () => ({ refresh() {} }) },
   "../app/actions/workspace.ts": { saveStandaloneModelAction: async () => ({}) },
 })) {
   const resolved = require.resolve(path);
@@ -54,10 +54,10 @@ const { ChannelGuidePanel } = require("../components/channels/channel-setup-guid
 const { CampaignIntegrationRow } = require("../components/campaigns/campaign-integration-row") as typeof import("../components/campaigns/campaign-integration-row");
 
 const origin = "http://localhost:3000";
-const hiddenPages = ["/apps", "/incidents", "/settings/hosting", "/settings/console", "/settings/updates", "/settings/backups"];
+const hiddenPages = ["/connections/apps", "/server/incidents", "/server/hosting", "/server/updates"];
 const hiddenApis = ["/api/apps", "/api/apps/camofox", "/api/apps/catalog/wordpress", "/api/incidents", "/api/incidents/maintenance", "/api/settings/hosting",
   "/api/settings/console-domain", "/api/settings/updates", "/api/settings/backups", "/api/settings/sandbox"];
-const shown = ["/", "/home", "/settings", "/settings/privacy", "/settings/mcp", "/external-mcps", "/appsx", "/campaigns",
+const shown = ["/", "/home", "/settings/agents", "/settings/privacy", "/connections/ai-clients", "/connections/external-mcp", "/connections/appsx", "/campaigns",
   "/api/settings/analytics", "/api/settings/mcp-keys", "/api/external-mcps", "/api/approvals/waiting", "/api/approvals/sandbox"];
 
 /** A connection with a hosted app, as the agent workspace reports it. */
@@ -128,7 +128,7 @@ test("only OMA_DESKTOP=1 turns desktop mode on", () => {
 
 test("each hidden address is a real page or route, so a renamed one can't come back unseen", () => {
   const app = join(import.meta.dirname, "../app");
-  for (const page of ["(console)/(anytime)/apps", "(console)/(anytime)/incidents", "(console)/(workspace)/settings/hosting", "(console)/(workspace)/settings/console", "(console)/(workspace)/settings/updates"]) {
+  for (const page of ["(console)/(anytime)/connections/apps", "(console)/(anytime)/server/incidents", "(console)/(workspace)/server/hosting", "(console)/(workspace)/server/updates"]) {
     assert.ok(existsSync(join(app, page, "page.tsx")), page);
   }
   for (const api of ["apps/[[...segments]]", "incidents", "settings/hosting", "settings/console-domain", "settings/updates", "settings/backups", "settings/sandbox"]) {
@@ -140,7 +140,7 @@ test("a direct visit to a hidden page opens Settings, and its API routes are not
   const before = await Promise.all([...hiddenPages, ...hiddenApis, ...shown].map((path) => visit(path)));
   process.env.OMA_DESKTOP = "1";
   for (const path of hiddenPages) {
-    assert.deepEqual(await visit(path), { status: 307, to: "/settings", body: undefined }, path);
+    assert.deepEqual(await visit(path), { status: 307, to: "/settings/agents", body: undefined }, path);
     assert.match((await visit(path, false)).to ?? "", /^\/login\?next=/, "signing in comes first");
   }
   for (const path of hiddenApis) for (const signedIn of [true, false]) {
@@ -150,7 +150,7 @@ test("a direct visit to a hidden page opens Settings, and its API routes are not
   assert.deepEqual(desktop, before.slice(-shown.length), "every other address answers the same in both modes");
   delete process.env.OMA_DESKTOP;
   assert.deepEqual(await Promise.all(hiddenPages.map(async (path) => (await visit(path)).to)),
-    [undefined, undefined, undefined, "/settings/hosting", undefined, "/settings/updates"], "the server keeps its own pages and old links");
+    hiddenPages.map(() => undefined), "the server keeps its own pages");
   for (const path of hiddenApis) assert.equal((await visit(path)).status, 200, path);
 });
 
@@ -202,7 +202,7 @@ test("a campaign offers only tools the owner has already: nothing to host, and W
     { row: status.integrations![0], status, campaignId: "demo", revision: "a".repeat(64), disabled: false, refresh() {} }));
   assert.doesNotMatch(row(app), /href="\/apps|Self-host|your (own )?server/);
   // Its own server is gone: the way on is the owner's own servers, never Apps.
-  assert.equal(toolStep({ ...listmonk, external_endpoints: [] }, app, "demo", "self").href, "/external-mcps");
+  assert.equal(toolStep({ ...listmonk, external_endpoints: [] }, app, "demo", "self").href, "/connections/external-mcp");
 });
 
 /** A campaign from before the app: it uses Ghost and WordPress as OMA hosted them on a server. */
@@ -304,7 +304,7 @@ const custom = { id: "custom:mine", name: "Mine", provider: "custom", auth: "api
 const parts: [name: string, element: ReactElement, server: RegExp][] = [
   ["Settings", createElement(SettingsNavigation, { current: "agents" }),
     /Agents<\/a>.*Privacy<\/a>/],
-  ["Connections", createElement(SettingsNavigation, { current: "external-mcp" }), /Messaging<\/a>.*External MCP<\/a>.*href="\/apps">Apps<\/a>.*AI clients<\/a>/],
+  ["Connections", createElement(SettingsNavigation, { current: "external-mcp" }), /Messaging<\/a>.*External MCP<\/a>.*href="\/connections\/apps">Apps<\/a>.*AI clients &amp; keys<\/a>/],
   ["Agents", createElement(StandaloneModelSettings, { models: { revision: "a".repeat(64), default: selection, maintenance: selection, composioUrl: "", hasComposioKey: false } } as never), /Agent browser/],
   ["Privacy", createElement(PrivacySettings, { setting: { enabled: true, installId: "id-1" } as never }), /which CLI commands ran[\s\S]*On the host, <code>oma analytics disable<\/code>/],
   ["Privacy unread", createElement(PrivacySettings, { setting: null }), /On the host, run <code>oma analytics status<\/code>/],
@@ -330,5 +330,5 @@ test("the app's words are plain: no Hermes, terminal, Docker or host commands, a
   const unread = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, createElement(PrivacySettings, { setting: null })));
   assert.ok(unread.includes("OMA can’t read this setting.") && !unread.includes("still starting"));
   const tabs = renderToStaticMarkup(createElement(DesktopMode.Provider, { value: true }, parts[1][1]));
-  assert.deepEqual([...tabs.matchAll(/class="stg-tab"[^>]*>([^<]+)</g)].map(([, label]) => label), ["Messaging", "External MCP", "AI clients"]);
+  assert.deepEqual([...tabs.matchAll(/class="stg-tab"[^>]*>([^<]+)</g)].map(([, label]) => label), ["Messaging", "External MCP", "AI clients &amp; keys"]);
 });

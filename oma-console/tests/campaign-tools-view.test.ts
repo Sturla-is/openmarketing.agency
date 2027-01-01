@@ -160,9 +160,9 @@ test("names a tool's next step for each way of connecting it", () => {
   assert.equal(toolWay(ghost), "self");
   assert.equal(toolWay(row), "connect");
   assert.deepEqual(toolStep(ghost, status, "launch", "self"),
-    { note: "We set up Ghost on your own server.", label: "Install Ghost", href: "/apps?app=ghost&intent=install&campaign=launch" });
+    { note: "We set up Ghost on your own server.", label: "Install Ghost", href: "/connections/apps?app=ghost&intent=install&campaign=launch" });
   assert.deepEqual(toolStep(row, { configured: false, connections: {} }, "launch", "connect"),
-    { note: "Add your Composio key in Settings to connect WordPress.", label: "Open Settings", href: "/settings#composio-url" });
+    { note: "Add your Composio key in Settings to connect WordPress.", label: "Open Settings", href: "/settings/agents#composio-url" });
   // A hosting service that supplies the keys is the one to add Composio, so the owner isn't sent to Settings for a key.
   assert.deepEqual(toolStep(row, { configured: false, connections: {}, hostKeys: true }, "launch", "connect"),
     { note: "WordPress can’t be connected yet: your hosting service hasn’t turned on app sign-ins.", label: "Check again", check: true });

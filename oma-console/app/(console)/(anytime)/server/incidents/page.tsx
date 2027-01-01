@@ -17,7 +17,7 @@ import "./incidents.css";
 
 export const metadata = { title: "Incidents" };
 
-type Props = PageProps<"/incidents">;
+type Props = PageProps<"/server/incidents">;
 type Selection = { state?: string; cursor?: string; incident?: string; discussion?: string };
 
 function href(selection: Selection, anchor?: string) {

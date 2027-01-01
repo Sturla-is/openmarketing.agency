@@ -102,7 +102,7 @@ export async function externalMcpCallbackResponse(request: Request, getOwner: ()
                                                  send: typeof requestWorkspace = requestWorkspace) {
   const url = new URL(request.url);
   const back = (result: string) => new Response(null, {
-    status: 303, headers: { Location: `/external-mcps?oauth=${result}`, "Cache-Control": "private, no-store" },
+    status: 303, headers: { Location: `/connections/external-mcp?oauth=${result}`, "Cache-Control": "private, no-store" },
   });
   if (!await getOwner()) return back("signed-out");
   const parsed = callback.safeParse(Object.fromEntries(

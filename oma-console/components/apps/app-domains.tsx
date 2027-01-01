@@ -192,7 +192,7 @@ export function AppDomainsView({ app, stopped = false, domains, status, failed =
     {stopped && <Notice><p><strong>{app} is stopped.</strong> Start it so that its addresses open.</p></Notice>}
     {status?.mode === "local" && <Notice>
       <p><strong>OMA is private right now.</strong> Only your server can open {app}. Open OMA to the web first, then your own domain works.</p>
-      <Cushion asChild size="xs"><Link href="/settings/hosting">Open OMA to the web</Link></Cushion>
+      <Cushion asChild size="xs"><Link href="/server/hosting">Open OMA to the web</Link></Cushion>
     </Notice>}
     {!editable && <p className="ds-note">Domains can’t be changed here. Whoever runs this server turned that off.</p>}
     {routes.map(({ name, host }) => {

@@ -1,5 +1,5 @@
 /*
- * Connections → AI clients (the MCP server switch, the client setup: URL, a client picker and a code block, and the API keys).
+ * Connections → AI clients & keys (the MCP server switch, the client setup: URL, a client picker and a code block, and the API keys).
  * Uses the Settings tokens on .stg-page and the Hosting buttons (.hst-primary, .hst-soft) from ../settings.css.
  */
 

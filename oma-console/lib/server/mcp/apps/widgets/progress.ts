@@ -151,7 +151,7 @@ export const progressWidget: WidgetSource = {
     ]);
   }
   function budgetAlert(budget) {
-    var link = O.consoleLink("/settings");
+    var link = O.consoleLink("/settings/agents");
     return h("section", { class: "oa-alert", role: "alert" }, [
       picture("/design-system/objects/lifebuoy.webp", "oa-object"),
       h("div", {}, [h("strong", { text: "Campaign work is paused" }), h("span", { text: str(budget.text) })]),

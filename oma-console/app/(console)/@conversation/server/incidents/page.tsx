@@ -1,3 +1,3 @@
 /** Keeps workspace chat available alongside Incidents. */
 
-export { default } from "../workspace-page";
+export { default } from "../../workspace-page";

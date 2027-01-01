@@ -45,7 +45,7 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
       if (stale) return;
       // The version that came back may not have this page, and needs its own scripts loaded.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      if (answer.unsupported && rollingBack.current) { window.location.assign("/settings"); return; }
+      if (answer.unsupported && rollingBack.current) { window.location.assign("/settings/agents"); return; }
       if (answer.signedOut) { window.location.reload(); return; } // Loads the sign-in page, which comes back here.
       if (answer.unsupported) { setUnsupported(answer.error ?? "This host can’t manage backups from the Console yet."); return; }
       if (!next) { if (Date.now() - answered > quietFor) setQuiet(true); return; }

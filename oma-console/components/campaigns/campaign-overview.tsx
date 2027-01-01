@@ -185,7 +185,7 @@ export function ModelBudgetAlert({ budget }: { budget: ModelBudget }) {
         <strong>Campaign work is paused</strong>
         <span>{budget.text}</span>
       </div>
-      <Cushion asChild tone="navy" className="cmp-alert-go"><Link href="/settings">Model settings</Link></Cushion>
+      <Cushion asChild tone="navy" className="cmp-alert-go"><Link href="/settings/agents">Model settings</Link></Cushion>
     </section>
   );
 }

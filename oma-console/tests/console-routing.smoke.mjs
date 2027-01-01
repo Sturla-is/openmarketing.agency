@@ -131,11 +131,11 @@ try {
   // Campaigns moved from /dashboard; old links land on the new address with their query.
   await assertRedirect("/dashboard", "/campaigns");
   await assertRedirect("/dashboard?setup=1", "/campaigns?setup=1");
-  await assertRedirect("/channels", "/login?next=%2Fchannels");
-  await assertRedirect("/settings/channels", "/login?next=%2Fsettings%2Fchannels");
-  await assertRedirect("/settings/console", "/login?next=%2Fsettings%2Fconsole");
-  await assertRedirect("/settings/hosting", "/login?next=%2Fsettings%2Fhosting");
-  await assertRedirect("/external-mcps", "/login?next=%2Fexternal-mcps");
+  await assertRedirect("/connections/messaging", "/login?next=%2Fconnections%2Fmessaging");
+  await assertRedirect("/settings/channels", "/connections/messaging");
+  await assertRedirect("/settings/console", "/server/hosting");
+  await assertRedirect("/server/hosting", "/login?next=%2Fserver%2Fhosting");
+  await assertRedirect("/connections/external-mcp", "/login?next=%2Fconnections%2Fexternal-mcp");
   assert.equal((await request("/api/external-mcps")).status, 401);
   const loginPage = await assertPage("/login?next=%2Fcampaigns", "Sign in");
   assert.match(loginPage, /src="\/design-system\/objects\/oma-logo\.webp"/);
@@ -190,7 +190,7 @@ try {
   assert.deepEqual(await savedDomain.json(), { url: "https://console.example.test", applied: false });
   assert.deepEqual(await (await request(domainPath, { headers })).json(), { url: "https://console.example.test", applied: false });
 
-  await assertPage("/external-mcps", "External MCP", headers);
+  await assertPage("/connections/external-mcp", "External MCP", headers);
   const external = await request("/api/external-mcps", { headers });
   assert.equal(external.status, 200);
   assert.deepEqual(await external.json(), { available: false, endpoints: [] });
@@ -199,18 +199,18 @@ try {
     body: JSON.stringify({ action: "register", name: "Fixture", url: "https://fixture.example.test/mcp" }),
   })).status, 403);
 
-  for (const path of ["/campaigns", "/settings", "/channels", "/approvals"]) {
+  for (const path of ["/campaigns", "/settings/agents", "/connections/messaging", "/approvals"]) {
     assertChat(await assertPage(path, "Ask OMA</h2>", headers));
   }
-  // Connections, which opens on Messaging (/channels), is in the rail on every page, and is not one of the Settings tabs.
-  const settingsPage = await assertPage("/settings", 'href="/channels"', headers);
-  assert.doesNotMatch(settingsPage, /class="ds-tab"[^>]*href="\/channels"/);
-  await assertPage("/settings", 'href="/settings/hosting"', headers);
-  await assertPage("/channels", 'aria-current="page" href="/channels"', headers);
-  await assertRedirect("/settings/channels", "/channels", headers);
+  // Connections, which opens on Messaging, is in the rail on every page, and is not one of the Settings tabs.
+  const settingsPage = await assertPage("/settings/agents", 'href="/connections/messaging"', headers);
+  assert.doesNotMatch(settingsPage, /class="ds-tab"[^>]*href="\/connections\/messaging"/);
+  await assertPage("/settings/agents", 'href="/server/hosting"', headers);
+  await assertPage("/connections/messaging", 'aria-current="page" href="/connections/messaging"', headers);
+  await assertRedirect("/channels", "/connections/messaging", headers);
   await assertRedirect("/settings/passwords", "/approvals", headers);
-  await assertPage("/settings/hosting", 'aria-current="page" href="/settings/hosting"', headers);
-  await assertRedirect("/settings/console", "/settings/hosting", headers);
+  await assertPage("/server/hosting", 'aria-current="page" href="/server/hosting"', headers);
+  await assertRedirect("/settings", "/settings/agents", headers);
   const channelsPath = "/api/workspace/channels";
   assert.ok([307, 401].includes((await request(channelsPath)).status));
   assert.equal((await request(channelsPath, { headers })).status, 503);

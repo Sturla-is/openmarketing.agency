@@ -13,7 +13,7 @@ import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 export const metadata = { title: "Apps" };
 // Under (anytime): apps can be installed before the agents are set up.
 
-type Props = PageProps<"/apps">;
+type Props = PageProps<"/connections/apps">;
 
 async function SignedInApps({ searchParams }: Props) {
   await requireUser();

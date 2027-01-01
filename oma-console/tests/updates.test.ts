@@ -72,7 +72,7 @@ test("a signed-in owner reads and starts updates; nobody else reaches the host",
 test("a signed-out request gets the route's own 401, not the sign-in page", async () => {
   const { proxy } = await import("../proxy");
   assert.equal((await proxy(new NextRequest(origin + "/api/settings/updates"))).headers.get("location"), null);
-  assert.match((await proxy(new NextRequest(origin + "/settings/updates"))).headers.get("location") ?? "", /\/login\?next=%2Fsettings%2Fupdates$/);
+  assert.match((await proxy(new NextRequest(origin + "/server/updates"))).headers.get("location") ?? "", /\/login\?next=%2Fserver%2Fupdates$/);
 });
 
 test("only a started update is counted", () => {

@@ -420,7 +420,7 @@ export async function saveStandaloneModelAction(
   }, { requireKey: setup || needsAgentSetup(user.id), requireComposio: true });
   if (result.models && !result.error) {
     completeAgentSetup(user.id);
-    revalidatePath("/settings");
+    revalidatePath("/settings/agents");
     revalidatePath("/campaigns");
     if (setup) redirect(isProjectSetupComplete(readProjectSetup(user.id)) ? "/campaigns" : "/onboarding", "replace");
   }

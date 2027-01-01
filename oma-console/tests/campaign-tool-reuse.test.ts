@@ -66,7 +66,7 @@ test("connect another account is the row's own way, unless it only saves the sam
   const check: ToolStep = { note: "Starting.", label: "Check again", check: true };
   assert.equal(anotherAccount(check, choices), undefined);
   assert.equal(anotherAccount(signIn, []), undefined);
-  const install: ToolStep = { note: "Install.", label: "Install WordPress", href: "/apps?app=wordpress" };
+  const install: ToolStep = { note: "Install.", label: "Install WordPress", href: "/connections/apps?app=wordpress" };
   assert.equal(anotherAccount(install, choices), install);
 });
 

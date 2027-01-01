@@ -150,7 +150,7 @@ test('MCP key list and revoke map each reply', async () => {
 test('a Console image without MCP key actions says to upgrade or use Console', async () => {
   const legacy = dockerFixture('oma-owner-bootstrap-v1:ready\n', `${id}\n`, 0, true);
   await expect(legacy.client.createMcpKey({ name: 'x', expiresInDays: 90 })).rejects.toThrow('cannot manage MCP keys from the CLI');
-  await expect(legacy.client.listMcpKeys()).rejects.toThrow('Connections → AI clients');
+  await expect(legacy.client.listMcpKeys()).rejects.toThrow('Connections → AI clients & keys');
 });
 
 test('a Console image without the MCP server says to upgrade the stack; other failures keep their errors', async () => {

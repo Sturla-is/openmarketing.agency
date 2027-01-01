@@ -25,7 +25,7 @@ export function UpdatePrompt({ from, to, onUpdatesPage }: { from: string; to: st
       description={<>You have {from}. <a href={releaseNotesUrl(to)} target="_blank" rel="noreferrer">See what’s new</a></>}>
       <div className="ds-dialog-foot">
         <Cushion type="button" size="control" onClick={close}>Not now</Cushion>
-        <Cushion asChild tone="navy" size="control"><Link href="/settings/updates" onClick={close}>Go to update</Link></Cushion>
+        <Cushion asChild tone="navy" size="control"><Link href="/server/updates" onClick={close}>Go to update</Link></Cushion>
       </div>
     </HarborDialog>
   );
