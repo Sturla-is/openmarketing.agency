@@ -11,8 +11,8 @@ export const setupQuestion = z.object({
   id: text, ask: text,
   /** Several options can be picked. */
   multiple: z.boolean(),
-  /** Asked only once the answer to this earlier question brings a tool, or is one of `only`. */
-  after: z.string().optional(),
+  /** Asked only once the answer to this earlier question, or to one of these, brings a tool, or is one of `only`. */
+  after: z.union([z.string(), z.array(z.string()).min(1)]).optional(),
   only: z.array(z.string()).optional(),
   /** What OMA's research found out already, picked ahead for the owner to check. */
   suggested: z.array(z.string()),
@@ -37,14 +37,14 @@ export function openingAnswers({ questions = [], answers }: { questions?: SetupQ
   return answers ?? Object.fromEntries(questions.flatMap(({ id, suggested }) => suggested.length ? [[id, suggested]] : []));
 }
 
-/** The questions to ask now: one that follows another waits until that one's answer brings a tool, or is one of its `only`. */
+/** The questions to ask now: one that follows others waits until an answer to one of them brings a tool, or is one of its `only`. */
 export function askedQuestions(questions: SetupQuestion[], answers: SetupAnswers) {
   const asked: SetupQuestion[] = [];
   for (const question of questions) {
     const { after, only } = question;
     // One whose own first question isn't asked isn't asked either, whatever was picked there before.
-    const first = asked.find(({ id }) => id === after);
-    if (after === undefined || first?.options.some(({ id, tool }) => (only ? only.includes(id) : tool) && answers[first.id]?.includes(id))) asked.push(question);
+    const earlier = asked.filter(({ id }) => after === id || (Array.isArray(after) && after.includes(id)));
+    if (after === undefined || earlier.some((first) => first.options.some(({ id, tool }) => (only ? only.includes(id) : tool) && answers[first.id]?.includes(id)))) asked.push(question);
   }
   return asked;
 }

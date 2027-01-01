@@ -68,6 +68,12 @@ def _option_problems(where: str, option: object, seen: set[str]) -> list[str]:
     return found
 
 
+def _earlier(question: Mapping) -> list:
+    """The questions that this one comes ``after``: one ID, or a list of them."""
+    after = question.get("after", [])
+    return after if isinstance(after, list) else [after]
+
+
 def problems(value: object) -> list[str]:
     """What is wrong with a play's authored questions."""
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_QUESTIONS:
@@ -82,11 +88,12 @@ def problems(value: object) -> list[str]:
             continue
         found += [f"{where}: unknown field {key!r}" for key in question if key not in _QUESTION_KEYS]
         ident, ask, options = question.get("id"), question.get("ask"), question.get("options")
-        if "after" in question and (not isinstance(question["after"], str) or question["after"] not in ids):
-            found.append(f"{where}: after must be the id of an earlier question")
+        earlier = [item for item in _earlier(question) if isinstance(item, str) and item in ids]
+        if "after" in question and (not earlier or len(earlier) < len(_earlier(question))):
+            found.append(f"{where}: after must be the id of an earlier question, or a list of them")
         only = question.get("only")
         if "only" in question and (not isinstance(only, list) or not only or any(
-                not isinstance(item, str) or item not in offered.get(str(question.get("after")), ()) for item in only)):
+                not isinstance(item, str) or not any(item in offered.get(first, ()) for first in earlier) for item in only)):
             found.append(f"{where}: only must list options of the question it comes after")
         if not matches(IDENTIFIER, ident) or ident in ids:
             found.append(f"{where}: id must be a lowercase, hyphen-separated slug that no other question has")
@@ -133,7 +140,7 @@ def _without_hosting(questions: list[dict]) -> list[dict]:
     for question in questions:
         options = [{**option, "tools": [tool for tool in option["tools"] if not hosted_only(integration_catalog()[tool])]}
                    for option in question["options"] if "install" not in option]
-        if len(options) > 1 and ("after" not in question or any(item["id"] == question["after"] for item in kept)):
+        if len(options) > 1 and ("after" not in question or any(item["id"] in _earlier(question) for item in kept)):
             kept.append({**question, "options": options})
     return kept
 
@@ -147,10 +154,10 @@ def _picked(question: dict, answers: Mapping) -> list[dict]:
 
 
 def _asked(question: dict, questions: list[dict], answers: Mapping) -> bool:
-    """A question that comes ``after`` another is asked once that one's answer brings a tool, or is one of ``only``."""
-    first = next((item for item in questions if item["id"] == question.get("after")), None)
-    return first is None or any(option["id"] in question["only"] if "only" in question else option["tools"]
-                                for option in _picked(first, answers))
+    """A question that comes ``after`` others is asked once an answer to one of them brings a tool, or is one of ``only``."""
+    earlier = [item for item in questions if item["id"] in _earlier(question)]
+    return not earlier or any(option["id"] in question["only"] if "only" in question else option["tools"]
+                              for first in earlier for option in _picked(first, answers))
 
 
 def installs(home: Path, config: dict) -> set[str]:

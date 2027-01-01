@@ -7,19 +7,19 @@ How to make a clip with Seedance or Kling, through the tool the owner connected.
 - What the tool may show in `product-social`, and what `gemini` does there: [its rules](../plays/product-social/rules.md#whole-films).
 
 ## Which connection
-Use only what is connected in this campaign. With more than one, take the first line that fits:
+Use only what is connected in this campaign, and not a tool that the owner picked for pictures only. With more than one, take the first line that fits:
 1. The one the owner named as preferred.
-2. One that holds the owner's own credits.
+2. One that holds the owner's own credits. Several do: the one that gives the best model of [the ranking](#the-best-model-first), and for the same model `higgsfield-mcp` first.
 3. The Composio wallet (`fal-ai` without a key).
 
 | Connection | Who pays | Seedance | Kling | Product photos as references | Same voice in every take |
 |---|---|---|---|---|---|
 | `higgsfield-mcp` | Higgsfield credits | 2.6, 2.5, 2.0 | 4.5 Preview, 4.0, 4.0 Flash, 3.0, 3.0 Turbo, 2.6. Also Muse Video 2 and Happy Wan | Seedance, Kling 4.5 and 4.0, Muse, Happy Wan: yes. Kling 3.0 and older: only a first and last picture | Seedance: yes |
 | `kling` | Kling credits | No | 4.5 Preview, 4.0, 4.0 Flash | 4.0 and 4.0 Flash: yes. 4.5 Preview: on [one sheet](#a-story-in-plain-sentences) | 4.0: yes, when `who_am_i` shows it |
-| `fal-ai` with the owner's key | fal account | 2.6, 2.5, 2.0 | 4.5 Preview, 4.0, 3.0 and older | Yes | Seedance 2.5 and 2.6: yes |
+| `fal-ai` with the owner's key | fal account | 2.6, 2.5, 2.0 | 4.5 Preview, 4.0, 3.0 and older. Also Muse Video 2 (`meta/muse-video-2/reference-to-video`, the photos in `reference_image_urls`) | Yes | Seedance 2.5 and 2.6: yes |
 | `fal-ai` without a key (Instant) | Composio wallet | 2.0, only 16:9, 4 seconds, from text | 3 Pro from a first picture; 2.5 Turbo Pro | **No** | **No** |
 | `byte-plus-ark` | BytePlus account | 2.6, 2.5, 2.0 | No | Yes | Yes |
-| `openrouter` with the owner's key | OpenRouter credits | 2.6, 2.5, 2.0 | **No** | Yes | Yes |
+| `openrouter` with the owner's key | OpenRouter credits | 2.6, 2.5, 2.0 | **No.** Also Muse Video 2 (`meta/muse-video-2`) | Yes | Yes |
 
 - **Find out which `fal-ai` you have:** call `FAL_AI_GET_PRICING` for the model. It starts no job and works only with the owner's key. When it answers that it needs an own account, you have Instant.
 - **Instant makes no presenter.** Use it for a `hands` shot that starts from a real upright photo.
@@ -36,7 +36,7 @@ A film that one model makes from start to end has one look, one product and real
 
 1. **The whole length in one job,** with the [best model](#the-best-model-first) that the plan can run, in 1080p or 720p.
 2. The same length in one job with a cheaper model that also takes the product photos.
-3. A shorter film in one job, 12 seconds or longer.
+3. A shorter film in one job, 15 seconds or longer.
 4. The film is longer than the model allows: two jobs, each as long as it can be, with the same references and the same sentences for place and light.
 5. **Only then** single takes beside the brand's own clips and photos. Write on the card what the whole film would have cost.
 
@@ -63,6 +63,7 @@ The order is OMA's choice. Muse Video 2 leads the blind votes on video made from
 
 | Model | Seconds in one job | Product photos |
 |---|---|---|
+| Muse Video 2 (720p only) | 4 to 30 | Yes, up to 20 on fal |
 | Seedance 2.5 and 2.6 | 4 to 30 | Yes |
 | Seedance 2.0 | 4 to 15 | Yes |
 | Kling 4.0 | 3 to 30 | Yes |
@@ -73,7 +74,7 @@ The order is OMA's choice. Muse Video 2 leads the blind votes on video made from
 The tool's own schema wins over this table.
 
 ### How long
-**The story decides, up to 60 seconds.** One small joke is told in 12 to 20. A story with a second mishap, an answer with its proof, or three things compared can take 30 to 60. Don't stretch a thin idea, and don't squeeze a rich one into 15 seconds. About every 4 to 5 seconds something new happens, and the first second still opens a question that only the end closes.
+**The story decides, from about 15 to 60 seconds. There is no fixed length,** so the films of a month differ. One small joke is told in 15 to 20, a mishap and its turn in 20 to 30. A story with a second mishap, an answer with its proof, or three things compared can take 30 to 60. Don't stretch a thin idea, and don't squeeze a rich one into 15 seconds. About every 4 to 5 seconds something new happens, and the first second still opens a question that only the end closes.
 
 | In 1080p with Kling | 15 seconds | 30 | 45 | 60 |
 |---|---|---|---|---|
@@ -82,6 +83,8 @@ The tool's own schema wins over this table.
 | Jobs with Kling 4.0 | 1 | 1 | 2 | 2 |
 
 - **When the story needs more than the limit holds:** ask the owner once, with the length, the reason and the price of the longer and the shorter film. **Their yes to that price raises the limit of one video for this one,** up to the sum on the card, and the month's limit when they say so. The play's numbers are the start, not a ban. Until they answer, make the shorter one.
+- **Muse Video 2 makes up to 30 seconds in one job,** for $2.40 on fal or OpenRouter, so most stories fit in one. A story that needs more takes two jobs, or a model that holds its whole length when the limit holds that price.
+- **Plan the month in seconds, not in films:** what is left for films, divided by the price of one second. $16 up to its 90 % is 180 seconds with Muse Video 2: nine films of 20 seconds, or six of 15 and three of 30. Give a planned story the seconds it needs, and keep enough for the films still to come.
 - **Two jobs:** split where the place or the time changes, never inside a talk. Both get the same product sheet or photos, and the same sentences for the people, the light and the sound, word for word. Compare the faces and clothes of both before the finish joins them: `film-1.mp4 film-2.mp4`.
 - Nobody has made one longer than 15 seconds with this guide yet. For the first, look twice at the faces, the clothes and the small parts in the second half.
 
@@ -314,12 +317,13 @@ Dollars for one second of 9:16 video, without a video as reference:
 
 | Model | 480p | 720p | 1080p |
 |---|---|---|---|
+| Muse Video 2 on fal (own key) or OpenRouter, with sound | - | 0.08 | - |
 | Seedance 2.5 on BytePlus or OpenRouter | 0.10 | 0.23 | 0.57 |
 | Seedance 2.5 on fal, own key | 0.22 | 0.47 | 1.16 |
 | Kling 4.5 Preview on fal, own key | 0.07 | - | 0.25 |
 | Kling 4.0 on fal, own key | - | 0.16 | 0.24 |
 
-Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield quoted 3, 7 and 16 credits a second for Seedance 2.5 on 15 December 2026. Prices change: this table is for planning, the tool's own price decides.
+Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield quoted 3, 7 and 16 credits a second for Seedance 2.5 on 15 December 2026, and its guides give 2.75 for Muse Video 2 (read on 1 January 2027, not charged yet). Prices change: this table is for planning, the tool's own price decides.
 
 ## Checking a take
 `vision_analyze` opens pictures, not videos. Use `video_analyze` when you have it. Otherwise the role with `terminal` downloads the take and makes a picture sheet with the `clips` command of `physical-product-video` ([clips](video-types.md#clips)), and you look at the sheet beside the real photos.
@@ -351,13 +355,16 @@ When the balance holds a whole film from line 2 or 3 of [the order](#the-whole-f
 **Who asks:** the orchestrator, on the go-ahead card, before the video card starts. When the job is refused later, the video maker, on the video card. Block that card with `kanban_block`, kind `needs_input`:
 - **Title:** what to do, such as "Add Higgsfield credits for Tuesday's Reel".
 - **Reason:** which service is short, what it holds, what this film costs with which model, the monthly limit they set, what waits, and where to add credits (the service's own billing page). Say that the limit is only a cap and buys no credits.
-- **`options`:** "I added credits" and "Make this one without the tool". When the balance holds a film from a model that takes no product photos, offer it too, with its price: "Use Kling 3.0 for 24 credits". Say in the reason that the product may look less exact.
+- **`options`:** "I added credits", "Make this one with free tools" and "Only free posts from now on". When the balance holds a film from a model that takes no product photos, offer it too, with its price: "Use Kling 3.0 for 24 credits". Say in the reason that the product may look less exact.
 
 **One question for one service.** While it is open, queue no other paid job for that tool and make no second card. Replies, research, and images and carousels from the brand's photos go on, and one of those can take the slot.
 
 **After the answer:**
 - **Credits added:** read the balance again, then go on with the same script. Still too low: ask again with the new numbers.
-- **Without the tool:** make this video the play's other way. Keep the answer in your saves: until the month ends or the balance holds a film, make the next ones that way too and don't ask again.
+- **Free tools, this one:** make this post the play's free way, without any paid call. The next one that the account can't pay for is a new question.
+- **Only free posts:** make this one and all later ones, videos and pictures, the free way, and don't ask again, also in a new month or when the balance is full. Write the answer with its date at the top of the campaign's notes, and say in each weekly review that the paid tool is off. Only the owner turns it on again.
+
+**Free** means the brand's own photos, clips and screens, drawn pages, and films made with the play's own scenes, voice and music. Gemini costs money too, from the Composio balance, so a free post has none of it.
 
 Never buy credits, start a trial or change a plan: that is the owner's money.
 
