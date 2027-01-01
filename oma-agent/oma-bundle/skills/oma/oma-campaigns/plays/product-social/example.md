@@ -34,18 +34,18 @@ plans:
 ## Team
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
-| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, voice-builder, media-shelf, physical-product-video, story-video, ugc-video |
-| scout | trends.md with 6 to 10 videos and 6 to 10 posts that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | oma-video-research, oma-post-research, trend-jacking, hook-writer, physical-product-video |
-| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | physical-product-video, story-video, ugc-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
-| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban, integrations | physical-product-video, story-video, ugc-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
+| orchestrator | the next 3 days reserved and the due post's cards queued in order, or the weekly verdicts | file, web, skills, memory, session_search, kanban, integrations | content-calendar, analytics-and-reporting, voice-builder, media-shelf, product-video, story-video, ugc-video |
+| scout | trends.md with 6 to 10 videos and 6 to 10 posts that fit, with links and numbers | file, web, vision, skills, memory, kanban, integrations | oma-video-research, oma-post-research, trend-jacking, hook-writer, product-video |
+| writer | one script, one saved post, or the replies on the card | file, web, vision, skills, memory, kanban, integrations | product-video, story-video, ugc-video, short-form-video-script, reels-script, carousel-writer, caption-writer, reply-and-comment-writer, humanizer |
+| video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban, integrations | product-video, story-video, ugc-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
 | publisher | each approved post live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
-Hobblestow sells one kind of thing, so the team has one of the three functions for it, `story-video` for the stories and `ugc-video` for hands that show the bag.
+Hobblestow sells one kind of thing, so the team uses one page of `product-video`, the physical one. It also has `story-video` for the stories and `ugc-video` for hands that show the bag.
 
 One maker does the videos and the stills. Both come from the same few photos, need the same tools, and together fill less than one card a day. One person at the material list also sees when a picture was used before.
 
 ## First week
-Every idea names its video type, from the table in `physical-product-video`.
+Every idea names its video type, from the physical page of `product-video`.
 
 | Day | Post | Topic | Video type |
 |---|---|---|---|
@@ -63,7 +63,7 @@ In week 3 one video idea is a story, 24 seconds: a paper map rides to work in an
 
 ### Tuesday's script (made up)
 ```md
-# Script: detail, `physical-product-video`, `hero`, Reel, about 17 s
+# Script: detail, `product-video` (physical), `hero`, Reel, about 17 s
 Story: You believe the ride home is lost when the sky turns black, but the bag is waxed. Then the rain runs off it, and in the end only you are wet.
 Built like: `hands-on-details`, after https://www.tiktok.com/@owala/video/7525578854929321229
 Point: Rain runs off the bag, and mud wipes off.
@@ -100,6 +100,6 @@ Closing: Roll 18: which is yours? + hobblestow.example
 - **Not made:** "How the Roll 18 is made". The record says who sews it, but has no photos of the work. The card asks for three.
 
 ## The same play for other brands
-- **An app or files:** the icon family in [`digital-product-video`'s example](../../../../functions/digital-product-video/references/example.md) runs the same week, team and checks. Its videos show the real vector files and captures of the site.
-- **Work done for people:** the barber's shop in [`service-video`'s example](../../../../functions/service-video/references/example.md) shows its own phone clips, and only people who said yes.
-- **Both kinds:** a barber's shop that also sells its own pomade runs one campaign with `service-video` and `physical-product-video`. In a week with two video ideas, both are usually about the haircuts; the pomade gets every third idea.
+- **An app or files:** the icon family in [`product-video`'s digital example](../../../../functions/product-video/references/example-digital.md) runs the same week, team and checks. Its videos show the real vector files and captures of the site.
+- **Work done for people:** the barber's shop in [`product-video`'s service example](../../../../functions/product-video/references/example-service.md) shows its own phone clips, and only people who said yes.
+- **Both kinds:** a barber's shop that also sells its own pomade runs one campaign with the service and the physical page. In a week with two video ideas, both are usually about the haircuts; the pomade gets every third idea.

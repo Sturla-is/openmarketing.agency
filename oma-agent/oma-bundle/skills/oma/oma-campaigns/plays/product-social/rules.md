@@ -6,20 +6,19 @@ Channel rules: `channels/instagram.md`, `channels/youtube.md`, `channels/tiktok.
 People see the product, the app or its files, or the work being done, large and moving. They learn one true thing about it. Most videos are about one thing with a name, such as a new feature, a new product, or one product and one of its details. Now and then one is about the brand itself. No two feel like the same video. Each video is about something: a voice tells a small story or answers a question, and the product has its part in it ([About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice)). It opens in the first second, and its words on screen carry it without sound too. Now and then a story with a character makes them smile, and the product is what turns it. Each carousel answers one question. Videos and still posts alike take their form from what is rising now. A stranger gets something out of each one: a tip, a surprise, a laugh, a game, or something good to look at. No post could belong to another brand, no two videos in a row look alike, and nothing goes out that a person would call a slideshow.
 
 ## The function for each video
-What the video shows chooses the function. It says what is true to show, and holds recipes (video types) for a video without a trend or without a video tool.
+`product-video` makes the videos of what the brand sells. What the video shows chooses its page: the page says what is true to show, and holds recipes (video types) for a video without a trend or without a video tool.
 
-| It shows | Function | Material list from | Clean material for the standard tier |
+| It shows | Kind | Material list from | Clean material for the standard tier |
 |---|---|---|---|
-| Something people can hold | `physical-product-video` | The product photos and clips | 5 or more clean photos: the whole product, sharp, on a plain ground |
-| An app, files, templates, a course, a game | `digital-product-video` | The original files and captures of the real screens | 10 or more different things to show |
-| Work done for people | `service-video` | The business's own clips and photos | 5 or more sharp clips of its own, 5 seconds or longer, with 3 different views |
+| Something people can hold | `physical` | The product photos and clips | 5 or more clean photos: the whole product, sharp, on a plain ground |
+| An app, files, templates, a course, a game | `digital` | The original files and captures of the real screens | 10 or more different things to show |
+| Work done for people | `service` | The business's own clips and photos | 5 or more sharp clips of its own, 5 seconds or longer, with 3 different views |
 
-- A brand that sells one kind uses one of these functions. Give the team only the functions it needs.
-- A drawn story with a character uses a fourth function, `story-video`, for any of the three kinds: [Stories](#stories).
-- The video maker always gets `physical-product-video` as well: its scripts have the check, the music and the pictures of all photos and clips for all three.
+- A drawn story with a character uses another function, `story-video`, for any of the three kinds: [Stories](#stories).
+- Every video uses the scripts of `product-video`, whichever function or tool made it: the check, the music, and the pictures of all photos and clips.
 - A brand that sells two kinds stays one campaign with one week. The main seller gets at least two video ideas in three. One video never mixes two kinds.
 - **A connected video tool makes the whole film** when the limit holds its price: [Whole films](#whole-films). The function then gives the honesty rules, the music and the check. Without such a tool, its scenes make the film, with the recipe nearest to the trend.
-- **Every video takes the form of its trend.** The types in a function's table are recipes for making it, never a list to choose from. Still posts do the same: [Posts from trends](#posts-from-trends).
+- **Every video takes the form of its trend.** The types in a page's table are recipes for making it, never a list to choose from. Still posts do the same: [Posts from trends](#posts-from-trends).
 - **With a video tool: the trend, made by the tool.**
 - **Without a video tool, or with its limit used up, the video is still made from the trend,** as an explainer film that we make ourselves: a voice tells it, and the picture is the way that shows the payoff best: the brand's own clips, scenes from its photos, a drawing (`2d`) or a 3D model (`3d`), with moving words, made with the scenes or `cinetic`: [Choosing how it is made](../../references/video-types.md#choosing-how-it-is-made). With a tool, draw or model only when the trend itself is drawn or 3D, or the owner asks.
 
@@ -291,7 +290,7 @@ Cards for one video, always in this order. Use the ids from the `oma-campaign-pl
 
 ### 1. The script
 ```md
-# Script: <topic>, <function>, <the trend>, <format>, about <seconds> s
+# Script: <topic>, <function, with the kind for `product-video`>, <the trend>, <format>, about <seconds> s
 Trend: <its name in `trends.md`, its payoff, and the photo that can show it>
 Story: <___ wants, believes or asks ___, but ___. Then ___, and in the end ___>
 Built like: <the trend>, after <one to three links from trends.md, video-builds.md or the owner>
@@ -317,7 +316,7 @@ Closing: <one line> + <the site>
 - Every line is in the brand's voice (`brand-voice.md`), the first and the last above all.
 - One thought a beat, 34 characters at most. The words must make sense with the sound off.
 - "What happens" is an action: falls and bounces, changes colour, is wiped clean, is searched and found, is combed. "Slow zoom" and "photo with text" are not actions. **A change is large and people see it happen:** it is put on, poured, opened or swapped before the camera, not by a cut, unless the trend is the cut. A small thing, such as an earring, gets a close beat of its own.
-- Made without a video tool: read the function's recipe nearest to the trend (`references/types/<type>.md`) before writing the beats. Most recipes show only the beats: the story line and the spoken lines are yours to write. The opening is the trend's.
+- Made without a video tool: read the function's recipe nearest to the trend (`references/types/<kind>/<type>.md` in `product-video`) before writing the beats. Most recipes show only the beats: the story line and the spoken lines are yours to write. The opening is the trend's.
 - **The picture has to show what the words say.** Start from the material that exists, and write the words to it. A step without a picture gets a generated one or is left out.
 - Never describe panels, positions or sizes, except the free area in `Words at`. Names of pictures come from the material list.
 - Two beats in a row never show the same view, and the subject stays in one place for at most 3 changes, unless the trend keeps the frame still.
@@ -335,7 +334,7 @@ Closing: <one line> + <the site>
 2. Otherwise **make the voice first** from the `Spoken` lines, and check it with the transcript: [Making the voice](../../references/video-types.md#making-the-voice). A line that doesn't fit its beat goes back to the writer. Then load the function the script names and follow its steps. How to make each kind: [Making the video types](../../references/video-types.md), in the part for its source (`assets`, `clips`, `2d` or `3d`).
    - A beat that no picture shows goes back to the writer, for a generated picture or another beat.
    - Choose the track by its id, not by mood words, so you can see that it is not one of the last three. Take one without a credit line when there is a choice.
-3. Every video passes the same check, whatever made it: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg` in the `physical-product-video` scripts. A TikTok video uses the format `short`.
+3. Every video passes the same check, whatever made it: `check_video.py <video> --format reel|short --credits CREDITS.md --cover cover.jpg` in the `product-video` scripts. A TikTok video uses the format `short`.
 4. Make one video at a time. A FAIL line: change it and make it again, 3 rounds at most. Then block the card with the FAIL lines. Then check [the first two seconds](../../references/generated-video.md#the-first-two-seconds): something moves, the subject is clear, the opening is not much quieter than the rest, and the music goes on after it. A WARN line names a moment: look at it, then fix it or write on the card why it is right.
 5. Make the frame sheets from the finished file and look at each with `vision_analyze`:
    `ffmpeg -v error -y -i video.mp4 -vf "fps=2,scale=270:-2,tile=8x3" frames-%d.jpg`
@@ -501,7 +500,7 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 | A photo can't be cut out | Use it in a close view or as a whole photo, and ask for a clean one. |
 | A screen can't be captured | Ask the owner for it once, and take a trend that files can show meanwhile. |
 | A story, a `2d` or a `3d` film does not pass after two rounds | Make the trend from pictures or clips, or take another trend. Note it in the post log. |
-| No track downloads | `physical-product-video`, `references/sound.md`, "When a download fails". Never post without sound. |
+| No track downloads | `product-video`, `references/sound.md`, "When a download fails". Never post without sound. |
 | The check fails 3 times | Block the card with the FAIL lines. On Instagram, an image takes the slot; on YouTube, the slot stays empty. |
 | A file is too large for the preview | Shorten the video or use fewer scenes. Do not lower the quality. |
 | A music claim on YouTube | Send the owner `CREDITS.md`. Never promise that there are no claims. |
