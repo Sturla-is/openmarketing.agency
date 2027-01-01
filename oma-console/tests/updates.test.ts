@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { UpdateSettings } from "../components/settings/update-settings";
 import { readUpdates, updatesResponse } from "../lib/server/settings/apps-http";
 import { updateStarted } from "../lib/server/settings/settings-events";
-import { currentStep, rememberAnnounced, updateAnnounced, updateStatus, updateSteps, type UpdateStatus } from "../lib/settings/updates";
+import { currentStep, rememberAnnounced, updateAnnounced, updateStatus, updateSteps, type UpdateStatus, loadUpdatesAgain } from "../lib/settings/updates";
 
 // The sign-in proxy reaches `server-only` modules, which load only on the server under Next.js.
 const require = createRequire(import.meta.url);
@@ -115,4 +115,14 @@ test("every stage the host reports belongs to one step", () => {
   const stages = updateStatus.shape.operation.unwrap().shape.stage.options;
   assert.deepEqual([...stages].sort(), updateSteps.flatMap((step) => [...step.stages]).sort());
   assert.deepEqual(stages.map(currentStep), [0, 1, 2, 3, 3]);
+});
+
+test("after a version change the page loads again in place, at an address every release has, with its chat", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const loaded: string[] = [];
+  Object.assign(globalThis, { window: { location: { search: "?chat=abc", hash: "", replace: (to: string) => loaded.push(to) } } });
+  try { loadUpdatesAgain(); } finally {
+    if (before) Object.defineProperty(globalThis, "window", before); else Reflect.deleteProperty(globalThis, "window");
+  }
+  assert.deepEqual(loaded, ["/settings/updates?chat=abc"]);
 });

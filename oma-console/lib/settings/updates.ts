@@ -62,7 +62,10 @@ export async function fetchUpdates(change?: z.infer<typeof updateChange>): Promi
 }
 
 /**
- * Where the updates page loads itself again after the version may have changed: an older release has no /server/updates.
- * Every release answers this address, and newer ones lead on from it.
+ * Loads the updates page again after the version may have changed, in place and with its query: the chat beside it stays
+ * open. An older release has no /server/updates; every release answers /settings/updates, and newer ones lead on from it.
  */
-export const updatesAddress = "/settings/updates";
+export function loadUpdatesAgain() {
+  const { search, hash } = window.location;
+  window.location.replace("/settings/updates" + search + hash);
+}
