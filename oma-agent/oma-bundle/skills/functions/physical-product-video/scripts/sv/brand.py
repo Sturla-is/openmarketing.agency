@@ -51,14 +51,19 @@ class Brand:
 
 def wear(brand, folder):
     """Take the type set from the brand's look (`look.json`, made by brand-look), so that these scenes have the same
-    letters as every other video of the brand. The set `brand` keeps the brand's own font: the owner asked for it."""
+    letters as every other video of the brand. The set `brand` keeps the brand's own font: the owner asked for it.
+    A record without a logo also takes the look's: the name as the brand's own site sets it."""
     try:
-        chosen = json.loads((folder / "look.json").read_text(encoding="utf-8"))["type"]["set"]
+        look = json.loads((folder / "look.json").read_text(encoding="utf-8"))
+        chosen = look["type"]["set"]
     except (OSError, ValueError, KeyError, TypeError):
         raise NoBrand(f'There is no look.json with a type set in {folder}. Make it with brand-look, or leave "look" out.') from None
     if chosen not in TYPE_SETS and chosen != "brand":
         raise NoBrand(f'{folder / "look.json"} has the type set "{chosen}". Use one of: {", ".join(TYPE_SETS)}, brand.')
     brand.type_set = "" if chosen == "brand" else chosen
+    logo = (look.get("logo") or {}).get("on_light")
+    if not brand.mark and logo and (folder / logo).is_file():
+        brand.mark = folder / logo
 
 
 def rgb(color):
