@@ -312,6 +312,7 @@ On by default in every release that has a session image, and with the switch off
 | [`hermes_cli/oma_broker/`](hermes_cli/oma_broker/) | `python -m hermes_cli.oma_broker serve`, a separate process. It runs the listed `hermes` and `oma` commands for a session, holds the approvals and the audit log, and is the web proxy of every container. |
 | [`terminal_backends/session_origin.py`](terminal_backends/session_origin.py) | Which profile, chat, card and kind of turn a command belongs to. The broker's passes are made from it. |
 | [`terminal_backends/powershell.py`](terminal_backends/powershell.py), [`terminal_backends/sandbox_files.py`](terminal_backends/sandbox_files.py), [`tools/builtin/files/sandbox.py`](tools/builtin/files/sandbox.py) | Only OMA Desktop on Windows: a terminal backend whose commands are PowerShell 7 and that has no Bash. It reads and changes files through a helper in the sandbox, so the file tools, `execute_code`, saved results and scheduled scripts ask `files_of(env)` before they use a shell command. |
+| [`pm/packages.py`](pm/packages.py) (`rename_node_pipes`) | Node for Windows gets another name for its pipes, as the sandbox of OMA Desktop refuses the usual one. Its signature is removed, since it no longer holds. |
 | [`tools/browser_use_sandbox.py`](tools/browser_use_sandbox.py), [`browser/oma_container_browser.py`](browser/oma_container_browser.py) | `browser_exec` with a Chromium in the session's container. |
 
 **Upstream behaviour that changes while it is on**

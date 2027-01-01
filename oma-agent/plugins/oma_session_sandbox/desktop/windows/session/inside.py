@@ -1,7 +1,7 @@
 """The relay of a session, in its container: inside.py
 
 The session's programs reach two ports of it on 127.0.0.1, the broker's and the web proxy's. What they say goes over this
-program's input and output to OMA's process (``wire.py``), which alone can connect to those."""
+program's input and output to OMA's process (``wire.py``), which alone can connect to those. It also serves ``nothing.py``."""
 
 import asyncio
 import os
@@ -11,7 +11,8 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(__file__))
 
-import wire  # ty: ignore[unresolved-import]  # beside this file
+import nothing  # ty: ignore[unresolved-import]  # beside this file
+import wire  # ty: ignore[unresolved-import]
 
 DOORS = (b"broker", b"web proxy")
 
@@ -47,6 +48,8 @@ async def serve():
     doors = [asyncio.create_task(door(sock, name)) for sock, name in zip(socks, DOORS)]
     line.send(wire.HELLO, 0, " ".join(str(sock.getsockname()[1]) for sock in socks).encode())
     gone = asyncio.create_task(line.lost.wait())
+    if nothing.closed():
+        doors.append(asyncio.create_task(nothing.serve()))
     await asyncio.wait([gone, *doors], return_when=asyncio.FIRST_COMPLETED)
 
 

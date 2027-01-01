@@ -43,8 +43,12 @@ if sys.platform == "win32":
     from plugins.oma_session_sandbox.desktop.provider import DesktopProvider
     from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
     from plugins.oma_session_sandbox.desktop.windows import appcontainer
+    from plugins.oma_session_sandbox.desktop.windows.box import remove_folder
     from plugins.oma_session_sandbox.desktop.windows.launcher import WindowsLauncher
     from terminal_backends.process_registry import ProcessRegistry
+
+needs_nul = pytest.mark.skipif(sys.platform == "win32" and not appcontainer.nul_is_open(),
+                               reason="this version of Windows closes NUL to containers, and git can't start without it")
 
 high_fds, high_files = parts.high_fds, parts.high_files
 SECRET = mac_tests.SECRET
@@ -73,7 +77,8 @@ class Windows(mac_tests.Mac):
     def close(self) -> None:
         super().close()
         place = self.launcher.builder.place
-        shutil.rmtree(place.folder / "session-commands" / self.folder.name, ignore_errors=True)
+        for folder in (self.folder, place.folder / "session-commands" / self.folder.name):
+            remove_folder(folder)
         if DATA is None:
             appcontainer.no_letter(place.folder)  # else another run may use it too
 
@@ -152,6 +157,62 @@ def test_omas_own_programs_are_there(shell):
 def test_python_can_make_temporary_folders(shell):
     code, said = run(shell, "python -c 'import tempfile, pathlib; d = tempfile.mkdtemp(); p = pathlib.Path(d, \"x\"); p.write_text(\"in it\"); print(p.read_text(), d)'")
     assert code == 0 and said.startswith("in it ") and str(backend(shell)._box.temp) in real(shell, said.split(" ", 2)[2]), said
+
+
+_STARTS_OTHERS = """
+import asyncio, multiprocessing, os, subprocess, sys
+
+def square(number):
+    return number * number
+
+async def later():
+    made = await asyncio.create_subprocess_exec(sys.executable, "-c", "print('later')", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    return (await made.communicate())[0].decode().strip()
+
+if __name__ == "__main__":
+    asks = [sys.executable, "-c", "import sys; print(len(sys.stdin.read()))"]
+    print(subprocess.run(asks, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout.decode().strip())
+    with open(os.devnull, "w") as nothing:
+        print(nothing.write("gone"))
+    print(asyncio.run(later()))
+    with multiprocessing.Pool(2) as pool:
+        print(pool.map(square, [2, 3]))
+"""
+
+
+def test_python_starts_other_programs(shell):
+    (backend(shell)._box.temp / "starts.py").write_text(_STARTS_OTHERS)
+    code, said = run(shell, "python $env:TEMP/starts.py")
+    assert code == 0 and said.split("\n")[:4] == ["0", "4", "later", "[4, 9]"], said
+
+
+_NODE_STARTS_OTHERS = """
+const { execFileSync, fork, spawn } = require('child_process');
+if (process.send) { process.send('forked'); process.disconnect(); } else {
+  console.log(String(execFileSync(process.execPath, ['-p', '6 * 7'], { stdio: ['ignore', 'pipe', 'ignore'] })).trim());
+  spawn(process.execPath, ['-e', 'process.exit(3)'], { stdio: 'ignore' }).on('exit', code => {
+    console.log('ended', code);
+    fork(__filename).on('message', text => console.log(text));
+  });
+}
+"""
+
+
+def test_node_starts_other_programs(shell):
+    (backend(shell)._box.temp / "starts.js").write_text(_NODE_STARTS_OTHERS)
+    code, said = run(shell, "node $env:TEMP/starts.js")
+    assert code == 0 and said.split("\n")[:3] == ["42", "ended 3", "forked"], said
+
+
+def test_python_makes_an_environment_with_pip(shell):
+    code, said = run(shell, "python -m venv $env:TEMP/env; & $env:TEMP/env/Scripts/python.exe -m pip --version")
+    assert code == 0 and said.startswith("pip "), said
+
+
+def test_agents_hear_whether_nul_is_open(shell):
+    code, said = run(shell, "cmd /c 'echo x > NUL'")
+    assert (code == 0) == appcontainer.nul_is_open(), said
+    assert ("git and uv can't run" in DesktopProvider.env_description) != appcontainer.nul_is_open()
 
 
 def test_hermes_and_oma_reach_the_broker_with_the_commands_pass(windows, shell):
@@ -287,7 +348,7 @@ def test_nothing_of_this_computer_and_its_network_can_be_reached(windows, shell,
 def test_the_proxy_leads_to_no_local_address_either(windows, shell):
     before = len(windows.site.asked)
     hosts = ["127.0.0.1", "localhost", "192.168.1.1", "169.254.169.254"]
-    _, said = run(shell, "; ".join(f"curl.exe -sS --noproxy '' -m 5 -o NUL -w '%{{http_code}} ' http://{host}:{windows.site.port}/" for host in hosts))
+    _, said = run(shell, "; ".join(f"curl.exe -sS --noproxy '' -m 5 -o $env:TEMP/answer -w '%{{http_code}} ' http://{host}:{windows.site.port}/" for host in hosts))
     assert len(said.split()) == len(hosts) and set(said.split()) <= {"400", "403", "502"}, said
     assert len(windows.site.asked) == before
 
@@ -616,6 +677,7 @@ def test_a_collector_runs_in_a_session(sandboxed):
         env.cleanup()
 
 
+@needs_nul
 def test_git_works_in_a_session(shell):
     who = "; ".join(f"$env:GIT_{role}_{what}" + " = 'a@b.example'" for role in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL"))
     code, said = run(shell, who + "; git init -q repo; cd repo; 1 > a.txt; git add .; git commit -qm one; git switch -qc two; 2 > b.txt; "
@@ -657,7 +719,8 @@ def test_a_session_goes_on_after_the_broker_was_started_again(windows, shell):
 def test_nothing_is_left_of_a_session(windows):
     shell = windows.open("chat-3")
     folder = backend(shell)._box.folder
-    assert run(shell, "git init -q here 2>&1; 'x' > $env:TEMP/x; 'ok'")[1].strip().endswith("ok")
+    makes = "'y' > y; Set-ItemProperty y IsReadOnly $true; 'x' > $env:TEMP/x; 'ok'"  # git's files are read-only too
+    assert run(shell, makes)[1].strip().endswith("ok")
     shell.cleanup()
     assert not folder.exists()
     assert subprocess.run(["cmd", "/c", "exit 0"], check=False).returncode == 0

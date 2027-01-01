@@ -194,6 +194,6 @@ def serve(source, sink):
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "preload"))
-    import sitecustomize  # what Python does with files, as it works in a container
+    import sitecustomize  # ty: ignore[unresolved-import]  # what Python does with files, as it works in a container
 
     serve(sys.stdin.buffer, sys.stdout.buffer)

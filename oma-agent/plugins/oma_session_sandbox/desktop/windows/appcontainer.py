@@ -202,6 +202,18 @@ def allowed(path: str, name: str) -> bool:
         return any(has & _ONLY_BELOW == 0 and _Equal(sid, _sid(name)) for has, _, sid in _entries(acl))
 
 
+_EVERY_CONTAINER = "S-1-15-2-1"
+
+
+@functools.cache
+def nul_is_open() -> bool:
+    """Whether a container may use ``NUL``. Only the newest versions of Windows allow it, and git and uv can't start without."""
+    try:
+        return allowed("\\\\.\\NUL", _EVERY_CONTAINER)
+    except OSError:
+        return False
+
+
 @contextmanager
 def _alone() -> Iterator[None]:
     """One at a time for all of the person's programs: who writes a list while another one changes it undoes that change, and

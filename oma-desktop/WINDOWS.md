@@ -36,7 +36,12 @@ Good to know:
   `C:\Users`. The person sees the drive in Explorer while OMA runs.
 - **Variables that the person set in Windows can be read** by agents' commands, as Windows lets every program of an AppContainer read `HKEY_CURRENT_USER`. So a key that
   was put there with `setx` is not safe from them. What OMA itself knows is not there.
-- **Git** keeps the branches of new repositories in its newer way (`reftable`). To change one in the older way it looks at `C:\` itself. In a repository from elsewhere
+- **Git and uv don't run on most versions of Windows.** Windows closes the device `NUL` to containers there, and both need it to start. Windows 11 build 26300
+  (a preview) allows it, and there they work. The agent's prompt says which it is (`appcontainer.nul_is_open`). Python and Node get a `NUL` of the session's own
+  (`session/nothing.py`). Other programs that write to `NUL` fail.
+- **Named pipes** of a container have to be below `\\.\pipe\LOCAL\`. Python gets that from `session/preload`, and OMA's package manager changes the name in `node.exe`
+  (`rename_node_pipes` in `oma-agent/pm/packages.py`), which takes away the signature of that program.
+- **Git**, where it runs, keeps the branches of new repositories in its newer way (`reftable`). To change one in the older way it looks at `C:\` itself. In a repository from elsewhere
   `git refs migrate --ref-format=reftable` is needed once. Hooks don't run, as they need Bash.
 - **A skill's `.sh` script doesn't run.** That concerns the kits of `clip-make` and `screen-tutorial`, which also need the agents' browser.
 - **The first session** after a new version takes 10 to 30 seconds more: Windows notes the rights to some 50,000 files.

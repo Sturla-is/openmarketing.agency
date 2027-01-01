@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import shutil
@@ -30,6 +31,7 @@ from plugins.oma_session_sandbox.settings import SandboxError
 logger = logging.getLogger(__name__)
 
 _INSIDE = Path(__file__).with_name("session")
+_NODE_FIRST = "node.cjs"  # Node asks for each folder above what it loads, so it has to be on the drive
 _CLIENT = Path(__file__).parents[1] / "session"  # ``hermes`` and ``oma``, the same as on a Mac
 _TOOLS = ("python", "node", "npm", "pnpm", "ripgrep", "ffmpeg", "git")
 DRIVE, DRIVE_FOLDER = "OMA_DRIVE", "OMA_DRIVE_FOLDER"  # the session's letter for OMA's folder, and that folder's real name
@@ -198,6 +200,7 @@ class Builder:
         starter = python.parent / "Lib" / "site-packages" / "pip" / "_vendor" / "distlib" / "t64.exe"
         for name, code in (("hermes", run.format("hermes")), ("oma", run.format("oma")), ("python3", again)):
             _make_program(folder / f"{name}.exe", starter, self.place.inside(python), code)
+        _put(folder / _NODE_FIRST, (_INSIDE / "preload" / _NODE_FIRST).read_bytes())
         return folder
 
     # --- what a program finds
@@ -228,6 +231,7 @@ class Builder:
         lasting = next((Path(mount.path) for mount in opened.mounts if mount.write and Path(mount.path).name == "saves"), None)
         return {
             **bare, "PATH": os.pathsep.join(dict.fromkeys(places)), **web, "NODE_USE_ENV_PROXY": "1",
+            "NODE_OPTIONS": f"--require {json.dumps(inside(commands / _NODE_FIRST), ensure_ascii=False)}",
             **dict.fromkeys(trust, inside(self._settings.ca_file)), **({_SAVES: inside(lasting)} if lasting else {}),
             "NPM_CONFIG_PREFIX": inside(home / ".local"), "NPM_CONFIG_UPDATE_NOTIFIER": "false", "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PRODUCER_MAX_WORKERS": "2", BROKER_ADDRESS: f"127.0.0.1:{ports[0]}",
@@ -252,7 +256,11 @@ def _make_program(path: Path, starter: Path, python: str, code: str) -> None:
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w") as archive:
         archive.writestr(zipfile.ZipInfo("__main__.py"), code)  # always with the same date
-    whole = starter.read_bytes() + f'#!"{python}" -I -B\r\n'.encode() + packed.getvalue()
+    _put(path, starter.read_bytes() + f'#!"{python}" -I -B\r\n'.encode() + packed.getvalue())
+
+
+def _put(path: Path, whole: bytes) -> None:
+    """Write a file that other sessions may use just now, unless it is there already."""
     with suppress(FileNotFoundError):
         if path.read_bytes() == whole:
             return

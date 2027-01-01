@@ -1,4 +1,4 @@
-"""Every Python of a session on Windows loads this at its start, through ``PYTHONPATH``. In a container, four things of Python
+"""Every Python of a session on Windows loads this at its start, through ``PYTHONPATH``. In a container, five things of Python
 need another way:
 
 - A temporary folder gets mode 0o700, and on Windows that leaves only the person's own account a right to it. A program in a
@@ -7,6 +7,7 @@ need another way:
 - Most versions of Windows don't tell a container the real name of a file with its drive. They do tell where it is on the disk,
   and so where it is on the session's own drive. That is the answer here on every version.
 - Two programs can talk through a pipe with a name only when it is one of the container's own.
+- Most versions of Windows close ``NUL`` to containers. The session has one of its own (``nothing.py``).
 - A program that starts another Python may take ``PYTHONPATH`` away from it, as ``venv`` and ``pip`` do. It gets this file again.
 """
 
@@ -19,9 +20,10 @@ import _winapi
 _DRIVE, _FOLDER = os.environ.get("OMA_DRIVE", ""), os.environ.get("OMA_DRIVE_FOLDER", "")
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PIPES, _OWN = "\\\\.\\pipe\\", "\\\\.\\pipe\\LOCAL\\"
+_NOTHING = f"{_OWN}oma-nothing"
 _REFUSED = 5
 
-_mkdir, _final, _create_process = os.mkdir, ntpath._getfinalpathname, _winapi.CreateProcess
+_mkdir, _final, _create_process = os.mkdir, ntpath._getfinalpathname, _winapi.CreateProcess  # ty: ignore[unresolved-attribute]
 
 
 def mkdir(path, mode=0o777, *, dir_fd=None):
@@ -86,9 +88,13 @@ def create_process(program, words, process, thread, inherit, flags, environment,
     return _create_process(program, words, process, thread, inherit, flags, environment, *rest)
 
 
+try:
+    os.close(os.open("NUL", os.O_RDWR))
+except PermissionError:
+    os.devnull = ntpath.devnull = _NOTHING
 os.mkdir = mkdir  # ty: ignore[invalid-assignment]  # that is the point of all these
-ntpath._getfinalpathname = final_name
-_winapi.CreateProcess = create_process
+ntpath._getfinalpathname = final_name  # ty: ignore[unresolved-attribute]
+_winapi.CreateProcess = create_process  # ty: ignore[invalid-assignment]
 for _name in ("CreateNamedPipe", "CreateFile", "WaitNamedPipe"):
     setattr(_winapi, _name, _own_pipe(getattr(_winapi, _name)))
 

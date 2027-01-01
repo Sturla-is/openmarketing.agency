@@ -26,17 +26,33 @@ _MAC = ("a private sandbox of this session on the user's Mac (macOS: bash 3.2 an
 _WINDOWS = ("a private sandbox of this session on the user's Windows computer. Commands run in PowerShell 7, not in bash: write "
             "PowerShell ($env:NAME, Get-ChildItem, Select-String, $null, @'...'@ on lines of its own for long text; && and || work). "
             "There is no sed, awk, grep, head, tail, chmod, export or here-document (<<), and no bash, WSL or sudo. python, node, "
-            "npm, pnpm, uv, git, rg, ffmpeg and curl.exe are there. What a command sets in $env: and its folder stay for the next "
+            "npm, pnpm, {programs} What a command sets in $env: and its folder stay for the next "
             "one, variables and functions don't. Examples in skills are for bash: write them in PowerShell. A skill's .sh file can't run. "
-            "git's hooks can't either. Your work folders are also on the drive $env:OMA_DRIVE, where commands see them: both names "
+            "{hooks}Your work folders are also on the drive $env:OMA_DRIVE, where commands see them: both names "
             "of a path work. Put temporary files in $env:TEMP. The user's own files, programs and network are closed. A server can "
             "listen on 127.0.0.1")
+_WITH_NUL = {"{programs}": "uv, git, rg, ffmpeg and curl.exe are there.", "{hooks}": "git's hooks can't either. "}
+_WITHOUT_NUL = {"{programs}": "rg, ffmpeg and curl.exe are there. git and uv can't run: this version of Windows closes the NUL device to "
+                              "sandboxes, and they need it. So don't try them, and don't write to NUL: send to $null what nobody "
+                              "needs. For Python packages make an environment with python -m venv and use its pip. Get a repository "
+                              "from the web as a zip file.", "{hooks}": ""}
+
+
+def _description() -> str:
+    if os_family() != "win32":
+        return _MAC
+    from plugins.oma_session_sandbox.desktop.windows.appcontainer import nul_is_open  # health: allow PLC0415 -- only Windows can load it
+
+    text = _WINDOWS
+    for name, words in (_WITH_NUL if nul_is_open() else _WITHOUT_NUL).items():
+        text = text.replace(name, words)
+    return text
 
 
 class DesktopProvider(SessionProvider):
     display_name = "OMA session sandbox"
     default_cwd = "/"  # no session can work there, so each starts in its own work folder
-    env_description = _WINDOWS if os_family() == "win32" else _MAC
+    env_description = _description()
     env_probe = "$PSVersionTable.OS; whoami; pwd" if os_family() == "win32" else ""
 
     @property
