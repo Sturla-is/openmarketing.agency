@@ -2432,14 +2432,17 @@ def test_product_social_has_one_recipe_a_tool_and_limits_for_generated_pictures(
 
     recipe = (folder / "rules.md").read_text(encoding="utf-8").split("### Generated pictures and clips\n")[1].split("\n## ")[0]
     card = (skills / "oma/oma-onboarding/references/cards/campaign.md").read_text(encoding="utf-8")
-    assert "`gemini`" in recipe and "`gemini`" in card and integration_catalog()["gemini"]["instant"] is True
+    assert "`gemini`" in recipe and integration_catalog()["gemini"]["instant"] is True
+    # Gemini costs the owner money, so nothing but their own pick brings it in.
+    assert "**Gemini only when the owner picked it for pictures,**" in recipe and "GEMINI_GENERATE_VIDEOS" not in recipe
+    assert "leave `gemini` out of the integrations" in card
     readers = [campaigns / "references/video-types.md",
                *(skills / "functions" / name / "SKILL.md" for name in ("physical-product-video", "digital-product-video", "service-video"))]
     assert all("rules.md#generated-pictures-and-clips" in reader.read_text(encoding="utf-8") for reader in readers)
 
 
 def test_product_social_never_waits_for_a_video_tool_nobody_connected_and_caps_what_one_may_spend():
-    """One that is connected makes the videos and Gemini is the fallback. The product is copied from its real photos."""
+    """One that is connected makes the videos. The product is copied from its real photos."""
     import hermes_yaml as yaml
 
     campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
@@ -2449,7 +2452,7 @@ def test_product_social_never_waits_for_a_video_tool_nobody_connected_and_caps_w
     assert group["needed"] == "none" and "gemini" not in group["integrations"]
     assert set(group["integrations"]) <= integration_catalog().keys()
     recipe = (folder / "rules.md").read_text(encoding="utf-8").split("### Generated pictures and clips\n")[1].split("\n## ")[0]
-    assert "**A connected video tool makes the videos.**" in recipe and "when no video tool is connected" in recipe
+    assert "**A connected video tool makes the videos.**" in recipe and "nothing waits for one that isn't connected" in recipe
     films = recipe.split("### Whole films\n")[1]
     assert "generated-video.md#the-whole-film-in-one-job" in films and "The product is copied, never invented." in films
     jobs = play["limits"]["max_paid_jobs_per_whole_film"]

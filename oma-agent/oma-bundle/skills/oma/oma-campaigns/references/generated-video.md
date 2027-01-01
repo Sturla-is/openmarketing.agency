@@ -4,7 +4,7 @@ How to make a clip with Seedance or Kling, through the tool the owner connected.
 
 - **When the budget holds it, the tool makes the whole film,** from the first second to the last, with its voice, music and effects: [The whole film in one job](#the-whole-film-in-one-job). Short takes with photos between them are the fallback. The logo, the words on screen and the last card [go on after filming](#logo-words-and-card-go-on-in-the-finish).
 - **One take is one paid job,** whether it is a whole film or one shot. Open the tool's schema before the first call, and use only the names it shows.
-- What the tool may show in `product-social`, and what `gemini` does there: [its rules](../plays/product-social/rules.md#whole-films).
+- What the tool may show in `product-social`: [its rules](../plays/product-social/rules.md#whole-films).
 
 ## Which connection
 Use only what is connected in this campaign, and not a tool that the owner picked for pictures only. With more than one, take the first line that fits:
@@ -216,7 +216,7 @@ Most people leave here, so look and measure on the finished `video.mp4`:
 | A presenter speaks, same face and voice | Seedance 2.5 with character still, product photos and voice sample | Kling 4.0 with the same references |
 | Hands use the product | Seedance 2.5 with product photos | Kling 4.5 Preview on fal, or Kling 4.0 |
 | It must start on the real photo | Kling from a first picture | Seedance from a first picture |
-| Life around the product | Seedance from text, 9:16 | Kling; `gemini` in `product-social` when no video tool is connected |
+| Life around the product | Seedance from text, 9:16 | Kling |
 | Close detail, label, small print | **No model.** The real photo | The real clip |
 
 - This order is our starting point, not a test result. Follow the campaign's own take ledger once it has one.
