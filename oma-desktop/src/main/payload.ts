@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, existsSync, readFileSync } from 'node:fs';
 import { cp, mkdir, rename, rm } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, sep } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { readJson } from '../shared/files';
@@ -78,9 +78,22 @@ async function copyOnce(from: string, to: string, signal: AbortSignal) {
   await again(() => rename(half, to), process.platform === 'win32' ? 40 : 0);
 }
 
+const agentCopy = (payload: Payload, at: Layout) => join(at.agentReleases, versionOf(payload));
+
+/**
+ * The payload as the agent finds it in its copy, for a system that lets only the app's own programs run what is in the app. Windows
+ * does that with a package from the Store, and the agent's programs don't count as the app's, as they run from the copy.
+ */
+export function inAgentCopy(payload: Payload, at: Layout): Payload {
+  const copy = agentCopy(payload, at), moved = (path: string) => path.startsWith(payload.agent + sep) ? join(copy, path.slice(payload.agent.length)) : path;
+  const { path, node, shell, ca, sessionFiles, tools } = payload;
+  return { ...payload, node: moved(node), path: path?.split(delimiter).map(moved).join(delimiter), shell: shell && moved(shell), ca: ca && moved(ca),
+    sessionFiles: sessionFiles && moved(sessionFiles), tools: tools?.map(moved) };
+}
+
 /** `signal`: OMA quits. On Windows the copies then stop. */
 export async function installCopies(payload: Payload, at: Layout, signal: AbortSignal) {
-  const version = versionOf(payload), agentDir = join(at.agentReleases, version), consoleDir = join(at.consoleReleases, version);
+  const agentDir = agentCopy(payload, at), consoleDir = join(at.consoleReleases, versionOf(payload));
   for (const folder of [at.agentReleases, at.consoleReleases]) await mkdir(folder, { recursive: true, mode: 0o700 });
   await Promise.all([copyOnce(payload.agent, agentDir, signal), copyOnce(payload.console, consoleDir, signal)]);
   return { agentDir, consoleDir };

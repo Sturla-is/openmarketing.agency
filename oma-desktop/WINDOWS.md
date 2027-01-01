@@ -39,6 +39,9 @@ Good to know:
 - **Git and uv don't run on most versions of Windows.** Windows closes the device `NUL` to containers there, and both need it to start. Windows 11 build 26300
   (a preview) allows it, and there they work. The agent's prompt says which it is (`appcontainer.nul_is_open`). Python and Node get a `NUL` of the session's own
   (`session/nothing.py`). Other programs that write to `NUL` fail.
+- **PowerShell and the session's files go with the agent** (`agent/desktop` in the payload), so they are in OMA's folder and not in the Store's package. Windows
+  lets only the package's own programs run what is in there. The agent's programs run from OMA's folder, so they don't count as those
+  (`inAgentCopy` in `src/main/payload.ts`).
 - **Named pipes** of a container have to be below `\\.\pipe\LOCAL\`. Python gets that from `session/preload`, and OMA's package manager changes the name in `node.exe`
   (`rename_node_pipes` in `oma-agent/pm/packages.py`), which takes away the signature of that program.
 - **Git**, where it runs, keeps the branches of new repositories in its newer way (`reftable`). To change one in the older way it looks at `C:\` itself. In a repository from elsewhere

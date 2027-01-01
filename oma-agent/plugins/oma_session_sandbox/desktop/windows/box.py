@@ -163,7 +163,7 @@ class Builder:
         return [*names, *self._readable(self._settings.runtime.parent, self.place.give_programs)]
 
     def _readable(self, path: Path, give: Callable[[Path], tuple[str, ...]]) -> tuple[str, ...]:
-        """In the folder of an app from the Store nobody can give rights, and there every program of the app may read."""
+        """In ``Program Files`` only an administrator can give rights, and there every container may read already."""
         try:
             return give(path)
         except PermissionError:
