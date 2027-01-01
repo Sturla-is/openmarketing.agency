@@ -33,5 +33,5 @@ describe.skipIf(process.platform !== 'win32')('the access list of a folder', () 
     expect(isPrivateList(list('LA'), administrator)).toBe(true);
     expect(nameInLists('S-1-5-21-1-2-3-1001')).toBe('S-1-5-21-1-2-3-1001');
     expect(isPrivateList(list('LA'), 'S-1-5-21-1-2-3-1001')).toBe(false);
-  });
+  }, 60_000); // the first start of PowerShell on a new computer is slow
 });
