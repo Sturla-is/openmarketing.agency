@@ -173,6 +173,8 @@ Press Ctrl+C to stop `make dev` or `oma dev`. For an installed stack, use `oma s
 
 ### Optional Camofox
 
+Plan for 8 GB of memory or more. One browser serves all agents: it uses about 0.9 GB with one page open, 1.4 GB with three and 2.6 GB with six. Past its limit (4 GB where Docker has the memory of an 8 GB machine, 3 GB on a smaller one) Camofox restarts the browser, which closes every agent's pages. OMA closes a campaign agent's pages when its task ends, unless the task is blocked. On a 4 GB server, leave Camofox off or run few campaigns at once.
+
 You can enable or disable Camofox from **Settings → Agents** or the first **Set up your agents** screen in a native installation. The Console shows host progress while the agent profiles are synced. The CLI commands below manage the same setting.
 
 Camofox is off by default. The CLI uses a digest-pinned image and publishes its port on host loopback only (default `9377`). Enabling it installs the Hermes Camofox plugin where missing, enables the toolset, and writes the managed endpoint and key privately for eligible `default`, `maintenance`, and installed campaign agents. It also updates the saved OMA agent records so a later sync keeps the tool setting. Agents can opt out via `agent.disabled_toolsets: [camofox]`. The Console never receives the key.
@@ -183,7 +185,7 @@ oma start camofox
 oma camofox status
 ```
 
-`oma camofox disable` stops the service, removes the managed URL and key from agent profiles, removes `camofox` from their enabled toolsets, and disables the plugin without uninstalling it. Both commands leave separately configured endpoints and the built-in `browser` toolset alone. Re-running either command reconciles installed agents without applying unrelated saved edits. `oma stop camofox` is temporary and does not change agent settings.
+`oma camofox disable` stops the service, removes the managed URL and key from agent profiles, removes `camofox` from their enabled toolsets, and disables the plugin without uninstalling it. Both commands leave separately configured endpoints alone. While Camofox is set up for an agent, it is that agent's only browser: the built-in `browser` tools stay in its saved toolsets but aren't loaded, and come back when Camofox is off. They stay loaded for an agent that uses the owner's own Chrome profile, a CDP address or a cloud browser. Re-running either command reconciles installed agents without applying unrelated saved edits. `oma stop camofox` is temporary and does not change agent settings.
 
 ## Release
 
