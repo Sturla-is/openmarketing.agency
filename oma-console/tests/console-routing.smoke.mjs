@@ -208,6 +208,7 @@ try {
   await assertPage("/settings", 'href="/settings/hosting"', headers);
   await assertPage("/channels", 'aria-current="page" href="/channels"', headers);
   await assertRedirect("/settings/channels", "/channels", headers);
+  await assertRedirect("/settings/passwords", "/approvals", headers);
   await assertPage("/settings/hosting", 'aria-current="page" href="/settings/hosting"', headers);
   await assertRedirect("/settings/console", "/settings/hosting", headers);
   const channelsPath = "/api/workspace/channels";

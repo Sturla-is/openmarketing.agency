@@ -18,7 +18,8 @@ import "./incidents.css";
 export const metadata = { title: "Incidents" };
 
 type Props = PageProps<"/incidents">;
-type Selection = { state?: string; cursor?: string; incident?: string; discussion?: string };
+/** `chat` is the thread open in the chat beside the page: every link here keeps it. */
+type Selection = { state?: string; cursor?: string; incident?: string; discussion?: string; chat?: string };
 
 function href(selection: Selection, anchor?: string) {
   const params = new URLSearchParams();
@@ -43,7 +44,7 @@ async function Journal({ selection, chat }: { selection: Selection; chat: boolea
   return <section className="inc-card inc-journal" aria-labelledby="host-incidents-title">
     <div className="inc-card-top"><h2 id="host-incidents-title">Host incidents</h2>
       <nav className="inc-filter" aria-label="Filter incidents by health">
-        {filters.map(({ state, label }) => <Link key={label} href={href({ discussion: selection.discussion, state })}
+        {filters.map(({ state, label }) => <Link key={label} href={href({ chat: selection.chat, discussion: selection.discussion, state })}
           aria-current={selection.state === state ? "page" : undefined}>{label}{count(state) > 0 && <small>{count(state)}</small>}</Link>)}
       </nav>
     </div>
@@ -91,6 +92,7 @@ async function SignedInIncidents({ searchParams }: Props) {
   const selection = {
     state: incidentState.safeParse(query.state).data, cursor: incidentCursor.safeParse(query.cursor).data,
     incident: incidentId.safeParse(query.incident).data, discussion: incidentId.safeParse(query.discussion).data,
+    chat: typeof query.chat === "string" ? query.chat : undefined,
   };
   // The Maintenance chat is offered only while the host assigns incidents to the Maintenance agent.
   const maintenance = await readMaintenance();
