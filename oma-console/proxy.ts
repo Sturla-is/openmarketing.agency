@@ -123,6 +123,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } else if (pathname === "/settings/backups") {
     // Backups joined Updates on one page.
     response = NextResponse.redirect(new URL(`/settings/updates${request.nextUrl.search}`, request.url));
+  } else if (pathname === "/settings/passwords") {
+    // The Passwords page is gone; the sign-ins OMA made are shown with their listing in Approvals.
+    response = NextResponse.redirect(new URL("/approvals", request.url));
   } else if (pathname === "/settings/channels") {
     // Messaging (/channels) was once a tab at /settings/channels; old links (and agent messages) still land there.
     response = NextResponse.redirect(new URL(`/channels${request.nextUrl.search}`, request.url));

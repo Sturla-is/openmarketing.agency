@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { CalmSea, IncidentDetails, IncidentRow, MaintenanceTasksPanel } from "@/components/settings/incidents-view";
 import { MaintenanceChat } from "@/components/chat/maintenance-chat";
+import { IncidentLink } from "@/components/settings/incident-link";
 import { MaintenanceToggle } from "@/components/settings/maintenance-toggle";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import { requireUser } from "@/lib/auth/dal";
@@ -43,8 +43,8 @@ async function Journal({ selection, chat }: { selection: Selection; chat: boolea
   return <section className="inc-card inc-journal" aria-labelledby="host-incidents-title">
     <div className="inc-card-top"><h2 id="host-incidents-title">Host incidents</h2>
       <nav className="inc-filter" aria-label="Filter incidents by health">
-        {filters.map(({ state, label }) => <Link key={label} href={href({ discussion: selection.discussion, state })}
-          aria-current={selection.state === state ? "page" : undefined}>{label}{count(state) > 0 && <small>{count(state)}</small>}</Link>)}
+        {filters.map(({ state, label }) => <IncidentLink key={label} href={href({ discussion: selection.discussion, state })}
+          aria-current={selection.state === state ? "page" : undefined}>{label}{count(state) > 0 && <small>{count(state)}</small>}</IncidentLink>)}
       </nav>
     </div>
     {!page ? <HostUnavailable /> : <>
@@ -56,8 +56,8 @@ async function Journal({ selection, chat }: { selection: Selection; chat: boolea
             discussHref={chat ? href({ ...selection, discussion: incident.id }, "maintenance-chat") : undefined} />)}
         </ul>}
       {(selection.cursor || page.next_cursor) && <nav className="inc-actions" aria-label="Incident pages">
-        {selection.cursor && <Link className="inc-soft" href={href({ ...selection, cursor: undefined })}>First page</Link>}
-        {page.next_cursor && <Link className="inc-soft" href={href({ ...selection, cursor: page.next_cursor, incident: undefined })}>Next page</Link>}
+        {selection.cursor && <IncidentLink className="inc-soft" href={href({ ...selection, cursor: undefined })}>First page</IncidentLink>}
+        {page.next_cursor && <IncidentLink className="inc-soft" href={href({ ...selection, cursor: page.next_cursor, incident: undefined })}>Next page</IncidentLink>}
       </nav>}
     </>}
   </section>;
@@ -67,7 +67,7 @@ async function Detail({ id, selection, chat }: { id: string; selection: Selectio
   const result = await readIncident(id).then((incident) => ({ incident }), (error: unknown) => ({ missing: error instanceof ApiError && error.status === 404 }));
   return <section className="inc-card inc-detail" id="incident-detail" aria-labelledby="incident-detail-title">
     <div className="inc-card-top"><h2 id="incident-detail-title">Incident details</h2>
-      <Link className="inc-link" href={href({ ...selection, incident: undefined })}>Close details</Link>
+      <IncidentLink className="inc-link" href={href({ ...selection, incident: undefined })}>Close details</IncidentLink>
     </div>
     {"incident" in result ? <IncidentDetails incident={result.incident}
       discussHref={chat ? href({ ...selection, discussion: result.incident.id }, "maintenance-chat") : undefined} />
