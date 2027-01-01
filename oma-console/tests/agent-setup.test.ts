@@ -232,7 +232,7 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
   assert.equal(tried.length, 1);
   for (const code of ["model", "composio"]) {
     ready = { status: 200, body: { problem: { code, message: "The key was not accepted." } } };
-    assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced, error: "The key was not accepted." });
+    assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced, error: "The key was not accepted.", unconfirmed: true });
   }
   // Only a clear yes finishes the setup: not a silent provider, an agent that fails, one too old to check, or an answer that says nothing.
   for (const [status, body, error] of [
