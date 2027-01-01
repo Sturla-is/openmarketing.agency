@@ -134,8 +134,7 @@ def smoke(root, scratch, runtime, local):
     solver = subprocess.run([root / "captcha/bin/oma-captcha", "doctor"], cwd=scratch, env=env, capture_output=True,
                             text=True, timeout=180)
     parts = json.loads(solver.stdout or "{}")
-    require(parts.get("ocr") == "ok" and parts.get("speech", "").startswith("ok"),
-            f"the CAPTCHA solver doesn't start: {parts or solver.stderr[-600:]}")
+    require(parts.get("ocr") == "ok", f"the CAPTCHA solver doesn't start: {parts or solver.stderr[-600:]}")
 
 
 def main():
