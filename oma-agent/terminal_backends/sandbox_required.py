@@ -9,6 +9,7 @@ from __future__ import annotations
 import functools
 import inspect
 import os
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -34,6 +35,11 @@ def desktop() -> bool:
     """Whether the sandbox is OMA Desktop's own. It has no off: the app forgetting ``OMA_SESSION_SANDBOX`` must not mean
     that commands run on the user's computer."""
     return _launched_with(ENV_SANDBOX) == DESKTOP
+
+
+def powershell() -> bool:
+    """Whether the sandbox's commands are PowerShell and it has no Bash: in OMA Desktop on Windows."""
+    return sys.platform == "win32" and desktop()
 
 
 def _launched_with(name: str) -> str | None:
