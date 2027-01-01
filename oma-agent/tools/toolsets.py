@@ -21,6 +21,7 @@ from hermes_cli.toolset_scope import (
     _TOOLSET_PLATFORM_RESTRICTIONS, toolset_allowed_for_platform as _toolset_allowed_for_platform)
 from hermes_cli.toolset_validation import parse_platform_toolsets_value
 from tools.registry import registry as tool_registry
+from utils import is_truthy_value
 
 logger = logging.getLogger(__name__)
 
@@ -658,6 +659,26 @@ def _apply_toolset_selection(tools: set, names: list[str], quiet_mode: bool, *, 
         tools.add("browser_vault")
 
 
+def _without_second_browser(tools: set, selected: list[str], disabled: list[str]) -> set:
+    """*tools* without the CDP browser's own when a plugin browser (Camofox) that is set up does the browsing.
+
+    With both, the agent picks one each time, and only the plugin browser keeps its sign-ins and passes most bot checks.
+    Decided here and not in a saved toolset list, so the CDP browser is back as soon as the plugin one is turned off. It
+    also stays for whoever chose it: their own Chrome profile, a CDP address, or a browser provider."""
+    others = [name for name in _page_browser_toolsets().intersection(selected).difference(disabled)
+              if tool_registry.is_toolset_available(name)]
+    if not others:
+        return tools
+    from browser.session_cdp import get_cdp_override_raw
+    from browser.session_cloud import browser_cfg, get_cloud_provider, use_real_profile
+
+    provider = browser_cfg("cloud_provider", "", lambda value: str(value or "").strip().lower())
+    if (use_real_profile() or get_cdp_override_raw() or browser_cfg("use_gateway", False, is_truthy_value)
+            or provider not in ("", "local", *others) or get_cloud_provider() is not None):
+        return tools
+    return tools - (set(resolve_toolset("browser")) - {"browser_vault"})
+
+
 def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets: Optional[list[str]], quiet_mode: bool) -> set:
     """Tool names requested by the toolset selection (before check_fn filtering)."""
     tools: set = set()
@@ -670,9 +691,11 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
             enabled.append("kanban")
         _apply_toolset_selection(tools, enabled, quiet_mode, disable=False)
     else:
-        for ts_name in get_all_toolsets():
+        enabled = list(get_all_toolsets())
+        for ts_name in enabled:
             if ts_name not in TOOLSET_SESSION_PLATFORMS:
                 tools.update(resolve_toolset(ts_name))
+    tools = _without_second_browser(tools, enabled, disabled_toolsets or [])
     # Disabled toolsets are always subtracted LAST, so a tool in a disabled
     # toolset is stripped even when a composite (hermes-cli) re-enables it.
     # This ensures that even if a composite toolset (like hermes-cli) is enabled, any tools belonging to a

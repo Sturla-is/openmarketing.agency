@@ -1,4 +1,4 @@
-"""The social post gates (x-post, x-thread, linkedin-post, linkedin-carousel, comment-reply share one gates.py)."""
+"""The social post gates (x-post, x-thread, linkedin-post, linkedin-carousel, comment-reply, post-comment share one gates.py)."""
 
 import hashlib
 import importlib.util
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 FUNCTIONS = Path(__file__).resolve().parents[2] / "oma-bundle" / "skills" / "functions"
-COPIES = [FUNCTIONS / f / "scripts" / "gates.py" for f in ("x-post", "x-thread", "linkedin-post", "linkedin-carousel", "comment-reply")]
+COPIES = [FUNCTIONS / f / "scripts" / "gates.py" for f in ("x-post", "x-thread", "linkedin-post", "linkedin-carousel", "comment-reply", "post-comment")]
 
 
 def _load():

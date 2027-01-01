@@ -18,6 +18,7 @@ import json
 import os
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -231,8 +232,8 @@ class _Camofox:
 
     _asked = ""
 
-    def __init__(self, home: Path, campaign_id: str):
-        profile = _publisher_profile(home, campaign_id)
+    def __init__(self, home: Path, campaign_id: str, profile: Path | None = None):
+        profile = profile or _publisher_profile(home, campaign_id)
         saved = load_env_file(profile / ".env")
         try:
             config = read_mapping(profile / "config.yaml")
@@ -300,12 +301,22 @@ class _Camofox:
 
     def close_tabs_except(self, sites: set[str]) -> int:
         """Close the session's tabs on any other site; the number closed."""
+        def elsewhere(tab: dict) -> bool:
+            host = urlsplit(str(tab.get("url", ""))).hostname or ""
+            return not any(_same_site(host, site) for site in sites)
+
+        return self._close_tabs(elsewhere)
+
+    def close_tabs_of(self, run: str) -> int:
+        """Close the tabs that one run of the agent opened; the number closed."""
+        return self._close_tabs(lambda tab: tab.get("listItemId") == run)
+
+    def _close_tabs(self, finished: Callable[[dict], bool]) -> int:
         if self._state() in ("opening", "open", "closing"):
             return 0  # the person may be signing in on another site right now, or the pages are on their way back
         closed = 0
         for tab in self._tabs():
-            host = urlsplit(str(tab.get("url", ""))).hostname or ""
-            if tab.get("tabId") and not any(_same_site(host, site) for site in sites):
+            if tab.get("tabId") and finished(tab):
                 self._call("DELETE", f"/tabs/{tab['tabId']}", params={"userId": self._user})
                 closed += 1
         return closed
@@ -402,6 +413,31 @@ def close_finished_tabs(home: Path, campaign_id: str, keep: set[str]) -> int:
     try:
         with _Camofox(home, campaign_id) as browser:
             return browser.close_tabs_except(keep)
+    except (LiveBrowserError, OSError, TimeoutError, ValueError):
+        return 0
+
+
+def close_run_tabs(profile: Path, task_id: str, card_id: str = "") -> int:
+    """Close the tabs a campaign role's run opened, once that run is over; the number closed. Best effort: 0 on failure.
+
+    A role keeps one Camofox session for its sign-ins, so its tabs outlive the run that opened them. No later run uses
+    them, and until Camofox closes them as idle they fill the memory past which it restarts and closes every role's tabs.
+    A card that is blocked or in review keeps its page: a person may work in it, or its next run goes on there.
+    """
+    if card_id:
+        from hermes_cli import kanban_db
+        from hermes_cli.kanban_db_connect import connect_closing
+
+        try:
+            with connect_closing() as conn:
+                card = kanban_db.get_task(conn, card_id)
+        except (OSError, ValueError, sqlite3.Error):
+            return 0
+        if card is None or card.status in ("blocked", "review"):
+            return 0
+    try:
+        with _Camofox(profile.parent.parent, profile.name.partition("__")[0], profile) as browser:
+            return browser.close_tabs_of(f"task_{task_id[:16]}")  # the Camofox plugin's name for the run
     except (LiveBrowserError, OSError, TimeoutError, ValueError):
         return 0
 

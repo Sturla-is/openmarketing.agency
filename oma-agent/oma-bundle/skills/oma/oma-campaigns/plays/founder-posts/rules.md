@@ -5,7 +5,7 @@ Each week the founder gives five minutes of real material: what shipped, one num
 
 ## Rhythm
 1. Intake, weekly (orchestrator): ask the founder the four intake questions, and read the changelog, docs and product numbers since last week. Read public numbers (stars, downloads, releases) from their source that day. Save each answer as a material item with an id, a kind, a source and a permission flag. When the page reader cannot open a page, read it with the terminal (`curl`) or the GitHub releases API; never plan a week without this read.
-   The founder's own past posts are voice samples, not material. A fact that only a past post holds was already posted on that account on that post's date, so the 14-day rule applies to it; a post on it after that says something the old post did not.
+   The founder's own past posts are voice samples, not material. A fact that only a past post holds was already posted on that account on that post's date, so the repeat rule (see "The plan") applies to it; a post on it after that says something the old post did not.
 2. Plan (orchestrator): the week's jobs and themes follow from the intake and the review. Reserve posts only for the next 3 days, as planned posts (the `oma-campaign-planning` skill). The day before the founder approves, OMA's planning card asks for the row of each post of that approval, and all of them are made together: account, function and version, job, angle, material ids, the page its link opens (or no link), go-live time. Read the calendar first and keep the spacing limits. The first week starts on the start day: its first post goes live in the first good slot at least 12 hours after the start (time for the founder to approve), and the rest of the opening batch within the next 3 days. The usual weekday pattern starts the week after. A platform that joins the campaign later gets the same start: its profile update with the tracked link (see "The intake"), its first posts within 3 days, and its first launch post with a link. Never move the opening batch to the usual weekday slots: OMA refuses a first post later than its opening window after the start (`OMA_FIRST_POST_MAX_DAYS`, 7 days by default).
 3. Make (writer, designer), right after a post is planned: call the pinned function for each row (see "Calling a function"). Save the pick as an OMA publication with the second draft attached.
 4. Approve (founder), under the campaign's OMA approval mode: by default a few minutes a day, where Approvals shows the next day's posts together. OMA keeps each edit the founder makes, and the writer reads the edits before the next draft (see "The founder's voice").
@@ -20,7 +20,7 @@ These four jobs (intake, comment desk, daily read, Monday review) are the campai
 1. What did you ship or change this week? (A link to the changelog entry, a screenshot or a clip is enough.)
 2. One private number from this week, and may we publish it? (Revenue, customers, signups, time saved, a cost.) Never ask about public numbers such as stars, downloads or followers: OMA reads those itself.
 3. One moment: a customer conversation, a mistake, a decision, something that surprised you. When, where, who, and may we name them?
-4. One opinion you hold about your market or your work, and why.
+4. One opinion you hold about your market or your work, and why. It does not have to be about the product.
 
 The founder can answer in a voice note or a few lines. A missing answer is fine: that week the plan uses product material and one story from the first interview. Never fill a gap with an invented story, customer or number.
 
@@ -33,7 +33,7 @@ The `questions` of a week:
  {"label": "May we publish that number?", "type": "yes_no", "optional": true},
  {"label": "One moment: a customer talk, a mistake, a decision", "hint": "When, where, who", "optional": true},
  {"label": "May we name the people in it?", "type": "yes_no", "optional": true},
- {"label": "One opinion you hold about your market, and why", "optional": true}]
+ {"label": "One opinion you hold about your market or your work, and why", "hint": "It does not have to be about your product. More than one is welcome", "optional": true}]
 ```
 
 Never put a founder question only in a note, a card comment or a file. Do not wait for the card: plan from product material, and an answer that comes later feeds the next post to plan. This card is not an access request.
@@ -46,12 +46,14 @@ A second card, next to the first intake, asks what stays true for months. Title 
  {"label": "What did you believe about your market that you no longer believe?", "hint": "And what changed your mind", "optional": true},
  {"label": "Which story about the product do you tell most often in person?", "hint": "When, where, who", "optional": true},
  {"label": "May we name the people in these stories?", "type": "yes_no", "optional": true},
+ {"label": "Which topics besides your product do you want to be known for?", "hint": "Such as hiring, pricing, your craft or your industry, and what you think about each", "optional": true},
  {"label": "Which topics should never be in your posts?", "hint": "Such as funding, politics or a legal case", "optional": true},
  {"label": "Which people, customers or companies should we never name?", "optional": true},
  {"label": "Does your signup form ask \"How did you hear about us?\"", "type": "yes_no", "hint": "It shows which signups come from your posts", "optional": true}]
 ```
 
-- **Stories** become `founder` items marked `bank: true`, each with its own id. They do not get old, so they wait for a week whose intake has no `founder` item: that week's story or lesson uses one of them. One bank item goes out at most once on each account.
+- **Stories** become `founder` items marked `bank: true`, each with its own id. They do not get old, so they wait for a week whose intake has too few `founder` items for its stories and lessons: that week uses one of them. One bank item goes out at most once on each account.
+- **Topics to be known for** go at the top of the material file. They steer the jobs, the intake and the search for market news. A view the founder gives on one becomes a `founder` item; a topic alone is not material.
 - **Topics and names to avoid** go into `limits.no_topics` and `limits.names_need_approval` of every function call from then on, replies included. Save them at the top of the material file. When the answer comes after drafts were saved, the orchestrator checks every draft that still waits against it, and the writer writes a draft that breaks it again.
 - The founder can add a topic or a name at any time, in the chat or by taking it out of a draft and saying why.
 
@@ -77,6 +79,18 @@ A second card, next to the first intake, asks what stays true for months. Title 
 - A draft whose text the founder rewrote for the most part joins the samples, and the oldest sample on that platform leaves.
 
 ## The plan
+### What the posts are about
+The founder's posts are about the founder, not only the product. At most half of a week's posts on an account are about the product (a launch, a feature, a how-to or proof for the product, a product number). The others come from:
+
+- what the founder learned, decided or got wrong while building the company;
+- the founder's opinions on the market, the work and the topics they want to be known for;
+- stories from before the product, or from customers, with permission;
+- useful know-how for the audience that works without the product, from the brand's articles and guides or from the founder;
+- news or a debate in the market this week (a `context` item with its source and date), only together with a `founder` item that holds the founder's view on it.
+
+OMA never makes up an opinion for the founder. In a week with too little founder material, post less; do not fill the week with product posts. Only the product-only fallback (see "If it does not work") goes over the half.
+
+### Jobs and pace
 Which account gets which job:
 
 | Job | LinkedIn (founder) | X (founder) | LinkedIn page |
@@ -89,20 +103,16 @@ Which account gets which job:
 | proof | yes | yes | yes, with permission |
 | story | yes | only a short form | no |
 
-- One idea feeds at most two posts, one for each platform, on different days. A release is one idea, however many changes it adds: its other changes wait for a later week or stay out. The two posts take different angles, so a reader who follows both accounts gets two different posts, not one story told twice. On one account, two posts never share their main news. An idea that an account posted in the last 14 days does not go on that account again; check last week's posts first.
+- One idea feeds at most one LinkedIn post and two X posts, all on different days. The second X post comes 7 days or more after the first, with another angle and another main fact. A release is one idea, however many changes it adds: its other changes wait for a later week or stay out. The posts take different angles, so a reader who follows both accounts gets different posts, not one story told twice. On one account, two posts never share their main news. The repeat rule: an idea that an account posted in the last 14 days (LinkedIn) or 7 days (X) does not go on that account again; check the last two weeks' posts first.
 - The week's posts share no sentence, a sign-off taken from the voice samples included. A fact that one post already tells gets new words in another post, or stays out of it. A standing fact or the product's standing promise (the license, the price, "open source", "editable", "self-hosted") goes in at most one post a week.
 - The plan names the angle for each post from the angle list in the functions' contract. No angle twice in a row on one account. Pick an angle only when the post's items hold the part it needs (`milestone-cause` needs the cause from the founder or from data; `then-vs-now` needs the old number); otherwise pick another angle. `you-can-now` and `long-asked-fix` need a change with its date (a release item); a standing fact, such as a plan or a price, takes another angle. A cause item says in its own words what caused the result; a fact that only sits next to the number (the license, a feature) is not a cause. The row names that item next to the angle (`milestone-cause: m6`); a row that cannot name it takes another angle before it goes to the writer. A row the writer sends back with `needs_input` gets an angle its items can carry, never the same one again. A plan row's idea adds no fact: a time, a speed, a cause or a result in it comes from an item, word for word.
-- Cadence tiers (the founder picks one; play.yaml lists standard):
-
-| Tier | LinkedIn posts | X posts | X threads | Carousels |
-|---|---|---|---|---|
-| light | 2 a week | 3 a week | 1 a month | 1 a month |
-| standard | 3 a week | 5 a week | 2 a month | 2 a month |
-| heavy | 4 a week | 10 a week | 1 a week | 2 a month |
-
+- Pace: the founder picks the posts a week for each platform at the campaign's setup (`x-pace` and `linkedin-pace`). The pick goes into the campaign's `plans` as a number and replaces the cadence in play.yaml. With no answer, use 10 a week on X and 5 on LinkedIn, and do not write that the founder chose them. The play sets no daily or weekly maximum of its own. When the founder asks for another pace later, in the chat or in an instruction, change the number in the plan; it counts from the next posts to plan.
+- X threads: 2 a month, or 1 a week from 14 X posts a week. Carousels: 2 a month. At 3 X posts a week or fewer, 1 thread a month; at 2 LinkedIn posts a week, 1 carousel a month.
+- The pace is a target, not a quota. Plan a post only when a material item carries it. When the week's material holds fewer posts, plan fewer, and say what would fill the gap in the `block_reason` of the next intake card ("Two more opinions or customer moments would fill next week's posts. Skip any of them."). The Monday message stays as the program wrote it.
+- Before you plan fewer, look for material in this order: the intake, the changelog and docs, the brand's articles and guides, questions from the comment desk, the stories from the first interview, and market news that a founder's view goes with.
 - A carousel takes the place of one LinkedIn post; it is not an extra post. A thread is one of the X posts, not an extra one.
-- Counts and limits are per account. Company page posts are per event, outside the tier, at most 2 a week, and they do not count toward the founder's limits.
-- Times: the founder's LinkedIn posts go Tuesday to Thursday, one a day; the heavy tier's fourth post goes on Monday or Friday; X and the company page go on any weekday. Use the audience's working hours. X posts 4 hours apart or more. After four weeks, use the three slots with the best ratio.
+- Counts and limits are per account. Company page posts are per event, outside the pace, at most 2 a week, and they do not count toward the founder's posts.
+- Times: spread each platform's posts evenly over the week, weekdays first, and use the weekend from 7 LinkedIn or 14 X posts a week. Up to 3 LinkedIn posts a week go Tuesday to Thursday. Put posts at the best hours of the audience's day, X posts 2 hours apart or more and LinkedIn posts 4 hours apart or more. The company page goes on any weekday. After four weeks, use the times of day with the best ratio.
 
 ## Calling a function
 Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
@@ -192,6 +202,22 @@ For each comment:
 - On X, the desk replies only to people who replied to the founder's post or mentioned the founder.
 - The founder can switch the desk off for one post (a sensitive topic) or for the whole play.
 
+## Comments on other people's posts
+Comments under posts that the audience already reads bring a small account its first readers. The APIs don't let OMA send them, so OMA finds the posts and writes the comments, and the founder posts each one by hand. Do this only when the founder picked a number at the setup (`outside-comments`) or asked for it later. With "No" or no answer, do none of it, and don't ask again. The number goes into the campaign's `plans`; the founder can change or stop it in the chat.
+
+1. **The people** (orchestrator, once, then a look each month): keep `people.md` in the campaign folder, with 20 to 60 people whose posts the audience reads: voices of the market, customers and partners who post, and people who commented on the founder's posts. Each row has the name, the LinkedIn profile link or X handle, and why the audience reads them. Leave out competitors and everybody the founder keeps out. The founder can add and remove people at any time.
+2. **Today's card** (orchestrator, in the daily campaign review): one card for the writer with the day's number, split over the connected or used platforms. No card when comments of the day before still wait in Approvals for half the number or more: the founder is behind, and more drafts don't help.
+3. **Find posts** (writer). X: `GETANYAPI_TWITTER_SEARCH` (query_type Latest) with `from:` queries for the people on the list, then the founder's topics. LinkedIn: `GETANYAPI_LINKEDIN_PROFILE_POSTS_THIN` for at most 25 people a day, those not read for the longest time first (`limit: 3`, `max_cost_usd` of `0.01`). When the answer has no full text, open the post's link; without the whole text there is no comment. Record the paid reads with `spend-record`. On X take posts under 12 hours old, on LinkedIn under 60 hours.
+4. **Pick** the posts where a material item or a real question of the founder's adds something. Pass `founder` items first. When only 6 good posts are there, the day has 6 comments, not 20.
+5. **Write** each comment with the pinned `post-comment` function, run its gates and the claim check, and save it with its `publication` command and `publications save`. It is a "you post" draft (`delivery: person`, `target.elsewhere`) with the time until which it is worth posting. Approvals shows the post with the comment under it; the founder corrects or approves it, opens the post, pastes the comment and taps "I posted it", or skips it.
+6. **Answers** to the founder's comment belong to the founder. When a watcher brings one, it goes on the founder's list with its link.
+
+- The comment never names or hints at the product, and never has a link.
+- One comment for a post, and one for a person in 3 days on each platform. `outside-comments.json` in the campaign folder is the log.
+- The same comment material is not a post of the week: what a comment told can still become a post, in new words.
+- Monday: the orchestrator counts the comments made, posted and skipped. When fewer than half were posted two weeks in a row, suggest a lower number to the founder once. Keep the number until they answer.
+- A post where somebody asks for a product like this one is work for the `buying-intent-listening` campaign, when the brand has it: share the link with it (`oma-campaign-comms`), and write no comment here.
+
 ## Approvals
 - The campaign's OMA approval mode decides how a post is approved: one by one, a day's posts together, or under a standing approval.
 - Default: the founder approves the next day's posts together. The founder can give a standing approval for any deliverable in this play.
@@ -202,17 +228,17 @@ For each comment:
 
 ## Definition of done
 - Every planned post is published at its time with its URL recorded, or finished with its refusal kind and next step, or dropped with a reason.
-- Every published post rests on material from the intake or the product, recorded by id.
+- Every published post rests on a material item (from the founder, the product, a customer or a dated source), recorded by id.
 - Every comment on a post under 72 hours old has a reply, a skip or a note for the founder, in the desk log.
 - Each Monday the founder gets the three lines from the weekly-review program, word for word, and the tables.
 
 ## Non-negotiables
-- Every number, name, quote and event in a post comes from the intake or product data. No invented story, customer, result or number.
+- Every number, name, quote and event in a post comes from a material item with its source. No invented story, opinion, customer, result or number.
 - Customer names, customer words and the company's private numbers (revenue, customer counts, usage that is not published) go out only with permission recorded in the intake. A number that is already public (GitHub stars, public download counts, release notes, a published page) needs no permission: read it again from its source on the day the post is written, and save it as a material item with the source and the date. Never take a number from an older post; it is out of date.
 - A post goes out only when the campaign's OMA approval mode allows it. Nothing is posted around Approvals.
 - A topic or a name that the founder keeps out appears in no post and no reply.
 - No hashtags. No requests for likes, reposts, follows or comment keywords.
-- On X, no replies or @mentions to people who did not reply to the founder's post or mention the founder.
+- On X, OMA sends no replies or @mentions to people who did not reply to the founder's post or mention the founder. A comment on somebody else's post, on X or LinkedIn, is always a "you post" draft: the founder posts it by hand, and OMA never does.
 - In public, never ask for or repeat an email, a phone number, an order or a customer's private detail.
 - OMA's connectors only: the connected accounts and the paid read APIs through Composio. No browser extensions, session cookies, engagement pods or bought reactions.
 - Not the same text on both platforms, and not the same post again within 90 days.
@@ -253,8 +279,8 @@ A measure that no connected tool can give goes under the plan's gaps; the review
 - A job gets `pause` in the review: stop it on that platform for two weeks, then try it again with another angle.
 - No comments on LinkedIn after four weeks: more story and lesson posts that end on a question the post prepared.
 - Visits from tracked links but no signups after six weeks: check the page the links go to with the founder before more posts.
-- The founder skips the intake two weeks in a row: use the stories from the first interview, one a week. When none is left, switch to the light tier and product material only (feature, how-to), and tell the founder that stories and numbers need the intake.
-- X posts stay near zero reach after four weeks on an account without a subscription: cut X to the light tier. A subscription costs money, so it is the founder's decision.
+- The founder skips the intake two weeks in a row: use the stories from the first interview, one a week. When none is left, use product material only (feature, how-to), as many posts as it carries, and tell the founder that stories and numbers need the intake.
+- X posts stay near zero reach after four weeks on an account without a subscription: suggest to the founder a pace of 3 X posts a week, or a subscription. Both are the founder's decision; keep their pace until they answer.
 - No growth in followers or profile-link visits after twelve weeks: review the play with the founder before the next month.
 
 ## Fallbacks
