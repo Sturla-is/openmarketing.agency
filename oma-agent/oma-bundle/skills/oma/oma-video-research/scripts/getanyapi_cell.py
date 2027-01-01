@@ -137,7 +137,7 @@ def main():
                 item["clip"] = item["clip"] or open_link(row)
                 item["found_by"] += [words] * (words not in item["found_by"])
         since = time.time() - WANT["days"] * 86400
-        good = [v for v in found.values() if (v["views"] or 0) >= WANT["min_views"] and (v["posted"] or 0) >= since]
+        good = [v for v in found.values() if v["views"] is not None and v["views"] >= WANT["min_views"] and (v["posted"] or 0) >= since]
         good.sort(key=lambda v: (-len(v["found_by"]), -v["views"]))  # what several searches found is about the subject
         names = [n for n in dict.fromkeys((v["platform"], v["creator"]) for v in good) if f"{n[0]}:{n[1].lower()}" not in accounts]
         names = [n for n in names if n[0] == "tiktok"][:WANT["accounts"]] + [n for n in names if n[0] == "instagram"][:WANT["accounts"] // 2]
@@ -159,7 +159,10 @@ try:
     result = main()
     with open(WANT["file"], "w") as out:
         json.dump(result, out)
-    up, error = upload_local_file(WANT["file"])
+    try:
+        up, error = upload_local_file(WANT["file"])
+    except Exception as problem:  # what was spent, and where the file is, must still be told
+        up, error = None, f"not uploaded, it is in {WANT['file']}: {problem!r}"
 finally:
     sys.stdout = shown
 print(f"READS {len(result['videos'])} videos, {len(result['accounts'])} creators, {result['calls']} reads, cost ${result['cost_usd']:.4f}, {len(failed)} failed")

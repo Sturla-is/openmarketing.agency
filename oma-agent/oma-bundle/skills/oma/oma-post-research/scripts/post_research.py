@@ -254,6 +254,12 @@ def find(args, web, now):
             free += answer[0]
             accounts.setdefault(f"tiktok:{name.lower()}", answer[1])
 
+    shown = {post["id"]: post for post in free if post["kind"] == "photo"}
+    for post in paid:
+        own = shown.get(str(post["id"])) if post["platform"] == "tiktok" else None
+        if own and post["kind"] != "photo":  # TikTok's own page knows better what the post is; the paid numbers stay
+            post.update(kind="photo", images=post["images"] or own["images"])
+
     seen, kept, images = set(), [], {}
     for post in [*paid, *free]:
         key, creator = (post["platform"], str(post["id"])), str(post["creator"])
@@ -339,10 +345,9 @@ def as_jpg(path):
 
 
 def fetch_pages(web, platform, addresses, folder):
-    """Page by page in the post's order. A page that fails keeps its number, so the others don't move up."""
-    for old in folder.glob("page-*"):
-        old.unlink()
-    pictures, missing = [], []
+    """Page by page in the post's order. A page that fails keeps its number, so the others don't move up. What an earlier
+    look saved goes only when something new came: the links work for some hours."""
+    came, pictures, missing = [], [], []
     for number, address in enumerate(addresses, 1):
         link = urlsplit(str(address))
         try:
@@ -355,6 +360,10 @@ def fetch_pages(web, platform, addresses, folder):
         except Unread as error:
             missing.append(f"page {number}: {error}")
             continue
+        came.append((number, kind, data))
+    for old in folder.glob("page-*") if came else ():
+        old.unlink()
+    for number, kind, data in came:
         path = folder / f"page-{number}.{kind}"
         path.write_bytes(data)
         if kind == "heic":

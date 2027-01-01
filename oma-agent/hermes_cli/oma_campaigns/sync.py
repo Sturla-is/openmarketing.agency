@@ -159,14 +159,15 @@ def _legacy_writer_soul(native: str, agent_id: str, campaign_id: str, skills: li
 
 
 def _play_scout_skills(home: Path, agent_id: str, campaign: _Campaign) -> list[str]:
-    """The reserved skills that the campaign's play now lists for this scout. OMA adds these to no other scout."""
+    """The reserved skills that the campaign's play now lists for this scout. OMA adds these to no other scout. Like a
+    scout's video research, one that was taken off the record comes back: the play's own jobs work with it."""
     from hermes_cli.oma_campaigns.kickoff import play_field
 
     roster = play_field(home, campaign.saved, "roster")
     allowed = OMA_LISTED_SCOUT_SKILLS & role_skills(agent_id)
     return sorted({name for member in (roster if isinstance(roster, list) else []) if isinstance(member, dict)
                    and agent_id == campaign_role_id(campaign.status["id"], str(member.get("role")))
-                   for name in member.get("skills") or [] if name in allowed})
+                   for name in member.get("skills") or [] if isinstance(name, str) and name in allowed})
 
 
 def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Campaign | None = None,

@@ -219,7 +219,7 @@ def test_sync_gives_the_video_research_skill_to_trend_scouts_installed_before_it
     # Still-post research comes only when the campaign's play lists it for the scout.
     play = home / "oma/plays/video/play.yaml"
     play.parent.mkdir(parents=True)
-    play.write_text("id: video\nroster:\n  - {role: scout, skills: [oma-post-research, trend-jacking]}\n"
+    play.write_text("id: video\nroster:\n  - {role: scout, skills: [{odd: entry}, oma-post-research, trend-jacking]}\n"
                     "  - {role: publisher, skills: [oma-post-research]}\n", encoding="utf-8")
     sync_campaign(home, "video")
     sync_campaign(home, "video")

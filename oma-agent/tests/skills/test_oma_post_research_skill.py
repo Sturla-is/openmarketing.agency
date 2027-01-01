@@ -77,7 +77,7 @@ def usual(name, likes=50, count=9, prefix="usual"):
     return [grid(name, f"{prefix}{n:03d}", likes, n + 3) for n in range(count)]
 
 
-def run_cell(tool, monkeypatch, capsys, tmp_path, answer, *args):
+def run_cell(tool, monkeypatch, capsys, tmp_path, answer, *args, upload=lambda path: ({"s3_url": "https://files/x"}, None)):
     """Runs the printed code as the workbench does, with *answer* in place of the paid reads."""
     monkeypatch.setattr("time.time", lambda: NOW.timestamp())
     monkeypatch.setattr("time.sleep", lambda seconds: None)
@@ -93,7 +93,7 @@ def run_cell(tool, monkeypatch, capsys, tmp_path, answer, *args):
             return data
         return {"data": {"output": {"data": data}}, "instant_charge": {"amount": "0.000250"}}, None
 
-    exec(compile(code, "cell", "exec"), {"run_composio_tool": run_composio_tool, "upload_local_file": lambda path: ({"s3_url": "https://files/x"}, None)})
+    exec(compile(code, "cell", "exec"), {"run_composio_tool": run_composio_tool, "upload_local_file": upload})
     return asked, capsys.readouterr().out
 
 
@@ -403,6 +403,35 @@ def test_an_unknown_view_count_does_not_lower_what_is_usual(tool):
     posts, rows = tool.creator_posts(FakeWeb(tool, {"embed/@ana": page}), "ana")
     assert tool.rule.judge("tiktok", posts[0]["id"], 40_000, rows, NOW.timestamp()) == (20_000, 2.0, 8)
     assert tool.handles(["m.tiktok.com/@foo", "https://m.tiktok.com/@bar?x=1"]) == ["foo", "bar"]
+
+
+def test_a_failed_upload_still_tells_what_was_read_and_where_it_is(tool, tmp_path, monkeypatch, capsys):
+    def upload(path):
+        raise OSError("no room")
+
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, instagram({}), "--tag", "clogs", upload=upload)
+    assert "READS 0 posts" in shown and f"it is in {tmp_path / 'reads.json'}" in shown and "no room" in shown
+
+
+def test_tiktoks_own_page_decides_that_a_post_is_a_photo_post(tool, tmp_path, capsys):
+    """The paid read gave no pictures and called it a video; the free page shows a photo post."""
+    photo, when = tiktok_id(20), int((NOW - dt.timedelta(days=20)).timestamp())
+    post = {"platform": "tiktok", "id": photo, "creator": "ana", "kind": "video", "views": 41_000, "saves": 410, "likes": 1, "comments": 1,
+            "posted": when, "text": "swipe", "paid": False, "hidden": False, "images": [], "pages": None, "found_by": ["clogs"]}
+    reads = tmp_path / "reads.json"
+    reads.write_text(json.dumps({"posts": [post], "accounts": {}, "competitors": [], "calls": 1, "cost_usd": 0, "failed": []}), encoding="utf-8")
+    web = FakeWeb(tool, {"embed/@ana": embed([(20, 40_000, True), *((n, 1_000, False) for n in range(3, 13))])})
+    _, result, _ = run_find(tool, tmp_path, capsys, web, "--reads", str(reads), "--creator", "ana")
+    assert [(p["id"], p["kind"], p["views"], p["saves"], p["pages_had"]) for p in result["posts"]] == [(photo, "photo", 41_000, 410, 1)]
+
+
+def test_a_second_look_keeps_the_pictures_when_the_links_have_ended(tool, tmp_path):
+    links = [f"https://x.cdninstagram.com/{n}.jpg" for n in (1, 2)]
+    assert tool.fetch_pages(FakeWeb(tool, files={"1.jpg": JPG, "2.jpg": JPG}), "instagram", links, tmp_path)[0] == ["page-1.jpg", "page-2.jpg"]
+    assert tool.fetch_pages(FakeWeb(tool), "instagram", links, tmp_path)[0] == []
+    assert sorted(path.name for path in tmp_path.glob("page-*")) == ["page-1.jpg", "page-2.jpg"]
+    assert tool.fetch_pages(FakeWeb(tool, files={"2.jpg": JPG}), "instagram", links, tmp_path)[0] == ["page-2.jpg"]
+    assert [path.name for path in tmp_path.glob("page-*")] == ["page-2.jpg"], "pages of two looks must not mix"
 
 
 def test_a_converter_that_hangs_keeps_the_picture_and_the_other_pages(tool, tmp_path, monkeypatch):

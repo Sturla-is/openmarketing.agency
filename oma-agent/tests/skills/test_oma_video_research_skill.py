@@ -300,6 +300,11 @@ def test_no_field_in_another_form_ends_the_paid_run(tool, tmp_path, monkeypatch,
     assert "7001" in {video["id"] for video in result["videos"]}
 
 
+def test_a_video_without_views_does_not_end_a_run_that_takes_every_video(tool, tmp_path, monkeypatch, capsys):
+    _, shown = run_cell(tool, monkeypatch, capsys, tmp_path, paid_reads, "--search", "clogs", "--min-views", "0")
+    assert "LINK https://files/x" in shown
+
+
 def test_a_reel_takes_its_clip_link_from_its_creators_list_when_the_search_has_none(tool, tmp_path, monkeypatch, capsys):
     def link_in_the_list_only(name, asked):
         rows, error = paid_reads(name, asked)

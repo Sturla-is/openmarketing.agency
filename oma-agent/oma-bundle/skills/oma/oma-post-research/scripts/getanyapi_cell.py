@@ -286,7 +286,10 @@ try:
     result = main()
     with open(WANT["file"], "w") as out:
         json.dump(result, out)
-    up, error = upload_local_file(WANT["file"])
+    try:
+        up, error = upload_local_file(WANT["file"])
+    except Exception as problem:  # what was spent, and where the file is, must still be told
+        up, error = None, f"not uploaded, it is in {WANT['file']}: {problem!r}"
 finally:
     sys.stdout = shown
 print(f"READS {len(result['posts'])} posts, {len(result['accounts'])} accounts, {result['calls']} reads, cost ${result['cost_usd']:.4f}, {len(failed)} failed")
