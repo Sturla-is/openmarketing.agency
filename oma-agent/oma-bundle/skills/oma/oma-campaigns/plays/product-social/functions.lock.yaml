@@ -6,9 +6,9 @@
 # comment-reply answers in a founder's voice and
 # gives prices in public; weekly-review reads founder-posts metrics.
 play: product-social
-play_version: 26
+play_version: 27
 functions:
-  product-video: 1            # the three kinds, and for every video the check, the licensed music and the pictures of all photos and clips
+  product-video: 2            # the three kinds, and for every video the check, the licensed music and the pictures of all photos and clips
   story-video: 6              # stories for all three kinds, by the video tool or drawn in code, as often as the story mix says
   ugc-video: 7                # hands or a labelled presenter that show a product, the test of openings, the files for ads
   product-capture: 5          # real screens for digital products

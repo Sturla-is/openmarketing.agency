@@ -2613,11 +2613,34 @@ def test_a_trend_reaches_the_script_with_its_payoff_and_its_way_of_filming():
     product was also chosen before anybody looked whether a photo shows what the format needs."""
     campaigns = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma/oma-campaigns"
     entry = (campaigns / "references/trend-scouting.md").read_text(encoding="utf-8").split("```md\n")[1].split("```")[0]
-    assert {"Payoff", "Filmed"} <= set(re.findall(r"(?m)^(\w+): ", entry))
+    assert {"Payoff", "Filmed", "Looks like", "Frames"} <= set(re.findall(r"(?m)^(\w[\w ]*): ", entry))
     rules = (campaigns / "plays/product-social/rules.md").read_text(encoding="utf-8")
     picking, card = rules.split("## From topic to post\n")
     assert "**The photo comes before the choice.**" in picking and "payoff" in picking and "payoff" in card
     assert "Words at: " in card and "Filmed: " in card and "generated-video.md#the-first-two-seconds" in card
+
+
+def test_a_video_is_made_and_checked_beside_the_frames_of_its_trend():
+    """A list of real pages shown by a presenter once came out as toy bricks on a table: the writer had read only the
+    scout's description, and the connected video tool had been chosen before anybody looked."""
+    skills, play, rules = _product_social()
+    guide = (skills / "oma-campaigns/references/trend-scouting.md").read_text(encoding="utf-8")
+    roles = {role["role"]: role for role in play["roster"]}
+    # The scout keeps the frames of a listed video, and the role that opens them can see pictures.
+    kept = next(line for line in guide.splitlines() if "delete folders older than" in line)
+    assert all(f"`{name}`" in kept for name in ("whole.jpg", "opening.jpg")) and "`Frames:`" in kept
+    look = rules.split("### The trend decides how it is filmed\n")[1].split("\n### ")[0]
+    assert "the writer opens `whole.jpg`" in look and "vision" in roles["writer"]["toolsets"]
+    script, post = (rules.split(f"\n### {title}\n")[1] for title in ("1. The script", "3. The post"))
+    assert "\nLooks like: <" in script.split("```")[1]
+    # The trend, not the connected tool, chooses what makes the video, in the play and in the function.
+    makes = rules.split("### What makes it\n")[1].split("\n### ")[0]
+    assert "#whole-films" in makes and "#stories" in makes and "There is no trend" in makes
+    function = (skills.parent / "functions/product-video/SKILL.md").read_text(encoding="utf-8")
+    assert "rules.md#what-makes-it" in function
+    checks = post.split("Then write the words,")[0]
+    points = re.findall(r"(?m)^\d\. (.+)$", checks)
+    assert len(points) == 6 and "all six are true" in checks and "`whole.jpg`" in points[-1]
 
 
 def test_the_trend_decides_how_a_video_is_filmed_and_no_setup_question_lists_kinds():

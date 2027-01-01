@@ -48,6 +48,7 @@ Page 1: <what is on it, picture and words, in our own words>
 What makes people swipe/save: <one line>
 Pages: <one line for each page; "one" for a single image>
 How its pictures are made: <camera or drawing, light, ground, angle, how the product lies or is held, where words stand>
+Frames: <the folder with the saved pages of each post under "Seen">
 For us: <our true thing>, material <photo names>, made with <existing photos | the image tool>
 Use by: <date, at most 21 days after it was found; it never moves>
 ```
