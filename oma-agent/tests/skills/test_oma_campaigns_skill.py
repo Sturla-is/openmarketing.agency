@@ -2320,6 +2320,31 @@ def test_product_social_scout_finds_trends_and_the_role_with_a_terminal_never_re
     assert "`getanyapi`" in str(play["requires"]) and integration_catalog()["getanyapi"]["instant"] is True
 
 
+def test_the_first_posts_are_reserved_only_after_the_first_trend_list():
+    """A first video was once made an hour before the scout's list was ready, so it had no trend."""
+    _, play, rules = _product_social()
+    cards = play["kickoff"]
+
+    def needs(number):
+        before = set(cards[number - 1]["after"])
+        return before.union(*(needs(card) for card in before))
+
+    research = next(number for number, card in enumerate(cards, start=1) if card["owner"] == "scout")
+    reserving = [number for number, card in enumerate(cards, start=1) if "reserve the first" in card["task"].lower()]
+    assert len(reserving) == 1 and research in needs(reserving[0])
+    # Nothing else the team starts with has to wait for the research.
+    assert [number for number in range(1, len(cards) + 1) if research in needs(number)] == reserving
+    first = rules.split("\n### The first posts\n")[1].split("\n### ")[0]
+    assert "rules, The first posts" in cards[reserving[0] - 1]["task"]
+    assert "blocked" in first and "`parents`" in first, "a failed research or an early planning card has a way on"
+    # A finished research without a usable trend gives a new campaign a video too, and the later rule says so.
+    empty = next(line for line in first.splitlines() if "no entry fits" in line)
+    still_none = next(line for line in rules.splitlines() if "**Still none:** the slot stays free." in line)
+    assert "recipe" in empty and "(#the-first-posts)" in still_none
+    # A review that went on without the list and the card that waited for it don't both reserve the first posts.
+    assert "already planned, saved or published" in cards[reserving[0] - 1]["task"] and "only what is missing" in first
+
+
 @pytest.mark.parametrize("name", ["product-social", "ugc"])
 def test_a_research_level_costs_no_more_in_a_month_than_the_owner_was_told(name):
     """The first research and every scan of the longest month fit in the price on the option, the play's limit and the guide."""
