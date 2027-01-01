@@ -49,7 +49,7 @@ Every idea names its video type, from the physical page of `product-video`.
 
 | Day | Post | Topic | Video type |
 |---|---|---|---|
-| Monday | Facts, material list, tools checked, first posts reserved | | |
+| Monday | Facts, material list, tools checked, first trend list, then the first posts reserved | | |
 | Tuesday | Reel: "Black sky, long ride" | detail | `hero` |
 | Wednesday | Short: "Does waxed canvas keep rain out?" | detail | `hero`, its own cut |
 | Thursday | Carousel: "What fits in 18 litres?", 5 pages | guide | |
