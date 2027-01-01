@@ -157,7 +157,15 @@ def test_whoever_chose_another_browser_keeps_it_beside_camofox(role, plugin, bro
     assert CDP_TOOLS | {"browser_navigate"} <= _tools(BOTH)
 
 
-@pytest.mark.parametrize("provider", ["camofox", ""])
-def test_naming_camofox_as_the_provider_is_no_other_choice(role, plugin, provider):
+def test_a_cloud_browser_found_by_its_credentials_stays_beside_camofox(role, plugin, monkeypatch):
+    from browser import session_cloud
+
+    role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}}), encoding="utf-8")
+    monkeypatch.setattr(session_cloud, "_autodetect_provider", lambda: SimpleNamespace(name="browserbase"))
+    assert CDP_TOOLS | {"browser_navigate"} <= _tools(BOTH)
+
+
+@pytest.mark.parametrize("provider", ["camofox", "", "local"])
+def test_a_provider_that_names_no_cloud_browser_is_no_other_choice(role, plugin, provider):
     role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}, "browser": {"cloud_provider": provider}}), encoding="utf-8")
     assert not CDP_TOOLS & _tools(BOTH)

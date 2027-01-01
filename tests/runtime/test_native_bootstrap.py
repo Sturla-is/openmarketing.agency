@@ -289,6 +289,7 @@ class NativeBootstrapTests(unittest.TestCase):
             ("summer__writer", "{enabled_toolsets: [file, camofox]}", ["file", "browser"]),
             ("summer__analyst", "{enabled_toolsets: [file, camofox], disabled_toolsets: [browser]}", ["file"]),
             ("summer__editor", "{enabled_toolsets: [file]}", ["file"]),
+            ("summer__scout", "{enabled_toolsets: [file, camofox], disabled_toolsets: [camofox]}", ["file"]),
         ):
             with self.subTest(role=role):
                 native = self.home / "profiles" / role / "config.yaml"

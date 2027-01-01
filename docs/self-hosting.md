@@ -173,7 +173,7 @@ Press Ctrl+C to stop `make dev` or `oma dev`. For an installed stack, use `oma s
 
 ### Optional Camofox
 
-Plan for 8 GB of memory or more. One browser serves all agents: it uses about 0.9 GB with one page open, 1.4 GB with three and 2.6 GB with six. Past its limit (4 GB where Docker has the memory of an 8 GB machine, 3 GB on a smaller one) Camofox restarts the browser, which closes every agent's pages. OMA closes a campaign agent's pages when its task ends, unless the task is blocked. On a 4 GB server, leave Camofox off or run few campaigns at once.
+Plan for 8 GB of memory or more. One browser serves all agents: it uses about 0.9 GB with one page open, 1.4 GB with three and 2.6 GB with six. Past its limit (4 GB where Docker has the memory of an 8 GB machine, 3 GB on a smaller one) Camofox restarts the browser, which closes every agent's pages. OMA closes a campaign agent's pages when its task ends, unless the task is blocked or in review. On a 4 GB server, leave Camofox off or run few campaigns at once.
 
 You can enable or disable Camofox from **Settings → Agents** or the first **Set up your agents** screen in a native installation. The Console shows host progress while the agent profiles are synced. The CLI commands below manage the same setting.
 

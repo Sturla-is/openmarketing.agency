@@ -73,7 +73,7 @@ Names are literal and case-sensitive. Bundles expand to their member tools. The 
 
 See [profile toolset resolution](hermes_cli/toolset_policy.py), [toolset definitions](toolsets.py), and the [configuration reference](website/docs/user-guide/configuration.md#global-toolset-allowlist).
 
-While Camofox is set up for a profile, its CDP browser tools (`browser_exec`, `browser_cdp`, `browser_dialog`) are not loaded, although `browser` stays in the saved toolsets. They load again when Camofox is off, and stay loaded with `browser.use_real_profile`, a CDP address or a browser provider. When a campaign role's card or scheduled run ends, OMA closes the Camofox tabs that run opened, unless the card is blocked.
+While Camofox is set up for a profile, its CDP browser tools (`browser_exec`, `browser_cdp`, `browser_dialog`) are not loaded, although `browser` stays in the saved toolsets. They load again when Camofox is off, and stay loaded with `browser.use_real_profile`, a CDP address or a browser provider. When a campaign role's card or scheduled run ends, OMA closes the Camofox tabs that run opened, unless the card is blocked or in review.
 
 The Camofox migration preserves the built-in `browser` toolset and adds the `camofox` plugin alongside it where the legacy backend was selected. If an older migration added `browser` to the native profile's `agent.disabled_toolsets`, OMA sync rejects that exclusion because `browser` is required. If browser access is intended, remove just that entry from the native profile and retry sync. The migration does not remove existing exclusions automatically because it cannot distinguish them from deliberate profile settings.
 

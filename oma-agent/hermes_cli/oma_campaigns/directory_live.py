@@ -422,7 +422,7 @@ def close_run_tabs(profile: Path, task_id: str, card_id: str = "") -> int:
 
     A role keeps one Camofox session for its sign-ins, so its tabs outlive the run that opened them. No later run uses
     them, and until Camofox closes them as idle they fill the memory past which it restarts and closes every role's tabs.
-    A card that is blocked keeps its page: a person may work in it, or its next run goes on there.
+    A card that is blocked or in review keeps its page: a person may work in it, or its next run goes on there.
     """
     if card_id:
         from hermes_cli import kanban_db
@@ -433,7 +433,7 @@ def close_run_tabs(profile: Path, task_id: str, card_id: str = "") -> int:
                 card = kanban_db.get_task(conn, card_id)
         except (OSError, ValueError, sqlite3.Error):
             return 0
-        if card is None or card.status == "blocked":
+        if card is None or card.status in ("blocked", "review"):
             return 0
     try:
         with _Camofox(profile.parent.parent, profile.name.partition("__")[0], profile) as browser:

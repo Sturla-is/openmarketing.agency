@@ -670,11 +670,11 @@ def _without_second_browser(tools: set, selected: list[str], disabled: list[str]
     if not others:
         return tools
     from browser.session_cdp import get_cdp_override_raw
-    from browser.session_cloud import browser_cfg, use_real_profile
+    from browser.session_cloud import browser_cfg, get_cloud_provider, use_real_profile
 
     provider = browser_cfg("cloud_provider", "", lambda value: str(value or "").strip().lower())
     if (use_real_profile() or get_cdp_override_raw() or browser_cfg("use_gateway", False, is_truthy_value)
-            or provider not in ("", *others)):
+            or provider not in ("", "local", *others) or get_cloud_provider() is not None):
         return tools
     return tools - (set(resolve_toolset("browser")) - {"browser_vault"})
 

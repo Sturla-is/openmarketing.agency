@@ -101,8 +101,9 @@ def test_a_scheduled_run_closes_its_tabs(end_run):
     assert end_run(platform="cron") == {"t-3", "t-4"}
 
 
-def test_a_blocked_card_keeps_its_page_for_the_person_and_its_next_run(board, end_run):
-    assert len(end_run(card=_card("blocked"))) == 4
+@pytest.mark.parametrize("status", ["blocked", "review"])
+def test_a_card_that_waits_keeps_its_page_for_the_person_and_its_next_run(board, end_run, status):
+    assert len(end_run(card=_card(status))) == 4
 
 
 def test_a_chat_with_a_role_and_any_other_agent_keep_their_pages(board, end_run):
