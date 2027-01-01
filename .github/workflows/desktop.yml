@@ -1,17 +1,23 @@
 name: Desktop packaging
-# Tests how the Mac app is put together. By hand it also builds the whole DMG. It publishes nothing and has no secrets.
+# Tests how the Mac app is put together. By hand it also builds the whole DMG, or the Windows app's package for the Microsoft
+# Store. It publishes nothing and has no secrets.
 on:
   workflow_dispatch:
     inputs:
+      app:
+        description: 'What to build.'
+        type: choice
+        options: [Mac DMG, Microsoft Store package]
+        default: Mac DMG
       source:
-        description: 'Branch, tag or commit to build the DMG from. It needs all parts of the desktop app. Empty: the branch above.'
+        description: 'Branch, tag or commit to build it from. It needs all parts of the desktop app. Empty: the branch above.'
         required: false
   pull_request:
     paths: ['oma-desktop/packaging/**', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 concurrency:
-  group: desktop-${{ github.ref }}-${{ inputs.source }}
+  group: desktop-${{ github.ref }}-${{ inputs.app }}-${{ inputs.source }}
   cancel-in-progress: true
 jobs:
   test:
@@ -29,7 +35,7 @@ jobs:
         working-directory: oma-desktop/packaging
   dmg:
     # Long, and it downloads about 2 GB.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'Mac DMG'
     runs-on: macos-15
     timeout-minutes: 90
     defaults:
@@ -45,7 +51,36 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with: { python-version: '3.14' }
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      # The signing tool opens every file of the app at once, and GitHub's Macs allow a program only 10,240.
+      - run: sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144 && ulimit -n 200000 && npm run build
       - run: npm run check
       - run: npm run check:render
       - run: npm run check:dmg
+  store:
+    # The package has no signature: Partner Center takes it as it is, and the Store signs it (oma-desktop/packaging/README.md).
+    if: github.event_name == 'workflow_dispatch' && inputs.app == 'Microsoft Store package'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run: { shell: pwsh, working-directory: 'C:/oma/oma-desktop/packaging' }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { persist-credentials: false, ref: '${{ inputs.source || github.ref }}' }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with: { bun-version: 1.4.4 }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with: { python-version: '3.14' }
+      # Windows allows a path 260 letters, and the workspace's own folder takes 46 of them.
+      - run: git clone --quiet "$env:GITHUB_WORKSPACE" C:/oma
+        working-directory: ${{ github.workspace }}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: microsoft-store-package
+          path: C:/oma/oma-desktop/packaging/build/dist/*.appx
+          if-no-files-found: error
+          compression-level: 0 # It is a compressed file already.
+          retention-days: 7

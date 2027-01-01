@@ -37,6 +37,8 @@ import sqlite3
 from threading import Event as Flag, RLock, Thread
 import time
 
+from hermes_cli.oma_files import files
+
 from . import audit
 from .protocol import ENV_RUN_DIR, Caller, Event, Exec, Exit, FilePart, Need, Output, Refused, Request, Rule, Session, WriteFile
 
@@ -369,7 +371,7 @@ def _store() -> Generator[sqlite3.Connection]:
         raise RuntimeError(f"{ENV_RUN_DIR} is not set")
     path = Path(directory) / FILE
     with _lock:
-        os.close(os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600))
+        os.close(files.open(path, os.O_RDWR | os.O_CREAT | files.O_NOFOLLOW | files.O_CLOEXEC, 0o600))
         with closing(sqlite3.connect(path, timeout=10, isolation_level=None)) as conn:
             conn.row_factory = sqlite3.Row
             for pragma in ("synchronous = FULL", "fullfsync = ON", "secure_delete = ON"):

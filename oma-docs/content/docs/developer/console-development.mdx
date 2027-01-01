@@ -18,7 +18,7 @@ This Next.js version has breaking changes from older releases. Before you write 
 | `app/(console)/(workspace)/` | The signed-in pages: `home`, `campaigns`, `approvals`, `calendar`, `brand`, `channels`, `history`, `previews`, `settings`, `workspace`. |
 | `app/(console)/@conversation/` | The chat panel, a parallel route shown beside each workspace page. |
 | `app/login`, `app/register`, `app/agent-setup`, `app/onboarding` | Sign-in, first-run setup and project onboarding. |
-| `app/(console)/(anytime)` | Pages that open before setup is finished: catalog apps, incidents and Maintenance, and external MCP servers. `(workspace)/layout.tsx` sends people back to setup for the rest. Blocked tasks are answered in Approvals. |
+| `app/(console)/(anytime)` | Pages that open before setup is finished: catalog apps, incidents and Maintenance, and external MCP servers. Apps and external MCP servers wait until the AI model and Composio have accepted their keys. `(workspace)/layout.tsx` sends people back to setup for the rest. Blocked tasks are answered in Approvals. |
 | `app/api/` | Route handlers the Console's own pages call. They check the session through `lib/auth/dal.ts`. |
 | `app/api/v1/[...segments]` | The versioned bearer-token API for external clients. |
 | `app/mcp/route.ts`, `app/oauth`, `lib/server/mcp/` | OMA's own MCP server for AI clients, its OAuth sign-in, its tool registry and its MCP Apps widgets. See [MCP server](/docs/developer/mcp). |

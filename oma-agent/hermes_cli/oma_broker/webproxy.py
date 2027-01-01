@@ -30,6 +30,7 @@ import logging
 from pathlib import Path
 import re
 import socket
+import sys
 import threading
 from typing import TypeVar
 
@@ -198,7 +199,9 @@ class WebProxy:
 
     def _run(self, sockets: Sequence[socket.socket], started: Future) -> None:
         try:
-            asyncio.run(self._proxy.run(sockets, started))
+            # Windows' usual loop can't watch a listening socket by itself, which `run` needs at its end.
+            asyncio.run(self._proxy.run(sockets, started),
+                        loop_factory=asyncio.SelectorEventLoop if sys.platform == "win32" else None)
         except BaseException as error:
             if started.done():
                 logger.exception("The web proxy stopped")
@@ -245,7 +248,7 @@ class _Proxy:
         servers, helpers = [], []
         try:
             for item in sockets:
-                start = asyncio.start_unix_server if item.family == socket.AF_UNIX else asyncio.start_server
+                start = asyncio.start_server if item.family == socket.AF_INET else asyncio.start_unix_server
                 servers.append(await start(self._accepted, sock=item, limit=MAX_HEAD))
             helpers = [asyncio.create_task(self._watch_sessions()), asyncio.create_task(self._watch_public_address())]
             started.set_result(asyncio.get_running_loop())
@@ -472,7 +475,10 @@ class _Proxy:
 
 def _connection_budget() -> int:
     """How many connections fit in the open files ``server.serve`` allows. Each needs two, and the broker needs some too."""
-    import resource  # Windows, which imports this package but never runs the broker, doesn't have it
+    if sys.platform == "win32":
+        # Its files have no limit, but this loop watches 512 connections at most there.
+        return max(16, (512 - WAITING_CONNECTIONS - 32) // 2)
+    import resource
 
     files, _ = resource.getrlimit(resource.RLIMIT_NOFILE)
     if files == resource.RLIM_INFINITY:

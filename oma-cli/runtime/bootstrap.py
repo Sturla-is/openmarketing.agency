@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from dotenv.parser import parse_stream
 from agent.skill_utils import parse_config_string_list
 from hermes_cli.config import atomic_config_replace, require_readable_config_before_write
+from hermes_cli.oma_files import files
 from hermes_cli.oma_workspace.paths import managed_path
 from hermes_constants import PROFILE_ID_RE, named_profile_is_live
 
@@ -50,14 +51,14 @@ def read_private_text(path, limit):
     if not path.is_absolute() or ".." in path.parts or not path.name:
         raise ValueError("Expected an absolute credential path")
     # Install parents can grant the agent traversal, but not directory listing.
-    directory_flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
-    directory = os.open(path.anchor, directory_flags)
+    directory_flags = getattr(os, "O_PATH", os.O_RDONLY) | files.O_DIRECTORY | files.O_NOFOLLOW
+    directory = files.open(path.anchor, directory_flags)
     try:
         for component in path.parts[1:-1]:
-            child = os.open(component, directory_flags, dir_fd=directory)
+            child = files.open(component, directory_flags, dir_fd=directory)
             os.close(directory)
             directory = child
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        fd = files.open(path.name, os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK, dir_fd=directory)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
@@ -355,7 +356,7 @@ def native_main(args):
             os.dup2(sink.fileno(), 1)
             os.dup2(sink.fileno(), 2)
         home = Path(os.environ.get("HERMES_HOME", ""))
-        if os.geteuid() == 0 or not home.is_absolute() or home.is_symlink() or not home.is_dir():
+        if (os.name == "posix" and os.geteuid() == 0) or not home.is_absolute() or home.is_symlink() or not home.is_dir():
             return 2
         if output is not None:
             _, gateway, workspace, _ = native_originals(home)

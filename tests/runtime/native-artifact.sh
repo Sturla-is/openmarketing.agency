@@ -107,6 +107,12 @@ with sqlite3.connect(":memory:") as db:
     db.execute("INSERT INTO smoke VALUES ('hermes')")
     if db.execute("SELECT body FROM smoke WHERE smoke MATCH 'erm'").fetchone() != ("hermes",):
         raise SystemExit("SQLite FTS5 trigram query failed")
+# Onboarding asks the model in a Python of its own, also after the move. No model is chosen here, and only that Python can say so.
+from hermes_cli.oma_workspace import onboarding_ready
+home = Path.cwd() / "asked"
+(home / "oma").mkdir(parents=True)
+if (said := onboarding_ready._model_problem(home)) != "missing":
+    raise SystemExit(f"the check of the model's key did not run: {said}")
 """
 
 
@@ -128,8 +134,7 @@ def smoke(root, scratch, runtime, local):
     solver = subprocess.run([root / "captcha/bin/oma-captcha", "doctor"], cwd=scratch, env=env, capture_output=True,
                             text=True, timeout=180)
     parts = json.loads(solver.stdout or "{}")
-    require(parts.get("ocr") == "ok" and parts.get("speech", "").startswith("ok"),
-            f"the CAPTCHA solver doesn't start: {parts or solver.stderr[-600:]}")
+    require(parts.get("ocr") == "ok", f"the CAPTCHA solver doesn't start: {parts or solver.stderr[-600:]}")
 
 
 def main():

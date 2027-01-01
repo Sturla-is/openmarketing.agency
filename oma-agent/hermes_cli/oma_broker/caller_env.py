@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3
 
 from .protocol import (DESKTOP_ENV, ENV_GATE_PORT, ENV_IMAGE, ENV_INSTALL, ENV_MEMORY, ENV_PROXY_PORT, ENV_REQUIRED,
-                       ENV_RUN_DIR, Caller, Refused)
+                       ENV_RUN_DIR, SYSTEM_ENV, Caller, Refused)
 from .table import own_profile
 
 logger = logging.getLogger(__name__)
@@ -29,7 +29,7 @@ _FROM_BROKER = (
     # On the owner's own computer, the claims of cards and publications are kept in another way.
     "OMA_DESKTOP", "OMA_DESKTOP_STATE_DIR",
     # So a command that would start agent code knows it must use a session container.
-    ENV_REQUIRED, ENV_RUN_DIR, ENV_IMAGE, ENV_INSTALL, ENV_MEMORY, ENV_GATE_PORT, ENV_PROXY_PORT, *DESKTOP_ENV,
+    ENV_REQUIRED, ENV_RUN_DIR, ENV_IMAGE, ENV_INSTALL, ENV_MEMORY, ENV_GATE_PORT, ENV_PROXY_PORT, *DESKTOP_ENV, *SYSTEM_ENV,
 )
 
 

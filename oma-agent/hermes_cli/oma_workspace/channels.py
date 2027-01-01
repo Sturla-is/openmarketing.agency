@@ -26,6 +26,7 @@ from hermes_cli.config import (
 )
 from hermes_cli.config_backend import write_config_key
 from hermes_cli.gateway_platform_live import reconcile_running_gateway_platforms
+from hermes_cli.oma_files import files
 from hermes_cli.profiles import validate_profile_name
 from hermes_constants import named_profile_is_live, reset_hermes_home_override, set_hermes_home_override
 
@@ -106,7 +107,7 @@ def _config(home):
 
 def _env_source(path):
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        descriptor = files.open(path, os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK)
         with os.fdopen(descriptor, encoding="utf-8-sig", newline="") as file:
             info = os.fstat(file.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:

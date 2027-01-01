@@ -19,8 +19,8 @@ type Props = { children: ReactNode; conversation: ReactNode };
 async function AuthenticatedConsole({ children, conversation }: Props) {
   const user = await requireUser();
   const jar = await cookies();
-  // Apps, External MCP and Incidents open before setup is finished too ((anytime)), without the chat. The other pages
-  // send the person back to their setup ((workspace)/layout.tsx).
+  // Apps, External MCP and Incidents open before setup is finished too ((anytime)), without the chat. The first two wait
+  // for the agents' keys. The other pages send the person back to their setup ((workspace)/layout.tsx).
   const ready = !(await setupStep(user.id));
   const chatMinimized = jar.get(chatMinimizedCookie)?.value === "1";
   return (

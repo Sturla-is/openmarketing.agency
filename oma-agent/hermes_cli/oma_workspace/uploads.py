@@ -27,6 +27,8 @@ from secrets import token_hex
 import stat
 import time
 
+from hermes_cli.oma_files import fcntl, files
+
 from .errors import WorkspaceError, reply_with
 from .paths import managed_path, open_directory, open_relative_file, read_file
 
@@ -190,7 +192,7 @@ def append(home: Path, upload_id: str, offset: int, body, length: int, area: str
     lost; a chunk at any other offset is refused.
     """
     with _locked_folder(home, upload_id, area) as folder:
-        names = os.listdir(folder)
+        names = files.listdir(folder)
         if _PARTIAL not in names:
             finished = _finished(home, upload_id, folder, names, area)
             # Every byte is in, so the only chunk it takes is one that already arrived.
@@ -278,14 +280,12 @@ def _chunk_target(path: str) -> tuple[str, str, int]:
 @contextmanager
 def _locked_folder(home: Path, upload_id: str, area: str):
     """The upload's folder, locked so that its chunks are added one at a time."""
-    import fcntl  # POSIX only; the module itself still imports on Windows
-
     folder = _open_folder(home, upload_id, area)
     try:
         fcntl.flock(folder, fcntl.LOCK_EX)
         yield folder
     finally:
-        os.close(folder)
+        files.close(folder)
 
 
 def _open_folder(home: Path, upload_id: str, area: str) -> int:
@@ -294,7 +294,7 @@ def _open_folder(home: Path, upload_id: str, area: str) -> int:
         try:
             with (open_directory(home / "oma") as oma,
                   open_relative_file(oma, ["uploads", area, upload_id]) as (parent, name)):
-                return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                return files.open(name, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=parent)
         except (FileNotFoundError, NotADirectoryError):
             pass
         except OSError as error:
@@ -307,7 +307,7 @@ def _open_folder(home: Path, upload_id: str, area: str) -> int:
 def _partial(folder: int):
     """The unfinished upload's bytes so far, open for appending."""
     try:
-        fd = os.open(_PARTIAL, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        fd = files.open(_PARTIAL, os.O_WRONLY | os.O_APPEND | files.O_NOFOLLOW | files.O_NONBLOCK, dir_fd=folder)
     except OSError:  # a symlink, or anything else no upload leaves there
         raise WorkspaceError(404, _GONE) from None
     try:
@@ -363,18 +363,18 @@ def _write(partial: int, body, length: int, received: int) -> None:
 
 def _finish(home: Path, upload_id: str, folder: int, meta: dict, area: str) -> dict:
     """Give the bytes their name and drop the metadata, which leaves the folder as a one-request upload leaves it."""
-    os.rename(_PARTIAL, meta["name"], src_dir_fd=folder, dst_dir_fd=folder)
-    os.unlink(_METADATA, dir_fd=folder)
+    files.rename(_PARTIAL, meta["name"], src_dir_fd=folder, dst_dir_fd=folder)
+    files.unlink(_METADATA, dir_fd=folder)
     return _record(home, upload_id, meta["name"], meta["size"], meta["type"], area)
 
 
 def _finished(home: Path, upload_id: str, folder: int, names: list[str], area: str) -> dict:
     """A finished upload, read from its one file. Its metadata is gone, so the type is guessed from the name."""
-    files = [name for name in names if not name.startswith(".")]
-    info = os.stat(files[0], dir_fd=folder, follow_symlinks=False) if len(files) == 1 else None
+    found = [name for name in names if not name.startswith(".")]
+    info = files.stat(found[0], dir_fd=folder, follow_symlinks=False) if len(found) == 1 else None
     if info is None or not stat.S_ISREG(info.st_mode):
         raise WorkspaceError(404, _GONE)
-    return _record(home, upload_id, files[0], info.st_size, mimetypes.guess_type(files[0])[0] or "", area)
+    return _record(home, upload_id, found[0], info.st_size, mimetypes.guess_type(found[0])[0] or "", area)
 
 
 def _record(home: Path, upload_id: str, name: str, size: int, kind: str, area: str) -> dict:

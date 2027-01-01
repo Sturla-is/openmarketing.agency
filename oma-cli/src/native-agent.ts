@@ -1,13 +1,14 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, chownSync, closeSync, constants, fchmodSync, fchownSync, fstatSync, lstatSync, mkdirSync,
-  mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chownSync, closeSync, constants, fchmodSync, fchownSync, fstatSync, lstatSync, mkdirSync,
+  mkdtempSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
-import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { z } from 'zod';
 
 import type { createForegroundSupervisor } from './foreground-supervisor';
 import type { RecoveryAuthorization } from './catalog-health';
+import { currentUser, hasMode, onlyOwnerWrites, onWindows, openReal, setMode } from './file-access';
 import { incidentTaskId, type Incident } from './incidents';
 import type { AgentWorkerState } from './native-supervisor';
 import type { NativeDockerPin } from './native-docker';
@@ -29,7 +30,14 @@ interface CommandOptions extends CommandBudget {
 interface CommandResult { code: number; stdout: string; stderr?: string }
 export type NativeAgentRunner = (argv: readonly [string, ...string[]], options?: CommandOptions) => Promise<CommandResult>;
 
-const baseEnv = { PATH: '/usr/bin:/bin', LANG: 'C' };
+/** On Windows only the app knows the PATH, and gives it as `environment`. */
+const baseEnv: Record<string, string> = onWindows ? { LANG: 'C' } : { PATH: '/usr/bin:/bin', LANG: 'C' };
+/**
+ * The person's folders for a program that keeps its own files there. Windows has more names for them than HOME, and a program that
+ * found the real ones would write into the person's own folders.
+ */
+export const homeEnv = (home: string): Record<string, string> => onWindows ? { HOME: home, USERPROFILE: home,
+  APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local') } : { HOME: home };
 const run: NativeAgentRunner = async (argv, options = {}) => {
   const stopGroup = options.lockFd === undefined ? undefined : options.signal;
   stopGroup?.throwIfAborted();
@@ -39,6 +47,7 @@ const run: NativeAgentRunner = async (argv, options = {}) => {
     stdio: [options.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe',
       ...operationLockDescriptors(), ...(options.lockFd === undefined ? [] : [options.lockFd])],
     timeout: options.timeout ?? 30_000, detached: Boolean(stopGroup), signal: stopGroup ? undefined : options.signal, killSignal: 'SIGKILL',
+    ...(onWindows ? { windowsHide: true } : {}),
   });
   const output = { stdout: '', stderr: '' };
   let overflow = false;
@@ -75,8 +84,9 @@ const run: NativeAgentRunner = async (argv, options = {}) => {
   }
 };
 
-const validId = (id: number) => Number.isInteger(id) && id > 0 && id < 0xffffffff;
+const validId = (id: number) => Number.isInteger(id) && (onWindows ? id === 0 : id > 0 && id < 0xffffffff);
 export function nativeCallerIdentity(): NativeAgentIdentity {
+  if (onWindows) return { uid: 0, gid: 0 }; // What every file says there (file-access.ts).
   const uid = process.geteuid!(), gid = process.getegid!();
   if (!validId(uid) || !validId(gid) || uid !== process.getuid?.() || gid !== process.getgid?.()) {
     throw new Error('Run OMA as a regular user with matching real and effective UID and GID.');
@@ -205,7 +215,7 @@ export type NativeCredentialDiagnostics = Record<OriginalName, NativeCredentialS
 const bootstrapLoader = [
   'import os, site, stat, sys',
   'home = os.lstat(os.environ["HERMES_HOME"])',
-  'if not stat.S_ISDIR(home.st_mode) or home.st_uid != os.getuid() or stat.S_IMODE(home.st_mode) != 0o700:',
+  'if not stat.S_ISDIR(home.st_mode) or os.name == "posix" and (home.st_uid != os.getuid() or stat.S_IMODE(home.st_mode) != 0o700):',
   '    raise SystemExit("Unsafe OMA agent home.")',
   'os.umask(0o077)',
   'site_dir, repo_dir = sys.argv[1:3]',
@@ -221,10 +231,9 @@ const workspaceToken = (value: unknown): value is string => typeof value === 'st
 const title = (name: OriginalName) => ({ gateway: 'Gateway', workspace: 'Workspace', kanban: 'Kanban' })[name];
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
 const metadata = (path: string) => lstatSync(path, { throwIfNoEntry: false });
-const mode = (stat: { mode: number | bigint }) => Number(stat.mode) & 0o7777;
 
 function readBounded(path: string, limit: number, check: (stat: ReturnType<typeof fstatSync>) => boolean): string {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openReal(path, constants.O_RDONLY);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > limit || !check(stat)) throw new Error('Unsafe OMA file.');
@@ -240,12 +249,12 @@ function readBounded(path: string, limit: number, check: (stat: ReturnType<typeo
 }
 
 function createOwnedFile(path: string, content: string, owner: NativeAgentIdentity, permissions: number) {
-  const fd = openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | constants.O_WRONLY, 0o600);
+  const fd = openReal(path, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
   try {
     writeFileSync(fd, content);
     const stat = fstatSync(fd);
     if (stat.uid !== owner.uid || stat.gid !== owner.gid) fchownSync(fd, owner.uid, owner.gid);
-    fchmodSync(fd, permissions);
+    if (!onWindows) fchmodSync(fd, permissions);
   } finally { closeSync(fd); }
 }
 
@@ -253,7 +262,7 @@ function privateDirectory(path: string, adminUid: number, create: boolean) {
   if (create && !metadata(path)) mkdirSync(path, { mode: 0o700 });
   const stat = metadata(path);
   if (!stat) return false;
-  if (!stat.isDirectory() || stat.uid !== adminUid || mode(stat) !== 0o700) {
+  if (!stat.isDirectory() || stat.uid !== adminUid || !hasMode(stat, 0o700)) {
     throw new Error(`Unsafe OMA ${basename(path)} directory; expected an administrator-owned real directory (0700).`);
   }
   return true;
@@ -262,7 +271,7 @@ function privateDirectory(path: string, adminUid: number, create: boolean) {
 export function resolveRelease(omaDir: string, releaseDir: string, adminUid: number) {
   const runtimeDir = join(omaDir, 'agent-runtime');
   const releases = join(runtimeDir, 'releases');
-  const immutable = (stat: { uid: number | bigint; mode: number | bigint }) => stat.uid === adminUid && !(Number(stat.mode) & 0o022);
+  const immutable = (stat: { uid: number | bigint; mode: number | bigint }) => stat.uid === adminUid && onlyOwnerWrites(stat);
   if (dirname(releaseDir) !== releases) throw new Error('Native OMA release must be a direct child of .oma/agent-runtime/releases.');
   for (const path of [runtimeDir, releases, releaseDir]) {
     const stat = metadata(path);
@@ -284,7 +293,7 @@ export function resolveRelease(omaDir: string, releaseDir: string, adminUid: num
       const inside = relative(releaseDir, target);
       if (!inside || inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new Error();
       const stat = lstatSync(target);
-      if (!immutable(stat) || (executable ? !stat.isFile() || !(stat.mode & 0o111) : !stat.isDirectory())) throw new Error();
+      if (!immutable(stat) || (executable ? !stat.isFile() || !(onWindows ? /\.exe$/i.test(target) : stat.mode & 0o111) : !stat.isDirectory())) throw new Error();
       // Preserve the verified launcher path, including legitimate internal relative links.
       return path;
     } catch { throw new Error(`Invalid ${name} in verified OMA release manifest.`); }
@@ -385,9 +394,12 @@ export function loopbackRequest(url: string, { headers, signal }: RequestInit): 
 
 const dashboardReader = [
   'import os, re, stat, sys',
-  'with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:',
+  'posix = os.name == "posix"',
+  'if not posix and os.path.islink(sys.argv[1]):',
+  '    raise SystemExit(1)',
+  'with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | (os.O_NOFOLLOW | os.O_NONBLOCK if posix else os.O_BINARY)), "rb") as f:',
   '    st = os.fstat(f.fileno())',
-  '    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:',
+  '    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or posix and (st.st_uid != os.getuid() or st.st_mode & 0o077):',
   '        raise SystemExit(1)',
   '    token = f.read(129)',
   '    if len(token) > 128 or not re.fullmatch(rb"[0-9a-f]{64}", token.strip()):',
@@ -423,7 +435,7 @@ export async function validateNativeAgentProject(projectDir: string, identity: N
 export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAgentDependencies = {}) {
   const runner = dependencies.run ?? run;
   const { callerOwned: sameUser, foreground } = dependencies;
-  const adminUid = sameUser ? process.geteuid?.() ?? 0 : dependencies.adminUid ?? 0;
+  const adminUid = sameUser ? currentUser() : dependencies.adminUid ?? 0;
   const now = dependencies.now ?? (() => performance.now());
   const sleep = dependencies.sleep ?? ((ms: number) => Bun.sleep(ms));
   const request = dependencies.request ?? loopbackRequest;
@@ -466,7 +478,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
       validateStackProjectDirectory(dirname(omaDir));
     }
     const stat = metadata(omaDir);
-    if (!stat?.isDirectory() || realpathSync(omaDir) !== omaDir || !fileOwner(stat, { uid: adminUid, gid: identity.gid }) || mode(stat) !== (sameUser ? 0o700 : 0o710)) {
+    if (!stat?.isDirectory() || realpathSync(omaDir) !== omaDir || !fileOwner(stat, { uid: adminUid, gid: identity.gid }) || !hasMode(stat, sameUser ? 0o700 : 0o710)) {
       throw new Error(sameUser ? 'OMA requires a private, user-owned real .oma directory (0700).' :
         'Unsafe .oma directory; expected an administrator-owned real directory with the agent GID (0710).');
     }
@@ -475,11 +487,11 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
   function runtime() {
     checkInstallation();
     const state = metadata(home);
-    if (!state?.isDirectory() || mode(state) !== 0o700 || (sameUser && !fileOwner(state, identity))) throw new Error('Unsafe OMA agent home; expected a real directory (0700).');
+    if (!state?.isDirectory() || !hasMode(state, 0o700) || (sameUser && !fileOwner(state, identity))) throw new Error('Unsafe OMA agent home; expected a real directory (0700).');
     return resolveRelease(omaDir, releaseDir, adminUid);
   }
 
-  const env = (release: ReturnType<typeof runtime>) => ({ PATH: '/usr/local/bin:/usr/bin:/bin', ...options.environment, HOME: home, HERMES_HOME: home,
+  const env = (release: ReturnType<typeof runtime>) => ({ ...(onWindows ? {} : { PATH: '/usr/local/bin:/usr/bin:/bin' }), ...options.environment, ...homeEnv(home), HERMES_HOME: home,
     HERMES_INSTALL_ROOT: release.repoDir, HERMES_RUNTIME_DIR: release.tools, XDG_CACHE_HOME: join(home, '.cache'),
     PYTHONPYCACHEPREFIX: join(home, '.cache', 'hermes-pycache'), OMA_GATEWAY_PORT: String(ports.gateway), OMA_MAINTENANCE_QUEUE: '1' });
 
@@ -489,7 +501,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
   });
 
   const bootstrap = (release: ReturnType<typeof runtime>, args: string[], extra: Record<string, string> = {}, budget?: CommandBudget) =>
-    asAgent([release.storePython, '-I', '-B', '-c', bootstrapLoader, release.sitePackages, release.repoDir, ...args],
+    asAgent([release.storePython, '-I', '-B', ...(onWindows ? ['-X', 'utf8'] : []), '-c', bootstrapLoader, release.sitePackages, release.repoDir, ...args],
       { stdin: bootstrapSource, env: { ...env(release), ...extra }, ...budget });
 
   const originals = async (release: ReturnType<typeof runtime>, budget?: CommandBudget) =>
@@ -498,7 +510,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
   function copyState(name: CredentialName, original: string): NativeCredentialState {
     try {
       if (!privateDirectory(keys, adminUid, false)) return 'missing-copy';
-      const bytes = readBounded(copyPath(name), keyLimit, stat => stat.nlink === 1 && fileOwner(stat, consoleIdentity) && mode(stat) === 0o400);
+      const bytes = readBounded(copyPath(name), keyLimit, stat => stat.nlink === 1 && fileOwner(stat, consoleIdentity) && hasMode(stat, 0o400));
       return bytes === original ? 'ok' : 'mismatched-copy';
     } catch (error) { return isMissing(error) ? 'missing-copy' : 'invalid-copy'; }
   }
@@ -526,13 +538,13 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
       if (provision && !metadata(path)) {
         mkdirSync(path, { mode: 0o700 });
         if (!fileOwner(lstatSync(path), owner)) chownSync(path, owner.uid, owner.gid);
-        chmodSync(path, allowLegacy ? 0o700 : permissions);
+        setMode(path, allowLegacy ? 0o700 : permissions);
       }
       const stat = metadata(path);
-      if (!stat?.isDirectory() || !fileOwner(stat, owner) || (mode(stat) !== permissions && !(allowLegacy && mode(stat) === 0o700))) {
+      if (!stat?.isDirectory() || !fileOwner(stat, owner) || !hasMode(stat, permissions, ...(allowLegacy ? [0o700] : []))) {
         throw new Error('Unsafe OMA workspace private directory.');
       }
-      return mode(stat);
+      return Number(stat.mode) & 0o7777;
     };
     directory(connectorPrivate, identity, 0o700);
     const provisionMode = directory(provisionPrivate, adminGroup, sameUser ? 0o700 : 0o710, provision && !sameUser);
@@ -541,7 +553,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     let credentialsChanged = false;
     const readKey = (path: string, owner: NativeAgentIdentity) => {
       try {
-        const token = readBounded(path, 64, info => info.nlink === 1 && fileOwner(info, owner) && mode(info) === 0o400);
+        const token = readBounded(path, 64, info => info.nlink === 1 && fileOwner(info, owner) && hasMode(info, 0o400));
         if (workspaceToken(token)) return token;
       } catch (error) { if (provision && isMissing(error)) return undefined; }
       throw new Error('Missing or invalid app-manager bridge credential.');
@@ -573,7 +585,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     if (!sameUser && provisionMode === 0o700) {
       // Old Linux installs hand Workspace this file via stdin. Keep its bytes,
       // inode and Agent-only 0400 mode; allow only group traversal of the root-owned parent.
-      chmodSync(provisionPrivate, 0o710);
+      setMode(provisionPrivate, 0o710);
       credentialsChanged = true;
     }
     return { operatorKey, incidentKey, inventoryKey, provisionKey, recoveryKey, credentialsChanged };
@@ -661,7 +673,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     let key: string;
     try {
       key = readBounded(join(omaDir, 'camofox.key'), keyLimit, stat => stat.nlink === 1 && stat.uid === adminUid &&
-        (mode(stat) === 0o600 || mode(stat) === 0o400)).trim();
+        hasMode(stat, 0o600, 0o400)).trim();
       if (!visibleToken(key)) throw new Error();
     } catch (error) { throw new Error(`The managed Camofox credential is ${isMissing(error) ? 'missing' : 'invalid'}.`); }
     const stage = mkdtempSync(join(omaDir, '.camofox-handoff-'));
@@ -669,7 +681,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
       if (lstatSync(stage).gid !== identity.gid) chownSync(stage, adminUid, identity.gid);
       const path = join(stage, 'key');
       createOwnedFile(path, key, identity, 0o400);
-      chmodSync(stage, 0o710);
+      setMode(stage, 0o710);
       if ((await bootstrap(release, ['--configure-native-camofox'], {
         CAMOFOX_URL: `http://127.0.0.1:${ports.camofox}`, OMA_CAMOFOX_KEY_FILE: path,
       }, { timeout: 300_000 })).code !== 0) throw new Error('Could not configure managed Camofox.');
@@ -684,7 +696,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
     privateDirectory(logs, adminUid, false);
     const path = logFile(service);
     const stat = metadata(path);
-    if (stat && (!stat.isFile() || stat.nlink !== 1 || stat.uid !== adminUid || mode(stat) !== 0o600)) {
+    if (stat && (!stat.isFile() || stat.nlink !== 1 || stat.uid !== adminUid || !hasMode(stat, 0o600))) {
       throw new Error(`Unsafe ${service} log; expected an administrator-owned regular file (0600).`);
     }
     return path;
@@ -809,7 +821,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
           const settings = serviceEnv(release);
           if (sandbox) {
             Object.assign(settings, sandbox.services);
-            if (!settings.PATH.split(':').includes(sandbox.dockerFolder)) settings.PATH += `:${sandbox.dockerFolder}`;
+            if (sandbox.dockerFolder && !settings.PATH!.split(delimiter).includes(sandbox.dockerFolder)) settings.PATH += `${delimiter}${sandbox.dockerFolder}`;
           }
           if (service === 'gateway') Object.assign(settings, { API_SERVER_ENABLED: 'true', API_SERVER_HOST: '127.0.0.1', API_SERVER_PORT: String(ports.gateway) });
           if (service === 'kanban') settings.HERMES_DASHBOARD_SESSION_TOKEN = `file:${dashboardKey}`;
@@ -897,7 +909,7 @@ export function nativeAgent(options: NativeAgentOptions, dependencies: NativeAge
   }
 
   /** Runs a system command as the agent account. */
-  const runAsAgent = (argv: [string, ...string[]]) => asAgent(argv, { env: { HOME: home } });
+  const runAsAgent = (argv: [string, ...string[]]) => asAgent(argv, { env: homeEnv(home) });
 
   return { runAsAgent, setup, prepareDependencies, start, status, readiness, logPath, credentialDiagnostics, configureCamofox, appManagerCredentials, maintenance, authorizeRecovery,
     releasesInUse };

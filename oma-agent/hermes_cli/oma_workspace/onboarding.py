@@ -9,21 +9,19 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
-import sys
 
 from agent.redact import redact_credential_shapes
 from hermes_cli import kanban_db
-from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns import setup_questions
+from hermes_cli.oma_files import fcntl, files
 from hermes_yaml import YAMLError, safe_load
-from pm.environments import project_python
 
-from . import uploads
+from . import onboarding_ready, uploads
 from .errors import WorkspaceError
 from .kanban_projection import progress_excerpt
 from .paths import managed_path, open_directory, read_file
-from .process import run_campaign_command
+from .process import project_command, run_campaign_command
 
 
 BOARD = "oma-onboarding"
@@ -144,8 +142,6 @@ def onboarding_progress(home: Path) -> dict:
 def _at_rest(home: Path):
     """Whether no run of board.py is changing the plan, in any process; a new one waits meanwhile. A run holds this lock
     until it ends, and the system frees it when the run is killed."""
-    import fcntl  # OMA runs on Linux and macOS; this module still imports on Windows.
-
     path = managed_path(home, "oma", "brand", ".onboarding.lock")
     if not path.is_file():  # no run yet, or the folder was restored without it
         yield True
@@ -213,11 +209,7 @@ def _run(home: Path, action: str, *args: str, timeout: int = 60) -> dict:
         script = managed_path(home, "skills", "oma", BOARD, "scripts", "board.py")
         if not script.is_file():
             raise WorkspaceError(503, "The onboarding skill is unavailable in this agent installation.")
-        # A native launcher may use the bare store Python. Skill subprocesses need the
-        # dependency environment so their imports also work after the gateway strips PYTHONPATH.
-        interpreter = project_python(Path(project_root_str()))
-        python = str(interpreter) if interpreter.is_file() else sys.executable
-        run_campaign_command(home / "oma", [python, str(script), action, str(home), *args],
+        run_campaign_command(home / "oma", project_command(str(script), action, str(home), *args),
                              {"HERMES_HOME": str(home)}, timeout=timeout)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         failure = _CutOff if isinstance(error, subprocess.TimeoutExpired) else WorkspaceError
@@ -253,9 +245,12 @@ def start_onboarding(home: Path, request: object) -> dict:
     """Start onboarding from the project link or the user's own description of the business, and any files they gave."""
     url, description, files = _start_request(home, request)
     state = _state(home)
-    if ((state.get("url") or state.get("description") or state.get("files"))
+    started = state.get("url") or state.get("description") or state.get("files")
+    if (started
             and (state.get("url"), state.get("description"), state.get("files") or []) != (url, description, files)):
         raise WorkspaceError(409, "Onboarding is already set up for another project link, description or files.")
+    if not started:  # a started one goes on, also when its key stops working later
+        onboarding_ready.require(home)
     args = [arg for path in files for arg in ("--file", path)]
     if not description:
         return _run(home, "start", *(("--url", url) if url else ()), *args)
@@ -663,7 +658,7 @@ def onboarding_posts(home: Path) -> dict:
     with _socials(home) as socials:
         if socials is None:
             return {"posts": []}
-        for platform in sorted(os.listdir(socials)):
+        for platform in sorted(files.listdir(socials)):
             if not POST_PLATFORM.fullmatch(platform):
                 continue
             try:

@@ -1,4 +1,4 @@
-# The Mac app as one DMG
+# The Mac app as one DMG, and the Windows app for the Store
 
 This folder puts OMA for the Mac together: the app from `oma-desktop`, and beside it everything that OMA needs on a Mac that never
 had developer tools. No Docker, Homebrew, Node, Python, Git or Command Line Tools. For Apple silicon, macOS 13.5 or later.
@@ -50,6 +50,45 @@ browser that a person allowed, and with `--window` the app itself starts, so its
 | `first-start.json` | What the app downloads at its first start, with checksums |
 | `src/payload.mjs` | What is in the app |
 | `src/first-start.mjs` | What the app does with it at each start |
+
+## The Windows app for the Microsoft Store
+
+On Windows with an x64 processor, with Node 22 or later, Bun, Python 3.12 or later, Git and about 25 GB of free space. When `python` isn't on
+the PATH, the variable `PYTHON` says where it is:
+
+```powershell
+cd oma-desktop/packaging; npm ci
+npm run build -- --source <branch, tag or commit>
+```
+
+Or let GitHub do it: **Actions → Desktop packaging → Run workflow**, with "Microsoft Store package". The package is then under Artifacts for 7 days.
+
+The result is `build/dist/OMA-<version>-x64.appx`. The last step has the name `store` in place of `dmg`; all the others are as on a Mac. [WINDOWS.md](../WINDOWS.md)
+says what the app doesn't have yet.
+
+**The signature.** The package has none, and needs none: Partner Center takes it, and the Store signs it with Microsoft's certificate. `product.json`
+has the app's identity exactly as Partner Center shows it under Product identity. The Store refuses a package with another one.
+
+**To submit it:** open the app in Partner Center, start a submission, and put the `.appx` under Packages. Each new submission needs a higher version, which
+comes from `oma/versions.yaml`: the Store's is the same with one more in the first number, because it takes none that starts with 0. What to enter on its pages
+is in [windows/store-listing.md](windows/store-listing.md).
+
+**To try it before that**, on a computer with Windows' developer mode on: unpack it, and register the folder. That needs no signature.
+
+```powershell
+& "<Windows Kits>\bin\<version>\x64\makeappx.exe" unpack /p <file>.appx /d C:\oma-package
+Add-AppxPackage -Register C:\oma-package\AppxManifest.xml
+```
+
+| File | What it decides |
+| --- | --- |
+| `product.json` | `store`: the app's identity in the Store |
+| `windows/appxmanifest.xml` | What Windows is told about the app, also its start at login, which is off at first |
+| `windows/appx` | Its icons |
+| `src/windows-agent.mjs`, `src/windows-payload.mjs` | What is in the app |
+
+The payload has no links, because a package for the Store can't have any. No path in it may be so long that OMA's copy of it in the data folder has more than 260 letters: the
+build stops and names each one.
 
 ## What is in the app, and what is not
 

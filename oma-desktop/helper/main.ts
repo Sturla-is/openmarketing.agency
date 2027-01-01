@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { createForegroundSupervisor, type ForegroundCommand } from '../../oma-cli/src/foreground-supervisor';
 import { nativeAgent, nativeCallerIdentity, type SupervisedService } from '../../oma-cli/src/native-agent';
 import { prepareSandbox, type SandboxRuntime } from '../../oma-cli/src/sandbox-runtime';
+import { onWindows } from '../../oma-cli/src/file-access';
+import { batteryPercent } from '../../oma-cli/src/windows';
 import { stopLeftovers } from '../src/platform/processes';
 import { again } from '../src/shared/again';
 import { consoleCommand, consoleEnv, consoleUrl } from '../src/shared/console-env';
@@ -23,6 +25,7 @@ import { lineReader, type Command, type HelperEvent, type StartRequest } from '.
 import { markUsageData } from './analytics';
 import { browserPart, limitsPart } from './extra-parts';
 import { serveHost } from './host-service';
+import { beginRun, stopEarlierRun } from './windows';
 
 type Part = SupervisedService | 'browser' | 'limits' | 'console';
 const parts: readonly Part[] = ['broker', 'gateway', 'kanban', 'workspace', 'browser', 'limits', 'console'];
@@ -63,8 +66,9 @@ async function run(request: StartRequest, stopped: AbortSignal) {
   const dir = realpathSync(request.dir), at = layout(dir), install = installName(dir), identity = nativeCallerIdentity();
   const { ports, node, agentDir, consoleDir } = request;
   const start = randomUUID(), desktop = { ...request.desktop, [markName]: processMark(dir, start).slice(markName.length + 1) };
+  const old = onWindows ? await stopEarlierRun(dir) : await stopLeftovers({ dir }, log);
+  if (onWindows) beginRun(dir);
   folders(at, identity);
-  const old = await stopLeftovers({ dir }, log);
   if (old) log(`Stopped ${old} processes that an earlier run left behind.`);
   // Before anything of the agents runs: their setup may already send usage data.
   await markUsageData(at.oma, desktop).catch(error => log(`The usage data isn't marked: ${words(error)}`));
@@ -74,7 +78,7 @@ async function run(request: StartRequest, stopped: AbortSignal) {
   try {
     say({ event: 'stage', stage: 'prepare' });
     const sandbox = await prepareSandbox({ oma: at.oma, install, image: 'oma-desktop', identity, callerOwned: true,
-      dockerHost: '', dockerFolder: '/usr/bin', takenPorts: Object.values(ports) });
+      dockerHost: '', dockerFolder: onWindows ? '' : '/usr/bin', takenPorts: Object.values(ports) });
     managedSettings(sandbox, request.maxAgents);
     const { DOCKER_HOST: _, ...services } = sandbox.services;
     sandbox.services = services;
@@ -178,6 +182,14 @@ const read = lineReader<StartRequest | Command>(message => {
     return 1;
   }).then(code => say({ event: 'stopped' }, () => process.exit(code))); // not before the last lines are out
 });
-process.stdin.on('data', read);
+/** What the app can't ask Windows itself. One number is the whole answer. */
+async function answer([question, dir]: string[]) {
+  if (question === 'battery') return batteryPercent();
+  if (question === 'stop-leftovers' && dir) return stopEarlierRun(dir);
+}
+if (onWindows && process.argv.length > 2) {
+  const number = await answer(process.argv.slice(2)).catch(() => undefined);
+  process.stdout.write(number === undefined ? '' : `${number}\n`, () => process.exit(number === undefined ? 1 : 0));
+} else process.stdin.on('data', read);
 process.stdin.on('end', () => { stop.abort(); if (!work) process.exit(0); });
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { stop.abort(); if (!work) process.exit(0); });

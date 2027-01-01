@@ -856,6 +856,10 @@ def _start_gateway_install_signal_handlers(loop, shutdown_signal_handler, restar
         for sig, handler, args in handlers:
             with suppress(NotImplementedError):
                 loop.add_signal_handler(sig, handler, *args)  # windows-footgun: ok — suppress(NotImplementedError)
+        if sys.platform == "win32":
+            # OMA Desktop stops this gateway with an event that arrives as SIGTERM (hermes_cli/oma_desktop/stop.py).
+            signal.signal(signal.SIGTERM, lambda number, _frame: loop.call_soon_threadsafe(
+                shutdown_signal_handler, signal.Signals(number)))
     else:
         logger.info("Skipping signal handlers (not running in main thread).")
 

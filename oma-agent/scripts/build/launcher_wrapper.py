@@ -120,7 +120,18 @@ def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     here = launcher_dir(argv[0] if argv else sys.argv[0])
     configure(here)
+    if os.environ.get("OMA_STOP_EVENT"):  # OMA Desktop started this and says there when it has to stop
+        importlib.import_module("hermes_cli.oma_desktop.stop").listen()
     importlib.import_module("hermes_bootstrap")
+    if argv[1:2] == ["--run-module"]:
+        # The store launcher's switch (hermes_cli/_launchers.py), as in the shell launchers of the other bundles.
+        if len(argv) < 3 or not all(part.isidentifier() for part in argv[2].split(".")):
+            sys.exit(f"{os.path.basename(argv[0])}: --run-module needs a module")
+        import runpy
+
+        sys.argv[:] = [argv[0], *argv[3:]]
+        runpy.run_module(argv[2], run_name="__main__", alter_sys=True)
+        return None
     module = importlib.import_module(HERMES_ENTRY_MODULE)
     target = getattr(module, HERMES_ENTRY_FUNC)
     # main() reads sys.argv; hand it the real argv (argv[0] stays the

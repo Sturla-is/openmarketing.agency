@@ -19,6 +19,8 @@ from pathlib import Path
 from secrets import token_hex
 from urllib.parse import quote
 
+from hermes_cli.oma_files import files
+
 MEDIA_ROOT = "/srv/oma-media"
 MAX_BYTES = 2 * 1024 ** 3
 EXPORT_DIR = "openscreen"
@@ -81,15 +83,15 @@ def _media_name(name: object) -> str | None:
 
 def _saves_dir(home: Path, agent: str, *parts: str) -> int:
     """Open (creating as needed) the agent's saves/ subfolder without following any symlink."""
-    fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    fd = files.open(home, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW)
     try:
         for part, create in [("oma", False), ("agents", False), (agent, False), ("saves", True), *[(p, True) for p in parts]]:
             if create:
                 try:
-                    os.mkdir(part, 0o700, dir_fd=fd)
+                    files.mkdir(part, 0o700, dir_fd=fd)
                 except FileExistsError:
                     pass
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            child = files.open(part, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = child
         return fd
@@ -136,7 +138,7 @@ def save_export(home: Path, endpoint, arguments: dict) -> dict:
                     return _error(f"OpenScreen has no file at {source}.")
                 if response.status_code != 200 or response.headers.get("Content-Encoding", "identity") != "identity":
                     return _error("OpenScreen did not return the file. Check the app and retry.")
-                fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+                fd = files.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | files.O_NOFOLLOW, 0o600, dir_fd=directory)
                 with os.fdopen(fd, "wb") as out:
                     for chunk in response.iter_raw():
                         written += len(chunk)
@@ -145,14 +147,14 @@ def save_export(home: Path, endpoint, arguments: dict) -> dict:
                         out.write(chunk)
                     out.flush()
                     os.fsync(out.fileno())
-        os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+        files.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
     except ValueError:
         return _error(f"The file is larger than {MAX_BYTES // 1024 ** 3} GB.")
     except (httpx.HTTPError, OSError):
         return _error("Copying the file from OpenScreen failed. Retry, or check the app.")
     finally:
         try:
-            os.unlink(temp, dir_fd=directory)
+            files.unlink(temp, dir_fd=directory)
         except OSError:
             pass
         os.close(directory)
@@ -176,10 +178,10 @@ def upload_media(home: Path, endpoint, arguments: dict) -> dict:
         return _error("Your saves/ folder is not available to Workspace.")
     try:
         for part in folders:
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            child = files.open(part, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=directory)
             os.close(directory)
             directory = child
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        fd = files.open(name, os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK, dir_fd=directory)
     except OSError:
         os.close(directory)
         return _error(f"There is no file saves/{relative}.")

@@ -22,7 +22,8 @@ const HOLDER = /(label|labels|names|titles|tabs|filters|options)$/i;
 const ENTITIES = { amp: "&", gt: ">", lt: "<", nbsp: " ", rsquo: "’" };
 
 const files = (directory) => readdirSync(join(root, directory), { recursive: true, encoding: "utf8" })
-  .filter((name) => /\.tsx?$/.test(name)).map((name) => join(directory, name))
+  .filter((name) => /\.tsx?$/.test(name)).map((name) => join(directory, name).replaceAll("\\", "/"))
+  // Only the folders of server code: the pages under /server have controls of their own.
   .filter((name) => !/^(lib\/(server|db)|app\/api)\//.test(name));
 
 const plain = (text) => text.replace(/&(\w+);/g, (whole, name) => ENTITIES[name] ?? whole).replace(/\s+/g, " ").trim();

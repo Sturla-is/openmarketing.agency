@@ -7,7 +7,9 @@ import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({ options: { agent: { type: 'string' }, console: { type: 'string' }, out: { type: 'string' } } });
 const out = resolve(values.out ?? join(import.meta.dirname, '..', 'resources'));
-const copy = (from, to) => cp(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+// Next.js links to some packages. An app for the Windows Store can't have a link, so there the files themselves are copied.
+const links = process.platform === 'win32' ? { dereference: true } : { verbatimSymlinks: true };
+const copy = (from, to) => cp(from, to, { recursive: true, ...links, mode: constants.COPYFILE_FICLONE });
 await mkdir(out, { recursive: true });
 if (values.agent) {
   await rm(join(out, 'agent'), { recursive: true, force: true });
@@ -27,4 +29,4 @@ if (values.console) {
 }
 const tools = join(out, 'agent', 'tools'), node = readdirSync(tools).find(name => /^node-\d/.test(name));
 if (!node) throw new Error(`There is no Node in ${tools}. Use a complete agent bundle.`);
-writeFileSync(join(out, 'payload.json'), `${JSON.stringify({ schema: 1, agent: 'agent', console: 'console', node: `agent/tools/${node}/bin/node` }, null, 2)}\n`);
+writeFileSync(join(out, 'payload.json'), `${JSON.stringify({ schema: 1, agent: 'agent', console: 'console', node: `agent/tools/${node}/${process.platform === 'win32' ? 'node.exe' : 'bin/node'}` }, null, 2)}\n`);

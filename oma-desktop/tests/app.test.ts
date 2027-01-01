@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { dataDirOf } from '../src/main/data-dir';
 import { targetOf } from '../src/main/links';
@@ -14,12 +14,13 @@ import { onlyCopy } from '../src/main/single';
 import { readTasks, setPaused, startNow } from '../src/main/tasks';
 import { menuLines } from '../src/platform/menu';
 import type { MenuActions, PowerChange } from '../src/platform/types';
-import { windows } from '../src/platform/windows';
+import { wholeNumber, windows } from '../src/platform/windows';
 import { diskIsFull, fullDiskCode } from '../src/shared/disk';
 import { changeJson, readJson, writeJson } from '../src/shared/files';
 import { layout } from '../src/shared/layout';
 import { choosePorts } from '../src/shared/ports';
 import { lineReader, portNames } from '../src/shared/protocol';
+import { homeEnv, systemEnv, systemPath } from '../src/shared/system-env';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'oma-app-test-')); });
@@ -54,7 +55,7 @@ test('power.json follows the battery, sleep, wake and the internet', async () =>
     source: { onBattery: () => battery, batteryPercent: async () => percent, onChange: use => { tell = use; return () => { removed = true; }; } } });
   const soon = () => new Promise(resolve => setTimeout(resolve, 40));
   assert.deepEqual(read(), { onBattery: false, batteryPercent: null, asleep: false, resumedAt: null, online: true });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
   battery = true; tell('battery');
   await soon();
   assert.deepEqual([read().onBattery, read().batteryPercent], [true, 80]);
@@ -137,7 +138,7 @@ test('no environment value moves the data of the installed app', () => {
   assert.equal(dataDirOf({ packaged: true, asked: '', env, usual }), '/usual');
   assert.equal(dataDirOf({ packaged: false, asked: '', env, usual }), '/elsewhere');
   assert.equal(dataDirOf({ packaged: false, asked: '', env: {}, usual }), '/usual');
-  for (const packaged of [true, false]) assert.equal(dataDirOf({ packaged, asked: '/a test', env, usual }), '/a test');
+  for (const packaged of [true, false]) assert.equal(dataDirOf({ packaged, asked: '/a test', env, usual }), resolve('/a test'));
 });
 
 test('a disk that was full for a while stops nothing, and power.json is right again after it', async () => {
@@ -246,8 +247,27 @@ test('a broken file is a missing one, and a write leaves nothing else', () => {
   assert.equal(existsSync(`${file}.new`), false);
 });
 
-test('Windows says that it is not built yet', () => {
-  const later = windows();
-  assert.throws(() => later.files.dataDir(), /Windows is not built yet/);
-  assert.match(JSON.stringify(later.sandbox.find({})), /not built yet/);
+test('on Windows no command of an agent runs without its isolation, and OMA keeps its files in a short folder of the person', () => {
+  const here = windows('assets', () => join(dir, 'no-helper.exe'));
+  // The agent's own files need 190 of the 260 letters that a path may have, and a person's name up to 20.
+  assert.equal(here.files.dataDir(), join(homedir(), '.oma-desktop'));
+  assert.match(JSON.stringify(here.sandbox.find({})), /"missing":"the isolation of agents' commands is not built/);
+});
+
+test('on Windows a helper that is gone or says something else is no answer', async () => {
+  const notes: string[] = [], here = windows('assets', () => join(dir, 'no-helper.exe'));
+  assert.equal(await here.processes.stopLeftovers(dir, text => notes.push(text)), 0);
+  assert.equal(notes.length, 1);
+  assert.equal(await here.power.batteryPercent(), null);
+  for (const [text, number] of [['7\n', 7], ['100\r\n', 100], ['', undefined], ['7 8', undefined], ['-1', undefined], ['error 5', undefined]] as const) assert.equal(wholeNumber(text), number, text);
+});
+
+test('a part gets what Windows needs, and nothing else of the person\'s settings', () => {
+  const env = { SystemRoot: 'C:\\Windows', TEMP: 'C:\\T', PATH: 'C:\\mine', ANTHROPIC_API_KEY: 'secret', NODE_OPTIONS: '--inspect' };
+  assert.deepEqual(systemEnv(env, true), { SystemRoot: 'C:\\Windows', TEMP: 'C:\\T' });
+  assert.deepEqual(systemEnv(env, false), {});
+  assert.equal(systemPath(env, true).includes('C:\\mine'), false);
+  assert.deepEqual(systemPath(env, false), ['/usr/bin', '/bin', '/usr/sbin', '/sbin']);
+  assert.deepEqual(homeEnv('/h', false), { HOME: '/h' });
+  assert.equal(homeEnv('C:\\h', true).LOCALAPPDATA, 'C:\\h\\AppData\\Local');
 });

@@ -7,6 +7,8 @@ import re
 from secrets import token_hex
 import stat
 
+from hermes_cli.oma_files import files
+
 from .errors import WorkspaceError
 
 
@@ -29,14 +31,14 @@ def managed_path(root: Path, *parts: str) -> Path:
     path = root
     for part in parts:
         path = path / part
-        if path.is_symlink():
+        if path.is_symlink() or path.is_junction():
             raise ValueError(f"Refusing symlink in managed agent state: {path}")
     return path
 
 
 @contextmanager
 def open_directory(path, parent=None):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    fd = files.open(path, os.O_RDONLY | files.O_DIRECTORY | files.O_NOFOLLOW, dir_fd=parent)
     try:
         yield fd
     finally:
@@ -59,14 +61,14 @@ def make_folders(folder: int, parts: list[str]) -> None:
     for depth in range(len(parts)):
         with open_relative_file(folder, parts[:depth + 1]) as (parent, name):
             try:
-                os.mkdir(name, 0o755, dir_fd=parent)
+                files.mkdir(name, 0o755, dir_fd=parent)
             except FileExistsError:
                 pass
 
 
 def read_file(directory, name="config.yaml", *, max_size=MAX_FILE_SIZE):
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    fd = os.open(name, flags, dir_fd=directory)
+    flags = os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK
+    fd = files.open(name, flags, dir_fd=directory)
     with os.fdopen(fd, "rb") as file:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_size > max_size or (name != "config.yaml" and info.st_nlink != 1):
@@ -80,18 +82,18 @@ def read_file(directory, name="config.yaml", *, max_size=MAX_FILE_SIZE):
 def replace_file(directory, name, mode, content, still_current):
     """Atomically replace a record after checking that the caller's snapshot is current."""
     temp = ".workspace-" + token_hex(12) + ".tmp"
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+    fd = files.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
     try:
         with os.fdopen(fd, "wb") as file:
             file.write(content)
             file.flush()
-            os.fchmod(file.fileno(), mode & 0o666)
+            files.fchmod(file.fileno(), mode & 0o666)
             os.fsync(file.fileno())
         if not still_current():
             raise WorkspaceError(409, "This record changed while you were editing. Reopen it and try again.")
-        os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+        files.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
     finally:
         try:
-            os.unlink(temp, dir_fd=directory)
+            files.unlink(temp, dir_fd=directory)
         except FileNotFoundError:
             pass

@@ -19,6 +19,8 @@ export class MainWindow {
 
   constructor(private readonly options: {
     session: Session;
+    /** The picture in the title bar and the taskbar. A Mac takes the app's own. */
+    icon?: string;
     /** A window opened or the last one closed. */
     visible(shown: boolean): void;
     /** The Console asked for a sign-in: the session ended or the person signed out. False: its own sign-in page stays. */
@@ -46,7 +48,8 @@ export class MainWindow {
       this.window.focus();
       return;
     }
-    const window = this.window = new BrowserWindow({ width: 1280, height: 840, minWidth: 420, minHeight: 480, title: 'OMA', backgroundColor: '#edeeef',
+    const window = this.window = new BrowserWindow({ width: 1280, height: 840, minWidth: 420, minHeight: 480, title: 'OMA', icon: this.options.icon, backgroundColor: '#edeeef',
+      autoHideMenuBar: true, // On Windows and Linux the menu is in the window, and the Alt key shows it.
       show: false, webPreferences: { ...safe, session: this.options.session, preload: join(pages, 'preload.js') } });
     window.once('ready-to-show', () => window.show());
     // The Dock icon goes with the window; OMA stays in the menu bar.
@@ -102,7 +105,7 @@ export class MainWindow {
       if (target !== 'inside' && target !== 'blank') { outside(url); return { action: 'deny' }; }
       // The Console opens an empty tab during a click and sends it to a sign-in page a moment later. It stays hidden: its
       // address then opens in the person's browser.
-      const options: BrowserWindowConstructorOptions = { width: 1100, height: 800, title: 'OMA', show: target === 'inside',
+      const options: BrowserWindowConstructorOptions = { width: 1100, height: 800, title: 'OMA', icon: this.options.icon, show: target === 'inside',
         webPreferences: { ...safe, session: this.options.session, preload: undefined } };
       return { action: 'allow', overrideBrowserWindowOptions: options };
     });

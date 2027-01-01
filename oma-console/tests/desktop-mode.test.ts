@@ -44,7 +44,7 @@ const { getDb } = require("../lib/db") as typeof import("../lib/db");
 const { connectionForSource, localAppPreview, missingNeeds, toolState, toolStep } = require("../lib/campaigns/campaign-tools-view") as typeof import("../lib/campaigns/campaign-tools-view");
 const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
 const { SettingsNavigation } = require("../components/settings/settings-navigation") as typeof import("../components/settings/settings-navigation");
-const { StandaloneModelSettings } = require("../components/settings/standalone-model-settings") as typeof import("../components/settings/standalone-model-settings");
+const { AgentSetupForm, StandaloneModelSettings } = require("../components/settings/standalone-model-settings") as typeof import("../components/settings/standalone-model-settings");
 const { PrivacySettings } = require("../components/settings/privacy-settings") as typeof import("../components/settings/privacy-settings");
 const { ModelPicker } = require("../components/settings/model-picker") as typeof import("../components/settings/model-picker");
 const { ClaudeSubscriptionGuide } = require("../components/settings/claude-subscription") as typeof import("../components/settings/claude-subscription");
@@ -277,13 +277,26 @@ test("the tool search counts only what the app can offer, also past the first pa
   answers["/workspace/campaign-integrations"] = before;
 });
 
-test("setup starts at the website: the app never asks for keys", () => {
+test("the app asks for keys as a server does, unless it brought its own", () => {
   getDb().prepare("INSERT INTO users (id, slot, email, hashed_password) VALUES ('owner', 1, 'owner@example.com', 'x')").run();
   assert.equal(needsAgentSetup("owner"), true);
   assert.throws(() => ensureAgentSetup("owner"), /Finish connecting oma-agent in Console \(Agent setup\) first\./);
   process.env.OMA_DESKTOP = "1";
+  assert.equal(needsAgentSetup("owner"), true, "no onboarding before the owner's keys are in");
+  assert.throws(() => ensureAgentSetup("owner"), /Agent setup/);
+  // What `configure-agents` does with the keys that the app gives it, before its window opens.
+  getDb().prepare("UPDATE users SET agent_setup_complete = 1 WHERE id = 'owner'").run();
   assert.equal(needsAgentSetup("owner"), false);
   assert.doesNotThrow(() => ensureAgentSetup("owner"), "an AI client can chat with OMA and read results at once");
+});
+
+test("setup asks for the model and Composio, and says nothing about a browser on a host", () => {
+  const selection = { provider: "", modelId: "", baseUrl: "", reasoningEffort: "" } as const;
+  const form = (desktop: boolean) => renderToStaticMarkup(createElement(AgentSetupForm, { desktop, models: {
+    revision: "a".repeat(64), default: selection, maintenance: selection, composioUrl: "", hasComposioKey: false } }));
+  for (const field of ["modelKey", "composioKey"]) assert.match(form(true), new RegExp(`<input(?=[^>]*name="${field}")(?=[^>]*required)[^>]*>`));
+  assert.doesNotMatch(form(true), /Camofox|Hermes/);
+  assert.match(form(false), /Camofox/);
 });
 
 test("the tools card says the same about app sign-ins as its rows: wait, or add the key where the owner has their own", () => {

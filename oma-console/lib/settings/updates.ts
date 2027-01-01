@@ -60,3 +60,9 @@ export async function fetchUpdates(change?: z.infer<typeof updateChange>): Promi
   return { status: null, error: body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : undefined,
     unsupported: response?.status === 404, signedOut: response?.status === 401 };
 }
+
+/**
+ * Where the updates page loads itself again after the version may have changed: an older release has no /server/updates.
+ * Every release answers this address, and newer ones lead on from it.
+ */
+export const updatesAddress = "/settings/updates";

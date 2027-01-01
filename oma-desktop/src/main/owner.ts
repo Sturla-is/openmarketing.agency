@@ -138,9 +138,13 @@ export class Owner {
 
   needsKeys() { return !readJson<{ givenAt?: string }>(this.options.keysFile, {}).givenAt; }
 
-  /** Gives the agents their keys. Nothing of them stays with the app. */
+  /**
+   * Gives the agents their keys. Nothing of them stays with the app. When the model or Composio doesn't confirm them, offline for example,
+   * OMA still starts: the Console then shows the agent setup, and the next start gives the keys once more.
+   */
   async giveKeys({ run }: OpenConsole, settings: AgentSettings) {
     const answer = await run('configure-agents', settings);
+    if (answer === 'agents-unconfirmed') return this.options.log?.('The AI model or Composio did not confirm its key, so OMA opens with the agent setup.');
     if (answer !== 'agents-configured' && answer !== 'agents-kept') throw new Error(`The agents did not take their keys (${answer}).`);
     writeJson(this.options.keysFile, { givenAt: new Date().toISOString() });
   }

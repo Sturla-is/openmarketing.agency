@@ -1,55 +1,58 @@
-# Windows: what is missing
+# OMA for Windows
 
-Nothing here is built. `src/platform/windows.ts` says so for each part, and this is the list of what works only on Unix today.
-Line numbers are from the commit that added this file.
+The same app as on a Mac, for Windows 10 (version 2004) and later with an x64 processor. It comes from the Microsoft Store, which signs it, so
+nobody has to buy a certificate and Windows shows no warning. [packaging/README.md](packaging/README.md#the-windows-app-for-the-microsoft-store)
+says how to build and submit it.
 
-## In the app (`src/platform`)
+## What is missing
+
+| What | What happens without it | What it needs |
+| --- | --- | --- |
+| **The sandbox of agents' commands** | No command of an agent runs: OMA never runs one outside its sandbox. Cards of campaigns wait, and onboarding says so and doesn't start, because its research runs as such cards. Chat works | An AppContainer and a shell that runs in one: see [below](#the-sandbox-still-to-be-built) |
+| The agents' browser | Agents have no browser | `oma-desktop/browser` for Windows |
+| Limits on heavy work | Heavy work runs without a queue, and Settings doesn’t ask how much of the computer OMA may use | `hermes_cli.oma_desktop` for Windows |
+| Sign in with a Claude subscription in the Console | An API key works | A terminal for it: `claude_sign_in.py` uses a Unix one |
+| Checks of the built app | `npm run check` is for the Mac | The same for the installed package |
+
+### The sandbox, still to be built
+
+`@anthropic-ai/sandbox-runtime`, which the Mac uses, has a program for Windows too (`vendor/srt-win`). OMA can't use it: an administrator has to
+allow it once, and [the Store accepts no app that needs one for any part of it](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-prepare).
+
+An AppContainer needs no administrator. A trial with Python, Node and Git on Windows 11 showed what a program in one can do:
+
+- It reads Windows, `Program Files` and the folders that OMA gives the container, and writes only where OMA lets it. Other files of the person are refused.
+- It can listen on a port and connect to it, also from a program it started. Every other port of the computer and every network are refused, so a session's way out
+  has to go through pipes that it gets at its start.
+- It can't end a program outside.
+- Git's `bash` doesn't start (`0xC0000142`), so the payload needs a shell that is a plain Windows program.
+
+## What is different from a Mac
 
 | Part | On a Mac | On Windows |
 | --- | --- | --- |
-| Files | `~/Library/Application Support/OMA` | `%LOCALAPPDATA%\OMA` |
-| Sandbox | `sandbox-exec` through `@anthropic-ai/sandbox-runtime` | To be chosen: that package has its own Windows program (`vendor/srt-win`) |
-| Process priority | `taskpolicy -b` | Background priority class |
-| Stopping leftovers | `ps` with each process's environment | A job object around the helper: the system ends all of it with the app |
-| Start at login | Login item | The same Electron call |
-| Menu bar | Template icon | Icon beside the clock, as a coloured `.ico` |
-| Power | Electron `powerMonitor` | The same events |
+| Files | `~/Library/Application Support/OMA` | `%USERPROFILE%\.oma-desktop`. Not in `AppData`: Windows moves that folder for an app from the Store to a place with a long name, and a path may have only 260 letters |
+| Private files | Mode `0600` | The access list of OMA's folder: only this person, the system and administrators (`helper/windows.ts`) |
+| Stopping leftovers | `ps`, and a signal to what is proven to be OMA's | A job object around the helper: Windows ends all of it when the app is gone. Each part has a job of its own too |
+| Asking a part to stop | A signal | An event (`OMA_STOP_EVENT`) for Python, and the end of its input for Node |
+| The broker's address | A Unix socket, and the user behind it | A port of this computer with a random key, in a file that only this person can read |
+| Locks | `flock` | `LockFileEx`, through `hermes_cli/oma_files.py` |
+| Start at login | A login item | The Store's package has it in its manifest, off at first. The person turns it on in Windows' settings, and OMA's menu opens them |
+| Menu bar | A template icon | The icon beside the clock |
+| Version | As in `oma/versions.yaml` | The Store takes no version that starts with 0, so the package has one more in the first number: 0.3.1 is 1.3.1.0. OMA itself shows 0.3.1 |
 
-The app's own tests check file modes (`0600`), which Windows doesn't have; there the folder's access list has to do it.
+When the person removes the app, their data stays in `%USERPROFILE%\.oma-desktop`. They can delete that folder.
 
-## In the helper: `oma-cli/src`
+## In the code
 
-| Where | What |
-| --- | --- |
-| `file-lock.ts:1,43-50` | `flock` of the C library through `bun:ffi` |
-| `native-agent.ts:32,480` | Fixed `PATH` of `/usr/bin:/bin` |
-| `native-agent.ts:80-81,93` | User and group numbers; only Linux and macOS |
-| `native-agent.ts:206-208,222-291,386-388,467-476` | File owners, modes and `O_NOFOLLOW` as the check that a file is private |
-| `native-agent.ts:65`, `foreground-supervisor.ts:40`, `owned-process-group.ts:6` | Stopping a part with its process group |
-| `foreground-supervisor.ts:55-57` | A log must have mode `0600` |
-| `sandbox-runtime.ts:47-119` | Folders with modes, a Unix socket for the broker, a symbolic link when its path is too long |
-| `installation-directory.ts:6-17` | Owners and modes of every folder above |
-
-The bundle's own launcher `agent/bin/hermes` is a shell script, and so is its build, `oma/build-native-agent.sh`.
-
-## In the agent: `oma-agent`
-
-The broker and its clients, `hermes_cli/oma_broker` and `plugins/oma_session_sandbox`:
+Everything here is behind a check for Windows, and Linux and macOS do what they did before.
 
 | Where | What |
 | --- | --- |
-| `oma_broker/server.py:190`, `jobs.py:358`, `webproxy.py:248`; `oma_session_sandbox/broker.py:58`; `oma_workspace/sandbox_approvals.py:37` | Unix sockets |
-| `oma_broker/server.py:177,213-215,598`, `jobs.py:268` | Who is on the other end of a socket: user and process number. Loopback ports need a key in its place |
-| `oma_broker/server.py:276`, `jobs.py:326`; `oma_session_sandbox/runs.py:29`; `oma_workspace/uploads.py:285`, `claude_sign_in.py:205` | `flock` |
-| `oma_broker/server.py:712-716`, `data_child.py:38-45`, `webproxy.py:475` | `umask` and limits of the `resource` module |
-| `oma_broker/runner.py:56,274`; `oma_session_sandbox/backend.py:194`; `oma_workspace/process.py:17,30` | A new session for a command, and a signal to its group |
-| `oma_session_sandbox/container.py:89,387` | User and group numbers |
-| `oma_session_sandbox/passes.py:22-27`; `gateway/lifecycle_ledger.py:66-71`; `oma_workspace/campaign_activity.py:86` | `/proc` |
-| `oma_workspace/paths.py:39`, `app_api.py:205`, `openscreen_files.py:84-182`, `campaign_activity.py:51` | Opening files relative to an open folder (`dir_fd`, `O_DIRECTORY`, `O_NOFOLLOW`) |
-| `oma_workspace/integration_bindings.py:428-459` | Owner and mode as the check that a key is private; a key on `/proc/self/fd/0` |
+| `src/platform/windows.ts`, `helper/windows.ts` | The app's side, and what only a program with access to Windows' own functions can do |
+| `oma-cli/src/{windows,file-access}.ts` | Jobs, stop events and the access list for the parts |
+| `oma-agent/hermes_cli/{oma_files,oma_files_windows}.py` | Files relative to an open folder, locks and private files, under the names that `os` and `fcntl` have |
+| `oma-agent/hermes_cli/oma_broker/local_socket.py` | The broker's port and key |
+| `oma-agent/hermes_cli/oma_desktop/stop.py` | The stop event |
 
-Agents' commands run in `bash`. Windows needs one in the payload, or another shell and prompts that fit it.
-
-## In the Console
-
-A search found no Unix-only program or path in it. Its account command (`scripts/owner-bootstrap.ts`) runs in plain Node.
+Some of the agent's tests are for Unix only, such as those with file modes, signals or shell scripts, and fail on Windows.

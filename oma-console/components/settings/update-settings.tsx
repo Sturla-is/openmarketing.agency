@@ -10,7 +10,7 @@ import { Check, LoaderCircle } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
 import { LocalTime } from "@/components/shared/local-time";
-import { currentStep, fetchUpdates, isUpdating, releaseNotesUrl, updateSteps, type UpdateStatus } from "@/lib/settings/updates";
+import { currentStep, fetchUpdates, isUpdating, releaseNotesUrl, updatesAddress, updateSteps, type UpdateStatus } from "@/lib/settings/updates";
 
 const askEvery = 2_000;
 const quietFor = 5 * 60_000;
@@ -33,13 +33,13 @@ export function UpdateSettings({ initial }: { initial: UpdateStatus | null }) {
     const timer = window.setInterval(async () => {
       const answer = await fetchUpdates(), next = answer.status;
       if (stale) return;
-      if (answer.signedOut) { window.location.reload(); return; } // Loads the sign-in page, which comes back here.
+      if (answer.signedOut) { window.location.assign(updatesAddress); return; } // Loads the sign-in page, which comes back here.
       if (answer.unsupported) { setUnsupported(answer.error); return; }
       if (!next) { if (Date.now() - answered > quietFor) setQuiet(true); return; }
       answered = Date.now();
       setQuiet(false);
       // The new Console serves new scripts; this page still runs the old ones.
-      if (loaded.current && next.installed !== loaded.current && !isUpdating(next)) { window.location.reload(); return; }
+      if (loaded.current && next.installed !== loaded.current && !isUpdating(next)) { window.location.assign(updatesAddress); return; }
       setStatus(next);
     }, askEvery);
     return () => { stale = true; window.clearInterval(timer); };

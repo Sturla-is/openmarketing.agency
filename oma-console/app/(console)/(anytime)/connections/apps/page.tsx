@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { readAppsSelection } from "@/lib/apps/apps-view";
 import { AppsManager } from "@/components/apps/apps-manager";
 import { appUsage } from "@/lib/apps/apps-view";
@@ -11,12 +12,13 @@ import "@/components/settings/settings-shell.css";
 import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 
 export const metadata = { title: "Apps" };
-// Under (anytime): apps can be installed before the agents are set up.
+// Under (anytime): apps can be installed during onboarding. The keys of the agents come first.
 
 type Props = PageProps<"/connections/apps">;
 
 async function SignedInApps({ searchParams }: Props) {
-  await requireUser();
+  const user = await requireUser();
+  requireAgentSetup(user.id);
   const [selection, { records }] = await Promise.all([searchParams.then(readAppsSelection), loadAgentWorkspace()]);
   return <AppsManager selection={selection} usage={records && appUsage(records.campaigns)} />;
 }

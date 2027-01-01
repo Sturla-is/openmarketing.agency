@@ -11,7 +11,7 @@ import { createMcpApiKey, listMcpApiKeys, McpKeyError, mcpServerEnabled, revokeM
 
 const maxInputBytes = 4096;
 type Reply = "ready" | "empty" | "registered" | "invalid-input" | "already-registered" | "password-reset" | "no-owner"
-  | "agents-configured" | "agents-kept" | "agents-failed" | "mcp-on" | "mcp-off" | "mcp-key-revoked" | "mcp-key-missing"
+  | "agents-configured" | "agents-kept" | "agents-unconfirmed" | "agents-failed" | "mcp-on" | "mcp-off" | "mcp-key-revoked" | "mcp-key-missing"
   // One line of JSON after the word: the new key (shown once) and its record, or the active keys.
   | `mcp-key ${string}` | `mcp-keys ${string}`;
 const agentSettings = new Set(["provider", "modelId", "baseUrl", "modelKey", "reasoningEffort", "composioUrl", "composioKey", "composioHeader"]);
@@ -75,7 +75,8 @@ async function resetPassword(): Promise<Reply> {
 
 /**
  * Hosted installs: give both built-in agents a model (and the default agent Composio) before the owner's first
- * visit, and skip the setup screen. An owner who already finished setup keeps their own settings. With `hostKeys`,
+ * visit, and skip the setup screen, once the model and Composio have taken their keys. Without that the setup stays open,
+ * as it does for an owner. An owner who already finished setup keeps their own settings. With `hostKeys`,
  * the Console also stops asking the owner for keys, and the host can run this again to replace the keys it supplied.
  */
 async function configureAgents(): Promise<Reply> {
@@ -93,7 +94,9 @@ async function configureAgents(): Promise<Reply> {
     saved.provider === settings.provider && saved.modelId === settings.modelId && saved.baseUrl === settings.baseUrl)));
   if (owner.done === 1 && !hosts) return models || !hostKeys ? "agents-kept" : "agents-failed";
   const revision = models?.revision;
-  if (!revision || (await saveStandaloneModel({ ...settings, revision }, { requireKey: true, hostKeys })).error) return "agents-failed";
+  if (!revision) return "agents-failed";
+  const saved = await saveStandaloneModel({ ...settings, revision }, { requireKey: true, hostKeys, tryKeys: true });
+  if (saved.error) return saved.unconfirmed ? "agents-unconfirmed" : "agents-failed";
   if (hostKeys) recordHostKeys();
   getDb().prepare("UPDATE users SET agent_setup_complete = 1 WHERE id = ?").run(owner.id);
   return "agents-configured";

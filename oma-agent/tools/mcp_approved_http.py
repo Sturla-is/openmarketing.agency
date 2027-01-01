@@ -84,7 +84,8 @@ def load_endpoints() -> dict[str, ApprovedEndpoint]:
             return {}
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
+            # A mode says nothing on Windows: there the closed folder of OMA Desktop decides (hermes_cli/oma_files.py).
+            if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o022):
                 raise ValueError
             raw = stream.read(65_537)
         if len(raw) > 65_536:

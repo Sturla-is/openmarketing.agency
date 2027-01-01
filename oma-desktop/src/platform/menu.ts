@@ -19,7 +19,8 @@ export function menuLines({ status, tasks, paused, startAtLogin }: MenuState, ac
     ...held.slice(0, 1).map(task => ({ label: 'Start now on battery', click: () => actions.startNow(task.id) })),
     { type: 'separator' },
     { label: 'Open OMA', click: actions.open },
-    { label: 'Start OMA when I log in', type: 'checkbox', checked: startAtLogin, click: () => actions.startAtLogin(!startAtLogin) },
+    startAtLogin === 'by-system' ? { label: 'Start OMA when I log in…', click: () => actions.startAtLogin(true) }
+      : { label: 'Start OMA when I log in', type: 'checkbox', checked: startAtLogin, click: () => actions.startAtLogin(!startAtLogin) },
     { type: 'separator' },
     { label: 'Quit OMA', click: actions.quit },
   ];
