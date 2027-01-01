@@ -203,8 +203,10 @@ def _badges_given_up(home: Path, campaign_id: str) -> set[str]:
     """Directories whose listing ended without one, under every name: their badge has no place on the site any more."""
     from .launches import campaign_listings
 
-    return {name for item in campaign_listings(home, campaign_id)
-            if item["stage"] in ("skipped", "failed", "already_listed") for name in directory_names(item["directory"])}
+    # Oldest first, so the latest listing of each directory decides. One that ended ``badge_only`` still waits for its badge.
+    latest = {directory_names(item["directory"]): item for item in campaign_listings(home, campaign_id)}
+    return {name for names, item in latest.items() for name in names
+            if item["stage"] in ("skipped", "failed", "already_listed") and item.get("next_step") != "badge_only"}
 
 
 def _badge_refused(records: dict, directory_id: str, place: str | None, route: str, limit: int,
@@ -253,7 +255,7 @@ def badge(home: Path, campaign_id: str, directory_id: str, *, rule: str, route: 
         records[directory_id] = entry
         _save(home, campaign_id, records)
     after = (f"End the read here, with no badge; OMA closes this directory's listing card itself: "
-             f"{SKIP_REASONS[entry['skipped']]} ({entry['detail']})."
+             f"{SKIP_REASONS[entry['skipped']]} ({entry.get('detail') or 'saved before'})."
              if entry.get("skipped") in ("badge_not_worth", "badge_place", "badge_limit") else BADGE_NEXT[route])
     return {**entry, "route": route, "next": after}
 

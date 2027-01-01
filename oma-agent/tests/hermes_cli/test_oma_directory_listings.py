@@ -2316,7 +2316,12 @@ def test_a_badge_goes_only_where_it_is_worth_it_and_three_at_most_on_every_page(
     assert directory_existing.reopen_badges(home, "demo", route="github", limit=4) == ["badge3-site"]
     opened = directory_existing.load(home, "demo")["badge3-site"]
     assert opened["badge"] and opened["badge_place"] == "footer" and "skipped" not in opened
-    directory_existing.skip(home, "demo", "badge5-site", "badge_limit")
+    assert badge("badge5", "any", route="owner", limit=1)["skipped"] == "badge_limit"
+    # A listing that only found the badge still waits for it, and only a directory's latest listing counts.
+    stages = [("badge0", "skipped", "badge_only"), ("badge6", "failed", None), ("badge6", "live", None)]
+    monkeypatch.setattr("hermes_cli.oma_campaigns.launches.campaign_listings", lambda *_: [
+        {"directory": f"{name}-site", "stage": stage, "next_step": step} for name, stage, step in stages])
+    assert directory_existing._badges_given_up(home, "demo") == set()
     # A directory with a route of its own is judged by its catalog row under either name.
     routed = directory_existing.badge(home, "demo", "curlship", rule="Its badge", route="github")
     assert routed.get("detail") != "its Domain Rating is not known"
@@ -2328,7 +2333,17 @@ def test_a_badge_goes_only_where_it_is_worth_it_and_three_at_most_on_every_page(
     set_mode(home, "demo", "approve", {"badge_limit": 12})
     assert publications.badge_limit(publications._campaign(home, "demo")[1]) == 12
     records = directory_existing.load(home, "demo")
-    assert "badge5-site" not in records and "badge3-site" in records
+    assert "skipped" not in records["badge5-site"] and records["badge5-site"]["badge"]
+
+
+def test_a_badge_card_goes_on_to_its_pull_request_unless_the_badge_is_refused():
+    from hermes_cli.oma_campaigns.publication_tasks import _badge_guidance
+
+    # The form read's `next` says "End the read here" for every GitHub badge, so the card goes by `skipped` instead.
+    for route in ("github", "owner"):
+        words = _badge_guidance("save-command", "tools", route)
+        assert "when the answer has `skipped`" in words and "says to end the read" not in words
+    assert "Otherwise go on here" in _badge_guidance("save-command", "tools", "github")
 
 
 def test_searches_for_more_directories_are_kept_for_the_next_one(directory_campaign):

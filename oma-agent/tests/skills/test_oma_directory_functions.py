@@ -511,6 +511,16 @@ def test_badges_go_five_at_a_time_and_the_best_ten_at_most(tmp_path):
     failed = plan([_listing("delta", "failed", "2027-01-10T04:00:00+00:00")])
     assert failed["badge_left"] == 10
     assert plan(badge_limit=2)["badge_left"] == 2
+    # A card opened again after the listing that only found its badge is open too, and holds the next batch.
+    found = [_listing(did, "skipped", "2027-01-10T04:00:00+00:00", next_step="badge_only") for did in batch]
+    again = plan(found, *[part for did in batch for part in ("--queued", did)])
+    assert not again["badge_batch"]["ready"] and again["badge_left"] == 5
+    assert plan(found)["badge_batch"]["ready"] and plan(found)["badge_left"] == 10
+    # A badge counts although its directory is in none of today's files.
+    other = [{"directory": "elsewhere", "listed": True, "badge": True, "reviewed_at": "2027-01-19T09:00:00+00:00"}]
+    outside = _shortlist(tmp_path, [*DONE, _listing("elsewhere", "live", "2027-01-10T04:00:00+00:00")], other,
+                         today="2027-01-20", started="2027-01-02", badges="github", badge_limit=2)
+    assert outside["badge_left"] == 1
     # The highest Domain Rating stays, whatever else its free tier asks; a plan from before may still pass --refill-empty.
     more.write_text(json.dumps({"directories": [{**_directory("busy", cost="free_with_badge", dr=100),
                                                  "free_terms": {"activity": "comment on two tools"}}]}))

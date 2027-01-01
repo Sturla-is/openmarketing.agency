@@ -171,15 +171,15 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
              "`error` \"Add the <directory> badge to <page> first: its code is on this listing's card\" and "
              "`next_step` `add_badge`, so the owner adds it and presses Try again; when it is, submit. ")
     if badges == "github":
-        return (found + "Without `content.code`, " + record + "when its `next` says to end the read, finish with "
-                "`error` saying why and `next_step` `badge_only`. Otherwise take the exact badge code, save the change that adds it to the "
+        return (found + "Without `content.code`, " + record + "when the answer has `skipped`, finish with "
+                "`error` saying why and `next_step` `badge_only`. Otherwise go on here, whatever its `next` says about a form read: take the exact badge code, save the change that adds it to the "
                 f"site's repository as a `pull-request` publication with `{command} save` (channels/github.md: it "
                 "goes through approval and the publisher opens it from its own card, never a direct push), record "
                 f"its publication ID on this task, and hold with `{command} retry` until the badge is live on the "
                 "site. Then sign in again with the same account and submit. ")
     if badges == "owner":
-        return (found + "Without `content.code`, the owner hasn't seen this badge yet: " + record + "when its `next` says to "
-                "end the read, finish with `error` saying why and `next_step` `badge_only`. Otherwise finish with "
+        return (found + "Without `content.code`, the owner hasn't seen this badge yet: " + record + "when the answer has "
+                "`skipped`, finish with `error` saying why and `next_step` `badge_only`. Otherwise finish with "
                 "`error` \"<directory> lists for free only with its badge on the site: <the exact badge code>\" and "
                 "`next_step` `revise`, so the writer saves a new draft that shows the code to the owner. ")
     return (found + "Without `content.code`, " + record + "finish with `error` \"<directory> lists for free only "

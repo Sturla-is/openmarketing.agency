@@ -232,8 +232,8 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     review = to_review(existing, latest, directories, queued)
     set_aside, queue = [], []
     # Badges that are on the site or on their way to it.
-    badges_used = sum(1 for did, entry in directories.items()
-                      if (entry.get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))
+    badges_used = sum(1 for did in {*latest, *queued}
+                      if ((directories.get(did) or {}).get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))
                       and (did in queued or latest.get(did, {}).get("stage", "failed") not in CLOSED | {"already_listed"}))
     for entry in directories.values():
         did = entry["id"]
@@ -278,7 +278,8 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     new_today = [i for i in listings if local_day(i.get("created_at"), tz) == today and i.get("stage") not in NOT_COUNTED]
     first_day = today <= started or not (listings or queued)
     quota = first if first_day else daily
-    open_cards = queued - set(latest)
+    # A badge directory's card is open again after the listing that only found its badge.
+    open_cards = {did for did in queued if did not in latest or latest[did].get("next_step") == BADGE_ONLY}
     badge_cards = [did for did in open_cards if did in directories and (
         directories[did].get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))]
     # With GitHub, badge cards wait for the owner to merge their pull request; the other listings go on meanwhile.
