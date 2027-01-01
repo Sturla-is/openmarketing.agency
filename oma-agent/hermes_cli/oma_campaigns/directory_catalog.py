@@ -9,6 +9,7 @@ browser like a catalog entry.
 from copy import deepcopy
 from datetime import datetime, timezone, UTC
 from functools import lru_cache
+from hashlib import sha256
 from importlib.resources import files
 import json
 import os
@@ -119,7 +120,7 @@ def _github_list(url: str) -> dict:
     if not _REPOSITORY.fullmatch(repository) or repository.split("/")[1] in (".", "..") or (
             repository.split("/")[0].lower() in _GITHUB_PAGES):
         raise ValueError("Give the list's repository, such as https://github.com/owner/awesome-tools.")
-    return {"id": "github-" + re.sub(r"[^a-z0-9]+", "-", repository.lower()).strip("-"), "name": repository,
+    return {"id": "github-" + "--".join(re.sub(r"[^a-z0-9]+", "-", part).strip("-") for part in repository.lower().split("/")), "name": repository,
             "website": f"https://github.com/{repository}", "submits_by": PULL_REQUEST, "free_terms": {"nofollow": True}}
 
 
@@ -156,6 +157,14 @@ def add_directory(url: str, *, name: str | None = None, submission_url: str | No
     path = _added_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     additions = added_directories()
+    if github:
+        # One saved under the ID an earlier version gave it keeps that ID, so its listing is never sent twice.
+        directory_id = next((key for key, saved in additions.items()
+                             if str(saved.get("website")).casefold() == github["website"].casefold()), directory_id)
+        taken = str(additions.get(directory_id, {}).get("website") or github["website"])
+        if taken.casefold() != github["website"].casefold():  # "a.b" and "a-b" read the same in an ID
+            directory_id += "-" + sha256(github["website"].casefold().encode()).hexdigest()[:8]
+        entry["id"] = directory_id
     additions[directory_id] = {**additions.get(directory_id, {}), **entry}
     temporary = path.with_name(f".{path.name}.{uuid4().hex}")
     temporary.write_text(json.dumps(additions, indent=2, sort_keys=True), encoding="utf-8")

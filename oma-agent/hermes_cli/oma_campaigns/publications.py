@@ -1459,12 +1459,20 @@ def _try_enqueue(home: Path, directory: Path, config: dict, record: dict) -> dic
     return record
 
 
+def _card_badges(config: dict) -> str:
+    """The badge route a listing's card follows. In the listings play GitHub badges go in batches, never card by card."""
+    route = badge_route(config)
+    # As kickoff.campaign_play: the saved play, else the one the campaign's ID names.
+    play = str(config.get("play") or "") or re.sub(r"-\d+$", "", str(config.get("id") or ""))
+    return "batch" if route == "github" and play == "directory-listings" else route
+
+
 def card_body(config: dict, view: dict) -> str:
     """What a delivery card tells its publisher about sending this publication."""
     listing, media = view["kind"] in SUBMISSION_KINDS, view["content"].get("media") or []
     return _task_body(view["id"], view["revision"], directory_listing=listing, web_listing=listing and not _routed_listing(view),
                       launch_platform=view["platform"] if view["kind"] == LAUNCH_KIND else None, listing_platform=view["platform"],
-                      captcha=config.get("captcha_directories", "ask"), badges=badge_route(config),
+                      captcha=config.get("captcha_directories", "ask"), badges=_card_badges(config),
                       pull_request=view["kind"] == PULL_REQUEST_KIND, message=mail_guard.route(view),
                       film_upload=launch_film.film_item(view) is not None, film_cover=any(item.get("role") == "cover" for item in media),
                       campaign_files=any(item.get("preview") for item in media))

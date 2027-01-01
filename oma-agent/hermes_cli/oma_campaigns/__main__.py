@@ -396,7 +396,7 @@ def _search_properties(home, args):
 
 def _mode(home, args):
     chosen = {name: getattr(args, name) for name in ("replies", "captcha_directories", "badge_directories", "badge_limit")}
-    return set_mode(home, args.id, args.mode, {name: value for name, value in chosen.items() if value})
+    return set_mode(home, args.id, args.mode, {name: value for name, value in chosen.items() if value is not None})
 
 
 def _replies(home, args):
@@ -758,14 +758,17 @@ def main(argv=None) -> int:
                 output = {"campaign_id": campaign_id, "launches": campaign_launches(home, campaign_id)}
             else:
                 from .directory_desk import searches
-                from .publications import _campaign, _connected_platforms, badge_limit, campaign_badge_route
+                from .publications import PublicationError, _campaign, _connected_platforms, badge_limit, campaign_badge_route
 
                 # shortlist.py reads the badge route from here, so the program, not the model, follows the choice.
                 output = {"campaign_id": campaign_id, "listings": campaign_listings(home, campaign_id),
                           "badges": campaign_badge_route(home, campaign_id)}
-                directory, config = _campaign(home, campaign_id)
+                try:
+                    directory, config = _campaign(home, campaign_id)
+                except (PublicationError, OSError, ValueError):  # the listings still count, as for the badge route
+                    directory, config = None, {}
                 output.update(badge_limit=badge_limit(config), github="github" in _connected_platforms(config),
-                              searches=searches(directory))
+                              searches=searches(directory) if directory else [])
             print(json.dumps(output, indent=2))
             return 0
         if args.command == "directory-saas-page-key":
