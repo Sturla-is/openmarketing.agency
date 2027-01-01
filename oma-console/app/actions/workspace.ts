@@ -421,7 +421,7 @@ export async function saveStandaloneModelAction(
   }, { requireKey: required, requireComposio: true, tryKeys: required, ...(typeof shown === "string" && { shown }) });
   if (result.models && !result.error) {
     completeAgentSetup(user.id);
-    revalidatePath("/settings");
+    revalidatePath("/settings/agents");
     revalidatePath("/campaigns");
     if (setup) redirect(isProjectSetupComplete(readProjectSetup(user.id)) ? "/campaigns" : "/onboarding", "replace");
   }

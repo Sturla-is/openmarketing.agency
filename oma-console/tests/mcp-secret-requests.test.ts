@@ -129,7 +129,7 @@ test("first setup: the client gets a link, the owner's keys reach the agents onc
 
   assert.match((await submitSecretRequest(ownerId, asked.request_id, { model: MODEL_KEY })).error ?? "", /Enter the Composio API key/);
   const [first, second] = await Promise.all([1, 2].map(() => submitSecretRequest(ownerId, asked.request_id, { model: MODEL_KEY, composio: COMPOSIO_KEY })));
-  assert.deepEqual(first, { refresh: ["/settings", "/campaigns"] });
+  assert.deepEqual(first, { refresh: ["/settings/agents", "/campaigns"] });
   assert.match(second.error ?? "", /already being saved/);
   assert.deepEqual(bodies.filter(({ path }) => path === "/workspace/agents/default/sync").map(({ body }) => body.env),
     [{ HERMES_MODEL_API_KEY: MODEL_KEY, COMPOSIO_API_KEY: COMPOSIO_KEY }]);

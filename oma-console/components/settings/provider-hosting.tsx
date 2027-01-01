@@ -32,7 +32,7 @@ export function ProviderHosting() {
         {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG from the design system */}
         <img src="/design-system/hosting/link.svg" alt="" width={20} height={20} />
         <h3 id="hosting-apps-help">Your own domain</h3>
-        <p>Put one on an app, such as blog.example.com for WordPress. Go to <Link href="/apps">Apps</Link>, pick the app and open Domains.</p>
+        <p>Put one on an app, such as blog.example.com for WordPress. Go to <Link href="/connections/apps">Apps</Link>, pick the app and open Domains.</p>
       </section>
     </div>
   </section>;

@@ -21,4 +21,4 @@ export function endpointAt<T extends Endpoint>(endpoints: T[], url: string): T |
  * The External MCP page, ready to connect one campaign tool. It names the tool only: the page looks its address up on
  * the server, so a link can't fill in an address of its own.
  */
-export const externalMcpSetupPath = (campaign: string, tool: string) => `/external-mcps?${new URLSearchParams({ campaign, tool })}`;
+export const externalMcpSetupPath = (campaign: string, tool: string) => `/connections/external-mcp?${new URLSearchParams({ campaign, tool })}`;

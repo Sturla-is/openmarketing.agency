@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 
 import "@/components/settings/settings-shell.css";
-import "../settings.css";
+import "../../settings/settings.css";
 
 export const metadata: Metadata = { title: "Hosting Settings" };
 

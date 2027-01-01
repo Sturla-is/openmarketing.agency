@@ -23,9 +23,9 @@ export const railGroups: { title: string; items: RailDestination[] }[] = [
   {
     title: "Set up",
     items: [
-      { id: "connections", href: "/channels", label: "Connections" },
-      { id: "server", href: "/settings/hosting", label: "Server" },
-      { id: "settings", href: "/settings", label: "Settings" },
+      { id: "connections", href: "/connections/messaging", label: "Connections" },
+      { id: "server", href: "/server/hosting", label: "Server" },
+      { id: "settings", href: "/settings/agents", label: "Settings" },
     ],
   },
 ];

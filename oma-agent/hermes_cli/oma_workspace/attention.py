@@ -347,7 +347,7 @@ def read_attention(home: Path, kind: WorkspaceAlertKind, *, for_notification: bo
 
             return [
                 AttentionItem(("host", incident.id, incident.block_event_id), _chat_text(incident.target, 100),
-                              "/incidents?" + urlencode({"incident": incident.id}) + "#incident-detail",
+                              "/server/incidents?" + urlencode({"incident": incident.id}) + "#incident-detail",
                               _chat_text(incident.reason.replace("_", " ").capitalize(), 120),
                               operator_handoff=incident.operator_handoff)
                 for incident in read_open_incident_alerts()
@@ -364,7 +364,7 @@ def read_attention(home: Path, kind: WorkspaceAlertKind, *, for_notification: bo
 
             budget, partial = read_model_budget(home)
             # Keyed by the episode's first hit: one alert per episode, not one per refused run.
-            return ([AttentionItem(("model", budget.kind, budget.since), budget.text, "/settings")]
+            return ([AttentionItem(("model", budget.kind, budget.since), budget.text, "/settings/agents")]
                     if budget else []), partial
         if kind in ("approval", "launch"):
             campaigns = _campaigns_dir(home)

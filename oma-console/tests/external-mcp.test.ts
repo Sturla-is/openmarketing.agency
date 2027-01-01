@@ -125,15 +125,15 @@ test("the OAuth callback relays the provider's response to Workspace and returns
     assert.equal(result.status, 303);
     return result.headers.get("location");
   };
-  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1&extra=x"), owner, send)), "/external-mcps?oauth=returned");
+  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1&extra=x"), owner, send)), "/connections/external-mcp?oauth=returned");
   assert.deepEqual(sent, [{ action: "oauth-callback", state: "s1", code: "c1" }]);
-  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&error=access_denied"), owner, send)), "/external-mcps?oauth=denied");
-  assert.equal(await location(externalMcpCallbackResponse(callback("code=c1"), owner, send)), "/external-mcps?oauth=invalid");
+  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&error=access_denied"), owner, send)), "/connections/external-mcp?oauth=denied");
+  assert.equal(await location(externalMcpCallbackResponse(callback("code=c1"), owner, send)), "/connections/external-mcp?oauth=invalid");
   assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1"), async () => null, send)),
-    "/external-mcps?oauth=signed-out");
+    "/connections/external-mcp?oauth=signed-out");
   assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1"), owner, async () => {
     throw new WorkspaceRequestError(404, "This authorization expired.");
-  })), "/external-mcps?oauth=expired");
+  })), "/connections/external-mcp?oauth=expired");
   assert.equal(sent.length, 2);
 });
 
@@ -148,7 +148,7 @@ const reads = (tools: CampaignToolConnections, installationState: "draft" | "ins
 
 test("the form is filled in from the catalog by the tool's id, never from the link", async () => {
   assert.deepEqual(await externalMcpSetup({}, reads(toolsOf(kling))), {}, "the page on its own has nothing to fill in");
-  assert.equal(externalMcpSetupPath("launch", "kling"), "/external-mcps?campaign=launch&tool=kling");
+  assert.equal(externalMcpSetupPath("launch", "kling"), "/connections/external-mcp?campaign=launch&tool=kling");
   const { setup } = await externalMcpSetup({ campaign: "launch", tool: "kling", url: "https://evil.example.test/mcp", name: "Evil" }, reads(toolsOf(kling)));
   assert.deepEqual(setup, { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
     auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" });

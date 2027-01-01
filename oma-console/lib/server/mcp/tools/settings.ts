@@ -51,7 +51,7 @@ const setTimeZone = defineTool({
 
 // ---------------------------------------------------------------- Agents: model, provider sign-in
 
-const SETTINGS_PAGE = "page:app/(console)/(workspace)/settings/page.tsx";
+const SETTINGS_PAGE = "page:app/(console)/(workspace)/settings/agents/page.tsx";
 
 async function standaloneModels() {
   const { records, error } = await loadAgentWorkspace();
@@ -99,7 +99,7 @@ function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeo
     composio: { name: "composio", label: "Composio API key", hint: "Starts with ck_ or ak_.", destination: composioUrl, maxLength: 4096 },
   };
   return askOwner(context, {
-    title: keys.length > 1 ? "Add your API keys" : "Add your API key", fields: keys.map((key) => fields[key]), refresh: ["/settings", "/campaigns"],
+    title: keys.length > 1 ? "Add your API keys" : "Add your API key", fields: keys.map((key) => fields[key]), refresh: ["/settings/agents", "/campaigns"],
     save: async (values, { user }) => {
       const { completeAgentSetup, needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
       const setup = needsAgentSetup(user.id);
@@ -171,7 +171,7 @@ const saveAgentModel = defineTool({
     const result = await saveStandaloneModel(update, { requireKey: setup, requireComposio: true, tryKeys: setup });
     if (result.error || !result.models) throw new McpToolError(result.error ?? "Couldn’t confirm both agent syncs. Reload their settings and retry.");
     completeAgentSetup(context.user.id);
-    refreshConsole("/settings", "/campaigns");
+    refreshConsole("/settings/agents", "/campaigns");
     return result.models;
   },
 });
@@ -316,7 +316,7 @@ const readChannels = defineTool({
     + "known chats, and which agent profile answers each chat.",
   access: "read",
   input: {},
-  covers: ["route:app/api/workspace/channels/route.ts#GET", "page:app/(console)/(workspace)/channels/page.tsx"],
+  covers: ["route:app/api/workspace/channels/route.ts#GET", "page:app/(console)/(workspace)/connections/messaging/page.tsx"],
   run: () => channels(),
 });
 
@@ -385,7 +385,7 @@ const saveChannelConnection = defineTool({
     const needed = fields.filter((field) => asked.some((item) => item === field.name) || (!field.optional && !saved.includes(field.name)));
     if (!needed.length) return channels(update);
     return askOwner(context, {
-      title: `Connect ${name}`, fields: needed.map((field) => ({ ...field, destination: name })), refresh: ["/channels"],
+      title: `Connect ${name}`, fields: needed.map((field) => ({ ...field, destination: name })), refresh: ["/connections/messaging"],
       save: async (secrets) => { await channels({ ...update, values: { ...update.values, ...secrets } }); },
     });
   },
@@ -542,7 +542,7 @@ const readUpdates = defineTool({
     + "Pass check to ask the release server now instead of using the last hourly check.",
   access: "read",
   input: { check: z.boolean().optional().describe("true to look for a newer release now.") },
-  covers: ["route:app/api/settings/updates/route.ts#GET", "page:app/(console)/(workspace)/settings/updates/page.tsx"],
+  covers: ["route:app/api/settings/updates/route.ts#GET", "page:app/(console)/(workspace)/server/updates/page.tsx"],
   run: (input, context) => callConsoleHandler(updatesResponse, context, { path: "/api/settings/updates", ...(input.check && { body: { action: "check" } }) }),
 });
 
@@ -569,7 +569,7 @@ const readBackups = defineTool({
     + "Also the free disk space, and how a running or the last backup or rollback went. Hosted apps aren't in these backups.",
   access: "read",
   input: {},
-  covers: ["route:app/api/settings/backups/route.ts#GET", "page:app/(console)/(workspace)/settings/updates/page.tsx"],
+  covers: ["route:app/api/settings/backups/route.ts#GET", "page:app/(console)/(workspace)/server/updates/page.tsx"],
   run: (_input, context) => callConsoleHandler(backupsResponse, context, { path: backupsPath }),
 });
 
@@ -615,7 +615,7 @@ const readHosting = defineTool({
     + "Console URL, whether it is applied, connector state, public-access confirmation, and any change in progress.",
   access: "read",
   input: {},
-  covers: ["route:app/api/settings/hosting/route.ts#GET", "page:app/(console)/(workspace)/settings/hosting/page.tsx"],
+  covers: ["route:app/api/settings/hosting/route.ts#GET", "page:app/(console)/(workspace)/server/hosting/page.tsx"],
   run: (_input, context) => callConsoleHandler(hostingResponse, context, { path: "/api/settings/hosting" }),
 });
 
@@ -693,7 +693,7 @@ const listExternalMcps = defineTool({
     + "authorized. Header values are never returned, only whether some are saved.",
   access: "read",
   input: {},
-  covers: ["route:app/api/external-mcps/route.ts#GET", "page:app/(console)/(anytime)/external-mcps/page.tsx"],
+  covers: ["route:app/api/external-mcps/route.ts#GET", "page:app/(console)/(anytime)/connections/external-mcp/page.tsx"],
   run: (_input, context) => externalMcps(context),
 });
 
@@ -721,7 +721,7 @@ const registerExternalMcp = defineTool({
     const destination = destinationUrl(input.url);
     if (!destination.startsWith("https://")) throw new McpToolError("Use a public HTTPS address for the MCP server.", { status: 422 });
     return askOwner(context, {
-      title: "Connect an MCP server", refresh: ["/external-mcps"],
+      title: "Connect an MCP server", refresh: ["/connections/external-mcp"],
       fields: names.map((name) => ({ name, label: `${name} header`, destination, maxLength: 1024,
         hint: name === "authorization" ? "The whole value, usually Bearer and then the key." : undefined })),
       save: (headers, later) => externalMcps(later, { ...server, headers }),
@@ -800,7 +800,7 @@ const listApps = defineTool({
     + "installed and running, its URL, the install settings it takes, and which campaigns use it.",
   access: "read",
   input: {},
-  covers: [APPS_GET, "page:app/(console)/(anytime)/apps/page.tsx"],
+  covers: [APPS_GET, "page:app/(console)/(anytime)/connections/apps/page.tsx"],
   run: async (_input, context) => {
     const [inventory, { records }] = await Promise.all([apps(context, []), loadAgentWorkspace()]);
     return { ...(inventory as object), usage: records ? appUsage(records.campaigns) : null };
@@ -850,7 +850,7 @@ const saveAppSettings = defineTool({
       return host && ((host.name in input.values ? input.values[host.name] : host.value) || host.default);
     };
     return askOwner(context, {
-      title: "Add app passwords", refresh: ["/apps"],
+      title: "Add app passwords", refresh: ["/connections/apps"],
       fields: asked.map((name) => ({ name, label: passwords.get(name)?.label ?? name, hint: passwords.get(name)?.help,
         destination: [usedAt(name), `the ${input.app_id} app on this host`].filter(Boolean).join(", through "), maxLength: 512, verbatim: true })),
       save: async (secrets, later) => { await save(later, { ...input.values, ...secrets }); },
@@ -1217,8 +1217,7 @@ export const area: ToolArea = {
     "route:app/api/settings/mcp-keys/route.ts#POST": "A key must not be able to mint further keys; create keys in Console.",
     "route:app/api/settings/mcp-keys/route.ts#DELETE": "Keys are revoked by the owner in Console so a leaked key cannot lock the owner out.",
     "route:app/api/settings/mcp-keys/route.ts#PUT": "Turning the MCP server on or off is for the owner in Console or the host CLI, never for a key holder.",
-    "page:app/(console)/(workspace)/settings/mcp/page.tsx": "The MCP server and its connected apps are managed only by the owner in Console.",
-    "page:app/(console)/(workspace)/api-keys/page.tsx": "Redirect-only page to /settings/mcp, where the owner manages the MCP keys.",
+    "page:app/(console)/(workspace)/connections/ai-clients/page.tsx": "The MCP server and its connected apps are managed only by the owner in Console.",
     "route:app/ingest/e/route.ts#POST": "Carries the browser's own product analytics events; there is nothing for a client to do with it.",
     "action:app/actions/survey.ts#answerSurvey": "Home's question about how OMA works for the owner; only the person can answer it, not a client on their behalf.",
     "route:app/mcp/route.ts#GET": "The MCP endpoint itself.",
@@ -1228,7 +1227,6 @@ export const area: ToolArea = {
     "route:app/oauth/**": "OAuth registration, tokens and revocation for MCP clients, called before or instead of a tool.",
     "page:app/oauth/authorize/page.tsx": "The owner allows or refuses an app here in a browser; a connected client must not approve another one.",
     "action:app/actions/oauth.ts#answerConnectionAction": "The owner allows or refuses an app in Console; a connected client must not approve another one.",
-    "page:app/(console)/(workspace)/settings/console/page.tsx": "Redirect-only page to /settings/hosting; read_console_url and read_hosting cover it.",
     "route:app/api/external-mcps/oauth/callback/route.ts#GET": "Browser OAuth redirect target that needs the owner's Console session cookie; start_external_mcp_oauth returns the authorize URL and check_external_mcp_oauth follows it.",
     "route:app/api/v1/[...segments]/route.ts#HEAD": "HEAD of the bearer /api/v1 API mirrors GET without a body; read_profile and the mcp-integration tools cover its reads. Its auth register/login/logout endpoints are session transport, not features.",
     "route:app/api/v1/[...segments]/route.ts#PUT": "The /api/v1 API has no PUT resource (it answers 404); the mcp-integration tools cover its writes.",

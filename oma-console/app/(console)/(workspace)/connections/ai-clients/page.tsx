@@ -1,4 +1,4 @@
-/** Connections → AI clients: connect MCP clients to every Console feature, and the API keys they use. */
+/** Connections → AI clients & keys: connect MCP clients to every Console feature, and the API keys they use. */
 
 import type { Metadata } from "next";
 
@@ -7,10 +7,10 @@ import { SettingsPage } from "@/components/settings/settings-navigation";
 import { requireUser } from "@/lib/auth/dal";
 
 import "@/components/settings/settings-shell.css";
-import "../settings.css";
+import "../../settings/settings.css";
 import "./mcp.css";
 
-export const metadata: Metadata = { title: "AI clients" };
+export const metadata: Metadata = { title: "AI clients & keys" };
 
 export default async function McpSettingsPage() {
   await requireUser();

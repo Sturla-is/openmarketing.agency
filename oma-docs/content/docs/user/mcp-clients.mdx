@@ -33,7 +33,7 @@ oma mcp
 
 `oma mcp url` prints only the endpoint. Both accept `--output json`. The command uses the Console address the running stack serves. If you saved a new address with `oma console domain set` but haven't applied it yet, the command says so. See [oma mcp](/docs/user/cli-reference#oma-mcp).
 
-You can also copy the endpoint and setup from **Connections → AI clients** in the Console.
+You can also copy the endpoint and setup from **Connections → AI clients & keys** in the Console.
 
 ## What to ask
 
@@ -52,7 +52,7 @@ Apps with MCP Apps, such as Claude and ChatGPT, can show cards. Others answer in
 
 The MCP server needs OMA 0.2.27 or later, and `oma mcp` needs CLI 0.2.13 or later. It is **off** until you turn it on, also on installations upgraded from a version without it. While it is off, every request to `/mcp` gets `403 Forbidden`, even with a valid key.
 
-- In the Console, open **Connections → AI clients** and select **Turn on**. Select **Turn off** to stop every client at once.
+- In the Console, open **Connections → AI clients & keys** and select **Turn on**. Select **Turn off** to stop every client at once.
 - Or, in your installation directory, run `oma mcp enable`, `oma mcp disable` or `oma mcp status`. These need the Console running.
 
 Turning the server off keeps your keys and connected apps. They work again when you turn it back on. To stop one client only, revoke its key or disconnect the app instead.
@@ -67,7 +67,7 @@ Turning the server off keeps your keys and connected apps. They work again when 
 
 Only allow a request you just started yourself. The page names the site the app belongs to. For an app on your own computer, such as Claude Code, it can't check which app is asking and says so.
 
-An app stays connected until you disconnect it, or until it hasn't been used for 90 days. To end it, open **Connections → AI clients** and select **Disconnect** next to it under **Connected apps**. It stops working at once.
+An app stays connected until you disconnect it, or until it hasn't been used for 90 days. To end it, open **Connections → AI clients & keys** and select **Disconnect** next to it under **Connected apps**. It stops working at once.
 
 Signing in needs an HTTPS Console address, or `localhost` for an app on the same computer. On a plain `http://` address, use an API key. If you change your Console address, connect your apps again with the new one.
 
@@ -77,7 +77,7 @@ Only the Console owner can create and revoke keys: in the Console, or with `oma 
 
 In the Console:
 
-1. Open **Connections → AI clients** and go to **API keys**.
+1. Open **Connections → AI clients & keys** and go to **API keys**.
 2. Enter a **Client name**, for example `Claude Code on my laptop`.
 3. Choose when it **Expires**: after 7, 30 or 90 days (the default), after 1 year, or **No expiry**.
 4. Choose the access. Leave **Read only** clear to give full access, or tick it for a key that can only read.
@@ -105,7 +105,7 @@ You can have up to 50 working keys. Expired and revoked keys don't count.
 
 ### Revoke a key
 
-In **Connections → AI clients**, select **Revoke** next to the key, or run `oma mcp key revoke ID` (`oma mcp key list` shows the ids). The next request with that key gets `401 Unauthorized`. Revoke a key straight away if it may have leaked, and when you stop using the client.
+In **Connections → AI clients & keys**, select **Revoke** next to the key, or run `oma mcp key revoke ID` (`oma mcp key list` shows the ids). The next request with that key gets `401 Unauthorized`. Revoke a key straight away if it may have leaked, and when you stop using the client.
 
 ### Expiry and rotation
 
@@ -215,7 +215,7 @@ Web apps such as Claude.ai and ChatGPT connect from their own servers, so they n
 ## Security
 
 - **A full-access key acts as you.** It can do anything the Console owner can, including approve and publish posts. Treat it like your password. Use a read-only key when the client only needs to look.
-- **Revoke leaked keys.** If a key may have leaked, for example into a shared file or a repository, revoke it in **Connections → AI clients** and create a new one.
+- **Revoke leaked keys.** If a key may have leaked, for example into a shared file or a repository, revoke it in **Connections → AI clients & keys** and create a new one.
 - **A connected app acts as you too.** Disconnect the ones you stop using.
 - **A new password revokes every key and disconnects every app.** When the owner's password is changed or reset, all of them stop working. Create new keys and connect your apps again.
 - **Keep keys out of shared files.** Prefer environment variables or a client's secret store over config files you share or commit.
@@ -256,7 +256,7 @@ Passwords OMA has saved are never shown in the client. See [passwords OMA keeps]
 | `401 Unauthorized` | The key is missing, malformed, expired or revoked, or the app was disconnected. | Check the header is `Authorization: Bearer <key>` with the whole key. Create a new key if it expired or was revoked. For an app, connect it again. |
 | The app can't start signing in | The MCP server is off, or the Console address is plain HTTP. | Turn the server on, and use an HTTPS address. |
 | "This app can't connect" in the Console | The app sent a request OMA can't accept. The page gives the reason. | Remove the connection in the app and add it again. |
-| `403 Forbidden` and "turned off" | The MCP server is off. | Turn it on in **Connections → AI clients** or with `oma mcp enable`. |
+| `403 Forbidden` and "turned off" | The MCP server is off. | Turn it on in **Connections → AI clients & keys** or with `oma mcp enable`. |
 | `403 Forbidden` | The request came from a browser page on another site. | Connect from an MCP client, not a web page. |
 | `405 Method Not Allowed` | The client sent `GET` or `DELETE`, or uses the old SSE transport. | Choose the Streamable HTTP transport. |
 | `429 Too Many Requests` | The key made more than 300 calls in a minute. | Wait a minute. Slow the client down. |

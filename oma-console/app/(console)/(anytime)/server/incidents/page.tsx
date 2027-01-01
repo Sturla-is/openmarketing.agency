@@ -17,13 +17,13 @@ import "./incidents.css";
 
 export const metadata = { title: "Incidents" };
 
-type Props = PageProps<"/incidents">;
+type Props = PageProps<"/server/incidents">;
 type Selection = { state?: string; cursor?: string; incident?: string; discussion?: string };
 
 function href(selection: Selection, anchor?: string) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(selection)) if (value) params.set(name, value);
-  return `/incidents${params.size ? `?${params}` : ""}${anchor ? `#${anchor}` : ""}`;
+  return `/server/incidents${params.size ? `?${params}` : ""}${anchor ? `#${anchor}` : ""}`;
 }
 
 function HostUnavailable() {

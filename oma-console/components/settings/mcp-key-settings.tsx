@@ -1,5 +1,5 @@
 /**
- * Connections → AI clients: the MCP endpoint, copy-ready client setup, the owner's API keys and the apps connected with
+ * Connections → AI clients & keys: the MCP endpoint, copy-ready client setup, the owner's API keys and the apps connected with
  * OAuth.
  */
 
@@ -154,7 +154,7 @@ function LoadFailed({ error, retry }: { error: string; retry: () => void }) {
   </div>;
 }
 
-/** Connections → AI clients. */
+/** Connections → AI clients & keys. */
 export function AiClientSettings() {
   const [load, setLoad, change] = useMcpSettings();
   const [busy, setBusy] = useState(false);

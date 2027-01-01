@@ -255,7 +255,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
           <p className="rail-title">{setup.title}</p>
           {setup.items.filter(({ id }) => !(inDesktop && id === "server")).map(item)}
           {/* Only while a newer OMA is out, or its update runs. */}
-          {update && <Link className="rail-item rail-update" href="/settings/updates" onNavigate={close && (() => close("/settings/updates"))}
+          {update && <Link className="rail-item rail-update" href="/server/updates" onNavigate={close && (() => close("/server/updates"))}
             title={update.updating ? `Updating to OMA ${update.to}` : `OMA ${update.to} is available`}>
             <span className="rail-icon"><CircleArrowUp size={22} strokeWidth={1.6} aria-hidden="true" /></span>
             <span className="rail-label">{update.updating ? "Updating OMA…" : "Update OMA"}</span>
@@ -274,7 +274,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
     <div className="workbench" data-sidebar-open={sidebarOpen || undefined} data-chat-open={chatOpen} data-chat-minimized={hasConversation && folded}
       data-chat-page={hasConversation && chatPage || undefined} data-editor={editor || undefined}>
       {/* Never over a draft's editor: it waits until the person leaves it. */}
-      {update && !update.updating && !editor && <UpdatePrompt key={update.to} from={update.from} to={update.to} onUpdatesPage={pathname === "/settings/updates"} />}
+      {update && !update.updating && !editor && <UpdatePrompt key={update.to} from={update.from} to={update.to} onUpdatesPage={pathname === "/server/updates"} />}
       {/* The calm sea along the bottom of every page, its lighthouse at the right, under a pale sky. */}
       <Sea horizon={36} calm className="workbench-sea" />
       {!editor && <>

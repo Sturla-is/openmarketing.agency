@@ -60,3 +60,12 @@ export async function fetchUpdates(change?: z.infer<typeof updateChange>): Promi
   return { status: null, error: body && typeof body === "object" && "error" in body && typeof body.error === "string" ? body.error : undefined,
     unsupported: response?.status === 404, signedOut: response?.status === 401 };
 }
+
+/**
+ * Loads the updates page again after the version may have changed, in place and with its query: the chat beside it stays
+ * open. An older release has no /server/updates; every release answers /settings/updates, and newer ones lead on from it.
+ */
+export function loadUpdatesAgain() {
+  const { search, hash } = window.location;
+  window.location.replace("/settings/updates" + search + hash);
+}

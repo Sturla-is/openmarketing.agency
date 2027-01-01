@@ -12,7 +12,7 @@ import { readBackups, readUpdates } from "@/lib/server/settings/apps-http";
 
 import "@/components/settings/settings-shell.css";
 import "@/components/settings/agent-settings.css";
-import "../settings.css";
+import "../../settings/settings.css";
 import "./updates.css";
 import "./backups.css";
 

@@ -320,7 +320,7 @@ export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
         : app ? `${long} You don’t have to keep this open: I’ll tell you on ${reachNames[app]} when drafts wait for your OK.`
         : state.apps ? `${long} You don’t have to keep this open: set up channel below and I’ll tell you there when drafts wait for your OK.`
         : long],
-      ...(!app && state.apps && !state.setup.problem && { link: { text: "set up channel", href: "/channels" } }),
+      ...(!app && state.apps && !state.setup.problem && { link: { text: "set up channel", href: "/connections/messaging" } }),
       campaigns: { look: "card", items: [waitingCampaign(focus)] },
     });
     return messages;

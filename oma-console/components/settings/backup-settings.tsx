@@ -10,6 +10,7 @@ import { LoaderCircle } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
 import { backupProgress, dataSize, fetchBackups, isBackingUp, type Backup, type BackupChange, type BackupStatus } from "@/lib/settings/backups";
+import { loadUpdatesAgain } from "@/lib/settings/updates";
 
 const askEvery = 2_000;
 const quietFor = 5 * 60_000;
@@ -43,16 +44,16 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
       const answer = await fetchBackups(), next = answer.status;
       asking = false;
       if (stale) return;
-      // The version that came back may not have this page, and needs its own scripts loaded.
+      // The version that came back may not have this page, and needs its own scripts loaded. Every release answers /settings.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       if (answer.unsupported && rollingBack.current) { window.location.assign("/settings"); return; }
-      if (answer.signedOut) { window.location.reload(); return; } // Loads the sign-in page, which comes back here.
+      if (answer.signedOut) { loadUpdatesAgain(); return; } // Loads the sign-in page, which comes back here.
       if (answer.unsupported) { setUnsupported(answer.error ?? "This host can’t manage backups from the Console yet."); return; }
       if (!next) { if (Date.now() - answered > quietFor) setQuiet(true); return; }
       answered = Date.now();
       setQuiet(false);
       // Everything around this page came from the data that was replaced.
-      if (rollingBack.current && !isBackingUp(next) && next.operation?.state === "done") { window.location.reload(); return; }
+      if (rollingBack.current && !isBackingUp(next) && next.operation?.state === "done") { loadUpdatesAgain(); return; }
       setStatus(next);
     }, askEvery);
     return () => { stale = true; window.clearInterval(timer); };

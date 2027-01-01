@@ -19,8 +19,8 @@ import "@/components/settings/settings-shell.css";
 import "@/components/settings/agent-settings.css";
 import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 import { StillStarting } from "@/components/shell/still-starting";
-import "./settings.css";
-import "./sandbox.css";
+import "../settings.css";
+import "../sandbox.css";
 
 export const metadata: Metadata = { title: "Settings" };
 

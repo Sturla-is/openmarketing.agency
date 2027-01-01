@@ -98,14 +98,14 @@ test("a verified managed Console still shows independent controller state", () =
 test("a customer of a hosting service gets no controls that would do nothing there", () => {
   const html = renderToStaticMarkup(createElement(ProviderHosting));
   assert.match(html, /Your hosting service takes care of this/);
-  assert.match(html, /href="\/apps"/);
+  assert.match(html, /href="\/connections\/apps"/);
   assert.doesNotMatch(html, /<button|<input|<form/);
   assert.doesNotMatch(html.replace(/<[^>]+>/g, " "), /SSH|tunnel|provision|connector|controller|localhost|Check status|Confirm public access/i);
 });
 
 test("Settings navigation marks Hosting as the current section", () => {
   const html = renderToStaticMarkup(createElement(SettingsNavigation, { current: "hosting" }));
-  assert.match(html, /<a class="stg-tab" aria-current="page" href="\/settings\/hosting">Hosting<\/a>/);
+  assert.match(html, /<a class="stg-tab" aria-current="page" href="\/server\/hosting">Hosting<\/a>/);
   assert.doesNotMatch(html, /href="\/settings\/console"/);
 });
 
@@ -138,7 +138,7 @@ test("private hosting offers distinct Cloudflare and hosting-controller choices"
   assert.match(html, /value="managed-tunnel"\/><span class="hst-mode-top">(?:(?!<\/label>).)*<\/span><b>Managed tunnel<\/b>/);
   assert.doesNotMatch(html, /value="public-http"/);
   assert.doesNotMatch(html, /Apply hosting/);
-  assert.match(html, /href="\/apps">Apps<\/a>/);
+  assert.match(html, /href="\/connections\/apps">Apps<\/a>/);
 });
 
 test("public HTTP is shown as the current mode without offering browser activation", () => {

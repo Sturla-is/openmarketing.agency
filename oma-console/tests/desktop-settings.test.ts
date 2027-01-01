@@ -15,7 +15,7 @@ let workspace: object = saved;
 let asked: string[] = [];
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "server-only": {},
-  "next/navigation": { redirect() {}, usePathname: () => "/settings", useRouter: () => ({ refresh() {} }) },
+  "next/navigation": { redirect() {}, usePathname: () => "/settings/agents", useRouter: () => ({ refresh() {} }) },
   "../app/actions/workspace.ts": { saveStandaloneModelAction: async () => ({}) },
   "../lib/auth/dal.ts": { requireUser: async () => ({ id: "owner" }) },
   "../lib/server/agent/page-workspace.ts": { loadPageWorkspace: async () => workspace },
@@ -30,7 +30,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   require.cache[resolved] = stub;
 }
 (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = {}; };
-const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/page") as { default: () => ReactElement };
+const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/agents/page") as { default: () => ReactElement };
 const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;

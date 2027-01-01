@@ -26,7 +26,7 @@ import type { CampaignToolConnections, IntegrationBinding, ToolIntegration } fro
 const labels = toolSourceLabels;
 
 function startLink(campaign: string, app: string) {
-  return `/apps?${new URLSearchParams({ app, intent: "start", campaign })}`;
+  return `/connections/apps?${new URLSearchParams({ app, intent: "start", campaign })}`;
 }
 
 type InstallCheck = { row: ToolIntegration; revision: string; attempt: number };
@@ -313,16 +313,16 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
               : availability.error ? <div>
                 <p role="alert">{availability.error}</p>
                 <Cushion size="xs" type="button" onClick={() => setCheckAttempt((n) => n + 1)}>Retry check</Cushion>
-              </div> : <p>Couldn’t confirm that this app is available to install. <Link href="/apps" prefetch={false}>Open Apps</Link></p>)}
+              </div> : <p>Couldn’t confirm that this app is available to install. <Link href="/connections/apps" prefetch={false}>Open Apps</Link></p>)}
           {local.state === "stopped" && <Link href={startLink(campaignId, row.id)} prefetch={false}>Start in Apps</Link>}
-          {["uninitialized", "unhealthy", "no-url", "replaced", "unavailable"].includes(local.state) && <Link href="/apps" prefetch={false}>Open Apps</Link>}
+          {["uninitialized", "unhealthy", "no-url", "replaced", "unavailable"].includes(local.state) && <Link href="/connections/apps" prefetch={false}>Open Apps</Link>}
         </div>}
         {source === "composio" && spendsOwnWallet(row, status) && <ComposioWalletNote name={row.name} />}
         {source === "composio" && !row.composio_instant && <p>{composioState}. {!status.hostKeys && (status.configured
           ? <>Choose {row.name} on Composio’s Apps page and sign in. <a href={composioConnectUrl()} target="_blank" rel="noreferrer">Open Composio Apps</a></>
-          : <Link href="/settings#composio-url">Open Composio settings</Link>)}</p>}
+          : <Link href="/settings/agents#composio-url">Open Composio settings</Link>)}</p>}
         {source === "external-mcp" && !externalChoices.length && <p className="campaign-integration-preview">
-          No approved External MCPs. Open <Link href="/external-mcps" prefetch={false}>Connections → External MCP</Link> to add one, then refresh connections.
+          No approved External MCPs. Open <Link href="/connections/external-mcp" prefetch={false}>Connections → External MCP</Link> to add one, then refresh connections.
         </p>}
         <p className={pending ? undefined : "sr-only"} role="status">{pending && waiting}</p>
         {!pending && error && <p className="ds-problem" role="alert">{error}</p>}

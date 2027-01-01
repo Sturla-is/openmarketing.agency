@@ -14,7 +14,7 @@ import { SettingsSkeleton } from "@/components/shell/page-skeletons";
 export const metadata = { title: "Apps" };
 // Under (anytime): apps can be installed during onboarding. The keys of the agents come first.
 
-type Props = PageProps<"/apps">;
+type Props = PageProps<"/connections/apps">;
 
 async function SignedInApps({ searchParams }: Props) {
   const user = await requireUser();

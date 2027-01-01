@@ -197,7 +197,7 @@ test("tunnels get their own steps: the owner's Cloudflare tunnel, OMA's, and one
 test("a private OMA still saves domains, and says what makes them work", () => {
   const html = render(listed([HOST]), appDomainsStatus.parse({ mode: "local", domains: [{ route: "web", host: HOST, state: "private" }] }));
   assert.match(html, /OMA is private right now/);
-  assert.match(html, /href="\/settings\/hosting"/);
+  assert.match(html, /href="\/server\/hosting"/);
   assert.match(html, /Saved.*Starts working once OMA is open to the web/);
   assert.match(html, /<form/);
   assert.doesNotMatch(html, /Check now/);

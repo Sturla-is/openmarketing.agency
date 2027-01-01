@@ -143,7 +143,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`campaign_setup_step`](#onboarding) | console (server) | A step of setting up a picked campaign was finished, refused or gone back from | `step`, `action`, the result |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
-| [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Connections → AI clients | `can_write`, `expires`, `enabled` |
+| [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Connections → AI clients & keys | `can_write`, `expires`, `enabled` |
 | [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
 | [`app_settings_saved`, `app_domain_changed`](#ai-clients-and-settings) | console (server) | An app's settings or web addresses | `app`, `action` |
 | [`maintenance_message_sent`](#ai-clients-and-settings) | console (server) | The owner wrote to the Maintenance agent | `about_incident`, `characters` |
