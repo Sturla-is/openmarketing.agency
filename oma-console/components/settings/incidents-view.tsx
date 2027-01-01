@@ -9,6 +9,7 @@ import Link from "next/link";
 import { blockedTaskPath } from "@/lib/shared/console-links";
 import { maintenanceBoard, type Incident } from "@/lib/settings/incidents";
 import type { MaintenanceTasks } from "@/lib/server/agent/workspace-tasks";
+import { IncidentLink } from "./incident-link";
 import { groupTasks, taskStatusLabel } from "@/lib/campaigns/tasks";
 
 const sources = { catalog: "Catalog app", core: "Core worker", infrastructure: "Infrastructure" };
@@ -57,7 +58,7 @@ export function IncidentDetails({ incident, discussHref }: { incident: Incident;
         </li>)}
     </ul>}
     {discussHref && <div className="inc-actions">
-      {discussHref && <Link className="inc-primary" href={discussHref}>Discuss this incident</Link>}
+      {discussHref && <IncidentLink className="inc-primary" href={discussHref}>Discuss this incident</IncidentLink>}
     </div>}
   </>;
 }
@@ -93,18 +94,18 @@ export function IncidentRow({ incident, href, selected, discussHref }: { inciden
       </div>
       <Timeline incident={incident} />
       <div className="inc-actions">
-        {discussHref && <Link className="inc-primary" href={discussHref}>Watch the fix</Link>}
-        <Link className="inc-outline" prefetch={false} href={href}>Details</Link>
+        {discussHref && <IncidentLink className="inc-primary" href={discussHref}>Watch the fix</IncidentLink>}
+        <IncidentLink className="inc-outline" prefetch={false} href={href}>Details</IncidentLink>
       </div>
     </li>;
   }
   return <li className="inc-done">
-    <Link prefetch={false} href={href} aria-current={selected ? "true" : undefined}>
+    <IncidentLink prefetch={false} href={href} aria-current={selected ? "true" : undefined}>
       <span className="inc-tile" data-tone="good" aria-hidden="true"><img src="/design-system/incidents/tick.svg" alt="" /></span>
       <div><strong>{incident.target}</strong>
         <span><time dateTime={new Date(incident.last_seen).toISOString()}>{dayFormat.format(new Date(incident.last_seen))}</time> · {incident.evidence.reason}</span></div>
       <em className="inc-tag" data-tone="good">Recovered</em>
-    </Link>
+    </IncidentLink>
   </li>;
 }
 
