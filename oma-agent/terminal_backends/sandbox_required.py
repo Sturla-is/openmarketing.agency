@@ -9,12 +9,12 @@ from __future__ import annotations
 import functools
 import inspect
 import os
-import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
 from hermes_cli._startup_fast import project_root_str
 from hermes_cli.oma_broker.protocol import BACKEND, DESKTOP, ENV_REQUIRED, ENV_SANDBOX
+from hermes_platform.host.facts import os_family
 
 HOME = "/home/agent"  # the session container's home; everything else keeps its host path there
 PLUGIN = "oma_session_sandbox"
@@ -39,7 +39,7 @@ def desktop() -> bool:
 
 def powershell() -> bool:
     """Whether the sandbox's commands are PowerShell and it has no Bash: in OMA Desktop on Windows."""
-    return sys.platform == "win32" and desktop()
+    return os_family() == "win32" and desktop()
 
 
 def _launched_with(name: str) -> str | None:

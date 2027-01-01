@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'bun:test';
@@ -19,6 +19,22 @@ test.skipIf(process.platform !== 'win32')("only the drive letter of this folder 
     expect(existsSync(`${free[1]}\\`)).toBe(false);
   } finally {
     for (const folder of [mine, other]) takeDriveLetters(folder);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.platform !== 'win32')("the letter of the real folder goes too when OMA knows the folder by a link", () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'oma-letters-'))), real = join(root, 'real'), link = join(root, 'link');
+  const letter = [...'WVUTSRQPLKJIHG'].findLast(name => !existsSync(`${name}:\\`))!;
+  mkdirSync(real);
+  symlinkSync(real, link, 'junction');
+  try {
+    execFileSync('subst', [`${letter}:`, real]);
+    takeDriveLetters(link);
+    expect([existsSync(`${letter}:\\`), existsSync(real)]).toEqual([false, true]);
+  } finally {
+    takeDriveLetters(real);
+    unlinkSync(link);
     rmSync(root, { recursive: true, force: true });
   }
 });

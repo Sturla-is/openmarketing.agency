@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import cache
 from typing import TYPE_CHECKING
 
 from agent.terminal_env_provider import TerminalEnvironment
@@ -38,6 +39,7 @@ _WITHOUT_NUL = {"{programs}": "rg, ffmpeg and curl.exe are there. git and uv can
                               "from the web as a zip file.", "{hooks}": ""}
 
 
+@cache
 def _description() -> str:
     if os_family() != "win32":
         return _MAC
@@ -52,8 +54,14 @@ def _description() -> str:
 class DesktopProvider(SessionProvider):
     display_name = "OMA session sandbox"
     default_cwd = "/"  # no session can work there, so each starts in its own work folder
-    env_description = _description()
-    env_probe = "$PSVersionTable.OS; whoami; pwd" if os_family() == "win32" else ""
+
+    @property
+    def env_description(self) -> str:  # ty: ignore[invalid-method-override]
+        return _description()
+
+    @property
+    def env_probe(self) -> str:
+        return "$PSVersionTable.OS; whoami; pwd" if os_family() == "win32" else ""
 
     @property
     def description(self) -> str:

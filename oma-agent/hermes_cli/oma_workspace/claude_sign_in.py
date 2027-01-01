@@ -20,7 +20,6 @@ import shlex
 import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from threading import Event, Lock, Thread
 import time
@@ -28,6 +27,7 @@ from urllib.parse import urlsplit
 
 from hermes_cli._subprocess_compat import kill_process_tree, windows_hide_flags
 from hermes_cli.process_identity import release_process_group_once_empty, spawn_owned
+from hermes_platform.host.facts import os_family
 
 from .errors import WorkspaceError
 from .model_catalog import CLAUDE_TOKEN_PREFIX
@@ -171,7 +171,7 @@ def _stop(process) -> None:
 
 
 def _installer() -> list[str]:
-    if sys.platform != "win32":
+    if os_family() != "win32":
         return ["bash", "-c", INSTALL]
     shell = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     return [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_ON_WINDOWS]
@@ -339,7 +339,7 @@ def _run(session: _Session) -> None:
         session.status = "starting"
         workdir = Path(tempfile.mkdtemp(prefix="oma-claude-"))
         try:
-            terminal = (_WindowsTerminal if sys.platform == "win32" else _Terminal)(cli, workdir)
+            terminal = (_WindowsTerminal if os_family() == "win32" else _Terminal)(cli, workdir)
             try:
                 _run_terminal(session, terminal)
             finally:

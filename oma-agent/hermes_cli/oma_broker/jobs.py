@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import contextvars
 from dataclasses import dataclass
 import http.client
@@ -143,7 +143,8 @@ def _run_file(env: Any, files: SandboxFiles, program: str, name: str, source: st
             printed = [files.read(path, most=most).decode("utf-8", "replace").replace("\r\n", "\n") for path in (out, err)]
             return Ran(*printed, 124 if late else int(files.read(code)), late=late)
         finally:
-            files.delete(folder, tree=True)
+            with suppress(OSError):  # a program that it left running may hold them; they go with the container
+                files.delete(folder, tree=True)
     except OSError as error:
         raise JobError("The container stopped before this code had run to its end. Try again.") from error
 

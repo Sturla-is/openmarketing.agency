@@ -3,6 +3,7 @@
  * and access lists. Loaded only on Windows, at the first use.
  */
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { dlopen, FFIType, ptr, read, toArrayBuffer, type Pointer } from 'bun:ffi';
 
 const { ptr: pointer, u32, i32, u64 } = FFIType;
@@ -133,11 +134,15 @@ function leadsTo(drive: string) {
   return Buffer.from(room.buffer, 0, length * 2).toString('utf16le').split('\0')[0]!;
 }
 
-/** Take away every drive letter that stands for `folder`. `oma-agent/plugins/oma_session_sandbox/desktop/windows/appcontainer.py` makes one. */
+/** Take away every drive letter that stands for `folder`. `oma-agent/plugins/oma_session_sandbox/desktop/windows/appcontainer.py` makes one,
+ * for the folder's real name: the one here may lead there by a link, or be a short one such as `C:\Users\PERSON~1`. */
 export function takeDriveLetters(folder: string) {
+  const names = [folder];
+  try { names.push(realpathSync.native(folder)); } catch { /* It is gone. */ }
+  const targets = names.map(name => `\\??\\${name}`.toLowerCase());
   for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
     const drive = `${letter}:`, there = leadsTo(drive);
-    if (there.toLowerCase() === `\\??\\${folder}`.toLowerCase()) system().kernel.DefineDosDeviceW(rawTarget | removeIt | exactMatch | tellNobody, ptr(wide(drive)), ptr(wide(there)));
+    if (targets.includes(there.toLowerCase())) system().kernel.DefineDosDeviceW(rawTarget | removeIt | exactMatch | tellNobody, ptr(wide(drive)), ptr(wide(there)));
   }
 }
 

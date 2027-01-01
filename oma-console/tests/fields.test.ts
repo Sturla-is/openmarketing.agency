@@ -5,8 +5,9 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { DateField, dayFrom, picked } from "../components/design-system/date-field";
-import { problemWith } from "../components/design-system/field-message";
+import { DateField } from "../components/design-system/date-field";
+import { dayFrom, picked } from "../components/design-system/date-values";
+import { problemWith } from "../components/design-system/field-problem";
 
 test("a picked day keeps the time, and a picked time keeps the day", () => {
   const now = new Date(2027, 2, 7, 13, 20);

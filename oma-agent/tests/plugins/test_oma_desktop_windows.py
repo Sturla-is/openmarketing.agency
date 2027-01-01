@@ -28,6 +28,7 @@ from cron import scheduler_script
 from gateway.session_context import scoped_current_session_id
 from hermes_cli.oma_broker import jobs
 from terminal_backends import sandbox_required
+from terminal_backends.environment import EnvironmentConnectionError
 from tools import code_execution_tool, terminal_tool
 from tools.builtin.files import tool as file_tools
 from tools.terminal_hints import annotate_failure
@@ -42,7 +43,7 @@ pytestmark = [pytest.mark.platforms("windows"), pytest.mark.skipif(SHELL is None
 if sys.platform == "win32":
     from plugins.oma_session_sandbox.desktop.provider import DesktopProvider
     from plugins.oma_session_sandbox.desktop.settings import DesktopSettings
-    from plugins.oma_session_sandbox.desktop.windows import appcontainer
+    from plugins.oma_session_sandbox.desktop.windows import appcontainer, commands
     from plugins.oma_session_sandbox.desktop.windows.box import remove_folder
     from plugins.oma_session_sandbox.desktop.windows.launcher import WindowsLauncher
     from terminal_backends.process_registry import ProcessRegistry
@@ -206,6 +207,26 @@ if __name__ == "__main__":
 """
 
 
+def test_pythons_remark_about_names_goes_in_whatever_pieces_it_comes():
+    text = b"Found\r\nFailed to find real location of C:\\a b\\python.exe\r\nFailed to open x\nF"
+    for cut in range(len(text) + 1):
+        for end in range(cut, len(text) + 1):
+            assert b"".join(commands._without_remarks([text[:cut], text[cut:end], text[end:]])) == b"Found\r\nFailed to open x\nF"
+
+
+def test_a_command_that_does_not_start_leaves_no_script(windows, shell, monkeypatch):
+    run(shell, "1")
+    box = backend(shell)._box
+
+    def refuse(*_args, **_kwargs):
+        raise OSError("no")
+
+    monkeypatch.setattr(box.commands, "_begin", refuse)
+    with pytest.raises(EnvironmentConnectionError, match="could not be started"):
+        run(shell, "2")
+    assert not list(box.scripts.iterdir())
+
+
 def test_python_starts_other_programs(shell):
     (backend(shell)._box.temp / "starts.py").write_text(_STARTS_OTHERS)
     code, said = run(shell, "python $env:TEMP/starts.py")
@@ -238,7 +259,7 @@ def test_python_makes_an_environment_with_pip(shell):
 def test_agents_hear_whether_nul_is_open(shell):
     code, said = run(shell, "cmd /c 'echo x > NUL'")
     assert (code == 0) == appcontainer.nul_is_open(), said
-    assert ("git and uv can't run" in DesktopProvider.env_description) != appcontainer.nul_is_open()
+    assert ("git and uv can't run" in DesktopProvider().env_description) != appcontainer.nul_is_open()
 
 
 def test_hermes_and_oma_reach_the_broker_with_the_commands_pass(windows, shell):

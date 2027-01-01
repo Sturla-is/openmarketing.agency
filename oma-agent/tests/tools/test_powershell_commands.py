@@ -1,8 +1,11 @@
 """What Hermes says about commands where the shell is PowerShell 7 (OMA Desktop on Windows). Text only, so it runs everywhere."""
 
+import re
+
 import pytest
 
 from approval.detection.patterns import detect_dangerous_command
+from hermes_cli.oma_broker import jobs
 from tools.terminal_hints import annotate_failure
 from tools.terminal_tool_guards import _foreground_background_guidance, trailing_amp_background_command
 
@@ -55,3 +58,28 @@ def test_deleting_a_folder_asks_under_every_name(command):
 @pytest.mark.parametrize("command", ["del a.txt", "ri a.txt", "rmdir empty", "git log --grep 'rd -r'", "Get-ChildItem -Recurse", "echo del -r"])
 def test_other_commands_do_not_ask(command):
     assert not detect_dangerous_command(command)[0]
+
+
+def test_a_script_that_left_a_program_running_has_still_run():
+    """That program holds the files with what the script said, and Windows deletes no file that is open."""
+    said = {".out": b"done\r\n", ".err": b"", ".code": b"3"}
+
+    class Files:
+        def write(self, path, data):
+            pass
+
+        def read(self, path, most=None):
+            return said[re.search(r"[.]\w+$", path)[0]]
+
+        def delete(self, path, *, tree):
+            raise PermissionError(13, "in use", path)
+
+    class Environment:
+        def get_temp_dir(self):
+            return "C:\\temp"
+
+        def execute(self, command, **_options):
+            return {"output": ""}
+
+    ran = jobs._run_file(Environment(), Files(), "python", "x.py", "", (), "", 5, 1000)
+    assert (ran.stdout, ran.code, ran.late) == ("done\n", 3, False)

@@ -108,6 +108,14 @@ def _sh(env, cmd: str, timeout: int = 15) -> str:
     return (result.get("output", "") if isinstance(result, dict) else "") or ""
 
 
+def _end_in_folder(env: Any, process: Any, folder: str) -> None:
+    """Best effort: end *process*, if there is one, and remove the *folder* it works in. The folder has the kernel's token, so it goes in any case."""
+    steps = [] if process is None else [process.kill, lambda: process.wait(10)]
+    for step in (*steps, lambda: _remote_remove(env, folder, timeout=15, tree=True)):
+        with contextlib.suppress(Exception):
+            step()
+
+
 @dataclass
 class RemoteKernel:
     """Host-side record of one detached remote kernel process."""
@@ -170,10 +178,8 @@ class RemoteKernel:
     def kill(self) -> None:
         """Best-effort kill of the runner and its subprocesses, then rm -rf."""
         if self.process is not None:
-            with self._owning_scope(), contextlib.suppress(Exception):
-                self.process.kill()
-                self.process.wait(10)  # it is in the folder
-                _remote_remove(self.env, self.kernel_dir, timeout=15, tree=True)
+            with self._owning_scope():
+                _end_in_folder(self.env, self.process, self.kernel_dir)
             return
         q_pid = shlex.quote(self.pid)
         for cmd, failure in (
@@ -300,10 +306,7 @@ def _spawn_remote_kernel(env, env_type: str, owner: str, task_env_id: str,
     except Exception:
         logger.warning("remote kernel spawn failed", exc_info=True)
     if kernel is None:
-        if process is not None:
-            process.kill()
-        with contextlib.suppress(Exception):
-            _remote_remove(env, kernel_dir, timeout=15, tree=True)
+        _end_in_folder(env, process, kernel_dir)
     return kernel
 
 

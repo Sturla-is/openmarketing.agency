@@ -105,8 +105,12 @@ class WindowsBackend(SessionBackend):
                 source.write((request.stdin or "").encode("utf-8", "surrogateescape"))
                 source.seek(0)
                 running = box.commands.start(command, argv, {**box.environment, **values}, self.inside(self.home), source.fileno())
-        except OSError as error:
-            raise SandboxError(f"This command could not be started: {why(error)}.") from error
+        except BaseException as error:
+            with suppress(OSError):
+                script.unlink(missing_ok=True)
+            if isinstance(error, OSError):
+                raise SandboxError(f"This command could not be started: {why(error)}.") from error
+            raise
         running.then(lambda: script.unlink(missing_ok=True))
         return running
 

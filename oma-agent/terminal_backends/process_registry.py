@@ -918,12 +918,20 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         # incremental decoder holds the partial sequence until the rest arrives.
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")  # (openclaw/openclaw#112325)
 
+        half = ""  # of a CRLF: the other half is on its way
+
         def _append_chunk(chunk: str):
-            nonlocal head_noise
+            nonlocal head_noise, half
+            if session.env_ref is not None:
+                chunk = (half + chunk).replace("\r\n", "\n")
+                half = "\r" if chunk.endswith("\r") else ""
+                chunk = chunk.removesuffix(half)
+                if not chunk:
+                    return
             if head_noise:
                 chunk = self._clean_shell_noise(chunk)
                 head_noise = not chunk.strip()
-            self._ingest_output(session, chunk if session.env_ref is None else chunk.replace("\r\n", "\n"))
+            self._ingest_output(session, chunk)
         _waiter = None
         try:
             proc = session.process

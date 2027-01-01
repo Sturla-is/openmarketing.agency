@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import re
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import IO
@@ -23,7 +23,23 @@ _MEMORY, _PROGRAMS = 4 << 30, 2048  # the container's
 # it: see ``session/preload``.
 _SAID = b"Failed to find real location of "
 _LINE = re.compile(re.escape(_SAID) + rb"[^\r\n]*\r?\n")
-_BEGUN = re.compile(rb"Failed t[^\r\n]*\r?\Z")
+
+
+def _so_far(text: bytes) -> int:
+    """Up to where *text*, which has no such line, can be passed on: one may have begun at its end."""
+    if (begun := text.rfind(_SAID)) >= 0:
+        return begun
+    return next((len(text) - size for size in range(min(len(_SAID), len(text)), 0, -1) if text.endswith(_SAID[:size])), len(text))
+
+
+def _without_remarks(parts: Iterable[bytes]) -> Iterator[bytes]:
+    left = b""
+    for part in parts:
+        left = _LINE.sub(b"", left + part)
+        end = _so_far(left)
+        yield left[:end]
+        left = left[end:]
+    yield left
 
 
 def _without_that(source: int) -> int:
@@ -31,15 +47,9 @@ def _without_that(source: int) -> int:
     output, sink = os.pipe()
 
     def pass_on() -> None:
-        left = b""
         with suppress(OSError), os.fdopen(source, "rb", 0) as comes, os.fdopen(sink, "wb", 0) as goes:  # until nobody reads it any more
-            while part := comes.read(65536):
-                left = _LINE.sub(b"", left + part)
-                begun = _BEGUN.search(left)  # the rest of the line may be on its way
-                end = begun.start() if begun and (_SAID.startswith(begun[0]) or begun[0].startswith(_SAID)) else len(left)
-                _write(goes, left[:end])
-                left = left[end:]
-            _write(goes, left)
+            for part in _without_remarks(iter(lambda: comes.read(65536), b"")):
+                _write(goes, part)
 
     spawn_context_thread(pass_on, name="oma-session-output").start()
     return output
