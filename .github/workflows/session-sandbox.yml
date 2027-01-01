@@ -22,6 +22,8 @@ on:
       - 'oma-agent/tests/tools/test_oma_browser_sandbox*'
       - 'oma-cli/src/sandbox-*.ts'
       - 'oma-cli/src/broker-host-*.ts'
+      - 'oma-cli/src/windows.ts'
+      - 'oma-cli/tests/windows-*.test.ts'
       - 'oma-cli/tests/sandbox-docker.docker.test.ts'
       - 'oma-cli/tests/broker-host-app-copy.docker.test.ts'
       - '.github/workflows/session-sandbox.yml'
@@ -44,6 +46,8 @@ on:
       - 'oma-agent/tests/tools/test_oma_browser_sandbox*'
       - 'oma-cli/src/sandbox-*.ts'
       - 'oma-cli/src/broker-host-*.ts'
+      - 'oma-cli/src/windows.ts'
+      - 'oma-cli/tests/windows-*.test.ts'
       - 'oma-cli/tests/sandbox-docker.docker.test.ts'
       - 'oma-cli/tests/broker-host-app-copy.docker.test.ts'
       - '.github/workflows/session-sandbox.yml'
@@ -87,6 +91,12 @@ jobs:
           uv run --no-sync python -m pm.cli install node npm git ripgrep ffmpeg
       - name: Real sessions in AppContainers
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider --tb=short tests/plugins/test_oma_desktop_windows.py tests/tools/test_powershell_commands.py
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.4.4'
+      - name: OMA's folder is closed to others, and its drive goes
+        working-directory: oma-cli
+        run: bun test tests/windows-access-lists.test.ts tests/windows-drive-letters.test.ts
       - name: Claude's own sign-in on a Windows terminal
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider --tb=short tests/hermes_cli/test_oma_claude_sign_in.py
 
