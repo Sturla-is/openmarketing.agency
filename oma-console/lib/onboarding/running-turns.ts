@@ -2,6 +2,7 @@
 
 import type { PlanFlow } from "@/lib/campaigns/plan-flow";
 import { PERSON } from "@/lib/campaigns/plan-flow";
+import { workNames, workWords } from "@/lib/campaigns/work-words";
 import type { CampaignProgressSnapshot } from "@/lib/server/campaigns/campaign-progress";
 
 type Board = CampaignProgressSnapshot["board"];
@@ -14,9 +15,10 @@ export function runningTurns(flow: PlanFlow | undefined, team: string[], board: 
   const tasks = board?.state === "ready" ? board.tasks.filter(({ assignee }) => team.includes(assignee)) : [];
   const running = tasks.filter(({ status }) => status === "running").sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
   const last = tasks.filter(({ status, completedAt }) => status === "done" && completedAt).sort((a, b) => b.completedAt! - a.completedAt!)[0];
+  const names = workNames(undefined, board?.state === "ready" ? board.tasks : undefined);
   // The plan says it in the owner's words; the board's title stands in for an agent the plan leaves out.
-  const turn = ({ assignee, title }: { assignee: string; title: string }, state: Turn["state"]): Turn =>
-    ({ agent: assignee, text: work.find(({ agent }) => same(agent, assignee))?.text ?? title, state });
+  const turn = ({ assignee, title }: { assignee: string; title: string }, state: "Now" | "Done"): Turn =>
+    ({ agent: assignee, text: work.find(({ agent }) => same(agent, assignee))?.text ?? workWords(title, state === "Now" ? "now" : "done", names), state });
   const busy = running.filter(({ assignee }, index) => running.findIndex((each) => each.assignee === assignee) === index).slice(0, 2);
   const turns = busy.length ? busy.map((task) => turn(task, "Now")) : last ? [turn(last, "Done")]
     : work.slice(0, 1).map(({ agent, text }): Turn => ({ agent, text, state: board && board.state !== "ready" ? "First" : "Starting" }));

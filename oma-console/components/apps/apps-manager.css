@@ -40,6 +40,15 @@
 .app-row-top > div, .app-card-top > div { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .app-row-top strong, .app-card-top strong { color: var(--stg-ink); font-size: 14.5px; font-weight: 600; }
 .app-row-top span { color: var(--stg-muted); font-size: 12.5px; }
+/* "4 campaigns", in a row or on a card: who they are shows on hover, on keyboard focus and on a tap. */
+.app-campaigns { position: relative; border-radius: 4px; white-space: nowrap; text-decoration: underline dotted; text-decoration-color: #b9b4ab; text-underline-offset: 3px; }
+.app-campaigns:focus-visible { outline: 2px solid #1f6f82; outline-offset: 2px; }
+.app-campaigns::after {
+  content: attr(data-names); position: absolute; z-index: 5; bottom: calc(100% + 7px); left: -8px; width: max-content; max-width: min(300px, 62vw);
+  padding: 7px 10px; border-radius: 8px; background: var(--stg-ink); color: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.4; white-space: normal;
+  visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s ease;
+}
+.app-campaigns:is(:hover, :focus)::after { visibility: visible; opacity: 1; }
 .app-row-more { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-left: 56px; }
 .app-row-more:empty { display: none; }
 .app-progress { height: 5px; overflow: hidden; border-radius: 9px; background: var(--stg-well); }

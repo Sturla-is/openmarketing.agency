@@ -11,8 +11,8 @@ const asset = /^\[Editing generated asset [a-z0-9]+(?:-[a-z0-9]+)*\/([a-z0-9]+(?
 /** From the steps of a campaign's setup (`lib/onboarding/first-campaign.ts`), which the chat around the message already shows. */
 const guide = /^\[First campaign setup\. [^\n]*\nWhat I say:\]\n\n/;
 
-/** From "New campaign" on the Campaigns page (`lib/campaigns/new-campaign.ts`). */
-const fresh = /^\[(New campaign)\. [^\n]*\nWhat I say:\]\n\n/;
+/** From "New campaign" on the Campaigns page (`lib/campaigns/new-campaign.ts`) and "Add Event" on the Calendar (`lib/campaigns/new-event.ts`). */
+const fresh = /^\[(New campaign|New event)\. [^\n]*\nWhat I say:\]\n\n/;
 
 /** A sent message's own words, and what it is about when the Console sent words ahead of them. */
 export function splitAbout(text: string): { about?: string; text: string } {

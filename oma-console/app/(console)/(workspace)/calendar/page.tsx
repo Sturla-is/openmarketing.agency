@@ -10,7 +10,8 @@ import { readOpenStep } from "@/lib/server/onboarding/first-session";
 import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
 
 import { CalendarView } from "./calendar-view";
-import { modeParam, monthGrid, monthParam, weekGrid, weekParam } from "./calendar-range";
+import { datesNow, modeParam, monthGrid, monthParam, weekGrid, weekParam } from "./calendar-range";
+import "@/components/publications/native-preview.css";
 import "./calendar.css";
 import { plain } from "@/lib/server/desktop/plain";
 
@@ -25,13 +26,13 @@ function shownBy(query: Awaited<Props["searchParams"]>) {
   const week = weekParam(one(query.week), one(query.month), now.toISOString().slice(0, 10));
   const mode = modeParam(one(query.view));
   const { start, end } = mode === "month" ? monthGrid(month) : weekGrid(week);
-  return { mode, month, week, start, end };
+  return { mode, month, week, start, end, todays: datesNow(now) };
 }
 
 async function Calendar({ searchParams }: Props) {
   const user = await requireUser();
   const query = await searchParams;
-  const { mode, month, week, start, end } = shownBy(query);
+  const { mode, month, week, start, end, todays } = shownBy(query);
   const { records } = await loadPageWorkspace();
   const campaigns = (records?.campaigns ?? []).map(({ id, name, description, tone }) => ({ id, name, description, tone }));
   // An address can still name one campaign, as the month calendar's tabs did: the calendar starts with only it ticked.
@@ -48,8 +49,8 @@ async function Calendar({ searchParams }: Props) {
   // Only days with nothing at all on them point back to the first session's open step, so only they read that step.
   const empty = !error && !calendar.publications.length && !calendar.planned?.length && !calendar.skipped && !calendar.unavailableCampaigns.length;
   const step = empty ? await readOpenStep(user.id) : null;
-  return <CalendarView mode={mode} week={week} month={month} campaigns={campaigns} campaign={campaign} calendar={calendar} error={error}
-    step={step} />;
+  return <CalendarView mode={mode} week={week} month={month} todays={todays} campaigns={campaigns} campaign={campaign} calendar={calendar}
+    error={error} step={step} />;
 }
 
 export default function CalendarPage(props: Props) {

@@ -1,10 +1,13 @@
-/** Checks the plan flow library: reading JSON/YAML, and timing the run of a laid-out plan. Its layout is in plan-graph.test.ts. */
+/**
+ * Checks the plan flow library: reading JSON/YAML, timing the run of a laid-out plan, and saying how it starts again. Its
+ * layout is in plan-graph.test.ts.
+ */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { layoutPlanGraph, LONGEST_RUN, parsePlanFlow, planTimeline, readSavedPlanFlow, type PlanFlow } from "../lib/campaigns/plan-flow";
+import { afterLast, layoutPlanGraph, LONGEST_RUN, parsePlanFlow, planTimeline, readSavedPlanFlow, type PlanFlow } from "../lib/campaigns/plan-flow";
 
 const example = readFileSync(new URL("../lib/campaigns/plan-flow/example.yaml", import.meta.url), "utf8");
 
@@ -51,7 +54,8 @@ test("refuses a card that would not read at a glance, saying where", () => {
 
 test("times one run: a stop on each card, the lines after it as the work moves on, and the last ones as it ends", () => {
   const layout = layoutPlanGraph(flow());
-  const { nodes, lines } = planTimeline(layout);
+  // At its own pace, with all the time it needs.
+  const { nodes, lines } = planTimeline(layout, {}, 20_000);
   assert.equal(nodes.length, 6);
   assert.equal(nodes[0].arrive, 300);
   assert.ok(nodes.every(({ arrive, leave }, i) => leave - arrive === 900 && (i === 0 || arrive > nodes[i - 1].leave)));
@@ -59,17 +63,46 @@ test("times one run: a stop on each card, the lines after it as the work moves o
   assert.equal(nodes[1].arrive - nodes[0].leave, (layout.nodes[1].x - layout.nodes[0].x) * 2);
   lines.slice(0, -1).forEach((at, i) => assert.ok(at > nodes[i].leave && at < nodes[i + 1].arrive));
   assert.equal(lines.at(-1), nodes.at(-1)!.leave, "the way back lights as the run ends");
-  assert.ok(nodes.at(-1)!.leave < LONGEST_RUN);
   // Every line and label belongs to a card the work leaves by it.
   for (const { after } of [...layout.edges, ...layout.pills]) assert.ok(lines[after] > 0);
 });
 
 test("takes as many cards as the team lead writes, and runs a long flow faster instead of longer", () => {
-  const { nodes } = planTimeline(layoutPlanGraph({ ...flow(), steps: [...flow().steps, ...flow().steps, ...flow().steps] }));
-  assert.equal(nodes.length, 18);
-  const total = nodes.at(-1)!.leave;
-  assert.ok(Math.abs(total - LONGEST_RUN) <= 2, `ran ${total}ms`);
-  assert.ok(nodes.every(({ arrive, leave }, i) => leave > arrive && (i === 0 || arrive >= nodes[i - 1].leave)));
+  for (const steps of [flow().steps, [...flow().steps, ...flow().steps, ...flow().steps]]) {
+    const { nodes } = planTimeline(layoutPlanGraph({ ...flow(), steps }));
+    assert.equal(nodes.length, steps.length);
+    const total = nodes.at(-1)!.leave;
+    assert.ok(Math.abs(total - LONGEST_RUN) <= 2, `ran ${total}ms`);
+    assert.ok(nodes.every(({ arrive, leave }, i) => leave > arrive && (i === 0 || arrive >= nodes[i - 1].leave)));
+    // It starts by itself and can't be paused, so with the last card's glow it must be over in five seconds.
+    const css = readFileSync(new URL("../components/campaigns/plan/plan-flow.css", import.meta.url), "utf8");
+    const glow = Number(/animation: pf-wake ([\d.]+)s/.exec(css)?.[1]) * 1000;
+    assert.ok(nodes.at(-1)!.arrive + glow <= 5000, `glows for ${glow}ms`);
+  }
+});
+
+test("says in a sentence who starts the next round and with what, or that the plan runs once", () => {
+  const say = (loop: string | undefined, title: string, text: string, label: string, agent = "someone") =>
+    afterLast({ ...flow(), loop, steps: [{ title, text, agent, glyph: "plan" }, flow().steps[1]] }, label);
+  const picks = "Picks the one next article from search data.";
+  const finds = "Searches short videos daily and picks formats to fill.";
+  assert.equal(say("Next page", "Next page", picks, "Team lead"), "Then the team lead picks the next page, and it starts again.");
+  assert.equal(say("Next directories", "Today's picks", "Picks the day's free directories.", "Team lead"),
+    "Then the team lead picks the next directories, and it starts again.");
+  // A label that is a time says when; the card says what happens then.
+  assert.equal(say("Next day", "Trends", finds, "Scout"), "The next day, the scout goes back to “Trends”, and it starts again.");
+  assert.equal(say("Next week", "Next posts", "Asks four short questions and books them.", "Team lead"),
+    "The next week, the team lead moves on to the next posts, and it starts again.");
+  assert.equal(say("Every Monday", "Next week's posts", finds, "SEO writer"),
+    "Every Monday, the SEO writer goes back to “Next week's posts”, and it starts again.");
+  assert.equal(say("Daily", "Inbox", finds, "Scout"), "Every day, the scout goes back to “Inbox”, and it starts again.");
+  // A label that says it in another way stays as it is: it is drawn nowhere else on a phone.
+  const back = "the scout goes back to “Trends”, and it starts again.";
+  for (const label of ["Twice a week", "3 times a week", "A day later", "After 30 days", "Each Monday", "New release", "Next week's plan", "Round two"]) {
+    assert.equal(say(label, "Trends", finds, "Scout"), `${label}: ${back}`);
+  }
+  assert.equal(say("Next idea", "Your ideas", "You send one idea.", "You", "you"), "Then you move on to the next idea, and it starts again.");
+  assert.equal(say(undefined, "Account", finds, "Scout"), `It runs once, and ends with “${flow().steps[1].title}”.`);
 });
 
 test("still draws a flow saved in an earlier format with phases, as an overview", () => {

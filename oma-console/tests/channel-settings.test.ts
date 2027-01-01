@@ -177,9 +177,14 @@ test("Channels draws the four chat apps round OMA with their status and how many
   }
   assert.equal([...html.matchAll(/class="chn-slot" data-channel="[a-z]+" data-on="true"/g)].length, 3);
   assert.match(html, /3 of 4 connected/);
-  assert.match(html, />Connect WhatsApp</);
+  // Each app's name and state stand under its logo, in the button that opens it, so nobody has to hover to find them.
+  const under = (page: string) => [...page.matchAll(/<button type="button" class="chn-tile"[^>]*>.*?<span class="chn-under"><strong>([^<]+)<\/strong><em data-tone="([a-z]+)">([^<]+)<\/em><\/span><\/button>/g)]
+    .map(([, name, tone, state]) => [name, tone, state]);
+  assert.deepEqual(under(html).sort(), [["Discord", "good", "Connected"], ["Slack", "good", "Connected"], ["Telegram", "good", "Connected"], ["WhatsApp", "press", "Connect"]]);
   assert.equal([...html.matchAll(/>Manage</g)].length, 3);
-  assert.match(html, /Hover a channel to see its status\. Click one to connect it\./);
+  assert.doesNotMatch(html, /Hover a channel/);
+  // Every logo keeps its own colours, connected or not.
+  assert.deepEqual([...html.matchAll(/class="chn-mark" src="([^"]+)"/g)].map(([, src]) => src).filter((src) => /off|grey|gray/i.test(src)), []);
   // Signal and the other routes the agent supports stay off this page.
   assert.doesNotMatch(html, /Signal|signal-cli|Chat routing|Google Chat|WhatsApp Business/);
 
@@ -239,7 +244,9 @@ test("a channel's dialog shows its fields, Connect or Save, and Disconnect or Re
   });
   assert.match(panel("discord", failedDiscord), /Discord blocked the connection.*Then disconnect and reconnect Discord here/);
   const { ChannelsSettings } = channelsView(t);
-  assert.match(renderToStaticMarkup(createElement(ChannelsSettings, { initial: failedDiscord })), /aria-label="Discord: Enable bot intents"/);
+  const blocked = renderToStaticMarkup(createElement(ChannelsSettings, { initial: failedDiscord }));
+  assert.match(blocked, /aria-label="Discord: Enable bot intents"/);
+  assert.match(blocked, /<strong>Discord<\/strong><em data-tone="warn">Needs you<\/em>/);
 
   const whatsapp = panel("whatsapp", allChannels);
   assert.match(whatsapp, /class="chn-qr"/);

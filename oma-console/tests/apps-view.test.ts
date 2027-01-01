@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readAppsSelection, appState, appCardActions, appUsage, usedBy } from "../lib/apps/apps-view";
+import { readAppsSelection, appState, appCardActions, campaignsNeeding, campaignsUsing, nameList } from "../lib/apps/apps-view";
 
 test("campaign handoffs accept one valid app and intent, and generate a fixed internal return route", () => {
   assert.deepEqual(readAppsSelection({ app: "wordpress", intent: "start", campaign: "my-campaign" }), {
@@ -24,13 +24,18 @@ test("installed states offer appropriate lifecycle actions without treating degr
   assert.equal(appState("stopped").label, "Stopped");
 });
 
-test("names the campaigns whose tools use each app", () => {
-  const usage = appUsage([
-    { name: "Presentation Pulse", requiredIntegrations: [{ id: "listmonk" }, { id: "wordpress" }] },
-    { name: "Feature Tutorials", requiredIntegrations: [{ id: "wordpress" }] },
-    { name: "Draft" },
-  ]);
-  assert.deepEqual(usage, { listmonk: ["Presentation Pulse"], wordpress: ["Presentation Pulse", "Feature Tutorials"] });
-  assert.equal(usedBy(usage.wordpress), "Used by Presentation Pulse and Feature Tutorials");
-  assert.equal(usedBy([]), "Not used by a campaign yet");
+test("an app counts as unused only when every campaign could be read", () => {
+  const blog = { id: "seo", name: "SEO Blog Engine" }, posts = { id: "posts", name: "Founder Posts" };
+  const usage = { apps: { wordpress: [blog] }, waiting: { wordpress: [posts], ghost: [posts] }, unread: [] };
+  assert.deepEqual(campaignsUsing(usage, "wordpress"), [blog], "Founder Posts only waits for it");
+  assert.deepEqual(campaignsUsing(usage, "ghost"), []);
+  assert.deepEqual(campaignsNeeding(usage, "wordpress"), [blog, posts]);
+  assert.deepEqual(campaignsNeeding(usage, "ghost"), [posts]);
+  assert.deepEqual(campaignsNeeding(usage, "umami"), []);
+  const some = { ...usage, waiting: {}, unread: [posts] };
+  assert.deepEqual(campaignsUsing(some, "wordpress"), [blog]);
+  assert.equal(campaignsUsing(some, "umami"), undefined, "Founder Posts may use it");
+  assert.equal(campaignsNeeding(some, "umami"), undefined);
+  assert.equal(campaignsUsing(undefined, "wordpress"), undefined);
+  assert.equal(nameList([blog, posts]), "SEO Blog Engine and Founder Posts");
 });

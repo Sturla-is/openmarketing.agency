@@ -5,7 +5,6 @@
 
 "use client";
 
-import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
 import { OmaIcon } from "@/components/shared/oma-icons";
@@ -13,6 +12,7 @@ import type { CalendarPublication } from "@/lib/server/publications/agent-public
 import { useBeside, useDismiss } from "./calendar-beside";
 import { boardStatus, type CampaignLook, type Slot } from "./calendar-board";
 import { CardEdge, cardLabel, CardLine, keyOf } from "./calendar-card";
+import { CalendarLink } from "./calendar-link";
 import { PublicationDetails, type CalendarFormats } from "./calendar-popover";
 
 function PanelCard({ item, look, zone, formats, open, onToggle, onClose }: {
@@ -76,6 +76,6 @@ export function CalendarPanel({ title, line, slots, timed, looks, zone, formats,
           open={open === keyOf(item)} onToggle={() => setOpen((last) => last === keyOf(item) ? undefined : keyOf(item))} onClose={onClose} />)}</ul>
       </section>)}
     </div>
-    {week && <Link className="cal-panel-week" href={week}>Open in week view<OmaIcon name="arrowRight" /></Link>}
+    {week && <CalendarLink className="cal-panel-week" href={week}>Open in week view<OmaIcon name="arrowRight" /></CalendarLink>}
   </div>;
 }

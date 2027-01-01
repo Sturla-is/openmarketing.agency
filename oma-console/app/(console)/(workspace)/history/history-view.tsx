@@ -9,8 +9,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import {
-  ArrowUpRight, Ban, ChevronDown, CircleAlert, CircleCheck, CircleX, GitPullRequest, History as HistoryIcon, MessageSquareReply, Send,
-  SkipForward, SlidersHorizontal, Undo2,
+  ArrowLeft, ArrowUpRight, Ban, ChevronDown, CircleAlert, CircleCheck, CircleX, GitPullRequest, History as HistoryIcon, MessageSquareReply,
+  Send, SkipForward, SlidersHorizontal, Undo2,
 } from "lucide-react";
 
 import { loadMoreHistoryAction } from "@/app/actions/history";
@@ -20,7 +20,7 @@ import { PlatformMark } from "@/components/publications/native-preview";
 import { PublicationNote } from "@/components/publications/publication-note";
 import { useNow } from "@/components/shared/use-now";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
-import { approvalPath } from "@/lib/shared/console-links";
+import { approvalPath, approvalsPath, historyPath } from "@/lib/shared/console-links";
 import {
   filterHistory, historyAction, historyDays, historyDetail, historyPosts, historyRemake, historySentence, historyWho,
   type HistoryEvent, type HistoryFilter, type HistoryItem, type HistoryPage, type Viewer,
@@ -46,8 +46,6 @@ type Props = {
   first: HistoryPage;
   error?: string;
 };
-
-const historyHref = (campaign?: string) => campaign ? "/history?" + new URLSearchParams({ campaign }) : "/history";
 
 export function HistoryView({ viewer, campaigns, campaign, first, error }: Props) {
   const router = useRouter();
@@ -83,8 +81,8 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
 
   const ids = useId();
   // Each filter is one labelled group: what it was as tabs, then the campaign to pick and who did it, at the right.
-  const choices = <K extends keyof HistoryFilter>(key: K, label: string, options: [HistoryFilter[K], string][], className: string) =>
-    <div className={`history-filter ${className}`} role="group" aria-labelledby={`${ids}-${key}`}>
+  const choices = <K extends keyof HistoryFilter>(key: K, label: string, options: [HistoryFilter[K], string][]) =>
+    <div className="history-filter" role="group" aria-labelledby={`${ids}-${key}`}>
       <span id={`${ids}-${key}`} className="sr-only">{label}</span>
       <div className="history-seg">{options.map(([value, text]) => <button key={value} type="button"
         aria-pressed={filter[key] === value} onClick={() => setFilter({ ...filter, [key]: value })}>{text}</button>)}</div>
@@ -94,10 +92,12 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
   return <div className="history-page">
     <header className="history-heading">
       <h1><HistoryIcon size={22} strokeWidth={1.5} aria-hidden="true" />History</h1>
+      <Link className="history-back" href={approvalsPath(campaign)}>
+        <ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />Back to Approvals</Link>
       <p>Who did what in your campaigns, newest first.</p>
     </header>
     <div className="history-filters" role="search" aria-label="Filter History">
-      {choices("type", "Show", [["all", "Everything"], ["posts", "Posts"], ["answers", "Answers"]], "history-show")}
+      {choices("type", "Show", [["all", "Everything"], ["posts", "Posts"], ["answers", "Answers"]])}
       <div className="history-tools">
         {campaigns.length > 0 && <label className="history-filter history-campaign" htmlFor={`${ids}-campaign`}>
           <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
@@ -107,14 +107,14 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
             onChange={(event) => {
               setNotice("");
               setProblem("");
-              router.push(historyHref(event.target.value || undefined));
+              router.push(historyPath(event.target.value || undefined));
             }}>
             <option value="">All campaigns</option>
             {campaigns.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
           <ChevronDown size={14} strokeWidth={2.4} aria-hidden="true" />
         </label>}
-        {choices("who", "Done by", [["all", "Everyone"], ["you", "You"], ["oma", "OMA"]], "history-who")}
+        {choices("who", "Done by", [["all", "Everyone"], ["you", "You"], ["oma", "OMA"]])}
       </div>
     </div>
     {error && <Problem error={error}><p role="alert" className="ds-problem">{error}</p></Problem>}
@@ -128,12 +128,13 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
       <ol>
         {day.rows.map(({ item, acts }) => {
           const action = acts ? historyAction(item, links) : null;
-          const detail = historyDetail(item);
+          const detail = historyDetail(item, viewer);
           const remade = historyRemake(item, approvalPath);
           const who = historyWho(item, viewer);
           const sentence = historySentence(item, viewer, posts);
           const platform = item.publication?.platform;
-          return <li key={item.key} className="history-row" data-tone={tones[item.event]}>
+          // An answer's key is its comment's number on its campaign's own board, so two campaigns can have the same one.
+          return <li key={`${item.campaignId}:${item.key}`} className="history-row" data-tone={tones[item.event]}>
             <span className="history-icon" aria-hidden="true">
               {platform ? <PlatformMark platform={platform} size={18} /> : <MessageSquareReply size={17} strokeWidth={1.8} />}
               {platform && <span className="history-badge">{icons[item.event]}</span>}

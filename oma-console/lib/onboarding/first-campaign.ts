@@ -110,6 +110,8 @@ export type GuidedCampaign = {
   tools: { id: string; name: string; slug: string | null }[];
   /** Nothing it makes goes out before the owner approves it, as every campaign starts out. */
   approves: boolean;
+  /** In Control mode: nothing goes out without the owner either, and its scheduled work is paused. */
+  control?: true;
   running: boolean;
   /** What its play asks before the plan, with the owner's answers once they went through them. */
   questions?: SetupQuestion[]; answers?: SetupAnswers;
@@ -147,7 +149,7 @@ export function guidedCampaign(saved: Saved, setup: CampaignSetup["state"]): Gui
     ...(saved.notice ? { notice: saved.notice } : {}), setup, plan,
     team: team(saved, plan?.flow), agentIds: saved.agentIds, orchestrator: saved.orchestrator,
     tools: (saved.requiredIntegrations ?? []).map(({ id, name, slug }) => ({ id, name, slug })),
-    approves: saved.configuration?.mode !== "yolo",
+    approves: saved.configuration?.mode !== "yolo", ...(saved.configuration?.mode === "control" ? { control: true as const } : {}),
     running: installed && (saved.lifecycleState ?? "resumed") === "resumed",
     ...(saved.questions?.length ? { questions: saved.questions, ...(saved.answers ? { answers: saved.answers } : {}) } : {}),
   };

@@ -14,6 +14,7 @@ test("loads task activity and current publication statuses, even when one source
   const previous = process.env.OMA_WORKSPACE_SOCKET;
   const calls: string[] = [];
   let publicationsAvailable = true;
+  let publications: object[] = [];
   const editableSchedule = { jobId: "weekly-review", revision: "a".repeat(64), scheduleExpression: "30 9 * * MON",
     timezone: null, repeat: 4 };
   const nativeJob = { id: "oma-123", agent: "example__writer", name: "Weekly review", schedule: "Mondays at 09:30",
@@ -44,7 +45,7 @@ test("loads task activity and current publication statuses, even when one source
           endedAt: null, metadata: "private" }],
       }));
     } else if (publicationsAvailable && path.endsWith("/publications?limit=6")) {
-      response.end(JSON.stringify({ campaign_id: "example", publications: [publication], next_cursor: null }));
+      response.end(JSON.stringify({ campaign_id: "example", publications, next_cursor: null }));
     } else {
       response.writeHead(503).end(JSON.stringify({ message: "Unavailable" }));
     }
@@ -58,6 +59,7 @@ test("loads task activity and current publication statuses, even when one source
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(socket, resolve));
   process.env.OMA_WORKSPACE_SOCKET = socket;
 
+  publications = [publication];
   const snapshot = await readCampaignProgress("example");
   assert.equal(snapshot.board.state, "ready");
   assert.ok(snapshot.board.state === "ready" && snapshot.board.tasks[0].id === "t_fixture");
@@ -68,12 +70,17 @@ test("loads task activity and current publication statuses, even when one source
   ]);
   assert.deepEqual(snapshot.publications, {
     state: "ready", items: [{ id: publicationId, status: "pending_approval", platform: "x", account: "Campaign account" }],
-    skipped: 0,
+    waiting: [publicationId], skipped: 0,
   });
   const activity = await readCampaignTaskActivity("example", "t_fixture");
   assert.equal(activity.runs[0].status, "running");
   assert.equal(activity.events[0].kind, "claimed");
   assert.doesNotMatch(JSON.stringify({ snapshot, activity }), /private|Publication text stays/);
+  // The list keeps the newest six; a draft that waits since before them still counts.
+  publications = [..."bcdef0"].map((digit) => ({ ...publication, id: digit.repeat(32), status: "approved" })).concat(publication);
+  const { publications: many } = await readCampaignProgress("example");
+  assert.ok(many.state === "ready" && many.items.length === 6 && many.items.every(({ status }) => status === "approved"));
+  assert.deepEqual(many.waiting, [publicationId]);
   publicationsAvailable = false;
   assert.deepEqual((await readCampaignProgress("example")).publications, { state: "unavailable" });
   assert.ok(calls.every((path) => path.startsWith("/workspace/campaigns/example/")));

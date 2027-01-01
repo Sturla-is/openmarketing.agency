@@ -1,12 +1,11 @@
 /*
  * The calendar: a sidebar (small month or the year's months, then what to show by status and campaign) beside a week in
- * mornings, afternoons and evenings or a whole month, and what a card, a shared time or a day opens beside itself.
- * Sizes and colours are the design's.
+ * mornings, afternoons and evenings or a whole month, and what a card, a shared time or a day opens beside itself. On a
+ * phone a row over the board takes the sidebar's place. Sizes and colours are the design's.
  */
 
 .cal-page {
   --cal-gutter: 84px;
-  --cal-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
   /* A gentle spring, a little past its end and back, for a post opening in place. */
   --cal-spring: linear(0, 0.09 6%, 0.281 12%, 0.489 18%, 0.7 25%, 0.853 32%, 0.959 40%, 1.01 48%, 1.027 56%, 1.026 65%, 1.017 75%, 1.007 87%, 1);
   display: grid;
@@ -32,6 +31,7 @@
 }
 .cal-mini, .cal-filter { display: flex; flex: none; flex-direction: column; border-radius: 12px; background: #fff; }
 .cal-mini { gap: 4px; padding: 14px 12px; }
+.cal-mini[data-waiting] > * { visibility: hidden; }
 .cal-mini-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; }
 .cal-mini-head strong { color: #111827; font-size: 14px; font-weight: 500; line-height: 17px; }
 .cal-mini-head button {
@@ -123,8 +123,9 @@
 .cal-check svg { width: 9.8px; height: 9.8px; color: #2f6b45; }
 :is(.cal-status-list, .cal-campaign-list) label:has(input:focus-visible) .cal-check { outline: 2px solid #2563eb; outline-offset: 2px; }
 
-/* Main column. The design sets the column 32px down the screen and its header 24px into it. */
-.cal-main { display: flex; flex-direction: column; min-width: 0; padding: 56px clamp(20px, 4.2cqi, 58px) 24px; }
+/* Main column. The design sets the column 32px down the screen and its header 24px into it. Under the board stays 24px,
+ * or the room the folded chat's launcher takes, so the board fills the screen and its last days are never covered. */
+.cal-main { display: flex; flex-direction: column; min-width: 0; padding: 56px clamp(20px, 4.2cqi, 58px) var(--launcher-room, 24px); }
 .cal-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 29px; }
 .cal-head > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cal-head h1 {
@@ -153,18 +154,18 @@
 .cal-switch:not(:has([data-going])) a[aria-current], .cal-switch a:has([data-going]) { color: #14232e; font-weight: 600; }
 .cal-add {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 126px; height: 36px; padding: 0 14px;
-  border: 0; border-radius: 8px; background: var(--cal-ink-button); color: #fff; font: inherit; font-size: 16px;
-  font-weight: 500; line-height: 22.2px; text-decoration: none; cursor: pointer; filter: drop-shadow(0 3px 4px #1f334038);
+  border: 0; border-radius: 8px; background: var(--ds-button-ink); box-shadow: var(--ds-button-bevel); color: #fff; font: inherit;
+  font-size: 16px; font-weight: 500; line-height: 22.2px; text-decoration: none; cursor: pointer;
 }
 .cal-add svg { width: 12px; height: 12px; margin: 0 2px; }
-.cal-add:hover { filter: drop-shadow(0 3px 4px #1f334038) brightness(1.15); }
+.cal-add:hover { background: var(--ds-button-ink-hover); }
 .cal-note { margin: -18px 0 18px; color: #6e6e74; font-size: 13px; line-height: 1.45; }
 .cal-main > .ds-problem { margin: -18px 0 18px; }
 
 /* The board. It fills the screen under the header and grows with its busiest day, so the page scrolls, never the board.
  * Its edge and its lines are drawn over it and take no room, which leaves a week's columns 133px at the design's width. */
 .cal-board {
-  position: relative; display: flex; flex: none; flex-direction: column; min-height: max(560px, calc(100dvh - 160px));
+  position: relative; display: flex; flex: none; flex-direction: column; min-height: max(560px, calc(100dvh - 136px - var(--launcher-room, 24px)));
   border-radius: 16px; background: #fff; box-shadow: 0 1px 2px #1b1b220d; transition: opacity 0.2s ease; animation: cal-board-in 0.2s ease-out;
 }
 /* Other days are on their way. */
@@ -261,38 +262,44 @@
   display: -webkit-box; min-width: 0; overflow: hidden; color: #191919; font-size: 13px; font-weight: 600; line-height: 16px; overflow-wrap: anywhere;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.cal-card[data-status="planning"] .cal-card-line strong { color: #4c4c4c; }
-:is(.cal-card[data-short], .cal-row-line) .cal-card-line strong { display: block; color: #4c4c4c; text-overflow: ellipsis; white-space: nowrap; }
+:is(.cal-card[data-status="planning"], .cal-card[data-short], .cal-row-line) .cal-card-line strong { color: #4c4c4c; }
+/* The month and the panel name a post on one line. */
+:is(.cal-month-day, .cal-row-line) .cal-card-line strong { display: block; text-overflow: ellipsis; white-space: nowrap; }
 .cal-card-state { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; line-height: 13px; }
 .cal-card-state svg { width: 12px; height: 12px; }
 .cal-card[data-status="blocker"] .cal-card-state { color: #e5484d; }
 .cal-card[data-status="published"] .cal-card-state { color: #3f9a5c; }
 
-/* Posts that share a minute: a deck of cards that fans out under the pointer. */
+/* Posts that share a minute: a deck of cards that fans out under the pointer. All sit in the same place, as tall as the
+ * one whose name takes the most lines; --one is that height and the gap to the next card of the fan. */
 .cal-stack {
-  position: relative; display: block; width: 100%; height: calc(35px + 4px * var(--behind)); padding: 0; border: 0; border-radius: 12px; background: none;
+  --one: (100% - 4px * var(--behind) + 6px);
+  position: relative; display: grid; width: 100%; padding: 0 0 calc(4px * var(--behind)); border: 0; border-radius: 12px; background: none;
   font: inherit; text-align: left; cursor: pointer;
 }
 .cal-stack .cal-card {
-  position: absolute; top: 0; left: 0; z-index: calc(8 - var(--index)); width: calc(100% - 8px * var(--depth)); height: 35px; box-shadow: none;
+  grid-area: 1 / 1; z-index: calc(8 - var(--index)); justify-content: center; width: calc(100% - 8px * var(--depth)); box-shadow: none;
   transform: translate(calc(4px * var(--depth)), calc(4px * var(--depth)));
   transition: transform 0.2s ease-out, width 0.2s ease-out, opacity 0.2s ease-out;
 }
+/* A card behind is narrower, but its name keeps the front card's width, so it takes the same lines once the cards fan out. */
+.cal-stack .cal-card-line { width: calc(100% + 8px * var(--depth)); transition: width 0.2s ease-out; }
 /* Past the third, a card waits unseen behind it. */
 .cal-stack .cal-card:nth-of-type(n + 4) { opacity: 0; }
 .cal-stack::before {
-  content: ""; position: absolute; top: -5px; left: -5px; width: calc(100% + 10px); height: calc(41px * var(--cards) - 6px + 10px + 22px * var(--rest));
+  content: ""; position: absolute; top: -5px; left: -5px; width: calc(100% + 10px); height: calc(var(--one) * var(--cards) + 4px + 22px * var(--rest));
   border: 1px solid #ece9e4; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px #14232e24; opacity: 0; clip-path: inset(0 0 40% 0 round 16px);
   pointer-events: none; transition: opacity 0.2s ease-out, clip-path 0.2s ease-out;
 }
 .cal-stack-rest {
-  position: absolute; top: calc(41px * var(--cards) + 1px); left: 11px; color: #6b6b6b; font-size: 11px; font-weight: 600; line-height: 14px; opacity: 0;
+  position: absolute; top: calc(var(--one) * var(--cards) + 1px); left: 11px; color: #6b6b6b; font-size: 11px; font-weight: 600; line-height: 14px; opacity: 0;
   pointer-events: none; transition: opacity 0.2s ease-out;
 }
 .cal-stack:is(:focus-visible, [data-open]) { z-index: 2; }
 @media (hover: hover) {
   .cal-stack:hover:not([data-open]) { z-index: 3; }
-  .cal-stack:hover:not([data-open]) .cal-card { width: 100%; opacity: 1; transform: translate(0, calc(41px * var(--index))); }
+  .cal-stack:hover:not([data-open]) .cal-card { width: 100%; opacity: 1; transform: translate(0, calc((100% + 6px) * var(--index))); }
+  .cal-stack:hover:not([data-open]) .cal-card-line { width: 100%; }
   .cal-stack:hover:not([data-open])::before { opacity: 1; clip-path: inset(-30px -30px -50px -30px round 16px); }
   .cal-stack:hover:not([data-open]) .cal-stack-rest { opacity: 1; }
 }
@@ -300,8 +307,8 @@
 /* Days out of sight fade under the board's edge, with a pill that brings them in. */
 .cal-more-days {
   position: absolute; top: 50%; z-index: 6; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 12px;
-  border: 0; border-radius: 999px; background: var(--cal-ink-button); color: #fff; font: inherit; font-size: 13px; font-weight: 500;
-  line-height: normal; white-space: nowrap; box-shadow: 0 3px 8px #1f334038; cursor: pointer; transform: translateY(-50%);
+  border: 0; border-radius: 999px; background: var(--ds-button-ink); color: #fff; font: inherit; font-size: 13px; font-weight: 500;
+  line-height: normal; white-space: nowrap; box-shadow: var(--ds-button-bevel), 0 3px 8px #1f334038; cursor: pointer; transform: translateY(-50%);
 }
 .cal-more-days[data-side="right"] { right: 14px; }
 .cal-more-days[data-side="left"] { left: 14px; padding: 0 12px 0 8px; }
@@ -471,7 +478,7 @@
 .cal-field input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; cursor: pointer; }
 .cal-pop-where { display: flex; align-items: center; gap: 10px; }
 .cal-pop-where img { flex: none; width: 16px; height: 16px; }
-.cal-pop-where span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cal-pop-where > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cal-pop-where strong { color: #1a1a1a; font-size: 13px; font-weight: 500; line-height: 16px; }
 .cal-pop-where small { overflow: hidden; color: #6e6e73; font-size: 11px; font-weight: 400; line-height: 13px; text-overflow: ellipsis; white-space: nowrap; }
 /* What it waits on, in plain words: the pill above is its one mark. */
@@ -491,7 +498,7 @@
 .cal-pop-ask input::placeholder { color: #9a978f; }
 .cal-pop-ask button {
   display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px;
-  background: var(--cal-ink-button); color: #fff; box-shadow: 0 3px 8px #1f334038; cursor: pointer;
+  background: var(--ds-button-ink); color: #fff; box-shadow: var(--ds-button-bevel); cursor: pointer;
 }
 .cal-pop-ask button svg { width: 14px; height: 14px; }
 .cal-pop-knows {
@@ -551,9 +558,9 @@
 .cal-btn svg { flex: none; width: 14px; height: 14px; }
 .cal-btn:hover { background: #f6f5f2; }
 .cal-btn[data-tone="ink"] {
-  border-color: transparent; background: var(--cal-ink-button) border-box; color: #fff; box-shadow: 0 3px 8px #1f334038;
+  border-color: transparent; background: var(--ds-button-ink); color: #fff; box-shadow: var(--ds-button-bevel);
 }
-.cal-btn[data-tone="ink"]:hover { background: var(--cal-ink-button) border-box; filter: brightness(1.15); }
+.cal-btn[data-tone="ink"]:hover { background: var(--ds-button-ink-hover); }
 .cal-btn:disabled { cursor: default; opacity: 0.5; }
 
 /* Beside the open chat the sidebar narrows, and the week keeps its columns at the design's 133px and scrolls sideways. */
@@ -564,16 +571,45 @@
   .cal-board-scroll::-webkit-scrollbar { display: none; }
   .cal-week { min-width: calc(var(--cal-gutter) + 7 * var(--cal-min-column)); }
   .cal-board-scroll[data-hidden-right] { mask-image: linear-gradient(270deg, #0000000d, #000 56px); }
-  .cal-board-scroll[data-hidden-left] { mask-image: linear-gradient(90deg, #0000000d, #000 56px); }
-  .cal-board-scroll[data-hidden-left][data-hidden-right] { mask-image: linear-gradient(90deg, #0000000d, #000 56px calc(100% - 56px), #0000000d); }
+  .cal-board-scroll[data-hidden-left] { mask-image: linear-gradient(90deg, #0000000d, #000 var(--cal-fade, 56px)); }
+  .cal-board-scroll[data-hidden-left][data-hidden-right] { mask-image: linear-gradient(90deg, #0000000d, #000 var(--cal-fade, 56px) calc(100% - 56px), #0000000d); }
 }
 
+/* A phone or a tablet has no room for the sidebar: a row over the board names the days and leads to others, and what the
+ * sidebar holds opens from it in a sheet, with room for a thumb. */
+.cal-bar { display: none; }
 @media (max-width: 1000px) {
-  .cal-page { grid-template-columns: minmax(0, 1fr); --cal-min-column: 126px; }
-  .cal-side { position: static; height: auto; padding: 16px; border-right: 0; border-bottom: 1px solid #ededed; }
+  /* The fade ends where today's column starts, as the board opens on it and "Today" brings it back. */
+  .cal-page { grid-template-columns: minmax(0, 1fr); --cal-fade: 16px; }
+  .cal-day { scroll-margin-left: 17px; }
+  .cal-side { display: none; }
   .cal-main { padding: 20px 16px 28px; }
-  .cal-head { margin-bottom: 20px; }
+  .cal-head { margin-bottom: 16px; }
+  .cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .cal-note, .cal-main > .ds-problem { margin: 0 0 12px; }
 }
+.cal-bar > strong { flex: 1 0 auto; color: #191919; font-size: 15px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.cal-steps, .cal-filters-open { display: flex; align-items: center; height: 36px; border: 1px solid #e3e2de; border-radius: 11px; background: #fff; }
+.cal-steps a { display: grid; place-items: center; height: 100%; padding: 0 8px; border-radius: 10px; color: #1a1a1a; font-size: 13px; font-weight: 600; text-decoration: none; }
+.cal-steps a:first-child { padding-left: 9px; }
+.cal-steps a:last-child { padding-right: 9px; }
+.cal-steps svg { width: 16px; height: 16px; }
+.cal-filters-open { gap: 6px; padding: 0 12px; color: #1a1a1a; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cal-filters-open b { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: #18181b; color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+.cal-steps a:hover, .cal-filters-open:hover { background: #f6f5f2; }
+:is(.cal-steps a, .cal-filters-open):focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+/* The narrowest phones keep the row on one line. */
+@media (max-width: 380px) { .cal-filters-open svg { display: none; } }
+
+.cal-sheet { gap: 0; max-width: 560px; max-height: 86dvh; margin-inline: auto; border-radius: 20px 20px 0 0; background: #fff; color: #191919; font-family: var(--font); }
+.cal-sheet > h2 { margin: 0; padding: 20px 20px 8px; color: #1f1f1f; font-size: 17px; font-weight: 600; line-height: 24px; }
+.cal-sheet-body { min-height: 0; padding: 0 8px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+.cal-sheet .cal-filter { gap: 0; }
+.cal-sheet .cal-filter-head { height: 32px; }
+.cal-sheet :is(.cal-status-list, .cal-campaign-list) { gap: 0; }
+.cal-sheet :is(.cal-status-list, .cal-campaign-list) label { height: auto; min-height: 38px; }
+.cal-sheet .cal-mini-head button { width: 36px; height: 36px; }
+.cal-sheet .cal-mini-week a { height: 40px; }
 
 /* Too narrow for names: a day of the month shows only where its first posts go, and opens for the rest. */
 @container workbench-main (max-width: 720px) {

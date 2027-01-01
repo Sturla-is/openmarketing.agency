@@ -1,6 +1,6 @@
 /**
  * Approvals: everything that waits on the reviewer, as the design draws it. Posts are cards, each drawn the way its
- * platform will show it, under "All", "Needs approval" and "Waiting for you"; replies are rows of the comment and OMA's
+ * platform will show it, under "All", "Posts to review" and "Needs your help"; replies are rows of the comment and OMA's
  * answer, on their own tab, with a busy post's replies folded together. Every one opens in the same big window over the
  * board (open-item.tsx): the post whole on the left, to read and copy, and what moves it on beside it. With nothing
  * waiting, it shows what went out today and what comes next.
@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, CircleAlert, CircleCheck, Globe, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleCheck, Globe, History as HistoryIcon, SlidersHorizontal } from "lucide-react";
 
 import { updateAppLoginAction, updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginFix } from "@/components/campaigns/app-login";
@@ -24,7 +24,7 @@ import { SearchField } from "@/components/shared/search-field";
 import { useNow } from "@/components/shared/use-now";
 import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
 import { appLoginCheckTitle } from "@/lib/campaigns/campaign-tools-view";
-import { approvalPath, approvalsPath, blockedTaskPath, boardApprovalPath } from "@/lib/shared/console-links";
+import { approvalPath, approvalsPath, blockedTaskPath, boardApprovalPath, historyPath } from "@/lib/shared/console-links";
 import { draftPlace, shapeLabel } from "@/lib/publications/draft-identity";
 import type { OpenStep } from "@/lib/onboarding/first-session";
 import { platformName } from "@/lib/publications/publication-labels";
@@ -318,10 +318,12 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       asked={asked[row.key] === publication.revision} others={groups.find(({ id }) => id === row.campaignId)?.items} onDone={done} />;
   }
 
+  // "Review" also covers a post the owner approved and posts themselves, and "help" also covers what isn't a question:
+  // an account to connect, a sign-in, a run that stopped.
   const tabs: { id: PostTab; label: string; count: number }[] = [
     { id: "all", label: "All", count: postRows.all.length + (chosen === "all" && !words ? moreTasks : 0) },
-    { id: "approval", label: "Needs approval", count: postRows.approval.length },
-    { id: "blocked", label: "Waiting for you", count: postRows.blocked.length + (chosen === "all" && !words ? moreTasks : 0) },
+    { id: "approval", label: "Posts to review", count: postRows.approval.length },
+    { id: "blocked", label: "Needs your help", count: postRows.blocked.length + (chosen === "all" && !words ? moreTasks : 0) },
   ];
   const twoSections = board.replies.length > 0;
   const lead = twoSections ? "Posts and replies OMA drafted. Nothing goes out until you say so."
@@ -335,8 +337,12 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
           <h1><OmaIcon name="railApprovals" />Approvals</h1>
           <p>{lead}</p>
         </div>
-        {hasAny && section === "posts" && approvable.length > 1 && <button type="button" className="apx-all" disabled={bulk.busy} onClick={approveAll}>
-          <Check size={16} strokeWidth={2.4} aria-hidden="true" />{bulk.busy ? "Approving…" : `Approve all ${approvable.length}`}</button>}
+        <div className="apx-head-side">
+          <Link className="apx-past" href={historyPath(chosen === "all" ? undefined : chosen)}>
+            <HistoryIcon size={15} strokeWidth={1.8} aria-hidden="true" />History</Link>
+          {hasAny && section === "posts" && approvable.length > 1 && <button type="button" className="apx-all" disabled={bulk.busy} onClick={approveAll}>
+            <Check size={16} strokeWidth={2.4} aria-hidden="true" />{bulk.busy ? "Approving…" : `Approve all ${approvable.length}`}</button>}
+        </div>
       </header>
       {starting && <StillStarting />}
       {error && error !== stillStarting && <p role="alert" className="ds-problem">{error}</p>}
@@ -391,8 +397,8 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
               onOpen={() => openDrawer(row)} onDone={done} />)}
           </div>
           : <p className="apx-none">{words || chosen !== "all" ? "Nothing here matches your search or campaign."
-            : tab === "blocked" ? "Nothing waits for you. When OMA needs your answer or a hand, it shows up here."
-            : "No posts waiting. New drafts show up here as soon as the agents write them."}</p>)
+            : tab === "blocked" ? "Nothing needs your help. When OMA has a question or gets stuck, it shows up here."
+            : "No posts to review. New drafts show up here as soon as the agents write them."}</p>)
           : <div className="apx-replies" role="tabpanel">
             {shownReplies.length ? replyItems(shownReplies).map((item) => item.type === "row"
               ? item.row.type === "draft" && <ReplyRow key={item.row.key} row={item.row} now={now} selected={drawer === item.row.key}
@@ -412,7 +418,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
           </div>}
 
         {section === "posts" && tab !== "approval" && moreTasks > 0 && <p className="apx-hint">
-          {moreTasks} more {moreTasks === 1 ? "task needs" : "tasks need"} you. Answer these first and the rest show up here.</p>}
+          {moreTasks} more {moreTasks === 1 ? "task needs" : "tasks need"} your help. Answer these first and the rest show up here.</p>}
         {older && <Link className="apx-soft apx-older" href={`/approvals?campaign=${encodeURIComponent(chosen)}&before=${older}`}>Older drafts</Link>}
       </> : !error && !asking && !starting && <CaughtUp groups={groups} step={step} />}
 

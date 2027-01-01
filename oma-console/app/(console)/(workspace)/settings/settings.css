@@ -87,6 +87,16 @@
 .hst-cell > span { color: var(--stg-muted); font-size: 12px; }
 .hst-cell > b { color: var(--stg-ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .hst-note { margin: 0; color: var(--stg-muted); font-size: 13px; line-height: 1.45; }
+/* A command to run on the host, in a box of its own: when to use it, and Copy. */
+.hst-card .code-block { margin: 0; overflow: hidden; border: 1px solid var(--stg-edge); border-radius: 10px; background: var(--stg-subtle); }
+.hst-card .code-block figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0 14px; color: var(--stg-muted); font-size: 13px; }
+.hst-card .code-block button {
+  display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; border: 1px solid var(--stg-edge); border-radius: 8px;
+  background: #fff; color: var(--stg-ink); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.hst-card .code-block button:focus-visible { outline: 2px solid #1f6f82; outline-offset: 2px; }
+/* Overrides the global `pre` (globals.css): its own background and radius. */
+.hst-card .code-block pre { margin: 0; padding: 4px 14px 12px; overflow-x: auto; border-radius: 0; background: none; color: var(--stg-ink); font-size: 13px; }
 /* An OMA that a hosting service runs: who takes care of what, and nothing to press. */
 .hst-handled { display: flex; flex-direction: column; margin: 0; }
 .hst-handled > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; border-top: 1px solid #eeeae4; }
@@ -225,14 +235,19 @@
 @media (max-width: 860px) {
   .hst-map { height: auto; padding: 16px 0; }
   .hst-glow, .hst-line { display: none; }
-  .hst-map { display: flex; justify-content: space-around; }
-  .hst-stop { position: static; width: auto; transform: none; }
-  .hst-cells, .hst-steps { flex-wrap: wrap; }
-  .hst-cell, .hst-cell[data-wide] { flex: 1 1 140px; width: auto; }
+  .hst-map { display: flex; gap: 8px; }
+  .hst-stop { position: static; flex: 1 1 0; width: auto; min-width: 0; transform: none; }
+  .hst-stop small { overflow-wrap: anywhere; white-space: normal; }
+  .hst-cells { flex-wrap: wrap; }
+  .hst-cell, .hst-cell[data-wide] { flex: 1 1 180px; width: auto; }
   .hst-modes, .hst-help { grid-template-columns: minmax(0, 1fr); }
   .hst-mode, .hst-mode:nth-last-child(2):nth-child(3n + 1), .hst-mode:last-child:nth-child(3n + 2) { grid-column: auto; }
   .hst-next, .hst-foot { flex-wrap: wrap; }
   .hosting-route { grid-template-columns: minmax(0, 1fr); }
+}
+/* Four steps in a phone's width had room for one letter each. */
+@media (max-width: 640px) {
+  .hst-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .hst-mode, .hst-more > summary::after { transition: none; }

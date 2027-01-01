@@ -1,6 +1,6 @@
 /**
- * The Plan tab, as the design lays it out: what the campaign does (its goal, its main loop and how it comes back
- * round), then the plan in full as the team lead wrote it, its tools, and what the team lead learned.
+ * The Plan tab, as the design lays it out: what the campaign does (its goal, its main loop and how it starts again),
+ * then the plan in full as the team lead wrote it, its tools, and what the team lead learned.
  */
 
 "use client";
@@ -21,7 +21,7 @@ import type { DocumentLayoutState } from "@/lib/server/documents/document-layout
 import { useCampaignToolsContext } from "@/lib/campaigns/use-campaign-tools-state";
 
 export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
-  campaign: Pick<SavedCampaign, "id" | "description" | "goals" | "plans" | "orchestrator" | "requiredIntegrations" | "flow">
+  campaign: Pick<SavedCampaign, "id" | "goals" | "plans" | "orchestrator" | "requiredIntegrations" | "flow">
     & Partial<Pick<SavedCampaign, "learnings" | "planChanges" | "mode">>;
   /** The campaign's agents, which the steps name by role. */
   agentIds: string[];
@@ -46,20 +46,13 @@ export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
   return (
     <div className="pln" data-original={showOriginal || undefined}>
       <div className="pln-main">
-        {flow ? (
-          <PlanFlowView campaignId={campaign.id} heading="What it does"
-            intro={campaign.description || "The campaign at a glance. Open a step to see that part of the plan."}
-            items={campaign.plans.map((item) => planStep(item, agentIds, campaign.orchestrator))}
+        {flow && (
+          <PlanFlowView campaignId={campaign.id} items={campaign.plans.map((item) => planStep(item, agentIds, campaign.orchestrator))}
             plan={{
               flow, agents: flowAgents(agentIds, campaign.orchestrator), approves: campaign.mode !== "yolo",
               tools: Object.fromEntries(tools.map((tool) => [tool.id, { name: tool.name, slug: tool.slug }])),
               ...(connections && planConnections(connections.missing)),
             }} />
-        ) : campaign.description && (
-          <section className="pln-intro" aria-labelledby="pln-title">
-            <h2 id="pln-title">What it does</h2>
-            <p>{campaign.description}</p>
-          </section>
         )}
         {/* The plan in full shows the goals with the steps; without steps, they stand alone. */}
         {campaign.goals.length > 0 && !campaign.plans.length && (
@@ -98,7 +91,7 @@ export function CampaignPlan({ campaign, agentIds, original, planLayout }: {
         {/* Without steps there is no plan card, so its buttons sit here. */}
         {!campaign.plans.length && (
           <div className="pln-none">
-            {!campaign.description && !campaign.goals.length && <p className="pln-empty">No plan saved yet. Use Edit plan to add goals and steps.</p>}
+            {!flow && !campaign.goals.length && <p className="pln-empty">No plan saved yet. Use Edit plan to add goals and steps.</p>}
             {campaign.goals.length > 0 && asWritten}
             {editButton}
           </div>

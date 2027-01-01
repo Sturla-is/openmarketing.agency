@@ -6,8 +6,10 @@
 
 import { cache } from "react";
 
-import type { FirstSessionState } from "@/lib/onboarding/first-session";
+import { sessionNeeds, type FirstSessionState } from "@/lib/onboarding/first-session";
 import { WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadPageWorkspace } from "@/lib/server/agent/page-workspace";
+import { readCampaignLines } from "@/lib/server/campaigns/campaign-lines";
 import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/onboarding/first-session";
 import { readProjectSetup } from "@/lib/server/onboarding/project-setup";
 
@@ -19,13 +21,19 @@ export type HomeRead =
   /** No confirmed plan yet: their onboarding step. */
   | { mode: "onboarding"; session: FirstSessionState };
 
+/** What each campaign is doing, for the column and for the message beside it: one read, so the two always agree. */
+export async function readHomeLines() {
+  return readCampaignLines((await loadPageWorkspace()).records);
+}
+
 export const readHome = cache(async (userId: string): Promise<HomeRead> => {
   // Someone who skipped setup has no plan to confirm: Home is their chat.
   if (readProjectSetup(userId)?.setup.status === "skipped") return { mode: "chat" };
   let session: FirstSessionState;
   try {
+    const [read, { lines }] = await Promise.all([readFirstSession(userId), readHomeLines()]);
     // Done once is done for good: the steps' column gives way to the campaigns even if a step opens again later.
-    session = markSessionDone(userId, await readFirstSession(userId));
+    session = markSessionDone(userId, { ...read, needs: sessionNeeds(lines) });
   } catch (problem) {
     if (!(problem instanceof WorkspaceRequestError)) throw problem;
     // After the first session the chat doesn't need it; during it, Home says so in plain words, with the server's own

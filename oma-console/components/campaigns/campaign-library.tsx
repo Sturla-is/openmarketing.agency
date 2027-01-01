@@ -2,21 +2,23 @@
 
 "use client";
 
-import { useActionState, useState, type CSSProperties } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, ClipboardList, Info, Link2 } from "lucide-react";
+import { ArrowRight, Bot, ChevronRight, ClipboardList, Info, Link2, Pause, Play } from "lucide-react";
 
 import type { changeCampaignRunAction } from "@/app/actions/workspace";
 import { campaignWord } from "@/app/onboarding/campaign-look";
+import { CampaignStateTag } from "@/components/campaigns/campaign-state";
 import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
 import { useStartChat } from "@/components/chat/ask-oma";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
 import { useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
 import { StillStarting } from "@/components/shell/still-starting";
+import { tasksDone } from "@/lib/campaigns/campaign-task-groups";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { newCampaignPath, newCampaignTopic } from "@/lib/campaigns/new-campaign";
-import { campaignSetupPath } from "@/lib/shared/console-links";
+import { approvalsPath, campaignSetupPath } from "@/lib/shared/console-links";
 import { platformName, platformTile } from "@/lib/brand/platform-look";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { useOnboardingProgress } from "@/components/campaigns/use-onboarding-progress";
@@ -48,6 +50,8 @@ export type SavedCampaignSummary = {
   /** How far the setup of a campaign of the onboarding plan is, until it first runs; `idea` while nobody picked it. */
   setup?: SavedCampaign["setup"];
   kanban?: CampaignKanbanStatus;
+  /** A task, a draft or a stuck post of it waits for the owner, so it comes before the others. */
+  waits?: boolean;
   playbook?: { id: string; name: string };
   brand?: { id: string; name: string };
 };
@@ -65,12 +69,14 @@ type ChangeRun = typeof changeCampaignRunAction;
 /** The lifecycle labels of a campaign that can't run yet. */
 const unready = ["Idea", "Being set up", "Setup incomplete"];
 
-export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: {
+export function CampaignLibrary({ setup, onboarding, error, saved, needs, changeRun }: {
   setup?: { needsRetry: boolean };
   /** Onboarding is underway or just finished: mark which campaigns are still drafts. */
   onboarding?: boolean;
   error?: string;
   saved?: SavedCampaignSummary[];
+  /** What each campaign that waits for the owner needs, such as "1 draft needs your OK", by its ID. It can come later. */
+  needs?: Promise<ReadonlyMap<string, string>>;
   changeRun?: ChangeRun;
 }) {
   const desktop = useDesktopMode();
@@ -81,20 +87,30 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
     event.preventDefault();
     startChat(newCampaignPath, newCampaignTopic);
   }
+  // Kept here rather than read with `use`, which would make a refresh, as after Pause, wait for it too. What the last
+  // read said stays until the next one is in.
+  const [waiting, setWaiting] = useState<ReadonlyMap<string, string>>();
+  useEffect(() => {
+    let current = true;
+    needs?.then((read) => { if (current) setWaiting(read); }, () => {});
+    return () => { current = false; };
+  }, [needs]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const progress = useOnboardingProgress(Boolean(onboarding));
   const drafts = draftCampaigns(progress);
   const running = saved?.filter(({ status }) => status === "Running") ?? [];
   const words = query.trim().toLowerCase();
-  // Running campaigns come first. The sort is stable, so each group keeps the agent's saved order.
+  // Running campaigns come first, and among them the ones that wait for the owner. The sort is stable, so the rest
+  // keep the agent's saved order.
   // An idea, or a campaign still being set up, is neither running nor paused: it shows among all of them.
   const paused = (saved ?? []).filter(({ status }) => status !== "Running" && !unready.includes(status));
   const shown = (filter === "all" ? saved ?? [] : filter === "running" ? running : paused)
     .filter(({ name, description }) => !words || `${name} ${description}`.toLowerCase().includes(words))
-    .sort((a, b) => Number(b.status === "Running") - Number(a.status === "Running"));
+    .sort((a, b) => Number(b.status === "Running") - Number(a.status === "Running")
+      || Number(b.waits ?? false) - Number(a.waits ?? false));
   const tabs: { id: Filter; label: string; count: number }[] = [
-    { id: "all", label: "My campaign", count: saved?.length ?? 0 },
+    { id: "all", label: "My campaigns", count: saved?.length ?? 0 },
     { id: "running", label: "Running", count: running.length },
     { id: "paused", label: "Paused", count: paused.length },
   ];
@@ -129,8 +145,8 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
           )}
           <div id="campaign-cards" className="camp-grid" role={saved.length ? "tabpanel" : undefined}>
             {shown.map((campaign) => (
-              <CampaignCard key={campaign.id} campaign={campaign} changeRun={changeRun}
-                draft={draftOf(campaign, drafts)} />
+              <CampaignCard key={campaign.id} campaign={campaign} need={waiting?.get(campaign.id)}
+                reading={Boolean(needs) && !waiting} changeRun={changeRun} draft={draftOf(campaign, drafts)} />
             ))}
             {saved.length === 0 && <Link href={newCampaignPath} scroll={false} onNavigate={begin} className="camp-new">
               <span className="camp-new-icon"><OmaIcon name="plus" /></span>
@@ -196,7 +212,15 @@ function MascotStack({ team }: { team: string[] }) {
   );
 }
 
-function CampaignCard({ campaign, changeRun, draft }: { campaign: SavedCampaignSummary; changeRun?: ChangeRun; draft?: Draft }) {
+export function CampaignCard({ campaign, need, reading, changeRun, draft }: {
+  campaign: SavedCampaignSummary;
+  /** What waits for the owner, in the words the Chat page's list has for it. */
+  need?: string;
+  /** That is still being read. */
+  reading?: boolean;
+  changeRun?: ChangeRun;
+  draft?: Draft;
+}) {
   const { id, name, description, notice, agentCount, team, tools = [], channels = [], status, kanban } = campaign;
   const empty = draft || (!tools.length && !channels.length);
   const tone = campaignTone(campaign);
@@ -255,24 +279,24 @@ function CampaignCard({ campaign, changeRun, draft }: { campaign: SavedCampaignS
             <Link className="camp-go" href={setup} aria-label={`${campaign.setup === "idea" ? "Set up" : "Continue setup of"} ${name}`}>
               {campaign.setup === "idea" ? "Set it up" : "Continue setup"}<OmaIcon name="arrowRight" /></Link>
             {campaign.setup === "idea" ? <span>An idea from your plan</span>
-              : campaign.setup === "blocked" ? <span>Needs you</span>
+              : campaign.setup === "blocked" ? <CampaignStateTag state="needs" />
               : campaign.setup === "failed" ? <span>Setup stopped</span>
               : draft && <span className="camp-drafting" title={draftText[draft]}><OmaIcon name="planning" className="camp-spin" />Writing its plan</span>}
           </div>
-        ) : running ? (
-          <div className="camp-foot">
-            <TaskBar kanban={kanban} tone={tone} />
-            <div className="camp-foot-line">
-              <span>{managing(team)}</span>
-              {changeRun && campaign.revision ? <RunControl campaign={campaign} changeRun={changeRun} /> : null}
-            </div>
-          </div>
         ) : (
-          <div className="camp-foot camp-foot-line">
-            {changeRun && campaign.revision ? <RunControl campaign={campaign} changeRun={changeRun} />
-              : <Link className="camp-go" href={"/campaigns/" + id}>Open campaign<OmaIcon name="arrowRight" /></Link>}
-            {kanban && kanban.state !== "ready" || (kanban?.state === "ready" && !Object.values(kanban.counts).some(Boolean))
-              ? <TaskBar kanban={kanban} tone={tone} /> : null}
+          <div className="camp-foot">
+            {/* Its place is kept until it's read, so the card doesn't grow under the pointer. */}
+            {need ? <Link className="camp-needs" href={approvalsPath(id)}>
+              <CampaignStateTag state="needs" /><span title={need}>{need}</span><ChevronRight size={14} aria-hidden="true" />
+            </Link> : reading && campaign.waits && <span className="camp-needs" aria-hidden="true" />}
+            <div className="camp-foot-line">
+              <p className="camp-stands">
+                {kanban && <strong>{kanban.state === "ready" ? tasksDone(kanban.counts) : kanbanMessages[kanban.state]}</strong>}
+                {running && <span>{managing(team)}</span>}
+              </p>
+              {changeRun && campaign.revision ? <RunControl campaign={campaign} changeRun={changeRun} />
+                : !running && <Link className="camp-go" href={"/campaigns/" + id}>Open campaign<OmaIcon name="arrowRight" /></Link>}
+            </div>
           </div>
         )}
       </div>
@@ -295,49 +319,29 @@ const kanbanMessages = {
   unavailable: "Status unavailable",
 };
 
-/** How far the campaign's board is: done against everything on it, in the campaign's colour. */
-function TaskBar({ kanban, tone }: { kanban?: CampaignKanbanStatus; tone: string }) {
-  if (!kanban) return null;
-  if (kanban.state !== "ready") return <span className="camp-note">{kanbanMessages[kanban.state]}</span>;
-  const counts = kanban.counts;
-  const count = (...stages: string[]) => stages.reduce((sum, stage) => sum + (counts[stage] ?? 0), 0);
-  const named = ["done", "blocked", "running", "review"];
-  const other = Object.keys(counts).filter((stage) => !named.includes(stage));
-  const parts = [
-    { label: "done", value: count("done") },
-    { label: "waiting on you", value: count("blocked") },
-    { label: "in progress", value: count("running", "review") },
-    { label: "to do", value: count(...other) },
-  ].filter(({ value }) => value > 0);
-  if (!parts.length) return <span className="camp-note">No tasks yet</span>;
-  const total = parts.reduce((sum, { value }) => sum + value, 0);
-  return (
-    <div className="camp-bar" data-tint={tone} role="img" aria-label={parts.map(({ value, label }) => `${value} ${label}`).join(", ")}>
-      <span style={{ "--done": `${(count("done") / total) * 100}%` } as CSSProperties} />
-    </div>
-  );
-}
-
-/** Pause for a running campaign; Resume (or Start) for one that isn't. Its result shows under the card's buttons. */
+/** Pause for a running campaign; Resume (or Start) for one that isn't. What went wrong shows under it, across the card. */
 function RunControl({ campaign, changeRun }: { campaign: SavedCampaignSummary; changeRun: ChangeRun }) {
   const { id, status, installed, revision, blocked } = campaign;
   const [result, action, pending] = useActionState(changeRun.bind(null, id), {});
   const running = status === "Running";
   const pausing = status === "Pausing…";
+  const Icon = running || pausing ? Pause : Play;
   if (!running && blocked && !pausing) {
     return <Link className="camp-go" href={`/campaigns/${id}?view=tools`}>Set up tools<OmaIcon name="arrowRight" /></Link>;
   }
   return (
-    <form action={action} className="camp-run">
-      <input type="hidden" name="revision" value={revision} />
-      <input type="hidden" name="state" value={running ? "paused" : "resumed"} />
-      <button type="submit" className={running || pausing ? "camp-pause" : "camp-go"} disabled={pending || pausing}>
-        {pending ? (running ? "Pausing…" : "Starting…") : pausing ? "Pausing…" : running ? "Pause"
-          : installed ? "Resume" : "Start your campaign"}
-        {!running && !pausing && !pending && <OmaIcon name="arrowRight" />}
-      </button>
+    <>
+      <form action={action}>
+        <input type="hidden" name="revision" value={revision} />
+        <input type="hidden" name="state" value={running ? "paused" : "resumed"} />
+        <Cushion type="submit" tone="white" size="xs" disabled={pending || pausing}>
+          <Icon size={13} strokeWidth={2.2} aria-hidden="true" />
+          {pending ? (running ? "Pausing…" : "Starting…") : pausing ? "Pausing…" : running ? "Pause"
+            : installed ? "Resume" : "Start your campaign"}
+        </Cushion>
+      </form>
       {result.error && !pending && <p className="camp-error" role="alert">{result.error}</p>}
-    </form>
+    </>
   );
 }
 

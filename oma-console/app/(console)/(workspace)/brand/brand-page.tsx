@@ -1,5 +1,5 @@
 /**
- * The Brand pages' frame: the brand's name and site, Edit brand, and the five tabs (Overview, Channels, Research,
+ * The Brand pages' frame: the brand's name and site, Edit brand, and the five tabs (Overview, Links, Research,
  * Playbook, Assets) that hold everything saved about the brand. The chat beside the page names the brand on its chip.
  */
 
@@ -21,7 +21,8 @@ export type BrandTab = "overview" | "channels" | "research" | "playbook" | "asse
 
 export const brandTabs = [
   { id: "overview", href: "/brand", label: "Overview" },
-  { id: "channels", href: "/brand/channels", label: "Channels" },
+  // Not "Channels", which is also what people call the chat apps they message OMA in; the address keeps the older name.
+  { id: "channels", href: "/brand/channels", label: "Links" },
   { id: "research", href: "/brand/research", label: "Research" },
   { id: "playbook", href: "/brand/playbook", label: "Playbook" },
   { id: "assets", href: "/brand/assets", label: "Assets" },
@@ -80,25 +81,6 @@ export function CardHead({ id, title, sub, children }: { id: string; title: Reac
 export function EditLink({ href, label }: { href: string; label: string }) {
   return (
     <Link className="bp-soft" href={href} aria-label={label}><Pencil size={13} strokeWidth={2.4} aria-hidden="true" />Edit</Link>
-  );
-}
-
-/** The menu down the left of a card (Research, Playbook, Assets), with group labels and the open item raised. */
-export function SideMenu({ label, groups }: {
-  label: string;
-  groups: { title?: string; items: { key: string; href: string; label: string; current: boolean }[] }[];
-}) {
-  return (
-    <nav className="bp-menu" aria-label={label}>
-      {groups.map(({ title, items }, index) => (
-        <div key={title ?? index} className="bp-menu-g">
-          {title && <p className="bp-menu-t">{title}</p>}
-          {items.map(({ key, href, label: name, current }) => (
-            <Link key={key} href={href} scroll={false} prefetch={false} aria-current={current ? "page" : undefined}>{name}</Link>
-          ))}
-        </div>
-      ))}
-    </nav>
   );
 }
 

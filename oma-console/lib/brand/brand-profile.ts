@@ -3,9 +3,10 @@
  * find the brand, who it is for and what sets it apart. The agent writes the knowledge base; this only reads it.
  */
 
-import type { List, ListItem, PhrasingContent, RootContent } from "mdast";
+import type { Link, List, ListItem, PhrasingContent, RootContent } from "mdast";
 import { toString } from "mdast-util-to-string";
 
+import { withoutFileNotes } from "@/lib/brand/file-notes";
 import { platformName } from "@/lib/onboarding/onboarding-findings";
 import { parseWorkspaceDocument } from "@/lib/documents/workspace-document";
 import type { AgentWorkspace, BrandAsset, SavedBrand, SavedCampaign } from "@/lib/server/agent/agent-workspace";
@@ -81,14 +82,23 @@ export function brandLinks(brand: SavedBrand): BrandLink[] {
   return links;
 }
 
-/** The points of the knowledge base's first section whose title matches, without its list of sources. */
-function sectionPoints(knowledge: string, title: RegExp): ListItem[] {
+/** Where the Research tab opens one document. */
+const researchPath = (id: string) => "/brand/research?document=" + id;
+
+/** The points of the knowledge base's first section whose title matches, without its list of sources. An agent's note
+ * about a file, "(see research/channels.md)", goes; where Research shows that file, a link to it stands in its place. */
+function sectionPoints(brand: SavedBrand, title: RegExp): ListItem[] {
+  const knowledge = withoutFileNotes(brand.knowledge, (files) => {
+    const document = brand.documents?.find(({ path }) => files.some((file) => file.replace(/^(?:\.{1,2}\/)+|#.*$/g, "") === path));
+    return document ? `[research](${researchPath(document.id)})` : "";
+  });
   const section = parseWorkspaceDocument(knowledge).sections.find((item) => title.test(item.title));
   const list = section?.lead.find((node): node is List => node.type === "list");
   return list?.children ?? [];
 }
 
-export type BrandPoint = { lead?: string; text: PhrasingContent[] };
+/** `research` is the address of the research document behind a point, where its agent named one. */
+export type BrandPoint = { lead?: string; text: PhrasingContent[]; research?: string };
 
 const sourcesLine = /(?:^|\n)\s*sources?:/i;
 
@@ -108,29 +118,35 @@ function withoutSources(nodes: PhrasingContent[]) {
   return kept;
 }
 
+/** The link `sectionPoints` put in the place of an agent's note about a research document. */
+const isNoted = (node: PhrasingContent): node is Link => node.type === "link" && node.url.startsWith(researchPath(""));
+
 /** A point as its words: a bold lead such as "**Developers** embedding…" becomes the lead, and the rest its text. */
 function point(item: ListItem): BrandPoint | undefined {
   const paragraph = item.children.find((node): node is Extract<RootContent, { type: "paragraph" }> => node.type === "paragraph");
   if (!paragraph) return;
-  const [first, ...rest] = withoutSources(paragraph.children);
+  const nodes = withoutSources(paragraph.children);
+  const [first, ...rest] = nodes.filter((node) => !isNoted(node));
   if (!first) return;
+  const noted = nodes.find(isNoted);
+  const research = noted && { research: noted.url };
   if (first.type === "strong" && rest.length) {
     const text = [...rest];
     if (text[0]?.type === "text") text[0] = { ...text[0], value: text[0].value.replace(/^[\s:—–-]+/, "") };
-    return { lead: toString(first).trim().replace(/\s*[:：]$/, ""), text };
+    return { lead: toString(first).trim().replace(/\s*[:：]$/, ""), text, ...research };
   }
-  return { text: [first, ...rest] };
+  return { text: [first, ...rest], ...research };
 }
 
 /** Who the brand is for, from the knowledge base's Audience section. */
 export function brandAudience(brand: SavedBrand) {
-  return sectionPoints(brand.knowledge, /^(?:audiences?|who (?:it|we)(?:['’]?s| is| are)? (?:for|serve)|customers?|target)/i)
+  return sectionPoints(brand, /^(?:audiences?|who (?:it|we)(?:['’]?s| is| are)? (?:for|serve)|customers?|target)/i)
     .flatMap((item) => point(item) ?? []);
 }
 
 /** What sets the brand apart, from the knowledge base's positioning section. */
 export function brandDifference(brand: SavedBrand) {
-  return sectionPoints(brand.knowledge, /positioning|differen|what makes/i).flatMap((item) => point(item) ?? []);
+  return sectionPoints(brand, /positioning|differen|what makes/i).flatMap((item) => point(item) ?? []);
 }
 
 /** A campaign's approval setting in plain words: what waits for the owner, and what goes out on its own. */

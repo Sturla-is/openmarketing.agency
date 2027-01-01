@@ -140,7 +140,7 @@ export function PostCard({ row, now, selected, asked, onOpen, onDone, pager, inC
       // On the Approvals board its tabs say what waits for a yes. A campaign shows one card at a time, so there it says so.
       status={state === "approval" && !asked && !inCampaign ? undefined : status} statusState={asked && state === "approval" ? "asked" : state}
       body={row.type === "task" ? <TaskPanel task={row.task} answer={answer} onOpen={onOpen} onDone={onDone} /> : <PostBody item={item!} onOpen={onOpen} noted={stuck || film} />}
-      note={(stuck || film) && <PostNote tone="wait">{film ? filmQuestion : blockedLine(row)}</PostNote>}
+      note={(stuck || film) && <PostNote>{film ? filmQuestion : blockedLine(row)}</PostNote>}
       when={when} error={error || deleteError}
       buttons={<>
         {film && <>

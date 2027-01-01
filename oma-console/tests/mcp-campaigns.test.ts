@@ -49,6 +49,8 @@ function resetCampaign() {
 }
 /** Set while a test starts the draft: whether its tool is connected; deploying and resuming move the campaign on. */
 let starting: { installationState: string; lifecycleState: string; connected: boolean } | undefined;
+/** Set while a test has the campaign installed with this many drafts waiting for approval. */
+let awaitingApproval: number | undefined;
 
 const inventory = () => ({
   brands: [{ id: "acme", name: "Acme", description: "", revision: "d".repeat(64), knowledge: "", palette: {}, logos: {}, assets: {} }],
@@ -63,6 +65,9 @@ const inventory = () => ({
     id: "seo", name: "Organic Search", description: "Rank for the product", playbookId: "growth", version: "1",
     orchestrator: "seo__lead", agentIds: ["seo__lead", "seo__writer"], goals: ["Rank"], plans: ["Write weekly"], board: "",
     installationState: "", mode: "approve", ...starting,
+    ...(awaitingApproval !== undefined && {
+      installationState: "installed", state: { done: [], doing: [], next: [], awaitingApproval, asOf: new Date().toISOString() },
+    }),
     configuration: { revision: savedRevision, ...savedModel, mode: "approve", asksBadges: true, badges: null },
   }],
 });
@@ -445,6 +450,21 @@ test("a read-only key reads Home but never saves a campaign's tool connections",
   };
   assert.equal(await refreshes(readKey), 0);
   assert.equal(await refreshes(ownerKey), 1);
+});
+
+test("read_home says what waits for the owner, as Home's message and its list do", async (t) => {
+  t.after(() => { awaitingApproval = undefined; });
+  const client = await connect(readKey, (await import("../lib/server/mcp/tools/chat")).area.tools);
+  const read = async () => json(await client.callTool({ name: "read_home", arguments: {} }));
+  const quiet = await read();
+  assert.deepEqual(quiet.session.needs, []);
+  awaitingApproval = 2;
+  const home = await read();
+  const needs = { href: "/approvals?campaign=seo", drafts: 2 };
+  assert.deepEqual(home.session.needs, [{ id: "seo", name: "Organic Search", line: "2 drafts need your OK", ...needs }]);
+  const [line] = home.campaigns;
+  assert.deepEqual([line.state, line.line, line.needs], ["needs", "2 drafts need your OK", needs]);
+  await client.close();
 });
 
 test("a read-only key reads the dashboard but never starts the model run that designs one", async () => {

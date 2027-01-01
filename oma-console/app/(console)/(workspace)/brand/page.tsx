@@ -1,5 +1,5 @@
 /**
- * Brand · Overview: everything saved about the brand on one page. Its masthead and what it sells, how its channels,
+ * Brand · Overview: everything saved about the brand on one page. Its masthead and what it sells, how its links,
  * research and campaigns stand, who it is for and what sets it apart, how it looks, where people find it, its
  * competitors, the campaigns that use it, and the full brand knowledge. `?edit=1` and `?edit=knowledge` open its editors.
  */
@@ -9,20 +9,23 @@ import { toString } from "mdast-util-to-string";
 import Link from "next/link";
 import { ArrowUpRight, Check, FileText, Globe, Megaphone, Pencil, UsersRound } from "lucide-react";
 
-import { assetLabel } from "@/components/brand/brand-assets";
 import { DesignedDocument } from "@/components/documents/designed-document";
 import { ChannelMark } from "@/components/design-system";
 import { renderDocumentInline } from "@/components/documents/workspace-document";
 import { WorkspaceRecordEditor } from "@/components/documents/workspace-record-editor";
 import { campaignLifecycleLabel } from "@/components/documents/workspace-records";
-import { boardColor, fontName, washColor } from "@/lib/brand/brand-board";
+import { boardColor, washColor } from "@/lib/brand/brand-board";
+import { brandColors, brandFonts, brandLook, savedColors } from "@/lib/brand/brand-look";
 import { brandAudience, brandDifference, brandLinks, brandWebsite } from "@/lib/brand/brand-profile";
+import { missingWords, sortPages, waitingWords } from "@/lib/brand/missing-pages";
+import { withoutFileNotes } from "@/lib/brand/file-notes";
 import { parseWorkspaceDocument } from "@/lib/documents/workspace-document";
 import { campaignPath } from "@/lib/shared/console-links";
 import { readDocumentLayout } from "@/lib/server/documents/document-layout";
 import type { SavedBrand } from "@/lib/server/agent/agent-workspace";
 import { BrandFrame, BrandMissing, CardHead, EditLink, editingOf, loadBrandPage } from "./brand-page";
-import { BrandHero, FontSpecimen } from "./brand-hero";
+import { BrandHero } from "./brand-hero";
+import { ColorSwatches, FontSamples } from "./brand-look";
 import "@/components/documents/workspace-record-detail.css";
 import "@/components/documents/workspace-document.css";
 import "@openuidev/react-ui/components.css";
@@ -40,20 +43,24 @@ export default function BrandOverviewPage(props: Props) {
   return <Suspense fallback={<BrandSkeleton tab="overview" label="Loading the brand…" />}><Overview {...props} /></Suspense>;
 }
 
-const hex = /^#[0-9a-f]{6}$/i;
+/** The Links tile's second line, in the words the Links page uses: what the owner can help with first. */
+function linksNote({ verified, unconfirmed, missing, waiting }: ReturnType<typeof sortPages>) {
+  if (unconfirmed.length) return `${unconfirmed.length} not confirmed`;
+  if (missing.length) return missingWords(missing);
+  if (waiting.length) return waitingWords(waiting);
+  return verified.length ? "Nothing missing" : "Not looked for yet";
+}
 
-/** The brand's own files a page links to: its picture for the masthead and its typefaces. */
-function brandFiles(brand: SavedBrand) {
-  const root = "/api/workspace/brands/" + brand.id + "/assets/";
+/** The brand's own picture for the masthead. A website screenshot isn't one: without a picture it is the brand's name. */
+function brandCover(brand: SavedBrand) {
   const images = brand.assetFiles?.filter(({ mediaType }) => mediaType.startsWith("image/")) ?? [];
-  // A brand picture makes the masthead; a website screenshot doesn't, so without one it is the brand's name.
   const cover = ["backgrounds", "illustrations", "images"].map((category) => images.find((asset) => asset.category === category)).find(Boolean);
-  const fonts = new Map<string, string>();
-  for (const { id, file, category, mediaType } of brand.assetFiles ?? []) {
-    const name = fontName(file);
-    if (category === "fonts" && mediaType.startsWith("font/") && name && !fonts.has(name)) fonts.set(name, root + id);
-  }
-  return { cover: cover && root + cover.id, fonts: [...fonts].map(([name, url]) => ({ name, url })) };
+  return cover && `/api/workspace/brands/${brand.id}/assets/${cover.id}`;
+}
+
+/** After a point whose agent named the research behind it. */
+function SeeResearch({ href }: { href: string }) {
+  return <> <Link className="bp-see" href={href}>See the research</Link></>;
 }
 
 async function Overview({ searchParams }: Props) {
@@ -79,15 +86,15 @@ async function Overview({ searchParams }: Props) {
     );
   }
 
-  const palette = Object.entries(brand.palette).filter(([, value]) => hex.test(value));
-  const files = brandFiles(brand);
+  const colors = brandColors(brand.palette);
+  const palette = savedColors(brand.palette);
+  const fonts = brandFonts(brand);
   const audience = brandAudience(brand);
   const difference = brandDifference(brand);
   const links = brandLinks(brand);
   const competitors = brand.competitors ?? [];
-  const channels = brand.channels ?? [];
-  const verified = channels.filter(({ status }) => status === "verified").length;
-  const unchecked = channels.filter(({ status }) => status === "not_checked").length;
+  const pages = sortPages(brand.channels ?? []);
+  const verified = pages.verified.length;
   const documents = brand.documents ?? [];
   const running = campaigns.filter((campaign) => campaignLifecycleLabel(campaign) === "Running").length;
   const site = brandWebsite(brand);
@@ -100,16 +107,16 @@ async function Overview({ searchParams }: Props) {
   return (
     <BrandFrame tab="overview" brand={brand} campaigns={campaigns}>
       {saved && <p className="ds-saved" role="status">{saved}</p>}
-      <BrandHero name={brand.name} artwork={files.cover} wash={washColor(palette)} ink={brandInk} font={files.fonts[0]?.url}>
+      <BrandHero name={brand.name} artwork={brandCover(brand)} wash={washColor(palette)} ink={brandInk} font={fonts[0]?.url}>
         <h2>{tagline || brand.name}</h2>
-        {brand.description ? <p>{brand.description}</p> : <p className="bp-empty">Not written yet. <Link href="/brand?edit=1">Say what it sells</Link></p>}
+        {brand.description ? <p>{withoutFileNotes(brand.description)}</p> : <p className="bp-empty">Not written yet. <Link href="/brand?edit=1">Say what it sells</Link></p>}
       </BrandHero>
 
       <div className="bp-tiles">
         <Link className="bp-tile" href="/brand/channels">
-          <span><small><i data-on={verified > 0 || undefined} aria-hidden="true" />Channels</small>
+          <span><small><i data-on={verified > 0 || undefined} aria-hidden="true" />Links</small>
             <b>{verified ? `${verified} verified` : "None verified"}</b>
-            <em>{unchecked ? `${unchecked} more to check` : channels.length ? `${channels.length} looked for` : "Not looked for yet"}</em></span>
+            <em>{linksNote(pages)}</em></span>
           <span className="bp-tile-icon" aria-hidden="true"><Globe size={20} strokeWidth={1.8} /></span>
         </Link>
         <Link className="bp-tile" href="/brand/research">
@@ -134,11 +141,11 @@ async function Overview({ searchParams }: Props) {
                 <EditLink href={knowledgeEditor} label="Edit who it’s for" />
               </CardHead>
               <ul className="bp-wells">
-                {audience.map(({ lead, text }, index) => (
+                {audience.map(({ lead, text, research }, index) => (
                   <li key={index}>
                     {index === 0 && <UsersRound size={20} strokeWidth={1.8} aria-hidden="true" />}
                     {lead && <b>{lead}</b>}
-                    <span>{renderDocumentInline(text)}</span>
+                    <span>{renderDocumentInline(text)}{research && <SeeResearch href={research} />}</span>
                   </li>
                 ))}
               </ul>
@@ -150,10 +157,10 @@ async function Overview({ searchParams }: Props) {
                 <EditLink href={knowledgeEditor} label="Edit what makes it different" />
               </CardHead>
               <ul className="bp-points">
-                {difference.map(({ lead, text }, index) => (
+                {difference.map(({ lead, text, research }, index) => (
                   <li key={index}>
                     <Check size={16} strokeWidth={2.6} aria-hidden="true" />
-                    <span>{lead && <strong>{lead}: </strong>}{renderDocumentInline(text)}</span>
+                    <span>{lead && <strong>{lead}: </strong>}{renderDocumentInline(text)}{research && <SeeResearch href={research} />}</span>
                   </li>
                 ))}
               </ul>
@@ -162,25 +169,13 @@ async function Overview({ searchParams }: Props) {
         </div>
       )}
 
-      {(palette.length > 0 || files.fonts.length > 0) && (
+      {(colors.length > 0 || fonts.length > 0) && (
         <section className="bp-card" aria-labelledby="bp-look">
-          <CardHead id="bp-look" title="How it looks" sub={files.fonts.length ? "Colours and fonts from the site." : "Colours from the site."}>
+          <CardHead id="bp-look" title="How it looks" sub={fonts.length ? "Colours and fonts from the site." : "Colours from the site."}>
             <Link className="bp-soft" href="/brand/assets">See all assets</Link>
           </CardHead>
-          {palette.length > 0 && (
-            <ul className="bp-swatches">
-              {palette.map(([name, value]) => (
-                <li key={name}><i style={{ background: value }} aria-hidden="true" /><b>{assetLabel(name)}</b><small>{value.toUpperCase()}</small></li>
-              ))}
-            </ul>
-          )}
-          {files.fonts.length > 0 && (
-            <ul className="bp-fonts">
-              {files.fonts.map(({ name, url }) => (
-                <li key={name}><FontSpecimen url={url} text={brand.name} /><b>{name}</b></li>
-              ))}
-            </ul>
-          )}
+          {colors.length > 0 && <ColorSwatches colors={colors} />}
+          {fonts.length > 0 && <FontSamples fonts={fonts} text={brand.name} />}
         </section>
       )}
 
@@ -240,7 +235,7 @@ async function Overview({ searchParams }: Props) {
             heading={<CardHead id="knowledge-heading" title="Brand knowledge" sub="Everything your agents read first.">
               <Link className="bp-soft" href={knowledgeEditor} aria-label="Edit brand knowledge"><Pencil size={13} strokeWidth={2.4} aria-hidden="true" />Edit</Link>
             </CardHead>}
-            markdown={brand.knowledge} name={brand.name} empty="No brand knowledge saved yet." />
+            markdown={brand.knowledge} name={brand.name} look={brandLook(brand)} empty="No brand knowledge saved yet." />
         )}
       </section>
 

@@ -138,5 +138,14 @@ export function withFileAsk(questions: BlockQuestion[] | undefined, texts: (stri
   return asked.length ? [...asked, fileAsk[0]] : fileAsk;
 }
 
+/**
+ * Whether a card's words are its form's first question, give or take case, spaces and the marks at the end. Agents often
+ * name a card after what it asks; the form under it shows the question with its field, so the card leaves the words out.
+ */
+export function asksFirst(words: string, questions: readonly BlockQuestion[]) {
+  const plain = (text: string) => text.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, "").replace(/[.,:;!?…]+$/, "");
+  return questions.length > 0 && plain(words) === plain(questions[0].label);
+}
+
 /** What a skipped form tells the agent. */
 export const skippedForm = "The person skipped these questions this time. Carry on without the answers.";

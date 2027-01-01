@@ -25,7 +25,7 @@ import { splitAppContext, withAppContext, type AppContextEntry } from "@/lib/cha
 import { splitReply } from "@/lib/chat/reply-program";
 import type { CampaignChanges } from "@/lib/server/agent/agent-workspace";
 import { AgentActivity } from "./agent-activity";
-import { CampaignChatContext, type ChatGuide } from "./campaign-chat-context";
+import { CampaignChatContext, ChatFocusContext, type ChatGuide } from "./campaign-chat-context";
 import { ChatErrorToastContext } from "./chat-error-toast";
 import { ChatMessageText } from "./chat-message-text";
 import { ChatProgress } from "./chat-progress";
@@ -261,7 +261,7 @@ export function HermesChat({
   const guide = panel?.guide;
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (guide?.focus) box.current?.focus(); }, [guide?.focus]);
-  const opened = side?.focus;
+  const opened = useContext(ChatFocusContext);
   useEffect(() => {
     // Not while they write somewhere else, such as on the card in Approvals that a click opened this chat for.
     if (opened && !document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) box.current?.focus({ preventScroll: true });
@@ -390,7 +390,8 @@ export function HermesChat({
   }, [older, recent, pending, prompt, guidance, live, guided, newest]);
 
   // A page that is the conversation scrolls itself, not the transcript. It opens at the latest message, as a chat does,
-  // then brings each new message into view; a refresh leaves it where it is.
+  // then brings each new message into view; a refresh leaves it where it is. On a phone more of the page follows the
+  // chat, so it opens where the chat ends, not where the page does.
   const agentName = panel?.agentName ?? "OMA";
   const faceSize = panel?.page ? 40 : 28;
   // A step opens at the top of the chat, however short it is, with what led to it out of view above.
@@ -438,21 +439,35 @@ export function HermesChat({
       log.removeEventListener("touchmove", away);
     };
   }, [openedStep]);
+  useEffect(() => {
+    const log = transcript.current;
+    const page = panel?.page ? scrollingAncestor(log) : null;
+    if (!log || !page) return;
+    const column = log.closest("#workspace-conversation");
+    const toEnd = () => {
+      page.scrollTop = column ? page.scrollTop + column.getBoundingClientRect().bottom - page.clientHeight : page.scrollHeight;
+    };
+    toEnd();
+    // It stays there while the chat settles (fonts, pictures, what the last answer suggests), unless the person moves it.
+    const settling = new ResizeObserver(toEnd);
+    settling.observe(column ?? log);
+    const moves = ["wheel", "touchmove", "keydown"] as const;
+    const stop = () => {
+      settling.disconnect();
+      window.clearTimeout(settled);
+      for (const move of moves) window.removeEventListener(move, stop);
+    };
+    const settled = window.setTimeout(stop, 4000);
+    for (const move of moves) window.addEventListener(move, stop, { passive: true });
+    return stop;
+  }, [panel?.page]);
   const shown = messages.length + timeline.items.length + (pending ? 1 : 0);
   const shownBefore = useRef<number | null>(null);
   useEffect(() => {
     if (!panel?.page) return;
     const before = shownBefore.current;
     shownBefore.current = shown;
-    if (before === null) {
-      const page = scrollingAncestor(transcript.current);
-      const toEnd = () => { if (page) page.scrollTop = page.scrollHeight; };
-      toEnd();
-      // Once more after the browser lays out what is still settling, such as fonts and pictures.
-      const frame = requestAnimationFrame(toEnd);
-      return () => cancelAnimationFrame(frame);
-    }
-    if (shown <= before) return;
+    if (before === null || shown <= before) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     transcript.current?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
   }, [panel?.page, shown]);
@@ -798,7 +813,7 @@ export function HermesChat({
                 {side.mode === "panel" && <p>{start?.text ?? `What can I help with${side.page ? ` on ${side.page}` : ""}?`}</p>}
               </div>
               <ul className="chat-greeting-requests" aria-label="Start with">
-                {(start?.requests ?? (campaignId ? campaignRequests : startingRequests)).map(({ text, icon }) => <li key={text}>
+                {(start?.requests ?? side.requests ?? (campaignId ? campaignRequests : startingRequests)).map(({ text, icon }) => <li key={text}>
                   <button type="button" disabled={!ask} onClick={() => ask?.(text)}>
                     <OmaIcon name={icon} /><span>{text}</span><OmaIcon name="chevron" className="chat-greeting-go" />
                   </button>

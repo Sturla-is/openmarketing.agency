@@ -4,20 +4,25 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { test } from "node:test";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { createElement, useContext, type ComponentProps } from "react";
+import { createElement, useContext, type ComponentProps, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CampaignKanban } from "../components/campaigns/campaign-kanban";
-import { CampaignLibrary } from "../components/campaigns/campaign-library";
 import { campaignAgentIds, campaignLifecycleLabel, CampaignOverview } from "../components/documents/workspace-records";
 import { type AgentWorkspace, type SavedCampaign } from "../lib/server/agent/agent-workspace";
 
-function renderLibrary(props: ComponentProps<typeof CampaignLibrary>) {
+const require = createRequire(import.meta.url);
+require.extensions[".css"] = () => {};
+const { CampaignCard, CampaignLibrary } = require("../components/campaigns/campaign-library") as
+  typeof import("../components/campaigns/campaign-library");
+
+function inRouter(page: ReactElement) {
   const noop = () => {};
-  return renderToStaticMarkup(createElement(AppRouterContext.Provider, {
+  return createElement(AppRouterContext.Provider, {
     value: { back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop, bfcacheId: "test" },
-  }, createElement(CampaignLibrary, props)));
+  }, page);
 }
+const renderLibrary = (props: ComponentProps<typeof CampaignLibrary>) => renderToStaticMarkup(inRouter(createElement(CampaignLibrary, props)));
 
 test("offers a new campaign instead of an empty list when the agent has saved none", () => {
   const html = renderLibrary({ saved: [] });
@@ -115,10 +120,10 @@ test("shows board task counts with the campaign lifecycle on its card", () => {
     }],
   });
   assert.match(html, /class="camp-card" data-tint="[a-z]+" data-status="running"/);
-  assert.match(html, /role="img" aria-label="3 done, 1 waiting on you, 2 in progress"/);
-  assert.doesNotMatch(html, /0 ready|to do/);
+  // What waits for the owner is part of what's left.
+  assert.match(html, /<strong>3 tasks done, 3 left<\/strong>/);
   // A running campaign offers Pause, sent with its revision.
-  assert.match(html, /name="revision" value="r1".*name="state" value="paused".*>Pause<\/button>/);
+  assert.match(html, /name="revision" value="r1".*name="state" value="paused".*<button data-tone="white" data-size="xs"[^>]*><svg[^>]*lucide-pause[^]*?<\/svg>Pause<\/button>/);
 });
 
 test("filters by running and paused, and resumes a paused campaign", () => {
@@ -130,9 +135,9 @@ test("filters by running and paused, and resumes a paused campaign", () => {
       { ...summary, id: "c", name: "C", status: "Draft", installed: false },
     ],
   });
-  assert.match(html, /aria-selected="true"[^>]*>My campaign<span class="camp-count">3<\/span><\/button>.*>Running<span class="camp-count">1<\/span><\/button>.*>Paused<span class="camp-count">2<\/span><\/button>/);
-  assert.match(html, /name="revision" value="r2".*name="state" value="resumed".*Resume<svg[^]*?<\/svg><\/button>/);
-  assert.match(html, />No tasks yet</);
+  assert.match(html, /aria-selected="true"[^>]*>My campaigns<span class="camp-count">3<\/span><\/button>.*>Running<span class="camp-count">1<\/span><\/button>.*>Paused<span class="camp-count">2<\/span><\/button>/);
+  assert.match(html, /name="revision" value="r2".*name="state" value="resumed".*lucide-play[^]*?<\/svg>Resume<\/button>/);
+  assert.match(html, /<strong>No tasks yet<\/strong>/);
   // Without a configuration revision the card can't change the run state; it only opens.
   assert.equal(html.match(/name="state"/g)?.length, 2);
 });
@@ -154,7 +159,7 @@ test("a campaign that isn't set up yet is neither running nor paused, and says w
   assert.deepEqual([...html.matchAll(/<span class="camp-count">(\d+)<\/span>/g)].map(([, count]) => count), ["7", "1", "1"]);
   const cards = new Map(html.split("<article").slice(1).map((card) => [card.match(/<h3><a[^>]*>(\w)</)![1], card]));
   assert.match(cards.get("D")!, /aria-label="Continue setup of D"[^]*<span>Setup stopped<\/span>/);
-  assert.match(cards.get("G")!, /aria-label="Continue setup of G"[^]*<span>Needs you<\/span>/);
+  assert.match(cards.get("G")!, /aria-label="Continue setup of G"[^]*<span class="campaign-state" data-state="needs">[^]*?Needs you<\/span>/);
   for (const name of ["A", "B", "C", "E", "F"]) assert.doesNotMatch(cards.get(name)!, /Setup stopped|Needs you/, name);
 });
 
@@ -170,6 +175,28 @@ test("shows running campaigns first and keeps the saved order within each group"
   // A card links to its campaign from its title, and again from its foot when it can't be started there.
   const order = [...new Set([...html.matchAll(/href="\/campaigns\/([a-z-]+)"/g)].map(([, id]) => id))];
   assert.deepEqual(order, ["running-b", "running-d", "paused-a", "draft-c"]);
+});
+
+test("a campaign that waits for its owner says what it needs, with the way to its approvals, and comes first", () => {
+  const running = { ...summary, status: "Running", revision: "r1" };
+  const props = {
+    changeRun,
+    saved: [{ ...running, id: "seo", name: "Retail search" }, { ...summary, id: "old", name: "Old", waits: true },
+      { ...running, id: "social", name: "Social", waits: true }],
+    needs: Promise.resolve(new Map([["social", "1 draft needs your OK"], ["old", "Connect LinkedIn"]])),
+  };
+  // The page doesn't wait for it: the cards show first, and keep its place.
+  const early = renderLibrary(props);
+  assert.deepEqual([...early.matchAll(/<h3><a[^>]*>([^<]+)</g)].map(([, name]) => name), ["Social", "Retail search", "Old"]);
+  assert.doesNotMatch(early, /Needs you/);
+  assert.equal(early.match(/class="camp-needs" aria-hidden="true"/g)?.length, 2);
+
+  const card = (fields: Partial<ComponentProps<typeof CampaignCard>>) => renderToStaticMarkup(inRouter(createElement(CampaignCard,
+    { campaign: props.saved[2], changeRun, ...fields })));
+  const tag = '<span class="campaign-state" data-state="needs"><span aria-hidden="true"></span>Needs you</span>';
+  assert.ok(card({ need: "1 draft needs your OK" }).includes(
+    `<a class="camp-needs" href="/approvals?campaign=social">${tag}<span title="1 draft needs your OK">1 draft needs your OK</span>`));
+  assert.doesNotMatch(card({}), /camp-needs/, "once it's read, a campaign that needs nothing keeps no place for it");
 });
 
 test("distinguishes empty boards from unavailable, missing, and ambiguous boards", () => {
@@ -262,7 +289,6 @@ test("shows the primary campaign plan and links to Tools for declared Composio c
 });
 
 test("shows the saved plan with an Edit plan action instead of a hidden form", (t) => {
-  const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
   const editorsPath = require.resolve("../components/campaigns/campaign-editors.tsx");
   const original = require.cache[actionsPath];
@@ -315,7 +341,6 @@ test("describes activity times relative to now", async () => {
 });
 
 test("shows the saved publishing mode, with its choices behind Change", (t) => {
-  const require = createRequire(import.meta.url);
   const actionsPath = require.resolve("../app/actions/workspace.ts");
   const modePath = require.resolve("../components/campaigns/campaign-mode-settings.tsx");
   const original = require.cache[actionsPath];

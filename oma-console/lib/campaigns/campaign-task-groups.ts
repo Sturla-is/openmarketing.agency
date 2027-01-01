@@ -35,3 +35,13 @@ export function taskGroupCounts(counts: Record<string, number>) {
   }
   return totals;
 }
+
+/** How far the work is, in words: "14 tasks done, 2 left". What waits for the owner is part of what's left. */
+export function tasksDone(counts: Record<string, number>) {
+  const { all, done } = taskGroupCounts(counts);
+  const left = all - done;
+  if (!all) return "No tasks yet";
+  if (!done) return `No tasks done yet, ${left} left`;
+  if (left) return `${done} ${done === 1 ? "task" : "tasks"} done, ${left} left`;
+  return done === 1 ? "1 task done" : `All ${done} tasks done`;
+}

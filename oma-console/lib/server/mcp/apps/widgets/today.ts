@@ -40,8 +40,8 @@ body { color: #14232e; line-height: normal; }
 .td-soft, .td-ink { padding: 6px 12px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .td-soft { background: #f7f5f1; color: #14232e; }
 .td-soft:hover:not(:disabled) { background: #efece6; }
-.td-ink, .td-ink:hover:not(:disabled) { background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); color: #fff; }
-.td-ink:hover:not(:disabled) { filter: brightness(1.15); }
+.td-ink { background: #000; box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47; color: #fff; }
+.td-ink:hover:not(:disabled) { background: #262422; color: #fff; }
 .td-answers { display: flex; flex-wrap: wrap; gap: 6px; }
 .td-done { color: #2e7a4d; font-size: 13px; font-weight: 600; }
 .td-error { color: #a33a1a; font-size: 13px; font-weight: 600; }

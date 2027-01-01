@@ -132,6 +132,30 @@ test("the setup ends with the running campaign and offers nothing more", () => {
   assert.match(text(running({ plan: undefined })), /is running The first drafts come to Approvals today\.$/);
 });
 
+test("once a draft waits, the running card says so and leads to it", () => {
+  const saved = { id: "listings", name: "Directory Listings", description: "", orchestrator: "listings__orchestrator",
+    agentIds: ["listings__orchestrator", "listings__researcher"], playFlow: flow, installationState: "installed" };
+  const show = (waiting: string[] | undefined, mode = "approve", more: Partial<ReturnType<typeof campaign>> = {}) =>
+    render(createElement(RunningCard, { campaign: { ...guidedCampaign({ ...saved, configuration: { mode } }, "installed"), ...more }, waiting }));
+  const review = (html: string) => /<a[^>]*href="([^"]+)"[^>]*>Review<\/a>/.exec(html)?.[1];
+
+  const one = show(["d1"]);
+  assert.match(text(one), /is running 1 draft is ready for you\. Researcher Starting Finds where you are listed\. You 1 draft is ready Review Nothing goes out until you approve it\.$/);
+  assert.equal(review(one), "/approvals/listings/d1", "the draft itself");
+  const three = show(["d1", "d2", "d3"]);
+  assert.match(text(three), /is running 3 drafts are ready for you\. .* You 3 drafts are ready Review Nothing goes out until you approve them\.$/);
+  assert.equal(review(three), "/approvals?campaign=listings");
+  // A campaign with no plan to name its turns still has the way to its drafts.
+  assert.equal(review(show(["d1"], "approve", { plan: undefined })), "/approvals/listings/d1");
+
+  // No draft yet, none known, or a campaign in Control or YOLO mode: the words it always had.
+  const before = show([]);
+  assert.match(text(before), /is running The first drafts come to Approvals (today|by tomorrow)\. .* You Approve the drafts (Today|By tomorrow) Nothing goes out until you do\.$/);
+  assert.equal(show(undefined), before);
+  assert.equal(show(["d1"], "control"), before);
+  assert.match(text(show(["d1"], "yolo")), /is running Your team is on it now\. Researcher Starting Finds where you are listed\.$/);
+});
+
 test("while the plan is written, the apps the campaign always uses can be connected", () => {
   const rows = [row("gmail", "Gmail"), row("github", "GitHub")];
   const early = connect("planning", tools(rows, { gmail: false, github: true }, { early: true }));

@@ -35,7 +35,7 @@ function session(fields: Partial<FirstSessionState> = {}): FirstSessionState {
       { key: "campaign-2", label: "Campaign 2", state: "running", campaignId: "social", startedAt: t(13), completedAt: null },
       { key: "campaign-3", label: "Campaign 3", state: "waiting", campaignId: "search", startedAt: null, completedAt: null },
     ] },
-    campaigns: [seo, social, search], draft: null, waiting: 0, approved: null,
+    campaigns: [seo, social, search], draft: null, approved: null,
     rules: { saved: false }, apps: null, tips: [], today: [],
     ...fields,
   };

@@ -1,4 +1,4 @@
-/** Verifies a campaign's Agents tab: the flow of work, each agent's current work, schedule and status, and its page. */
+/** Verifies a campaign's Agents tab: the team's cards, each agent's current work, week, schedule and status, and its page. */
 
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
@@ -9,7 +9,11 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { crewFace } from "../components/design-system/crew";
-import { agentLabel, agentNow, agentRuns, agentTools, type TeamAgent } from "../lib/campaigns/campaign-agents";
+import {
+  agentLabel, agentNow, agentRuns, agentTools, agentWeek, assetMaker, brokeOff, type TeamAgent,
+} from "../lib/campaigns/campaign-agents";
+import { activityDays } from "../lib/campaigns/campaign-overview";
+import type { CampaignActivityEntry } from "../lib/server/campaigns/campaign-activity";
 import type { CampaignProgressSnapshot } from "../lib/server/campaigns/campaign-progress";
 
 // The campaign page draws the Approvals cards, whose server actions need a request; these tests render without one.
@@ -38,8 +42,8 @@ const publisher = agent("publisher");
 const analyst = agent("analyst");
 const orchestrator = lead.id;
 
-const task = (assignee: string, status: string, title: string) => ({ id: `t-${assignee}-${status}`, title, status, assignee,
-  createdAt: null, startedAt: null, completedAt: null, summary: "", failure: "" });
+const task = (assignee: string, status: string, title: string, startedAt: number | null = null) => ({ id: `t-${assignee}-${status}`, title, status,
+  assignee, createdAt: null, startedAt, completedAt: null, summary: "", failure: "" });
 const snapshot = (tasks: ReturnType<typeof task>[], jobs: { agent: string; nextRun: string }[] = []) => ({
   board: { state: "ready", tasks },
   schedule: { state: "ready", jobs: jobs.map((job, index) => ({ id: String(index), name: "", schedule: "", state: "scheduled",
@@ -75,12 +79,77 @@ test("says what each agent is doing from its tasks, schedule and the drafts wait
   assert.deepEqual(agentNow(scout, { ...context, snapshot: undefined }), { status: "idle", now: "Nothing queued" });
 });
 
+test("says who is making something for the Assets tab, and what it is when its task's title says so", () => {
+  const made = (title: string, role = "designer") => assetMaker(snapshot([task(`bil__${role}`, "running", title)]).board, orchestrator)?.words;
+  assert.equal(made("Make the cover image for the ad spy tools comparison"), "Designer is making the cover image for the ad spy tools comparison");
+  assert.equal(made("Make the launch film, its cover and the 9:16 cut", "video-maker"), "Video maker is making the launch film, its cover and the 9:16 cut");
+  // A title that has another step, or none that makes something, only says who.
+  assert.equal(made("Make the gallery and check its order"), "Designer is making the first asset");
+  assert.equal(made("Capture the live product and make the gallery"), "Designer is making the first asset");
+  // Research, drafts and deliveries aren't for this tab.
+  for (const role of ["researcher", "writer", "publisher", "orchestrator"]) assert.equal(made("Make the first article draft", role), undefined, role);
+  const { board } = snapshot([task("bil__designer", "done", "Make the cover"), task("bil__designer", "todo", "Make the banner")]);
+  assert.equal(assetMaker(board, orchestrator), undefined, "only what goes on now counts");
+  const two = [task("bil__designer", "running", "Make the cover", 20), task("bil__video-maker", "running", "Make the film", 10)];
+  assert.deepEqual(assetMaker(snapshot(two).board, orchestrator), { agent: "bil__video-maker", words: "Video maker is making the film" });
+  assert.equal(assetMaker({ state: "unavailable" }, orchestrator), undefined);
+  assert.equal(assetMaker(undefined, orchestrator), undefined);
+});
+
 test("describes when each agent runs and the tools it works with", () => {
   assert.equal(agentRuns(lead, orchestrator, true), "Every Monday at 09:08");
   assert.equal(agentRuns(publisher, orchestrator, true), "When you approve");
   assert.equal(agentRuns(publisher, orchestrator, false), "When given a task");
   assert.equal(agentRuns(scout, orchestrator, true), "When given a task");
   assert.deepEqual(agentTools(lead.toolsets), ["Web", "Task board", "Browser"]);
+});
+
+const noon = new Date(2027, 0, 1, 12, 0);
+const session = (minutesAgo: number, title: string, fields: Partial<CampaignActivityEntry> = {}): CampaignActivityEntry =>
+  ({ kind: "session", category: "worker", profile: lead.id, ref: `s-${minutesAgo}`, parent: null, title, at: noon.getTime() / 1000 - minutesAgo * 60,
+    status: "ws_orphan_reap", messages: 40, tools: 20, ...fields });
+const weekOf = (entries: CampaignActivityEntry[], tasks: Record<string, string> = {}) => {
+  const rows = activityDays(entries, {}, noon, { tasks }).flatMap(({ rows: day }) => day);
+  const { latest, count } = agentWeek(rows, { tasks });
+  return { work: latest.map(({ what }) => what), count, rows: latest };
+};
+
+test("an agent's week is three different pieces of real work, each task once however often it was picked up", () => {
+  const tasks = { t_1a2b3c: "Draft the G2 listing", t_4d5e6f: "Plan the next posts", t_7a8b9c: "Make the cover" };
+  const week = weekOf([
+    session(40, "Follow up on completed task t_1a2b3c"), session(60, "Plan the next posts #3"), session(80, "Plan the next posts #2"),
+    session(90, "Plan the next posts"), session(100, "Follow up on completed task t_7a8b9c"), session(120, "Pick today’s directories"),
+    session(130, "", { messages: 24, tools: 13 }), session(140, "Save the brief", { messages: 2, tools: 0 }),
+    session(150, "Set up the activity watcher for umami"), session(160, "Build the site record"),
+  ], tasks);
+  assert.deepEqual(week.work, ["Plan the next posts", "Pick today’s directories", "Set up the activity watcher for Umami"]);
+  assert.equal(week.count, 4, "the checks, the run that did nothing, the one without a title and the same task again don’t count");
+});
+
+test("a post is one piece of an agent's week however many tries it took, and two posts with the same words are two", () => {
+  const [x, linkedin] = ["1", "2"].map((digit) => digit.repeat(32));
+  const publications = Object.fromEntries([x, linkedin].map((id) => [id, { act: "post" as const, title: "Dark mode", out: true, outAt: noon.getTime() / 1000 - 3000 }]));
+  const entries = [session(20, `Publish publication ${linkedin}`), session(40, `Publish publication ${x} #2`), session(90, `Publish publication ${x}`)];
+  const rows = activityDays(entries, {}, noon, { publications }).flatMap(({ rows: day }) => day);
+  const { latest, count } = agentWeek(rows, { publications });
+  assert.deepEqual([latest.map(({ entry, what }) => `${entry.ref}: ${what}`), count], [["s-20: Posted “Dark mode”", "s-40: Posted “Dark mode”"], 2]);
+});
+
+test("the team lead's checks show only when there is nothing else, and so do sessions without a title", () => {
+  const tasks = { t_1a2b3c: "Draft the G2 listing", t_7a8b9c: "Make the cover" };
+  const checks = weekOf([session(40, "Follow up on completed task t_1a2b3c"), session(50, "Follow up on completed task t_7a8b9c"), session(55, "")], tasks);
+  assert.deepEqual([checks.work, checks.count], [["Checked “Draft the G2 listing”", "Checked “Make the cover”"], 2]);
+  assert.deepEqual(weekOf([session(40, ""), session(50, "")]), { work: ["Worked on a task"], count: 1, rows: weekOf([session(40, "")]).rows });
+  assert.deepEqual(weekOf([session(40, "Save the brief", { tools: 0 })]), { work: [], count: 0, rows: [] });
+});
+
+test("scheduled runs count one by one and show once, and work that goes on or broke off isn't taken for done", () => {
+  const review = (minutesAgo: number, fields: Partial<CampaignActivityEntry> = {}) =>
+    session(minutesAgo, "oma:campaign-review · Jan 01 10:02", { category: "cron", status: "cron_complete", ...fields });
+  const week = weekOf([session(5, "Draft the G2 listing", { status: "" }), session(45, "Draft the G2 listing"),
+    review(60, { status: "cron_incomplete_no_output" }), review(1500), review(2900), review(4300, { status: "cron_suppressed", messages: 0, tools: 0 })]);
+  assert.deepEqual([week.work, week.count], [["Draft the G2 listing", "Campaign review"], 4]);
+  assert.deepEqual(week.rows.map((row) => [row.live, brokeOff(row)]), [[true, false], [false, true]]);
 });
 
 function render(props: Partial<ComponentProps<typeof CampaignAgentsPanel>> & { query?: string }) {
@@ -99,7 +168,11 @@ test("lists the team as cards, lead first, each turning over to its week and ope
   assert.match(html, /<h2 class="agc-title">Your agents<\/h2><p>Six agents run this campaign\. Tap a card to see what they did this week\.<\/p>/);
   const cards = [...html.matchAll(/<b class="agc-name">([^<]+)<\/b>/g)].map(([, name]) => name);
   assert.deepEqual(cards, ["Team lead", "Researcher", "Writer", "Publisher", "Analyst", "Ghost"], "the lead first, then the saved order");
-  assert.deepEqual([...html.matchAll(/<span class="agc-n">(\d+)<\/span>/g)].map(([, n]) => n), ["01", "02", "03", "04", "05", "06"]);
+  // The lead wears the crown, and nobody has a number.
+  assert.match(html, /<span class="agc-lead" title="Team lead"><svg[^>]*lucide-crown.*?<b class="agc-name">Team lead<\/b>/);
+  assert.equal(html.match(/lucide-crown/g)?.length, 1);
+  assert.doesNotMatch(html, />0\d</);
+  assert.doesNotMatch(render({ agents: [lead], missing: [] }), /lucide-crown/, "an agent on its own leads nobody");
   assert.match(html, /aria-label="Researcher: see their work"/);
   assert.match(html, /<a class="agc-back-name" href="\/campaigns\/bil\?view=agents&amp;agent=bil__researcher">Researcher<\/a>/);
   assert.match(html, /<span class="agc-role">Keeps the search list sharp\.<\/span>/);
@@ -121,7 +194,7 @@ test("an agent's page shows who it is, its schedule to edit and a way back", () 
   assert.match(html, /href="\/workspace\/agents\/bil__orchestrator"/);
   // Each schedule says what it is and when it runs, with its Edit schedule beside it.
   assert.match(html, /<li class="agt-schedule"><span class="agt-schedule-text"><strong>Campaign review<\/strong><span>Every Monday at 09:08<\/span><\/span>/);
-  assert.match(html, /aria-label="Edit schedule for campaign-review \(Team lead\)"/);
+  assert.match(html, /aria-label="Edit schedule for Campaign review \(Team lead\)"/);
   assert.match(html, /aria-current="true"[^>]*>.*?Team lead<\/a>/);
   assert.match(html, /Everything Team lead did, newest first/);
   // Another campaign's agents' schedules aren't editable here.

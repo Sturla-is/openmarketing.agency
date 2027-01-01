@@ -127,10 +127,13 @@ test("Why skip it? offers the reasons to pick, a line for the owner's words, and
 
 test("Skip opens the dialog, sends the draft's revision with the reasons, and says it is skipped", async () => {
   const closed = renderToStaticMarkup(createElement(SkipDraft, { draft, send: async () => ({}), onDone() {} }));
-  assert.equal(closed, `<button type="button" class="qb ap-reject"><svg${closed.split("<svg")[1].split("</svg>")[0]}</svg>Skip</button>`,
-    "a quiet button until it is clicked");
+  const says = "It won’t go out, and you can tell OMA why so the next ones get better.";
+  assert.equal(closed, `<button type="button" class="qb ap-reject" title="${says}"><svg${closed.split("<svg")[1].split("</svg>")[0]}</svg>Skip</button>`,
+    "a quiet button until it is clicked, which says on hover what it does");
   assert.match(renderToStaticMarkup(createElement(SkipDraft, { draft, cushion: "sm", send: async () => ({}), onDone() {} })),
-    /^<button data-tone="white" data-size="sm" class="ds-cushion" type="button"><svg[^]*?<\/svg>Skip<\/button>$/);
+    /^<button data-tone="white" data-size="sm" class="ds-cushion" type="button" title="It won’t go out,[^"]+"><svg[^]*?<\/svg>Skip<\/button>$/);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(SkipDraft, { draft: { ...draft, film: true }, send: async () => ({}), onDone() {} })), /title=/,
+    "the launch film's no already says what it asks");
 
   const sent: FormData[] = [];
   const done: string[] = [];
@@ -171,7 +174,7 @@ test("the calendar card's popover skips a draft that waits for approval, and can
   } as unknown as CalendarPublication;
   const formats = popoverFormats();
   const waiting = render(createElement(CalendarPopover, { item, zone: "UTC", formats, anchor: null, onClose() {} }));
-  assert.match(waiting, /<button type="button" class="cal-menu-item"><svg[^]*?<\/svg>Skip<\/button>/);
+  assert.match(waiting, /<button type="button" class="cal-menu-item" title="[^"]+"><svg[^]*?<\/svg>Skip<\/button>/);
   assert.doesNotMatch(waiting, />(?:Reject|Cancel)</);
   const approved = render(createElement(CalendarPopover, { item: { ...item, status: "approved", approvalSource: "automatic" },
     zone: "UTC", formats, anchor: null, onClose() {} }));

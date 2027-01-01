@@ -92,7 +92,7 @@ export function CampaignJobEditor({ campaignId, agentId, agentName, job, revisio
     }
   }
 
-  const name = job.name || "Scheduled job";
+  const name = commandWords(job.name.trim()) || "Scheduled job";
   return <div className="campaign-job-editor">
     <Sheet open={Boolean(editing)} onOpenChange={changeOpen}>
       <SheetTrigger asChild>
@@ -105,7 +105,7 @@ export function CampaignJobEditor({ campaignId, agentId, agentName, job, revisio
         onInteractOutside={(event) => event.preventDefault()}>
         <SheetHeader>
           <SheetTitle>Edit schedule</SheetTitle>
-          <SheetDescription>{commandWords(name)} · {agentName}</SheetDescription>
+          <SheetDescription>{name} · {agentName}</SheetDescription>
         </SheetHeader>
         <form onSubmit={save} className="campaign-job-form" aria-busy={pending}>
           <p className="campaign-job-note">{note ?? "A running campaign pauses while the schedule syncs. It resumes after sync succeeds."}</p>

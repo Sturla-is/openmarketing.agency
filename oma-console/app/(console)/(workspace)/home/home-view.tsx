@@ -7,7 +7,7 @@
  * sits under the thread, docked to the bottom of the screen. Once all five steps are done, Home is the chat.
  */
 
-import { Check, ChevronDown, CircleAlert } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
@@ -16,7 +16,7 @@ import { CampaignChatContext, type CampaignChat } from "@/components/chat/campai
 import { Cushion } from "@/components/design-system";
 import { useSeconds } from "@/components/shared/use-now";
 import {
-  firstSessionThread, focusCampaign, sessionDone, type FirstSessionState, type ThreadCampaign, type ThreadMessage,
+  campaignsUnderway, firstSessionThread, focusCampaign, sessionDone, type FirstSessionState, type ThreadCampaign, type ThreadMessage,
 } from "@/lib/onboarding/first-session";
 import { ago, feedHeading, thinkingFeed } from "@/lib/onboarding/thinking-feed";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
@@ -148,6 +148,11 @@ export function HomeView({ session: read, error, chat }: {
         {/* New messages are read out here in one line, so a refresh doesn't read the whole thread. */}
         <p className="sr-only" role="status">{heard}</p>
         <CampaignChatContext.Provider value={panel}>{chat}</CampaignChatContext.Provider>
+        {/* Only on a phone, where the page's column follows the chat: past the first screen, so it needs a way there. */}
+        <a className="hm-down" href="#beside-chat">
+          {session && (complete || campaignsUnderway(session)) ? "Your campaigns" : "What OMA is doing"}
+          <ArrowDown size={14} strokeWidth={2.2} aria-hidden="true" />
+        </a>
       </div>
     </div>
   );
@@ -157,7 +162,7 @@ export function HomeView({ session: read, error, chat }: {
 export function HomeStart({ session }: { session: FirstSessionState | null }) {
   if (!session?.confirmed || sessionDone(session)) return null;
   return (
-    <aside className="hm-side" aria-label="What OMA is doing">
+    <aside className="hm-side" id="beside-chat" aria-label="What OMA is doing">
       <ThinkingFeed session={session} />
       <section className="hm-card">
         <h2 className="ds-eyebrow">How this works</h2>
@@ -221,11 +226,14 @@ function Words({ text, link }: { text: string; link?: ThreadMessage["link"] }) {
   return <p>{text.slice(0, at)}<Link href={link.href}>{link.text}</Link>{text.slice(at + link.text.length)}</p>;
 }
 
-const statusWords: Record<ThreadCampaign["status"], string> = {
-  idea: "Idea", "setting-up": "Setting up", paused: "Paused", needs: "Needs you", working: "Working",
+const statusWords: Record<Exclude<ThreadCampaign["status"], "needs">, string> = {
+  idea: "Idea", "setting-up": "Setting up", paused: "Paused", working: "Working",
 };
 
+/** How a campaign stands, in a word; on one that waits for the person, the button to what it waits for. */
 function Status({ status }: { status: ThreadCampaign["status"] }) {
+  // The whole row opens it, so the button is only drawn: a second link to the same place would be one stop too many.
+  if (status === "needs") return <Cushion asChild size="xs" tone="white"><span>Review</span></Cushion>;
   return <span className="hm-status" data-status={status}><i aria-hidden="true" />{statusWords[status]}</span>;
 }
 
@@ -236,7 +244,8 @@ function Campaigns({ look, items }: NonNullable<ThreadMessage["campaigns"]>) {
       <ul className="hm-camps">
         {items.map((item) => {
           const body = <><span className="hm-camp-text"><b>{item.name}</b><small>{item.line}</small></span><Status status={item.status} /></>;
-          return <li key={item.id}>{item.href ? <Link className="hm-camp-row" href={item.href}>{body}</Link> : <div className="hm-camp-row">{body}</div>}</li>;
+          const row = { className: "hm-camp-row", "data-status": item.status };
+          return <li key={item.id}>{item.href ? <Link {...row} href={item.href}>{body}</Link> : <div {...row}>{body}</div>}</li>;
         })}
       </ul>
     );

@@ -2,16 +2,15 @@
 
 import { z } from "zod";
 
-import { campaignLines, mostActive, type OverviewCampaign } from "@/lib/chat/chat-overview";
+import { mostActive } from "@/lib/chat/chat-overview";
 import { chatFileLimit, isVideoFile, maxAttachmentBytes, maxChatFileBytes, uploadChunkBytes } from "@/lib/chat/chat-attachments";
-import { approvalLevel, approvalModes, approvalOptions, campaignsUnderway, rulesLine, sessionDone, sharedApprovalLevel, tips,
-  type ApprovalLevel, type TipName } from "@/lib/onboarding/first-session";
-import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import { approvalLevel, approvalModes, approvalOptions, campaignsUnderway, rulesLine, sessionDone, sessionNeeds,
+  sharedApprovalLevel, tips, type ApprovalLevel, type TipName } from "@/lib/onboarding/first-session";
 import { readDashboardAgentActivity } from "@/lib/server/agent/agent-activity";
-import { loadPublicationCalendar } from "@/lib/server/publications/agent-publications";
-import { loadAgentWorkspace, saveCampaignMode, workspaceId, workspaceRequest, WorkspaceRequestError, workspaceUpload,
-  type AgentWorkspace, type SavedCampaign } from "@/lib/server/agent/agent-workspace";
-import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import {
+  loadAgentWorkspace, saveCampaignMode, workspaceId, workspaceRequest, WorkspaceRequestError, workspaceUpload,
+} from "@/lib/server/agent/agent-workspace";
+import { readCampaignLines } from "@/lib/server/campaigns/campaign-lines";
 import { withCampaignTones } from "@/lib/server/campaigns/campaign-tones";
 import { firstSessionOver, markSessionDone, readFirstSession } from "@/lib/server/onboarding/first-session";
 import { readHistory } from "@/lib/server/publications/history";
@@ -21,46 +20,18 @@ import { setUserMark } from "@/lib/server/onboarding/user-marks";
 import { defineTool, McpToolError, refreshConsole, type ConsoleTool } from "../registry";
 import { ensureAgentSetup } from "./chat-shared";
 
-const day = 24 * 60 * 60 * 1000;
-
-/** Home's column: each installed campaign's line, as `campaign-column.tsx` builds it. */
+/** Home's column: each installed campaign's line, as `campaign-column.tsx` shows it. */
 async function campaignColumn() {
-  const { records: loaded } = await loadAgentWorkspace();
-  const records = loaded && withCampaignTones(loaded);
-  const saved = (records?.campaigns ?? []).filter(({ installationState }) => installationState === "installed");
-  if (!records || !saved.length) return [];
-  const now = Date.now();
-  const [calendar, boards] = await Promise.all([
-    loadPublicationCalendar({ start: new Date(now - 7 * day).toISOString(), end: new Date(now + 14 * day).toISOString() })
-      .catch(() => ({ publications: [] })),
-    Promise.all(saved.map((campaign) => readCampaignProgress(campaign.id).then(
-      ({ board }) => board.state === "ready" ? board.tasks.map(({ title, status }) => ({ title, status })) : null,
-      () => null,
-    ))),
-  ]);
-  const agentIds = (workspace: AgentWorkspace, campaign: SavedCampaign) => [...new Set([
-    ...campaign.agentIds, ...workspace.agents.filter((agent) => agent.campaignId === campaign.id).map((agent) => agent.id),
-  ])];
-  const campaigns: OverviewCampaign[] = saved.map((campaign, index) => {
-    const ids = agentIds(records, campaign);
-    return {
-      id: campaign.id, name: campaign.name, description: campaign.description, tone: campaign.tone,
-      running: campaign.lifecycleState === "resumed" || !campaign.lifecycleState,
-      team: [...ids.filter((id) => id === campaign.orchestrator).map(() => "lead"), ...ids.filter((id) => id !== campaign.orchestrator).map(agentRole)],
-      tasks: boards[index],
-    };
-  });
-  const publications = calendar.publications.map(({ campaignId, status, kind, platform, at, deliveryState }) => ({
-    campaignId, status, kind, platform, at, deliveryState,
-  }));
-  return campaignLines(campaigns, publications, now);
+  const { records } = await loadAgentWorkspace();
+  return (await readCampaignLines(records && withCampaignTones(records))).lines;
 }
 
 const readHome = defineTool({
   name: "read_home",
   title: "Read Home",
   description: "What Console's Home shows beside the workspace chat: while the first session runs, its state (plan, "
-    + "checklist, ground rules, closed tips); afterwards what each campaign is doing and the most active one. mode is "
+    + "checklist, ground rules, closed tips); afterwards what each campaign is doing, which ones wait for the owner (state "
+    + "\"needs\": `line` says for what, `needs.href` is the page where they do it) and the most active one. mode is "
     + "\"session\", \"chat\" (setup was skipped or is over) or \"onboarding\" (no confirmed plan yet: use the onboarding "
     + "tools). Chat with OMA itself through send_chat_message and read_chat_messages.",
   access: "read",
@@ -89,11 +60,12 @@ const readHome = defineTool({
       return { mode, session, note: "The plan isn’t confirmed yet. Follow onboarding with the onboarding tools." };
     }
     const setUp = mode !== "session" || (session !== null && (sessionDone(session) || campaignsUnderway(session)));
-    const campaigns = setUp ? await campaignColumn() : undefined;
+    const campaigns = await campaignColumn();
     return {
-      mode, ...(session && { session }), ...(error && { error }),
+      // What waits for the owner, as Home's message says it, also while no campaign has its place in the column yet.
+      mode, ...(session && { session: { ...session, needs: sessionNeeds(campaigns) } }), ...(error && { error }),
       column: setUp ? "campaigns" : "first-session",
-      ...(campaigns && { campaigns, most_active: mostActive(campaigns) ?? null }),
+      ...(setUp && { campaigns, most_active: mostActive(campaigns) ?? null }),
       approval_levels: approvalOptions,
     };
   },

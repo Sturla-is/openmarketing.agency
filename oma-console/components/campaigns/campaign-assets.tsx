@@ -1,19 +1,25 @@
 /**
  * A campaign's Assets tab: everything its agents made, shown the way it will look. The types down the side keep
  * their counts, empty ones too, so the owner sees what the campaign hasn't made yet; each card opens the asset's page.
- * A note the agents keep, such as the scout's trends, has no page of its own and opens here.
+ * A note the agents keep, such as the scout's trends, has no page of its own and opens here. Before the first asset
+ * there is nothing to choose from, so the tab says who is making it, or when assets come.
  */
 
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 
+import { useCampaignFeed } from "@/components/campaigns/use-campaign-feed";
+import { agents as mascots, teamAgents } from "@/components/design-system";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import { LocalDate } from "@/components/shared/local-time";
+import { assetMaker } from "@/lib/campaigns/campaign-agents";
 import { assetTypes, tabLabels, typeLabels, type AssetType, type LibraryAsset } from "@/lib/publications/asset-library";
+import { agentRole } from "@/lib/onboarding/onboarding-progress";
+import type { CampaignProgressSnapshot } from "@/lib/server/campaigns/campaign-progress";
 import { campaignAssetsPath, previewPath } from "@/lib/shared/console-links";
 
 import { AssetThumb, seconds } from "@/app/(console)/(workspace)/previews/asset-parts";
@@ -59,7 +65,49 @@ function AssetNote({ asset, type }: { asset: LibraryAsset; type?: AssetType }) {
   );
 }
 
-export function CampaignAssets({ assets, error }: { assets: LibraryAsset[]; error?: string }) {
+/** Whose work an empty tab waits for. */
+type AssetTeam = {
+  campaign: string;
+  /** The campaign's agents, the lead first. */
+  ids: string[];
+  lead?: string;
+  state: "running" | "paused" | "not started";
+  /** The campaign's board as the page read it. */
+  board?: CampaignProgressSnapshot["board"];
+};
+
+const whenAssetsCome: Record<AssetTeam["state"], string> = {
+  running: "Images, videos, pages and docs show here as soon as an agent makes them.",
+  paused: "This campaign is paused. What its agents make shows here once it runs again.",
+  "not started": "What its agents make shows here once the campaign starts.",
+};
+
+/** The empty tab: who is making the first asset, or when assets come. It follows the board while it is open. */
+function FirstAsset({ campaign, ids, lead, state, board: read }: AssetTeam) {
+  const router = useRouter();
+  const progress = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaign)}/progress`, 0);
+  const board = progress?.data?.board ?? read;
+  const maker = assetMaker(board, lead);
+  const done = board?.state === "ready" ? board.tasks.filter(({ status }) => status === "done").length : undefined;
+  const seen = useRef(done);
+  useEffect(() => {
+    // A task that is over may have made the first asset, which then takes this place.
+    if (done !== undefined && seen.current !== undefined && done > seen.current) router.refresh();
+    seen.current = done ?? seen.current;
+  }, [done, router]);
+  // The face it has on the Agents tab, where no two agents look alike.
+  const face = maker && teamAgents(ids.map((id) => ({ role: agentRole(id), lead: id === lead })))[ids.indexOf(maker.agent)];
+  return (
+    <div className="cas-first" role="status">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the mascot from public/ */}
+      {face && <img src={mascots[face].src ?? undefined} alt="" />}
+      <h3>{maker?.words ?? "No assets yet"}</h3>
+      <p>{maker ? "It shows here as soon as it’s ready." : whenAssetsCome[state]}</p>
+    </div>
+  );
+}
+
+export function CampaignAssets({ assets, error, team }: { assets: LibraryAsset[]; error?: string; team: AssetTeam }) {
   // The open type lives in the link, so Back and a shared link keep it.
   const query = useSearchParams();
   const asked = query.get("type");
@@ -85,7 +133,7 @@ export function CampaignAssets({ assets, error }: { assets: LibraryAsset[]; erro
         <h2 id="cas-h">Assets</h2>
         <p>Everything your agents made, shown the way it will look. Your own logos and files live in <Link href="/brand">Brand</Link>.</p>
       </header>
-      {error ? <p role="alert" className="cmp-problem">{error}</p> : (
+      {error ? <p role="alert" className="cmp-problem">{error}</p> : !assets.length ? <FirstAsset {...team} /> : (
         <div className="cas-library">
           <nav className="cas-types" aria-label="Asset types">
             {(["all", ...assetTypes] as Filter[]).map((type) => (
@@ -98,9 +146,8 @@ export function CampaignAssets({ assets, error }: { assets: LibraryAsset[]; erro
             <div className="cas-pane-head">
               <h3>{open === "all" ? "All assets" : tabLabels[open]}</h3>
               <p>
-                {!assets.length ? "Nothing yet. What the agents make for this campaign shows here, newest first."
-                  : open === "all" ? `${things(assets.length)} the agents made for this campaign, newest first.`
-                    : shown.length ? `${shown.length} ${(shown.length === 1 ? typeLabels : tabLabels)[open].toLowerCase()}, newest first.` : "Nothing here yet."}
+                {open === "all" ? `${things(assets.length)} the agents made for this campaign, newest first.`
+                  : shown.length ? `${shown.length} ${(shown.length === 1 ? typeLabels : tabLabels)[open].toLowerCase()}, newest first.` : "Nothing here yet."}
               </p>
             </div>
             {shown.length > 0 && <ul className="cas-grid">{shown.map((asset) => <AssetCard key={asset.name} asset={asset} type={type} />)}</ul>}

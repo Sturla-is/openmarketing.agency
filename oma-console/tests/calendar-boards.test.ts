@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import { test, type TestContext } from "node:test";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 
@@ -42,12 +43,11 @@ function fresh<T>(t: TestContext, path: string): T {
   return require(file) as T;
 }
 
-const render = (element: ReactElement) => {
-  const noop = () => {};
-  return renderToStaticMarkup(createElement(AppRouterContext.Provider, {
-    value: { back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop, bfcacheId: "test" },
-  }, element));
-};
+const noop = () => {};
+const routed = (element: ReactElement) => createElement(AppRouterContext.Provider, {
+  value: { back: noop, forward: noop, refresh: noop, push: noop, replace: noop, prefetch: noop, bfcacheId: "test" },
+}, element);
+const render = (element: ReactElement) => renderToStaticMarkup(routed(element));
 
 let made = 0;
 const post = (at: string | null, fields: Partial<CalendarPublication> = {}): CalendarPublication => ({
@@ -122,14 +122,28 @@ test("a plan is called what it will be", () => {
   assert.match(cardTile({ platform: "x", kind: "post" }, answers), /x\.svg$/);
 });
 
+test("a card shows its platform's logo, as Approvals does, and a directory or a page elsewhere the globe", (t) => {
+  const picture = (platform: string, kind: CalendarPublication["kind"] = "post") => cardTile({ platform, kind });
+  assert.deepEqual([picture("youtube"), picture("youtube", "profile-update"), picture("wordpress"), picture("Reddit", "reply")],
+    ["youtube", "youtube", "wordpress", "reddit"].map((logo) => `/design-system/logos/${logo}.svg`));
+  assert.deepEqual([picture("x"), picture("twitter"), picture("email"), picture("github", "pull-request"), picture("launchingnext-com", "directory-listing"), picture("")],
+    ["x", "x", "email", "docs", "web", "web"].map((tile) => `/design-system/calendar/${tile}.svg`));
+  // A platform the app has no logo for keeps the coloured tile Approvals draws.
+  const html = draw(t, [post("2035-01-15T09:00:00Z", { platform: "product-hunt", kind: "product-launch", title: "Launch day" })]);
+  assert.match(html, /<span aria-hidden="true" class="np-tile" data-tone="product-hunt"[^>]*>[^]*?<strong[^>]*>Launch day</);
+});
+
 type View = typeof import("../app/(console)/(workspace)/calendar/calendar-view");
 const campaigns = [{ id: "social", name: "Social & community" }];
-function draw(t: TestContext, publications: CalendarPublication[], more: { mode?: "week" | "month"; planned?: CalendarPublication[] } = {}) {
+type Shown = { mode?: "week" | "month"; planned?: CalendarPublication[]; week?: string; todays?: string[]; query?: string; campaign?: string };
+function draw(t: TestContext, publications: CalendarPublication[], more: Shown = {}) {
   stub(t, "../app/actions/workspace.ts", { updateCampaignPublicationAction: async () => ({}), updateAppLoginAction: async () => ({}) });
   stub(t, "../app/actions/tasks.ts", { answerBlockedTask: async () => ({}) });
   const { CalendarView } = fresh<View>(t, "../app/(console)/(workspace)/calendar/calendar-view.tsx");
   const calendar: PublicationCalendar = { publications, planned: more.planned ?? [], skipped: 0, truncated: false, unavailableCampaigns: [] };
-  return render(createElement(CalendarView, { mode: more.mode ?? "week", week: "2035-01-15", month: "2035-01", campaigns, calendar })).replaceAll("<!-- -->", "");
+  return render(createElement(SearchParamsContext.Provider, { value: new URLSearchParams(more.query) as never }, createElement(CalendarView, {
+    mode: more.mode ?? "week", week: more.week ?? "2035-01-15", month: "2035-01", todays: more.todays ?? ["2035-01-16"], campaigns, campaign: more.campaign, calendar,
+  }))).replaceAll("<!-- -->", "");
 }
 const part = (html: string, name: string) => html.split('<div class="cal-part"').find((piece) => piece.startsWith(` data-part="${name}"`)) ?? "";
 
@@ -140,11 +154,47 @@ test("the week board sets each card in its part of the day and says when a part 
   assert.match(part(html, "morning"), /9:00 AM<\/span><button[^>]*aria-label="Morning post · Scheduled · 9:00 AM · Social &amp; community"/);
   const afternoon = part(html, "afternoon");
   assert.match(afternoon, /2:00 PM<small> · 2 posts<\/small>/);
-  assert.match(afternoon, /class="cal-stack"[^>]*aria-label="2 posts at 2:00 PM"/);
+  // Both names are whole for a screen reader, and under the pointer, however few lines the card has for them.
+  assert.match(afternoon, /class="cal-stack"[^>]*aria-label="2 posts at 2:00 PM: First of two; Second of two"/);
+  assert.match(afternoon, /<span class="cal-card-line" title="First of two">/);
   assert.match(part(html, "evening"), /Nothing planned/);
   assert.doesNotMatch(afternoon, /Nothing planned/);
   assert.match(html, /<a[^>]*aria-current="page"[^>]*href="\/calendar\?week=2035-01-15"[^>]*>Week<\/a>/);
   assert.match(html, /href="\/calendar\?view=month&amp;month=2035-01"[^>]*>Month<\/a>/);
+});
+
+test("the small calendar and the Month switch agree on the month, and wait for the browser when it isn't sure", (t) => {
+  // Monday 29 January to Sunday 4 February, seen on 30 January, then on 2 February, then when it may be either month.
+  const month = (todays: string[]) => {
+    const html = draw(t, [], { week: "2035-01-29", todays });
+    const [, waiting, name] = /aria-label="Pick a week"( data-waiting="true")?>.*?<strong[^>]*>([^<]+)</.exec(html) ?? [];
+    return [Boolean(waiting), name, /view=month&amp;month=(\d{4}-\d{2})/.exec(html)?.[1]];
+  };
+  assert.deepEqual(month(["2035-01-30"]), [false, "January, 2035", "2035-01"]);
+  assert.deepEqual(month(["2035-02-02"]), [false, "February, 2035", "2035-02"]);
+  assert.equal(month(["2035-01-31", "2035-02-01"])[0], true);
+});
+
+test("the chat open beside the calendar, such as the one Add Event starts, stays open on other days", (t) => {
+  const links = (html: string) => [...html.matchAll(/href="(\/calendar[^"]*)"/g)].map(([, href]) => href.replaceAll("&amp;", "&"));
+  const open = links(draw(t, [], { query: "chat=new" }));
+  assert.ok(open.length > 30 && open.every((href) => href.endsWith("&chat=new")));
+  assert.ok(links(draw(t, [])).every((href) => !href.includes("chat")));
+});
+
+test("the row over the board on a phone names the days, leads to the ones beside them and counts what is hidden", (t) => {
+  const bar = (more: Shown) => {
+    const html = draw(t, [], more).split('<div class="cal-bar">')[1].split('<section class="cal-board"')[0];
+    return { name: /<strong[^>]*>([^<]*)</.exec(html)?.[1], links: [...html.matchAll(/href="\/calendar\?([^"]*)"/g)].map(([, query]) => query.replaceAll("&amp;", "&")), html };
+  };
+  const week = bar({ week: "2035-01-29" });
+  assert.equal(week.name, "Jan 29 – Feb 4");
+  assert.deepEqual(week.links, ["week=2035-01-22", "week=2035-01-29", "week=2035-02-05"]);
+  assert.match(week.html, />Filters<\/button>/);
+  const month = bar({ mode: "month", campaign: "seo" });
+  assert.equal(month.name, "January 2035");
+  assert.deepEqual(month.links, ["view=month&month=2034-12", "view=month&month=2035-01", "view=month&month=2035-02"]);
+  assert.match(month.html, />Filters<b><span class="sr-only">, <\/span>1<span class="sr-only"> in use<\/span><\/b><\/button>/);
 });
 
 test("the month board shows a day's first two cards, then counts the rest", (t) => {
@@ -210,7 +260,7 @@ test("the page reads only the days it shows, so what waits on the owner is never
   stub(t, "../app/actions/tasks.ts", { answerBlockedTask: async () => ({}) });
   const { default: CalendarPage } = fresh<{ default: ComponentType<{ searchParams: Promise<object> }> }>(t, "../app/(console)/(workspace)/calendar/page.tsx");
   const show = async (query: object) => {
-    const stream = await renderToReadableStream(createElement(CalendarPage, { searchParams: Promise.resolve(query) }));
+    const stream = await renderToReadableStream(routed(createElement(CalendarPage, { searchParams: Promise.resolve(query) })));
     await stream.allReady;
     return new Response(stream).text();
   };

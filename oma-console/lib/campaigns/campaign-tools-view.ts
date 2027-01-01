@@ -1,7 +1,7 @@
 import type { AppInventory } from "../apps/apps";
 import type { CampaignToolConnections, ElsewhereTool, IntegrationBinding, ToolIntegration } from "../server/agent/agent-workspace";
 import { externalMcpSetupPath } from "../settings/external-mcp";
-import { startNeeds, toolGroups, type MissingNeed, type StartNeed } from "./tool-groups";
+import { ownGroup, startNeeds, toolGroups, type MissingNeed, type StartNeed } from "./tool-groups";
 
 type Source = IntegrationBinding["source"] | "none";
 export type ToolSourceSelection = { source: "" | Exclude<Source, "external-mcp"> }
@@ -304,6 +304,11 @@ export function isAlternative(row: ToolIntegration, status: CampaignToolConnecti
   return toolGroups(status).some(({ rows }) => rows.some(({ id }) => id === row.id));
 }
 
+/** Whether a tool's row has to say that the owner can skip it: it is listed with the needed ones, and its step doesn't say so. */
+export function saysSkippable(row: ToolIntegration, status: CampaignToolConnections, step: ToolStep | undefined) {
+  return Boolean(step && !step.note.includes("skip it")) && toolGroups(status).some((group) => ownGroup(group) && group.rows[0].id === row.id);
+}
+
 /** Whether an app of OMA that the campaign can use is being installed or started on the owner's server right now. */
 export const appStarting = (row: ToolIntegration) => localAppPreview(row).state === "starting";
 
@@ -353,7 +358,7 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
     case "missing": return { note: `We set up ${name} on your own server.`, label: `Install ${name}`, href: apps("install") };
     case "stopped": return { note: `Your ${name} is stopped. Start it, then come back here.`, label: `Start ${name}`, href: apps("start") };
     case "starting": return { note: `${name} is starting. Check again in a moment.`, label: "Check again", check: true };
-    default: return { note: `${localReadiness[local.state]}.`, label: "Open Apps", href: "/connections/apps" };
+    default: return { note: localReadiness[local.state].replace(/\.?$/, "."), label: "Open Apps", href: "/connections/apps" };
   }
 }
 

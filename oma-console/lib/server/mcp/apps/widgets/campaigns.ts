@@ -154,36 +154,19 @@ const SCRIPT = String.raw`
       h("span", { class: "camp-tool-letter", title: O.platform(platform), text: O.platform(platform).slice(0, 1) });
   }
 
-  // ---- The card's foot: how far the board is, and who runs it.
+  // ---- The card's foot: how far its tasks are (campaign-task-groups.ts), and who runs it.
   var KANBAN_MESSAGES = { unconfigured: "No board configured", missing: "Board not found", ambiguous: "Board name matches multiple boards", unavailable: "Status unavailable" };
-  function kanbanEmpty(kanban) {
-    if (!O.isObject(kanban)) return false;
-    if (kanban.state !== "ready") return true;
-    var counts = O.isObject(kanban.counts) ? kanban.counts : {};
-    return !Object.keys(counts).some(function (key) { return counts[key] > 0; });
+  function tasksDone(counts) {
+    var tasks = taskGroups(counts), done = tasks.done, left = tasks.all - done;
+    if (!tasks.all) return "No tasks yet";
+    if (!done) return "No tasks done yet, " + left + " left";
+    if (left) return done + (done === 1 ? " task" : " tasks") + " done, " + left + " left";
+    return done === 1 ? "1 task done" : "All " + done + " tasks done";
   }
-  function taskBar(kanban, tone) {
+  function boardLine(kanban) {
     if (!O.isObject(kanban)) return null;
-    if (kanban.state !== "ready") return h("span", { class: "camp-note", text: KANBAN_MESSAGES[kanban.state] || "Status unavailable" });
-    var counts = O.isObject(kanban.counts) ? kanban.counts : {};
-    function count() {
-      var sum = 0;
-      for (var i = 0; i < arguments.length; i++) sum += O.num(counts[arguments[i]]) || 0;
-      return sum;
-    }
-    var named = ["done", "blocked", "running", "review"];
-    var other = Object.keys(counts).filter(function (stage) { return named.indexOf(stage) < 0; });
-    var parts = [
-      { label: "done", value: count("done") },
-      { label: "waiting on you", value: count("blocked") },
-      { label: "in progress", value: count("running", "review") },
-      { label: "to do", value: count.apply(null, other) }
-    ].filter(function (part) { return part.value > 0; });
-    if (!parts.length) return h("span", { class: "camp-note", text: "No tasks yet" });
-    var total = parts.reduce(function (sum, part) { return sum + part.value; }, 0);
-    return h("div", { class: "camp-bar", "data-tint": tone, role: "img",
-      "aria-label": parts.map(function (part) { return part.value + " " + part.label; }).join(", ") },
-      h("span", { style: "width: " + (count("done") / total * 100) + "%" }));
+    return h("strong", { text: kanban.state === "ready" ? tasksDone(O.isObject(kanban.counts) ? kanban.counts : {})
+      : KANBAN_MESSAGES[kanban.state] || "Status unavailable" });
   }
   function managing(team) {
     if (!team.length) return "OMA is running it";
@@ -261,13 +244,11 @@ const SCRIPT = String.raw`
           ])
         ]),
         h("div", { class: "camp-foot" }, [
-          running ? taskBar(campaign.kanban, tone) : null,
-          running
-            ? h("div", { class: "camp-foot-line" }, [h("span", { text: managing(team) }), openButton])
-            : h("div", { class: "camp-foot-line" }, [openButton, h("span", { class: "camp-foot-end" }, [
-              kanbanEmpty(campaign.kanban) ? taskBar(campaign.kanban, tone) : null,
-              h("span", { class: "cmp-status", text: status })
-            ])]),
+          h("div", { class: "camp-foot-line" }, [
+            h("p", { class: "camp-stands" }, [boardLine(campaign.kanban), running ? h("span", { text: managing(team) }) : null]),
+            running ? null : h("span", { class: "cmp-status", text: status }),
+            openButton
+          ]),
           h("div", { class: "camp-foot-line camp-more" }, [
             h("span", { class: "camp-meta" }, [
               meta ? h("span", { text: meta }) : null,
@@ -529,7 +510,7 @@ const SCRIPT = String.raw`
   function isPaused(campaign) { return ["Running", "Idea", "Being set up", "Setup incomplete"].indexOf(campaign.status) < 0; }
   function toolbar(campaigns) {
     var running = campaigns.filter(function (campaign) { return campaign.status === "Running"; }).length;
-    var tabs = [["all", "My campaign", campaigns.length], ["running", "Running", running], ["paused", "Paused", campaigns.filter(isPaused).length]];
+    var tabs = [["all", "My campaigns", campaigns.length], ["running", "Running", running], ["paused", "Paused", campaigns.filter(isPaused).length]];
     var input = h("input", { type: "search", placeholder: "Search…", value: query, "aria-label": "Search campaigns" });
     input.addEventListener("input", function () {
       query = input.value;
@@ -608,7 +589,7 @@ const CSS = String.raw`
 
 /* The page */
 .camp-page {
-  --camp-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
+  --camp-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
   box-sizing: border-box; display: flex; flex-direction: column; width: 100%; color: #191919;
   line-height: normal;
 }
@@ -623,10 +604,10 @@ const CSS = String.raw`
 .camp-title p { margin: 0; color: #6e6e74; font-size: 16px; font-weight: 400; line-height: 20px; }
 .camp-page .camp-new-button {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 0;
-  border-radius: 8px; background: var(--camp-ink-button); color: #fff; font-size: 16px; font-weight: 500; line-height: 22.2px;
-  text-decoration: none; filter: drop-shadow(0 3px 4px #1f334038); cursor: pointer;
+  border-radius: 8px; background: #000; box-shadow: var(--camp-bevel); color: #fff; font-size: 16px; font-weight: 500; line-height: 22.2px;
+  text-decoration: none; cursor: pointer;
 }
-.camp-page .camp-new-button:hover:not(:disabled) { background: var(--camp-ink-button); color: #fff; filter: drop-shadow(0 3px 4px #1f334038) brightness(1.15); }
+.camp-page .camp-new-button:hover:not(:disabled) { background: #262422; color: #fff; }
 .camp-new-button svg { width: 16px; height: 16px; }
 
 .camp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
@@ -714,13 +695,12 @@ const CSS = String.raw`
 .camp-mascots { display: inline-flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
 .camp-mascots img { width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 2px 2px #1b1b2224); }
 .camp-mascots img + img { margin-left: -5px; }
-.camp-crew, .camp-note { color: #6e6e73; font-size: 12px; }
+.camp-crew { color: #6e6e73; font-size: 12px; }
 
 .camp-foot { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 24px; }
 .camp-foot-line { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; color: #6e6e73; font-size: 12px; }
-.camp-foot-end { display: inline-flex; align-items: center; gap: 10px; }
-.camp-bar { height: 4px; overflow: hidden; border-radius: 999px; background: #efece6; }
-.camp-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--harbor-dot, #3f9a5c); }
+.camp-stands { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; margin: 0; line-height: 16px; text-wrap: pretty; }
+.camp-stands strong { color: #191919; font-size: 13px; font-weight: 500; }
 .camp-page .camp-go {
   display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; color: #191919;
   font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
@@ -745,7 +725,7 @@ const CSS = String.raw`
   text-align: center; text-decoration: none; cursor: pointer;
 }
 .camp-page .camp-new:hover:not(:disabled) { color: #191919; background: #f6f5f2; }
-.camp-new-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--camp-ink-button); color: #fff; }
+.camp-new-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: #000; box-shadow: var(--camp-bevel); color: #fff; }
 .camp-new-icon svg { width: 20px; height: 20px; }
 .camp-new-label { font-weight: 500; }
 .camp-new-hint { padding: 0 20px; color: #6e6e74; font-size: 14px; }

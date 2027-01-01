@@ -1,4 +1,8 @@
-/** Verifies that a draft's editor takes the screen beside its chat: no sidebar, and a chat that can't be closed or expanded. */
+/**
+ * Verifies the frame around the pages: a draft's editor takes the screen beside its chat, with no sidebar and a chat that
+ * can't be closed or expanded, the sidebar's foot has Need help? and the account, each with a menu, and a folded chat
+ * leaves its launcher.
+ */
 
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
@@ -65,4 +69,19 @@ test("a draft's editor has no sidebar, and its chat is open and can't be closed 
   assert.match(campaign, /<nav class="rail" aria-label="Main">/);
   assert.match(campaign, /class="rail-handle"/);
   assert.match(campaign, /close=true expand=true/, "every other page keeps the chat's close and full screen");
+});
+
+test("Need help? and the account are rows that open a menu, closed until the person presses them", () => {
+  const foot = shell("/campaigns/launch").split("rail-foot")[1];
+  const rows = foot.match(/<button type="button" class="rail-item" aria-expanded="false" aria-haspopup="menu" title="[^"]*"/g);
+  assert.deepEqual(rows?.map((row) => /title="([^"]*)"/.exec(row)?.[1]), ["Need help?", "owner@example.com"]);
+  assert.doesNotMatch(foot, /role="menu"|github\.com/, "Need help? no longer goes straight to an empty GitHub issue");
+});
+
+test("a folded chat leaves a launcher that says what it's for at the top of the page, and keeps its name", () => {
+  const launcher = /<button[^>]*class="workbench-chat-fold"[^>]*>.*?<\/button>/.exec(shell("/campaigns/launch", true))?.[0] ?? "";
+  assert.match(launcher, /aria-label="Open chat"/);
+  assert.match(launcher, /Ask OMA.*Plan, write or check anything/);
+  assert.doesNotMatch(launcher, /data-small/);
+  assert.doesNotMatch(shell("/campaigns/launch"), /workbench-chat-fold/, "no launcher beside an open chat");
 });

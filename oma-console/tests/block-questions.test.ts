@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { appName, asksForFiles, fileAsk, formAnswer, formProblem, maxQuestionFiles, settingsAnswer, skippedForm, withFileAsk, withProposed,
+import { appName, asksFirst, asksForFiles, fileAsk, formAnswer, formProblem, maxQuestionFiles, settingsAnswer, skippedForm, withFileAsk, withProposed,
   type BlockQuestion } from "../lib/publications/block-questions";
 import type { AppConfig } from "../lib/apps/apps";
 import { taskDetail } from "../lib/campaigns/tasks";
@@ -23,6 +23,14 @@ test("a blocked task's form needs its required answers and real links, and reads
     "May we publish it?: Yes",
     "Changelog link: skipped"].join("\n"));
   assert.match(skippedForm, /skipped these questions/);
+});
+
+test("a card's words match its form's first question whatever their case, spaces and end marks", () => {
+  for (const words of ["What did you ship this week?", "what did  you ship\nthis week", "What did you ship this week…"]) assert.equal(asksFirst(words, intake), true);
+  assert.equal(asksFirst("What doesn’t work yet?", [{ ...intake[0], label: "What doesn't work yet" }]), true, "a curly quote is the same quote");
+  assert.equal(asksFirst("One private number", intake), false, "only the first question stands right under the title");
+  assert.equal(asksFirst("What did you ship this month?", intake), false);
+  assert.equal(asksFirst("What did you ship this week?", []), false, "with no form, the title is the question");
 });
 
 test("a files question takes uploaded files, a link or both, and names the folder once and each file inside it", () => {

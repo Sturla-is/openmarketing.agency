@@ -9,12 +9,19 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Maximize2, X } from "lucide-react";
 import { useId, useState } from "react";
 
-import { agents as mascots } from "@/components/design-system";
+import { InstructionReaders, StarterRules } from "@/components/campaigns/instructions-parts";
 import { flowAgents } from "@/lib/campaigns/campaign-plan";
 import type { GuidedCampaign } from "@/lib/onboarding/first-campaign";
-import { hasRule, starterRules, toggleRule } from "@/lib/onboarding/starter-rules";
+import { starterRules } from "@/lib/onboarding/starter-rules";
 
 import { Stepper } from "./steps";
+
+/** The campaign's agents by their role and the character each wears everywhere, the lead first. */
+function readers({ team, agentIds, orchestrator }: GuidedCampaign) {
+  const faces = flowAgents(agentIds, orchestrator);
+  return [...team.filter(({ id }) => id === orchestrator), ...team.filter(({ id }) => id !== orchestrator)]
+    .map(({ id, role }) => ({ name: role, mascot: faces[id.slice(id.indexOf("__") + 2)]?.mascot ?? "stone" as const }));
+}
 
 /** The numbered page. A hidden copy of the text wraps the way the box does, so each number stands at its own line. */
 function Lines({ id, text, tall, onChange }: { id: string; text: string; tall?: boolean; onChange?: (text: string) => void }) {
@@ -76,43 +83,11 @@ export function InstructionsStep({ campaign, text, maxLength = 4000, done, onCha
             </div>
             <Lines id={id} text={text} onChange={done ? undefined : onChange} />
           </div>
-          {!done && (
-            <div className="fc-starters" role="group" aria-label="Rules to add">
-              <span aria-hidden="true">Tap to add</span>
-              {starterRules(campaign).map((rule) => {
-                const next = toggleRule(text, rule);
-                return (
-                  <button key={rule} type="button" className="fc-answer" aria-pressed={hasRule(text, rule)}
-                    disabled={next.length > maxLength && next.length > text.length} onClick={() => onChange(next)}>{rule}</button>
-                );
-              })}
-            </div>
-          )}
+          {!done && <StarterRules rules={starterRules(campaign)} text={text} maxLength={maxLength} onChange={onChange} />}
           {!done && <p className="fc-secrets" id={`${id}-help`}>Don’t put passwords, API keys or other secrets here. You connect tools in the next step.</p>}
-          <Readers campaign={campaign} />
+          <InstructionReaders team={readers(campaign)} />
         </section>
       )}
     </>
-  );
-}
-
-const names = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
-/** The team's faces, and who reads the rules in what order. */
-function Readers({ campaign: { team, agentIds, orchestrator } }: { campaign: GuidedCampaign }) {
-  const faces = flowAgents(agentIds, orchestrator);
-  const lead = team.filter(({ id }) => id === orchestrator);
-  const rest = team.filter(({ id }) => id !== orchestrator);
-  return (
-    <div className="fc-readers">
-      <span aria-hidden="true">
-        {[...lead, ...rest].map(({ id }) => {
-          const mascot = faces[id.slice(id.indexOf("__") + 2)]?.mascot ?? "stone";
-          // eslint-disable-next-line @next/next/no-img-element -- the agent's mascot from public/
-          return <span key={id}><img src={mascots[mascot].src ?? undefined} alt="" /></span>;
-        })}
-      </span>
-      <p>{rest.length ? `The team lead reads this first, then updates ${names.format(rest.map(({ role }) => role))}.` : "The team lead reads this and works to it."}</p>
-    </div>
   );
 }

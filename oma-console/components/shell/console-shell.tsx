@@ -5,13 +5,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CircleAlert, CircleArrowUp, LogOut, Menu, MessageSquare, PanelLeft, X } from "lucide-react";
+import { CircleAlert, CircleArrowUp, Menu, MessageSquare, PanelLeft, X } from "lucide-react";
 
-import { logoutAction } from "@/app/actions/auth";
 import { PreviewModal } from "@/components/publications/preview-modal";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AskOmaContext, ChatEditingContext, ChatScopeContext, StartChatContext, type AskOma, type ChatEditing, type StartChat } from "@/components/chat/ask-oma";
-import { CampaignChatContext, type CampaignChat, type ChatAbout } from "@/components/chat/campaign-chat-context";
+import { CampaignChatContext, ChatFocusContext, type CampaignChat, type ChatAbout } from "@/components/chat/campaign-chat-context";
 import { ChatErrorToastContext } from "@/components/chat/chat-error-toast";
 import { Cushion, objects, Sea } from "@/components/design-system";
 import { OmaIcon, type OmaIconName } from "@/components/shared/oma-icons";
@@ -20,10 +19,13 @@ import { ChatSkeleton } from "@/components/shared/skeleton-parts";
 import { SectionIcon } from "@/components/settings/section-icon";
 import { UpdatePrompt } from "@/components/settings/update-prompt";
 import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
+import { RailAccount, RailHelp } from "@/components/shell/rail-menus";
 import { useApprovalsWaiting } from "@/components/shell/use-approvals-waiting";
+import { useScrolled } from "@/components/shell/use-scrolled";
 import { useOmaUpdate } from "@/components/settings/use-oma-update";
 import { chatMinimizedCookieValue, chatPageHref, chatPagePath } from "@/lib/chat/chat-panel";
-import { helpIssueUrl, isDraftEditorPath } from "@/lib/shared/console-links";
+import { pageRequests } from "@/lib/chat/page-requests";
+import { isDraftEditorPath } from "@/lib/shared/console-links";
 import { greetingName } from "@/lib/onboarding/greeting-name";
 import type { SectionId } from "@/lib/settings/settings-sections";
 import { railDestinationOf, railGroups, railOpenCookieValue, type RailId } from "@/lib/shared/console-rail";
@@ -46,36 +48,6 @@ function RailGlyph({ id, waiting }: { id: RailId; waiting?: boolean }) {
   if (id === "connections" || id === "server" || id === "settings") return <SectionIcon id={id} />;
   // Approvals wears its red dot only while a draft, a reply or a blocker waits there.
   return <OmaIcon name={id === "approvals" && !waiting ? "railApprovalsQuiet" : drawn[id]} />;
-}
-
-/** The account row: a round initial and the person's name; it opens a small menu with their email and Sign out. */
-function RailAccount({ email }: { email: string }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", escape); };
-  }, [open]);
-  const name = greetingName(email) ?? email;
-  return (
-    <div className="rail-account" ref={box}>
-      <button type="button" className="rail-item" aria-expanded={open} aria-haspopup="menu" title={email}
-        onClick={() => setOpen(!open)}>
-        <span className="rail-icon"><span className="rail-avatar" aria-hidden="true">{email[0].toUpperCase()}</span></span>
-        <span className="rail-label">{name}</span>
-      </button>
-      {open && <div className="rail-menu" role="menu">
-        <p><b>{name}</b><span>{email}</span></p>
-        <form action={logoutAction}>
-          <button type="submit" role="menuitem"><LogOut size={16} aria-hidden="true" />Sign out</button>
-        </form>
-      </div>}
-    </div>
-  );
 }
 
 type ConsoleProps = {
@@ -143,8 +115,9 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   }
   const chatPage = pathname === chatPagePath;
   const [topic, setTopic] = useState<ChatAbout>();
-  // Counts each time the person opens the chat on this page, which moves the cursor to its box.
-  const [opened, setOpened] = useState({ pathname, times: 0 });
+  // Counts each time the person opens the chat on this page, which moves the cursor to its box. Coming to a new chat on
+  // the chat's own page, from a page with a frame of its own, is the first time.
+  const [opened, setOpened] = useState({ pathname, times: chatPage && chatRequest === "new" ? 1 : 0 });
   const focusChat = useCallback((on: string) => setOpened(({ times }) => ({ pathname: on, times: times + 1 })), []);
   const [seenRequest, setSeenRequest] = useState(chatRequest);
   if (chatRequest !== seenRequest) {
@@ -161,6 +134,8 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   const chatOpen = hasConversation && (mobilePane?.pathname === pathname ? mobilePane.chat : Boolean(chatLinked) || chatPage);
   // The chat page is the chat, so it can't be folded away there.
   const folded = minimized && !chatPage && !editor;
+  // The launcher of a folded chat makes itself small once the page is scrolled down, so it covers as little as it can.
+  const scrolled = useScrolled();
 
   function fold(next: boolean) {
     setMinimized(next);
@@ -203,6 +178,14 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
     if (about && window.location.pathname + window.location.search === url.pathname + url.search) return;
     startTransition(() => router.replace(url.pathname + url.search, { scroll: false }));
   }, [router, focusChat]);
+  // "Ask OMA" under Need help?: the chat beside the page, or Home's own, with the cursor in its box.
+  const askedInDrawer = useRef(false);
+  function askOma() {
+    askedInDrawer.current = navigationPath === pathname;
+    setNavigationPath(undefined);
+    if (chatPage) focusChat(pathname);
+    else startChat();
+  }
   // What the page says the chat is about, such as the campaign on its own page.
   const [scope, setScope] = useState<string>();
   // What an editor beside the chat works on, such as a post's caption, while the editor is open.
@@ -210,10 +193,10 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   const chatContext = useMemo<CampaignChat>(() => ({
     ...sideChat, about: about ?? topic, scope, editing,
     side: chatPage ? { mode: "page", name } : {
-      mode: "panel", focus: !folded && opened.pathname === pathname ? opened.times : undefined, page: scope ?? active?.label, name, expandHref,
+      mode: "panel", page: scope ?? active?.label, requests: scope || !active ? undefined : pageRequests[active.id], name, expandHref,
       ...(!editor && { close: () => { setMinimized(true); document.cookie = chatMinimizedCookieValue(true); } }),
     },
-  }), [chatPage, editor, name, active?.label, expandHref, about, topic, scope, editing, folded, opened, pathname]);
+  }), [chatPage, editor, name, active, expandHref, about, topic, scope, editing]);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1001px)");
@@ -260,10 +243,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
             <span className="rail-icon"><CircleArrowUp size={22} strokeWidth={1.6} aria-hidden="true" /></span>
             <span className="rail-label">{update.updating ? "Updating OMA…" : "Update OMA"}</span>
           </Link>}
-          {/* Need help? opens a new issue on OMA's GitHub repository, in a new tab. */}
-          <a className="rail-item" href={helpIssueUrl} target="_blank" rel="noreferrer" title="Need help? Open a GitHub issue">
-            <span className="rail-icon"><OmaIcon name="railHelp" /></span><span className="rail-label">Need help?</span>
-          </a>
+          <RailHelp onAsk={hasConversation ? askOma : undefined} />
           {email && <RailAccount email={email} />}
         </div>
       </>
@@ -294,7 +274,13 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
                   <Menu aria-hidden="true" />
                 </button>
               </SheetTrigger>
-              <SheetContent side="left" className="workbench-drawer">
+              <SheetContent side="left" className="workbench-drawer" onCloseAutoFocus={(event) => {
+                // After "Ask OMA" the cursor goes to the chat's box, not back to the button that opened the drawer.
+                if (!askedInDrawer.current) return;
+                event.preventDefault();
+                focusChat(pathname);
+                askedInDrawer.current = false;
+              }}>
                 <SheetTitle className="sr-only">Console navigation</SheetTitle>
                 <SheetDescription className="sr-only">Choose a workspace page.</SheetDescription>
                 <nav className="rail rail-open" aria-label="Main">
@@ -323,7 +309,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
           {hasConversation && <aside id="workspace-conversation" className="workbench-chat" aria-label="Workspace conversation">
             {/* Desktop only, while the chat is folded away: the launcher that brings it back. The chat stays mounted. */}
             {!chatPage && !editor && minimized && <button type="button" className="workbench-chat-fold" aria-controls="workspace-conversation-body"
-              aria-expanded={false} aria-label="Open chat" title="Open chat" onClick={() => fold(false)}>
+              data-small={scrolled || undefined} aria-expanded={false} aria-label="Open chat" title="Open chat" onClick={() => fold(false)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a decorative object from public/ */}
               <img src={objects.askOma.src ?? undefined} alt="" className="workbench-chat-launcher-art" />
               <span className="workbench-chat-launcher-copy" aria-hidden="true">
@@ -331,7 +317,9 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
               </span>
             </button>}
             <div id="workspace-conversation-body" className="workbench-chat-body">
-              <CampaignChatContext.Provider value={chatContext}>{starting ? <ChatSkeleton /> : conversation}</CampaignChatContext.Provider>
+              <CampaignChatContext.Provider value={chatContext}>
+                <ChatFocusContext.Provider value={!folded && opened.pathname === pathname ? opened.times : undefined}>
+                  {starting ? <ChatSkeleton /> : conversation}</ChatFocusContext.Provider></CampaignChatContext.Provider>
             </div>
           </aside>}
         </main>

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { boardStatus } from "../app/(console)/(workspace)/calendar/calendar-board";
 import {
-  miniMonth, modeParam, monthGrid, monthParam, shiftMonth, weekGrid, weekOfMonth, weekParam,
+  datesNow, miniMonth, modeParam, monthGrid, monthOfDays, monthParam, runName, shiftMonth, shiftWeek, weekGrid, weekOfMonth, weekParam,
 } from "../app/(console)/(workspace)/calendar/calendar-range";
 import { changeCampaignPublicationSchedule, loadPublicationCalendar, updatePlannedPost } from "../lib/server/publications/agent-publications";
 
@@ -27,11 +27,35 @@ test("the week view shows seven days from the picked day and reads a day either 
   assert.equal(grid.end, "2035-01-16T00:00:00.000Z");
 });
 
+test("seven days are named by their ends, and the seven before and after them go by their first", () => {
+  assert.deepEqual([runName(weekGrid("2027-01-04").days), runName(weekGrid("2026-12-28").days)], ["Jan 4 – 10", "Dec 28 – Jan 3"]);
+  assert.deepEqual([shiftWeek("2026-12-28", 1), shiftWeek("2027-01-04", -1)], ["2027-01-04", "2026-12-28"]);
+});
+
 test("the mini month runs whole Monday-first weeks from the one holding the 1st", () => {
   const weeks = miniMonth("2035-02");
   assert.equal(weeks[0][0], "2035-01-29");
   assert.equal(weeks.at(-1)?.at(-1), "2035-03-04");
   assert.ok(weeks.every((week) => week.length === 7));
+});
+
+test("a week over two months is shown under today's month, else the one most of it is in", () => {
+  // Monday 29 January to Sunday 4 February 2035: four of the days, and the middle one, are in February.
+  const { days } = weekGrid("2035-01-29");
+  assert.equal(monthOfDays(days, ["2035-01-30"]), "2035-01", "today is in January");
+  assert.equal(monthOfDays(days, ["2035-02-02"]), "2035-02", "today is in February");
+  assert.equal(monthOfDays(days, ["2035-06-14"]), "2035-02", "today is another time");
+  assert.equal(monthOfDays(weekGrid("2035-01-08").days, ["2035-06-14"]), "2035-01");
+});
+
+test("the month waits for the browser only while the time zones disagree on it", () => {
+  // At 06:58 UTC on the 1st it is still the 31st in the far west; at 11:00 UTC the far east is a day ahead of both.
+  assert.deepEqual(datesNow(new Date("2035-02-01T06:58:00Z")), ["2035-01-31", "2035-02-01"]);
+  assert.deepEqual(datesNow(new Date("2035-02-01T11:00:00Z")), ["2035-01-31", "2035-02-01", "2035-02-02"]);
+  const { days } = weekGrid("2035-01-29");
+  assert.equal(monthOfDays(days, datesNow(new Date("2035-02-01T06:58:00Z"))), null);
+  assert.equal(monthOfDays(days, datesNow(new Date("2035-02-02T14:00:00Z"))), "2035-02", "the 2nd or the 3rd: both are in February");
+  assert.equal(monthOfDays(weekGrid("2035-02-05").days, datesNow(new Date("2035-02-01T06:58:00Z"))), "2035-02", "today is on neither side");
 });
 
 test("the month view shows its whole weeks and reads a day either side", () => {

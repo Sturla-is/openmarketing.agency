@@ -1,24 +1,24 @@
 /**
  * What a campaign does, as the Plan tab's "What it does": its goal, its main loop on the cards the setup chat showed
- * before it started, then how the loop comes back round. When the drawing first scrolls into view each card lights in
- * turn and each line as the work passes it; then it rests. Opening a card shows the part of the plan it stands for.
+ * before it started, then how it starts again. When the drawing first scrolls into view each card lights in turn and
+ * each line as the work passes it, for a few seconds; then it rests. Opening a card shows the part of the plan it stands for.
  */
 
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-import { Pause, Play, RotateCcw, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactElement } from "react";
+import { Flag, X } from "lucide-react";
 
 import { agentOf, PlanGraph, toolOf, usePlanLayout, useRoom, type PlanDrawing } from "@/components/campaigns/plan/plan-graph";
 import { MarkdownInline } from "@/components/documents/workspace-document";
 import type { PlanStep } from "@/lib/campaigns/campaign-plan";
 import { approvalsPath, campaignToolsPath } from "@/lib/shared/console-links";
-import { GRAPH_WIDTH, graphWidth, isApproval, loopStart, PERSON, planTimeline, stepTools, type PlanFlowStep } from "@/lib/campaigns/plan-flow";
+import { afterLast, GRAPH_WIDTH, graphWidth, isApproval, loopStart, planTimeline, stepTools, type PlanFlowStep } from "@/lib/campaigns/plan-flow";
 
-type State = "still" | "armed" | "playing" | "paused";
-type Run = "waiting" | "playing" | "paused" | "done";
+type State = "still" | "armed" | "playing";
+type Run = "waiting" | "playing" | "done";
 
 const calmQuery = "(prefers-reduced-motion: reduce)";
 function subscribeCalm(change: () => void) {
@@ -108,14 +108,11 @@ function StepDialog({ campaignId, step, plan, items, children }: {
   );
 }
 
-export function PlanFlowView({ campaignId, plan, items, heading, intro }: {
+export function PlanFlowView({ campaignId, plan, items }: {
   campaignId: string;
   plan: PlanDrawing;
   /** The plan's own steps, which an opened card quotes by number. */
   items: PlanStep[];
-  /** The section's title, and the line under it. */
-  heading: string;
-  intro?: ReactNode;
 }) {
   const { flow, agents } = plan;
   const { ref, width } = useRoom({ width: GRAPH_WIDTH, height: 0 });
@@ -123,9 +120,8 @@ export function PlanFlowView({ campaignId, plan, items, heading, intro }: {
   const timeline = useMemo(() => planTimeline(layout), [layout]);
   // People who ask for less motion, and the server render, get the finished picture.
   const calm = useSyncExternalStore(subscribeCalm, () => window.matchMedia(calmQuery).matches, () => true);
-  const [phase, setPhase] = useState<Run>("waiting");
-  const state: State = calm || phase === "done" ? "still" : phase === "waiting" ? "armed" : phase;
-  const [run, setRun] = useState(0);
+  const [run, setRun] = useState<Run>("waiting");
+  const state: State = calm || run === "done" ? "still" : run === "waiting" ? "armed" : run;
   const title = useId();
 
   // Wait until the drawing is well on screen, then run once.
@@ -135,38 +131,17 @@ export function PlanFlowView({ campaignId, plan, items, heading, intro }: {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      setPhase((current) => (current === "waiting" ? "playing" : current));
+      setRun((now) => now === "waiting" ? "playing" : now);
     }, { rootMargin: "0px 0px -30% 0px" });
     observer.observe(element);
     return () => observer.disconnect();
   }, [ref, calm]);
 
-  // Pausing freezes the CSS run where it is; the run ends when the last card has had its turn.
-  function toggle() {
-    if (state === "playing") setPhase("paused");
-    else {
-      if (state === "still") setRun((count) => count + 1);
-      setPhase("playing");
-    }
-  }
-
-  const again = flow.steps[loopStart(flow)];
-  const back = flow.loop && `${flow.loop} brings the work back to ${again.title}, with ${again.agent === PERSON ? "you" : agentOf(again, agents).label}.`;
-
   return (
     <section className="pf" data-state={state} aria-labelledby={title}>
       <div className="pf-head">
-        <div className="pf-head-text">
-          <h2 id={title}>{heading}</h2>
-          {intro && <p>{intro}</p>}
-        </div>
-        {!calm && (
-          <button type="button" className="pf-play" onClick={toggle}>
-            {state === "playing" ? <><Pause size={14} aria-hidden="true" />Pause</>
-              : state === "still" ? <><RotateCcw size={14} aria-hidden="true" />Replay</>
-                : <><Play size={14} aria-hidden="true" />Play</>}
-          </button>
-        )}
+        <h2 id={title}>What it does</h2>
+        <p>Open a step to see that part of the plan.</p>
       </div>
       <div className="pf-goal">
         <GoalIcon />
@@ -175,19 +150,16 @@ export function PlanFlowView({ campaignId, plan, items, heading, intro }: {
       </div>
       <div className="pf-board">
         <div ref={ref}>
-          {/* A replay draws it anew, which starts every animation over. */}
-          <PlanGraph key={run} plan={plan} layout={layout} scale={Math.min(1, width / layout.width)} live={{
-            timeline, onEnd: () => setPhase("done"),
+          <PlanGraph plan={plan} layout={layout} scale={Math.min(1, width / layout.width)} live={{
+            timeline, onEnd: () => setRun("done"),
             open: (step, card) => <StepDialog campaignId={campaignId} step={step} plan={plan} items={items}>{card}</StepDialog>,
           }} />
         </div>
       </div>
-      {back && (
-        <div className="pf-back">
-          <LoopIcon />
-          <p>{back}</p>
-        </div>
-      )}
+      <div className="pf-back">
+        {flow.loop ? <LoopIcon /> : <Flag size={18} strokeWidth={1.5} aria-hidden="true" />}
+        <p>{afterLast(flow, agentOf(flow.steps[loopStart(flow)], agents).label)}</p>
+      </div>
     </section>
   );
 }

@@ -6,6 +6,7 @@
 "use client";
 
 import { Check, ChevronLeft, Crown, Info, Plus } from "lucide-react";
+import Link from "next/link";
 import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
 import { agents as mascots, Cushion, HarborWord, type AgentName } from "@/components/design-system";
@@ -17,6 +18,7 @@ import { campaignTone } from "@/lib/campaigns/campaign-tone";
 import { guideSteps, type GuidedCampaign, type GuideStep, type Idea } from "@/lib/onboarding/first-campaign";
 import { runningTurns } from "@/lib/onboarding/running-turns";
 import type { CampaignProgressSnapshot } from "@/lib/server/campaigns/campaign-progress";
+import { approvalPath, approvalsPath } from "@/lib/shared/console-links";
 
 import { campaignWord } from "../campaign-look";
 
@@ -214,17 +216,24 @@ export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
 /** The campaign started: its team on its colour, who is on it now and who is next, and when the owner is needed. */
 export function RunningStep({ campaign }: { campaign: GuidedCampaign }) {
   const feed = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaign.id)}/progress`, 0);
+  const publications = feed?.data?.publications;
   // A look that failed keeps what the one before it saw; without any, nobody can tell who is at work.
-  return <RunningCard campaign={campaign} board={feed?.data?.board ?? (feed?.error ? { state: "unavailable" } : undefined)} />;
+  return <RunningCard campaign={campaign} board={feed?.data?.board ?? (feed?.error ? { state: "unavailable" } : undefined)}
+    waiting={publications?.state === "ready" ? publications.waiting : undefined} />;
 }
 
-export function RunningCard({ campaign, board }: {
+export function RunningCard({ campaign, board, waiting = [] }: {
   campaign: GuidedCampaign;
   /** The campaign's tasks as last read; none until the first look. */
   board?: CampaignProgressSnapshot["board"];
+  /** The IDs of its drafts that wait for the owner's OK. */
+  waiting?: string[];
 }) {
-  const { name, plan, team, agentIds, orchestrator, approves } = campaign;
+  const { id, name, plan, team, agentIds, orchestrator, approves, control } = campaign;
   const draftsBy = useDraftsBy();
+  // In Control mode its work is paused, and the owner goes through what it made in their own time.
+  const drafts = approves && !control ? waiting.length : 0;
+  const ready = drafts === 1 ? "1 draft is ready" : `${drafts} drafts are ready`;
   const word = campaignWord(name, campaign.description);
   const tone = campaignTone(campaign);
   const agents = flowAgents(agentIds, orchestrator);
@@ -244,9 +253,9 @@ export function RunningCard({ campaign, board }: {
       </div>
       <div className="fc-running-head">
         <strong>{name} is <span>running<i aria-hidden="true"><Check size={12} strokeWidth={3.2} /></i></span></strong>
-        <p>{approves ? `The first drafts come to Approvals ${draftsBy}.` : "Your team is on it now."}</p>
+        <p>{drafts ? `${ready} for you.` : approves ? `The first drafts come to Approvals ${draftsBy}.` : "Your team is on it now."}</p>
       </div>
-      {turns.length > 0 && (
+      {(turns.length > 0 || drafts > 0) && (
         <ol className="fc-running-turns">
           {turns.map(({ agent, text, state }) => (
             <li key={agent} data-state={state.toLowerCase()}>
@@ -256,7 +265,16 @@ export function RunningCard({ campaign, board }: {
               <span>{text}</span>
             </li>
           ))}
-          {approves && (
+          {drafts > 0 ? (
+            <li data-you="">
+              <span className="fc-running-face">You</span>
+              <b>{ready}</b>
+              <Cushion asChild size="xs" tone="white">
+                <Link href={drafts === 1 ? approvalPath(id, waiting[0]) : approvalsPath(id)}>Review</Link>
+              </Cushion>
+              <span>Nothing goes out until you approve {drafts === 1 ? "it" : "them"}.</span>
+            </li>
+          ) : approves && (
             <li data-you="">
               <span className="fc-running-face">You</span>
               <b>Approve the drafts</b>

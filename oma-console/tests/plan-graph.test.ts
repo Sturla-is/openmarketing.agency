@@ -65,11 +65,11 @@ test("how often it comes round is what the loop says, or else how often its firs
 test("the chat draws each step as a card, says which tool is still to connect, and opens the whole plan", () => {
   const show = (unconnected?: string[]) => renderToStaticMarkup(createElement(PlanWindow, { name: "Listings", plan: { flow: social, agents: {}, tools: {}, unconnected } }))
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;|\s+/g, " ").replace(/ +/g, " ").trim();
-  assert.match(show(), /^8 steps · repeats weekly Material Now Material in a line\. W Writer First Ideas Next Ideas in a line\. O Orchestrator Weekly Scripts Next /);
+  assert.match(show(), /^8 steps · repeats weekly Material Now Material in a line\. Writer First Ideas Next Ideas in a line\. Orchestrator Weekly Scripts Next /);
   assert.match(show(), /You You approve In Approvals · nothing goes out Approve Ask for changes Posting Next /);
   assert.match(show(), /Drafts Approved Your notes Next week Open full plan · 8 steps$/);
   assert.doesNotMatch(show(), /Connect in step 4/);
-  assert.match(show(["youtube"]), /Posting in a line\. Connect in step 4 W Writer On approval/);
+  assert.match(show(["youtube"]), /Posting in a line\. Connect in step 4 Writer On approval/);
 });
 
 /** The design draws it at this size in the chat. */

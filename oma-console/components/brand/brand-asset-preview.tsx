@@ -1,3 +1,5 @@
+/** One file on a card: a picture, a typeface as a sample of itself, or a line when it can't be shown. */
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -23,7 +25,7 @@ export function BrandAssetPreview({ url, label, kind }: { url?: string; label: s
   if (!url || !kind || failed) return (
     <div className="record-asset-preview record-asset-unavailable">
       <FileImage size={26} aria-hidden="true" />
-      <span>{failed ? "Preview unavailable" : "No inline preview"}</span>
+      <span>This file can’t be shown here.</span>
     </div>
   );
   if (kind === "font") return (

@@ -66,7 +66,9 @@ test("a signed-in owner reads and starts updates; nobody else reaches the host",
   const refused = await ask({ action: "apply", version: "1.2.4" });
   assert.equal(refused.status, 409);
   assert.doesNotMatch(await refused.text(), /aaaa/);
-  assert.equal(await readUpdates(), null);
+  assert.deepEqual(await readUpdates(), { initial: null, unsupported: false });
+  answer.status = 404;
+  assert.deepEqual(await readUpdates(), { initial: null, unsupported: true }, "an older host, or a source checkout, has no updates to offer");
 });
 
 test("a signed-out request gets the route's own 401, not the sign-in page", async () => {
@@ -81,13 +83,15 @@ test("only a started update is counted", () => {
 });
 
 test("the page shows the offer, the running update, its failure and a host that can't answer", () => {
-  const page = (initial: UpdateStatus | null) => renderToStaticMarkup(createElement(UpdateSettings, { initial }));
+  const page = (initial: UpdateStatus | null, rest: { unsupported?: boolean; release?: string } = {}) => renderToStaticMarkup(createElement(UpdateSettings, { initial, ...rest }));
+  // Each command stands in a box of its own, with when to use it.
+  const commands = (html: string) => [...html.matchAll(/<figure class="code-block"><figcaption><span>([^<]+)<\/span>.*?<code>([^<]+)<\/code>/g)].map(([, when, command]) => [when, command]);
   assert.match(page(ready), /OMA 1\.2\.4 is available[\s\S]*releases\/tag\/v1\.2\.4[\s\S]*Update to 1\.2\.4/);
   // The server doesn't know the reader's time zone, so it names its own; the browser then shows local time.
   assert.match(page(ready), /Last checked <time[^>]*>Jan 2, 3:04\sAM UTC/);
   assert.match(page({ ...ready, latest: "1.2.3", available: false }), /This is the latest version/);
   const locked = page({ ...ready, editable: false });
-  assert.match(locked, /oma upgrade/);
+  assert.deepEqual(commands(locked), [["Update OMA on the host", "oma upgrade"]]);
   assert.doesNotMatch(locked, /Update to 1\.2\.4/);
   const running = page({ ...ready, operation });
   assert.match(running, /Updating to OMA 1\.2\.4/);
@@ -95,7 +99,19 @@ test("the page shows the offer, the running update, its failure and a host that 
   assert.doesNotMatch(running, /<button/);
   const failed = page({ ...ready, operation: { ...operation, state: "failed", message: "It went back." } });
   assert.match(failed, /role="alert">It went back\.[\s\S]*Update to 1\.2\.4/);
-  assert.match(page(null), /isn’t answering/);
+  assert.deepEqual(commands(page({ ...ready, cli_update: "npm i -g oma" })), [["The oma command on the host has its own update", "npm i -g oma"]]);
+
+  // Without an answer from the host, the page still says which version runs: the one this Console came with.
+  const silent = page(null, { release: "1.2.3" });
+  assert.match(silent, /<h3[^>]*>OMA 1\.2\.3<\/h3>[\s\S]*isn’t answering/);
+  assert.deepEqual(commands(silent), [["If no update is running, check OMA on the host", "oma status"]]);
+  const older = page(null, { release: "1.2.3", unsupported: true });
+  assert.match(older, /<h3[^>]*>OMA 1\.2\.3<\/h3>/);
+  assert.deepEqual(commands(older).map(([, command]) => command), ["oma cli upgrade", "oma upgrade"]);
+  // A source checkout has no version, and neither command would update it.
+  const checkout = page(null, { unsupported: true });
+  assert.match(checkout, /OMA from its source code/);
+  assert.deepEqual(commands(checkout), []);
 });
 
 test("each version is announced once, and a newer one again", (t) => {

@@ -466,7 +466,7 @@ button.tc-quiet:focus-visible, button.tc-again:focus-visible, button.tc-other:fo
       }),
       waiting ? h("p", { class: "tc-fine", text: "Some tool changes haven’t reached the agents yet." }) : null,
       rows.some(function (item) { return O.isObject(item.binding) && item.binding.source === "composio"; })
-        ? h("p", { class: "tc-note" }, [infoIcon(), "Composio uses a shared router, so it can reach apps beyond the ones listed here."]) : null,
+        ? h("p", { class: "tc-note" }, [infoIcon(), "Composio keeps your sign-ins and lets the agents use your apps. Through it, they can also reach apps that aren’t listed here."]) : null,
       campaignId() || status ? h("div", { class: "tc-more" }, [
         campaignId() ? h("button", { type: "button", class: "tc-quiet oma-write", busy: "check", disabled: checking, text: checking ? "Checking…" : "Check again",
           onClick: checkAgain }) : null,

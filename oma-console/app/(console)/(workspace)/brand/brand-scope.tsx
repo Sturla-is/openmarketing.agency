@@ -25,7 +25,7 @@ export function AskToAdd({ channel, className, children }: { channel: string; cl
   const ask = useAskOma();
   if (!ask) return null;
   return (
-    <button type="button" className={className}
+    <button type="button" className={className} aria-label={`Add address: ${channel}`}
       onClick={() => ask({ label: channel, prefix: addressPrefix(channel), text: `Our ${channel} is ` })}>
       {children}
     </button>

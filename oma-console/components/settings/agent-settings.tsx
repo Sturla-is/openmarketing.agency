@@ -19,7 +19,7 @@ import { TimeZoneSettings } from "@/components/settings/time-zone-settings";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
 import { CAMOFOX_MANAGEMENT_GUIDANCE } from "@/lib/apps/apps";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import { catalogRowFor, type Speed } from "@/lib/settings/model-catalog";
+import { catalogRowFor, modelName, type Speed } from "@/lib/settings/model-catalog";
 
 const panels = [
   { id: "model", label: "Model" },
@@ -51,12 +51,13 @@ function Field({ id, label, hint, wide = false, children }: {
   );
 }
 
-function Tile({ label, on, value, detail, face }: { label: string; on: boolean; value: string; detail: string; face: Art }) {
+/** `title` is the value in full, when the tile shows it shorter. */
+function Tile({ label, on, value, title = value, detail, face }: { label: string; on: boolean; value: string; title?: string; detail: string; face: Art }) {
   return (
     <div className="agt-tile">
       <div>
         <span><i data-on={on || undefined} aria-hidden="true" />{label}</span>
-        <strong title={value}>{value}</strong>
+        <strong title={title}>{value}</strong>
         <small>{detail}</small>
       </div>
       {/* eslint-disable-next-line @next/next/no-img-element -- a small mascot from the design system */}
@@ -143,10 +144,11 @@ export function AgentSettings({ form, maintenance, hostKeys = false }: { form: A
     <div className="agt">
       <div className="agt-tiles" role="group" aria-label="Your agents now">
         <Tile label="Default" on={Boolean(current.default.modelId)} face={agents.ball}
-          value={hostKeys ? "Ready" : current.default.modelId || "No model yet"}
+          value={hostKeys ? "Ready" : modelName(current.default.modelId) || "No model yet"} title={hostKeys ? undefined : current.default.modelId || undefined}
           detail={hostKeys ? "AI included" : current.default.provider ? `${name(current.default.provider)} · ${effortLabel(current.default.reasoningEffort)}` : "Not set up"} />
         <Tile label="Maintenance" on={(desktop || maintenance === true) && Boolean(current.maintenance.modelId)} face={agents.clover}
-          value={hostKeys ? maintenance === null ? "Ready" : maintenance ? "Switched on" : "Switched off" : current.maintenance.modelId || "No model yet"}
+          value={hostKeys ? maintenance === null ? "Ready" : maintenance ? "Switched on" : "Switched off" : modelName(current.maintenance.modelId) || "No model yet"}
+          title={hostKeys ? undefined : current.maintenance.modelId || undefined}
           detail={hostKeys ? "AI included" : [current.maintenance.provider && name(current.maintenance.provider),
             maintenance === null ? "" : maintenance ? "Switched on" : "Switched off"].filter(Boolean).join(" · ") || "Not set up"} />
         {!desktop && <Tile label="Browser" on={Boolean(status?.enabled && status.healthy)} face={agents.puff} value="Camofox" detail={browserDetail(camofox)} />}

@@ -200,12 +200,12 @@ test("Brand · Overview shows the brand, how it stands, who it is for, how it lo
   assert.match(html, /href="https:\/\/www\.fernway\.example\/"[^>]*>fernway\.example<\/a> · the brand behind all 2 campaigns/);
   assert.match(html, /<a class="bp-primary" href="\/brand\?edit=1">Edit brand<\/a>/);
   assert.deepEqual(tabsOf(html), [
-    ["Overview", "/brand", true], ["Channels", "/brand/channels", false], ["Research", "/brand/research", false],
+    ["Overview", "/brand", true], ["Links", "/brand/channels", false], ["Research", "/brand/research", false],
     ["Playbook", "/brand/playbook", false], ["Assets", "/brand/assets", false],
   ]);
   assert.ok(html.includes("Coffee for home brewers."));
   // Four verified channels, one of two campaigns running.
-  assert.match(html, /<b>4 verified<\/b>/);
+  assert.match(html, /<b>4 verified<\/b><em>We couldn’t find your blog<\/em>/);
   assert.match(html, /<b>2 use it<\/b><em>1 running<\/em>/);
   assert.match(html, /<b>Home brewers<\/b>/);
   assert.ok(html.includes("<strong>Roasted to order: </strong>"));
@@ -221,6 +221,22 @@ test("Brand · Overview shows the brand, how it stands, who it is for, how it lo
   assert.doesNotMatch(html, /\/workspace\/(?:brands|playbooks)\//, "nothing links to the old record pages");
 });
 
+test("Brand · Overview leaves out an agent's note about a file, and links the research it named", async (t) => {
+  const noted = { ...brand, description: "Coffee for home brewers (see knowledge-base.md).",
+    documents: [{ id: "1".repeat(16), title: "channels", path: "research/channels.md" }],
+    knowledge: "# Fernway\n\n## Audience\n- Home brewers grind at home (see `research/channels.md`). They order weekly (or more).\n- Offices (see design/DESIGN.md)\n",
+  } as unknown as SavedBrand;
+  const html = text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/page", { ...workspace, brands: [noted] }, "/brand"));
+  const wells = html.match(/<ul class="bp-wells">(.*?)<\/ul>/s)?.[1] ?? "";
+  assert.ok(wells.includes(`Home brewers grind at home. They order weekly (or more). <a class="bp-see" href="/brand/research?document=${"1".repeat(16)}">See the research</a>`));
+  assert.match(wells, /<span>Offices<\/span>/, "a file Research doesn't show leaves nothing behind");
+  assert.ok(html.includes("<p>Coffee for home brewers.</p>"));
+  assert.doesNotMatch(html, /channels\.md|DESIGN\.md|knowledge-base\.md/, "the brand knowledge leaves them out too");
+  // The editor still holds what is saved, notes and all.
+  const editor = text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/page", { ...workspace, brands: [noted] }, "/brand", { edit: "knowledge" }));
+  assert.ok(editor.includes("(see `research/channels.md`)"));
+});
+
 test("Brand · Overview opens the brand's editors in place", async (t) => {
   const brandForm = text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/page", workspace, "/brand", { edit: "1" }));
   assert.match(brandForm, /<h2 id="bp-editing">Edit brand<\/h2>/);
@@ -232,17 +248,32 @@ test("Brand · Overview opens the brand's editors in place", async (t) => {
   assert.ok(saved.includes("Brand knowledge saved."));
 });
 
-test("Brand · Channels shows the verified channels, the ones to confirm, and the ones not found", async (t) => {
-  const unchecked = { ...brand, channels: [...brand.channels ?? [], { label: "WhatsApp", status: "not_checked", url: "", feedUrl: "", signupUrl: "" }],
-    launches: [{ label: "producthunt", status: "not_found", url: "", feedUrl: "", signupUrl: "" }] } as unknown as SavedBrand;
-  const html = text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/channels/page", { ...workspace, brands: [unchecked] }, "/brand/channels"));
-  assert.equal(tabsOf(html).find(([, , open]) => open)?.[0], "Channels");
+test("Brand · Links shows the verified pages, the ones to confirm, and the ones not found, as Overview words them", async (t) => {
+  const page = (label: string, status: string, url = "") => ({ label, status, url, feedUrl: "", signupUrl: "" });
+  const both = async (channels: object[], launches: object[] = []) => {
+    const records = { ...workspace, brands: [{ ...brand, channels, launches } as unknown as SavedBrand] };
+    return [text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/channels/page", records, "/brand/channels")),
+      text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/page", records, "/brand"))];
+  };
+  const saved = brand.channels ?? [];
+  const [html, overview] = await both([...saved, page("threads", "not_checked"), page("WhatsApp", "not_checked", "https://wa.me/15550100")],
+    [page("producthunt", "not_found")]);
+  assert.equal(tabsOf(html).find(([, , open]) => open)?.[0], "Links");
   assert.match(html, /<b>Website<\/b><small>fernway\.example<\/small><\/div><span class="bp-tag" data-tone="good">Verified<\/span>/);
   assert.match(html, /<b>LinkedIn<\/b><small>linkedin\.com\/company\/fernway<\/small>/);
-  assert.match(html, /Are these yours\?.*<b>WhatsApp<\/b>.*Unchecked/s);
-  assert.match(html, /Not found yet.*1 of 6.*<span>Blog<\/span>/s);
-  assert.match(html, /Launch and selling sites.*<span>Product Hunt<\/span>/s);
+  assert.match(html, /Is this yours\?.*<b>WhatsApp<\/b><small>wa\.me\/15550100<\/small>.*Not confirmed/s);
+  assert.match(overview, /<em>1 not confirmed<\/em>/);
+  // Research looked for the others, so a page it couldn't get into is as missing as one that isn't there.
+  assert.match(html, /We couldn’t find 2 pages<\/h2>.*Add its address\..*<span>Blog<\/span>.*<span>Threads<\/span>/s);
+  assert.match(html, /Launch and selling sites<\/h2>.*found none\..*1 of 1.*<span>Product Hunt<\/span>/s);
+  assert.doesNotMatch(html + overview, /Not checked yet|Unchecked|haven’t looked/);
   assert.doesNotMatch(html, /javascript:/, "an unsafe address is never a link");
+  for (const shown of await both([...saved.filter(({ status }) => status === "verified"), page("threads", "not_found")])) {
+    assert.ok(shown.includes("We couldn’t find your Threads page<"), "the same words on both pages");
+  }
+  for (const shown of await both([page("Website", "verified", "https://fernway.example"), page("Blog", "not_checked"), page("x", "not_checked")])) {
+    assert.ok(shown.includes("We haven’t looked for 2 pages yet<"), "nobody has looked yet");
+  }
 });
 
 test("Brand · Research lists what OMA read about the brand", async (t) => {
@@ -252,28 +283,35 @@ test("Brand · Research lists what OMA read about the brand", async (t) => {
   assert.match(html, /<h2>Competitors<\/h2>.*Bean Box/s);
 });
 
-test("Brand · Playbook shows one strategy section at a time and what each campaign asks first", async (t) => {
+test("Brand · Playbook shows the whole strategy on one page, then what each campaign asks first", async (t) => {
   const route = "../app/(console)/(workspace)/brand/playbook/page";
-  const first = text(await renderBrandRoute(t, route, workspace, "/brand/playbook"));
-  const menu = [...(first.match(/<nav class="bp-menu" aria-label="Playbook sections">(.*?)<\/nav>/s)?.[1] ?? "").matchAll(/<a([^>]*)>([^<]+)<\/a>/g)]
-    .map(([, attributes, label]) => [label, /href="([^"]+)"/.exec(attributes)?.[1]]);
-  assert.deepEqual(menu, [
-    ["Fernway strategy", "/brand/playbook"], ["Messaging", "/brand/playbook?section=doc-messaging"],
-    ["Priorities", "/brand/playbook?section=doc-priorities"], ["What needs your OK", "/brand/playbook?section=your-ok"],
+  const html = text(await renderBrandRoute(t, route, workspace, "/brand/playbook"));
+  const menuOf = (page: string) => [...(page.match(/<nav class="bp-menu bp-parts-menu" aria-label="Parts of the playbook">(.*?)<\/nav>/s)?.[1] ?? "")
+    .matchAll(/<a([^>]*)>([^<]+)<\/a>/g)].map(([, attributes, label]) => [label, /href="([^"]+)"/.exec(attributes)?.[1], attributes.includes("aria-current")]);
+  assert.deepEqual(menuOf(html), [
+    ["Fernway strategy", "#summary", true], ["Messaging", "#doc-messaging", false],
+    ["Priorities", "#doc-priorities", false], ["What needs your OK", "#your-ok", false],
   ]);
-  assert.ok(first.includes("Lead with freshness."), "the text before the first heading opens the playbook");
-  assert.ok(first.includes(`href="/brand/playbook?edit=1"`));
-  const messaging = text(await renderBrandRoute(t, route, workspace, "/brand/playbook", { section: "doc-messaging" }));
-  assert.match(messaging, /<h2 id="bp-doc-messaging">Messaging<\/h2>/);
-  assert.match(messaging, /<div class="bp-group" data-tone="do"><h3>Do<\/h3>/);
-  assert.match(messaging, /<div class="bp-group" data-tone="dont"><h3>Don't<\/h3>/);
-  assert.ok(!messaging.includes("Win back lapsed buyers"), "one section at a time");
-  const priorities = text(await renderBrandRoute(t, route, workspace, "/brand/playbook", { section: "doc-priorities" }));
-  assert.match(priorities, /<h3>Win back lapsed buyers<\/h3>/);
-  const asks = text(await renderBrandRoute(t, route, workspace, "/brand/playbook", { section: "your-ok" }));
-  assert.match(asks, /Spring launch<\/b><small>Posts wait for you\. Replies go out on their own\.<\/small>/);
-  assert.match(asks, /data-tone="warn">Sends on its own<\/span>/);
-  assert.ok(asks.includes(`href="/campaigns/quiet?view=settings"`) || asks.includes(`href="/campaigns/quiet/settings"`));
+  const parts = [...html.matchAll(/<section class="bp-part" id="([^"]+)" aria-labelledby="([^"]+)"[^>]*>.*?<h2 id="([^"]+)">([^<]+)<\/h2>/gs)];
+  assert.deepEqual(parts.map(([, id, , , title]) => [id, title]), [
+    ["summary", "Fernway strategy"], ["doc-messaging", "Messaging"], ["doc-priorities", "Priorities"], ["your-ok", "What needs your OK"],
+  ], "every part the menu names is on the page, in order");
+  assert.ok(parts.every(([, , labelled, heading]) => labelled === heading), "and is named by its heading");
+  assert.ok(html.includes("Lead with freshness."), "the text before the first heading opens the playbook");
+  assert.match(html, /<div class="bp-group" data-tone="do"><h3>Do<\/h3>/);
+  assert.match(html, /<div class="bp-group" data-tone="dont"><h3>Don't<\/h3>/);
+  assert.match(html, /<h3>Win back lapsed buyers<\/h3>/);
+  assert.equal(html.match(/href="\/brand\/playbook\?edit=1"/g)?.length, 3, "the strategy can be edited from each of its parts");
+  assert.match(html, /Spring launch<\/b><small>Posts wait for you\. Replies go out on their own\.<\/small>/);
+  assert.match(html, /data-tone="warn">Sends on its own<\/span>/);
+  assert.ok(html.includes(`href="/campaigns/quiet?view=settings"`) || html.includes(`href="/campaigns/quiet/settings"`));
+  // An older address of one part opens the same page there; one that is gone opens it at the top.
+  const opensAt = async (section: string) => menuOf(text(await renderBrandRoute(t, route, workspace, "/brand/playbook", { section }))).find(([, , open]) => open)?.[0];
+  assert.equal(await opensAt("doc-priorities"), "Priorities");
+  assert.equal(await opensAt("doc-gone"), "Fernway strategy");
+  const noted = { ...playbook, strategy: "## Look\n\nPale pages (design/DESIGN.md, design/assets.md) and big type (bold).\n" };
+  const look = text(await renderBrandRoute(t, route, { ...workspace, playbooks: [noted] } as unknown as AgentWorkspace, "/brand/playbook"));
+  assert.ok(look.includes("Pale pages and big type (bold)."), "an agent's note about a file is left out");
   const editing = text(await renderBrandRoute(t, route, workspace, "/brand/playbook", { edit: "1" }));
   assert.ok(editing.includes(`name="strategy"`) && editing.includes(`href="/brand/playbook"`));
 });
@@ -282,8 +320,11 @@ test("Brand · Assets shows the colours, the saved files and the owner's uploads
   const html = text(await renderBrandRoute(t, "../app/(console)/(workspace)/brand/assets/page", workspace, "/brand/assets"));
   const kinds = [...(html.match(/<div class="bp-menu"[^>]*>(.*?)<\/div><\/div>/s)?.[1] ?? "").matchAll(/>([^<]+)<\/button>/g)].map(([, label]) => label);
   assert.deepEqual(kinds, ["All (6)", "Colours (2)", "Logos (2)", "Images (1)", "Your files (1)"]);
-  assert.ok(html.includes(`title="Fern #2F5D50"`) && !html.includes("green"), "only real colours");
+  assert.ok(html.includes("<b>Fern</b><small>#2F5D50</small>") && !html.includes("green"), "only real colours");
   assert.ok(html.includes(`aria-label="Download Fernway mark"`));
+  // An SVG of icons draws nothing by itself, so an SVG's picture is asked for as a preview; what is saved is the file.
+  const mark = `/api/workspace/brands/fernway/assets/${"c".repeat(32)}`;
+  assert.ok(html.includes(`href="${mark}?preview=1"`) && html.includes(`href="${mark}?download=1"`));
   const card = (name: string) => html.match(new RegExp(`<li class="bp-as"><div class="bp-pv"([^>]*)>(?:(?!</li>).)*<b title="${name}">`, "s"))?.[1];
   assert.equal(card("Fernway mark"), "", "a logo fits inside its preview");
   assert.equal(card("Mark white"), ` data-dark="true"`, "a white logo gets a dark preview");

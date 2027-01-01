@@ -11,7 +11,9 @@ import { isLaunchFilm, type Film } from "@/lib/publications/launch-film";
 import { platformName, sentListing, sentListingLine } from "@/lib/publications/publication-labels";
 import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 import type { CampaignActivityEntry } from "@/lib/server/campaigns/campaign-activity";
+import { agentDisplayName } from "./agent-name";
 import type { TaskThread } from "./tasks";
+import { delivers, deliveryCard, followedTask, workWords, type WorkNames } from "./work-words";
 import { personPosts, readyToPost, youPostApproved } from "@/lib/publications/you-post";
 
 const submissions = new Set(["directory-listing", "product-launch"]);
@@ -32,13 +34,6 @@ export function draftLabels(publication: CampaignPublication) {
   return { tab: title.length <= 24 ? title : platformName(publication.platform), title };
 }
 
-/** OMA names a publisher's delivery card with its publication's ID, such as "Publish publication 05ace51f…". */
-const deliveryCard = /^(Publish publication|Submit directory listing|Launch product|Open pull request) ([0-9a-f]{32})$/;
-const deliverySteps: Record<string, string> = {
-  "Publish publication": "Publish an approved post", "Submit directory listing": "Submit an approved listing",
-  "Launch product": "Launch the approved product", "Open pull request": "Open the approved pull request",
-};
-
 /** How OMA titled the card that asks the owner to merge a website change before each change had its own heading. */
 const oldMergeCard = /^Merge pull request #\d+$/;
 
@@ -49,13 +44,11 @@ export function deliveryCardPublication(title: string) {
 
 /**
  * A task's title as a person reads it. A delivery card is named for its post, such as "Canva Alternative: 7 Tools", or
- * for its step when the post can't be read; IDs stay in the technical details. Other titles stay as the agent wrote them.
+ * for its step when the post can't be read; IDs stay in the technical details. Titles an agent wrote stay as they are.
  */
 export function taskTitle(title: string, publication?: CampaignPublication | null) {
   if (oldMergeCard.test(title.trim())) return "A change to your website is ready";
-  const card = deliveryCard.exec(title.trim());
-  if (!card) return title;
-  return publication ? draftHeadline(publication) : deliverySteps[card[1]];
+  return publication && deliveryCardPublication(title) ? draftHeadline(publication) : workWords(title, "next");
 }
 
 export type ListingAsk = {
@@ -191,6 +184,12 @@ export type ActivityRow = {
   live: boolean;
   stuck: boolean;
   what: string;
+  /** What the Overview says for it and the ones like it, which it tells once. */
+  told?: string;
+  /** It is the team lead's look at this finished task: one comes after nearly every piece of work. */
+  check?: string;
+  /** The publication it was there to send, and whether that was out once it was over. */
+  delivery?: { id: string; out: boolean };
 };
 
 export type ActivityDay = { label: string; rows: ActivityRow[] };
@@ -216,14 +215,17 @@ export function isWork(entry: CampaignActivityEntry) {
   return entry.kind === "session" && workCategories.has(entry.category) && !fileName.test(entry.title.trim());
 }
 
+/** When a session was over at the latest, in seconds: its time is its last sign of life, which OMA saves once a minute. */
+const overBy = ({ at }: CampaignActivityEntry) => at === null ? null : at + 120;
+
 /**
  * A session's title as a person reads it. A scheduled command such as "oma:campaign-review · Dec 09 11:39" becomes
- * "Campaign review" (the time is beside it already), and task IDs drop out: "Follow up on completed task t_6e20d499"
- * reads "Follow up on completed task".
+ * "Campaign review" (the time is beside it already), a card OMA wrote is named for the post or the task it is about
+ * ("Checked “Draft the listing for G2”"), and any other task ID drops out.
  */
-export function activityText(entry: CampaignActivityEntry, live: boolean) {
-  const title = entry.title.trim().replace(/\s+/g, " ").replace(/ · [A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2}$/, "")
-    .replace(/\s*\bt_[0-9a-f]{6,}\b/g, "").trim();
+export function activityText(entry: CampaignActivityEntry, live: boolean, names?: WorkNames) {
+  const title = workWords(entry.title.trim().replace(/\s+/g, " ").replace(/ · [A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2}$/, ""),
+    live ? "now" : "done", names, overBy(entry)).replace(/\s*\bt_[0-9a-f]{6,}\b/g, "").trim();
   const words = commandWords(title);
   if (words) return words;
   const [running, done] = untitled[entry.category] ?? untitled.agent;
@@ -240,8 +242,21 @@ export function commandWords(title: string) {
   return words ? words[0].toUpperCase() + words.slice(1) : "";
 }
 
-/** The agents' work as a timeline grouped by day, newest first. */
-export function activityDays(entries: CampaignActivityEntry[], agents: Record<string, string>, now = new Date()): ActivityDay[] {
+/** oma-agent's words for a scheduled run that is done; the last is one whose message is still on its way. */
+const runsDone = new Set(["", "ok", "delivery_queued"]);
+/** What one that didn't go well came to, by its word for it; any other word is one that didn't finish. */
+const runProblems: Record<string, string> = {
+  delivery_failed: "its message wasn’t sent", waiting_for_credits: "waits for AI credits", cancelled: "was stopped",
+};
+
+/** How an agent's last scheduled run went: whether its work got done, and what went wrong in words, if something did. */
+export function runResult(status: string): { done: boolean; problem?: string } {
+  if (runsDone.has(status)) return { done: true };
+  return { done: status === "delivery_failed", problem: Object.hasOwn(runProblems, status) ? runProblems[status] : "didn’t finish" };
+}
+
+/** The agents' work as a timeline grouped by day, newest first. `names` puts words in place of the IDs in its titles. */
+export function activityDays(entries: CampaignActivityEntry[], agents: Record<string, string>, now = new Date(), names?: WorkNames): ActivityDay[] {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const days = new Map<string, ActivityRow[]>();
   const sorted = entries.filter(isWork).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
@@ -252,15 +267,41 @@ export function activityDays(entries: CampaignActivityEntry[], agents: Record<st
     // A session without an end is running only while it's still active; one silent for half an hour has stopped.
     const live = !entry.status && at !== null && now.getTime() - at.getTime() < 30 * 60_000;
     const role = entry.profile && entry.profile !== "default" ? agentRole(entry.profile) : "Team lead";
+    const check = followedTask(entry.title);
+    const delivery = delivers(entry.title, names, overBy(entry));
     const row: ActivityRow = {
       entry, role, who: (entry.profile && agents[entry.profile]) || role,
       time: live ? "Now" : at ? clock.format(at) : "",
       live, stuck: stuckReasons.test(entry.status),
-      what: activityText(entry, live),
+      what: activityText(entry, live, names),
+      ...(check && { check }), ...(delivery && { delivery }),
     };
     days.set(label, [...(days.get(label) ?? []), row]);
   }
   return [...days].map(([label, rows]) => ({ label, rows }));
+}
+
+/** The newest of rows that are told once, with what to say for all of them in `told`. */
+function toldOnce(rows: ActivityRow[]): ActivityRow {
+  const [row] = rows;
+  // A post goes out once, however many runs saw to it.
+  if (rows.length === 1 || row.delivery?.out) return row;
+  const checked = new Set(rows.map(({ check }) => check)).size;
+  return { ...row, told: row.check && checked > 1 ? `Checked ${checked} finished tasks and planned what’s next` : `${row.what} · ${rows.length} times` };
+}
+
+/**
+ * The rows with what repeats told once: an agent's finished checks of other work, and its rows that say the same, become
+ * the newest of them with how many there were. Work that is going on or stuck keeps a row of its own, and so does each
+ * publication.
+ */
+export function foldActivity(rows: ActivityRow[]): ActivityRow[] {
+  const groups = new Map<ActivityRow | string, ActivityRow[]>();
+  for (const row of rows) {
+    const key = row.live || row.stuck ? row : [row.who, ...(row.check ? [] : [row.what, row.delivery?.id])].join("\n");
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()].map(toldOnce);
 }
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
@@ -337,7 +378,8 @@ export function wentOutToday(publications: CampaignPublication[], now = new Date
     const name = platformName(item.platform);
     // A listing sent through the directory's form waits for its review until a check finds it live.
     const title = item.kind === "directory-listing" ? (sentListing(item) ? sentListingLine(name) : `Listed on ${name}`)
-      : item.kind === "product-launch" ? `Launched on ${name}` : draftLabels(item).title;
+      : item.kind === "product-launch" ? `Launched on ${name}`
+      : item.kind === "profile-update" ? `Updated your ${name} profile` : draftLabels(item).title;
     return [{ at, item: { id: item.id, platform: item.platform, title, time: clock.format(at), url: item.result?.url ?? "",
       ...(item.result?.note && { note: item.result.note }) } }];
   }).sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ item }) => item);
@@ -355,13 +397,16 @@ export function comingUp(publications: CampaignPublication[], runs: ScheduledRun
   now = new Date(), limit = 4): Upcoming[] {
   const posts = publications.flatMap((item) => {
     const at = item.status === "approved" && !item.scheduledHold && !personPosts(item) ? validDate(item.scheduledAt) : null;
-    return at && at > now ? [{ at, key: `post:${item.id}`, platform: item.platform, what: `${draftLabels(item).title} goes out` }] : [];
+    const { title } = draftLabels(item);
+    // A profile changes; everything else goes out.
+    return at && at > now ? [{ at, key: `post:${item.id}`, platform: item.platform,
+      what: item.kind === "profile-update" ? title : `${title} goes out` }] : [];
   });
   const scheduled = runs.flatMap((run) => {
     const at = run.state === "paused" ? null : validDate(run.nextRun);
     if (!at || at <= now) return [];
     const role = agentRole(run.agent);
-    return [{ at, key: `run:${run.id}`, role, who: agents[run.agent] || role, what: commandWords(run.name.trim()) }];
+    return [{ at, key: `run:${run.id}`, role, who: agents[run.agent] || agentDisplayName({ id: run.agent, name: "" }), what: commandWords(run.name.trim()) }];
   });
   return [...posts, ...scheduled].sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, limit)
     .map(({ at, ...item }) => ({ ...item, at: at.getTime(), when: shortWhen(at, now) }));

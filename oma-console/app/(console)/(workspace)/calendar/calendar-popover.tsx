@@ -32,7 +32,8 @@ import { canDelete, DeletePublication } from "../approvals/delete-publication";
 import { canUnapprove, dropQuestion, plainWords } from "../approvals/queue";
 import { UndoApproval } from "../approvals/undo-approval";
 import { useBeside, useDismiss } from "./calendar-beside";
-import { boardStatus, cardTile, cardTitle, destinationLabel, headline, platformName, type CampaignLook } from "./calendar-board";
+import { boardStatus, cardTitle, destinationLabel, headline, platformName, type CampaignLook } from "./calendar-board";
+import { CardMark } from "./calendar-mark";
 import { CalendarSchedule, localInput, WhenField } from "./calendar-schedule";
 import { placeLabel, PublicationPreview, slidesLabel, useSlides } from "./publication-preview";
 
@@ -156,8 +157,7 @@ export function PublicationDetails({ item, look, zone, formats, titleId, onClose
   return <>
     <div className="cal-pop-top">
       <span className="cal-tag" data-tint={look?.tone}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a platform tile from public/ */}
-        <img src={cardTile(item, look)} alt="" width={14} height={14} />
+        <CardMark item={item} look={look} size={14} />
         <i aria-hidden="true" /><b>{item.campaignName}</b>
       </span>
       <span className="cal-pop-status" data-status={status}>
@@ -183,8 +183,7 @@ export function PublicationDetails({ item, look, zone, formats, titleId, onClose
           format={(at) => fieldWhen(at, formats)} onChange={(differs) => setChangedOn(differs ? item.scheduleVersion : undefined)} />
         : <p className="cal-field"><OmaIcon name="calendar16" /><span>{whenText}</span></p>}
       <div className="cal-pop-where">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a platform tile from public/ */}
-        <img src={cardTile(item, look)} alt="" width={16} height={16} />
+        <CardMark item={item} look={look} size={16} />
         <span><strong>{placeLabel(item, slides)}</strong>{sub && <small>{sub}</small>}</span>
       </div>
     </div>

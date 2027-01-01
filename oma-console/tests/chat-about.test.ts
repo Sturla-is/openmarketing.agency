@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { newCampaignTopic } from "../lib/campaigns/new-campaign";
+import { newEventTopic } from "../lib/campaigns/new-event";
 import { splitAbout } from "../lib/chat/chat-about";
 import { draftAboutPrefix } from "../lib/chat/draft-chat";
 
@@ -24,6 +25,14 @@ test("a message about a generated asset names the asset and its version", () => 
 
 test("the first message of a new campaign shows only what the person wrote", () => {
   assert.deepEqual(splitAbout(`${newCampaignTopic.prefix}\n\nGrow my newsletter`), { about: "New campaign", text: "Grow my newsletter" });
+});
+
+test("the first message of a new event shows only what the person wrote, and tells OMA the days and the time zone they see", () => {
+  const { label, prefix, start } = newEventTopic("the week starting 2027-01-04", "Asia/Kathmandu", "week of Jan 4");
+  assert.equal(label, "New event · week of Jan 4", "the chip still says so when the calendar moved on to other days");
+  assert.deepEqual(splitAbout(`${prefix}\n\nA post on Tuesday`), { about: "New event", text: "A post on Tuesday" });
+  assert.match(prefix, /the week starting 2027-01-04 \(Asia\/Kathmandu\)/);
+  assert.equal(start?.text, "What should go out, and when?");
 });
 
 test("other messages are left as they are", () => {

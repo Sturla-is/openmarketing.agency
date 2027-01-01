@@ -4,15 +4,18 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 
-import { HarborDialog, Cushion, logos } from "@/components/design-system";
+import { HarborDialog, Cushion } from "@/components/design-system";
 import type { AppInventory, AppOperation, AppPlanRequest, LocalApp } from "@/lib/apps/apps";
 import { AppsApiError, appsClient, appsError, type AppPreview } from "@/lib/apps/apps-client";
-import { appCardActions, appState, usedBy, type AppsSelection } from "@/lib/apps/apps-view";
+import { appCardActions, appState, type AppsSelection, type AppUsage } from "@/lib/apps/apps-view";
+import { appPurpose } from "@/lib/apps/own-apps";
 import { appActionName, appActionTitle, appProgressTitle, type AppChoice, useAppOperation } from "@/lib/apps/use-app-operation";
 import { OperationProgress, RuntimeSetup } from "./apps-runtime";
 import { AppBrandDialog } from "./app-brand";
+import { NeededApps, NeededTag, RemovalNote, UsedBy, WaitingFor } from "./app-campaigns";
 import { AppConfigDialog } from "./app-config";
 import { AppDomainsDialog } from "./app-domains";
+import { AppLogo } from "./app-logo";
 import { InstallConfirm } from "./install-confirm";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
@@ -23,8 +26,8 @@ function focusAppsHeading() {
 
 export function AppsManager({ selection, usage }: {
   selection: AppsSelection;
-  /** The campaigns that use each app, by app id; missing when the workspace couldn't be read. */
-  usage?: Record<string, string[]>;
+  /** The campaigns that use each app, which the server may still be reading: the page shows without them. */
+  usage: Promise<AppUsage | undefined>;
 }) {
   const [inventory, setInventory] = useState<AppInventory>();
   const [loading, setLoading] = useState(true);
@@ -76,29 +79,24 @@ export function AppsManager({ selection, usage }: {
   const busy = loading || !!tracking || !!choice || !!domainApp;
   const setupInProgress = operation?.choice.action === "init" && Boolean(tracking);
   const choose = (next: AppChoice) => setChoice(next);
-  const used = (app: LocalApp) => usage && (usage[app.app_id] ?? []);
   // An install the host is still running shows as a row under On your server rather than as a panel.
   const installing = operation?.choice.action === "install" && tracking && !pollError
     && (operation.receipt.status === "queued" || operation.receipt.status === "running") ? operation.choice.app : undefined;
   const more = catalog.filter((app) => !app.deployment && app.app_id !== installing?.app_id);
-  // Apps a campaign uses that are not on the server yet.
-  const needed = more.filter((app) => used(app)?.length);
-  const waiting = [...new Set(needed.flatMap((app) => used(app) ?? []))];
   const onServer = installed.length > 0 || !!installing;
   const refresh = <button type="button" className="app-soft" disabled={busy} onClick={() => void load()}>Refresh</button>;
   const routing = <em className="app-tag" data-tone={routerState.tone} title={router ? `Traefik ${router.version}` : undefined}>App addresses · {routerState.label}</em>;
   const catalogCard = (app: LocalApp) => {
     const highlighted = app.app_id === selection.appId && !app.deployment;
-    const campaigns = used(app);
     return <article className="app-card" key={app.app_id} data-selected={highlighted || undefined}>
       <div className="app-card-top">
         <AppLogo app={app} />
         <div><strong>{app.name}</strong><span>Version {app.version}</span></div>
-        {campaigns && campaigns.length > 0 && <em className="app-tag" data-tone="needed">Needed</em>}
+        <NeededTag app={app} usage={usage} />
       </div>
-      <p className="app-card-desc">{app.description}</p>
+      <p className="app-card-desc">{appPurpose(app)}</p>
       <div className="app-card-foot">
-        <span>{!campaigns ? "" : campaigns.length ? `For ${campaignList.format(campaigns)}` : "Not used yet"}</span>
+        <span><WaitingFor app={app} usage={usage} /></span>
         <button type="button" className="app-soft" disabled={busy} data-highlight={highlighted && selection.intent === "install" || undefined}
           onClick={() => choose({ action: "install", app })}>Install</button>
       </div>
@@ -122,16 +120,7 @@ export function AppsManager({ selection, usage }: {
           <p className="app-warn" role="status">The requested app is not available in this host’s catalog.</p>}
         {selection.intent === "start" && selected && !selected.deployment &&
           <p className="app-warn" role="status">{selected.name} is not installed. Install it from the catalog before starting it.</p>}
-        {needed.length > 0 && <section className="app-needed" aria-labelledby="apps-needed">
-          <span className="app-stack" aria-hidden="true">{needed.slice(0, 3).map((app) => <AppLogo key={app.app_id} app={app} />)}</span>
-          <div>
-            <h2 id="apps-needed">{waiting.length === 1 ? `${waiting[0]} is waiting for ${needed.length === 1 ? "an app" : needed.length === 2 ? "two apps" : `${needed.length} apps`}`
-              : `${waiting.length} campaigns are waiting for apps`}</h2>
-            <p>Install {campaignList.format(needed.map((app) => app.name))}{needed.length > 1 ? ", one at a time" : ""}. Then connect them in the campaign.</p>
-          </div>
-          <button type="button" className="app-primary" disabled={busy} onClick={() => choose({ action: "install", app: needed[0] })}>
-            {needed.length === 1 ? "Install it" : `Install ${needed[0].name}`}</button>
-        </section>}
+        <NeededApps apps={more} usage={usage} busy={busy} onInstall={(app) => choose({ action: "install", app })} />
         {onServer && <section className="app-section" aria-labelledby="installed-apps">
           <div className="app-section-top">
             <div><h2 id="installed-apps">On your server</h2><p>Your agents can use these now.</p></div>
@@ -143,11 +132,10 @@ export function AppsManager({ selection, usage }: {
               const state = appState(deployment.state);
               const highlighted = app.app_id === selection.appId;
               const actions = appCardActions(deployment.state).filter((action) => action !== "init");
-              const campaigns = used(app);
               return <li className="app-row" key={deployment.deployment_id} data-selected={highlighted || undefined}>
                 <div className="app-row-top">
                   <AppLogo app={app} />
-                  <div><strong>{app.name}</strong><span>{campaigns ? usedBy(campaigns) : "On your server"} · Version {deployment.version}</span></div>
+                  <div><strong>{app.name}</strong><span><UsedBy app={app} usage={usage} /> · Version {deployment.version}</span></div>
                   <em className="app-tag" data-tone={state.tone}>{state.label}</em>
                   {deployment.url && state.open && <a className="app-soft" href={deployment.url} target="_blank" rel="noopener noreferrer">Open</a>}
                 </div>
@@ -194,7 +182,7 @@ export function AppsManager({ selection, usage }: {
       </>}
       {choice?.action === "install" ? <InstallConfirm app={choice.app} onClose={() => setChoice(undefined)} restoreFocus={focusAppsHeading}
         onAccepted={(receipt) => accepted(receipt, choice)} />
-        : choice && <AppReview choice={choice} onClose={() => setChoice(undefined)} onAccepted={accepted} />}
+        : choice && <AppReview choice={choice} usage={usage} onClose={() => setChoice(undefined)} onAccepted={accepted} />}
       {configApp && <AppConfigDialog app={configApp} onClose={() => setConfigApp(undefined)} restoreFocus={() => {
         const trigger = configTrigger.current;
         if (trigger?.isConnected && !trigger.disabled) trigger.focus();
@@ -214,26 +202,14 @@ export function AppsManager({ selection, usage }: {
   );
 }
 
-const campaignList = new Intl.ListFormat("en", { type: "conjunction" });
-
 /** How far an install has come, by the host steps finished so far. The host doesn't say how many there will be. */
 function installProgress(operation: AppOperation) {
   const done = (operation.progress ?? []).filter((step) => step.status === "succeeded").length;
   return operation.status === "queued" ? 6 : Math.min(90, 18 + done * 14);
 }
 
-function AppLogo({ app }: { app: Pick<LocalApp, "app_id" | "name"> }) {
-  const logo = logos[app.app_id]?.src;
-  return <span className="app-icon" aria-hidden="true">
-    {/* App logos are small images from the design system. */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    {logo ? <img src={logo} alt="" /> : <svg width="24" height="24" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="none"
-      stroke="#C9C2B7" strokeWidth="2" strokeDasharray="3 3" /></svg>}
-  </span>;
-}
-
-function AppReview({ choice, onClose, onAccepted }: {
-  choice: Exclude<AppChoice, { action: "install" }>; onClose: () => void;
+function AppReview({ choice, usage, onClose, onAccepted }: {
+  choice: Exclude<AppChoice, { action: "install" }>; usage: Promise<AppUsage | undefined>; onClose: () => void;
   onAccepted: (operation: AppOperation, choice: AppChoice) => void;
 }) {
   const autoPreview = choice.action === "init";
@@ -287,10 +263,12 @@ function AppReview({ choice, onClose, onAccepted }: {
 
   return <HarborDialog title={title} busy={pending} onClose={onClose}
     onCloseAutoFocus={(event) => { event.preventDefault(); focusAppsHeading(); }}
-    description={choice.action === "remove" ? "The host will stop and remove this deployment without purging its data. Campaign connections must be switched or disconnected first."
+    description={choice.action === "remove" ? `This stops ${choice.app.name} and takes it off your server. Its data is kept.`
       : choice.action === "init" ? "Review what OMA will configure on this host. Nothing changes until you start setup."
       : "Preview the host changes, then confirm to apply them."}>
     <form onSubmit={submit} className="ds-group">
+      {/* The host looks at the campaigns once more before it removes anything, and then names them itself. */}
+      {choice.action === "remove" && !plan && !error?.campaigns?.length && <RemovalNote app={choice.app} usage={usage} />}
       {preparing && <p className="ds-note apps-loading" role="status"><LoaderCircle size={16} aria-hidden="true" className="local-apps-spin" /> Getting the plan from the host…</p>}
       {plan && <div className="ds-box" role="status"><h3 className="ds-group-title">What will change</h3>
         {plan.steps.length ? <ol className="ds-list">{plan.steps.map((step, index) => <li key={index}>{step}</li>)}</ol> : <p className="ds-note">The host has no additional steps to show.</p>}

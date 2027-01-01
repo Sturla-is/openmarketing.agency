@@ -143,7 +143,8 @@ test("the header chip and the sync notice leave skipped tools out and name the g
   assert.equal(notice(["GitHub"], []), notice(["GitHub"]));
 });
 
-test("the Setup tab shows a group's tools together, and an unconnected one isn't a problem", (t) => {
+/** Draws the Setup tab's connections of a campaign that hasn't started, without the server behind its buttons. */
+function setupTab(t: TestContext) {
   const require = createRequire(import.meta.url);
   const paths = ["../app/actions/workspace.ts", "../components/campaigns/campaign-integration-row.tsx", "../components/campaigns/campaign-tools.tsx"].map((path) => require.resolve(path));
   const before = paths.map((path) => require.cache[path]);
@@ -160,8 +161,12 @@ test("the Setup tab shows a group's tools together, and an unconnected one isn't
     if (css) require.extensions[".css"] = css; else delete require.extensions[".css"];
   });
   const { CampaignIntegrations } = require(paths[2]) as typeof import("../components/campaigns/campaign-tools");
-  const render = (data: CampaignToolConnections) => renderToStaticMarkup(createElement(CampaignIntegrations, {
+  return (data: CampaignToolConnections) => renderToStaticMarkup(createElement(CampaignIntegrations, {
     campaign: { id: "launch", installationState: "draft" } as never, status: { data, loading: false }, disabled: false, refresh: noop }));
+}
+
+test("the Setup tab shows a group's tools together, and an unconnected one isn't a problem", (t) => {
+  const render = setupTab(t);
   const html = render(status([github, { ...fal, binding: composio }, higgsfield, { ...kling, external_match: "workspace_" + "b".repeat(32) }]));
   assert.match(html, /This campaign uses GitHub and fal\.ai\./, "not the ones the owner skipped");
   const [alone, group] = html.split('<div class="set-group"');
@@ -171,6 +176,40 @@ test("the Setup tab shows a group's tools together, and an unconnected one isn't
   assert.doesNotMatch(group, /data-state="missing"/);
   assert.match(group, />Use Kling<\/button>/);
   assert.match(render(status([fal, kling])), /Connect one or more\. You can skip the rest\./);
+});
+
+test("a lone optional tool is a row among the others, and says that it can be skipped", (t) => {
+  const render = setupTab(t);
+  const own = { id: "oma-visits-umami", name: "Umami", needed: "none" as const, integrations: ["umami"] };
+  const app = { instance_id: "host", app_id: "umami", deployment_id: "one", state: "running", url: "http://umami.localhost:3000" };
+  const umami: ToolIntegration = { ...base, id: "umami", name: "Umami", composio: null, local: true, local_status: "missing" };
+  const names = (html: string) => [...html.matchAll(/<span class="set-name"><strong>([^<]+)<\/strong>/g)].map(([, name]) => name);
+
+  const waiting = render(status([connectedGithub, umami, fal], [own, { ...video, integrations: ["fal-ai"] }]));
+  assert.deepEqual(names(waiting), ["GitHub", "Umami", "fal.ai"]);
+  assert.equal(waiting.split('class="set-group"').length, 2, "a group with a name of its own keeps its heading");
+  assert.match(waiting, /data-state="optional"[^]*We set up Umami on your own server\. You can skip it\./);
+  assert.match(waiting, /This campaign uses GitHub\./);
+
+  const { deployment_id, instance_id, app_id } = app;
+  const connected = render(status([connectedGithub, { ...umami, local_status: "connected", deployments: [app],
+    binding: { source: "oma-managed", instance_id, app_id, deployment_id } }], [own]));
+  assert.doesNotMatch(connected, /set-group|set-overline|skip it/);
+  assert.match(connected, /<strong>Umami<\/strong>[^]*Connected<\/span>[^]*Runs on your server · umami\.localhost:3000/);
+  assert.match(connected, /This campaign uses GitHub and Umami\./);
+});
+
+test("every tool's row ends with its menu, and what Composio is stays folded", (t) => {
+  const render = setupTab(t);
+  const html = render(status([connectedGithub, higgsfield], []));
+  assert.match(html, /data-state="connected">[^]*aria-label="More for GitHub"/);
+  assert.match(html, /data-state="missing">[^]*>Connect<\/button>[^]*aria-label="More for Higgsfield"/, "one that isn't connected has one too");
+  assert.doesNotMatch(html, /aria-label="Remove|shared router/);
+  assert.match(html, /aria-expanded="false"[^>]*>How this works<\/button>/);
+  assert.doesNotMatch(html, /Composio is the service/);
+  assert.doesNotMatch(render(status([kling], [])), /How this works/, "nothing here runs through Composio");
+  // A tool the desktop app can't connect has one thing to do, so its button stays in view.
+  assert.match(render(status([{ ...github, hosted_only: true }], [])), /aria-label="Remove GitHub from this campaign">Remove<\/button>/);
 });
 
 /** Runs the widget with just enough of its runtime, and reads back what it drew. */

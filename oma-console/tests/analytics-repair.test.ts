@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { dashboardSystemPrompt, validateAnalyticsProgram } from "../lib/server/results/analytics-program";
 import { compactStatCards, forOwners, measurementLabel, printDashboard, repairDashboard, starterDashboard, tooltipsFor } from "../lib/server/results/analytics-repair";
-import type { MeasurementField } from "../lib/server/results/campaign-observations";
+import { snapshotGroups, type MeasurementField } from "../lib/server/results/campaign-observations";
 
 const field = (id: string, path: MeasurementField["path"], numeric = true, metric = "search_performance", source = "google-search-console"): MeasurementField =>
   ({ id: "m" + id.repeat(16), source, account: "sc-domain:example.test", metric, unit: "count", path, numeric, periods: 1 });
@@ -253,6 +253,39 @@ test("a saved dashboard reaches its owner without bookkeeping, repeats, or techn
   assert.doesNotThrow(() => validateAnalyticsProgram(shown, [indexed]), shown);
   assert.equal(forOwners(shown, [indexed]), shown, "a clean dashboard is left as it is");
   assert.equal(forOwners("not a program", [indexed]), "not a program");
+});
+
+test("charts that share a title are named after what each shows", () => {
+  const measure = (id: string, label: string, source: string, metric: string): MeasurementField =>
+    ({ id: "m" + id.repeat(16), source, account: source, metric, unit: "count", path: [], numeric: true, periods: 1, label });
+  const search = [measure("1", "Impressions of play pages", "google-search-console", "page_impressions"),
+    measure("2", "New pages indexed within 14 days", "google-search-console", "page_index"),
+    measure("3", "Non-brand clicks to play pages", "google-search-console", "page_clicks")];
+  const visits = [measure("4", "Signups starting on play pages", "umami", "page_signups"), measure("5", "Visits to play pages", "umami", "page_visits")];
+  const all = [...search, ...visits];
+  const [searchGroup, visitsGroup] = snapshotGroups(all);
+  const bars = (title: string, id: string) => `Card("${title}", [Bars(activity.snapshots.${id}.labels, [Series("Count", activity.snapshots.${id}.values)], "compact")], `
+    + `"full", activity.snapshots.${id}.note)`;
+  const section = (title: string, card: string) => `Section("${title}", [Row([${card}], 320)])`;
+  const titles = (source: string) => [...source.matchAll(/Card\("([^"]+)"/g)].map(([, title]) => title);
+
+  // As the SEO Blog Engine campaign's dashboard was made.
+  const saved = program(section("Google Search Console", bars("Page measurements compared", searchGroup.id)),
+    section("Umami", bars("Page measurements compared", visitsGroup.id)));
+  const shown = forOwners(saved, all);
+  assert.deepEqual(titles(shown), ["Impressions, new pages indexed and non-brand clicks", "Signups and visits"]);
+  assert.doesNotThrow(() => validateAnalyticsProgram(shown, all), shown);
+  assert.equal(forOwners(shown, all), shown);
+  // A title of its own stays as its writer chose it.
+  const own = program(section("Google Search Console", bars("Search at work", searchGroup.id)), section("Umami", bars("Visits at work", visitsGroup.id)));
+  assert.deepEqual(titles(forOwners(own, all)), ["Search at work", "Visits at work"]);
+
+  // The same numbers from two places take the place's name; a name such as Instagram keeps its capital.
+  const views = [measure("6", "Views after 7 days", "instagram", "views"), measure("7", "Instagram saves per still", "instagram", "saves"),
+    measure("8", "Views after 7 days", "youtube", "views"), measure("9", "Instagram saves per still", "youtube", "saves")];
+  const [first, second] = snapshotGroups(views);
+  const twice = program(section("One", bars("Compared", first.id)), section("Two", bars("Compared", second.id)));
+  assert.deepEqual(titles(forOwners(twice, views)), ["Views and Instagram saves · Instagram", "Views and Instagram saves · YouTube"]);
 });
 
 test("a source ID written as a title reads as the source's name", () => {

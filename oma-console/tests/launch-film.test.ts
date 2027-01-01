@@ -197,12 +197,12 @@ test("Approvals asks whether they like the film, on its card and in full", () =>
     const review = open.slice(open.indexOf('role="dialog"'));
     assert.ok(review.includes(filmQuestion), "so does the open view");
     assert.deepEqual(offers(review.slice(review.indexOf("ap-dock"))), ["Yes, upload it", "Edit", "No, change it"]);
-    assert.doesNotMatch(review, /ap-time|Post now|Pick a new time|Was due|Its release time has passed/, "no time to pick");
+    assert.doesNotMatch(review, /ap-time|ap-split|Publish now|Pick a new time|Was due|Its release time has passed/, "no time to pick");
 
     // Any other video still has its own buttons, and still says it is late.
     const other = approvals(video, true);
     assert.ok(!other.includes(filmQuestion));
-    assert.match(other, />Post now<\/button>/);
+    assert.match(other, />Publish now<\/button>/);
     assert.match(other, /<\/svg>Skip<\/button>/);
   } finally {
     clock = null;

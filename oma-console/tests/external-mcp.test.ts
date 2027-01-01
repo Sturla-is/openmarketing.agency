@@ -183,7 +183,7 @@ test("the External MCP page takes a campaign tool from adding it to using it, wi
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  const { SetupPanel } = require("../components/apps/external-mcp-manager.tsx") as typeof import("../components/apps/external-mcp-manager");
+  const { ServiceMap, SetupPanel } = require("../components/apps/external-mcp-manager.tsx") as typeof import("../components/apps/external-mcp-manager");
   const setup: ExternalMcpSetup = { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
     auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" };
   const entry = { id: "workspace_" + "b".repeat(32), name: "Kling", url: setup.url, has_headers: false, status: "ready" as const, auth: "oauth" as const, authorized: true };
@@ -198,4 +198,12 @@ test("the External MCP page takes a campaign tool from adding it to using it, wi
   for (const html of [panel([]), panel([entry]), panel([], {}, false)]) assert.match(html, /href="\/campaigns\/launch\/connect">Back to Launch<\/a>/);
   assert.equal(endpointAt([{ ...entry, id: "one", authorized: false }, { ...entry, id: "two" }], setup.url)?.id, "two", "the one that is signed in");
   assert.equal(endpointAt([{ ...entry, url: setup.url + "/other" }], setup.url), undefined);
+
+  // On the map a service's name stands at its tile, and every free socket says what it is for.
+  const names = (count: number) => [...renderToStaticMarkup(createElement(ServiceMap, { busy: false, onAdd() {}, onManage() {}, onTest() {}, onAuthorize() {},
+    endpoints: Array.from({ length: count }, (_, index) => ({ ...entry, id: `workspace_${index}`, name: `Service ${index + 1}` })) }))
+    .matchAll(/<span class="chn-under"( data-side="true")?>(?:<strong>|<span>)([^<]+)</g)].map(([, side, name]) => side ? `${name} (beside)` : name);
+  assert.deepEqual(names(0), Array(4).fill("Add a service"));
+  assert.deepEqual(names(1), ["Service 1", ...Array(3).fill("Add a service")]);
+  assert.deepEqual(names(6), ["Service 1", "Service 2", "Service 3", "Service 4", "Service 5", "Service 6", "Add a service (beside)"]);
 });

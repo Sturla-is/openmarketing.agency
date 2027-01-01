@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { rangeDays, type AnalyticsDateRange, type ObservationQueryResult } from "@/lib/results/analytics";
+import { noValuesNotes, rangeDays, type AnalyticsDateRange, type ObservationQueryResult } from "@/lib/results/analytics";
 import { workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
 
 const observation = z.object({
@@ -362,7 +362,7 @@ function projectMeasurements(rows: Observation[], fields: MeasurementField[], ra
       labels, values, display, latest: values.at(-1) ?? null, previous,
       note: display.some((value) => value !== null)
         ? [unit, window, last && `latest ${last.label}`].filter(Boolean).join(" · ")
-        : "No saved values for this measurement in this period.",
+        : noValuesNotes.one,
     }];
   }));
 }
@@ -377,7 +377,7 @@ function projectSnapshots(measurements: ReturnType<typeof projectMeasurements>, 
       labels: members.map((field) => field.label ?? measurementLabel(field)),
       values: members.map((field) => measurements[field.id].latest as number),
       note: members.length ? `${sourceName(group.source)}${group.label ? " " + group.label.toLowerCase() : ""} · latest saved period${periods.size === 1 ? " · " + [...periods][0] : "s"}`
-        : "No saved values for these measurements in this period.",
+        : noValuesNotes.several,
     }];
   }));
 }

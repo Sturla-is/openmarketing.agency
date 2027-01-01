@@ -1,13 +1,12 @@
 /**
- * One tool on a campaign's Setup tab: its logo, how it's connected, its status, the step that connects it and a button
- * that removes it. Manage opens every way to connect it (Composio, your own server or an External MCP).
+ * One tool on a campaign's Setup tab: its logo, how it's connected, its status, the step that connects it and a menu.
+ * The menu removes it, and its Manage opens every way to connect it (Composio, your own server or an External MCP).
  */
 
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
 import { composioSignInAction, saveCampaignIntegrationConnectionAction, updateCampaignToolAction } from "@/app/actions/workspace";
 import { OperationProgress } from "@/components/apps/apps-runtime";
 import { ComposioWalletNote } from "@/components/campaigns/composio-wallet-note";
@@ -18,7 +17,7 @@ import { ToolAccountPicker, useToolAccount } from "@/components/campaigns/tool-a
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import type { LocalApp } from "@/lib/apps/apps";
 import { appsClient, appsError } from "@/lib/apps/apps-client";
-import { anotherAccount, isAlternative, campaignAppMissing, campaignInstallCandidate, choosesAccount, composioConnectUrl, connectionForSource, externalMcpChoices, localAppPreview, localReadiness, reuseChoices, signInFallback, spendsOwnWallet, toolSourceLabels, toolSourceOptions, toolState, toolStep, toolVia, toolWay, type ToolSourceSelection } from "@/lib/campaigns/campaign-tools-view";
+import { anotherAccount, isAlternative, campaignAppMissing, campaignInstallCandidate, choosesAccount, composioConnectUrl, connectionForSource, externalMcpChoices, localAppPreview, localReadiness, reuseChoices, saysSkippable, signInFallback, spendsOwnWallet, toolSourceLabels, toolSourceOptions, toolState, toolStep, toolVia, toolWay, type ToolSourceSelection } from "@/lib/campaigns/campaign-tools-view";
 import { openComposioSignIn } from "@/lib/campaigns/open-composio-sign-in";
 import { appProgressTitle, useAppOperation } from "@/lib/apps/use-app-operation";
 import type { CampaignToolConnections, IntegrationBinding, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -223,7 +222,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
           <span className="set-name"><strong>{row.name}</strong>
             <span className="set-status" data-state={shown}><i aria-hidden="true" />{stateLabels[shown]}</span></span>
           {/* A connected tool with several accounts names its account in the picker, so the line would say it twice. */}
-          {!(state === "connected" && choosesAccount(row)) && <span>{detail}{another && <> {another.href
+          {!(state === "connected" && choosesAccount(row)) && <span>{detail}{saysSkippable(row, status, step) && " You can skip it."}{another && <> {another.href
             ? <Link className="set-quiet set-other" href={another.href} prefetch={false} title={another.label}>Connect another account</Link>
             : <button type="button" className="set-quiet set-other" disabled={!canEdit} title={another.label}
               onClick={() => void act()}>Connect another account</button>}</>}
@@ -249,19 +248,17 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
                 : row.external_match ? step.label : state === "attention" ? "Reconnect" : "Connect"}
             </Cushion>
           ))}
-          {/* Managing the connection is in the row's menu, as the design draws it. */}
-          {!step && <MoreMenu label={`More for ${row.name}`} disabled={!canEdit} items={[
-            ...(current?.source === "composio" && signedIn && row.connectable !== false
+          {removing && <span className="ds-ring" style={{ "--ring-size": "14px" } as CSSProperties} role="status" aria-label={`Removing ${row.name}`} />}
+          {/* Every tool can be removed, so the campaign can start without it: from its menu, beside managing its connection. */}
+          {!(step && row.hosted_only) && <MoreMenu label={`More for ${row.name}`} disabled={!canEdit || removing} items={[
+            ...(!step && current?.source === "composio" && signedIn && row.connectable !== false
               ? [{ label: "Connect another account", onSelect: () => signIn(true) }] : []),
-            { label: editing ? "Close" : "Manage", onSelect: () => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); } },
+            ...(step ? [] : [{ label: editing ? "Close" : "Manage", onSelect: () => { setSelection({ source: "" }); setError(undefined); setEditing(!editing); } }]),
+            ...(row.hosted_only ? [] : [{ label: "Remove from campaign", danger: true, onSelect: () => void removeTool() }]),
           ]} />}
-          {/* Always in view: a tool the person doesn't want is removed, and the campaign can start without it. */}
-          {row.hosted_only ? <Cushion type="button" tone="navy" className="set-go" disabled={!canEdit || removing} onClick={() => void removeTool()}
-            aria-label={`Remove ${row.name} from this campaign`}>Remove</Cushion> : <button type="button" className="set-remove" disabled={!canEdit || removing} onClick={() => void removeTool()}
-            aria-label={`Remove ${row.name} from this campaign`} title="Remove from campaign">
-            {removing ? <span className="ds-ring" style={{ "--ring-size": "14px" } as CSSProperties} aria-hidden="true" />
-              : <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />}
-          </button>}
+          {/* One the desktop app can't connect has nothing else to do, so removing it is its own button. */}
+          {row.hosted_only && <Cushion type="button" tone="navy" className="set-go" disabled={!canEdit || removing} onClick={() => void removeTool()}
+            aria-label={`Remove ${row.name} from this campaign`}>Remove</Cushion>}
         </span>
       </div>
       {awaiting && !editing && (

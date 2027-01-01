@@ -419,7 +419,8 @@
   font: 400 14.5px/normal var(--font);
 }
 .openui-document .openui-entity-list .openui-entity-list__row:first-child { border-top: 0; }
-.openui-document .openui-entity-list .openui-entity-list__cell-left { flex: 0 1 auto; max-width: none; color: var(--harbor-body); font: inherit; }
+/* A label beside a long value gives way down to its longest word, never inside one. */
+.openui-document .openui-entity-list .openui-entity-list__cell-left { flex: 0 1 auto; min-width: min-content; max-width: none; color: var(--harbor-body); font: inherit; }
 .openui-document .openui-entity-list .openui-entity-list__cell-right {
   flex: 0 1 auto;
   max-width: none;

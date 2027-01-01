@@ -40,9 +40,9 @@ test("each filter is its own labelled group: what it was, the campaign, and who 
   const filters = html.match(/<div class="history-filters"[^]*?<\/div><\/div><\/div><\/div>/)?.[0] ?? "";
   assert.match(filters, /<label class="history-filter history-campaign" for="([^"]+)">[^]*?<span class="sr-only">Campaign<\/span><span class="history-campaign-name" aria-hidden="true">All campaigns<\/span><select id="\1" class="ds-input">/);
   assert.match(filters, /<option value="" selected="">All campaigns<\/option><option value="seo-blog-engine">SEO blog engine<\/option><option value="social">Social posts<\/option>/);
-  assert.match(filters, /<div class="history-filter history-who" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Done by<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everyone<\/button><button type="button" aria-pressed="false">You<\/button><button type="button" aria-pressed="false">OMA<\/button><\/div><\/div>/,
+  assert.match(filters, /<div class="history-filter" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Done by<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everyone<\/button><button type="button" aria-pressed="false">You<\/button><button type="button" aria-pressed="false">OMA<\/button><\/div><\/div>/,
     "who did it: one labelled box, the chosen choice pressed");
-  assert.match(filters, /<div class="history-filter history-show" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Show<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everything<\/button><button type="button" aria-pressed="false">Posts<\/button><button type="button" aria-pressed="false">Answers<\/button><\/div>/,
+  assert.match(filters, /<div class="history-filter" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Show<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everything<\/button><button type="button" aria-pressed="false">Posts<\/button><button type="button" aria-pressed="false">Answers<\/button><\/div>/,
     "what it was: its own labelled box");
   assert.doesNotMatch(html, /history-campaigns/, "no separate row of campaign pills");
 });
@@ -51,6 +51,7 @@ test("the campaign list shows the campaign being read, and is there with one cam
   const chosen = render(createElement(HistoryView, { viewer, campaigns, campaign: "social", first: page }));
   assert.match(chosen, /<option value="social" selected="">Social posts<\/option>/);
   assert.match(chosen, /<span class="history-campaign-name" aria-hidden="true">Social posts<\/span>/, "the picker names it");
+  assert.match(chosen, /<a class="history-back" href="\/approvals\?campaign=social"><svg[^]*?<\/svg>Back to Approvals<\/a>/, "and so does the way back");
   const one = render(createElement(HistoryView, { viewer, campaigns: campaigns.slice(0, 1), first: page }));
   assert.match(one, /<span class="sr-only">Campaign<\/span><span[^>]*>All campaigns<\/span><select[^>]*><option value="" selected="">All campaigns<\/option><option value="seo-blog-engine">SEO blog engine<\/option><\/select>/);
   const none = render(createElement(HistoryView, { viewer, campaigns: [], first: page }));

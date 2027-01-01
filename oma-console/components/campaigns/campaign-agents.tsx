@@ -1,24 +1,26 @@
 /**
- * A campaign's Agents tab: how work passes through the team, then each agent with what it's doing now, when it runs
- * and its status. Choosing an agent opens its page: who it is, its schedule and everything it did, newest first.
+ * A campaign's Agents tab: a card per agent, the team lead's first and with its crown, that turns over to what the agent
+ * is doing now and did this week. Its name there opens its page: who it is, its schedule and everything it did, newest first.
  */
 
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Clock3, LoaderCircle, RotateCcw, RotateCw, Wrench } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clock3, Crown, LoaderCircle, Minus, RotateCcw, RotateCw, Wrench } from "lucide-react";
 
 import { CampaignJobEditor } from "@/components/campaigns/campaign-job-editor";
 import { Trace } from "@/components/campaigns/campaign-overview";
 import { agents as mascots, teamAgents, type AgentName } from "@/components/design-system";
 import { useCampaignFeed } from "@/components/campaigns/use-campaign-feed";
 import {
-  agentLabel, agentNow, agentRuns, agentTools, statusLabels, type AgentStatus, type TeamAgent,
+  agentLabel, agentNow, agentRuns, agentTools, agentWeek, brokeOff, statusLabels, type AgentStatus, type TeamAgent,
 } from "@/lib/campaigns/campaign-agents";
 import { activityDays, commandWords, type ActivityRow } from "@/lib/campaigns/campaign-overview";
 import { describeSchedule } from "@/lib/campaigns/job-schedule";
+import { workNames, type PublicationName } from "@/lib/campaigns/work-words";
 import type { CampaignProgressSnapshot } from "@/lib/server/campaigns/campaign-progress";
 import type { CampaignActivityIndex } from "@/lib/server/campaigns/campaign-activity";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
@@ -35,12 +37,14 @@ export type AgentsCampaign = {
   editable: string[];
 };
 
-export function CampaignAgentsPanel({ campaign, agents, missing, waiting }: {
+export function CampaignAgentsPanel({ campaign, agents, missing, waiting, publications }: {
   campaign: AgentsCampaign;
   agents: TeamAgent[];
   /** Agents the campaign names that have no saved profile. */
   missing: string[];
   waiting: number;
+  /** What the campaign's publications are called, for the work that is about one. */
+  publications?: Record<string, PublicationName>;
 }) {
   const query = useSearchParams();
   const [refresh, setRefresh] = useState(0);
@@ -49,7 +53,8 @@ export function CampaignAgentsPanel({ campaign, agents, missing, waiting }: {
   // The coordinator leads the team, so it comes first; the rest keep their saved order.
   const team = [...agents.filter(({ id }) => id === campaign.orchestrator), ...agents.filter(({ id }) => id !== campaign.orchestrator)];
   const selected = team.find(({ id }) => id === query.get("agent"));
-  const context = { snapshot, running: campaign.running, waiting, orchestrator: campaign.orchestrator };
+  const names = workNames(publications, snapshot?.board.state === "ready" ? snapshot.board.tasks : undefined);
+  const context = { snapshot, running: campaign.running, waiting, orchestrator: campaign.orchestrator, names };
   const link = (agent?: string) => {
     const params = new URLSearchParams(query.toString());
     params.set("view", "agents");
@@ -78,13 +83,12 @@ export function CampaignAgentsPanel({ campaign, agents, missing, waiting }: {
       {progress?.error && <p className="cmp-problem" role="status">{progress.error}</p>}
       <ol className="agc-grid">
         {team.map((agent, index) => (
-          <AgentCard key={agent.id} index={index} face={faces[index]} agent={agent} campaign={campaign} context={context}
-            loaded={Boolean(snapshot || progress?.error)} link={link(agent.id)} />
+          <AgentCard key={agent.id} face={faces[index]} lead={count > 1 && agent.id === campaign.orchestrator} agent={agent}
+            campaign={campaign} context={context} loaded={Boolean(snapshot || progress?.error)} link={link(agent.id)} />
         ))}
         {missing.map((id, index) => (
           <li key={id} className="agc" data-missing="">
             <div className="agc-face agc-front" data-mascot={faces[team.length + index]}>
-              <span className="agc-n">{String(team.length + index + 1).padStart(2, "0")}</span>
               <Mascot face={faces[team.length + index]} />
               <b className="agc-name">{agentLabel(id, campaign.orchestrator)}</b>
               <span className="agc-role">No profile is saved for this agent yet.</span>
@@ -99,6 +103,12 @@ export function CampaignAgentsPanel({ campaign, agents, missing, waiting }: {
 const words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 const capitalWord = (count: number) => words[count] ?? String(count);
 const week = 7 * 86_400_000;
+/**
+ * An agent's latest sessions. Log files are left out: the team lead has one for each look at what is new, which would
+ * fill the page within hours.
+ */
+const sessionsPath = (campaignId: string, agent: string) =>
+  `/api/campaigns/${encodeURIComponent(campaignId)}/activity?${new URLSearchParams({ agent, offset: "0", sessions: "1" })}`;
 
 function Mascot({ face, small }: { face: AgentName; small?: boolean }) {
   // eslint-disable-next-line @next/next/no-img-element -- the mascot from public/
@@ -109,25 +119,29 @@ function Mascot({ face, small }: { face: AgentName; small?: boolean }) {
  * An agent as the design's card: the front says who it is; tapped, it turns over to what it is doing and what it did
  * this week, read from its activity when first turned.
  */
-function AgentCard({ index, face, agent, campaign, context, loaded, link }: {
-  index: number; face: AgentName; agent: TeamAgent; campaign: AgentsCampaign; context: Context; loaded: boolean;
+function AgentCard({ face, lead, agent, campaign, context, loaded, link }: {
+  face: AgentName; lead: boolean; agent: TeamAgent; campaign: AgentsCampaign; context: Context; loaded: boolean;
   link: ReturnType<MakeLink>;
 }) {
   const [flipped, setFlipped] = useState(false);
   const [seen, setSeen] = useState(false);
+  const front = useRef<HTMLButtonElement>(null);
+  const flipBack = useRef<HTMLButtonElement>(null);
   const label = agentLabel(agent.id, campaign.orchestrator);
-  const { status, now } = agentNow(agent, context);
-  const number = String(index + 1).padStart(2, "0");
   const turn = (next: boolean) => {
-    setFlipped(next);
-    if (next) setSeen(true);
+    flushSync(() => {
+      setFlipped(next);
+      if (next) setSeen(true);
+    });
+    // The side just left can't hold the focus any more, so it goes along to the other one.
+    (next ? flipBack : front).current?.focus({ preventScroll: true });
   };
   return (
     <li className="agc" data-flipped={flipped || undefined}>
       <div className="agc-turn">
-        <button type="button" className="agc-face agc-front" data-mascot={face} aria-expanded={flipped}
+        <button ref={front} type="button" className="agc-face agc-front" data-mascot={face} aria-expanded={flipped}
           aria-label={`${label}: see their work`} onClick={() => turn(true)} inert={flipped || undefined}>
-          <span className="agc-n">{number}</span>
+          {lead && <span className="agc-lead" title="Team lead"><Crown size={16} strokeWidth={2.2} aria-hidden="true" /></span>}
           <Mascot face={face} />
           <b className="agc-name">{label}</b>
           {agent.description && <span className="agc-role">{agent.description}</span>}
@@ -136,10 +150,8 @@ function AgentCard({ index, face, agent, campaign, context, loaded, link }: {
         <div className="agc-face agc-back" data-mascot={face} inert={!flipped || undefined}>
           <span className="agc-avatar"><Mascot face={face} small /></span>
           <Link {...link} className="agc-back-name">{label}</Link>
-          <span className="agc-status" data-status={status}>{statusLabels[status]}{loaded && now ? ` · ${lowerFirst(now)}` : ""}</span>
-          <hr />
-          {seen ? <AgentWeek campaignId={campaign.id} agentId={agent.id} label={label} /> : <span className="agc-week-h">This week</span>}
-          <button type="button" className="agc-flip agc-flip-back" onClick={() => turn(false)}>
+          {seen && <AgentWeek campaignId={campaign.id} agent={agent} label={label} context={context} loaded={loaded} />}
+          <button ref={flipBack} type="button" className="agc-flip agc-flip-back" onClick={() => turn(false)}>
             Flip back <RotateCcw size={12} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
@@ -148,29 +160,54 @@ function AgentCard({ index, face, agent, campaign, context, loaded, link }: {
   );
 }
 
-/** What an agent did in the last seven days: its three latest pieces of work, and how many there were. */
-function AgentWeek({ campaignId, agentId, label }: { campaignId: string; agentId: string; label: string }) {
-  const feed = useCampaignFeed<CampaignActivityIndex>(
-    `/api/campaigns/${encodeURIComponent(campaignId)}/activity?${new URLSearchParams({ agent: agentId, offset: "0" })}`, 0);
+/** What an agent is doing now and what it did in the last seven days: three pieces of work, and how many there were. */
+function AgentWeek({ campaignId, agent, label, context, loaded }: {
+  campaignId: string; agent: TeamAgent; label: string; context: Context; loaded: boolean;
+}) {
+  const feed = useCampaignFeed<CampaignActivityIndex>(sessionsPath(campaignId, agent.id), 0);
   const [since] = useState(() => Date.now() - week);
-  const rows = feed?.data ? activityDays(feed.data.entries, { [agentId]: label }).flatMap(({ rows: day }) => day)
-    .filter(({ entry }) => entry.at !== null && entry.at * 1000 >= since) : [];
+  const entries = feed?.data?.entries ?? [];
+  const inWeek = ({ at }: (typeof entries)[number]) => at !== null && at * 1000 >= since;
+  const rows = activityDays(entries.filter(inWeek), { [agent.id]: label }, undefined, context.names).flatMap(({ rows: day }) => day);
+  const { latest, count } = agentWeek(rows, context.names);
+  const { status, now } = nowWith(rows.find(({ live }) => live), agent, context);
+  // The page of sessions ended before the week did.
+  const more = feed?.data?.nextOffset != null && entries.every(inWeek);
   return (
     <>
+      <span className="agc-status" data-status={status}>{statusLabels[status]}{loaded && now ? ` · ${lowerFirst(now)}` : ""}</span>
+      <hr />
       <span className="agc-week-h">This week</span>
       {!feed && <SectionSkeleton label="Loading…" shape="lines" count={3} bare />}
       {feed?.error && <span className="agc-week-note" role="status">{feed.error}</span>}
-      {feed?.data && !rows.length && <span className="agc-week-note">Nothing yet this week.</span>}
-      {rows.length > 0 && <>
+      {feed?.data && !count && <span className="agc-week-note">Nothing yet this week.</span>}
+      {count > 0 && <>
         <ul className="agc-work">
-          {rows.slice(0, 3).map((row) => <li key={`${row.entry.kind}:${row.entry.ref}`}><Check size={14} strokeWidth={2} aria-hidden="true" />
-            <span>{row.what}</span></li>)}
+          {latest.map((row) => <WorkItem key={`${row.entry.kind}:${row.entry.ref}`} row={row} />)}
         </ul>
-        <span className="agc-stat"><b>{rows.length}{feed?.data?.nextOffset !== null && rows.length >= 30 ? "+" : ""}</b>
-          {rows.length === 1 ? "piece of work" : "pieces of work"}</span>
+        <span className="agc-stat"><b>{count}{more ? "+" : ""}</b> {count === 1 && !more ? "piece of work" : "pieces of work"}</span>
       </>}
     </>
   );
+}
+
+/** A piece of work on a card: ticked once it is done, with a dot while it goes on and a dash when it broke off. */
+function WorkItem({ row }: { row: ActivityRow }) {
+  const broke = !row.live && brokeOff(row);
+  return (
+    <li>
+      <span className="agc-mark" aria-hidden="true">
+        {row.live ? <i className="ds-live" /> : broke ? <Minus size={14} strokeWidth={2} /> : <Check size={14} strokeWidth={2} />}
+      </span>
+      <span>{row.live && <span className="sr-only">Now: </span>}{row.what}{broke && " · didn’t finish"}</span>
+    </li>
+  );
+}
+
+/** What an agent is doing now. A session still open is work in progress even when the board shows no running task. */
+function nowWith(open: ActivityRow | undefined, agent: TeamAgent, context: Context) {
+  const current = agentNow(agent, context);
+  return open && context.running && current.status === "idle" ? { status: "working" as const, now: open.what } : current;
 }
 
 function lowerFirst(text: string) {
@@ -191,14 +228,11 @@ function AgentPage({ agent, team, faces, campaign, context, link, onRefresh }: {
   const [trace, setTrace] = useState<ActivityRow>();
   const label = agentLabel(agent.id, campaign.orchestrator);
   const face = faces[agent.id] ?? "stone";
-  const { status, now } = agentNow(agent, context);
   const tools = agentTools(agent.toolsets);
-  const feed = useCampaignFeed<CampaignActivityIndex>(
-    `/api/campaigns/${encodeURIComponent(campaign.id)}/activity?${new URLSearchParams({ agent: agent.id, offset: "0" })}`, 0);
-  const days = feed?.data ? activityDays(feed.data.entries, { [agent.id]: label }) : [];
-  // A session still open is work in progress even when the board shows no running task.
+  const feed = useCampaignFeed<CampaignActivityIndex>(sessionsPath(campaign.id, agent.id), 0);
+  const days = feed?.data ? activityDays(feed.data.entries, { [agent.id]: label }, undefined, context.names) : [];
   const live = days.flatMap(({ rows }) => rows).find(({ live: open }) => open);
-  const current = live && campaign.running && status === "idle" ? { status: "working" as const, now: live.what } : { status, now };
+  const current = nowWith(live, agent, context);
   const editable = campaign.editable.includes(agent.id) && agent.revision;
 
   if (trace) return <Trace row={trace} campaignId={campaign.id} onBack={() => setTrace(undefined)} />;

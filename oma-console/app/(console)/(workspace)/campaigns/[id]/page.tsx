@@ -17,9 +17,11 @@ import { CampaignAgentsPanel } from "@/components/campaigns/campaign-agents";
 import { CampaignPlan } from "@/components/campaigns/plan/campaign-plan";
 import type { ConversationParams } from "@/app/(console)/@conversation/conversation";
 import { campaignAgentIds, campaignLifecycleLabel, CampaignOverview } from "@/components/documents/workspace-records";
-import { agentDisplayName, agentRole } from "@/lib/campaigns/agent-name";
+import { agentRole } from "@/lib/campaigns/agent-name";
+import { agentLabel } from "@/lib/campaigns/campaign-agents";
 import { requireUser } from "@/lib/auth/dal";
 import { listingAsk, publicationIssues, unseenBlockers, waitingForYou } from "@/lib/campaigns/campaign-overview";
+import { publicationNames } from "@/lib/campaigns/work-words";
 import { appLoginProblem, needsAppLogin, needsBadgeChoice, missingNeeds, needsConnectStep } from "@/lib/campaigns/campaign-tools-view";
 import { campaignPath, campaignSetupPath } from "@/lib/shared/console-links";
 import { listCampaignPublications, type CampaignPublication } from "@/lib/server/publications/agent-publications";
@@ -29,8 +31,12 @@ import { readDocumentLayout } from "@/lib/server/documents/document-layout";
 import { planLayoutMessage } from "@/lib/campaigns/plan-layout";
 import { readCampaignTasks } from "@/lib/server/campaigns/blocked-tasks";
 import { withCampaignTones } from "@/lib/server/campaigns/campaign-tones";
+import { campaignOutput, numbersStart } from "@/lib/results/campaign-output";
 import { startMissingDashboards } from "@/lib/server/results/analytics";
+import { readCampaignProgress } from "@/lib/server/campaigns/campaign-progress";
+import { readCampaignWork } from "@/lib/server/results/campaign-work";
 import { toolsLaterCampaigns, toolsLaterCookie } from "@/lib/campaigns/tools-later";
+import { starterRules } from "@/lib/onboarding/starter-rules";
 import {
   loadAgentWorkspace, readCampaignInstructions, readCampaignKanbanStatus, refreshCampaignToolConnections, workspaceId,
   WorkspaceRequestError, type CampaignInstructions as CampaignInstructionsRecord,
@@ -101,13 +107,15 @@ async function Detail({ params, searchParams }: Props) {
     badges: needsBadgeChoice(saved.configuration),
   })) redirect(`/campaigns/${id}/connect`);
 
-  const [kanban, published, found, instructions, library, assetCount] = await Promise.all([
+  const [kanban, published, found, instructions, library, assetCount, work] = await Promise.all([
     readCampaignKanbanStatus(saved), readPublications(saved.id), readCampaignTasks(saved),
     // Read only while its tab is open: the other tabs don't show the text.
     view === "instructions" ? readInstructions(saved.id) : undefined,
     // The assets themselves load only on their tab; the other tabs need only their count for the tab's badge.
-    view === "assets" ? loadAssetLibrary(saved.id) : undefined,
-    view === "assets" ? undefined : listPreviews(saved.id).then((previews) => previews.length + (saved.trends ? 1 : 0), () => undefined)]);
+    view === "assets" ? readAssets(saved.id) : undefined,
+    view === "assets" ? undefined : listPreviews(saved.id).then((previews) => previews.length + (saved.trends ? 1 : 0), () => undefined),
+    // Results tells from it whether anything is out yet, which its numbers wait for.
+    view === "analytics" ? readCampaignWork(saved.id).catch(() => null) : undefined]);
   // A blocked delivery card whose publication the Overview lists already is that one problem, shown once.
   const blockers = { ...found, items: unseenBlockers(found.items, published.items) };
   const agents = campaignAgentIds(records, saved);
@@ -118,7 +126,12 @@ async function Detail({ params, searchParams }: Props) {
   const running = campaignLifecycleLabel(saved) === "Running";
   // Its own colour, as on its Campaigns card.
   const { tone } = saved;
-  const agentNames = Object.fromEntries(agents.map((id) => [id, agentDisplayName(records.agents.find((agent) => agent.id === id) ?? { id, name: id })]));
+  // On the campaign's own pages an agent goes by its role: its saved name only adds the campaign's.
+  const agentNames = Object.fromEntries(agents.map((id) => [id, agentLabel(id, saved.orchestrator)]));
+
+  const posts = publicationNames(published.items);
+  const word = campaignWord(saved.name, saved.description);
+  const makes = campaignOutput(word, published.items);
 
   return (
     <CampaignDetail
@@ -128,7 +141,7 @@ async function Detail({ params, searchParams }: Props) {
       kanban={kanban}
       overview={<CampaignPlan campaign={saved} agentIds={agents} original={<CampaignOverview workspace={records} campaign={saved} />}
         planLayout={saved.plans.length ? readPlanLayout(user.id, saved) : undefined} />}
-      agents={<CampaignAgentsPanel waiting={waiting}
+      agents={<CampaignAgentsPanel waiting={waiting} publications={posts}
         agents={agents.flatMap((agent) => records.agents.find(({ id, campaignId }) => id === agent && campaignId === saved.id) ?? [])}
         missing={agents.filter((agent) => !records.agents.some(({ id, campaignId }) => id === agent && campaignId === saved.id))}
         campaign={{
@@ -148,16 +161,21 @@ async function Detail({ params, searchParams }: Props) {
           href: started ? `${campaignPath(saved.id, "settings")}#app-sign-in` : `/campaigns/${saved.id}/connect` }}
         agents={agentNames} update={updateCampaignPublicationAction} askDraft={typeof ask === "string" ? ask : undefined}
         blockers={blockers} taskCounts={kanban} campaignName={saved.name}
-        look={{ word: campaignWord(saved.name, saved.description), tone }}
+        look={{ word, tone }}
         team={{ lead: saved.orchestrator,
           ids: [...agents.filter((agent) => agent === saved.orchestrator), ...agents.filter((agent) => agent !== saved.orchestrator)] }} /></BrandMarks>}
       agentNames={agentNames}
+      publicationNames={posts}
       // Kept mounted across saves, undos and applies, so the history's open versions and its notice survive the refresh.
       instructions={instructions && <CampaignInstructions key={instructions.saved ? "saved" : "error"}
-        campaignId={saved.id} instructions={instructions.saved} error={instructions.error}
+        campaignId={saved.id} instructions={instructions.saved} error={instructions.error} rules={starterRules(saved)}
         team={[...agents.filter((agent) => agent === saved.orchestrator), ...agents.filter((agent) => agent !== saved.orchestrator)]
           .map((agent) => ({ name: agentNames[agent], role: agentRole(agent), lead: agent === saved.orchestrator }))} />}
-      assets={library && <CampaignAssets assets={library.assets} error={library.error} />}
+      results={{ makes, numbersStart: work && !published.error ? numbersStart(makes, published.items, work) : undefined }}
+      assets={library && <CampaignAssets assets={library.assets} error={library.error} team={{
+        campaign: saved.id, lead: saved.orchestrator, board: library.board,
+        ids: [...agents.filter((agent) => agent === saved.orchestrator), ...agents.filter((agent) => agent !== saved.orchestrator)],
+        state: running ? "running" : started ? "paused" : "not started" }} />}
       assetCount={library ? library.assets.length : assetCount}
       tone={tone}
       waiting={attention}
@@ -174,6 +192,12 @@ async function readPublications(id: string): Promise<{ items: CampaignPublicatio
     const old = error instanceof WorkspaceRequestError && error.status === 404 && error.message === "Unknown workspace request.";
     return { items: [], error: plain(old ? "Reviewing drafts here needs a newer oma-agent." : "Couldn’t load the drafts waiting for you. Refresh to try again.", error) };
   }
+}
+
+/** The campaign's assets for the Assets tab. While there are none, its board tells who is making the first. */
+async function readAssets(id: string) {
+  const library = await loadAssetLibrary(id);
+  return { ...library, board: library.assets.length ? undefined : (await readCampaignProgress(id).catch(() => undefined))?.board };
 }
 
 /** The owner's instructions for the Instructions tab. A failed read shows its reason in the tab. */

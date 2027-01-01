@@ -159,12 +159,6 @@
 .record-asset-unavailable,
 .record-font-preview { align-content: center; gap: 6px; padding: 12px; }
 .record-font-preview strong { font-size: 2rem; }
-.record-knowledge-source {
-  display: block;
-  color: var(--muted);
-  margin-top: 16px;
-  overflow-wrap: anywhere;
-}
 
 .record-editor {
   margin-top: 24px;
@@ -241,8 +235,6 @@
 }
 
 /* Research reader: a pinned document list beside the open document. */
-.research-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--muted); font-size: 13px; }
-.research-meta a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 .research-reader { display: grid; gap: 16px; min-width: 0; }
 .research-index { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .research-index-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }

@@ -54,8 +54,9 @@ export function AssetThumb({ asset }: { asset: LibraryAsset }) {
     </span>;
   }
   if (type === "video" && asset.recorded) {
-    return <span className="al-th al-th-video" style={asset.image || asset.video ? undefined : { background: poster(asset.name) }}>
-      {asset.image ? <Image src={asset.image} alt="" fill sizes="320px" unoptimized />
+    const frame = Boolean(asset.image || asset.video);
+    return <span className="al-th al-th-video" data-frame={frame ? "" : undefined} style={frame ? undefined : { background: poster(asset.name) }}>
+      {asset.image ? <Image src={asset.image} alt="" width={108} height={192} unoptimized />
         : asset.video ? <video src={`${asset.video}#t=0.5`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" />
         : <b>{title}</b>}
       <span className="al-play"><Play size={20} fill="currentColor" strokeWidth={0} aria-hidden="true" /></span>

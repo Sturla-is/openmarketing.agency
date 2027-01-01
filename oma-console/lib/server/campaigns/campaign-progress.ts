@@ -60,6 +60,8 @@ async function readRecentPublications(id: string) {
         id, status, platform, account: account.displayName || account.handle,
         ...(result?.note && { note: result.note }),
       })),
+      /** Every draft that waits for the owner's OK, also one older than the newest. */
+      waiting: publications.filter(({ status }) => status === "pending_approval").map(({ id }) => id),
       skipped,
     };
   } catch {

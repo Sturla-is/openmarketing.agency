@@ -5,9 +5,8 @@
 
 "use client";
 
-import { useRef, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "next/navigation";
-import { Info } from "lucide-react";
 import { reuseCampaignToolAction, updateCampaignToolAction } from "@/app/actions/workspace";
 import { CampaignIntegrationRow } from "@/components/campaigns/campaign-integration-row";
 import { CampaignToolPicker } from "@/components/campaigns/campaign-tool-picker";
@@ -16,7 +15,7 @@ import { SuggestedTools } from "@/components/campaigns/campaign-suggested-tools"
 import { Cushion } from "@/components/design-system";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import { askedTools, connectParam, toolConnected } from "@/lib/campaigns/campaign-tools-view";
-import { groupLine, toolGroups, ungroupedTools } from "@/lib/campaigns/tool-groups";
+import { groupLine, ownGroup, toolGroups, ungroupedTools } from "@/lib/campaigns/tool-groups";
 import { useCampaignToolsContext } from "@/lib/campaigns/use-campaign-tools-state";
 import type { CampaignToolsStatus } from "@/lib/campaigns/use-campaign-tools";
 import type { CampaignConfigurationResult, CampaignToolConnections, SavedCampaign, ToolIntegration } from "@/lib/server/agent/agent-workspace";
@@ -46,12 +45,18 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
   const waiting = rows.some(({ applied }) => !applied);
   const busy = disabled || loading || Boolean(error);
   const [adding, setAdding] = useState(false);
+  // What Composio is, for the owner who asks: folded away, and only while a tool of this campaign runs through it.
+  const [explaining, setExplaining] = useState(false);
+  const explanation = useId();
+  const throughComposio = rows.some(({ binding }) => binding?.source === "composio");
   const canAdd = !busy && Boolean(data?.revision) && !campaign.integrationConfigInvalid;
   // A card's Connect link names the tools it waits for; one the campaign doesn't have yet is offered here to add.
   const query = useSearchParams();
   const asked = data ? askedTools(data, connectParam(query?.get("connect"))) : [];
   const alone = data ? ungroupedTools(data) : [];
-  const groups = data ? toolGroups(data) : [];
+  // A section is for a choice between tools, or a job its heading names. A lone optional tool is a row like the others.
+  const groups = data ? toolGroups(data).filter((group) => !ownGroup(group)) : [];
+  const listed = rows.filter((row) => !groups.some((group) => group.rows.includes(row)));
   // An alternative the owner hasn't connected isn't one the campaign uses.
   const used = data ? rows.filter((row) => alone.includes(row) || toolConnected(row, data)) : [];
   const list = (tools: ToolIntegration[], status: CampaignToolConnections) => (
@@ -86,11 +91,13 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
             disabled={!canAdd} refresh={refresh} />)}
         </ul>
       )}
-      {alone.length > 0 && data && list(alone, data)}
+      {listed.length > 0 && data && list(listed, data)}
       {data && groups.map((group) => (
         <div key={group.id} className="set-group" role="group" aria-labelledby={`set-group-${group.id}`}>
           <h3 id={`set-group-${group.id}`} className="set-overline">{group.name}</h3>
-          <p className="set-fine">{groupLine(group, group.rows.some((row) => toolConnected(row, data)))}</p>
+          {/* A lone tool's own row says that it is connected. */}
+          {!(group.rows.length === 1 && toolConnected(group.rows[0], data))
+            && <p className="set-fine">{groupLine(group, group.rows.some((row) => toolConnected(row, data)))}</p>}
           {list(group.rows, data)}
         </div>
       ))}
@@ -98,13 +105,16 @@ export function CampaignIntegrations({ campaign, status, disabled, refresh, expe
         && <p className="cmp-note">This campaign doesn’t use any tools yet.</p>}
       {started && <SetupSyncNotice />}
       {!started && waiting && <p className="set-fine">Changes reach the agents when the campaign starts.</p>}
-      {rows.some(({ binding }) => binding?.source === "composio") && <p className="set-note">
-        <Info size={14} strokeWidth={2} aria-hidden="true" />Composio uses a shared router, so it can reach apps beyond the ones listed here.
-      </p>}
       <div className="set-more">
         <button type="button" className="set-quiet" disabled={loading} onClick={() => refresh(true)}>
           {loading && data ? "Checking…" : "Check again"}
         </button>
+        {throughComposio && <button type="button" className="set-quiet set-other" aria-expanded={explaining} aria-controls={explanation}
+          onClick={() => setExplaining(!explaining)}>How this works</button>}
+        {throughComposio && explaining && <p id={explanation} className="set-explain">
+          Composio is the service that keeps your sign-ins and lets the agents use your apps. Through it, they can also reach
+          apps that aren’t listed here, such as others you have signed in to.
+        </p>}
       </div>
       {data && <SuggestedTools campaignId={campaign.id} revision={data.revision} added={rows.map(({ name }) => name)}
         disabled={!canAdd} onAdded={refresh} />}

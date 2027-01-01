@@ -3,7 +3,6 @@
 import { z } from "zod";
 
 import type { AppConfig, AppInventory } from "@/lib/apps/apps";
-import { appUsage } from "@/lib/apps/apps-view";
 import { defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
 import { channelUpdate, whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/lib/settings/channel-settings";
 import { getDb } from "../../../db";
@@ -12,6 +11,7 @@ import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-ke
 import { loadAgentWorkspace, prepareStandaloneModel, saveStandaloneModel, workspaceRequest, WorkspaceRequestError, type StandaloneModels } from "@/lib/server/agent/agent-workspace";
 import { analyticsResponse, appsResponse, backupsResponse, consoleDomainResponse, hostingResponse, updatesResponse } from "@/lib/server/settings/apps-http";
 import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
+import { readAppUsage } from "@/lib/server/settings/app-usage";
 import { ApiError } from "../../shared/api-error";
 import { userRead } from "../../shared/serialize";
 import { defaultAgentToolsResponse } from "@/lib/server/settings/default-agent-tools-http";
@@ -797,13 +797,17 @@ const listApps = defineTool({
   name: "list_apps",
   title: "List apps",
   description: "List the self-hosted apps OMA can run on this host (WordPress, newsletters, analytics…): what each does, whether it is "
-    + "installed and running, its URL, the install settings it takes, and which campaigns use it.",
+    + "installed and running, its URL, the install settings it takes, which campaigns use it (usage), and which have a tool that isn't "
+    + "connected and waits for it (usage_waiting). Campaigns in usage_unread couldn't be read, so they may use an app too.",
   access: "read",
   input: {},
   covers: [APPS_GET, "page:app/(console)/(anytime)/connections/apps/page.tsx"],
   run: async (_input, context) => {
-    const [inventory, { records }] = await Promise.all([apps(context, []), loadAgentWorkspace()]);
-    return { ...(inventory as object), usage: records ? appUsage(records.campaigns) : null };
+    const [inventory, used] = await Promise.all([apps(context, []), readAppUsage()]);
+    const names = (campaigns: { name: string }[]) => campaigns.map(({ name }) => name);
+    const byApp = (apps: Record<string, { name: string }[]>) => Object.fromEntries(Object.entries(apps).map(([app, campaigns]) => [app, names(campaigns)]));
+    return { ...(inventory as object), usage: used ? byApp(used.apps) : null, usage_waiting: used ? byApp(used.waiting) : null,
+      ...(used?.unread.length && { usage_unread: names(used.unread) }) };
   },
 });
 

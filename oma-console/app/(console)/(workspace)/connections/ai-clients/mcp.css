@@ -11,6 +11,10 @@
   display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 20px 22px 22px;
   border: 1px solid var(--stg-edge); border-radius: 12px; background: #fff; box-shadow: var(--stg-card-shadow), var(--stg-card-glow);
 }
+.mcp-card[data-off] { border-color: #f0dca8; background: #fff8e3; }
+.mcp-card[data-off] .mcp-card-top p { color: #7a5509; }
+.mcp-card[data-off] .mcp-tile { background: #fbf1da; color: #9a6b0c; }
+.mcp-card[data-off] .mcp-foot { border-color: #f0dca8; color: #7a5509; }
 .mcp-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--stg-ink); font-size: 16px; font-weight: 600; line-height: 20px; }
 .mcp-head { display: flex; flex-direction: column; gap: 4px; }
 .mcp-head p, .mcp-card-top p { margin: 0; color: var(--stg-muted); font-size: 13.5px; line-height: 1.45; }
@@ -119,7 +123,9 @@ select.mcp-input { padding-right: 8px; cursor: pointer; }
   border-radius: 12px; background: var(--stg-subtle);
 }
 .mcp-create .hst-primary { height: 38px; padding: 0 16px; }
-.mcp-create > .mcp-check, .mcp-create > .hst-problem { grid-column: 1 / -1; }
+.mcp-create > .mcp-check, .mcp-create > .mcp-hint, .mcp-create > .hst-problem { grid-column: 1 / -1; }
+.mcp-create[data-off] > :not(.mcp-hint, .hst-problem) { opacity: 0.5; }
+.mcp-create[data-off] .mcp-check { cursor: default; }
 .mcp-check { display: flex; align-items: center; gap: 8px; color: var(--stg-muted); font-size: 13px; cursor: pointer; }
 .mcp-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--stg-ink); }
 .mcp-empty {

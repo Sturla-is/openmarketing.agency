@@ -9,23 +9,27 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
-import { useAskOma } from "@/components/chat/ask-oma";
+import { useStartChat } from "@/components/chat/ask-oma";
 import type { HarborTone } from "@/components/design-system";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { OpenStepNote } from "@/components/publications/open-step-note";
+import { newEventTopic } from "@/lib/campaigns/new-event";
 import type { OpenStep } from "@/lib/onboarding/first-session";
 import type { CalendarPublication, PublicationCalendar } from "@/lib/server/publications/agent-publications";
 import { Problem } from "@/components/shell/still-starting";
 import {
   alwaysListed, boardStatus, boardStatusLabels, campaignLook, dayLine, daySlots, placeCards, togetherLine, type BoardStatus,
 } from "./calendar-board";
+import { CalendarBar } from "./calendar-bar";
 import { CalendarCard, keyOf } from "./calendar-card";
 import { CalendarLink } from "./calendar-link";
 import { MonthBoard } from "./calendar-month";
 import { CalendarPanel } from "./calendar-panel";
 import { CalendarPopover, type CalendarFormats } from "./calendar-popover";
-import { dayName, longDay, monthGrid, monthHref, monthName, weekGrid, weekHref, weekOfMonth, weekParam, type CalendarMode } from "./calendar-range";
-import { CalendarSidebar } from "./calendar-sidebar";
+import {
+  dayName, longDay, monthGrid, monthHref, monthName, monthOfDays, weekGrid, weekHref, weekOfMonth, weekParam, type CalendarMode,
+} from "./calendar-range";
+import { CalendarFilters, CalendarPicker } from "./calendar-sidebar";
 import { WeekBoard } from "./calendar-week";
 
 const subscribe = () => () => {};
@@ -43,6 +47,8 @@ type Props = {
   week: string;
   /** The month the month view shows. */
   month: string;
+  /** Every date it may be for the reader, until their browser says which one it is. */
+  todays: string[];
   campaigns: Campaign[];
   /** One campaign an address named: the calendar opens with only it ticked. */
   campaign?: string;
@@ -61,10 +67,10 @@ function zoneLabel(zone: string, at: Date) {
   return name.replace(/^GMT/, "UTC").replace(/^UTC(?=[+-])/, "UTC ");
 }
 
-export function CalendarView({ mode, week, month, campaigns, campaign, calendar, error, step }: Props) {
+export function CalendarView({ mode, week, month, todays, campaigns, campaign, calendar, error, step }: Props) {
   const zone = useSyncExternalStore(subscribe, browserZone, serverZone);
   const minute = useSyncExternalStore(subscribeMinute, thisMinute, noMinute);
-  const ask = useAskOma();
+  const startChat = useStartChat();
   const looks = useMemo(() => new Map(campaigns.map((item) => [item.id, campaignLook(item)])), [campaigns]);
   const formats = useMemo<CalendarFormats & { day: Intl.DateTimeFormat; clock: Intl.DateTimeFormat }>(() => ({
     day: new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }),
@@ -94,6 +100,7 @@ export function CalendarView({ mode, week, month, campaigns, campaign, calendar,
   const { weeks } = useMemo(() => monthGrid(month), [month]);
   const days = useMemo(() => mode === "month" ? weeks.flat() : weekGrid(week).days, [mode, week, weeks]);
   const weekDays = useMemo(() => weekGrid(week).days.map((day) => ({ day, name: dayName(day), long: longDay(day) })), [week]);
+  const daysMonth = monthOfDays(days, today ? [today] : todays);
   const items = useMemo(() => [...calendar.publications, ...calendar.planned ?? []], [calendar]);
   const placed = useMemo(() => placeCards(items, days, formats), [items, days, formats]);
   // Off the board: what waits on the owner and was meant for another day, and the oldest saved ones, with no release time.
@@ -129,34 +136,40 @@ export function CalendarView({ mode, week, month, campaigns, campaign, calendar,
   const listedCards = slots.flatMap(({ cards }) => cards);
   const lit = opened || slots.length ? open?.key : undefined;
 
-  // Where the switch leads: the week of the month shown, and the month most of the week is in.
+  // Where the switch leads: the week of the month shown, and the month the week is shown under.
   const utcToday = today ?? weekDays[0].day;
   const toWeek = weekHref(mode === "month" ? weekOfMonth(month, utcToday) : week);
-  const toMonth = monthHref(mode === "month" ? month : (today && days.includes(today) ? today : days[3]).slice(0, 7));
+  const toMonth = monthHref(mode === "month" ? month : daysMonth ?? days[3].slice(0, 7));
   const label = mode === "month" ? `${monthName(`${month}-01`)} ${month.slice(0, 4)}` : `week of ${formats.monthDay.format(new Date(`${week}T12:00:00Z`))}`;
 
+  // Beside the board, or on a phone in the sheet the row over it opens.
+  const picker = <CalendarPicker mode={mode} month={month} week={week} days={days} daysMonth={daysMonth}
+    publications={calendar.publications} today={today} day={formats.day} />;
+  const filters = <CalendarFilters looks={looks} campaigns={campaigns} counts={counts} listed={listed} statuses={statuses} ticked={ticked}
+    onStatuses={setStatuses} onTicked={setTicked} />;
+  const hidden = listed.filter((status) => !statuses.has(status)).length + campaigns.filter(({ id }) => !ticked.has(id)).length;
+
   return <div className="cal-page" data-mode={mode}>
-    <CalendarSidebar mode={mode} week={week} days={days} month={month} looks={looks} campaigns={campaigns} counts={counts} listed={listed}
-      statuses={statuses} ticked={ticked} onStatuses={setStatuses} onTicked={setTicked}
-      publications={calendar.publications} today={today} day={formats.day} />
+    <aside className="cal-side" aria-label="Calendar filters">{picker}{filters}</aside>
 
     <div className="cal-main">
       <header className="cal-head">
         <div>
           <h1><OmaIcon name="railCalendar" />Calendar</h1>
-          <p>Every Plan OMA will post, publish or send, on the day it goes live.</p>
+          <p>Everything OMA will post, publish or send, on the day it goes live.</p>
         </div>
         <div className="cal-head-side">
           <nav className="cal-switch" aria-label="Show" data-mode={mode}>
             <CalendarLink href={toWeek} aria-current={mode === "week" ? "page" : undefined}>Week</CalendarLink>
             <CalendarLink href={toMonth} aria-current={mode === "month" ? "page" : undefined}>Month</CalendarLink>
           </nav>
-          {ask ? <button type="button" className="cal-add" onClick={() => ask({ label: `Calendar · ${label}`,
-            prefix: `About the calendar, for ${mode === "month" ? label : `the week starting ${week}`} (${zone}): `, text: "Add " })}>
-            <OmaIcon name="plus" />Add Event</button>
+          {/* The chat opens on the address as it is, so the calendar stays on its days. */}
+          {startChat ? <button type="button" className="cal-add" onClick={() => startChat(window.location.href,
+            newEventTopic(mode === "month" ? label : `the week starting ${week}`, zone, label))}><OmaIcon name="plus" />Add Event</button>
             : <Link className="cal-add" href="/home"><OmaIcon name="plus" />Add Event</Link>}
         </div>
       </header>
+      <CalendarBar mode={mode} week={week} month={month} days={days} today={today} hidden={hidden} filters={filters} picker={picker} />
       {error && <Problem error={error}><p role="alert" className="ds-problem">{error}</p></Problem>}
       {calendar.truncated && <p className="cal-note">{mode === "month" ? "Only the first 500 publications of the month are shown. Open a week to see all of its own."
         : "Only the first 500 publications are shown. Untick some campaigns to see the rest."}</p>}

@@ -21,9 +21,11 @@ export const metadata: Metadata = { title: "Updates & Backups" };
 async function UpdatesAndBackups() {
   await requireUser();
   const [updates, backups] = await Promise.all([readUpdates(), readBackups()]);
+  // The release this Console was built for. It has none when it runs from a source checkout.
+  const release = process.env.OMA_VERSION?.trim();
   return <>
-    <UpdateSettings initial={updates} />
-    <BackupSettings initial={backups} />
+    <UpdateSettings {...updates} release={release} />
+    <BackupSettings {...backups} release={release} />
   </>;
 }
 
