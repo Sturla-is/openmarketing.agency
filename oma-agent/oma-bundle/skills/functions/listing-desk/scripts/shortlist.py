@@ -286,8 +286,9 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     room = max(0, quota - len(new_today) - len(open_cards) + (len(badge_cards) if badges == "github" else 0))
     lists_today = sum(1 for did in open_cards | {names.get(i.get("directory"), i.get("directory")) for i in new_today}
                       if (directories.get(did) or {}).get("submits_by") == PULL_REQUEST)
-    # While a badge batch is open, one place a day is kept for its listings, inside the same pace.
-    reserved = 1 if badges == "github" and badge_cards and quota > 1 else 0
+    # While a badge batch is open, one place a day is kept for its listings, inside the same pace. At one listing a day
+    # that is every other day, so neither waits for the other.
+    reserved = 1 if badges == "github" and badge_cards and (quota > 1 or today.toordinal() % 2) else 0
     pick_room = max(0, room - reserved)
     list_picks = lists[:min(pick_room, max(0, GITHUB_LISTS_A_DAY - lists_today))] if github else []
     site_picks = plain[:pick_room - len(list_picks)]

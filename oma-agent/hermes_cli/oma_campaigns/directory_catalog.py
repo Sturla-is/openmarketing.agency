@@ -156,6 +156,11 @@ def add_directory(url: str, *, name: str | None = None, submission_url: str | No
     path = _added_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     additions = added_directories()
+    if github:
+        # One saved under the ID an earlier version gave it keeps that ID, so its listing is never sent twice.
+        directory_id = next((key for key, saved in additions.items()
+                             if str(saved.get("website")).casefold() == github["website"].casefold()), directory_id)
+        entry["id"] = directory_id
     additions[directory_id] = {**additions.get(directory_id, {}), **entry}
     temporary = path.with_name(f".{path.name}.{uuid4().hex}")
     temporary.write_text(json.dumps(additions, indent=2, sort_keys=True), encoding="utf-8")

@@ -1461,9 +1461,10 @@ def _try_enqueue(home: Path, directory: Path, config: dict, record: dict) -> dic
 
 def _card_badges(config: dict) -> str:
     """The badge route a listing's card follows. In the listings play GitHub badges go in batches, never card by card."""
-    route, play = badge_route(config), "directory-listings"
-    batches = play in (config.get("play"), re.sub(r"-\d+$", "", str(config.get("id") or "")))
-    return "batch" if route == "github" and batches else route
+    route = badge_route(config)
+    # As kickoff.campaign_play: the saved play, else the one the campaign's ID names.
+    play = str(config.get("play") or "") or re.sub(r"-\d+$", "", str(config.get("id") or ""))
+    return "batch" if route == "github" and play == "directory-listings" else route
 
 
 def card_body(config: dict, view: dict) -> str:
