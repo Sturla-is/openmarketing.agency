@@ -41,6 +41,8 @@ def read(tool, **asked):
             key, lost = uuid.uuid4().hex, lost + 1
         time.sleep(wait)
     paid = float(((answer or {}).get("instant_charge") or {}).get("amount") or 0)
+    if (error or not answer) and not paid and "validation error" not in str(error):
+        lost += 1  # it may have been charged all the same
     with lock:
         held[0] = max(round(held[0] - CAP, 6), 0.0)
         spent[0] += paid + lost * UNSURE

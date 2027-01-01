@@ -35,8 +35,8 @@ OMA_LEAD_ONLY_SKILLS = frozenset({
 # planning its posts, learning, applying the owner's instructions, its activity watchers and its analytics.
 OMA_LEAD_SKILLS = frozenset({"oma-campaign-comms"}) | OMA_LEAD_ONLY_SKILLS
 # What a scout may share with the default agent: any scout may have these when its record lists them. OMA also adds
-# video research to scouts that look for trends (``with_role_skills``). Still-post research is never added: a scout
-# whose play makes videos only has no use for it.
+# video research to scouts that look for trends (``with_role_skills``). Sync adds still-post research only
+# where the campaign's play lists it: a scout whose play makes videos only has no use for it.
 OMA_LISTED_SCOUT_SKILLS = frozenset({"oma-post-research"})
 OMA_SCOUT_SKILLS = frozenset({"oma-video-research"}) | OMA_LISTED_SCOUT_SKILLS
 OMA_MAINTENANCE_ONLY_SKILLS = frozenset({"oma-operations"})

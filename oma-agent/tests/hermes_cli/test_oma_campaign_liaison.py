@@ -178,7 +178,7 @@ def test_only_a_scout_that_looks_for_trends_gets_the_video_research_skill():
     assert with_role_skills("listening__scout", ["intent-check"]) == ["intent-check"]
     assert with_role_skills("ugc__writer", ["trend-jacking"]) == ["trend-jacking"]
     assert role_skills("ugc__writer") == role_skills("scout") == frozenset()
-    # Still-post research: a scout may have it when its record lists it, and is never given it by itself.
+    # Still-post research: a scout may have it when its record lists it. Only sync adds it, for a play that lists it.
     assert "oma-post-research" in role_skills("ugc__scout")
     assert with_role_skills("social__scout", ["oma-post-research", "trend-jacking"]) == [
         "oma-post-research", "trend-jacking", "oma-video-research"]
@@ -215,6 +215,17 @@ def test_sync_gives_the_video_research_skill_to_trend_scouts_installed_before_it
     assert read_mapping(record)["oma_skills"] == ["trend-jacking", "oma-video-research"]
     assert _view(monkeypatch, home, "video__scout", "oma-video-research")["success"]
     assert not _view(monkeypatch, home, "video__publisher", "oma-video-research")["success"]
+
+    # Still-post research comes only when the campaign's play lists it for the scout.
+    play = home / "oma/plays/video/play.yaml"
+    play.parent.mkdir(parents=True)
+    play.write_text("id: video\nroster:\n  - {role: scout, skills: [oma-post-research, trend-jacking]}\n"
+                    "  - {role: publisher, skills: [oma-post-research]}\n", encoding="utf-8")
+    sync_campaign(home, "video")
+    sync_campaign(home, "video")
+    assert sorted(read_mapping(record)["oma_skills"]) == ["oma-post-research", "oma-video-research", "trend-jacking"]
+    assert _view(monkeypatch, home, "video__scout", "oma-post-research")["success"]
+    assert not _view(monkeypatch, home, "video__publisher", "oma-post-research")["success"]
 
 
 def test_sync_drops_the_retired_state_skill_from_team_leads_installed_with_it(campaigns):

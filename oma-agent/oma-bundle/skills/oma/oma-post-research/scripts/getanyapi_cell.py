@@ -15,6 +15,7 @@ CAP = 0.004  # the most one read may cost, in dollars: it also keeps the dear so
 UNSURE = 0.0005  # counted for a read that failed without a price
 PAGES_OF_A_LIST = 3  # an Instagram list mixes Reels in: older pages are read until there are enough still posts
 WINNERS = (5, 20)  # the most posts whose pages are asked for: of one competitor, and of all others
+TRIES = 15  # the most winners of one competitor that are asked about to find those: many turn out to be videos
 STOP = time.time() + WANT["seconds"]  # the workbench ends a cell that runs too long, and then everything is lost
 spent, held, calls, failed, lock = [0.0], [0.0], [0], [], Condition()
 
@@ -46,6 +47,8 @@ def read(tool, keep=0, **asked):
             key, lost = uuid.uuid4().hex, lost + 1
         time.sleep(wait)
     paid = float(((answer or {}).get("instant_charge") or {}).get("amount") or 0)
+    if (error or not answer) and not paid and "validation error" not in str(error):
+        lost += 1  # it may have been charged all the same
     with lock:
         held[0] = max(round(held[0] - CAP, 6), 0.0)
         spent[0] += paid + lost * UNSURE
@@ -74,11 +77,11 @@ def insta(row, handle=None, whole=False):
     kind_of, surface, count = str(row.get("type") or ""), row.get("productType"), int(row.get("carouselCount") or 0)
     if surface == "carousel_container" or "Sidecar" in kind_of or count > 1 or len(media) > 1:
         kind = "carousel"
-    elif surface == "clips" or "Video" in kind_of or row.get("views") is not None or (media and media[0].get("type") != "photo"):
+    elif surface == "clips" or "Video" in kind_of or row.get("views") is not None or (media and media[0].get("type") not in (None, "photo")):
         kind = "video"
     else:
         kind = "image" if media or "Image" in kind_of else None
-    images = [] if kind == "video" else [each.get("url") for each in media if each.get("url")] or [u for u in [row.get("displayUrl")] if u]
+    images = [] if kind == "video" else [each["url"] for each in media if each.get("url") and each.get("type") in (None, "photo")] or [u for u in [row.get("displayUrl")] if u]
     pages = count or (len(media) if whole and media else 1 if kind == "image" else None)
     likes = row.get("likes")
     hidden = row.get("countsHidden") is True or likes is None or likes < 0
@@ -144,23 +147,38 @@ def winners(posts, accounts, competitor, most):
     return [post for _, post in sorted(found, key=lambda pair: -pair[0])[:most]]
 
 
-def pages_of(post):
+def pages_of(post, keep=0):
     """All pages of a post that the lists left short."""
     if post["platform"] == "tiktok":
         if post["images"]:
             return
-        data = read("TIKTOK_PHOTOS", url=f"https://www.tiktok.com/@{post['creator']}/video/{post['id']}")
+        data = read("TIKTOK_PHOTOS", keep, url=f"https://www.tiktok.com/@{post['creator']}/video/{post['id']}")
         if data is None:
             return
         images = [each["image"] for each in listed(data, "images") if each.get("image")]
-        post.update(kind="photo" if images else "video", images=images, pages=len(images) or None)
+        if images or post["kind"] is None:  # a photo search already said what the post is
+            post.update(kind="photo" if images else "video", images=images, pages=len(images) or None)
     elif post["kind"] != "image" and not (post["pages"] and len(post["images"]) >= post["pages"]):
-        data = read("GET_INSTAGRAM_POST", url=f"https://www.instagram.com/p/{post['id']}/")
+        data = read("GET_INSTAGRAM_POST", keep, url=f"https://www.instagram.com/p/{post['id']}/")
         if not data:
             return
         full = insta(data, post["creator"], whole=True)
         if len(full["images"]) >= len(post["images"]):
             post.update(images=full["images"], pages=full["pages"] or post["pages"], kind=full["kind"] or post["kind"], paid=post["paid"] or full["paid"])
+
+
+def pages_of_a_competitor(pool, good):
+    """Asks until enough winners turned out to be still posts. TikTok's list doesn't always say which ones are, and a video
+    costs a read too: known still posts go first, and after the first round half the budget is left for the searches."""
+    good, stills, keep = sorted(good, key=lambda post: post["kind"] is None), 0, 0
+    while good and stills < WINNERS[0]:
+        size = WINNERS[0] - stills
+        batch, good = good[:size], good[size:]
+        list(pool.map(lambda post: pages_of(post, keep), batch))
+        if all(post["kind"] is None for post in batch):
+            return  # no answers: the budget or the time is used up, or the service fails
+        stills += sum(post["kind"] not in (None, "video") for post in batch)
+        keep = WANT["budget"] / 2
 
 
 def searches():
@@ -205,8 +223,7 @@ def main():
                 continue
             watched.append(account_key(platform, name))
             accounts[account_key(platform, name)] = [as_row(post) for post in posts]
-            good = winners(posts, accounts, True, WINNERS[0])
-            list(pool.map(pages_of, good))
+            pages_of_a_competitor(pool, winners(posts, accounts, True, TRIES))
             for post in posts:
                 if post["platform"] == "instagram" or post["kind"] == "photo":
                     add(post, competitor=True)

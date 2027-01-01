@@ -276,6 +276,54 @@ def test_one_odd_row_loses_nothing_that_was_paid_for_and_no_account_is_read_twic
     assert {p["id"]: p["pages"] for p in result["posts"]} == {"8000001": 2, "7000000": 2, "7000001": 2}
 
 
+def test_a_competitors_photo_post_is_found_behind_its_better_videos(tool, tmp_path, monkeypatch, capsys):
+    """Its list names no kinds, and a video costs a read too: one round of five must not end the search for photo posts."""
+    def answer(name, asked):
+        if name == "TIKTOK_PROFILE_VIDEOS":
+            hits = [(f"800000{n}", 90_000 - n, 10) for n in range(7)] + [("8000009", 50_000, 10)]
+            return {"videos": [{"id": post, "views": views, "createdUtc": int(NOW.timestamp() - days * DAY)}
+                               for post, views, days in [*hits, *((f"90000{n:02d}", 1_000, n + 3) for n in range(12))]]}
+        return {"images": [{"image": "https://p16.tiktokcdn-us.com/r.jpg"}] if asked["url"].endswith("8000009") else []}
+
+    file = rivals_file(tmp_path, "tiktok.com/@rival")
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--competitors", file)
+    assert len([1 for name, _ in asked if name == "TIKTOK_PHOTOS"]) == 8
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"), "--competitors", file)
+    assert [p["id"] for p in result["posts"]] == ["8000009"]
+
+
+def test_a_still_post_stays_one_when_its_pages_or_their_types_are_missing(tool, tmp_path, monkeypatch, capsys):
+    untyped = grid("ana", "untyped01", 600, 10)
+    del untyped["media"][0]["type"]
+    mixed = grid("ana", "mixed0001", 700, 10, pages=3)
+    mixed["media"][1].update(type="video", url="https://x.cdninstagram.com/clip.mp4")
+    hit = {"id": "7000001", "author": "bo", "views": 90_000, "createdUtc": int(NOW.timestamp() - 10 * DAY), "caption": "swipe"}
+    of_instagram = instagram({"ana": [untyped, mixed, *usual("ana")]}, [untyped, mixed], mixed)
+
+    def answer(name, asked):
+        if name == "TIKTOK_SEARCH_PHOTOS":
+            return {"posts": [hit]}
+        if name == "TIKTOK_PROFILE_VIDEOS":
+            return {"videos": [hit, *({**hit, "id": f"900000{n}", "views": 1_000} for n in range(9))]}
+        return {"images": []} if name == "TIKTOK_PHOTOS" else of_instagram(name, asked)
+
+    run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--tag", "clogs")
+    reads = json.loads((tmp_path / "reads.json").read_text(encoding="utf-8"))
+    assert {p["id"]: p["kind"] for p in reads["posts"]} == {"untyped01": "image", "mixed0001": "carousel", "7000001": "photo"}
+    assert not [url for p in reads["posts"] for url in p["images"] if url.endswith(".mp4")]
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"))
+    assert {p["id"] for p in result["posts"]} == {"untyped01", "mixed0001", "7000001"}
+
+
+def test_a_read_that_failed_without_a_price_counts_towards_the_budget(tool, tmp_path, monkeypatch, capsys):
+    def answer(name, asked):
+        raise TimeoutError("no answer")
+
+    run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs")
+    reads = json.loads((tmp_path / "reads.json").read_text(encoding="utf-8"))
+    assert (reads["calls"], reads["cost_usd"]) == (1, 0.0005)
+
+
 def test_a_converter_that_hangs_keeps_the_picture_and_the_other_pages(tool, tmp_path, monkeypatch):
     def hangs(command, **_):
         raise tool.subprocess.TimeoutExpired(command, 60)

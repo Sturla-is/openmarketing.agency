@@ -179,7 +179,7 @@ def with_role_skills(agent_id: str, names: list[str]) -> list[str]:
     """A team lead's ``oma_skills`` always include the skills for learning and other campaigns, and never one OMA
     retired (team leads installed before then still list it). A scout that looks for trends always has the skill that
     the guide for it (oma-campaigns, references/trend-scouting.md) works with; other scout skills only where its record
-    lists them."""
+    lists them, and sync adds those its play lists."""
     if agent_id.endswith("__orchestrator"):
         names = [name for name in names if name not in OMA_RETIRED_LEAD_SKILLS]
     elif TREND_SKILL not in names:
