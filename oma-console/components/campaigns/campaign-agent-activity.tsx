@@ -12,7 +12,7 @@ import { activityDays, type ActivityRow } from "@/lib/campaigns/campaign-overvie
 import type { WorkNames } from "@/lib/campaigns/work-words";
 import { ActivityLog, HistoryLink, Trace } from "./campaign-overview";
 import { useCampaignFeed } from "./use-campaign-feed";
-import { Cushion, objects } from "@/components/design-system";
+import { Cushion, objects, Select } from "@/components/design-system";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { Problem } from "@/components/shell/still-starting";
 
@@ -41,13 +41,10 @@ export function CampaignAgentActivity({ campaign, agents, names }: {
         {state?.data && !state.error && offset === 0 && <span className="cmp-live"><i className="ds-live" />Live</span>}
         <span className="cmp-head-links">
           <HistoryLink campaignId={campaign} />
-          {people.length > 1 && <label className="cmp-activity-agent">
-            <span className="sr-only">Agent</span>
-            <select className="ds-input" value={agent} onChange={(event) => { setAgent(event.target.value); setOffset(0); }}>
-              <option value="">Everyone</option>
-              {people.map(([profile, name]) => <option key={profile} value={profile}>{name}</option>)}
-            </select>
-          </label>}
+          {people.length > 1 && <span className="cmp-activity-agent">
+            <Select className="ds-input" aria-label="Agent" search="Search agents" value={agent} onChange={(profile) => { setAgent(profile); setOffset(0); }}
+              options={[{ value: "", label: "Everyone" }, ...people.map(([profile, name]) => ({ value: profile, label: name }))]} />
+          </span>}
         </span>
       </div>
       {!state && <SectionSkeleton label="Loading activity…" count={5} bare />}

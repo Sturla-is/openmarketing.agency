@@ -398,7 +398,7 @@ button.de-thumb:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(56, 88
 .sc-answer-words, .sc-text { font-size: 15px; line-height: 24px; white-space: pre-wrap; }
 .sc-ph > .sc-text { padding: 0 10px; }
 .sc-plain { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 20px; }
-.sc-choice { box-sizing: border-box; height: 30px; padding: 0 6px; border: 1px solid #ece9e4; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-size: 14px;
+.sc-choice { box-sizing: border-box; justify-self: start; gap: 4px; height: 30px; padding: 0 6px 0 8px; border: 1px solid #ece9e4; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-size: 14px;
   font-weight: 600; }
 .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .sc-chip { display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px 4px 10px; border-radius: 6px; background: #f4f2ee; color: #14232e; font-size: 12.5px;
@@ -419,7 +419,6 @@ button.de-thumb:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(56, 88
 .sc-chip-add { white-space: nowrap; }
 .sc-chip { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .sc-chips, .sc-chips li, .sc-facts dd { min-width: 0; }
-.sc-choice { max-width: 100%; }
 .sc-media-field ul { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .sc-media-field .de-tile { width: 112px; height: 72px; }
 @media (max-width: 560px) { .sc-media-field { grid-template-columns: minmax(0, 1fr); } }

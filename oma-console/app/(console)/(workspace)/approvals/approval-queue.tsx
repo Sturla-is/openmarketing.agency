@@ -11,12 +11,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, CircleAlert, CircleCheck, Globe, History as HistoryIcon, SlidersHorizontal } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Globe, History as HistoryIcon, SlidersHorizontal } from "lucide-react";
 
 import { updateAppLoginAction, updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginFix } from "@/components/campaigns/app-login";
 import { useChatEditing, useStartChat } from "@/components/chat/ask-oma";
-import { confirmAction } from "@/components/design-system";
+import { confirmAction, Select } from "@/components/design-system";
 import { PlatformMark, characterBudget } from "@/components/publications/native-preview";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { isProfileKit } from "@/components/publications/profile-kit";
@@ -256,7 +256,7 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
       // Keys pressed in the chat beside the card are the chat's own.
       if (target?.closest(".workbench-chat")) return;
       if (event.key === "Escape" && !target?.closest("dialog")) return closeDrawer();
-      if (target?.closest("input, textarea, select, [contenteditable], dialog")) return;
+      if (target?.closest("input, textarea, [role=combobox], [contenteditable], dialog")) return;
       const step = event.key === "j" ? 1 : event.key === "k" ? -1 : 0;
       const next = step && index >= 0 ? visible[index + step] : undefined;
       if (!next) return;
@@ -367,16 +367,9 @@ export function ApprovalQueue({ groups, campaign, error, initial, blocked, appLo
               : <button type="button" role="tab" aria-selected="true">All<em>{replyRows.length}</em></button>}
           </div>
           <div className="apx-tools">
-            {campaigns.length > 1 && <span className="apx-campaign">
-              <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
-              <span aria-hidden="true">{chosen === "all" ? "All campaigns" : campaigns.find(({ id }) => id === chosen)?.name}</span>
-              <label htmlFor="ap-campaign" className="sr-only">Campaign</label>
-              <select id="ap-campaign" value={chosen} onChange={(event) => pickCampaign(event.target.value)}>
-                <option value="all">All campaigns</option>
-                {campaigns.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-              </select>
-              <ChevronDown size={14} strokeWidth={2.4} aria-hidden="true" />
-            </span>}
+            {campaigns.length > 1 && <Select className="apx-campaign" aria-label="Campaign" search="Search campaigns" value={chosen} onChange={pickCampaign}
+              icon={<SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />}
+              options={[{ value: "all", label: "All campaigns" }, ...campaigns.map(({ id, name }) => ({ value: id, label: name }))]} />}
             <SearchField label={section === "posts" ? "Search posts" : "Search replies"} className="apx-search" placeholder="Search…"
               value={query} onChange={(event) => setQuery(event.target.value)} />
           </div>

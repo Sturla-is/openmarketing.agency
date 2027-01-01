@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 
+import { Select } from "@/components/design-system";
 import { browserTimeZone, savedTimeZone, timeZoneChoices, type SavedTimeZone, type TimeZoneUpdate } from "@/lib/settings/time-zone";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { StillStarting } from "@/components/shell/still-starting";
@@ -66,7 +67,8 @@ export function TimeZoneSettings() {
   }, [load.status]);
 
   const current = load.status === "ready" ? load.zone.timezone : "";
-  const choices = useMemo(() => timeZoneChoices(current), [current]);
+  const choices = useMemo(() => editing ? timeZoneChoices(current).map((zone) => ({ value: zone, label: zone.replaceAll("_", " "), note: utcOffset(zone) })) : [],
+    [current, editing]);
 
   function startEditing() {
     setChoice(current || browserTimeZone() || "UTC");
@@ -123,9 +125,7 @@ export function TimeZoneSettings() {
       {load.status === "ready" && editing && <form className="agt-zone-form" onSubmit={save}>
         <div className="agt-field">
           <label htmlFor="time-zone">Time zone</label>
-          <select className="agt-input" id="time-zone" value={choice} disabled={saving} onChange={(event) => setChoice(event.target.value)}>
-            {choices.map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
-          </select>
+          <Select className="agt-input" id="time-zone" value={choice} disabled={saving} onChange={setChoice} options={choices} search="Search time zones" />
         </div>
         <div className="agt-foot">
           {error ? <p className="agt-problem" role="alert">{error}</p> : <p>Campaigns take a new zone at their next update.</p>}

@@ -86,8 +86,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus-visible,
-summary:focus-visible,
-select:focus-visible {
+summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }

@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HermesPrompt } from "../components/chat/hermes-prompt";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { NativeSelect } from "../components/ui/native-select";
 
 test("a button styled as a link renders one native navigation target", () => {
   const markup = renderToStaticMarkup(
@@ -40,22 +39,6 @@ test("console form controls preserve validation and submitter attributes", () =>
   assert.match(markup, /<button[^>]*name="action"/);
   assert.match(markup, /<button[^>]*value="provision"/);
   assert.match(markup, /<button[^>]*disabled=""/);
-});
-
-test("a labeled select keeps its name, native options, and selected value", () => {
-  const markup = renderToStaticMarkup(
-    createElement("label", null, "Activity type",
-      createElement(NativeSelect, { name: "category", defaultValue: "worker" },
-        createElement("option", { value: "" }, "All activity"),
-        createElement("option", { value: "worker" }, "Kanban workers"),
-      ),
-    ),
-  );
-
-  assert.match(markup, /<label>Activity type<span/);
-  assert.match(markup, /<select[^>]*name="category"/);
-  assert.match(markup, /<option value="worker" selected="">Kanban workers/);
-  assert.match(markup, /<svg[^>]*aria-hidden="true"/);
 });
 
 test("chat options render native radios and checkboxes without text-field styles", () => {

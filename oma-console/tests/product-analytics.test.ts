@@ -12,7 +12,7 @@ import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
 
 import controlLabels from "../lib/shared/control-labels.json";
-import { knownLabel } from "../lib/shared/control-usage";
+import { knownLabel, pickedOption } from "../lib/shared/control-usage";
 import { routeShape, scrubEvent } from "../lib/shared/product-analytics";
 import { analyticsResponse, readAnalytics } from "../lib/server/settings/apps-http";
 import { analyticsOptedOut, browserAnalytics, captureServerEvent, ingestResponse, rememberAnalytics } from "../lib/server/shared/product-analytics";
@@ -69,6 +69,13 @@ test("a control is named only by a label OMA's source gives it", () => {
   // OMA adds a name at the end of some labels; the name stays behind.
   assert.equal(knownLabel("Copy https://acme.example/launch", new Set(["Copy …"])), "Copy …");
   for (const text of ["Acme spring launch", "hello@acme.example", "", null]) assert.equal(knownLabel(text, labels), undefined);
+});
+
+test("a choice in a list is counted by the list's label, and named only when OMA wrote it", () => {
+  const field = { getAttribute: (name: string) => name === "aria-label" ? "Campaign" : null, closest: () => null, parentElement: null } as unknown as HTMLButtonElement;
+  const used = { control: "Campaign", kind: "list", area: "page", section: null };
+  assert.deepEqual(pickedOption(field, "All campaigns", new Set(controlLabels)), { ...used, choice: "All campaigns" });
+  assert.deepEqual(pickedOption(field, "Acme spring launch", new Set(controlLabels)), { ...used, choice: "other" });
 });
 
 test("apps OMA ships are named, and any other is \"other\"", () => {

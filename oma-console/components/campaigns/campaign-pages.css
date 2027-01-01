@@ -461,7 +461,7 @@
 .campaign-job-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: #f7f5f1; color: #6b7680; font-size: 12.5px; line-height: 16px; }
 .campaign-job-form label { color: #14232e; font-size: 13.5px; font-weight: 600; line-height: 18px; }
 .campaign-job-form legend { color: #14232e; font-size: 13.5px; font-weight: 600; }
-.campaign-job-form :is(.ds-input, select) {
+.campaign-job-form .ds-input {
   height: 44px; padding: 0 14px; border: 0; border-radius: 12px; outline: none; background: #f4f2ee;
   box-shadow: inset 0 -1px 1px #ffffffcc, inset 0 0 1px #3d33240f, inset 0 2px 5px #3d33241f; color: #14232e; font-size: 14px; font-weight: 400;
 }
@@ -636,7 +636,7 @@
   box-shadow: 0 0 0 3px var(--positive-soft);
 }
 .campaign-integration-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; min-width: 0; }
-.campaign-integration-panel > label { display: grid; gap: 5px; width: min(100%, 26rem); font-size: 0.875rem; }
+.campaign-integration-source { display: grid; gap: 5px; width: min(100%, 26rem); font-size: 0.875rem; }
 .campaign-integration-panel p { margin: 0; overflow-wrap: anywhere; }
 .campaign-integration-preview { display: grid; gap: 4px; justify-items: start; width: min(100%, 36rem); padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--ground); font-size: 0.875rem; overflow-wrap: anywhere; }
 .campaign-integration-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--muted); font-size: 0.875rem; }

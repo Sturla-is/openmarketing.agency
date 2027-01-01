@@ -101,5 +101,5 @@ test("a Product Hunt launch is changed in place: name, tagline, topics, descript
   const html = renderToStaticMarkup(createElement(SubmissionCanvas, { item: launch, title: "Driftwood", text: launch.content.text, onChange: () => {} }));
   for (const label of ["the name", "the tagline", "the description", "the first comment"]) assert.match(html, new RegExp(`aria-label="Change ${label}"`));
   assert.match(html, /Remove Fashion/);
-  assert.match(html, /<select[^>]*aria-label="Pricing"/);
+  assert.match(html, /role="combobox" class="ds-select-field sc-choice"[^>]* aria-label="Pricing">/);
 });

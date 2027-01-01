@@ -19,9 +19,11 @@ export type ControlUse = {
 
 const OTHER = "other";
 const PRESSED = "a[href],button,summary,[role=button],[role=tab],[role=switch],[role=checkbox],[role=radio],[role=option],[role^=menuitem],[data-card]";
-const FIELDS = "input,select,textarea";
+const FIELDS = "input,textarea";
+// The design system's `Select`. Opening and searching it are steps to a choice, which `pickedOption` counts.
+const SELECT = ".ds-select";
 const PLACE = "[role=dialog],[role=alertdialog],dialog,nav,aside,section,form,[role=tablist],[role=group],[role=region],[role=menu],[role=toolbar]";
-const TAG_KINDS: Record<string, string> = { a: "link", summary: "disclosure", select: "list", textarea: "text" };
+const TAG_KINDS: Record<string, string> = { a: "link", summary: "disclosure", textarea: "text" };
 const INPUT_KINDS = new Set(["checkbox", "radio", "search", "file", "range", "date", "datetime-local", "month", "time", "color"]);
 const ROLE_KINDS = new Set(["button", "tab", "switch", "checkbox", "radio", "option", "menuitem", "menuitemradio", "menuitemcheckbox"]);
 
@@ -76,7 +78,7 @@ function whereabouts(element: Element, labels: ReadonlySet<string>): Pick<Contro
 export function pressedControl(target: Element, labels: ReadonlySet<string>): ControlUse | null {
   const element = target.closest(PRESSED);
   // A click on a field, or on the label that belongs to it.
-  if (!element || target.closest(FIELDS)) return null;
+  if (!element || target.closest(`${FIELDS},${SELECT}`)) return null;
   // A card that opens with a click anywhere on it, named by `data-card`. Its form or caption doesn't open it.
   if (element.hasAttribute("data-card")) {
     const inner = target.closest("label,form,[role=dialog]");
@@ -91,15 +93,22 @@ export function pressedControl(target: Element, labels: ReadonlySet<string>): Co
     ...((kind === "switch" || kind === "checkbox") && checked && { on: checked !== "true" }) };
 }
 
-/** The field that changed, by its own label. Never its value, except a tick and an option OMA itself wrote. */
-export function changedField(target: Element, labels: ReadonlySet<string>): ControlUse | null {
-  if (!target.matches(FIELDS)) return null;
-  const field = target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-  const kind = TAG_KINDS[field.localName] ?? (field.getAttribute("role") === "switch" ? "switch" : INPUT_KINDS.has(field.type) ? field.type : "text");
+function fieldLabel(field: HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement, labels: ReadonlySet<string>): string {
   const caption = field.labels?.[0];
-  const control = knownLabel(field.getAttribute("aria-label"), labels) ?? (caption && labelOf(caption, labels))
+  return knownLabel(field.getAttribute("aria-label"), labels) ?? (caption && labelOf(caption, labels))
     ?? knownLabel(field.getAttribute("placeholder"), labels) ?? OTHER;
-  const choice = kind === "list" ? knownLabel((field as HTMLSelectElement).selectedOptions[0]?.textContent, labels) ?? OTHER : undefined;
-  return { control, kind, ...whereabouts(field, labels),
-    ...((kind === "switch" || kind === "checkbox") && { on: (field as HTMLInputElement).checked }), ...(choice && { choice }) };
+}
+
+/** The field that changed, by its own label. Never its value, except a tick. */
+export function changedField(target: Element, labels: ReadonlySet<string>): ControlUse | null {
+  if (!target.matches(FIELDS) || target.closest(SELECT)) return null;
+  const field = target as HTMLInputElement | HTMLTextAreaElement;
+  const kind = TAG_KINDS[field.localName] ?? (field.getAttribute("role") === "switch" ? "switch" : INPUT_KINDS.has(field.type) ? field.type : "text");
+  return { control: fieldLabel(field, labels), kind, ...whereabouts(field, labels),
+    ...((kind === "switch" || kind === "checkbox") && { on: (field as HTMLInputElement).checked }) };
+}
+
+/** The list whose `field` an option was picked for, by its own label. Never the option, except one OMA itself wrote. */
+export function pickedOption(field: HTMLButtonElement, option: string, labels: ReadonlySet<string>): ControlUse {
+  return { control: fieldLabel(field, labels), kind: "list", ...whereabouts(field, labels), choice: knownLabel(option, labels) ?? OTHER };
 }

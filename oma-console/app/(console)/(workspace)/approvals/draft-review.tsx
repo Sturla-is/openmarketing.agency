@@ -17,7 +17,7 @@ import { useId, useState, useSyncExternalStore, useTransition, type ReactNode } 
 import { ArrowUpRight, Check, Pencil } from "lucide-react";
 
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import { confirmAction } from "@/components/design-system";
+import { confirmAction, Select } from "@/components/design-system";
 import { characterBudget, titleBudget } from "@/components/publications/native-preview";
 import { SkipDraft } from "@/components/publications/skip-draft";
 import { remadeLine } from "@/lib/publications/skip-reasons";
@@ -270,12 +270,9 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
     {ready && <YouPost item={publication} text={content.text} busy={busy} dirty={false} now={now} run={(fields) => run(fields, () => undefined)} />}
     {choosing && <p className="ap-account">
       <label htmlFor={accountField}>Post from</label>
-      <select className="ds-input" id={accountField} value={account} required disabled={busy} onChange={(event) => setAccount(event.target.value)}>
-        <option value="" disabled>Choose a connected account</option>
-        {publication.accountOptions.map((option) => <option key={option.id} value={option.id}>
-          {[option.displayName, option.handle && `@${option.handle.replace(/^@/, "")}`].filter(Boolean).join(" · ") || option.id}
-        </option>)}
-      </select>
+      <Select className="ds-input" id={accountField} value={account} required disabled={busy} onChange={setAccount} placeholder="Choose a connected account"
+        search="Search accounts" options={publication.accountOptions.map((option) => ({ value: option.id,
+          label: [option.displayName, option.handle && `@${option.handle.replace(/^@/, "")}`].filter(Boolean).join(" · ") || option.id }))} />
       <span>None of the connected accounts matches the brand, so choose the one it goes out from.</span>
     </p>}
     {missed && <p className="ap-note" data-tone="late">{missed}</p>}

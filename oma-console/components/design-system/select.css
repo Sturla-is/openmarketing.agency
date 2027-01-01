@@ -1,0 +1,61 @@
+/* Select: a field that opens a list over the page. The field's look is its page's own (`ds-input` and its like). */
+.ds-select { position: relative; display: grid; min-width: 0; }
+.ds-select-field { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; text-align: left; cursor: pointer; }
+.ds-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-select-value[data-empty] { color: var(--ds-faint); }
+.ds-select-field > svg { flex: none; }
+.ds-select-field > svg:last-child { color: #6b7680; transition: rotate 0.15s ease; }
+.ds-select-field[aria-expanded="true"] > svg:last-child { rotate: 180deg; }
+/* Said twice, so that no page's own field style takes the ring away: here no caret shows where the keyboard is. */
+.ds-select > .ds-select-field.ds-select-field:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 2px; }
+/* Gives the form the choice, and holds the browser's word about a missing one under the field. */
+.ds-select-form { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* The list, on the same card as the menus of a tool's row. */
+.ds-select-list {
+  position: fixed; inset: auto; box-sizing: border-box; width: max-content; max-width: min(440px, 100vw - 16px); max-height: 360px; margin: 0; padding: 4px;
+  overflow: hidden; border: 1px solid #ece9e4; border-radius: 12px; background: var(--ds-paper); color: #14232e; cursor: default;
+  font-size: 13.5px; font-weight: 400; line-height: 18px; letter-spacing: normal; text-align: left; text-transform: none; white-space: normal;
+  box-shadow: 0 16px 40px -12px #1f4d7333, 0 8px 20px -6px #1b1b221a;
+}
+.ds-select-list:popover-open { display: flex; flex-direction: column; animation: ds-select-open 0.14s ease-out; }
+/* It is a label, so what the page around it says of its labels is taken back. */
+.ds-select-search.ds-search {
+  display: flex; flex: none; flex-direction: row; align-items: center; gap: 8px; width: auto; margin: 2px 2px 6px; padding: 8px 10px; border-radius: 8px;
+  color: #4b5862; font-weight: 400;
+}
+.ds-select-search.ds-search > svg { width: 16px; height: 16px; }
+.ds-select-search.ds-search input { font-size: 13.5px; }
+.ds-select-search input::-webkit-search-cancel-button { display: none; }
+.ds-select-options {
+  position: relative; display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; outline: none; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--ds-edge) transparent;
+}
+.ds-select-part { display: block; }
+.ds-select-part + .ds-select-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ds-rule); }
+.ds-select-heading { display: block; padding: 6px 10px 4px; color: #6b7680; font-size: 12px; font-weight: 500; line-height: 16px; }
+.ds-select-option {
+  position: relative; display: flex; align-items: center; box-sizing: border-box; min-height: 34px; padding: 6px 36px 6px 10px; border-radius: 8px;
+  cursor: pointer; user-select: none;
+}
+.ds-select-option[data-active] { background: var(--ds-well); }
+.ds-select-option[aria-selected="true"] { font-weight: 600; }
+.ds-select-option[aria-disabled="true"] { color: #9aa3aa; cursor: not-allowed; }
+.ds-select-option > svg { position: absolute; right: 10px; color: #1a7f37; }
+/* A note stands at the far end of its row, or under the label where the two don't fit beside each other. */
+.ds-select-words { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 18px; min-width: 0; overflow-wrap: anywhere; }
+.ds-select-option .ds-select-words > small { color: #6b7680; font-size: 12.5px; font-weight: 400; line-height: 16px; }
+.ds-select-option[aria-disabled="true"] .ds-select-words > small { color: inherit; }
+.ds-select-none { flex: none; color: #6b7680; overflow-wrap: anywhere; }
+.ds-select-none:not(:empty) { padding: 8px 10px; }
+@keyframes ds-select-open { from { opacity: 0; translate: 0 -4px; } }
+
+/* For a finger: taller rows, and a search that doesn't make the phone zoom in. */
+@media (pointer: coarse) {
+  .ds-select-option { min-height: 44px; font-size: 15px; line-height: 20px; }
+  .ds-select-search.ds-search input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-select-list:popover-open { animation: none; }
+  .ds-select-field > svg:last-child { transition: none; }
+}

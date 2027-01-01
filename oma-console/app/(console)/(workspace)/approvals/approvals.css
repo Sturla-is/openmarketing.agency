@@ -60,14 +60,12 @@
 .apx-tabs button:hover { color: #14232e; }
 :is(.apx-tabs, .apx-switch) button:focus-visible { outline: 2px solid #276392; outline-offset: -2px; }
 .apx-tools { display: flex; align-items: center; gap: 16px; }
-/* The campaign filter: its name and a chevron, with the native select laid over them to choose. */
+/* The campaign filter. */
 .apx-campaign {
-  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: #fff;
-  color: #14232e; font-size: 12px; font-weight: 500;
+  gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: #fff; color: #14232e; font: inherit; font-size: 12px; font-weight: 500;
 }
-.apx-campaign > span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.apx-campaign select { position: absolute; inset: 0; width: 100%; opacity: 0; font: inherit; cursor: pointer; }
-.apx-campaign > svg:last-child { color: #6b7680; }
+.apx-campaign > span { max-width: 180px; }
+.apx-campaign > svg:last-child { width: 14px; height: 14px; }
 .apx-search { flex: none; width: 223px; }
 .apx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .apx-chips button {
@@ -397,7 +395,7 @@
 .ap-account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; color: var(--ds-body); font-size: 13px; }
 .ap-account label { color: var(--ds-ink); font-weight: 600; }
 .ap-account .ds-input { width: auto; height: 38px; }
-.ap-account span { flex-basis: 100%; }
+.ap-account > span:last-child { flex-basis: 100%; }
 
 .ap-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
 /* The menu behind Approve's arrow. It sits in the browser's top layer, and split-approve.tsx gives it its place. */

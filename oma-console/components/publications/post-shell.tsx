@@ -55,7 +55,7 @@ export function PostShell({ state, label, mark, name, campaign, where, status, s
 }) {
   function open(event: MouseEvent | KeyboardEvent) {
     if (!onOpen) return;
-    if ((event.target as Element).closest("a, button, input, textarea, select, label, form, [role='dialog']")) return;
+    if ((event.target as Element).closest("a, button, input, textarea, label, form, [role='dialog']")) return;
     if (event.type === "keydown" && (event as KeyboardEvent).key !== "Enter" && (event as KeyboardEvent).key !== " ") return;
     event.preventDefault();
     onOpen();

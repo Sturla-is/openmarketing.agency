@@ -9,13 +9,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Ban, ChevronDown, CircleAlert, CircleCheck, CircleX, GitPullRequest, History as HistoryIcon, MessageSquareReply,
+  ArrowLeft, ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleX, GitPullRequest, History as HistoryIcon, MessageSquareReply,
   Send, SkipForward, SlidersHorizontal, Undo2,
 } from "lucide-react";
 
 import { loadMoreHistoryAction } from "@/app/actions/history";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
-import type { HarborTone } from "@/components/design-system";
+import { Select, type HarborTone } from "@/components/design-system";
 import { PlatformMark } from "@/components/publications/native-preview";
 import { PublicationNote } from "@/components/publications/publication-note";
 import { useNow } from "@/components/shared/use-now";
@@ -87,7 +87,6 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
       <div className="history-seg">{options.map(([value, text]) => <button key={value} type="button"
         aria-pressed={filter[key] === value} onClick={() => setFilter({ ...filter, [key]: value })}>{text}</button>)}</div>
     </div>;
-  const chosen = campaigns.find(({ id }) => id === campaign);
 
   return <div className="history-page">
     <header className="history-heading">
@@ -99,21 +98,14 @@ export function HistoryView({ viewer, campaigns, campaign, first, error }: Props
     <div className="history-filters" role="search" aria-label="Filter History">
       {choices("type", "Show", [["all", "Everything"], ["posts", "Posts"], ["answers", "Answers"]])}
       <div className="history-tools">
-        {campaigns.length > 0 && <label className="history-filter history-campaign" htmlFor={`${ids}-campaign`}>
-          <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
-          <span className="sr-only">Campaign</span>
-          <span className="history-campaign-name" aria-hidden="true">{chosen?.name ?? "All campaigns"}</span>
-          <select id={`${ids}-campaign`} className="ds-input" value={campaign ?? ""}
-            onChange={(event) => {
-              setNotice("");
-              setProblem("");
-              router.push(historyPath(event.target.value || undefined));
-            }}>
-            <option value="">All campaigns</option>
-            {campaigns.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-          <ChevronDown size={14} strokeWidth={2.4} aria-hidden="true" />
-        </label>}
+        {campaigns.length > 0 && <Select className="history-campaign" aria-label="Campaign" search="Search campaigns" value={campaign ?? ""}
+          icon={<SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />} placeholder="All campaigns"
+          options={[{ value: "", label: "All campaigns" }, ...campaigns.map(({ id, name }) => ({ value: id, label: name }))]}
+          onChange={(id) => {
+            setNotice("");
+            setProblem("");
+            router.push(historyPath(id || undefined));
+          }} />}
         {choices("who", "Done by", [["all", "Everyone"], ["you", "You"], ["oma", "OMA"]])}
       </div>
     </div>

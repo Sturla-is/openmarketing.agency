@@ -38,8 +38,7 @@ const campaigns = [{ id: "seo-blog-engine", name: "SEO blog engine" }, { id: "so
 test("each filter is its own labelled group: what it was, the campaign, and who did it", () => {
   const html = render(createElement(HistoryView, { viewer, campaigns, first: page }));
   const filters = html.match(/<div class="history-filters"[^]*?<\/div><\/div><\/div><\/div>/)?.[0] ?? "";
-  assert.match(filters, /<label class="history-filter history-campaign" for="([^"]+)">[^]*?<span class="sr-only">Campaign<\/span><span class="history-campaign-name" aria-hidden="true">All campaigns<\/span><select id="\1" class="ds-input">/);
-  assert.match(filters, /<option value="" selected="">All campaigns<\/option><option value="seo-blog-engine">SEO blog engine<\/option><option value="social">Social posts<\/option>/);
+  assert.match(filters, /<button[^>]* role="combobox" class="ds-select-field history-campaign"[^>]* aria-label="Campaign"><svg[^]*?<\/svg><span class="ds-select-value">All campaigns<\/span>/);
   assert.match(filters, /<div class="history-filter" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Done by<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everyone<\/button><button type="button" aria-pressed="false">You<\/button><button type="button" aria-pressed="false">OMA<\/button><\/div><\/div>/,
     "who did it: one labelled box, the chosen choice pressed");
   assert.match(filters, /<div class="history-filter" role="group" aria-labelledby="([^"]+)"><span id="\1" class="sr-only">Show<\/span><div class="history-seg"><button type="button" aria-pressed="true">Everything<\/button><button type="button" aria-pressed="false">Posts<\/button><button type="button" aria-pressed="false">Answers<\/button><\/div>/,
@@ -49,13 +48,12 @@ test("each filter is its own labelled group: what it was, the campaign, and who 
 
 test("the campaign list shows the campaign being read, and is there with one campaign too", () => {
   const chosen = render(createElement(HistoryView, { viewer, campaigns, campaign: "social", first: page }));
-  assert.match(chosen, /<option value="social" selected="">Social posts<\/option>/);
-  assert.match(chosen, /<span class="history-campaign-name" aria-hidden="true">Social posts<\/span>/, "the picker names it");
+  assert.match(chosen, /aria-label="Campaign"><svg[^]*?<\/svg><span class="ds-select-value">Social posts<\/span>/, "the picker names it");
   assert.match(chosen, /<a class="history-back" href="\/approvals\?campaign=social"><svg[^]*?<\/svg>Back to Approvals<\/a>/, "and so does the way back");
   const one = render(createElement(HistoryView, { viewer, campaigns: campaigns.slice(0, 1), first: page }));
-  assert.match(one, /<span class="sr-only">Campaign<\/span><span[^>]*>All campaigns<\/span><select[^>]*><option value="" selected="">All campaigns<\/option><option value="seo-blog-engine">SEO blog engine<\/option><\/select>/);
+  assert.match(one, /aria-label="Campaign"><svg[^]*?<\/svg><span class="ds-select-value">All campaigns<\/span>/);
   const none = render(createElement(HistoryView, { viewer, campaigns: [], first: page }));
-  assert.doesNotMatch(none, />Campaign<\/span>/, "no campaigns, nothing to pick");
+  assert.doesNotMatch(none, /aria-label="Campaign"/, "no campaigns, nothing to pick");
 });
 
 test("a skipped post's row links to the better one OMA made, by words, not by ID", async () => {

@@ -10,6 +10,7 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ImageIcon, Play, Plus, RefreshCw, Trash2, Triangle, X } from "lucide-react";
 
+import { Select } from "@/components/design-system";
 import { launchFormFields, youtubeId } from "@/components/publications/launch-preview";
 import { useListingLogo } from "@/components/publications/native/pages";
 import { Words, type DraftEdit, type Item, type WordsTools } from "@/components/publications/native/parts";
@@ -73,11 +74,9 @@ function Count({ field, value }: { field: EditField; value: string }) {
 /** One field's value, changed where it shows: words, a choice from the board's options, or chips. */
 function Value({ field, value, set, edit, className }: { field: EditField; value: string; set: FieldProps["set"]; edit: DraftEdit; className?: string }) {
   if (field.kind === "choice") {
-    return <select className={"sc-choice" + (className ? " " + className : "")} aria-label={field.label} value={value}
-      onChange={(event) => set(field.key, event.target.value)}>
-      {(!value || !field.required) && <option value="" disabled={field.required}>{field.required ? "Choose one" : "Not set"}</option>}
-      {field.options?.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
-    </select>;
+    return <Select className={"sc-choice" + (className ? " " + className : "")} aria-label={field.label} value={value}
+      onChange={(option) => set(field.key, option)} options={[...(field.required ? [] : [{ value: "", label: "Not set" }]),
+        ...(field.options ?? []).map(([option, label]) => ({ value: option, label }))]} />;
   }
   if (field.kind === "list") return <Chips field={field} value={value} set={set} />;
   return <Words className={className} value={value} edit={edit} label={labelOf(field)} single={field.kind === "line"}
