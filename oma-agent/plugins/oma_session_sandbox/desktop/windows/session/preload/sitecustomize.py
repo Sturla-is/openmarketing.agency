@@ -37,9 +37,11 @@ def _below(path, folder):
 
 
 def _on_disk(path):
-    """Such as ``\\Device\\HarddiskVolume3\\Users\\...``."""
+    """Such as ``\\Device\\HarddiskVolume3\\Users\\...``. None while Python loads ``ctypes``: that asks for a real name itself."""
     import ctypes  # only for the few programs that ask
 
+    if not hasattr(ctypes, "WinDLL"):
+        return None
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateFileW.restype = ctypes.c_void_p
     file = ctypes.c_void_p(kernel.CreateFileW(path, 0, 7, None, 3, 0x02000000, None))  # all may share it, and it may be a folder
@@ -61,7 +63,8 @@ def final_name(path):
     except OSError as error:
         if error.winerror != _REFUSED or not _DRIVE:
             raise
-        rest = _below(_on_disk(path), _on_disk(f"{_DRIVE}\\").rstrip("\\"))
+        there = _on_disk(path)
+        rest = there and _below(there, _on_disk(f"{_DRIVE}\\").rstrip("\\"))
         if rest is None:
             raise
     return found if rest is None else f"\\\\?\\{_DRIVE}{rest or os.sep}"

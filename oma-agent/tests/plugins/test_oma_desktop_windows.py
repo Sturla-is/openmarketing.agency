@@ -159,6 +159,32 @@ def test_python_can_make_temporary_folders(shell):
     assert code == 0 and said.startswith("in it ") and str(backend(shell)._box.temp) in real(shell, said.split(" ", 2)[2]), said
 
 
+_REFUSED_NAMES = """
+import os, sys
+
+def refused(path):
+    raise PermissionError(13, "Access is denied", path, 5)
+
+sys.modules["sitecustomize"]._final = refused
+if sys.argv[1] == "first":
+    import ctypes
+print(os.path.realpath("here.txt", strict=True))
+import ctypes
+print(ctypes.WinDLL.__name__)
+"""  # most versions of Windows refuse it to containers, and ``ctypes`` asks for a real name while it loads
+
+
+@pytest.mark.parametrize("ctypes", ["first", "later"])
+def test_python_finds_real_names_where_windows_refuses_them(shell, ctypes):
+    temp = backend(shell)._box.temp
+    (temp / "names.py").write_text(_REFUSED_NAMES)
+    (temp / "here.txt").write_text("x")
+    code, said = run(shell, f"Push-Location $env:TEMP; python names.py {ctypes}; $ended = $LASTEXITCODE; Pop-Location; exit $ended")
+    assert code == 0, said
+    name, loaded = said.split("\n")[:2]
+    assert (real(shell, name), loaded) == (str(temp / "here.txt"), "WinDLL")
+
+
 _STARTS_OTHERS = """
 import asyncio, multiprocessing, os, subprocess, sys
 
@@ -583,7 +609,8 @@ def test_the_file_tools_search(files):
     names = tools.search("*.py", str(project), target="files").files
     assert sorted(names) == [str(project / "src" / "b.py"), str(project / "src" / "deep words" / "a b.py")]
     assert tools.search("deep*", str(project), target="files").files == [str(project / "src" / "deep words")]
-    assert tools.search("bui*", str(project), target="files").files == []  # git ignores it
+    ignored = [] if appcontainer.nul_is_open() else [str(project / "build")]  # git says so, and it can't run without NUL
+    assert tools.search("bui*", str(project), target="files").files == ignored
     missing = tools.search("x", str(folder / "projec"))
     assert str(project) in missing.error, missing
 
