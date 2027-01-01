@@ -94,7 +94,7 @@ A line that starts with `MISSING` in step 1: tell the owner once, and make the f
 A film made with `cinetic` takes one to three hours, a `3d` one the longest. Reserve it 2 days ahead, and keep the play's limits for `cinetic`, `2d` and `3d` videos.
 
 ## What every type keeps
-- **Length:** as long as the story or the answer needs, from 10 seconds up to 60 for a Reel, Short or TikTok ([how long](generated-video.md#how-long)). Every second shows something new: a thin idea stays short, and a rich one isn't squeezed.
+- **Length:** as long as the story or the answer needs, from about 15 seconds up to 60 for a Reel, Short or TikTok ([how long](generated-video.md#how-long)). Every second shows something new: a thin idea stays short, and a rich one isn't squeezed.
 - **First second:** the subject, large, and the point in 5 words or fewer. Not a logo, not half a sentence.
 - **Size:** the subject fills at least half of the frame's width in every scene. No wall of tiny things for more than 2 seconds. No word smaller than 40 px on a 1080 px wide frame.
 - **Words and picture change on the same frame.** A picture shows what its words say. When nothing shows a step, generate a picture of it or change the step, never the truth.

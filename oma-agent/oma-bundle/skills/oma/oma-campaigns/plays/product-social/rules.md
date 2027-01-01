@@ -51,7 +51,7 @@ These are limits, not targets. A story drawn in code also counts as one `cinetic
 - **The character is made up.** It is never a customer, a member of the team or a real person, and no line sounds like a review.
 - **The product keeps its shape and colours in the drawing.** The real thing is in the film once, before the ending: the photo, the file, the screen or a picture of the work.
 - **The shape** (`rescue`, `helper`, `bad-day` or `before`, in the function) is the one nearest to the trend. Never the same shape for two stories in a row.
-- **Length:** 12 to 60 seconds for a Reel, Short or TikTok, as long as the story needs. 12 to 20 hold one small joke, 20 to 30 a mishap and its turn, a minute also a second try or a second mishap.
+- **Length:** 15 to 60 seconds for a Reel, Short or TikTok, as long as the story needs. 15 to 20 hold one small joke, 20 to 30 a mishap and its turn, a minute also a second try or a second mishap.
 - Reserve it 2 days ahead, like every video made with `cinetic`.
 
 ## The week
@@ -71,6 +71,22 @@ The material chooses the tier. Generated pictures and clips count as material, e
 - Reserve posts for the next 3 days only. Make a post only when the planning card asks for it (`references/review-signals.md`, "How far ahead the team works"). One exception: reserve a video made with `cinetic` with a `plan_at` 2 days before it goes live, because it takes one to three hours. Do the same for a TikTok video, because its file must be on the site first.
 - While 4 posts wait for approval, start no new one. A post still waiting at its go-live time moves to the next free day.
 - An idea and its cuts count as one video in the limits.
+
+### The month fits the budget
+The tier is the most that a week holds. **The budget decides how many of its videos and pictures a paid tool makes, and how long the films are.** With a tool connected, the orchestrator works this out at the campaign's start, on the first review of each month, and when the owner changes the limit or the tool. It writes the numbers into its notes and tells the owner in the weekly review:
+1. **Prices:** of one second with the [best model](../../references/generated-video.md#the-best-model-first) the tool gives, and of one [picture](../../references/generated-pictures.md#before-the-go-ahead).
+2. **Pictures:** what the month's planned stills need, with one remake each, up to their 36 %.
+3. **Films:** all the rest up to 90 % of the limit. Divided by the price of a second, that is the month's film seconds.
+4. **How many films:** the tier's video ideas (light about 4 a month, standard about 9) when each can have 20 seconds on average. Else fewer films: the seconds divided by 20. Each then gets what its story needs, 15 to 60 seconds, as long as the sum holds.
+5. **The other ideas** are made without the tool, so the week stays full. Money left over gives longer stories and remakes, never more posts than the tier.
+
+| Limit for a month | Pictures | Film seconds | Standard tier: films by the tool |
+|---|---|---|---|
+| $10 | up to $3.24 | about 70 | 3, of 20 to 25 seconds |
+| $25 | about $5 | about 215 | 9, of 15 to 30 seconds |
+| $50 | about $5 | about 495 | 9, up to a minute |
+
+Counted with Muse Video 2 at $0.08 a second and $0.10 for a picture. Another price gives other numbers: work them out, don't copy these.
 
 ## The material
 The video maker keeps the **material list**: the name of each photo, clip or file, what it shows (the whole thing or where it is cut off, its pose, which side), what it could show (worn, turned, opened, side by side), whether it is generated, and who in it has said yes.
@@ -108,10 +124,12 @@ Use them for what the brand has no picture of, and wherever one makes the post b
 **A connected video tool makes the videos.** The owner can connect fal.ai, Higgsfield, Kling, BytePlus (Seedance) or OpenRouter. None is needed, and nothing waits for one that isn't connected. One that is connected but has no credits for a film the limit holds blocks that video, and the owner decides: [Not enough credits](../../references/generated-video.md#not-enough-credits).
 
 - **Before each script, the writer looks which of them the campaign has.** One is connected: it makes the [whole film](#whole-films), every single clip when a whole film doesn't fit, and the [pictures with the product](#posts-from-trends) of still posts. The owner connected it to be used, so don't ask again and don't wait for the plan to name it. With more than one: [Which connection](../../references/generated-video.md#which-connection).
-- **Gemini makes the pictures of everything but the product.** It needs no account, is paid from the owner's Composio balance, and stays in the campaign whatever they picked at the setup. Google's models that take photos run through a connected tool: [Pictures with the product](../../references/generated-pictures.md). It makes the clips too when no video tool is connected, when the tool fails for another reason than credits, or at the monthly limit.
+- **Use a tool only for what the owner picked it for.** The setup asks for videos and for pictures apart. The plan names both answers, and the campaign's record shows them at the top, after "Answered at the setup". A tool picked for videos makes no pictures, and one picked for pictures makes no film or clip. Where they picked "None", or the picked tool isn't connected, work as without a tool, whatever is connected for the other. While a question has no answer, and for a tool that neither answer names because the owner added it later, a connected tool may make both.
+- **No tool connected: free tools only,** without a question or a card: [what free means](../../references/generated-video.md#not-enough-credits). The same after the owner answered "Only free posts from now on". Gemini is not free: without a connected picture tool, use it only when the owner picked it at the setup, and never after that answer.
+- **Gemini makes the pictures of everything but the product.** It needs no account, is paid from the owner's Composio balance, and stays in the campaign whatever they picked at the setup. Google's models that take photos run through a connected tool: [Pictures with the product](../../references/generated-pictures.md). It makes the clips too, where the line above allows Gemini, when no video tool is connected, when the tool fails for another reason than credits, or at the monthly limit.
 - `fal-ai` without the owner's key can't make an upright clip from words alone. Use it only for a clip that starts from a picture, and Gemini for the others.
 - Which connection, how to make a take, and how to check it: [Generated video](../../references/generated-video.md).
-- **Money:** at most $10 a month for the films, clips and pictures of these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). The limit the owner set is their yes to every video inside it: no quote, no question for each video. Films come first, and pictures take what they leave ([Money](../../references/generated-pictures.md#money)). Only they raise it, for the month or with a yes to the price of one longer film ([how long](../../references/generated-video.md#how-long)); the one they picked at the setup is in the plan and replaces these two. At the limit, the function's scenes make the videos, with Gemini's clips.
+- **Money:** at most $10 a month for the films, clips and pictures of these tools together, or 300 credits where the tool counts in credits (`max_video_tool_usd_per_month`, `max_video_tool_credits_per_month`). Get the price before each call, record it after, and stop at 90 %: [Money](../../references/generated-video.md#money). The limit the owner set is their yes to every video inside it: no quote, no question for each video. Pictures get up to 36 % of it, and films at least the rest ([Money](../../references/generated-pictures.md#money)). Only they raise it, for the month or with a yes to the price of one longer film ([how long](../../references/generated-video.md#how-long)); the one they picked at the setup is in the plan and replaces these two. At the limit, the function's scenes make the videos, with Gemini's clips.
 
 For every generated picture and single clip, whatever made it:
 
@@ -289,7 +307,7 @@ Spoken: <the line for each beat, with its number and seconds; or "nobody", and w
 Use: <the number of the beat that shows it in real use, and its picture>
 Closing: <one line> + <the site>
 ```
-- A Reel or Short: 10 to 60 seconds, as long as the story or the answer needs ([how long](../../references/generated-video.md#how-long)), with 4 to 8 beats, and up to 16 over 30 seconds. Each beat shows something new.
+- A Reel or Short: 15 to 60 seconds, as long as the story or the answer needs, and never one fixed length for all ([how long](../../references/generated-video.md#how-long)), with 4 to 8 beats, and up to 16 over 30 seconds. Each beat shows something new.
 - **Above the script stands the sentence from the card:** who watches to the end, what they get, and whom they send it to. The beats lead there: beat 1 opens a question, and the ending closes it. The writer can't make the sentence true with this material: the card goes back, and no script is written.
 - **The story and the spoken lines are written first,** then the beats: [About something, told by a voice](../../references/video-types.md#about-something-told-by-a-voice). Read the spoken lines alone: they tell the story, [as fast as people talk](../../references/video-builds.md#how-fast-people-talk), in whole sentences with a reason, never a name and a feature.
 - **The beats follow the trend:** its opening, turn, payoff and ending. Where the entry leaves a second open, look at the [builds that people watched](../../references/video-builds.md#the-builds), not the build of the last three videos on the channel. `Built like:` names it with its links.
@@ -357,7 +375,7 @@ Both are vertical, so one idea works on both. They still go out as two different
 | Link | Not clickable in a caption: "link in bio" | Not clickable in a Short's description: name the site in words |
 | Credit line | In the caption | In the description |
 | Cover | `cover.jpg` from this cut | `cover.jpg` from this cut, as the thumbnail where the channel allows it |
-| Length | 10 to 60 seconds, as long as the story needs | The same |
+| Length | 15 to 60 seconds, as long as the story needs | The same |
 
 A whole film from the video tool is the same film twice, with another last card and cover ([Whole films](#whole-films)). A `cinetic` film is cut twice from one project: change the opening, the order, the track and one scene, then render again. A story keeps its order: the second cut opens on another moment of the problem, uses another track, and changes one scene.
 
@@ -412,7 +430,7 @@ OMA's watchers bring new comments to the orchestrator's "New activity" card; it 
 
 ## Definition of done
 - **A script:** its story line still says something without the product, every part of the template is filled, it names its function and its trend, or says why there is none, every fact has its line in the facts file, every beat has a picture that exists (in a story: or is drawn), one beat shows real use (a story: the real thing), and beat 1 has 5 words or fewer.
-- **A video:** made from a finished script, PASS on every line of the check, 10 to 60 seconds, 9:16, a voice that the transcript matches (or the reason why nobody speaks), sound from start to end, a cover, a `CREDITS.md` that names the music, frame sheets, joins and closing looked at by the video maker, and by the writer next to the original files.
+- **A video:** made from a finished script, PASS on every line of the check, 15 to 60 seconds, 9:16, a voice that the transcript matches (or the reason why nobody speaks), sound from start to end, a cover, a `CREDITS.md` that names the music, frame sheets, joins and closing looked at by the video maker, and by the writer next to the original files.
 - **A still post:** made from a post entry, or the card says why not; JPEG at 1080 × 1350, alt text for each file, new files that no other post uses (a TikTok photo post may use the site's own photos as they are); every new picture with the product checked beside its references.
 - **A post:** for a video, its day booked on the shelf; saved with its exact go-live time, account, cover (not on TikTok) and credit line, then live with its URL recorded, or finished with its refusal kind and next step.
 - **A comment:** a reply, a skip or a hand-over, in the reply log.
@@ -474,8 +492,8 @@ The analyst saves the numbers; the orchestrator reads them with `analytics-read`
 |---|---|
 | Instagram or YouTube is not connected | Make and save the posts as usual. They wait for the connection in Approvals. |
 | TikTok is not connected, or its files can't be on the verified domain | Leave TikTok out, as in "TikTok". The other channels keep their week. |
-| The connected video tool has no credits for a film the limit holds | Block the go-ahead card and ask the owner: [Not enough credits](../../references/generated-video.md#not-enough-credits). Instagram goes on with images and carousels from the brand's photos. |
-| No image tool with reference photos, or no money left for pictures | Make the post from the brand's own photos, screens and drawn pages |
+| The connected video or picture tool has no credits for a film or picture the limit holds | Block the go-ahead card and ask the owner to add credits, make this one free, or make only free posts: [Not enough credits](../../references/generated-video.md#not-enough-credits). Posts from the brand's photos go on. |
+| No image tool with reference photos, or the pictures' part of the limit is used up | Make the post from the brand's own photos, screens and drawn pages |
 | A video tool is missing on the machine | Block the video card with the tool's name. Instagram goes on with images and carousels. YouTube waits: it takes only videos. |
 | The owner picked the Free research level, the month's sum is used up, or GetAnyAPI's reads fail | The scout takes the free way of `oma-video-research` and `oma-post-research` and says so in `trends.md`. With nothing found, the slot takes an entry under "Saved". |
 | A photo can't be cut out | Use it in a close view or as a whole photo, and ask for a clean one. |

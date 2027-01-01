@@ -2088,7 +2088,8 @@ def test_product_social_videos_come_from_a_role_that_can_make_them_and_reads_no_
     formats = runpy.run_path(str(bundle_skills / "functions/physical-product-video/scripts/sv/storyboard.py"))["FORMATS"]
     limits = play["limits"]
     short = (limits["min_short_video_seconds"], limits["max_short_video_seconds"])
-    assert formats["reel"].seconds == formats["short"].seconds == short
+    least, most = formats["reel"].seconds
+    assert formats["short"].seconds == (least, most) and least <= short[0] and short[1] == most, "the check takes what the play asks for"
 
 
 def _markdown_anchors(text):
@@ -2387,7 +2388,9 @@ def test_product_social_makes_still_pictures_from_its_own_or_with_a_tool_that_ta
     # Every tool the setup offers says how it makes a picture with references.
     assert all(f"`{tool}`" in pictures for tool in group["integrations"])
     assert set(group["integrations"]) <= integration_catalog().keys()
-    assert "## Check each picture" in pictures and "`spend-record" in pictures and "films come first" in pictures
+    assert "## Check each picture" in pictures and "`spend-record" in pictures and "**Films get the rest,**" in pictures
+    share = play["limits"]["max_pictures_percent_of_video_tool_limit"]
+    assert f"up to {share} %** (`max_pictures_percent_of_video_tool_limit`), such as $9 of $25" in pictures and round(25 * share / 100) == 9
     assert "generated-video.md#not-enough-credits" in pictures
     flow = rules.split("\n## From topic to post\n")[1]
     assert "**A still that costs money on a connected tool uses all four cards.**" in flow
@@ -2468,6 +2471,12 @@ def test_a_connected_video_tool_without_credits_is_a_question_for_the_owner():
     # The answers it names are ones the board takes.
     answers = re.findall(r'"([^"]+)"', next(line for line in section.splitlines() if line.startswith("- **`options`:**")))
     assert len(answers) >= 2 and _block_options(answers, "needs_input") == answers
+    # Topping up, one free post, or free posts for good: pictures ask the same, and free means no paid call at all.
+    asked = ["I added credits", "Make this one with free tools", "Only free posts from now on"]
+    pictures = (campaigns / "references/generated-pictures.md").read_text(encoding="utf-8")
+    assert answers[:3] == asked and all(f'"{answer}"' in pictures for answer in asked)
+    assert "Only the owner turns it on again" in section and "a free post has none of it" in section
+    assert "**No tool connected: free tools only,**" in (campaigns / "plays/product-social/rules.md").read_text(encoding="utf-8")
     # The best model that fits is taken, not the one the last film used.
     best = guide.split("\n### The best model first\n")[1].split("\n### ")[0]
     assert "**480p is only for a test that the owner asked for:**" in guide and "each single clip in a film" in guide
