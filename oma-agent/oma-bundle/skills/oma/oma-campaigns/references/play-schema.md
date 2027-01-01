@@ -84,7 +84,8 @@ The Console asks these right after the owner picks the campaign, while OMA write
 - **`tools`** of an option: catalog IDs. The answer decides about every tool the question names: OMA puts the picked ones in the campaign's `integrations` and takes the others out, whatever the plan declares. A question left open changes nothing. A tool that is in an `integration_groups` group stays in that group, and picking it makes the group `needed: one`, so the campaign starts once one of the picked tools is connected. A picked tool that needs the owner's own key doesn't change `needed`.
 - **`optional: true`**: the option's tools are offered and never hold back the start.
 - **`multiple: true`**: several options can be picked. `alone: true` marks one that excludes the others, such as "None".
-- **`after: <question id>`**: asked only once the answer to that earlier question brings a tool.
+- **`after: <question id>`**, or a list of them: asked only once the answer to that earlier question, or to one of them, brings a tool.
+- Two questions may name the same tool, such as one for videos and one for pictures: it stays when either answer picks it.
 - **`jobs: {<job id>: <cadence>}`** of an option: how often a job of the play runs with that answer, as `daily`, `weekly` or `N/week` (N up to 7). OMA sets the job's schedule itself, at the installation and when the owner changes the answer before the first start, and keeps its time of day. The job's own `cadence` counts while the question is open.
 - An option without tools or jobs only informs the plan. The planner gets every answer in words, and `plan-tools` returns them as `setup_answers`.
 
