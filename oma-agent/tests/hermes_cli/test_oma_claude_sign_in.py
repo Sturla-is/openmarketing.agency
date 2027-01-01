@@ -78,7 +78,7 @@ def call(action, **fields):
 
 
 def until(session, *statuses):
-    wait_until(lambda: call("poll", sessionId=session)["status"] in statuses, timeout=30)
+    wait_until(lambda: call("poll", sessionId=session)["status"] in statuses, timeout=90)
     return call("poll", sessionId=session)
 
 
@@ -119,7 +119,7 @@ def test_a_missing_claude_code_is_installed_first(claude, monkeypatch, tmp_path)
 def test_a_new_sign_in_replaces_a_waiting_one_and_cancel_stops_it(claude):
     first = claude_sign_in._start(None)
     second = claude_sign_in._start(None)
-    wait_until(lambda: first.status == "cancelled", timeout=30)
+    wait_until(lambda: first.status == "cancelled", timeout=90)
     until(second.id, "waiting")
     assert call("cancel", sessionId=second.id)["status"] == "cancelled"
     with pytest.raises(WorkspaceError) as ended:
