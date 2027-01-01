@@ -20,6 +20,8 @@ const load = () => ({
     CreateEventW: { args: [pointer, i32, i32, pointer], returns: u64 },
     SetEvent: { args: [u64], returns: i32 },
     LocalFree: { args: [pointer], returns: pointer },
+    QueryDosDeviceW: { args: [pointer, pointer, u32], returns: u32 },
+    DefineDosDeviceW: { args: [u32, pointer, pointer], returns: i32 },
     GetLastError: { args: [], returns: u32 },
   }).symbols,
   security: dlopen('advapi32.dll', {
@@ -118,6 +120,24 @@ export class Bell {
   close() {
     if (this.handle) system().kernel.CloseHandle(this.handle);
     this.handle = 0n;
+  }
+}
+
+// ---------------------------------------------------------------------------- drive letters
+
+const rawTarget = 1, removeIt = 2, exactMatch = 4, tellNobody = 8;
+
+/** What a drive letter leads to, in Windows' own words: `\\??\\C:\\some folder` for one that stands for a folder. */
+function leadsTo(drive: string) {
+  const room = new Uint16Array(32_768), length = system().kernel.QueryDosDeviceW(ptr(wide(drive)), ptr(room), room.length);
+  return Buffer.from(room.buffer, 0, length * 2).toString('utf16le').split('\0')[0]!;
+}
+
+/** Take away every drive letter that stands for `folder`. `oma-agent/plugins/oma_session_sandbox/desktop/windows/appcontainer.py` makes one. */
+export function takeDriveLetters(folder: string) {
+  for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    const drive = `${letter}:`, there = leadsTo(drive);
+    if (there.toLowerCase() === `\\??\\${folder}`.toLowerCase()) system().kernel.DefineDosDeviceW(rawTarget | removeIt | exactMatch | tellNobody, ptr(wide(drive)), ptr(wide(there)));
   }
 }
 

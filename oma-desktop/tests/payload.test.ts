@@ -14,7 +14,7 @@ const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'oma-payload-'));
   root = join(dir, 'payload');
-  put('payload.json', JSON.stringify({ agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', ca: 'ca/all.pem', sandboxRuntime: 'sandbox',
+  put('payload.json', JSON.stringify({ agent: 'agent', console: 'console', node: 'bin/node', path: 'bin', ca: 'ca/all.pem', sandboxRuntime: 'sandbox', shell: 'powershell/pwsh.exe',
     sessionFiles: 'session', tools: ['git', 'ffprobe'], browser: 'browser', camofox: 'browser/server' }));
   put('agent/manifest.json', '{}');
   put('agent/oma-source-revision', 'one');
@@ -58,6 +58,7 @@ test('the settings come from the payload and from its first-start step', async (
   put('start/first-start.mjs', 'export const prepare = async ({ payload, data, onProgress }) => { onProgress({ step: "browser", done: 0.5 }); return { env: { PATH: payload, OMA_DESKTOP_TOOLS: data } }; };');
   assert.deepEqual(await read(), { ...settings, PATH: root, OMA_DESKTOP_TOOLS: dir });
   assert.deepEqual(seen, [0.5]);
+  assert.equal(openPayload(root).shell, join(root, 'powershell/pwsh.exe'));
   assert.throws(() => openPayload(dir), /no payload/);
 });
 

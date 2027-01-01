@@ -18,6 +18,8 @@ import { systemPath } from '../shared/system-env';
 type Listed = { agent: string; console: string; node: string;
   /** The folders of the agents' tools. On a Mac one folder has links to all of them. */
   path?: string | string[]; sandboxRuntime?: string; ca?: string;
+  /** PowerShell, which agents' commands run in on Windows. */
+  shell?: string;
   /** What a session of an agent finds beside its tools, and folders with more programs for it. */
   sessionFiles?: string; tools?: string[];
   /** The agents' browser: its starter and its server. */
@@ -33,7 +35,7 @@ export function openPayload(root: string): Payload {
   if (!listed.agent || !listed.console || !listed.node) throw new Error(`There is no payload in ${root}.`);
   const at = (path?: string) => path && join(root, path);
   return { root, agent: join(root, listed.agent), console: join(root, listed.console), node: join(root, listed.node),
-    path: listed.path && [listed.path].flat().map(folder => join(root, folder)).join(delimiter), sandboxRuntime: at(listed.sandboxRuntime), ca: at(listed.ca), sessionFiles: at(listed.sessionFiles),
+    path: listed.path && [listed.path].flat().map(folder => join(root, folder)).join(delimiter), sandboxRuntime: at(listed.sandboxRuntime), shell: at(listed.shell), ca: at(listed.ca), sessionFiles: at(listed.sessionFiles),
     tools: listed.tools?.map(folder => join(root, folder)), browser: at(listed.browser), camofox: at(listed.camofox),
     helper: join(root, 'helper', process.platform === 'win32' ? 'oma-helper.exe' : 'oma-helper') };
 }
