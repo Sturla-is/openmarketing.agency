@@ -10,11 +10,17 @@ The shared gates (gates.py) check truth, voice and the platform's limits. This p
 stranger's post needs: something of its own, no praise opener, no product, and not the same words as the last ones.
 """
 import argparse
-from datetime import datetime, timedelta, timezone
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 import json
 import os
 import re
 import sys
+
+try:
+    import fcntl
+except ImportError:  # Windows has no flock
+    fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's own folder out
 import claimcheck  # noqa: E402
@@ -28,7 +34,7 @@ OPENER_WORDS = 4
 PRAISE = re.compile(
     r"^\W*(?:(?:what an? |such an? |really |very )?(?:great|good|nice|amazing|awesome|excellent|fantastic|brilliant|insightful)"
     r" (?:post|point|question|read|insight|insights|take|share|thread|stuff|advice)\b|love (?:this|it)\b|so true\b|this[.!]|"
-    r"well said\b|spot on\b|absolutely\b|totally agree\b|couldn['’]t agree more\b|100 ?%|thanks for sharing\b|"
+    r"well said\b|spot on\b|absolutely(?=\W*$|[.!,])|totally agree\b|couldn['’]t agree more\b|100 ?%(?=\W*$|[.!,])|thanks for sharing\b|"
     r"congrat(?:s|ulations)\b)", re.I)
 PITCH = re.compile(r"\b(?:dm me|message me|check (?:out )?my (?:profile|bio)|link in (?:my )?bio|(?:we|i) (?:built|made) an? (?:tool|app|product))\b", re.I)
 
@@ -67,6 +73,11 @@ def check(inp, out, verdict=None):
         name = (brand.get("name") or "").strip()
         if name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I):
             found.append(f"names the product {name!r}")
+        site = re.sub(r"^https?://(?:www\.)?", "", str(brand.get("url") or "").strip().lower()).split("/")[0]
+        if site and site in text.lower():
+            found.append(f"names the product's site {site!r}")
+        if any("brand" in (claim.get("ids") or []) for claim in draft.get("claims") or []):
+            found.append("a claim rests on `brand`: a comment never tells about the product, also not without its name")
         if not draft.get("uses") and "?" not in text:
             found.append("adds nothing of the founder's: use a named item or ask one specific question, else skip")
         if tuple(words(text)[:OPENER_WORDS]) in openers:
@@ -87,14 +98,26 @@ def pack(inp, out):
 
 
 def instant(text):
+    """The time with the offset it was given in, so that a day is the day there."""
     at = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     if at.tzinfo is None:
         raise ValueError(f"{text!r} needs its offset, such as 2035-01-01T09:00:00Z")
-    return at.astimezone(timezone.utc)
+    return at
 
 
 def person(entry):
-    return f"{entry.get('platform')}:{' '.join(str(entry.get('author') or '').lower().lstrip('@').split())}"
+    """Who wrote the post, by their handle when it is known: a display name changes."""
+    name = entry.get("handle") or entry.get("author") or ""
+    return f"{entry.get('platform')}:{' '.join(str(name).lower().lstrip('@').split())}"
+
+
+@contextmanager
+def locked(path):
+    """One program at a time reads and writes the log, so that two comments made together both count."""
+    with open(path + ".lock", "w", encoding="utf-8") as file:
+        if fcntl:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield
 
 
 def publication(inp, out, now, log, per_day, rewrite=False, verdict=None):
@@ -113,8 +136,11 @@ def publication(inp, out, now, log, per_day, rewrite=False, verdict=None):
         raise ValueError("post needs id, author, text, created_at and an https url, so the founder can open it")
     posted = instant(post["created_at"])
     post_by = posted + GOOD_FOR[post["platform"]]
-    entry = {"post": str(post["id"]), "platform": post["platform"], "author": post["author"], "url": post["url"],
+    entry = {"post": str(post["id"]), "platform": post["platform"], "author": post["author"],
+             **({"handle": post["author_handle"]} if post.get("author_handle") else {}), "url": post["url"],
              "at": now.isoformat(), "text": draft["text"]}
+    if post["platform"] == "x" and not entry.get("handle"):
+        raise ValueError("an X post needs author_handle, which names the person whatever their display name is")
     same = [e for e in log if (e.get("platform"), e.get("post")) == (entry["platform"], entry["post"])]
     others = [e for e in log if e not in same]
     if same and not rewrite:
@@ -124,12 +150,13 @@ def publication(inp, out, now, log, per_day, rewrite=False, verdict=None):
             raise ValueError("the post is too old: the founder would comment after the talk is over")
         if any(person(e) == person(entry) and now - instant(e["at"]) < SAME_PERSON for e in others):
             raise ValueError(f"a comment for {post['author']} was made in the last {SAME_PERSON.days} days")
-        if sum(now - instant(e["at"]) < timedelta(hours=20) for e in others) >= per_day:
+        if sum(instant(e["at"]).astimezone(now.tzinfo).date() == now.date() for e in others) >= per_day:
             raise ValueError(f"the day's {per_day} comments are made")
     elif post_by <= now:
         raise ValueError("the post is too old now")
     entry["at"] = same[0]["at"] if same else entry["at"]
     target = {"id": entry["post"], "type": "post", "url": post["url"], "author_name": str(post["author"])[:256],
+              **({"author_handle": str(post["author_handle"]).lstrip("@")[:256]} if post.get("author_handle") else {}),
               "text": post["text"][:8000], "posted_at": posted.isoformat(), "elsewhere": True}
     result = {"kind": "reply", "platform": post["platform"], "delivery": "person", "scheduled_at": now.isoformat(),
               "post_by": post_by.isoformat(), "content": {"text": draft["text"]}, "target": target,
@@ -167,14 +194,15 @@ def main():
     if not args.now or not args.log or not args.per_day or args.per_day < 1:
         parser.error("publication needs --now, --log and --per-day")
     try:
-        log = load(args.log) if os.path.exists(args.log) else []
-        draft, log = publication(inp, out, instant(args.now), log, args.per_day, args.rewrite, verdict)
+        with locked(args.log):
+            log = load(args.log) if os.path.exists(args.log) else []
+            draft, log = publication(inp, out, instant(args.now), log, args.per_day, args.rewrite, verdict)
+            with open(args.log + ".new", "w", encoding="utf-8") as file:
+                json.dump(log, file, indent=1, ensure_ascii=False)
+            os.replace(args.log + ".new", args.log)
     except ValueError as error:
         print(f"outside_comment: not saved: {error}", file=sys.stderr)
         return 1
-    with open(args.log + ".new", "w", encoding="utf-8") as file:
-        json.dump(log, file, indent=1, ensure_ascii=False)
-    os.replace(args.log + ".new", args.log)
     print(json.dumps(draft, indent=1, ensure_ascii=False))
     return 0
 

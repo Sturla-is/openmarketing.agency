@@ -27,11 +27,11 @@ PASSED = {"drafts": [{"label": "A", "claims": [{"n": 1, "verdict": "supported"}]
 
 
 def case(text=GOOD, uses=("m21",), platform="linkedin", **post):
-    inp = {"brand": {"name": "Rotafox"}, "account": {"platform": platform, "kind": "person"}, "voice": {"samples": []},
+    inp = {"brand": {"name": "Rotafox", "url": "https://rotafox.example"}, "account": {"platform": platform, "kind": "person"}, "voice": {"samples": []},
            "brief": {"job": "post-comment", "material_ids": ["m21"]},
            "material": [{"id": "m21", "kind": "founder", "permission": True,
                          "text": "In my café I posted rotas two weeks ahead. A month ahead, about half the shifts got swapped."}],
-           "post": {"id": "7420", "platform": platform, "url": "https://www.linkedin.com/posts/dana-7420", "author": "Dana Kim",
+           "post": {"id": "7420", "platform": platform, "url": "https://www.linkedin.com/posts/dana-7420", "author": "Dana Kim", "author_handle": "danakim",
                     "created_at": "2026-12-09T08:00:00Z", "text": "Posting the rota a month ahead is a waste of time.", **post},
            "recent": ["Does the till data change that for you at all?"]}
     claims = [{"n": 1, "text": "Half the shifts got swapped a month out", "ids": ["m21"]}] if uses else []
@@ -52,6 +52,8 @@ def test_a_comment_with_the_founders_own_fact_or_a_question_passes():
     (GOOD + " It saved us 37 hours.", ("m21",), "37"),
     ("I see it the same way.", (), "adds nothing"),
     ("Does the till data help you plan it?", (), "opens like"),
+    ("Absolutely. " + GOOD, ("m21",), "opens with praise"),
+    (GOOD + " More at rotafox.example.", ("m21",), "site"),
     (GOOD + " More." * 120, ("m21",), "at most"),
 ])
 def test_a_weak_or_selling_comment_fails(text, uses, reason):
@@ -77,8 +79,48 @@ def test_the_log_keeps_the_pace():
     with pytest.raises(ValueError, match="last 3 days"):
         desk.publication(*case(id="2"), NOW, log, 5, verdict=PASSED)
     with pytest.raises(ValueError, match="day's 1"):
-        desk.publication(*case(id="2", author="Sam"), NOW, log, 1, verdict=PASSED)
+        desk.publication(*case(id="2", author="Sam", author_handle="sam"), NOW, log, 1, verdict=PASSED)
     assert desk.publication(*case(id="2", created_at="2026-12-13T09:00:00Z"), NOW + timedelta(days=4), log, 1, verdict=PASSED)
+
+
+def test_a_comment_that_tells_about_the_product_without_its_name_fails():
+    inp, out = case("We build rotas from the till data, which shows when the rush comes.")
+    out["drafts"][0] |= {"uses": [], "claims": [{"n": 1, "text": "Rotas come from the till data", "ids": ["brand"]}]}
+    assert any("rests on `brand`" in line for line in desk.check(inp, out)[0])
+
+
+@pytest.mark.parametrize("text", ["Absolutely not: " + GOOD, "100% of it changed in my café. " + GOOD])
+def test_a_plain_no_or_a_number_is_not_praise(text):
+    assert not any("praise" in line for line in desk.check(*case(text))[0])
+
+
+def test_a_new_day_starts_at_midnight_where_the_campaign_is():
+    _, log = desk.publication(*case(), desk.instant("2026-12-09T14:00:00+05:45"), [], 1, verdict=PASSED)
+    other = case(id="2", author="Sam", author_handle="sam", created_at="2026-12-09T20:00:00Z")
+    assert len(desk.publication(*other, desk.instant("2026-12-10T08:30:00+05:45"), log, 1, verdict=PASSED)[1]) == 2
+
+
+def test_a_person_is_known_by_the_handle():
+    _, log = desk.publication(*case(platform="x"), NOW, [], 5, verdict=PASSED)
+    with pytest.raises(ValueError, match="last 3 days"):
+        desk.publication(*case(platform="x", id="2", author="@danakim"), NOW, log, 5, verdict=PASSED)
+    with pytest.raises(ValueError, match="author_handle"):
+        desk.publication(*case(platform="x", author_handle=""), NOW, [], 5, verdict=PASSED)
+
+
+def test_comments_saved_at_the_same_time_all_reach_the_log(tmp_path):
+    runs = []
+    for number in range(6):
+        inp, out = case("Does it change because of sales, or because people ask for swaps?", uses=(), id=str(number),
+                        author=f"P{number}", author_handle=f"p{number}")
+        for name, value in ((f"in{number}", inp), (f"out{number}", out)):
+            (tmp_path / name).write_text(json.dumps(value), encoding="utf-8")
+        runs.append(subprocess.Popen(
+            [sys.executable, "-I", str(SCRIPT), "publication", str(tmp_path / f"in{number}"), str(tmp_path / f"out{number}"),
+             "--now", "2026-12-09T10:00:00Z", "--log", str(tmp_path / "log"), "--per-day", "4"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    assert sorted(run.wait() for run in runs) == [0, 0, 0, 0, 1, 1]
+    assert len(json.loads((tmp_path / "log").read_text())) == 4
 
 
 def test_an_old_post_or_an_unchecked_claim_is_not_saved():

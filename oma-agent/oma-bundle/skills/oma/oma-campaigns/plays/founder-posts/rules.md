@@ -213,7 +213,7 @@ Comments under posts that the audience already reads bring a small account its f
 6. **Answers** to the founder's comment belong to the founder. When a watcher brings one, it goes on the founder's list with its link.
 
 - The comment never names or hints at the product, and never has a link.
-- One comment for a post, and one for a person in 3 days. `outside-comments.json` in the campaign folder is the log.
+- One comment for a post, and one for a person in 3 days on each platform. `outside-comments.json` in the campaign folder is the log.
 - The same comment material is not a post of the week: what a comment told can still become a post, in new words.
 - Monday: the orchestrator counts the comments made, posted and skipped. When fewer than half were posted two weeks in a row, suggest a lower number to the founder once. Keep the number until they answer.
 - A post where somebody asks for a product like this one is work for the `buying-intent-listening` campaign, when the brand has it: share the link with it (`oma-campaign-comms`), and write no comment here.
