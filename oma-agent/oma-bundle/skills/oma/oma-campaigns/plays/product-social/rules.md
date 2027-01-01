@@ -18,7 +18,7 @@ People see the product, the app or its files, or the work being done, large and 
 - Every video uses the scripts of `product-video`, whichever function or tool made it: the check, the music, and the pictures of all photos and clips.
 - A brand that sells two kinds stays one campaign with one week. The main seller gets at least two video ideas in three. One video never mixes two kinds.
 - **A connected video tool makes the whole film** when the limit holds its price: [Whole films](#whole-films). The function then gives the honesty rules, the music and the check. Without such a tool, its scenes make the film, with the recipe nearest to the trend.
-- **Every video takes the form of its trend.** The types in a page's table are recipes for making it, never a list to choose from. Still posts do the same: [Posts from trends](#posts-from-trends).
+- **Every video takes the form of its trend.** The types in a page's table are recipes for making it, never a list to choose from, except for [the first posts](#the-first-posts) when there is no trend. Still posts do the same: [Posts from trends](#posts-from-trends).
 - **With a video tool: the trend, made by the tool.**
 - **Without a video tool, or with its limit used up, the video is still made from the trend,** as an explainer film that we make ourselves: a voice tells it, and the picture is the way that shows the payoff best: the brand's own clips, scenes from its photos, a drawing (`2d`) or a 3D model (`3d`), with moving words, made with the scenes or `cinetic`: [Choosing how it is made](../../references/video-types.md#choosing-how-it-is-made). With a tool, draw or model only when the trend itself is drawn or 3D, or the owner asks.
 
@@ -74,7 +74,7 @@ The material chooses the tier. Generated pictures and clips count as material, e
 ### The first posts
 **The first posts wait for the scout's first research,** because every video and post starts from its list. Until that card is done, the orchestrator reserves no post and queues no script, also not in a review or a follow-up. The kickoff card "Reserve the first posts" starts when the list is there.
 - **A planning card comes earlier,** because the owner planned a post: put the research card in the `parents` of its first content card. Only when the post would then miss its approval time, go on without the list.
-- **The research is blocked, or not done by the first review of the next day:** go on without it, so that the channels don't stay empty. Reserve the first posts, and make them from a recipe of the [kind's page](#the-function-for-each-video). The card and the summary say that no trend was used, and why.
+- **The research is blocked, or not done by the first review of the next day:** go on without it, so that the channels don't stay empty. Reserve the first posts, and make them from a recipe of the [kind's page](#the-function-for-each-video). The card and the summary say that no trend was used, and why. The kickoff card still waits for the research: when it starts later, it reserves only what is missing, never the first posts twice.
 - **The research is done, but no entry fits a first video:** go through the order in [Then the idea](#then-the-idea). When that gives nothing either, make the first 2 videos of each channel from a recipe too, and say why in the same way. After these, a slot without a trend stays free.
 
 ### The month fits the budget

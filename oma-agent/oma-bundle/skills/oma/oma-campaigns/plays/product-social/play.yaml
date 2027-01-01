@@ -145,7 +145,7 @@ jobs:
     owner: orchestrator
     cadence: 2/day
     checks:
-      - Planned posts of the next 3 days against the tier's weekly numbers, and each video's day booked on the shelf
+      - Planned posts of the next 3 days against the tier's weekly numbers, and each video's day booked on the shelf. Until the first trend list is ready, missing ones are right (rules, The first posts)
       - Every card for a Reel, Short or TikTok video, and for a still with paid pictures, has the orchestrator's go-ahead as its parent, every go-ahead a finished script card, every carousel its script card, and every post card its media card
       - Publications refused, waiting or failed since the last review, and posts past their go-live time
       - Facts that changed since the last review (price, stock, counts, features, hours, offers, whether ordering or booking is open)
@@ -269,7 +269,7 @@ kickoff:
   - {owner: orchestrator, title: "Look at every channel", task: "List what the Instagram and YouTube accounts already show, and the TikTok account when it is connected, so nothing is made twice, and start the post log. Find the brand's other campaigns that post there, and tell each in one message which days we book and that we answer the comments (rules, The week). Send comments that still wait for an answer to the writer. Ask once for the missing material (rules, The material). Say whether TikTok is on (rules, TikTok). Reserve no post yet.", after: [1, 2]}
   - {owner: scout, title: "Research which videos work in this trade now", task: "Do the first research with `oma-video-research` (references/trend-scouting.md, The first research): search widely, find 5 to 10 competitors and read their videos, watch the best ones, group what repeats, and write trends.md with 6 to 10 formats for this brand, each with its links. Do the same for still posts with `oma-post-research` (references/post-scouting.md): 6 to 10 more, for carousels and for single images. With fewer, go on as the guide says (A short list). Put on this card which way was used, what it cost, how many videos were seen and watched, and what could not be read. The first posts wait for this list (rules, The first posts).", after: [1, 2]}
   - {owner: writer, title: "Suggest the profile link and bio", task: "If the Instagram, YouTube or connected TikTok profile has no link to the site or does not say what the brand sells and, for a local business, where, save one profile change for each (channels/README.md, The profile change) with the tracked link. Otherwise say that nothing is needed.", after: [1]}
-  - {owner: orchestrator, title: "Reserve the first posts", task: "Read the trend list the scout just wrote. Then reserve the first 2 posts for each channel in the next 3 days (rules, The first posts).", after: [3, 4]}
+  - {owner: orchestrator, title: "Reserve the first posts", task: "Read the scout's trend list. Then reserve the first 2 posts for each channel in the next 3 days, less those that are already planned, saved or published, because a review may have started them. With no entry that fits, go on as the rules say (rules, The first posts).", after: [3, 4]}
 
 flow:
   goal: "People see your product in short videos and pictures, and come to buy or sign up."

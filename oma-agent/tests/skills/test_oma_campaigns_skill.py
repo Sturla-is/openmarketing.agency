@@ -2341,6 +2341,8 @@ def test_the_first_posts_are_reserved_only_after_the_first_trend_list():
     empty = next(line for line in first.splitlines() if "no entry fits" in line)
     still_none = next(line for line in rules.splitlines() if "**Still none:** the slot stays free." in line)
     assert "recipe" in empty and "(#the-first-posts)" in still_none
+    # A review that went on without the list and the card that waited for it don't both reserve the first posts.
+    assert "already planned, saved or published" in cards[reserving[0] - 1]["task"] and "only what is missing" in first
 
 
 @pytest.mark.parametrize("name", ["product-social", "ugc"])
