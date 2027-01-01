@@ -90,7 +90,7 @@ The tool's own schema wins over this table.
 2. **The team lead gives it to the video maker.** On the card: the script, the photos, the tool, and the most this film may cost, after a look at what is left of the month. A script with a gap, or one that doesn't fit the money, goes back to the writer.
 3. **The video maker makes the whole film from it in one job,** checks it and finishes it.
 
-The video maker has a `terminal`. So it uses connected apps **for the video tool only**: price, balance, upload, job, status, result. It opens no comments, messages, mail or posts there, and publishes nothing.
+The video maker has a `terminal`. So it uses connected apps **for the video and picture tool only**: price, balance, upload, job, status, result. It opens no comments, messages, mail or posts there, and publishes nothing.
 
 ### Two ways to ask for it
 Both made films that an owner liked, on 30 December 2026. Pick one on the script card. The script stays complete in both: only what goes into the prompt differs.
@@ -353,7 +353,7 @@ When the balance holds a whole film from line 2 or 3 of [the order](#the-whole-f
 - **Reason:** which service is short, what it holds, what this film costs with which model, the monthly limit they set, what waits, and where to add credits (the service's own billing page). Say that the limit is only a cap and buys no credits.
 - **`options`:** "I added credits" and "Make this one without the tool". When the balance holds a film from a model that takes no product photos, offer it too, with its price: "Use Kling 3.0 for 24 credits". Say in the reason that the product may look less exact.
 
-**One question for one service.** While it is open, queue no other film for that tool and make no second card. Images, carousels, replies and research go on, and an image or a carousel can take the slot.
+**One question for one service.** While it is open, queue no other paid job for that tool and make no second card. Replies, research, and images and carousels from the brand's photos go on, and one of those can take the slot.
 
 **After the answer:**
 - **Credits added:** read the balance again, then go on with the same script. Still too low: ask again with the new numbers.

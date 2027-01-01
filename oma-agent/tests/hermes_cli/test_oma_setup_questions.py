@@ -102,6 +102,16 @@ def test_questions_that_are_out_of_order_are_refused_and_never_asked(campaign):
     assert setup_questions.projection(home, read_mapping(path)) == {}
 
 
+def test_gemini_can_be_picked_and_stays_whatever_is_picked(campaign):
+    """An answer takes out the tools that weren't picked. Gemini needs no account and makes the pictures without the
+    product beside every other tool, so neither picking Kling nor "None" may remove it."""
+    home, _, path, *_ = campaign("product-social")
+    for picked, left in ((["gemini"], []), (["gemini", "kling"], ["kling"]), (["kling"], ["kling"]), (["none"], [])):
+        record = {**read_mapping(path), "integrations": ["instagram", "gemini", *VIDEO],
+                  "integration_groups": play("product-social")["integration_groups"]}
+        assert tools_after(home, record, {"video-tool": picked}) == ["instagram", "gemini", *left], picked
+
+
 def test_only_the_picked_video_tools_are_left(campaign):
     home, _, path, *_ = campaign("ugc")
     [group] = play("ugc")["integration_groups"]
