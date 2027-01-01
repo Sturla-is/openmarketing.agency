@@ -117,6 +117,16 @@ def test_gemini_is_a_tool_of_the_campaign_only_when_the_owner_picks_it(campaign)
     assert tools_after(home, record, {}) == ["instagram"]
 
 
+def test_a_tool_paid_from_the_owners_balance_is_never_picked_ahead(campaign):
+    """A brand whose site uses Gemini or fal.ai didn't ask OMA to spend on it. Kling needs the owner's sign-in first."""
+    home, source, path, *_ = campaign("product-social")
+    (source / "brand").mkdir(exist_ok=True)
+    atomic_config_write(source / "brand/config.yaml", {
+        "integrations": {key: {"status": "observed"} for key in ("gemini", "fal-ai", "kling")}})
+    suggested = {question["id"]: question["suggested"] for question in setup_questions.projection(home, read_mapping(path))["questions"]}
+    assert suggested["picture-tool"] == suggested["video-tool"] == ["kling"]
+
+
 def test_videos_and_pictures_have_their_own_tools(campaign):
     """A tool stays when either answer picks it, and the limit is asked with a connected tool for either, not with Gemini alone."""
     home, _, path, *_ = campaign("product-social")
