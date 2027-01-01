@@ -4,28 +4,31 @@ Usage:
   python3 -I shortlist.py --directories DIRS.json [--directories MORE.json] --existing EXISTING.json
                           --listings LISTINGS.json --today 2027-01-12 --started 2027-01-11 [--utc-offset +05:45]
                           [--niche "General startups/SaaS" ...] [--exclude ID ...] [--queued ID ...] [--min-dr 0]
-                          [--badges github|owner|skip|wait] [--refill-empty] [--first 5] [--daily 3]
+                          [--badges github|owner|skip|wait] [--badge-limit 10] [--refill-empty] [--first 5] [--daily 3]
 
 Inputs are the commands' own output, saved as they print:
   DIRS.json      `directories --niche "<niche>" --limit 1000` per niche that fits, and `--niche "Added by a campaign"`
                  for the directories refills added ({"directories": [...]}); give each file with --directories
   EXISTING.json  `directory-existing list` (a list of records)
-  LISTINGS.json  `directory-list` ({"listings": [...], "badges": "<route>"})
+  LISTINGS.json  `directory-list` ({"listings": [...], "badges": "<route>", "badge_limit": 10, "refill_empty_on": "<day>"})
 --today and --started are days in the campaign's time zone; --utc-offset is that zone's offset, used to read the
 listings' UTC times. --queued names directories whose listing card is open but not saved yet (they count as today's
-and are not picked again). The badge route comes from LISTINGS.json, as the owner chose it: github (one badge pull
-request once the free listings without a badge are done), owner (the owner adds each badge from its approval card,
+and are not picked again). The badge route comes from LISTINGS.json, as the owner chose it: github (badge pull
+requests of up to five badges once the free listings without a badge are done), owner (the owner adds each badge from its approval card,
 so badge directories are picked like the others, after them), skip (left out) or wait (until GitHub is connected).
 --badges overrides it; a bare --badges means github. A form read that found a badge (`directory-existing badge`)
-makes the directory a badge directory whatever the catalog said. --refill-empty says the last refill searched the
-catalog and the web and found no new directory that fits, so there is nothing more to ask for.
+makes the directory a badge directory whatever the catalog said. A badge directory counts only when it is worth a
+badge on the site (Domain Rating, queue, followed link, sign-in), and only the best ones up to the owner's badge limit,
+both from LISTINGS.json. A search that found no new directory is saved with `directory-desk refill-empty`; LISTINGS.json
+then carries its day, and the next search is asked for a month later. --refill-empty says the same for today.
 
 A directory with a direct route has two names: its catalog ID (curlship-com) and the route's own (curlship), which its
 drafts and records carry. The catalog row names its route, so every name given here counts as that one directory.
 
 Prints JSON: today's picks, the queue left, what is in flight, parked, stuck, set aside and why, the badge batch,
-whether to refill the shortlist, the existing listings to review, and done. The orchestrator follows it; the
-program decides the order and the pace.
+whether to refill the shortlist, the existing listings to review, whether the campaign can rest (`rest`: nothing to do
+until something changes) and whether it is done (`done`: also nothing in review or waiting for GitHub). The orchestrator
+follows it; the program decides the order and the pace.
 """
 import argparse
 import json
@@ -46,6 +49,16 @@ NOT_COUNTED = {"parked", "skipped", "already_listed", "refused", "failed"}
 # so the plan's niches never set them aside.
 ADDED = "Added by a campaign"
 STUCK_DAYS = {"waiting_approval": 3, "submitting": 2, "confirming": 4, "in_review": 21, "drafting": 2}
+# A badge stays on the owner's site for good, so its directory has to give something back (directory_catalog.py has the
+# same rules for a badge a form read finds).
+BADGE_MIN_RATING = 50
+BADGE_MAX_WAIT_DAYS = 30
+BADGE_LIMIT = 10
+BADGES_PER_PULL_REQUEST = 5
+SOCIAL_SIGN_IN = {"google", "github", "gitlab", "microsoft", "discord", "x", "twitter", "linkedin", "facebook", "apple",
+                  "slack"}
+# A search of the catalog and the web that found nothing is repeated after this many days: new directories open.
+REFILL_AGAIN_DAYS = 30
 REFILL_ASK = ("Find 10 to 15 more free directories that fit the product: the catalog (`directories` with other "
               "words and niches) and a web search (the buyer's niche plus \"directory\", \"submit your tool\", "
               "\"list your startup\"; curated awesome lists; where competitors are listed). Add each with "
@@ -89,6 +102,21 @@ def terms_weight(entry):
     weight = sum(1 for key in ("activity", "requires", "nofollow") if terms.get(key))
     wait = terms.get("wait_days")
     return weight + (1 if type(wait) is int and wait > LONG_WAIT_DAYS else 0)
+
+
+def badge_not_worth(entry):
+    """Why this directory's listing is not worth its badge on the product's site, or None when it is."""
+    dr, terms = rating(entry), entry.get("free_terms") or {}
+    if dr is None or dr < BADGE_MIN_RATING:
+        return f"Domain Rating under {BADGE_MIN_RATING}" if dr is not None else "Domain Rating not known"
+    if type(terms.get("wait_days")) is int and terms["wait_days"] > BADGE_MAX_WAIT_DAYS:
+        return f"a free queue of {terms['wait_days']} days"
+    if terms.get("nofollow"):
+        return "a nofollow link"
+    methods = {str(method).strip().casefold() for method in entry.get("sign_in") or []}
+    if not entry.get("automation") and methods and methods <= SOCIAL_SIGN_IN:
+        return "sign-in only with an outside account"
+    return None
 
 
 def order_key(entry):
@@ -148,7 +176,7 @@ def to_review(records, latest, directories, queued):
 
 
 def plan(directories, existing, listings, *, today, started, tz, niches=(), exclude=(), queued=(), min_dr=None,
-         badges="wait", refill_empty=False, first=5, daily=3):
+         badges="wait", badge_limit=BADGE_LIMIT, refill_empty=False, first=5, daily=3):
     if badges is True or badges is False:
         badges = "github" if badges else "wait"
     if badges not in BADGE_ROUTES:
@@ -159,6 +187,10 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     latest = {names.get(item.get("directory"), item.get("directory")): item for item in listings}
     review = to_review(existing, latest, directories, queued)
     set_aside, queue = [], []
+    # Badges that are on the site or on their way to it.
+    badges_used = sum(1 for did, entry in directories.items()
+                      if (entry.get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))
+                      and (did in queued or latest.get(did, {}).get("stage", "failed") not in CLOSED | {"already_listed"}))
     for entry in directories.values():
         did = entry["id"]
         record = existing.get(did) or {}
@@ -179,9 +211,15 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
             set_aside.append(brief(entry, f"Domain Rating under {min_dr}"))
         elif badges == "skip" and entry.get("cost") == "free_with_badge":
             set_aside.append(brief(entry, "badge: the owner chose to leave badge directories out"))
+        elif entry.get("cost") == "free_with_badge" and badge_not_worth(entry):
+            set_aside.append(brief(entry, f"badge: not worth one on the site ({badge_not_worth(entry)})"))
         else:
             queue.append(entry)
     queue.sort(key=order_key)
+    room_for_badges = max(0, badge_limit - badges_used)
+    over = [e for e in queue if e.get("cost") == "free_with_badge"][room_for_badges:]
+    set_aside += [brief(e, f"badge: over the limit of {badge_limit} badges on the site") for e in over]
+    queue = [e for e in queue if e not in over]
     # The owner adds badges themselves: badge directories go one by one after the others, each badge on its card.
     plain = [e for e in queue if badges == "owner" or e.get("cost") != "free_with_badge"]
     badge = [e for e in queue if badges != "owner" and e.get("cost") == "free_with_badge"]
@@ -210,21 +248,30 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
         elif stage == "refused":
             redraft.append({**row, "why": item.get("error"), "do": "a new draft for this directory with the fix"})
 
+    badge_cards = [did for did in open_cards if did in directories and (
+        directories[did].get("cost") == "free_with_badge" or (existing.get(did) or {}).get("badge"))]
     batch = {"ready": False, "directories": [], "waiting_for": None}
     if badge:
         if badges == "wait":
             batch["waiting_for"] = "GitHub and the site's repository (badge directories go once they are connected)"
         elif plain:
             batch["waiting_for"] = "the free listings without a badge, which go first"
+        elif badge_cards:
+            batch["waiting_for"] = "the badges of the pull request before, whose listings are still open"
         else:
-            batch = {"ready": True, "directories": [brief(e) for e in badge], "waiting_for": None}
+            batch = {"ready": True, "directories": [brief(e) for e in badge[:BADGES_PER_PULL_REQUEST]], "waiting_for": None}
     refill = not refill_empty and len(left) < 2 * daily
-    done = not (plain or open_cards or batch["ready"] or in_flight or redraft or review or refill)
+    # A directory's own review takes weeks and needs nothing from OMA meanwhile: the weekly link check follows it.
+    moving = [row for row in in_flight if row["stage"] != "in_review"]
+    rest = not (plain or open_cards or batch["ready"] or moving or redraft or review or refill)
+    done = rest and not badge and len(moving) == len(in_flight)
     return {
         "today": today.isoformat(), "quota": quota, "new_today": len(new_today), "picks": picks,
         "queue_left": len(left), "next": [brief(e) for e in left[:daily]],
         "in_flight": in_flight, "parked": parked, "stuck": stuck, "redraft": redraft,
-        "badges": badges, "badge_batch": batch, "badge_left": len(badge),
+        "badges": badges, "badge_batch": batch, "badge_left": len(badge), "badge_limit": badge_limit,
+        # Listings of a badge batch whose badges are live, saved as drafts today at the same pace as the others.
+        "badge_drafts_today": max(0, quota - len(new_today)),
         "refill": {"needed": refill, "ask": REFILL_ASK if refill else None},
         "review_existing": review if not plain else [],
         "set_aside": set_aside,
@@ -232,8 +279,17 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
                    "in_flight": len(in_flight), "parked": len(parked),
                    "closed": sum(1 for i in latest.values() if i.get("stage") in CLOSED),
                    "queue": len(plain) + len(badge)},
+        "rest": rest,
         "done": done,
     }
+
+
+def searched_lately(day, today):
+    """Whether the last search that found no new directory is too recent to ask for another."""
+    try:
+        return (today - date.fromisoformat(day)).days < REFILL_AGAIN_DAYS
+    except (TypeError, ValueError):
+        return False
 
 
 def main():
@@ -249,17 +305,21 @@ def main():
     ap.add_argument("--queued", action="append", default=[])
     ap.add_argument("--min-dr", type=int)
     ap.add_argument("--badges", nargs="?", const="github", choices=BADGE_ROUTES)
+    ap.add_argument("--badge-limit", type=int)
     ap.add_argument("--refill-empty", action="store_true")
     ap.add_argument("--first", type=int, default=5)
     ap.add_argument("--daily", type=int, default=3)
     a = ap.parse_args()
-    listings = load(a.listings)
-    route = a.badges or (listings.get("badges") if isinstance(listings, dict) else None)
+    saved = load(a.listings)
+    saved = saved if isinstance(saved, dict) else {"listings": saved}
+    route = a.badges or saved.get("badges")
     route = route if route in BADGE_ROUTES else "wait"
-    listings = listings.get("listings", []) if isinstance(listings, dict) else listings
-    result = plan(candidates_from(a.directories), load(a.existing), listings, today=a.today, started=a.started,
+    limit = a.badge_limit or saved.get("badge_limit")
+    limit = limit if type(limit) is int and limit > 0 else BADGE_LIMIT
+    result = plan(candidates_from(a.directories), load(a.existing), saved.get("listings", []), today=a.today, started=a.started,
                   tz=offset(a.utc_offset), niches=set(a.niche), exclude=set(a.exclude), queued=set(a.queued),
-                  min_dr=a.min_dr, badges=route, refill_empty=a.refill_empty, first=a.first, daily=a.daily)
+                  min_dr=a.min_dr, badges=route, badge_limit=limit,
+                  refill_empty=a.refill_empty or searched_lately(saved.get("refill_empty_on"), a.today), first=a.first, daily=a.daily)
     print(json.dumps(result, indent=1, ensure_ascii=False))
     return 0
 

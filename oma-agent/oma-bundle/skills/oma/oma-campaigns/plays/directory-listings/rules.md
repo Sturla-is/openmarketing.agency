@@ -38,7 +38,8 @@ workflow every listing follows are in [directory listings](../../references/dire
    Microsoft or Discord, which OMA's inbox account can't use; entry rules the product doesn't meet; the same site as
    another directory), it records `directory-existing skip <id> --reason paid|sign_in|not_a_fit|same_site` with a
    one-line detail. When the free listing needs the directory's badge on the product's site (whatever the
-   catalog said), it records `directory-existing badge <id> --detail "<the rule>"` and does what its `next` says,
+   catalog said), it records `directory-existing badge <id> --detail "<the rule>" --place any|footer|homepage` (where
+   the directory accepts its badge: `any` when a "Featured on" page will do) and does what its `next` says,
    which follows the owner's badge choice: go on with the badge code for the draft, or end the read. A read that finds
    the product already listed, or rules the directory out, just ends: OMA closes the listing card that waits for it,
    so no writer run is spent and the next review refills the place. No agent can archive another one's card, so never
@@ -50,12 +51,16 @@ workflow every listing follows are in [directory listings](../../references/dire
    `directory-listing` draft; the owner approves it; the publisher delivers it from its own card.
 3. **Each review:** save the three commands' output, run `shortlist.py`, and do what it says: queue the picks,
    redraft refused listings, settle stuck and cleared cards, refill, the badge batch, the existing-listing review.
+   End with `directory-desk save --shortlist SHORTLIST.json`, every time.
 4. **Each week:** `linkcheck.py`, then `directory-existing live --links LINKS.json`, then `report.py`; post the note;
    queue a correction for every lost link. The second command is what makes a listing show as live: until then a
    listing sent through a directory's own form shows as sent, waiting for the directory's review.
 
 These jobs are the campaign's schedule: `campaign-review` (twice a day) and `link-check` (weekly). Card completions
-wake the orchestrator between reviews. Do not add faster model checks.
+wake the orchestrator between reviews. Do not add faster model checks. Once the saved shortlist says `rest` (nothing to
+pick, draft, submit, correct or search for), OMA itself lets `campaign-review` rest to one run a week, and wakes it as
+soon as something new can be listed: the owner changes the badge choice or limit, GitHub is connected, the catalog or the
+added directories change, or a month passed since the last empty search. Never change the schedule for this.
 
 ## Running the desk
 From the orchestrator's work folder, with `hermes --run-module hermes_cli.oma_campaigns` as `<oma>`:
@@ -68,15 +73,17 @@ From the orchestrator's work folder, with `hermes --run-module hermes_cli.oma_ca
 python3 -I <listing-desk>/scripts/shortlist.py --directories DIRS-1.json [--directories DIRS-2.json ...] \
   --directories DIRS-added.json --existing EXISTING.json \
   --listings LISTINGS.json --today <today> --started <first day> --utc-offset <offset> --niche "<niche>" \
-  [--queued <id> ...] [--refill-empty] [--first <n> --daily <n>] > SHORTLIST.json
+  [--queued <id> ...] [--first <n> --daily <n>] > SHORTLIST.json
+<oma> directory-desk save --shortlist SHORTLIST.json   # at the end of the review
 ```
 
 `--first` and `--daily` only when the campaign's plan sets another pace than five, then three a day (the owner may
 ask for one, such as a faster pace for a test): pass the plan's numbers on every run, never your own.
-`shortlist.py` reads the owner's badge choice from `LISTINGS.json`; never pass `--badges`. `--queued` names directories whose listing card is
+`shortlist.py` reads the owner's badge choice and badge limit from `LISTINGS.json`; never pass `--badges` or
+`--badge-limit`. `--queued` names directories whose listing card is
 open but not saved yet. When the researcher's refill searched the catalog and the web and added no directory that
-fits, note it with its date in the plan (`plan-save`) and pass `--refill-empty` on every run after it; until then
-`shortlist.py` keeps asking for a refill and is not `done`. Follow `SHORTLIST.json`; never pick, reorder or batch
+fits, run `directory-desk refill-empty` once: `LISTINGS.json` then carries the day, and `shortlist.py` asks for the next
+search a month later. Until then `shortlist.py` keeps asking for a refill and is not `done`. Follow `SHORTLIST.json`; never pick, reorder or batch
 directories by hand.
 
 ## Calling a function
@@ -143,7 +150,7 @@ Pinned versions are in `functions.lock.yaml`. Always call the pinned version.
 | What | When |
 |---|---|
 | Approve (or edit and approve) each listing | Five on day 1, then about three a day |
-| Approve the badge pull request, and merge it | Once, after the free listings without a badge |
+| Approve each badge pull request, and merge it | One for every five badges, after the free listings without a badge |
 | Answer a fact OMA can't find and must not guess | Only when a form asks for one |
 | Tick a check OMA can't clear, from its card | Only after every round OMA tries has failed |
 | Let OMA reset a directory password, or enter it | Only when an account exists that OMA can't open |
@@ -159,10 +166,24 @@ a question: `report.py` lists them with their price each week, and OMA never pay
 ## Badges and images
 - The owner chooses how badge directories go before the first start (the campaign's `badge_directories`, set in the
   Console); `shortlist.py`'s `badges` says it. Never ask the owner again.
-- `github`: badge directories go after every free listing without a badge, together: once `shortlist.py`'s
-  `badge_batch` is ready, the publisher signs up on each, confirms the free tier and copies its badge code, stopping
-  before submit; the writer saves ONE pull request titled "Add directory badges" with every badge in the site's
-  footer or "featured on" strip; once it is merged and live, each listing is submitted and verified. A directory
+- **Only badges worth their place.** A badge is a link on the owner's site for good. `shortlist.py` leaves out a badge
+  directory with a Domain Rating under 50 or unknown, a free queue longer than 30 days, a nofollow link, or sign-in only
+  with an outside account, and keeps the best ones up to the owner's badge limit (ten unless they set another).
+  `directory-existing badge` refuses the same ones at the form read. Never add a badge either of them left out.
+- **Where badges go.** On a "Featured on" page of the site (`/featured-on`, or the page the site already has for it), in
+  the site's own layout, as an even grid: one height, lazy images, each linking as the directory's code does. The footer
+  gets one text link to that page, never the badges. A directory that accepts a plain link gets a text link on the same
+  page. One that checks only the homepage or the footer (`--place homepage` or `footer`) goes in one small strip in the
+  footer, three at most, and OMA skips the others. Keep each directory's own code and link as it gives them; make a badge
+  grey or smaller only when its rules allow it. Never hide one with CSS, tiny text or a page nothing links to: search
+  engines treat that as spam, and directories take the listing down.
+- `github`: badge directories go after every free listing without a badge, up to five at a time: once `shortlist.py`'s
+  `badge_batch` is ready, queue its directories (pass them with `--queued` until each listing is saved). The publisher
+  signs up on each, records the badge rule and its place, confirms the free tier and copies its badge code, stopping
+  before submit; the writer saves one pull request titled "Add directory badges" with the badges that are left; once it
+  is merged and live, the listings are saved as drafts, at most `badge_drafts_today` of them a day, then submitted and
+  verified. The next batch comes once these listings are saved. A badge stays on the site after its listing is approved:
+  most directories check again and take the listing down without it. A directory
   whose listing then fails for good gets its badge removed in a later pull request. `wait` is the same choice before
   GitHub is connected: badge directories wait and the report says so.
 - `owner`: the owner adds each badge themselves. Badge directories come in `picks` after the others. The form read
@@ -194,7 +215,8 @@ a question: `report.py` lists them with their price each week, and OMA never pay
 
 ## Definition of done
 - Every fitting free directory from the catalog and the web search is live, in review, parked with its reason, or
-  skipped with its reason, and the last refill found no new one; `shortlist.py` says `done`.
+  skipped with its reason, and the last refill found no new one; `shortlist.py` says `rest`, and `done` once no
+  directory is still reviewing a listing and no badge directory waits for GitHub. The Overview tells the owner.
 - Every live listing was read by `linkcheck.py` in the last week; lost links were corrected or reported.
 - Existing listings match the deck, or the report names the ones OMA could not edit; `shortlist.py` is not `done`
   while one of them still needs its review.

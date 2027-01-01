@@ -395,7 +395,7 @@ def _search_properties(home, args):
 
 
 def _mode(home, args):
-    chosen = {name: getattr(args, name) for name in ("replies", "captcha_directories", "badge_directories")}
+    chosen = {name: getattr(args, name) for name in ("replies", "captcha_directories", "badge_directories", "badge_limit")}
     return set_mode(home, args.id, args.mode, {name: value for name, value in chosen.items() if value})
 
 
@@ -492,6 +492,13 @@ def main(argv=None) -> int:
     existing.add_argument("--detail", help="skip: what the directory showed, such as its price; badge: the badge "
                                            "rule its free listing has, in one line")
     existing.add_argument("--links", type=Path, help="live: the file with linkcheck.py's output (LINKS.json)")
+    existing.add_argument("--place", choices=("any", "footer", "homepage"),
+                          help="badge: where the directory accepts its badge: any page of the site, such as its "
+                               "\"Featured on\" page, or only the footer or the homepage")
+    desk = commands.add_parser("directory-desk", help="Keep a listings campaign's progress: after each review, whether "
+                               "any work is left; after a search that found no new directory, its day")
+    desk.add_argument("action", choices=("save", "refill-empty"))
+    desk.add_argument("--shortlist", type=Path, help="save: the file with shortlist.py's output (SHORTLIST.json)")
     imap = commands.add_parser("directory-imap",
                                help="Save IMAP access for a listing inbox that is not on Gmail (JSON on stdin)")
     imap.add_argument("email")
@@ -591,6 +598,7 @@ def main(argv=None) -> int:
     for option, values in (("replies", ("approve", "auto")), ("captcha-directories", ("skip", "ask")),
                            ("badge-directories", ("github", "owner", "skip"))):
         mode.add_argument(f"--{option}", choices=values, help=f"Save this choice with the mode; see the {option} command")
+    mode.add_argument("--badge-limit", type=int, help="The most directory badges on the product's site (1 to 50, 10 unless set)")
     _add_plan_commands(commands)
     commands.add_parser("campaigns", help="Default agent or team lead: list the installed campaigns, their goals, "
                         "and when their learnings last changed")
@@ -747,11 +755,14 @@ def main(argv=None) -> int:
             if args.command == "launch-list":
                 output = {"campaign_id": campaign_id, "launches": campaign_launches(home, campaign_id)}
             else:
-                from .publications import campaign_badge_route
+                from .directory_desk import refill_empty_on
+                from .publications import _campaign, badge_limit, campaign_badge_route
 
                 # shortlist.py reads the badge route from here, so the program, not the model, follows the choice.
                 output = {"campaign_id": campaign_id, "listings": campaign_listings(home, campaign_id),
                           "badges": campaign_badge_route(home, campaign_id)}
+                directory, config = _campaign(home, campaign_id)
+                output.update(badge_limit=badge_limit(config), refill_empty_on=refill_empty_on(directory))
             print(json.dumps(output, indent=2))
             return 0
         if args.command == "directory-saas-page-key":
@@ -829,16 +840,31 @@ def main(argv=None) -> int:
                 result = directory_existing.skip(home, campaign_id, args.directory_ids[0], args.reason,
                                                  detail=args.detail)
             elif args.action == "badge":
-                from .publications import campaign_badge_route
+                from .publications import _campaign, badge_limit, campaign_badge_route
 
                 if not args.detail:
                     raise ValueError("Add --detail with the badge rule in one line.")
                 result = directory_existing.badge(home, campaign_id, args.directory_ids[0], rule=args.detail,
-                                                  route=campaign_badge_route(home, campaign_id))
+                                                  route=campaign_badge_route(home, campaign_id), place=args.place,
+                                                  limit=badge_limit(_campaign(home, campaign_id)[1]))
             else:
                 if args.outcome is None:
                     raise ValueError("Add --outcome accurate, updated or needs_person.")
                 result = directory_existing.mark_reviewed(home, campaign_id, args.directory_ids[0], outcome=args.outcome)
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "directory-desk":
+            from . import directory_desk
+            from .publications import _agent_campaign
+
+            home, campaign_id, _agent = _agent_campaign()
+            if args.action == "refill-empty":
+                result = directory_desk.save_empty_refill(home, campaign_id)
+            elif args.shortlist is None:
+                raise ValueError("Add --shortlist with shortlist.py's output.")
+            else:
+                result = directory_desk.save_shortlist(home, campaign_id,
+                                                       json.loads(args.shortlist.read_text(encoding="utf-8")))
             print(json.dumps(result, indent=2))
             return 0
         if args.command in {"directory-account", "directory-inbox"}:

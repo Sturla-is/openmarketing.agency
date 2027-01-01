@@ -30,6 +30,7 @@ channel: see [launch boards](launch_directories.md).
 
 ## Limits
 - One listing per directory; corrections through the directory's edit page with OMA's own account.
+- Badges only for directories worth one, on the site's "Featured on" page ([badges and images](../plays/directory-listings/rules.md#badges-and-images)).
 - Badges and backlinks on the product site only through a pull request saved for approval, after OMA has reached the
   directory's submit page.
 

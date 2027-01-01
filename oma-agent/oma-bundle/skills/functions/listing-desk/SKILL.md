@@ -1,6 +1,6 @@
 ---
 name: listing-desk
-version: 4
+version: 5
 description: >-
   Runs a directory listings campaign by its numbers with three programs: shortlist.py picks today's directories
   (free with no badge first, then by Domain Rating; five on the first day, then three a day; parked ones give
@@ -10,7 +10,7 @@ description: >-
 humanize: false
 ---
 
-# Listing desk (v4)
+# Listing desk (v5)
 
 Three decisions run a listings campaign: which directories go today, whether each listing is really live with a
 link, and what the week brought. They are rules, so programs make them; the team lead saves the commands' output
@@ -29,9 +29,9 @@ Save the inputs exactly as the commands print them (`hermes --run-module hermes_
 
 Run `python3 -I scripts/shortlist.py --directories DIRS.json --existing EXISTING.json --listings LISTINGS.json
 --today <today> --started <first day> --utc-offset <the campaign's offset> --niche "<niche>" ... [--queued <id> ...]
-[--refill-empty]`. A directory with a direct route has two names, such as `curlship-com` in the catalog and `curlship`
+`. A directory with a direct route has two names, such as `curlship-com` in the catalog and `curlship`
 on its listing; the program counts them as one, so give either. It reads the owner's badge choice from
-`LISTINGS.json` (`badges`), so never pass `--badges` yourself. A directory whose form read found a badge rule
+`LISTINGS.json` (`badges`, and the most badges in `badge_limit`), so never pass `--badges` or `--badge-limit` yourself. A directory whose form read found a badge rule
 (`directory-existing badge`) counts as a badge directory, whatever the catalog said. It answers:
 - **`picks`**: today's directories, in order: free with no badge, then free tier not confirmed; within each, the
   ones whose free tier asks nothing more first (a pick's `free_terms` names what it asks: `activity` in the brand's
@@ -44,17 +44,25 @@ on its listing; the program counts them as one, so give either. It reads the own
 - **`redraft`**: refused listings that need a new draft with the directory's fix (not counted in the pace).
 - **`stuck`**: listings with no change for longer than their stage allows: read `directory-status` and the
   directory's own page, then unblock or finish the card.
-- **`badges`**: how badge directories go, as the owner chose. `github`: once the free listings without a badge are
-  done, all of them go together in **`badge_batch`**, behind one pull request. `wait`: GitHub isn't connected yet, so
+- **`badges`**: how badge directories go, as the owner chose. Only the ones worth a badge count (Domain Rating 50 or
+  more, a queue of 30 days at most, a followed link, a sign-in OMA can use), the best first, up to the owner's limit; the
+  rest are in `set_aside`. `github`: once the free listings without a badge are done, they go five at a time in
+  **`badge_batch`**, each batch behind one pull request, and the next one only when the listings of the one before are
+  saved. Save at most **`badge_drafts_today`** of a batch's listings a day. `wait`: GitHub isn't connected yet, so
   they wait (`badge_batch.waiting_for` says so for the report). `owner`: they come in `picks` after the others, and
   each draft carries its badge code for the owner (`badge_rule` says what the directory asks). `skip`: they are in
   `set_aside`.
 - **`refill`**: fewer than two days of directories left: the researcher finds 10 to 15 more (`ask` says how). When a
-  refill searched the catalog and the web and found no new directory that fits, pass `--refill-empty` from then on.
+  refill searched the catalog and the web and found no new directory that fits, run `directory-desk refill-empty`:
+  `directory-list` then carries the day (`refill_empty_on`), and the next search is asked for a month later.
 - **`review_existing`**: once the new listings are done, every existing listing nobody has compared with the approved
   deck yet, whatever its niche. Each one leaves the list with `directory-existing reviewed <id> --outcome ...`.
-- **`done`**: nothing left to list, in flight, to redraft or to review, no listing card open, and the last refill was
-  empty: the campaign moves to the weekly link check.
+- **`rest`**: nothing left to list, submit, redraft or review, no listing card open, and the last refill was empty.
+  Listings in a directory's own review and badge directories waiting for GitHub need nothing from OMA meanwhile.
+- **`done`**: `rest`, and none of those are left either.
+
+End every review with `directory-desk save --shortlist SHORTLIST.json`. Once the answer says `rest`, OMA runs the review
+once a week instead of twice a day, and the Overview tells the owner that every directory is done.
 
 ## linkcheck.py: is it live, and does it link?
 

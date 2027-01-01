@@ -150,6 +150,27 @@ def social_sign_in_only(directory: dict) -> bool:
     return bool(methods) and methods <= _SOCIAL_SIGN_IN
 
 
+# A badge is a link on the owner's site for good, so a badge directory has to give something back. shortlist.py has the
+# same rules (it runs alone, without OMA's modules).
+BADGE_MIN_RATING = 50
+BADGE_MAX_WAIT_DAYS = 30
+
+
+def badge_not_worth(directory: dict) -> str | None:
+    """Why this directory's listing is not worth its badge on the product's site, or None when it is."""
+    rating, terms = directory.get("domain_rating"), directory.get("free_terms") or {}
+    if type(rating) is not int or rating < BADGE_MIN_RATING:
+        return f"its Domain Rating is under {BADGE_MIN_RATING}" if type(rating) is int else "its Domain Rating is not known"
+    wait = terms.get("wait_days")
+    if type(wait) is int and wait > BADGE_MAX_WAIT_DAYS:
+        return f"its free queue is {wait} days long"
+    if terms.get("nofollow"):
+        return "its link to the product is nofollow"
+    if not directory.get("automation") and social_sign_in_only(directory):
+        return "it signs in only with an outside account"
+    return None
+
+
 def _words(value: str) -> list[str]:
     return re.findall(r"[^\W_]+", value.casefold())
 

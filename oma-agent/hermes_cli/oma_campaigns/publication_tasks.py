@@ -162,7 +162,7 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
     """What the publisher does when a directory's free tier needs its badge on the product site, by the owner's
     badge choice (publications.badge_route)."""
     record = (f"record the rule with `{tools} directory-existing badge <directory-id> --detail \"<the rule in one "
-              "line>\"`, then ")
+              "line>\" --place <any|footer|homepage>` (where the directory accepts the badge), then ")
     found = ("When the free tier needs a badge or backlink on the product site, sign in first and open the submit "
              "page, and make sure nothing else blocks the listing (sign-in, free tier, phone or payment step). When "
              "the draft has `content.code`, the owner adds that badge themselves: read the page each one names as "
@@ -170,7 +170,8 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
              "`error` \"Add the <directory> badge to <page> first: its code is on this listing's card\" and "
              "`next_step` `add_badge`, so the owner adds it and presses Try again; when it is, submit. ")
     if badges == "github":
-        return (found + "Without `content.code`, take the exact badge code, save the change that adds it to the "
+        return (found + "Without `content.code`, " + record + "when its `next` says to end the read, finish with "
+                "`error` saying why and `next_step` `badge_only`. Otherwise take the exact badge code, save the change that adds it to the "
                 f"site's repository as a `pull-request` publication with `{command} save` (channels/github.md: it "
                 "goes through approval and the publisher opens it from its own card, never a direct push), record "
                 f"its publication ID on this task, and hold with `{command} retry` until the badge is live on the "

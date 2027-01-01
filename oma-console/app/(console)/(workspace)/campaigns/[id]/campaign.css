@@ -114,6 +114,14 @@
 .cmp-alert .cmp-alert-held { margin-top: 4px; font-size: 13px; }
 .cmp-alert-held .ds-quiet-link { font-size: 13px; }
 
+/* A listings campaign that has listed everywhere it can. */
+.cmp-card.cmp-finished { display: flex; flex-flow: row wrap; align-items: center; gap: 14px; }
+.cmp-finished > div { display: flex; flex: 1 1 260px; flex-direction: column; gap: 4px; min-width: 0; }
+.cmp-finished h2 { margin: 0; }
+.cmp-finished p { margin: 0; color: var(--ds-muted); font-size: 14px; line-height: 1.45; }
+.cmp-finished p.cmp-finished-results { color: var(--ds-ink); font-weight: 500; }
+.cmp-finished-tick { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #dff3e4; color: #2c7a47; }
+
 /* The header's tools chip, beside the run state: syncing, a problem, or all connected. It opens the Setup tab. */
 .cmp-tools-chip {
   display: inline-flex;

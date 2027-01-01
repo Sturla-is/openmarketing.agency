@@ -9,6 +9,7 @@ made-up campaigns.
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -387,13 +388,13 @@ DIRECTORIES = {"directories": [
     _directory("alpha", dr=40), _directory("bravo", dr=88), _directory("charlie", cost="unknown", dr=95),
     _directory("delta", cost="free_with_badge", dr=99), _directory("echo", dr=None), _directory("foxtrot", dr=70),
     _directory("golf", dr=60), _directory("hotel", dr=20), _directory("india", dr=75, niche="Local business"),
-    _directory("juliet", dr=65), _directory("kilo", dr=50), _directory("lima", cost="free_with_badge", dr=30)]}
+    _directory("juliet", dr=65), _directory("kilo", dr=50), _directory("lima", cost="free_with_badge", dr=55)]}
 
 
-def _shortlist(tmp_path, listings=(), existing=(), *extra, today="2027-01-12", started="2027-01-12", badges=None):
+def _shortlist(tmp_path, listings=(), existing=(), *extra, today="2027-01-12", started="2027-01-12", badges=None, **saved_too):
     (tmp_path / "DIRS.json").write_text(json.dumps(DIRECTORIES))
     (tmp_path / "EXISTING.json").write_text(json.dumps(list(existing)))
-    saved = {"campaign_id": "directory-listings", "listings": list(listings), **({"badges": badges} if badges else {})}
+    saved = {"campaign_id": "directory-listings", "listings": list(listings), **({"badges": badges} if badges else {}), **saved_too}
     (tmp_path / "LISTINGS.json").write_text(json.dumps(saved))
     run = _run(DESK / "shortlist.py", "--directories", tmp_path / "DIRS.json", "--existing", tmp_path / "EXISTING.json",
                "--listings", tmp_path / "LISTINGS.json", "--today", today, "--started", started,
@@ -476,21 +477,77 @@ def test_badge_directories_go_together_once_the_free_ones_are_done(tmp_path):
     assert [r["id"] for r in plan["review_existing"]] == ["india"] and not plan["done"]
     reviewed = [{**existing[0], "reviewed_at": "2027-01-19T09:00:00+00:00"}]
     without = _shortlist(tmp_path, done, reviewed, "--refill-empty", today="2027-01-20", started="2027-01-02")
-    # Without GitHub the badge directories wait, and the rest of the campaign is done.
+    # Without GitHub the badge directories wait: the campaign rests, but it is not done.
     assert not without["badge_batch"]["ready"] and without["badge_batch"]["waiting_for"].startswith("GitHub")
-    assert without["done"] and without["badge_left"] == 2
+    assert without["rest"] and not without["done"] and without["badge_left"] == 2
     # directory-list says GitHub is connected: the same batch, without a flag from the model.
     assert _shortlist(tmp_path, done, existing, today="2027-01-20", started="2027-01-02",
                       badges="github")["badge_batch"]["ready"]
 
 
-def test_every_badge_directory_goes_in_the_one_pull_request(tmp_path):
+DONE = [_listing(d, "live", "2027-01-02T04:00:00+00:00") for d in
+        ("alpha", "bravo", "charlie", "echo", "foxtrot", "golf", "hotel", "juliet", "kilo")]
+
+
+def test_badges_go_five_at_a_time_and_the_best_ten_at_most(tmp_path):
     more = tmp_path / "MORE.json"
-    more.write_text(json.dumps({"directories": [_directory(f"badge{n}", cost="free_with_badge") for n in range(12)]}))
-    done = [_listing(d, "live", "2027-01-02T04:00:00+00:00") for d in
-            ("alpha", "bravo", "charlie", "echo", "foxtrot", "golf", "hotel", "juliet", "kilo")]
-    plan = _shortlist(tmp_path, done, (), "--directories", more, today="2027-01-20", started="2027-01-02", badges="github")
-    assert len(plan["badge_batch"]["directories"]) == plan["badge_left"] == 14
+    more.write_text(json.dumps({"directories": [_directory(f"badge{n}", cost="free_with_badge", dr=60 + n) for n in range(12)]}))
+
+    def plan(listings=(), *extra, **saved):
+        return _shortlist(tmp_path, [*DONE, *listings], (), "--directories", more, *extra, today="2027-01-20",
+                          started="2027-01-02", badges="github", **saved)
+
+    first = plan()
+    batch = [row["id"] for row in first["badge_batch"]["directories"]]
+    assert batch == ["delta", "badge11", "badge10", "badge9", "badge8"]
+    assert first["badge_left"] == 10 and first["badge_drafts_today"] == 3
+    over = {row["id"] for row in first["set_aside"] if "over the limit of 10" in row["reason"]}
+    assert over == {"badge0", "badge1", "badge2", "lima"}
+    # Their cards are open: the next batch waits, and they count against the limit already.
+    queued = plan((), *[part for did in batch for part in ("--queued", did)])
+    assert not queued["badge_batch"]["ready"] and queued["badge_left"] == 5
+    sent = plan([_listing(did, "live", "2027-01-10T04:00:00+00:00") for did in batch])
+    assert [row["id"] for row in sent["badge_batch"]["directories"]] == ["badge7", "badge6", "badge5", "badge4", "badge3"]
+    # A badge listing that failed for good gives its place back; the owner can set another limit.
+    failed = plan([_listing("delta", "failed", "2027-01-10T04:00:00+00:00")])
+    assert failed["badge_left"] == 10
+    assert plan(badge_limit=2)["badge_left"] == 2
+
+
+def test_a_badge_directory_has_to_be_worth_its_badge(tmp_path):
+    from hermes_cli.oma_campaigns.directory_catalog import badge_not_worth
+
+    rows = [_directory("low", cost="free_with_badge", dr=49), _directory("unrated", cost="free_with_badge"),
+            {**_directory("slow", cost="free_with_badge", dr=80), "free_terms": {"wait_days": 31}},
+            {**_directory("nofollow", cost="free_with_badge", dr=80), "free_terms": {"nofollow": True}},
+            {**_directory("social", cost="free_with_badge", dr=80), "sign_in": ["Google", "GitHub"]},
+            {**_directory("fine", cost="free_with_badge", dr=50), "free_terms": {"wait_days": 30}, "sign_in": ["Google", "Email"]}]
+    more = tmp_path / "MORE.json"
+    more.write_text(json.dumps({"directories": rows}))
+    plan = _shortlist(tmp_path, DONE, (), "--directories", more, today="2027-01-20", started="2027-01-02", badges="github")
+    assert [row["id"] for row in plan["badge_batch"]["directories"]] == ["delta", "lima", "fine"]
+    aside = {row["id"] for row in plan["set_aside"] if row["reason"].startswith("badge: not worth one")}
+    assert aside == {"low", "unrated", "slow", "nofollow", "social"}
+    # The form read decides by the same rules as the shortlist, for every directory of the catalog too.
+    desk = runpy.run_path(str(DESK / "shortlist.py"))["badge_not_worth"]
+    for row in [*rows, *load_catalog()["directories"]]:
+        assert bool(desk(row)) == bool(badge_not_worth(row)), row["id"]
+
+
+def test_the_campaign_rests_while_directories_review_and_searches_again_after_a_month(tmp_path):
+    reviewing = [*DONE[:-1], _listing("kilo", "in_review", "2027-01-02T04:00:00+00:00")]
+
+    def plan(listings, today="2027-02-10", **saved):
+        return _shortlist(tmp_path, listings, (), today=today, started="2027-01-02", badges="skip", **saved)
+
+    assert not plan(DONE)["rest"] and plan(DONE)["refill"]["needed"]
+    # The search of 20 January found nothing: no new one for a month, without a flag from the model.
+    resting = plan(DONE, refill_empty_on="2027-01-20")
+    assert resting["rest"] and resting["done"]
+    waiting = plan(reviewing, refill_empty_on="2027-01-20")
+    assert waiting["rest"] and not waiting["done"]
+    again = plan(DONE, today="2027-02-19", refill_empty_on="2027-01-20")
+    assert again["refill"]["needed"] and not again["rest"] and not again["done"]
 
 
 def test_the_campaign_is_done_only_after_the_reviews_and_an_empty_refill(tmp_path):
@@ -514,7 +571,7 @@ def test_the_campaign_is_done_only_after_the_reviews_and_an_empty_refill(tmp_pat
     # Reviewed, but nobody has searched for more yet: the refill still comes first.
     assert not plan(reviewed)["done"] and plan(reviewed)["refill"]["needed"]
     finished = plan(reviewed, "--refill-empty")
-    assert finished["done"] and finished["refill"] == {"needed": False, "ask": None}
+    assert finished["rest"] and finished["refill"] == {"needed": False, "ask": None}
     # A listing card that is still open is work left.
     assert not plan(reviewed, "--refill-empty", "--queued", "india")["done"]
 
@@ -535,7 +592,9 @@ def test_a_directory_with_a_direct_route_is_known_by_both_its_names(tmp_path):
                           "Dev tools", "--first", "100", "--daily", "100", *extra, badges="owner")
         return {row["id"] for row in plan["picks"]} & ids, plan
 
-    assert picked()[0] == ids
+    # One badge directory with a route of its own is under the Domain Rating a badge has to be worth.
+    worth = {row["id"] for row in rows if row["cost"] != "free_with_badge" or row["domain_rating"] >= 50}
+    assert picked()[0] == worth
     assert picked([_listing(route, "in_review") for route in routes])[0] == set()
     # Another campaign sent them, and this one's own search, which missed them, said "not listed".
     sent = [{"directory": route, "listed": True, "how": "OMA already submitted"} for route in routes]

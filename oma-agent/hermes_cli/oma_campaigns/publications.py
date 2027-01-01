@@ -68,6 +68,8 @@ CAPTCHA_DIRECTORIES = ("ask", "skip")
 # request through GitHub (github), the owner adds each from its listing's approval card (owner), or OMA leaves them
 # out (skip). Not chosen: they wait for GitHub, as before the choice existed.
 BADGE_DIRECTORIES = ("github", "owner", "skip")
+# The most directory badges on the product's site, until the owner sets another number.
+DEFAULT_BADGE_LIMIT, MAX_BADGE_LIMIT = 10, 50
 REPLY_APPROVAL = ("approve", "auto")
 # Brand facts a person supplied for listing forms, shared by every directory in the campaign.
 LISTING_FACTS = "listing-facts.json"
@@ -1939,12 +1941,17 @@ def captcha_directories(home: Path, campaign_id: str) -> str:
 
 
 def badge_route(config: dict) -> str:
-    """How badge directories go now: ``github`` (GitHub connected, so one badge pull request), ``wait`` (GitHub
+    """How badge directories go now: ``github`` (GitHub connected, so badges go in pull requests), ``wait`` (GitHub
     chosen or nothing chosen, and GitHub not connected yet), ``owner`` or ``skip``."""
     value = config.get("badge_directories")
     if value in ("owner", "skip"):
         return value
     return "github" if "github" in _connected_platforms(config) else "wait"
+
+
+def badge_limit(config: dict) -> int:
+    value = config.get("badge_limit")
+    return value if type(value) is int and 1 <= value <= MAX_BADGE_LIMIT else DEFAULT_BADGE_LIMIT
 
 
 def campaign_badge_route(home: Path, campaign_id: str) -> str:
@@ -1957,7 +1964,7 @@ def campaign_badge_route(home: Path, campaign_id: str) -> str:
 
 def with_publishing(config: dict, settings: dict) -> dict:
     """The campaign record with these publishing settings (``replies``, ``captcha_directories``,
-    ``badge_directories``). Choosing GitHub for badges adds it to the campaign's tools, so the campaign's Connections
+    ``badge_directories``, ``badge_limit``). Choosing GitHub for badges adds it to the campaign's tools, so the campaign's Connections
     ask for it before the badge pull request is needed."""
     from hermes_cli.oma_campaigns.connection_state import selected_ids
 

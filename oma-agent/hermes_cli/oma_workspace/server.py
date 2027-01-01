@@ -1073,6 +1073,8 @@ def configuration_url(value):
 
 
 def campaign_configuration(source):
+    from hermes_cli.oma_campaigns.publications import badge_limit
+
     data = parse_record(source)
     model = mapping(data.get("model"))
     key_env = string(model.get("key_env")) or string(model.get("api_key_env"))
@@ -1087,6 +1089,7 @@ def campaign_configuration(source):
         "captchas": "skip" if data.get("captcha_directories") == "skip" else "ask",
         # Asked once before the first start of a campaign whose play lists on badge directories; null until chosen.
         "badges": data.get("badge_directories") if data.get("badge_directories") in ("github", "owner", "skip") else None,
+        "badgeLimit": badge_limit(data),
         "asksBadges": bool(_BADGE_PLAYS & {string(data.get("play")), re.sub(r"-\d+$", "", string(data.get("id")))}),
     }
 
@@ -1094,7 +1097,8 @@ def campaign_configuration(source):
 # Publishing settings saved with the mode: the mode command's option for each, and its values. Replies sent without
 # review apply in approve mode only; a CAPTCHA either opens the live tab in Approvals or waits for one question at the end.
 _PUBLISHING = {"replies": ("replies", ("approve", "auto")), "captchas": ("captcha-directories", ("ask", "skip")),
-               "badges": ("badge-directories", ("github", "owner", "skip"))}
+               "badges": ("badge-directories", ("github", "owner", "skip")),
+               "badgeLimit": ("badge-limit", tuple(range(1, 51)))}
 # Plays whose free listings can need a badge on the product's site, so the owner chooses how badges go.
 _BADGE_PLAYS = frozenset({"directory-listings"})
 def update_campaign_mode(root, campaign_id, update):
@@ -2595,6 +2599,13 @@ def campaign_progress(root, campaign_id):
     # Workspace-wide, but shown where the held-back cards are: the model account ran out of money.
     if (budget := model_budget(root.parent)) is not None:
         progress["modelBudget"] = budget
+    from hermes_cli.oma_campaigns import directory_desk
+    try:
+        if (finished := directory_desk.progress(root.parent, campaign_id)) is not None:
+            progress["directories"] = finished
+    except (OSError, ValueError, sqlite3.Error):
+        # The board and the schedule still show; the next read tries again.
+        pass
     return progress
 
 

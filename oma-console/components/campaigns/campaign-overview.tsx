@@ -16,6 +16,7 @@ import type { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import { AppLoginAlert } from "@/components/campaigns/app-login";
 import { CrewAvatar, Cushion, objects, type HarborTone } from "@/components/design-system";
 import { useAskOma } from "@/components/chat/ask-oma";
+import { DirectoriesDoneCard } from "@/components/campaigns/directories-done";
 import { Glance, Routine, YourAgents } from "@/components/campaigns/campaign-glance";
 import type { ChatAbout } from "@/components/chat/campaign-chat-context";
 import { PublicationNote } from "@/components/publications/publication-note";
@@ -137,6 +138,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
         held={tools?.notice?.kind === "waiting" ? tools : undefined} />}
       {appLogin && <AppLoginAlert login={appLogin.login} href={appLogin.href} />}
       <ToolSyncFailed />
+      {progress?.data?.directories && <DirectoriesDoneCard done={progress.data.directories} />}
       {look && <Glance campaignId={campaignId} word={look.word} tone={look.tone} waiting={waitingCount} next={nextUp}
         publications={publications} kanban={taskCounts} board={board} agents={agents} />}
       <div className="cmp-ovcols">
