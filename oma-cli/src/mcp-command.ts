@@ -58,7 +58,8 @@ export function mcpEndpoint(directory: string, { applied = installedTunnelSettin
     catch { running = undefined; } // An unreadable pin should not hide the configured URL.
   }
   const consoleUrl = running ?? saved;
-  return { url: `${consoleUrl}/mcp`, consoleUrl, keySettingsUrl: `${consoleUrl}/connections/ai-clients`, applied: !running || running === saved,
+  // The installed Console can be older than this CLI: every release answers /settings/mcp, and newer ones lead on from it.
+  return { url: `${consoleUrl}/mcp`, consoleUrl, keySettingsUrl: `${consoleUrl}/settings/mcp`, applied: !running || running === saved,
     ...(running && running !== saved ? { stagedConsoleUrl: saved } : {}) };
 }
 

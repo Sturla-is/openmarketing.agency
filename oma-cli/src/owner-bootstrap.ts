@@ -9,7 +9,7 @@ type Docker = { binary: string; env: NodeJS.ProcessEnv };
 const script = '/app/.owner-bootstrap/scripts/owner-bootstrap.js';
 const prefix = 'oma-owner-bootstrap-v1:';
 const noMcpServer = 'The installed OMA stack has no MCP server. Upgrade the stack to 0.2.27 or later: oma updates shows the latest release, oma upgrade installs it.';
-const noMcpKeys = 'The installed OMA stack cannot manage MCP keys from the CLI. Upgrade the stack (oma updates shows the latest release, oma upgrade installs it), or create the key in Console under Connections → AI clients & keys.';
+const noMcpKeys = 'The installed OMA stack cannot manage MCP keys from the CLI. Upgrade the stack (oma updates shows the latest release, oma upgrade installs it), or create the key in Console under Connections → AI clients.';
 const passwordRule = 'a password of at least 10 characters and no more than 72 bytes, with an uppercase letter, a lowercase letter, a number and a symbol.';
 
 // Docker exec uses a pipe, never a TTY. Retain only the private protocol reply,
