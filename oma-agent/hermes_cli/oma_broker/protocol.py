@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -38,6 +39,9 @@ ENV_RUN = "OMA_DESKTOP_RUN"  # the app's mark for this start of OMA: after a cra
 #: What a process of OMA hands on to the ones it starts. One that lost these would run no command.
 DESKTOP_ENV = ("OMA_DESKTOP", "OMA_DESKTOP_DIR", ENV_SANDBOX, ENV_NODE, ENV_RUNTIME, ENV_CA_FILE, ENV_STATE_DIR,
                ENV_SESSION_FILES, ENV_TOOLS, ENV_RUN)
+#: What every program needs on Windows: without these it opens no socket and finds no temporary folder. None is a secret.
+SYSTEM_ENV = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+              "PROGRAMDATA", "PROGRAMFILES", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "TEMP", "TMP") if os.name == "nt" else ()
 
 CONTROL_SOCKET = "control.sock"  # launcher only; never mounted into any container
 GATE_SOCKET = "gate/broker.sock"  # ``gate/`` alone is mounted into the gate container on Linux

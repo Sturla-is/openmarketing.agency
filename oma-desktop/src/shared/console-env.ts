@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 import { layout } from './layout';
 import type { StartRequest } from './protocol';
+import { homeEnv } from './system-env';
 
 export const consoleUrl = (port: number) => `http://127.0.0.1:${port}`;
 
@@ -10,12 +11,14 @@ export const consoleUrl = (port: number) => `http://127.0.0.1:${port}`;
  * it is ours, and after a crash of the helper it would run on beside the next one. So here it keeps its name.
  */
 const keepName = "data:text/javascript,Object.defineProperty(process,'title',{get:()=>'node',set(){}})";
-export const consoleCommand = (node: string): [string, ...string[]] => [node, '--import', keepName, '--require', './compose-startup.cjs', 'server.js'];
+/** Windows has no signal that asks a program to stop. There the end of its input does, and the Console hears what it knows. */
+const stopWithInput = "data:text/javascript,process.stdin.on('error',()=>{}).on('close',()=>process.emit('SIGTERM')).resume()";
+export const consoleCommand = (node: string): [string, ...string[]] => [node, '--import', process.platform === 'win32' ? stopWithInput : keepName, '--require', './compose-startup.cjs', 'server.js'];
 
 export function consoleEnv({ dir, ports, desktop }: Pick<StartRequest, 'dir' | 'ports' | 'desktop'>): Record<string, string> {
   const at = layout(dir), local = (port: number) => `http://127.0.0.1:${port}`, key = (name: string) => join(at.keys, `${name}.key`);
   return {
-    ...desktop, LANG: 'C', HOME: at.console,
+    ...desktop, LANG: 'C', ...homeEnv(at.console),
     NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', OMA_ENVIRONMENT: 'production',
     // Only this computer: the Console listens on the loopback address, over plain HTTP.
     HOSTNAME: '127.0.0.1', PORT: String(ports.console), OMA_CONSOLE_PORT: String(ports.console),

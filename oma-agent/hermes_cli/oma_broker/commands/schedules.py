@@ -20,6 +20,8 @@ import sys
 import threading
 from typing import Any
 
+from hermes_cli.oma_files import files
+
 from ..protocol import Caller, Event, FilePart, Refused, Request, Rule
 from ..runner import run_command, run_hermes
 from ..table import Args, FileArg, everyone, find, own_profile
@@ -115,10 +117,14 @@ def _shortest_gap(schedule: dict) -> float | None:
     from croniter import CroniterError, croniter
 
     runs = croniter(schedule["expr"], datetime(2026, 1, 1))
+    times: list[float] = []
     try:
-        times = [runs.get_next(float) for _ in range(_LOOK_AHEAD)]
+        for _ in range(_LOOK_AHEAD):
+            times.append(runs.get_next(float))
     except CroniterError:  # a date that never comes, such as 30 February
         raise Refused(f"{schedule['expr']!r} never runs.") from None
+    except OSError:  # Windows counts no further than the year 3000, and only a rare schedule gets there
+        pass
     return min(later - earlier for earlier, later in pairwise(times))
 
 
@@ -195,7 +201,7 @@ def _keep_script(caller: Caller, token: FileArg, request: Request) -> str:
     target, stage = folder / kept, folder / f".{kept}.{os.getpid()}"
     if target.is_symlink() or not target.is_file() or target.read_bytes() != part.data:
         stage.unlink(missing_ok=True)
-        fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = files.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | files.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as file:
             file.write(part.data)
         os.replace(stage, target)

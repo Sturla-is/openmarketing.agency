@@ -24,7 +24,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import contextvars
 from dataclasses import dataclass
-import fcntl  # windows-footgun: ok — OMA runs on Linux and macOS
 import http.client
 from importlib.resources import files
 import json
@@ -33,12 +32,13 @@ import os
 from pathlib import Path
 from secrets import token_hex
 import shlex
-import socket
 from threading import BoundedSemaphore, Event, Lock, Thread
 from typing import Any
 
+from hermes_cli.oma_broker import local_socket
 from hermes_cli.oma_broker.http_common import Connection, Gone, HttpError, fields, json_object
 from hermes_cli.oma_broker.protocol import BACKEND, ENV_RUN_DIR, Kind
+from hermes_cli.oma_files import fcntl, files as folder_files
 from terminal_backends import sandbox_required
 from terminal_backends.environment import EnvironmentConnectionError
 
@@ -194,6 +194,7 @@ class JobServer:
         self._places, self._lock = BoundedSemaphore(MAX_CONTAINERS), Lock()
         self._open: dict[str, tuple[Any, str]] = {}
         self._connections = 0
+        self._key: str | None = None  # Windows only: see local_socket.py
         self._thread = Thread(target=self._listen, name="oma-jobs", daemon=True)
 
     def start(self) -> None:
@@ -215,11 +216,15 @@ class JobServer:
         path, lock, sock = self._directory / JOBS_SOCKET, None, None
         try:
             private_directory(self._directory)
-            lock = os.open(self._directory / "jobs.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            flags = os.O_RDWR | os.O_CREAT | folder_files.O_NOFOLLOW | folder_files.O_CLOEXEC
+            lock = folder_files.open(self._directory / "jobs.lock", flags, 0o600)
             while not _take(lock):
                 if self._stopping.wait(1):
                     return
-            sock = _unix_listener(path)
+            if local_socket.WINDOWS:
+                sock, self._key = local_socket.listen_with_key(path)
+            else:
+                sock = _unix_listener(path)
             sock.settimeout(0.5)
             self.listening.set()
             while not self._stopping.is_set():
@@ -268,6 +273,8 @@ class JobServer:
         if uid is not None and uid != os.getuid():  # windows-footgun: ok — Unix sockets only
             raise HttpError(403, "Only OMA itself may use this socket.")
         head = connection.read_head()
+        if not local_socket.allowed(head.headers, self._key):
+            raise HttpError(403, "Only OMA itself may use this socket.")
         value = json_object(connection.read_body(head, MAX_REQUEST))
         if (head.method, head.path) == ("POST", "/v1/containers"):
             self._hold(connection, value)
@@ -352,17 +359,18 @@ def start() -> JobServer | None:
 class _Client(http.client.HTTPConnection):
     def __init__(self, seconds: float) -> None:
         super().__init__("localhost", timeout=seconds)
+        self._extra: dict[str, str] = {}
         self._answer: http.client.HTTPResponse | None = None  # the connection lasts as long as this does
 
     def connect(self) -> None:
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(self.timeout)
-        self.sock.connect(str(Path(os.environ.get(ENV_RUN_DIR) or "/nonexistent") / JOBS_SOCKET))
+        place = local_socket.Client(Path(os.environ.get(ENV_RUN_DIR) or "/nonexistent") / JOBS_SOCKET, self.timeout)
+        self.sock, self._extra = place.sock, place.headers
 
     def ask(self, path: str, value: dict[str, Any]) -> dict[str, Any]:
         """The first line of the answer. The connection stays open."""
         try:
-            self.request("POST", path, json.dumps(value).encode(), {"Content-Type": "application/json"})
+            self.connect()
+            self.request("POST", path, json.dumps(value).encode(), {"Content-Type": "application/json", **self._extra})
             self._answer = response = self.getresponse()
             answer = json.loads(response.readline())
         except (ConnectionRefusedError, FileNotFoundError):

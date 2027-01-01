@@ -14,8 +14,8 @@ import json
 import os
 from pathlib import Path
 import re
-import socket
 
+from hermes_cli.oma_broker import local_socket
 from hermes_cli.oma_broker.protocol import CONTROL_SOCKET, ENV_RUN_DIR
 
 from .errors import WorkspaceError, reply_with
@@ -31,18 +31,19 @@ _GONE = "This request doesn't exist any more."
 class _Control(HTTPConnection):
     def __init__(self, path: Path, timeout: float) -> None:
         super().__init__("localhost", timeout=timeout)
-        self._path = str(path)
+        self._path = path
+        self.extra: dict[str, str] = {}  # what each request needs besides, once it is connected
 
     def connect(self) -> None:
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(self.timeout)
-        self.sock.connect(self._path)
+        place = local_socket.Client(self._path, self.timeout)
+        self.sock, self.extra = place.sock, place.headers
 
 
 def _broker(directory: str, method: str, target: str, body: dict | None, timeout: float) -> dict:
     connection = _Control(Path(directory) / CONTROL_SOCKET, timeout)
     try:
-        connection.request(method, target, None if body is None else json.dumps(body))
+        connection.connect()
+        connection.request(method, target, None if body is None else json.dumps(body), connection.extra)
         response = connection.getresponse()
         raw = response.read(_MAX_ANSWER + 1)
         answer = json.loads(raw) if len(raw) <= _MAX_ANSWER else None

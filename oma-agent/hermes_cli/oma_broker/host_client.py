@@ -17,6 +17,8 @@ from threading import Event as Flag, Lock, Thread
 import time
 from urllib.parse import urlsplit
 
+from hermes_cli.oma_files import files
+
 from .addresses import AppAddress
 from .protocol import ENV_HOST_KEY_FILE, Caller, Event, Output, Refused
 
@@ -91,7 +93,7 @@ class _Call:
 def _key() -> str:
     """The key, read each time: OMA writes a new one at every start."""
     try:
-        with open(os.open(Path(os.environ[ENV_HOST_KEY_FILE]), os.O_RDONLY | os.O_NOFOLLOW), encoding="ascii") as file:
+        with open(files.open(Path(os.environ[ENV_HOST_KEY_FILE]), os.O_RDONLY | files.O_NOFOLLOW), encoding="ascii") as file:
             key = file.read(100).strip()
     except KeyError:
         raise HostUnavailable(f"{ENV_HOST_KEY_FILE} isn't set.") from None

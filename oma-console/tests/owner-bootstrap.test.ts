@@ -161,8 +161,12 @@ async function workspaceStub(t: TestContext, directory: string) {
   const socketPath = join(directory, "workspace.sock");
   const selection = { provider: "custom", modelId: "oma-default", baseUrl: "https://llm.example.test/v1", reasoningEffort: "" };
   const revisions = { default: "b".repeat(64), maintenance: "c".repeat(64) };
-  const state = { fail: false, calls: [] as { path?: string; body: unknown }[] };
+  const state = { fail: false, problem: null as { code: string; message: string } | null, calls: [] as { path?: string; body: unknown }[] };
   const server = createServer(async (request, response) => {
+    if (request.url === "/workspace/onboarding/ready") {
+      response.end(JSON.stringify({ problem: state.problem }));
+      return;
+    }
     if (request.method === "GET") {
       response.end(JSON.stringify({ brands: [], playbooks: [], campaigns: [], agents: [], skipped: 0, standaloneModels: {
         revision: "a".repeat(64), default: selection, maintenance: selection,
@@ -223,6 +227,13 @@ test("configure-agents gives both agents a model once, then skips agent setup fo
   reply(await configure(settings), "agents-failed");
   assert.equal(setupComplete(), 0);
   workspace.state.fail = false;
+  // Saved, but not confirmed: the setup stays open, also when nobody answered.
+  for (const code of ["model", "composio", "unchecked"]) {
+    workspace.state.problem = { code, message: "Not confirmed." };
+    reply(await configure(settings), "agents-unconfirmed");
+    assert.equal(setupComplete(), 0);
+  }
+  workspace.state.problem = null;
   workspace.state.calls.length = 0;
 
   const configured = await configure(settings);

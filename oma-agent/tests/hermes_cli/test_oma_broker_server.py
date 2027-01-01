@@ -20,7 +20,7 @@ from hypothesis import given, strategies as st
 import pytest
 
 import hermes_cli.oma_broker as package
-from hermes_cli.oma_broker import audit, http_common, server
+from hermes_cli.oma_broker import audit, http_common, local_socket, server
 from hermes_cli.oma_broker.http_common import HttpError, parse_head
 from hermes_cli.oma_broker.protocol import Exec, Exit, FilePart, Need, Output, Refused, WriteFile
 from hermes_cli.oma_broker.server import Broker, BrokerError, parse_run
@@ -61,7 +61,7 @@ def fake(monkeypatch):
 @pytest.fixture
 def folder():
     # A Unix socket's path may have about 100 bytes, less than pytest's folders.
-    path = Path(tempfile.mkdtemp(prefix="oma-b-", dir="/tmp")).resolve()
+    path = Path(tempfile.mkdtemp(prefix="oma-b-", dir=None if local_socket.WINDOWS else "/tmp")).resolve()
     yield path
     shutil.rmtree(path, ignore_errors=True)
 
@@ -80,29 +80,33 @@ def broker(folder, root, fake):
     proxy = FakeProxy()
     fake("webproxy", serve=proxy.serve)
     fake("table", run=lambda caller, request: iter([Output("stdout", b"hi\n"), Exit(0)]))
-    broker = Broker(folder, root=root)
+    # Windows has no Unix sockets, so there the gate has only its port.
+    port = _free_port() if local_socket.WINDOWS else None
+    broker = Broker(folder, root=root, gate_port=port)
     broker.start()
-    broker.proxy = proxy
+    broker.proxy, broker.port = proxy, port
     yield broker
     broker.stop()
     audit.configure(None)
 
 
-class Client(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__("localhost", timeout=20)
-        self.path = str(path)
-
-    def connect(self):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(self.timeout)
-        self.sock.connect(self.path)
+def connect(path, port=None):
+    """A connection to the socket at *path*, or on Windows to the gate's *port*."""
+    if port and Path(path).parent.name == "gate":
+        return SimpleNamespace(sock=socket.create_connection(("127.0.0.1", port), 20), headers={})
+    return local_socket.Client(path, 20)
 
 
-def ask(path, method, target, value=None, headers=None):
-    client = Client(path)
+def client_of(way):
+    client = http.client.HTTPConnection("localhost", timeout=20)
+    client.sock = way.sock
+    return client
+
+
+def ask(path, method, target, value=None, headers=None, *, port=None):
+    client = client_of(way := connect(path, port))
     try:
-        client.request(method, target, None if value is None else json.dumps(value), headers or {})
+        client.request(method, target, None if value is None else json.dumps(value), {**way.headers, **(headers or {})})
         response = client.getresponse()
         return response.status, response.read()
     finally:
@@ -122,7 +126,7 @@ def new_pass(broker, kind="agent", turn="oma"):
 
 def gate(broker, holder, target="/v1/run", value=RUN, method="POST"):
     return ask(broker.directory / "gate" / "broker.sock", method, target, value,
-               {"Authorization": f"Bearer {getattr(holder, 'token', holder)}"})
+               {"Authorization": f"Bearer {getattr(holder, 'token', holder)}"}, port=broker.port)
 
 
 def lines(body):
@@ -131,9 +135,7 @@ def lines(body):
 
 def raw(broker, data, *, path="gate/broker.sock"):
     """Send bytes as they are and read the whole answer."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(20)
-        sock.connect(str(broker.directory / path))
+    with connect(broker.directory / path, broker.port).sock as sock:
         sock.sendall(data)
         answer = b""
         while piece := sock.recv(65536):
@@ -341,9 +343,7 @@ def test_a_slow_or_huge_head_is_cut(broker, monkeypatch):
 def test_curl_may_wait_before_it_sends_a_body(broker):
     holder = new_pass(broker)
     body = json.dumps(RUN).encode()
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(20)
-        sock.connect(str(broker.directory / "gate/broker.sock"))
+    with connect(broker.directory / "gate/broker.sock", broker.port).sock as sock:
         sock.sendall(HEAD + b"Authorization: Bearer %b\r\nExpect: 100-continue\r\nContent-Length: %d\r\n\r\n"
                      % (holder.token.encode(), len(body)))
         assert sock.recv(100) == b"HTTP/1.1 100 Continue\r\n\r\n"
@@ -355,9 +355,7 @@ def test_idle_connections_cannot_keep_others_out(broker, monkeypatch):
     monkeypatch.setattr(server, "WAITING", 3)
     idle = []
     for _ in range(10):
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.connect(str(broker.directory / "gate/broker.sock"))
-        idle.append(sock)
+        idle.append(connect(broker.directory / "gate/broker.sock", broker.port).sock)
     assert gate(broker, new_pass(broker))[0] == 200
     for sock in idle:
         sock.close()
@@ -435,8 +433,7 @@ def test_output_arrives_while_the_command_runs(broker, fake):
         yield Exit(0)
 
     fake("table", run=run)
-    client = Client(broker.directory / "gate/broker.sock")
-    client.request("POST", "/v1/run", json.dumps(RUN), {"Authorization": f"Bearer {new_pass(broker).token}"})
+    client = _start(broker, new_pass(broker))
     response = client.getresponse()
     assert json.loads(response.readline()) == {"stdout": b64encode(b"first").decode()}
     go.set()
@@ -479,7 +476,7 @@ def endless(fake):
 
 
 def _start(broker, holder):
-    client = Client(broker.directory / "gate/broker.sock")
+    client = client_of(connect(broker.directory / "gate/broker.sock", broker.port))
     client.request("POST", "/v1/run", json.dumps(RUN), {"Authorization": f"Bearer {holder.token}"})
     return client
 

@@ -33,7 +33,10 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
 const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/page") as { default: () => ReactElement };
 const { DesktopMode } = require("../components/shell/desktop-mode") as typeof import("../components/shell/desktop-mode");
 
-async function settings(desktop: boolean, state: object) {
+const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+async function settings(desktop: boolean, state: object, system = "darwin") {
+  Object.defineProperty(process, "platform", { ...platform, value: system });
   if (desktop) process.env.OMA_DESKTOP = "1"; else delete process.env.OMA_DESKTOP;
   sandbox = state;
   asked = [];
@@ -42,7 +45,7 @@ async function settings(desktop: boolean, state: object) {
   for await (const part of prelude) html += String(part);
   return html;
 }
-afterEach(() => { delete process.env.OMA_DESKTOP; workspace = saved; });
+afterEach(() => { delete process.env.OMA_DESKTOP; workspace = saved; Object.defineProperty(process, "platform", platform); });
 
 const line = "Your agents’ safe space isn’t on, so they can’t run commands yet. Try again in a moment.";
 const times = (html: string, words: string) => html.split(words).length - 1;
@@ -59,6 +62,12 @@ test("the app says when the agents' safe space isn't on, with Try again and neve
   assert.doesNotMatch(unread, /still starting/, "the settings below it were read, so OMA runs");
   const on = await settings(true, { state: "on" });
   assert.doesNotMatch(on, /safe space|still starting|Command sandbox/);
+});
+
+test("on Windows, where agents can't run commands yet, nothing says that it helps to wait", async () => {
+  const windows = await settings(true, { state: "unavailable", reason: "OMA has no sandbox on Windows yet." }, "win32");
+  assert.match(windows, /can’t run commands on Windows yet/);
+  assert.doesNotMatch(windows, /safe space|Try again|How much of your computer/);
 });
 
 test("the Maintenance tile says nothing about a switch the app doesn't show", async () => {

@@ -12,13 +12,13 @@ export interface SandboxLocation {
 }
 
 export interface ProcessControl {
-  /** Lets everything else on the computer go first. */
-  background(pid: number): Promise<void>;
   /** Stops what OMA started from this folder and is still there, and nothing else. Returns how many there were. */
   stopLeftovers(dir: string, log: (text: string) => void): Promise<number>;
 }
 
 export interface StartAtLogin {
+  /** The system has its own page for this, and the app can't look or change it. `set` opens that page. */
+  bySystem?: boolean;
   isOn(): boolean;
   /** False when it can't be set from where the app is now, such as a disk image. */
   set(on: boolean): boolean;
@@ -27,7 +27,7 @@ export interface StartAtLogin {
 }
 
 export type HeavyTask = { id: string; title: string; state: 'running' | 'paused' | 'waiting'; reason: string | null; progress: number | null };
-export type MenuState = { status: string; tasks: HeavyTask[]; paused: boolean; startAtLogin: boolean };
+export type MenuState = { status: string; tasks: HeavyTask[]; paused: boolean; startAtLogin: boolean | 'by-system' };
 export type MenuActions = { open(): void; pause(paused: boolean): void; startNow(id: string): void; startAtLogin(on: boolean): void; quit(): void };
 /** OMA's icon in the menu bar (Mac) or beside the clock (Windows). */
 export interface MenuBar { show(actions: MenuActions): { update(state: MenuState): void; remove(): void } }

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { browserPart, limitsPart, sandboxState } from '../helper/extra-parts';
 import type { StartRequest } from '../src/shared/protocol';
+import { homeEnv } from '../src/shared/system-env';
 
 let root: string, request: StartRequest, desktop: Record<string, string>;
 const put = (path: string, text = '') => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
@@ -17,9 +18,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 test('an app that was built without the browser or the limits says so, and starts neither', () => {
-  assert.match(JSON.stringify(limitsPart(request, desktop)), /no limits: this app was built without/);
+  assert.match(JSON.stringify(limitsPart(request, desktop, false)), /no limits: this app was built without/);
   rmSync(join(root, 'agent'), { recursive: true });
-  assert.match(JSON.stringify(limitsPart(request, desktop)), /no limits/);
+  assert.match(JSON.stringify(limitsPart(request, desktop, false)), /no limits/);
+  assert.match(JSON.stringify(limitsPart(request, desktop, true)), /not built for Windows yet/);
   const without = (change: Partial<StartRequest>, settings = desktop) => assert.match(JSON.stringify(browserPart({ ...request, ...change }, settings, '/run')), /no browser: this app was built without/);
   without({});
   put('browser/bin/start.mjs'); put('server/package.json');
@@ -34,15 +36,15 @@ test('the browser gets the address that the agents get, the way to the broker, t
   const part = browserPart(request, desktop, '/short/run');
   assert.ok('argv' in part);
   assert.deepEqual(part.argv, ['/payload/bin/node', join(root, 'browser', 'bin', 'start.mjs')]);
-  assert.deepEqual(part.env, { ...desktop, LANG: 'C', HOME: join(request.dir, '.oma', 'camofox'), OMA_BROKER_DIR: '/short/run', CAMOFOX_URL: 'http://127.0.0.1:40001' });
+  assert.deepEqual(part.env, { ...desktop, LANG: 'C', ...homeEnv(join(request.dir, '.oma', 'camofox')), OMA_BROKER_DIR: '/short/run', CAMOFOX_URL: 'http://127.0.0.1:40001' });
 });
 
 test('the limits run in the agent, with its folder', () => {
   put('agent/oma-agent/hermes_cli/oma_desktop/__main__.py');
-  const part = limitsPart(request, desktop), home = join(request.dir, '.oma', 'agent');
+  const part = limitsPart(request, desktop, false), home = join(request.dir, '.oma', 'agent');
   assert.ok('argv' in part);
   assert.deepEqual(part.argv, [join(root, 'agent', 'bin', 'hermes'), '--run-module', 'hermes_cli.oma_desktop']);
-  assert.deepEqual(part.env, { ...desktop, LANG: 'C', HOME: home, HERMES_HOME: home });
+  assert.deepEqual(part.env, { ...desktop, LANG: 'C', ...homeEnv(home), HERMES_HOME: home });
 });
 
 test('without the sandbox runtime the Console hears that agents can\'t run commands', () => {
@@ -50,4 +52,5 @@ test('without the sandbox runtime the Console hears that agents can\'t run comma
   const { available, reason } = sandboxState({ OMA_DESKTOP: '1' }) as { available?: boolean; reason?: string };
   assert.equal(available, false);
   assert.match(reason!, /no sandbox/);
+  assert.doesNotMatch(JSON.stringify(sandboxState({}, true)), /Install OMA again/); // that helps nobody there
 });

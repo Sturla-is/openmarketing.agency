@@ -7,13 +7,13 @@ each of its revisions replaced (``oma_campaigns.learning``). The scout's trend l
 
 from datetime import UTC, datetime
 import json
-import os
 import sqlite3
 
 from hermes_cli import kanban_db
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns.learning import CHANGES_FILE, LEARNINGS_FILE
 from hermes_cli.oma_campaigns.plan_flow_card import queue_flow_card
+from hermes_cli.oma_files import files
 
 from .errors import WorkspaceError
 from .paths import read_file
@@ -46,7 +46,7 @@ def _trends(directory) -> dict | None:
     if not text or not text.strip():
         return None
     try:
-        changed = os.stat(TRENDS_FILE, dir_fd=directory, follow_symlinks=False).st_mtime
+        changed = files.stat(TRENDS_FILE, dir_fd=directory, follow_symlinks=False).st_mtime
     except OSError:
         return None  # replaced or removed while it was read
     return {"text": text, "updatedAt": datetime.fromtimestamp(changed, UTC).isoformat(timespec="seconds")}

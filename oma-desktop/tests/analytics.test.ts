@@ -23,7 +23,7 @@ test('no usage data is sent until the person says so, and the choice stays', asy
     assert.deepEqual(await analyticsChoice(oma).status(), { enabled: choice, installId, environment }, 'also after a new start');
     assert.deepEqual(saved(), { enabled: choice, installId }, 'the agents read this file');
   }
-  assert.equal(statSync(file).mode & 0o022, 0);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o022, 0); // there the folder's access list keeps others out
 });
 
 test('a start from the source or of a test build marks its usage data, and turns nothing on', async t => {

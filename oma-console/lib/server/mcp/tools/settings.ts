@@ -7,9 +7,9 @@ import { appUsage } from "@/lib/apps/apps-view";
 import { defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
 import { channelUpdate, whatsappLinkReceipt, whatsappLinkRequest, whatsappLinkStatus } from "@/lib/settings/channel-settings";
 import { getDb } from "../../../db";
-import { takesApiKey } from "@/lib/settings/model-catalog";
+import { shownModels, takesApiKey } from "@/lib/settings/model-catalog";
 import { hostKeysMessage, hostSuppliesKeys } from "@/lib/server/settings/host-keys";
-import { loadAgentWorkspace, prepareStandaloneModel, saveStandaloneModel, workspaceRequest, WorkspaceRequestError } from "@/lib/server/agent/agent-workspace";
+import { loadAgentWorkspace, prepareStandaloneModel, saveStandaloneModel, workspaceRequest, WorkspaceRequestError, type StandaloneModels } from "@/lib/server/agent/agent-workspace";
 import { analyticsResponse, appsResponse, backupsResponse, consoleDomainResponse, hostingResponse, updatesResponse } from "@/lib/server/settings/apps-http";
 import { channelSettingsError, loadChannelSettings } from "@/lib/server/settings/channels";
 import { ApiError } from "../../shared/api-error";
@@ -87,11 +87,11 @@ const readModelCatalog = defineTool({
 const AGENT_KEYS = ["model", "composio"] as const;
 type AgentKey = (typeof AGENT_KEYS)[number];
 
-/** Ask for the agents' keys; `checked` is the settings they are saved with. */
-function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeof prepareStandaloneModel>>, keys: AgentKey[]) {
+/** Ask for the agents' keys; `checked` is the settings they are saved with, and `saved` the ones they replace. */
+function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeof prepareStandaloneModel>>, saved: StandaloneModels, keys: AgentKey[]) {
   if (!checked.update) throw new McpToolError(checked.error);
   const { provider, modelId, baseUrl, reasoningEffort, speed, composioUrl } = checked.update;
-  let { revision } = checked.update;
+  let { revision } = checked.update, shown = shownModels(saved);
   const providerName = provider === "custom" ? "Custom provider"
     : checked.catalog?.providers.find((item) => item.provider === provider)?.name ?? provider;
   const fields: Record<AgentKey, SecretField> = {
@@ -102,8 +102,9 @@ function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeo
     title: keys.length > 1 ? "Add your API keys" : "Add your API key", fields: keys.map((key) => fields[key]), refresh: ["/settings", "/campaigns"],
     save: async (values, { user }) => {
       const { completeAgentSetup, needsAgentSetup } = await import("@/lib/server/agent/agent-setup");
+      const setup = needsAgentSetup(user.id);
       const { models, error } = await saveStandaloneModel({ revision, provider, modelId, baseUrl, reasoningEffort, speed, composioUrl,
-        modelKey: values.model ?? "", composioKey: values.composio ?? "" }, { requireKey: needsAgentSetup(user.id), requireComposio: true });
+        modelKey: values.model ?? "", composioKey: values.composio ?? "" }, { requireKey: setup, requireComposio: true, tryKeys: setup, shown });
       if (models && !error) {
         completeAgentSetup(user.id);
         return undefined;
@@ -114,6 +115,7 @@ function askForAgentKeys(context: ToolContext, checked: Awaited<ReturnType<typeo
         if (!ours) throw new McpToolError("The agent settings changed after this link was made. Ask your AI client for a new one.");
         // The settings were saved but a key wasn't synced, so a retry continues from the new revision.
         revision = models.revision;
+        shown = shownModels(models);
       }
       throw new McpToolError(error ?? "Couldn’t confirm the keys were saved. Try again.");
     },
@@ -164,9 +166,9 @@ const saveAgentModel = defineTool({
       : !(saved.hasComposioKey && checked.update.composioUrl === saved.composioUrl));
     if (keys.length) {
       if (input.revision !== saved.revision) throw new McpToolError("The agent settings changed. Read them again with read_agent_model.", { status: 409 });
-      return askForAgentKeys(context, checked, keys);
+      return askForAgentKeys(context, checked, saved, keys);
     }
-    const result = await saveStandaloneModel(update, { requireKey: setup, requireComposio: true });
+    const result = await saveStandaloneModel(update, { requireKey: setup, requireComposio: true, tryKeys: setup });
     if (result.error || !result.models) throw new McpToolError(result.error ?? "Couldn’t confirm both agent syncs. Reload their settings and retry.");
     completeAgentSetup(context.user.id);
     refreshConsole("/settings", "/campaigns");
@@ -196,7 +198,7 @@ const requestAgentKeys = defineTool({
       throw new McpToolError("This provider doesn't take an API key. Accounts sign in with start_provider_sign_in.");
     }
     // Saving needs the Composio key too when none is saved.
-    return askForAgentKeys(context, checked, AGENT_KEYS.filter((key) => input.keys.includes(key) || (key === "composio" && !saved.hasComposioKey)));
+    return askForAgentKeys(context, checked, saved, AGENT_KEYS.filter((key) => input.keys.includes(key) || (key === "composio" && !saved.hasComposioKey)));
   },
 });
 

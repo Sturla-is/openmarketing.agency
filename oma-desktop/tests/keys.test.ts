@@ -96,6 +96,7 @@ test('the developer file must be private, and the installed app never reads it',
   // A test build names a file in the home folder of the one person who tests it. That comes before any server.
   assert.deepEqual(await chooseKeySource({ packaged: true, home: dir, testFile: 'settings.json', server: 'https://keys.example' })!.read(installation), good);
   await assert.rejects(chooseKeySource({ packaged: true, home: join(dir, 'another'), testFile: 'settings.json' })!.read(installation));
+  if (process.platform === 'win32') return; // no modes there, and a developer's file is that developer's to keep
   symlinkSync(file, join(dir, 'link.json'));
   await assert.rejects(fileKeys(join(dir, 'link.json')).read(installation), /private file/);
   chmodSync(file, 0o644);
@@ -193,7 +194,7 @@ test('a key store that refuses, from the first start on or after an update, move
     assert.deepEqual(start().installation(), installation);
     assert.equal(state.asked, questions, 'no later start asks');
     assert.ok(kept().plain && !kept().locked);
-    assert.equal(statSync(join(dir, 'owner.json')).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'owner.json')).mode & 0o777, 0o600);
   }
 });
 
@@ -234,7 +235,14 @@ test('the agents get their keys once, and the app keeps none of them', async () 
   assert.equal(start().needsKeys(), false);
 });
 
-test('keys that the agents refuse do not count as given', async () => {
+test('keys that nobody confirmed stop no start, and the next one gives them again', async () => {
+  const { state, console, start } = office({ answer: 'agents-unconfirmed' });
+  await start().giveKeys(console, good);
+  assert.deepEqual(state.given, good);
+  assert.equal(start().needsKeys(), true);
+});
+
+test('keys that the agents could not save do not count as given', async () => {
   const { console, start } = office({ answer: 'agents-failed' });
   await assert.rejects(start().giveKeys(console, good), /did not take their keys/);
   assert.equal(start().needsKeys(), true);

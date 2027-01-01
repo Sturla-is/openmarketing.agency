@@ -2,7 +2,7 @@ import { app, ipcMain, Menu, net, powerMonitor, safeStorage, session, type MenuI
 import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { homedir, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { platform } from '../platform';
 import { consoleUrl } from '../shared/console-env';
 import { diskIsFull } from '../shared/disk';
@@ -10,6 +10,7 @@ import { readJson, writeJson } from '../shared/files';
 import { layout } from '../shared/layout';
 import { choosePorts } from '../shared/ports';
 import type { StartRequest } from '../shared/protocol';
+import { systemEnv, systemPath } from '../shared/system-env';
 import { Engine, onlyWithPerson } from './engine';
 import { dataDirOf } from './data-dir';
 import { chooseKeySource, type AgentSettings } from './key-source';
@@ -21,10 +22,12 @@ import { onlyCopy } from './single';
 import { readTasks, setPaused, startNow } from './tasks';
 import { isOwnPage, MainWindow } from './window';
 
-const root = join(__dirname, '..', '..'), system = platform(join(root, 'assets'));
+const root = join(__dirname, '..', '..'), payloadDir = app.isPackaged ? join(process.resourcesPath, 'payload') : process.env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources');
+const system = platform(join(root, 'assets'), () => openPayload(payloadDir).helper);
 const wanted = dataDirOf({ packaged: app.isPackaged, asked: app.commandLine.getSwitchValue('oma-data-dir'), env: process.env, usual: system.files.dataDir });
 mkdirSync(wanted, { recursive: true, mode: 0o700 });
-const at = layout(realpathSync(wanted));
+// On Windows also the real folder behind one that the system redirects, as it does for apps from its Store: every program finds that one.
+const at = layout(process.platform === 'win32' ? realpathSync.native(wanted) : realpathSync(wanted));
 for (const folder of [at.oma, at.logs, at.state, at.window]) mkdirSync(folder, { recursive: true, mode: 0o700 });
 app.setPath('userData', at.window);
 app.setName('OMA');
@@ -46,7 +49,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
   // The environment decides nothing about the installed app's programs or keys.
   const packaged = app.isPackaged, env = packaged ? {} : process.env;
   // Both throw when the app is broken or built wrong. So they are asked at each start, where that leads to the error page.
-  const ownPayload = () => openPayload(packaged ? join(process.resourcesPath, 'payload') : env.OMA_DESKTOP_PAYLOAD ?? join(root, 'resources'));
+  const ownPayload = () => openPayload(payloadDir);
   const built = readJson<{ keyServer?: string; testKeysFile?: string }>(join(root, 'package.json'), {});
   const keySource = () => chooseKeySource({ packaged, server: env.OMA_DESKTOP_KEY_SERVER ?? built.keyServer, file: env.OMA_DESKTOP_DEV_SETTINGS,
     testFile: built.testKeysFile });
@@ -56,17 +59,17 @@ function main(onSecondStart: (openWindow: () => void) => void) {
   const firstStart = () => !existsSync(at.file('installed'));
 
   const signIn = signInAgain({ running: () => office, signIn: async console => keep(await owner.signIn(console)) });
-  const readKeys = (stopped: AbortSignal) => onlyWithPerson(() => {
+  /** Without a server that gives keys, the Console asks the person for theirs, as on a server (oma-console/app/agent-setup). */
+  const readKeys = async (stopped: AbortSignal) => {
     const source = keySource();
-    if (!source) throw new Error('There is no key source.');
-    return source.read(owner.installation(), stopped);
-  });
+    return source && onlyWithPerson(() => source.read(owner.installation(), stopped));
+  };
   /** The cookie the Console's own sign-in sets (oma-console/lib/server/identity). */
   const keep = (token: string) => windowSession.cookies.set({ url: consoleUrl(ports()), name: 'oma_access', value: token, path: '/',
     httpOnly: true, sameSite: 'lax', expirationDate: Date.now() / 1000 + 30 * 86_400 });
   const ports = () => readJson<{ console: number }>(at.file('ports'), { console: 0 }).console;
 
-  const window = new MainWindow({ session: windowSession, signIn, visible: shown => system.windowShown(shown) });
+  const window = new MainWindow({ session: windowSession, icon: process.platform === 'win32' ? join(root, 'assets', 'icon.ico') : undefined, signIn, visible: shown => system.windowShown(shown) });
 
   const engine = new Engine({
     log, sweep: () => system.processes.stopLeftovers(at.dir, log),
@@ -79,16 +82,16 @@ function main(onSecondStart: (openWindow: () => void) => void) {
       if ('missing' in sandbox) log(`Agents can't run commands: ${sandbox.missing}`);
       const settings = await payloadSettings(payload, at.dir, signal, done => window.show({ page: 'starting', first, done }));
       if (first) window.show({ page: 'starting', first });
-      const copies = await installCopies(payload, at);
+      const copies = await installCopies(payload, at, signal);
       return { dir: at.dir, ...copies, browserDir: payload.browser, node: payload.node, ports: await choosePorts(at.file('ports')), maxAgents: maxAgents(), desktop: {
-        ...settings, ...('settings' in sandbox ? sandbox.settings : {}),
+        ...systemEnv(), ...settings, ...('settings' in sandbox ? sandbox.settings : {}),
         OMA_DESKTOP: '1', OMA_DESKTOP_DIR: at.dir, OMA_DESKTOP_STATE_DIR: at.state, OMA_SANDBOX_BACKEND: 'desktop', OMA_DESKTOP_NODE: payload.node,
         OMA_VERSION: app.getVersion(),
         // The team's own starts aren't somebody's use, so their usage data says so (helper/analytics.ts).
         ...(!packaged ? { OMA_ANALYTICS: 'development' } : built.testKeysFile ? { OMA_ANALYTICS: 'testing' } : {}),
       } };
     },
-    spawn: () => spawn(ownPayload().helper, [], { stdio: 'pipe', cwd: at.dir, env: { HOME: homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LANG: 'C' } }),
+    spawn: () => spawn(ownPayload().helper, [], { stdio: 'pipe', cwd: at.dir, windowsHide: true, env: { ...systemEnv(), HOME: homedir(), PATH: systemPath().join(delimiter), LANG: 'C' } }),
   }, {
     starting(again) {
       status = again ? 'OMA is starting again…' : 'OMA is starting…';
@@ -127,7 +130,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
   });
   let shown = '';
   function refresh() {
-    const state = { status, ...readTasks(at), startAtLogin: system.login.isOn() };
+    const state = { status, ...readTasks(at), startAtLogin: system.login.bySystem ? 'by-system' as const : system.login.isOn() };
     // An open menu closes when it is replaced, so it changes only when a line does.
     if (JSON.stringify(state) !== shown) { shown = JSON.stringify(state); menu.update(state); }
   }
@@ -136,7 +139,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
 
   // On from the first start, as the person can see and change in the menu.
   const preferences = readJson<{ loginAsked?: boolean }>(at.file('preferences'), {});
-  if (!preferences.loginAsked && system.login.set(true)) attempt(() => writeJson(at.file('preferences'), { ...preferences, loginAsked: true }));
+  if (!system.login.bySystem && !preferences.loginAsked && system.login.set(true)) attempt(() => writeJson(at.file('preferences'), { ...preferences, loginAsked: true }));
 
   ipcMain.on('oma:retry', event => { if (event.senderFrame && isOwnPage(event.senderFrame.url)) engine.start(); });
   app.on('activate', () => window.open());
@@ -165,7 +168,7 @@ function main(onSecondStart: (openWindow: () => void) => void) {
 /** Only what works in this app: its own menu, editing, zoom and the window. No developer tools in the installed app. */
 function appMenu() {
   const template: MenuItemConstructorOptions[] = [
-    { role: 'appMenu' }, { role: 'editMenu' },
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as const] : []), { role: 'editMenu' },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' } as const])] },
     { role: 'windowMenu' },

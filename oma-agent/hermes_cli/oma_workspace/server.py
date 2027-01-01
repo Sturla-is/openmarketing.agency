@@ -35,6 +35,7 @@ from hermes_yaml import YAMLError, roundtrip_yaml, safe_load
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
+from hermes_cli.oma_files import files as folder_files
 from hermes_cli.oma_campaigns import connection_state, error_reports, setup_questions, tool_groups, workspace_tools
 from hermes_cli.oma_campaigns.integrations import canonical_integration_id, composio_integration_ids, connectable, hosted_only, hosts_apps, integration_catalog, one_click
 from hermes_cli.oma_campaigns.kickoff import pending as kickoff_pending, play_flow, play_groups, play_notice, play_tools
@@ -50,7 +51,7 @@ from .channels import (
 from .composio_accounts import different
 from .custom_mcp import CHECK_KEY, MCPCheckError, check_tools, toolkit_sign_in_link
 from . import integration_bindings as bindings
-from . import claude_sign_in, composio_status, external_mcp, host_keys, managed_mcp, model_catalog, provider_auth
+from . import claude_sign_in, composio_status, external_mcp, host_keys, managed_mcp, model_catalog, onboarding_ready, provider_auth
 from . import campaign_instructions, campaign_installs, default_tools, owner_events, owner_ticks, owner_time, plan_flow, planned_posts, previews, sandbox_approvals, task_trace, team_state, uploads, wordpress_brand
 from .dashboard import request_local_dashboard
 from .errors import WorkspaceError, reply_with
@@ -176,7 +177,7 @@ def nested_brand_documents(directory):
             return
         try:
             with open_directory(prefix[-1], parent) as current:
-                for name in sorted(os.listdir(current))[:256]:
+                for name in sorted(folder_files.listdir(current))[:256]:
                     if remaining <= 0:
                         return
                     remaining -= 1
@@ -184,7 +185,7 @@ def nested_brand_documents(directory):
                         continue
                     parts = [*prefix, name]
                     try:
-                        mode = os.stat(name, dir_fd=current, follow_symlinks=False).st_mode
+                        mode = folder_files.stat(name, dir_fd=current, follow_symlinks=False).st_mode
                     except OSError:
                         continue
                     if stat.S_ISDIR(mode) and depth < 5:
@@ -440,7 +441,7 @@ def campaign_change_snapshot(root, campaign_id):
             try:
                 with open_directory("agents", workspace) as agents:
                     declared = set(strings(data.get("agents")))
-                    for agent_id in sorted(filter(valid_id, os.listdir(agents))):
+                    for agent_id in sorted(filter(valid_id, folder_files.listdir(agents))):
                         try:
                             with open_directory(agent_id, agents) as agent:
                                 agent_source, _ = read_file(agent)
@@ -572,7 +573,7 @@ def records(root):
             for collection in COLLECTIONS:
                 try:
                     with open_directory(collection, workspace) as directory:
-                        for record_id in sorted(os.listdir(directory)):
+                        for record_id in sorted(folder_files.listdir(directory)):
                             if not valid_id(record_id):
                                 continue
                             try:
@@ -639,10 +640,10 @@ def tool_selection_directory(root):
     # A fresh installation can save workspace tools before the agent creates any campaign records.
     with open_directory(root.parent) as parent:
         try:
-            os.mkdir(root.name, mode=0o700, dir_fd=parent)
+            folder_files.mkdir(root.name, mode=0o700, dir_fd=parent)
         except FileExistsError:
             pass
-        os.fsync(parent)
+        folder_files.fsync(parent)
         with open_directory(root.name, parent) as directory:
             yield directory
 
@@ -2504,7 +2505,7 @@ def app_deployment_usage(root, deployment_id):
     campaigns = []
     try:
         with open_directory(root) as workspace, open_directory("campaigns", workspace) as directory:
-            for campaign_id in sorted(os.listdir(directory)):
+            for campaign_id in sorted(folder_files.listdir(directory)):
                 if not valid_id(campaign_id):
                     continue
                 data = read_saved_campaign(root, campaign_id)
@@ -2921,6 +2922,8 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         if self.path in (model_catalog.PATH, model_catalog.PATH + "?refresh=1"):
             refresh = self.path.endswith("?refresh=1")
             return reply_with(self, lambda: model_catalog.catalog(self.server.root.parent, refresh=refresh))
+        if self.path == onboarding_ready.PATH:
+            return reply_with(self, lambda: {"problem": onboarding_ready.problem(self.server.root.parent)})
         publication_list = re.fullmatch(r"/workspace/campaigns/([^/]+)/publications(?:\?(.*))?", self.path)
         publication_calendar_query = re.fullmatch(r"/workspace/calendar\?(.*)", self.path)
         history_query = re.fullmatch(r"/workspace/history(?:\?(.*))?", self.path)
@@ -3344,7 +3347,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             self.reply(400, {"message": "Invalid onboarding request."})
         except WorkspaceError as error:
-            self.reply(error.status, {"message": str(error)})
+            self.reply(error.status, {"message": str(error), **({"code": error.code} if error.code else {})})
         except OSError:
             self.reply(503, {"message": "Could not read the agent workspace."})
         else:
@@ -3459,7 +3462,7 @@ def pending_campaign_pauses(root):
     """Capture pending pauses before this service accepts new console requests."""
     try:
         with open_directory(root) as workspace, open_directory("campaigns", workspace) as campaigns:
-            ids = sorted(filter(valid_id, os.listdir(campaigns)))
+            ids = sorted(filter(valid_id, folder_files.listdir(campaigns)))
     except OSError:
         return []
     pending = []
@@ -3549,6 +3552,8 @@ def main():
     if not re.fullmatch(r"[0-9a-f]{64}", workspace_key):
         raise SystemExit("Invalid workspace service credential.")
     os.umask(0o077)
+    # Before any thread: two that import it for the first time at once can lock each other out, and one of their requests fails.
+    import requests  # noqa: F401
     with WorkspaceHTTPServer((host, port), Path(os.environ["HERMES_HOME"]) / "oma", workspace_key) as server:
         from hermes_cli.oma_campaigns.directory_listings import DirectoryRecoveryWorker
         from .app_installs import AppInstallWorker

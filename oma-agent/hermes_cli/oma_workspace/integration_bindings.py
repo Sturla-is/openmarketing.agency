@@ -12,6 +12,7 @@ import stat
 from urllib.parse import urlsplit
 
 from hermes_cli.oma_campaigns.connection_state import CONNECTORS, DEPLOYMENT, IDENTIFIER, INSTANCE, matches, parse_binding
+from hermes_cli.oma_files import files, is_private
 from utils import atomic_write_text
 
 _MAX_INVENTORY = 1_048_576
@@ -389,7 +390,7 @@ def private_directory(home: Path) -> Path:
         directory = directory.resolve(strict=True)
         info = directory.stat()
         if (directory.is_relative_to(home.resolve()) or not stat.S_ISDIR(info.st_mode)
-                or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+                or not is_private(info)):
             raise ValueError
     except (OSError, ValueError, RuntimeError):
         raise ConnectionError("The workspace has no protected publication directory.") from None
@@ -405,7 +406,7 @@ def _private_path(home: Path, binding: Mapping) -> Path:
         resolved = directory.resolve(strict=True)
         info = resolved.stat()
         if (resolved.is_relative_to(home.resolve()) or not stat.S_ISDIR(info.st_mode)
-                or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+                or not is_private(info)):
             raise ValueError
     except (OSError, ValueError, RuntimeError):
         raise ConnectionError("The trusted workspace has no protected app credential directory.") from None
@@ -417,12 +418,12 @@ def _read_private(path: Path, *, provision_input: bool = False, limit: int = _MA
     try:
         # A native Workspace inherits the masked key as stdin. Read the descriptor itself,
         # without following a procfs link or changing the offset across requests.
-        fd = os.dup(0) if provision_input else os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.dup(0) if provision_input else files.open(path, os.O_RDONLY | files.O_NOFOLLOW | files.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.geteuid():
+            if not stat.S_ISREG(info.st_mode) or not is_private(info):
                 raise ValueError
-            data = os.pread(fd, limit + 1, 0) if provision_input else stream.read(limit + 1)
+            data = files.pread(fd, limit + 1, 0) if provision_input else stream.read(limit + 1)
             if len(data) > limit:
                 raise ValueError
             return data.decode("utf-8")

@@ -23,7 +23,7 @@ function copy(from, to) {
   cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
 }
 const remove = (...paths) => paths.forEach(path => rmSync(path, { recursive: true, force: true }));
-const compiled = folder => readdirSync(folder, { recursive: true }).filter(path => basename(path) === '__pycache__').map(path => join(folder, path));
+export const compiled = folder => readdirSync(folder, { recursive: true }).filter(path => basename(path) === '__pycache__').map(path => join(folder, path));
 const others = folder => readdirSync(folder).filter(name => !name.startsWith('darwin-arm64')).map(name => join(folder, name));
 
 /** Unpacks into `to`, without the one folder that most archives have around everything. */
@@ -76,11 +76,12 @@ async function putAgent(out, archive, revision, cache) {
   return { runtime, tool };
 }
 
-function putConsole(out, built) {
+/** `put` copies a folder, and decides what becomes of the links that Next.js makes to some packages. */
+export function putConsole(out, built, put = copy) {
   // The same files as the last stage of oma-console/Dockerfile.
   const to = join(out, 'console');
-  copy(join(built, '.next', 'standalone'), to);
-  for (const name of ['public', '.next/static', '.owner-bootstrap', 'node_modules/bcryptjs', 'node_modules/zod']) copy(join(built, name), join(to, name));
+  put(join(built, '.next', 'standalone'), to);
+  for (const name of ['public', '.next/static', '.owner-bootstrap', 'node_modules/bcryptjs', 'node_modules/zod']) put(join(built, name), join(to, name));
   for (const name of ['compose-startup.cjs', 'browser-screen-relay.cjs']) copyFileSync(join(built, 'scripts', name), join(to, name));
   remove(...['data', '.env', '.env.local'].map(name => join(to, name)));
   // Next writes the folder it was built in into these. In the server's image that is /app.

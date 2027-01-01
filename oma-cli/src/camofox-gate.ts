@@ -4,6 +4,7 @@
 // requests go out through it to the proxy, which checks every address (oma-agent/hermes_cli/oma_broker/webproxy.py).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { currentUser } from './file-access';
 import type { NativeAgentIdentity } from './native-agent';
 import { ownedFolder, sandboxFolder } from './sandbox-runtime';
 
@@ -18,7 +19,7 @@ export const camofoxFolder = (oma: string) => join(sandboxFolder(oma), 'camofox'
 
 /** Compose can't start the gate before its folder exists, and the broker, which starts later, never makes it. */
 export function prepareCamofoxFolder(oma: string, identity: NativeAgentIdentity, callerOwned: boolean) {
-  ownedFolder(sandboxFolder(oma), { uid: process.geteuid!(), gid: identity.gid }, callerOwned ? 0o700 : 0o710);
+  ownedFolder(sandboxFolder(oma), { uid: currentUser(), gid: identity.gid }, callerOwned ? 0o700 : 0o710);
   ownedFolder(camofoxFolder(oma), identity, 0o700);
 }
 

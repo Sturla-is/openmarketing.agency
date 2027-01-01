@@ -10,6 +10,7 @@
 import { ArrowRight, FileText, Paperclip, X } from "lucide-react";
 import { useActionState, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { leaveSetup } from "@/app/actions/leave-setup";
 import { submitProjectSetup, type ProjectSetupFormState } from "@/app/actions/project-setup";
 import { Cushion } from "@/components/design-system";
 import { fileSize, maxAttachmentBytes, uploadAttachment } from "@/lib/chat/chat-attachments";
@@ -88,7 +89,7 @@ export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetr
     }
   }
 
-  return (
+  return (<>
     <form className="flow-start-form" action={action} aria-label="Start onboarding" aria-busy={pending} onSubmit={holdUntilReady}
       onDragOver={(event) => { if (!pending && event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
@@ -144,5 +145,6 @@ export function ProjectForm({ desktop, initialLink, initialFiles = [], needsRetr
             : "Free and open source · Takes around 15 minutes"}
         </p>}
     </form>
-  );
+    {state.leave && !pending && <form action={leaveSetup} className="flow-start-leave"><Cushion type="submit" size="control">Leave setup for now</Cushion></form>}
+  </>);
 }

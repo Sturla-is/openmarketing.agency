@@ -9,6 +9,13 @@ export function versionIn(text, revision) {
   return version;
 }
 
+/** The same version as the Microsoft Store takes it: the first of the four numbers can't be 0, and the last one is the Store's own. The app itself
+ * shows its own version everywhere. */
+export function storeVersion(version) {
+  const [major, minor, patch] = version.split('.').map(Number);
+  return `${major + 1}.${minor}.${patch}.0`;
+}
+
 /**
  * `mark` is the file with the `state` that the last run was for. `makes` are the folders that the step fills but doesn't empty: what
  * another state left there goes first, so the app is made from one revision only.

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { installCopies, openPayload, payloadSettings } from '../src/main/payload';
 import { layout } from '../src/shared/layout';
 import { forgetOldCopies } from '../src/shared/old-copies';
+import { systemPath } from '../src/shared/system-env';
 
 let dir: string, root: string;
 const put = (path: string, text: string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
@@ -22,14 +23,14 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 test('each version gets a copy of its own, and an old one goes once the new one runs and nothing uses it', async () => {
-  const at = layout(join(dir, 'OMA')), first = await installCopies(openPayload(root), at);
+  const at = layout(join(dir, 'OMA')), first = await installCopies(openPayload(root), at, new AbortController().signal);
   writeFileSync(join(first.agentDir, 'made-while-running'), '');
-  assert.deepEqual(await installCopies(openPayload(root), at), first);
+  assert.deepEqual(await installCopies(openPayload(root), at, new AbortController().signal), first);
   assert.ok(existsSync(join(first.agentDir, 'made-while-running')) && !existsSync(join(root, 'agent', 'made-while-running')));
   put('agent/oma-source-revision', 'two');
   mkdirSync(join(at.agentReleases, 'not-a-version'));
   mkdirSync(`${first.agentDir}.new`);
-  const second = await installCopies(openPayload(root), at);
+  const second = await installCopies(openPayload(root), at, new AbortController().signal);
   assert.equal(readFileSync(join(second.agentDir, 'oma-source-revision'), 'utf8'), 'two');
   assert.ok(existsSync(first.agentDir));
   const old = basename(first.agentDir), other = '0123456789abcdef', asked: string[][] = [], notes: string[] = [];
@@ -51,9 +52,9 @@ test('each version gets a copy of its own, and an old one goes once the new one 
 
 test('the settings come from the payload and from its first-start step', async () => {
   const seen: number[] = [], read = () => payloadSettings(openPayload(root), dir, new AbortController().signal, done => seen.push(done));
-  const settings = { OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem'), OMA_DESKTOP_SESSION_FILES: join(root, 'session'), OMA_DESKTOP_TOOLS: `${join(root, 'git')}:${join(root, 'ffprobe')}`,
+  const settings = { OMA_DESKTOP_CA_FILE: join(root, 'ca/all.pem'), OMA_DESKTOP_SESSION_FILES: join(root, 'session'), OMA_DESKTOP_TOOLS: [join(root, 'git'), join(root, 'ffprobe')].join(delimiter),
     OMA_DESKTOP_CAMOFOX: join(root, 'browser/server') };
-  assert.deepEqual(await read(), { ...settings, PATH: `${join(root, 'bin')}:/usr/bin:/bin:/usr/sbin:/sbin` });
+  assert.deepEqual(await read(), { ...settings, PATH: [join(root, 'bin'), ...systemPath()].join(delimiter) });
   put('start/first-start.mjs', 'export const prepare = async ({ payload, data, onProgress }) => { onProgress({ step: "browser", done: 0.5 }); return { env: { PATH: payload, OMA_DESKTOP_TOOLS: data } }; };');
   assert.deepEqual(await read(), { ...settings, PATH: root, OMA_DESKTOP_TOOLS: dir });
   assert.deepEqual(seen, [0.5]);
@@ -69,5 +70,5 @@ test('a payload for development without Node is refused at once', () => {
   assert.equal(existsSync(join(out, 'payload.json')), false);
   mkdirSync(join(dir, 'bundle', 'tools', 'node-26.1.0', 'bin'), { recursive: true });
   assert.equal(stage().status, 0);
-  assert.equal(JSON.parse(readFileSync(join(out, 'payload.json'), 'utf8')).node, 'agent/tools/node-26.1.0/bin/node');
+  assert.equal(JSON.parse(readFileSync(join(out, 'payload.json'), 'utf8')).node, `agent/tools/node-26.1.0/${process.platform === 'win32' ? 'node.exe' : 'bin/node'}`);
 });

@@ -10,9 +10,10 @@ import { AgentSettings } from "@/components/settings/agent-settings";
 import { reasoningOptions, speedLabels, useAgentModelForm } from "@/components/settings/agent-model-form";
 import { CamofoxSettings } from "@/components/settings/camofox-settings";
 import { Cushion } from "@/components/design-system";
+import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import type { Speed } from "@/lib/settings/model-catalog";
+import { shownModels, type Speed } from "@/lib/settings/model-catalog";
 
 import "./standalone-model-settings.css";
 
@@ -29,6 +30,11 @@ function Field({ id, label, hint, wide = false, children }: {
   );
 }
 
+/** The first-run form on its own page, outside the shell that tells the rest of the Console about the desktop app. */
+export function AgentSetupForm({ models, desktop }: { models: StandaloneModels; desktop: boolean }) {
+  return <DesktopMode.Provider value={desktop}><StandaloneModelSettings setup models={models} /></DesktopMode.Provider>;
+}
+
 /**
  * First-run setup asks for everything in one column of panels. Settings → Agents draws the same form as status tiles
  * and a card with a menu of panels (`AgentSettings`); `maintenance` is whether the host's Maintenance agent is on,
@@ -37,7 +43,7 @@ function Field({ id, label, hint, wide = false, children }: {
 export function StandaloneModelSettings({ models, setup = false, maintenance = null, hostKeys = false }: {
   models: StandaloneModels; setup?: boolean; maintenance?: boolean | null; hostKeys?: boolean;
 }) {
-  const form = useAgentModelForm(models, setup);
+  const form = useAgentModelForm(models, setup), desktop = useDesktopMode();
   if (!setup) return <AgentSettings form={form} maintenance={maintenance} hostKeys={hostKeys} />;
   const { result, action, pending, refreshing, camofoxBusy, setCamofoxBusy, reloadModels, current, selection, setSelection,
     modelCatalog: { catalog, failed, reload, refreshing: refreshingModels }, takesKey, claudeKey, setClaudeKey, reasoningEffort, setReasoningEffort,
@@ -45,6 +51,7 @@ export function StandaloneModelSettings({ models, setup = false, maintenance = n
   return (
     <form action={action} className="ds-group settings-agents" aria-label="Agent settings">
       <input type="hidden" name="revision" value={current.revision} />
+      <input type="hidden" name="shown" value={shownModels(current)} />
       <fieldset className="ds-panel ds-section" disabled={pending}>
         <legend className="sr-only">Model</legend>
         <h3 aria-hidden="true">Model</h3>
@@ -99,13 +106,14 @@ export function StandaloneModelSettings({ models, setup = false, maintenance = n
           </Field>
         </div>
       </fieldset>
-      <CamofoxSettings blocked={pending || refreshing} onBusy={setCamofoxBusy} onSettled={reloadModels} />
+      {/* The desktop app runs the browser itself. */}
+      {!desktop && <CamofoxSettings blocked={pending || refreshing} onBusy={setCamofoxBusy} onSettled={reloadModels} />}
       <div className="ds-savebar">
         {!result.error && <p className="ds-note setup-later">You can change these later in Settings.</p>}
         {result.error && <p className="ds-problem" role="alert">{result.error}</p>}
         {result.models && !result.error && !pending && <p className="ds-saved" role="status"><Check size={15} strokeWidth={3} aria-hidden="true" />Saved to both agents</p>}
         <Cushion type="submit" tone="coal" size="control" disabled={pending || camofoxBusy || refreshing}>
-          {pending ? "Syncing both agents…" : "Sync and continue"}
+          {pending ? "Checking your keys…" : "Sync and continue"}
         </Cushion>
       </div>
     </form>

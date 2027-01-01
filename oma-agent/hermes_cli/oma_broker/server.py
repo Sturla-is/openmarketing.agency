@@ -29,14 +29,12 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from errno import EMFILE, ENFILE
-import fcntl  # windows-footgun: ok — OMA runs on Linux and macOS
 from hmac import compare_digest
 import json
 import logging
 import os
 from pathlib import Path
 import re
-import resource  # windows-footgun: ok — OMA runs on Linux and macOS
 from secrets import token_hex
 import signal
 import socket
@@ -48,6 +46,7 @@ import time
 from urllib.parse import unquote
 
 from hermes_cli.oma_broker import audit
+from hermes_cli.oma_broker import local_socket
 from hermes_cli.oma_broker.http_common import Connection, Gone, Head, HttpError, fields, json_object
 from hermes_cli.oma_broker.protocol import (
     CAMOFOX_PREFIX, CONTROL_SOCKET, ENV_GATE_PORT, ENV_PROXY_PORT, ENV_RUN_DIR, GATE_SOCKET, MAX_OUTPUT, MAX_REQUEST,
@@ -55,6 +54,7 @@ from hermes_cli.oma_broker.protocol import (
 )
 from hermes_cli.oma_broker.sessions import SessionError, SessionStore
 from hermes_cli.oma_broker.stdin_use import STDIN, Unread
+from hermes_cli.oma_files import fcntl, files as folder_files, is_private
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,8 @@ CONTROL_CONNECTIONS = 128
 RUN_SECONDS = 2 * 3600.0  # the last resort: each command has a shorter limit of its own
 STOP_SECONDS = 12.0
 SWEEP_SECONDS = 30.0
+# On Windows a signal doesn't wake a thread that waits, so it looks this often whether it should stop.
+LOOK_SECONDS = 0.5 if local_socket.WINDOWS else SWEEP_SECONDS
 SMALL = 1024 * 1024  # requests up to this size don't count towards the memory limits
 MEMORY = 4 * MAX_REQUEST  # large requests at once, all sessions; one session may hold MAX_REQUEST
 MAX_CONTROL, MAX_CONNECTOR, MAX_CAMOFOX = 64 * 1024, 1024 * 1024, 64 * 1024 * 1024
@@ -174,8 +176,7 @@ def private_directory(path: Path) -> Path:
     except OSError as error:
         raise BrokerError(f"Can't make the broker's folder {path}: {error.strerror}.") from None
     info = path.lstat()
-    owner = os.getuid()  # windows-footgun: ok — OMA runs on Linux and macOS
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != owner or stat.S_IMODE(info.st_mode) & 0o077:
+    if not stat.S_ISDIR(info.st_mode) or path.is_junction() or not is_private(info):
         raise BrokerError(f"{path} must be a real folder of this account with mode 0700.")
     return path
 
@@ -196,7 +197,8 @@ def _unix_listener(path: Path) -> socket.socket:
 
 def _loopback_listener(port: int) -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    # On Windows this very option would let another program listen on the same port.
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE if local_socket.WINDOWS else socket.SO_REUSEADDR, 1)
     try:
         sock.bind(("127.0.0.1", port))
     except OSError as error:
@@ -249,6 +251,7 @@ class Broker:
         self._refused, self._refused_at = 0, float("-inf")
         self._proxy = None
         self._lock_fd: int | None = None
+        self._control_key: str | None = None  # Windows only: see local_socket.py
 
     # ------------------------------------------------------------------------ start and stop
 
@@ -259,19 +262,21 @@ class Broker:
             gate = private_directory(self.directory / Path(GATE_SOCKET).parent)
             audit.configure(self.directory)
             self._remove_leftovers()
-            self._listen(self._bind(self.directory / GATE_SOCKET), self._gate_connection)
+            if not local_socket.WINDOWS:
+                self._listen(self._bind(self.directory / GATE_SOCKET), self._gate_connection)
             if self.gate_port is not None:
                 self._listen(_loopback_listener(self.gate_port), self._gate_connection)
             self._start_proxy(gate)
             # Last, because an answer on the control socket means that everything is ready.
-            self._listen(self._bind(self.directory / CONTROL_SOCKET), self._control_connection)
+            self._listen(self._bind_control(self.directory / CONTROL_SOCKET), self._control_connection)
         except BaseException:
             self.stop()
             raise
         audit.event("broker started")
 
     def _take_lock(self) -> None:
-        fd = os.open(self.directory / "broker.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        flags = os.O_RDWR | os.O_CREAT | folder_files.O_NOFOLLOW | folder_files.O_CLOEXEC
+        fd = folder_files.open(self.directory / "broker.lock", flags, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -292,6 +297,13 @@ class Broker:
         self._paths.append(path)
         return sock
 
+    def _bind_control(self, path: Path) -> socket.socket:
+        if not local_socket.WINDOWS:
+            return self._bind(path)
+        sock, self._control_key = local_socket.listen_with_key(path)
+        self._paths.append(path)
+        return sock
+
     def _listen(self, sock: socket.socket, serve: Callable[[Connection], None]) -> None:
         self._listeners.append(sock)
         thread = Thread(target=self._accept, args=(sock, serve), name="oma-broker-accept", daemon=True)
@@ -304,8 +316,9 @@ class Broker:
         except ImportError:
             logger.error("The web proxy is missing: sessions have no web access")
             return
-        sockets = [self._bind(gate / Path(PROXY_SOCKET).name)]
-        if self.camofox is not None:
+        # Without Unix sockets the proxy's port, which is always there then, is the only way to it.
+        sockets = [] if local_socket.WINDOWS else [self._bind(gate / Path(PROXY_SOCKET).name)]
+        if self.camofox is not None and not local_socket.WINDOWS:
             sockets.append(self._bind(private_directory(self.camofox) / Path(PROXY_SOCKET).name))
         if self.proxy_port is not None:
             sockets.append(_loopback_listener(self.proxy_port))
@@ -324,9 +337,10 @@ class Broker:
         """Replaced as a whole: the browser's gate reads it for every connection, and it outlives this process."""
         stage = path.with_suffix(".new")
         stage.unlink(missing_ok=True)
-        with open(os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w", encoding="ascii") as file:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | folder_files.O_NOFOLLOW
+        with open(folder_files.open(stage, flags, 0o600), "w", encoding="ascii") as file:
             json.dump({"token": self._camofox_token, "port": self.proxy_port}, file)
-        stage.replace(path)
+        folder_files.replace(stage, path)
         self._paths.append(path)
 
     def stop(self) -> None:
@@ -595,8 +609,8 @@ class Broker:
     def _control_connection(self, connection: Connection) -> None:
         from hermes_cli.gateway_runtime_discovery import socket_peer_uid
 
-        uid, own = socket_peer_uid(connection.sock), os.getuid()  # windows-footgun: ok — Unix sockets only
-        if uid is not None and uid not in (0, own):  # root is the supervisor of an installed OMA
+        uid = socket_peer_uid(connection.sock)  # None on Windows, where the key below decides
+        if uid is not None and uid not in (0, os.getuid()):  # root is the supervisor of an installed OMA
             raise HttpError(403, "Only OMA itself may use this socket.")
         with self._lock:
             if self._control >= CONTROL_CONNECTIONS:
@@ -604,6 +618,8 @@ class Broker:
             self._control += 1
         try:
             head = connection.read_head()
+            if not local_socket.allowed(head.headers, self._control_key):
+                raise HttpError(403, "Only OMA itself may use this socket.")
             body = connection.read_body(head, MAX_CONTROL)
             status, answer = self._control_answer(head, body, _peer_pid(connection.sock))
         finally:
@@ -710,10 +726,13 @@ def serve(environment: Mapping[str, str] = os.environ) -> None:
     if not os.path.isabs(directory):
         raise BrokerError(f"{ENV_RUN_DIR} must name the broker's private folder.")
     os.umask(0o077)
-    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    wanted = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
-    if soft != resource.RLIM_INFINITY and soft < wanted:
-        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+    if not local_socket.WINDOWS:  # it has no such limit
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        wanted = 8192 if hard == resource.RLIM_INFINITY else min(8192, hard)
+        if soft != resource.RLIM_INFINITY and soft < wanted:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
     done = Flag()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: done.set())
@@ -723,7 +742,10 @@ def serve(environment: Mapping[str, str] = os.environ) -> None:
     broker.start()
     logger.info("The broker is ready in %s", directory)
     try:
-        while not done.wait(SWEEP_SECONDS):
-            broker.sweep()
+        sweep_at = time.monotonic() + SWEEP_SECONDS
+        while not done.wait(max(0.0, min(LOOK_SECONDS, sweep_at - time.monotonic()))):
+            if time.monotonic() >= sweep_at:
+                broker.sweep()
+                sweep_at = time.monotonic() + SWEEP_SECONDS
     finally:
         broker.stop()

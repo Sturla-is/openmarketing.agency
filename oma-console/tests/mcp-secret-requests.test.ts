@@ -38,6 +38,7 @@ const COMPOSIO_URL = "https://connect.composio.dev/mcp";
 const blank = { provider: "openrouter", modelId: "old/model", baseUrl: "", reasoningEffort: "", speed: "" };
 let models = { revision: hex("1"), default: { ...blank }, maintenance: { ...blank }, composioUrl: "", hasComposioKey: false };
 let failSync = false;
+let keysProblem: { code: string; message: string } | null = null;
 const bodies: Array<{ path: string; body: Record<string, unknown> }> = [];
 const agent = createServer(async (request, response) => {
   let text = "";
@@ -61,6 +62,7 @@ const agent = createServer(async (request, response) => {
   }
   if (path === "/workspace/agents/default/sync") return failSync ? json({ message: "Could not sync the agent." }, 422) : json({ id: "default", revision: hex("d") });
   if (path === "/workspace/agents/maintenance/sync") return json({ id: "maintenance", revision: hex("e") });
+  if (path === "/workspace/onboarding/ready") return json({ problem: keysProblem });
   return json({ message: "Not found" }, 404);
 });
 
@@ -158,7 +160,15 @@ test("a failed sync can be retried on the same link, but settings changed elsewh
   assert.equal(readSecretRequest(ownerId, id)?.status, "pending");
   assert.ok(!setupComplete());
   failSync = false;
+  // Saved, but the provider refused the key or nobody answered: the setup stays open.
+  for (const code of ["model", "unchecked"]) {
+    keysProblem = { code, message: "Not confirmed." };
+    assert.equal((await submitSecretRequest(ownerId, id, { model: MODEL_KEY, composio: COMPOSIO_KEY })).error, "Not confirmed.");
+    assert.ok(!setupComplete());
+  }
+  keysProblem = null;
   assert.equal((await submitSecretRequest(ownerId, id, { model: MODEL_KEY, composio: COMPOSIO_KEY })).error, undefined);
+  assert.ok(setupComplete());
 
   models = { ...models, revision: hex("1") };
   getDb().prepare("UPDATE users SET agent_setup_complete = 0").run();

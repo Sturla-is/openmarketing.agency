@@ -348,9 +348,9 @@ def test_status_gives_the_saved_url_and_each_blocked_cards_own_reason(board):
 
 @pytest.mark.platforms("posix")
 def test_workspace_starts_a_real_board_and_confirms_only_after_research(tmp_path, monkeypatch, workspace_onboarding):
-    from hermes_cli.oma_workspace import onboarding
+    from hermes_cli.oma_workspace import onboarding, onboarding_ready
 
-    monkeypatch.setattr(onboarding, "project_python", lambda _root: Path(sys.executable))
+    monkeypatch.setattr(onboarding, "project_command", lambda *args: [sys.executable, *args])
     install_oma_starters(tmp_path)
     script = Path(json.loads(skill_view("oma/oma-onboarding"))["skill_dir"]) / "scripts/board.py"
     checkout = Path(__file__).resolve().parents[2]
@@ -377,6 +377,9 @@ def test_workspace_starts_a_real_board_and_confirms_only_after_research(tmp_path
     assert request()["state"] == "missing"
     assert request("/start", {"url": "file:///etc/passwd"}, status=422)["message"]
     link = {"url": "https://brand.example/"}
+    assert request("/start", link, status=422)["message"], "nobody entered a key yet"
+    assert run(*board, "status", home)["cards"] == []
+    monkeypatch.setattr(onboarding_ready, "require", lambda _home: None)
     started = request("/start", link)
     cards = {card["key"]: card for card in run(*board, "status", home)["cards"]}
     saved = {task["id"]: task for task in run(str(launcher), "kanban", "--board", "oma-onboarding", "list", "--json")}

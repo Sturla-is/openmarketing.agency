@@ -30,6 +30,7 @@ import sys
 from secrets import token_hex
 from typing import BinaryIO
 
+from hermes_cli.oma_files import files as folder_files
 from hermes_constants import get_default_hermes_root, get_hermes_home
 from utils.files import atomic_write_text
 
@@ -212,15 +213,15 @@ def _open_preview_file(root: Path, campaign: str, name: str, version: int, path:
         raise missing
     if parts == [META]:
         raise missing
-    flags = os.O_RDONLY | os.O_NOFOLLOW
+    flags = os.O_RDONLY | folder_files.O_NOFOLLOW
     fds = []
     try:
-        fd = os.open(root / "previews", flags | os.O_DIRECTORY)
+        fd = folder_files.open(root / "previews", flags | folder_files.O_DIRECTORY)
         fds.append(fd)
         for part in [campaign, name, f"v{version}", *parts[:-1]]:
-            fd = os.open(part, flags | os.O_DIRECTORY, dir_fd=fd)
+            fd = folder_files.open(part, flags | folder_files.O_DIRECTORY, dir_fd=fd)
             fds.append(fd)
-        file_fd = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=fd)
+        file_fd = folder_files.open(parts[-1], flags | folder_files.O_NONBLOCK, dir_fd=fd)
         with os.fdopen(file_fd, "rb") as handle:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_SIZE:

@@ -26,7 +26,7 @@ const db = getDb();
 const requests: {
   path: string | undefined; method: string | undefined; url: string; description?: string; files?: string[]; saved: boolean;
 }[] = [];
-let responseStatus = 200;
+let responseStatus = 200, refusal: object = { message: "Workspace unavailable" };
 let board: object = { state: "ready" };
 const server = createServer(async (request, response) => {
   const parts: Buffer[] = [];
@@ -37,7 +37,7 @@ const server = createServer(async (request, response) => {
     saved: Boolean(db.prepare("SELECT 1 FROM users WHERE json_extract(onboarding_state, '$.delivery.turnId') IS NOT NULL").get()),
   });
   response.writeHead(responseStatus, { "Content-Type": "application/json" });
-  response.end(JSON.stringify(responseStatus === 200 ? board : { message: "Workspace unavailable" }));
+  response.end(JSON.stringify(responseStatus === 200 ? board : refusal));
 });
 
 before(async () => {
@@ -133,6 +133,20 @@ test("saves the project first and retries the same board after a lost delivery",
   skipOnboarding(id);
   assert.deepEqual(readProjectSetup(id)?.agent, { status: "skipped", history: [] });
   assert.equal(readProjectSetup(id)?.delivery?.boardStarted, true);
+});
+
+test("a refused key says which one, and starts nothing", async () => {
+  const id = "refused-key", message = "Composio didn’t accept the API key. Check the key, then try again.";
+  db.prepare("INSERT INTO users (id, email, hashed_password) VALUES (?, ?, ?)").run(id, "refused@example.test", "fixture-hash");
+  const setup = { status: "done" as const, websiteUrl: "https://example.com/", githubUrl: null };
+  responseStatus = 422;
+  refusal = { message, code: "not_ready_composio" };
+  assert.deepEqual(await sendProjectSetup(id, setup), { ok: false, status: 422, code: "not_ready_composio", error: message });
+  assert.equal(isProjectSetupComplete(readProjectSetup(id)), false);
+  assert.deepEqual(await retrySavedProjectSetup(id), { error: message, code: "not_ready_composio" });
+  responseStatus = 200;
+  assert.deepEqual(await retrySavedProjectSetup(id), {}, "with a key that works it goes on from the saved link");
+  requests.length = 0;
 });
 
 test("a mistyped link can be corrected until its board has started", async () => {

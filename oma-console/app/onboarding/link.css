@@ -104,6 +104,7 @@
   line-height: 1.5;
 }
 .flow-start-error { color: var(--negative); font-weight: 600; }
+.flow-start-leave { margin-top: 14px; }
 
 /* Files about the business: a paperclip at the start of the field, and a chip per file under it. */
 .flow-attach {

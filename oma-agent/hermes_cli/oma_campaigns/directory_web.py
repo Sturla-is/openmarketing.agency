@@ -10,7 +10,6 @@ any IMAP inbox saved with ``directory-imap``).
 from contextlib import contextmanager
 from dataclasses import replace
 from email.utils import getaddresses
-import fcntl
 from html import unescape
 import json
 import logging
@@ -24,6 +23,7 @@ from time import time
 from urllib.parse import urlsplit
 
 from agent.vault_store import normalize_origin
+from hermes_cli.oma_files import fcntl, files
 
 from . import directory_vault as vault
 from .directory_catalog import excluded, get_directory, load_catalog
@@ -150,13 +150,13 @@ def _store(home: Path) -> Path:
 @contextmanager
 def _locked_accounts(home: Path):
     path = _store(home)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fd = files.open(path, os.O_RDWR | os.O_CREAT | files.O_NOFOLLOW, 0o600)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077):
             raise OSError("Directory account storage must be a private file.")
         fcntl.flock(fd, fcntl.LOCK_EX)
-        raw = os.pread(fd, _MAX_ACCOUNTS_BYTES + 1, 0)
+        raw = files.pread(fd, _MAX_ACCOUNTS_BYTES + 1, 0)
         if len(raw) > _MAX_ACCOUNTS_BYTES:
             raise OSError("Directory account storage is too large.")
         accounts = json.loads(raw) if raw.strip() else {}
@@ -173,7 +173,7 @@ def _locked_accounts(home: Path):
 def _save_accounts(fd: int, accounts: dict) -> None:
     data = json.dumps(accounts, sort_keys=True).encode()
     # Spaces over the rest of the old version, then the cut: a stop in between leaves a file that still reads.
-    os.pwrite(fd, data.ljust(os.fstat(fd).st_size), 0)
+    files.pwrite(fd, data.ljust(os.fstat(fd).st_size), 0)
     os.ftruncate(fd, len(data))
     os.fsync(fd)
 
@@ -590,7 +590,7 @@ def _image_dir(home: Path) -> Path:
 def _save_image(home: Path, data: bytes, kind: str) -> str:
     suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}.get(kind, ".img")
     path = _image_dir(home) / (secrets.token_hex(8) + suffix)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = files.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | files.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as stream:
         stream.write(data)
     return str(path)

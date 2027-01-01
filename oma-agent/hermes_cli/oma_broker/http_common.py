@@ -131,6 +131,8 @@ class Connection:
     def left(self) -> bool:
         """Whether the caller closed the connection, or sent something after its request."""
         try:
+            if not hasattr(select, "poll"):  # Windows, where `select` takes a socket of any number
+                return bool(select.select([self.sock], [], [], 0)[0])
             look = select.poll()
             look.register(self.sock, select.POLLIN)
             return bool(look.poll(0))

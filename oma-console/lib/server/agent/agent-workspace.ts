@@ -6,7 +6,7 @@ import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 // Relative: the owner bootstrap compiles this file for plain Node, without the `@/` alias.
-import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
+import { catalogError, modelCatalog, shownModels, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
 import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
 import { toolGroups } from "../../campaigns/tool-groups";
@@ -263,7 +263,8 @@ const standaloneModels = z.object({
   composioUrl: z.string().default(""), hasComposioKey: z.boolean().default(false),
 });
 export type StandaloneModels = z.infer<typeof standaloneModels>;
-export type StandaloneModelResult = { models?: StandaloneModels; error?: string };
+/** `unconfirmed`: the settings and keys are saved, but the model or Composio gave no yes. */
+export type StandaloneModelResult = { models?: StandaloneModels; error?: string; unconfirmed?: true };
 
 /** This installation's Hermes providers and models; undefined when the agent predates the catalog.
  *  `refresh` has the agent rediscover models live instead of serving its cache. */
@@ -430,7 +431,8 @@ export async function workspaceRequest(
   // Applying a brand rebuilds the WordPress theme and imports its logo through the host app manager.
   const timeout = path === "/workspace/apps/wordpress/brand" && method === "POST" ? 320_000
     : path.endsWith("/deploy") ? 130_000 : method === "POST" || /\/(lifecycle|mode)$/.test(path) ? 70_000
-    : path === "/workspace/agents/model-catalog?refresh=1" ? 60_000
+    // The check asks the model for a word, and a model on the owner's computer first has to load.
+    : path === "/workspace/agents/model-catalog?refresh=1" || path === "/workspace/onboarding/ready" ? 60_000
     // Saving a channel waits while the gateway connects it (up to 10 s), so the answer already says Connected.
     : path.endsWith("/tool-connections") || path.endsWith("/tool-sign-in") || path === "/workspace/agents/model-catalog"
       || (path === "/workspace/channels" && method === "PUT") ? 25_000 : 6_000;
@@ -640,11 +642,30 @@ export async function prepareStandaloneModel(input: unknown, { requireComposio =
   return { update: checked.update, catalog };
 }
 
+/** What keeps the agents' keys from working, in words for the owner. Nothing counts as working but the agent's own yes. */
+export async function agentKeysProblem(): Promise<string | undefined> {
+  try {
+    const { problem } = z.object({ problem: z.object({ code: z.string(), message: z.string() }).nullable() })
+      .parse(await workspaceRequest("/workspace/onboarding/ready"));
+    // No key puts right that agents can't run commands here, so the owner passes this screen and hears it when onboarding starts.
+    return problem && problem.code !== "commands" ? problem.message : undefined;
+  } catch (error) {
+    return error instanceof WorkspaceRequestError && error.status === 404
+      ? "This version of oma-agent can’t check your keys. Update OMA, then try again."
+      : "OMA couldn’t check your keys, so it can’t go on yet. Try again.";
+  }
+}
+
+/** Whether oma-agent refused to start onboarding because a key doesn't work, by the code beside its message. */
+export const keysRefused = (code: string | undefined) => code === "not_ready_model" || code === "not_ready_composio";
+
 /**
  * Save the shared model, pass the key only to the two sync calls, and confirm both profiles. `hostKeys` tells the agent
  * the hosting service supplies the keys, so it doesn't ask the owner to look after Composio either.
+ * `tryKeys` then asks the model and Composio whether they accept the keys: a saved key isn't a working one.
+ * `shown` (`shownModels`) is what the owner saw when they chose: as long as that is what's saved, a newer file is no conflict.
  */
-export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean } = {}): Promise<StandaloneModelResult> {
+export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean; tryKeys?: boolean; shown?: string } = {}): Promise<StandaloneModelResult> {
   const checked = await prepareStandaloneModel(input, { requireComposio: options.requireComposio });
   if (!checked.update) return { error: checked.error };
   const { catalog } = checked;
@@ -653,11 +674,19 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
   }
   const { modelKey, composioKey, composioUrl, composioHeader: header, ...settings } = checked.update;
   try {
-    const { revisions } = standaloneRevisions.parse(await workspaceRequest("/workspace/agents/model", {
-      ...settings, ...(composioUrl ? { composioUrl } : {}),
+    const save = (revision: string) => workspaceRequest("/workspace/agents/model", {
+      ...settings, revision, ...(composioUrl ? { composioUrl } : {}),
       ...(modelKey ? { setModelKey: true } : {}), ...(header ? { setComposioKey: header } : {}),
       ...(options.hostKeys ? { hostKeys: true } : {}),
-    }, "POST"));
+    }, "POST");
+    const { revisions } = standaloneRevisions.parse(await save(settings.revision).catch(async (error) => {
+      // In its first minutes oma-agent installs its plugins and notes each in the same file. That is no reason to ask for both
+      // keys again, but a model that somebody chose meanwhile is.
+      const latest = options.shown && error instanceof WorkspaceRequestError && error.status === 409
+        ? (await loadAgentWorkspace()).records?.standaloneModels : undefined;
+      if (!latest || latest.revision === settings.revision || shownModels(latest) !== options.shown) throw error;
+      return save(latest.revision);
+    }));
     for (const id of standaloneIds) {
       // Only the default agent gets the Composio MCP server and its key.
       const env = {
@@ -680,7 +709,8 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
       || models[id].reasoningEffort !== reasoningEffort || (savedSpeed !== undefined && (models[id].speed ?? "") !== savedSpeed))) {
       return { models, error: "Couldn’t confirm the saved settings on both agents. Reload their settings and retry." };
     }
-    return { models };
+    const problem = options.tryKeys ? await agentKeysProblem() : undefined;
+    return problem ? { models, error: problem, unconfirmed: true } : { models };
   } catch (error) {
     const { records } = await loadAgentWorkspace();
     return {

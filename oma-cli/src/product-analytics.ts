@@ -13,10 +13,11 @@
 //
 // Events never carry content: no brand text, prompts, URLs, paths, hostnames, emails or error messages.
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { writeJson } from './app-manager/core/fs';
+import { currentUser, onlyOwnerWrites, openReal } from './file-access';
 import type { AppChange } from './host-app-manager';
 import type { IncidentChange } from './incidents';
 
@@ -66,7 +67,7 @@ export function posthogTarget(env: Record<string, string | undefined> = process.
 
 function directoryOwner(oma: string) {
   const info = lstatSync(oma, { throwIfNoEntry: false });
-  if (!info?.isDirectory() || info.mode & 0o022) throw new Error('The analytics setting requires a private .oma directory.');
+  if (!info?.isDirectory() || !onlyOwnerWrites(info)) throw new Error('The analytics setting requires a private .oma directory.');
   return info.uid;
 }
 
@@ -75,14 +76,14 @@ function directoryOwner(oma: string) {
 export function readAnalyticsSetting(oma: string): AnalyticsSetting | null {
   const owner = directoryOwner(oma);
   let fd: number;
-  try { fd = openSync(join(oma, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  try { fd = openReal(join(oma, name), constants.O_RDONLY); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw new Error('Cannot open the analytics setting.');
   }
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.uid !== owner || info.nlink !== 1 || info.mode & 0o022 || info.size > 1024) {
+    if (!info.isFile() || info.uid !== owner || info.nlink !== 1 || !onlyOwnerWrites(info) || info.size > 1024) {
       throw new Error('Unsafe analytics setting.');
     }
     const data = Buffer.alloc(info.size + 1);
@@ -93,7 +94,7 @@ export function readAnalyticsSetting(oma: string): AnalyticsSetting | null {
 }
 
 function assertWriter(oma: string) {
-  if (directoryOwner(oma) !== process.geteuid?.()) throw new Error('Change the analytics setting as the owner of this OMA installation.');
+  if (directoryOwner(oma) !== currentUser()) throw new Error('Change the analytics setting as the owner of this OMA installation.');
 }
 
 async function save(oma: string, current: AnalyticsSetting | null, setting: AnalyticsSetting) {

@@ -11,11 +11,13 @@ import { Suspense } from "react";
 
 import { logoutAction } from "@/app/actions/auth";
 import { OmaLogo } from "@/components/shared/oma-logo";
-import { StandaloneModelSettings } from "@/components/settings/standalone-model-settings";
+import { AgentSetupForm } from "@/components/settings/standalone-model-settings";
 import { requireUser } from "@/lib/auth/dal";
 import { needsAgentSetup } from "@/lib/server/agent/agent-setup";
-import { loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import { agentKeysProblem, loadAgentWorkspace } from "@/lib/server/agent/agent-workspace";
+import { plain } from "@/lib/server/desktop/plain";
 import { isProjectSetupComplete, readProjectSetup } from "@/lib/server/onboarding/project-setup";
+import { isDesktop } from "@/lib/server/shared/desktop";
 
 import { CalmSea } from "../onboarding/calm-sea";
 import "../onboarding/flow.css";
@@ -23,7 +25,9 @@ import "./agent-setup.css";
 
 export const metadata: Metadata = { title: "Set up your agents" };
 
-async function AgentSetup() {
+type Search = Promise<{ keys?: string | string[] }>;
+
+async function AgentSetup({ searchParams }: { searchParams: Search }) {
   const user = await requireUser();
   if (!needsAgentSetup(user.id)) {
     redirect(isProjectSetupComplete(readProjectSetup(user.id)) ? "/home" : "/onboarding");
@@ -31,13 +35,18 @@ async function AgentSetup() {
   const { records, error } = await loadAgentWorkspace();
   if (!records?.standaloneModels) {
     return (
-      <p className="ds-warn" data-tone="bad" role="alert">{error ?? "Both agents must be available. Check that oma-agent is running and reload this page."}</p>
+      <p className="ds-warn" data-tone="bad" role="alert">{error ?? plain("Both agents must be available. Check that oma-agent is running and reload this page.")}</p>
     );
   }
-  return <StandaloneModelSettings setup models={records.standaloneModels} />;
+  // Onboarding sent the owner back here: it didn't start, because a key they saved doesn't work any more.
+  const problem = (await searchParams).keys === "refused" ? await agentKeysProblem() : undefined;
+  return <>
+    {problem && <p className="ds-warn" data-tone="bad" role="alert">{problem}</p>}
+    <AgentSetupForm models={records.standaloneModels} desktop={isDesktop()} />
+  </>;
 }
 
-export default function AgentSetupPage() {
+export default function AgentSetupPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="setup-entry">
       <CalmSea />
@@ -46,9 +55,10 @@ export default function AgentSetupPage() {
           <OmaLogo />
         </Link>
         <span aria-hidden="true" />
-        <form action={logoutAction} className="flow-bar-out">
+        {/* The app signs its owner in by itself, so there is nothing to sign out of. */}
+        {isDesktop() ? <span aria-hidden="true" /> : <form action={logoutAction} className="flow-bar-out">
           <button type="submit" className="flow-bar-link">Sign out</button>
-        </form>
+        </form>}
       </header>
       <main id="main-content" tabIndex={-1} className="setup-main">
         <header className="setup-head ds-rise">
@@ -56,7 +66,7 @@ export default function AgentSetupPage() {
           <p>Choose the model your agents think with, and connect Composio so they can reach your apps.</p>
         </header>
         <Suspense fallback={<div className="setup-skeleton ds-skeleton" role="status" aria-label="Loading agent settings" />}>
-          <AgentSetup />
+          <AgentSetup searchParams={searchParams} />
         </Suspense>
       </main>
     </div>
