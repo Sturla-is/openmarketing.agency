@@ -286,8 +286,11 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
     room = max(0, quota - len(new_today) - len(open_cards) + (len(badge_cards) if badges == "github" else 0))
     lists_today = sum(1 for did in open_cards | {names.get(i.get("directory"), i.get("directory")) for i in new_today}
                       if (directories.get(did) or {}).get("submits_by") == PULL_REQUEST)
-    list_picks = lists[:min(room, max(0, GITHUB_LISTS_A_DAY - lists_today))] if github else []
-    site_picks = plain[:room - len(list_picks)]
+    # While a badge batch is open, one place a day is kept for its listings, inside the same pace.
+    reserved = 1 if badges == "github" and badge_cards and quota > 1 else 0
+    pick_room = max(0, room - reserved)
+    list_picks = lists[:min(pick_room, max(0, GITHUB_LISTS_A_DAY - lists_today))] if github else []
+    site_picks = plain[:pick_room - len(list_picks)]
     picks = [brief(e) for e in [*site_picks, *list_picks]]
     left, lists_left = plain[len(site_picks):], lists[len(list_picks):]
 
@@ -324,8 +327,8 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
         "queue_left": len(left), "next": [brief(e) for e in left[:daily]],
         "in_flight": in_flight, "parked": parked, "stuck": stuck, "redraft": redraft,
         "badges": badges, "badge_batch": batch, "badge_left": len(badge), "badge_limit": badge_limit,
-        # Listings of a badge batch whose badges are live, saved as drafts today at the same pace as the others.
-        "badge_drafts_today": max(0, quota - len(new_today)),
+        # Listings of a badge batch whose badges are live, saved as drafts today, inside the day's pace.
+        "badge_drafts_today": room - len(picks),
         "github_lists": {"left": len(lists_left), "waiting_for": "GitHub" if lists and not github else None},
         "refill": {"needed": True, **search} if refill else {"needed": False, "ask": None},
         "review_existing": review if not catalog_left else [],

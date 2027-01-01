@@ -269,7 +269,10 @@ def reopen_badges(home: Path, campaign_id: str, *, route: str, limit: int) -> li
         records = load(home, campaign_id)
         waiting = [key for key, entry in records.items()
                    if entry.get("skipped") in ("badge_place", "badge_limit") and not entry.get("listed")]
-        for key in sorted(waiting, key=lambda key: -((get_directory(key) or {}).get("domain_rating") or 0)):
+        def rating(key: str) -> int:
+            return max((get_directory(name) or {}).get("domain_rating") or 0 for name in directory_names(key))
+
+        for key in sorted(waiting, key=rating, reverse=True):
             entry = records[key]
             if _badge_refused(records, key, entry.get("badge_place"), route, limit, given_up) is None:
                 records[key] = {name: value for name, value in entry.items() if name not in ("skipped", "detail")}

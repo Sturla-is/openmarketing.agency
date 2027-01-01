@@ -170,6 +170,13 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
              "served HTML (not the rendered page) and check the badge's link is there. When it isn't, finish with "
              "`error` \"Add the <directory> badge to <page> first: its code is on this listing's card\" and "
              "`next_step` `add_badge`, so the owner adds it and presses Try again; when it is, submit. ")
+    if badges == "batch":
+        # The listings play sends badges together, best directories first and up to the owner's limit (shortlist.py).
+        return (found + "Without `content.code`, look for this directory's badge on the site first, in the served HTML of its "
+                "\"Featured on\" page and its footer: when it is there, submit. When it is not, open no pull request for it: "
+                + record + "finish with `error` \"<directory> lists for free only with its badge on the site\" and "
+                "`next_step` `badge_only`. OMA adds it with the next badges, a few in each pull request, and lists the "
+                "product after that. ")
     if badges == "github":
         return (found + "Without `content.code`, " + record + "when the answer has `skipped`, finish with "
                 "`error` saying why and `next_step` `badge_only`. Otherwise go on here, whatever its `next` says about a form read: take the exact badge code, save the change that adds it to the "

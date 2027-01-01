@@ -119,7 +119,7 @@ def _github_list(url: str) -> dict:
     if not _REPOSITORY.fullmatch(repository) or repository.split("/")[1] in (".", "..") or (
             repository.split("/")[0].lower() in _GITHUB_PAGES):
         raise ValueError("Give the list's repository, such as https://github.com/owner/awesome-tools.")
-    return {"id": "github-" + re.sub(r"[^a-z0-9]+", "-", repository.lower()).strip("-"), "name": repository,
+    return {"id": "github-" + "--".join(re.sub(r"[^a-z0-9]+", "-", part).strip("-") for part in repository.lower().split("/")), "name": repository,
             "website": f"https://github.com/{repository}", "submits_by": PULL_REQUEST, "free_terms": {"nofollow": True}}
 
 

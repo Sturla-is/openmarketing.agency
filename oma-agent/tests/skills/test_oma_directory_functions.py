@@ -611,8 +611,10 @@ def test_badges_and_existing_listings_wait_only_for_the_catalogs_directories(tmp
 
     first = plan()
     assert len(first["picks"]) == 3 and first["badge_batch"]["ready"] and first["review_existing"]
-    # The badge cards wait for the owner's merge; the searches' directories keep their pace meanwhile.
-    assert len(plan("--queued", "delta", "--queued", "lima")["picks"]) == 3
+    assert first["badge_drafts_today"] == 0
+    # The badge cards wait for the owner's merge. Other listings go on, with one place a day kept for the badge ones.
+    opened = plan("--queued", "delta", "--queued", "lima")
+    assert (len(opened["picks"]), opened["badge_drafts_today"]) == (2, 1)
 
 
 def test_existing_listings_are_reviewed_once_whatever_their_niche(tmp_path):

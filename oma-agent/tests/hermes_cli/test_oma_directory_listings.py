@@ -2344,6 +2344,13 @@ def test_a_badge_card_goes_on_to_its_pull_request_unless_the_badge_is_refused():
         words = _badge_guidance("save-command", "tools", route)
         assert "when the answer has `skipped`" in words and "says to end the read" not in words
     assert "Otherwise go on here" in _badge_guidance("save-command", "tools", "github")
+    # In the listings play a card never opens a pull request of its own: the badges go together, up to the owner's limit.
+    connected = {"integrations": ["github"], "integration_connections": {"composio": {"source": "composio", "integrations": ["github"]}}}
+    assert publications._card_badges({**connected, "play": "directory-listings"}) == "batch"
+    assert publications._card_badges({**connected, "play": "product-hunt-launch"}) == "github"
+    assert publications._card_badges({"play": "directory-listings"}) == "wait"
+    batch = _badge_guidance("save-command", "tools", "batch")
+    assert "when it is there, submit" in batch and "`badge_only`" in batch and "save-command save" not in batch
 
 
 def test_searches_for_more_directories_are_kept_for_the_next_one(directory_campaign):
@@ -2367,9 +2374,9 @@ def test_a_github_list_is_a_directory_of_its_own_sent_as_a_pull_request(director
 
     one = directory_catalog.add_directory("https://github.com/Acme/Awesome-Tools/blob/main/README.md", domain_rating=96, cost="free")
     two = directory_catalog.add_directory("https://www.github.com/acme/awesome-saas.git", name="Awesome SaaS", cost="free")
-    assert (one["id"], one["name"]) == ("github-acme-awesome-tools", "Acme/Awesome-Tools")
+    assert (one["id"], one["name"]) == ("github-acme--awesome-tools", "Acme/Awesome-Tools")
     assert one["website"] == one["submission_url"] == "https://github.com/Acme/Awesome-Tools"
-    assert one["domain_rating"] is None and two["id"] == "github-acme-awesome-saas"
+    assert one["domain_rating"] is None and two["id"] == "github-acme--awesome-saas"
     for url in ("https://github.com/", "https://github.com/acme", "https://github.com/acme/..", "https://github.com/topics/awesome",
                 "https://github.com/orgs/acme/repositories"):
         with pytest.raises(ValueError, match="repository"):
