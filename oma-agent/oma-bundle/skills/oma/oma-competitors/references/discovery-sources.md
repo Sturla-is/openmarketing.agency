@@ -11,9 +11,9 @@ Stop adding new candidates at 30. Keep logging the sources you still run, becaus
 | 1 | `brand_site` | `web_extract` the brand's comparison, "vs", alternatives, integrations, and pricing pages, plus its sitemap | Any product the brand names as a rival or alternative (set `named_by_brand: true`) |
 | 2 | `serp_category` | `web_search` | `{term}`, `best {term}`, `{term} {market}` |
 | 3 | `serp_alternatives` | `web_search` | `{brand} alternatives`, `{brand} vs`, `{term} alternatives` |
-| 4 | `serp_ads` | `browser_exec` on a search results page | Advertisers shown as sponsored results for `{term}`. Record the domains. Mark `blocked` if a CAPTCHA appears |
+| 4 | `serp_ads` | Browser on a search results page | Advertisers shown as sponsored results for `{term}`. Record the domains. Mark `blocked` if a CAPTCHA appears |
 | 5 | `communities` | `web_search` scoped to reddit.com and news.ycombinator.com | `{term} recommendations`, `{term} vs`, `what do you use for {job}` |
-| 6 | `meta_ad_library` | `browser_exec` on facebook.com/ads/library, all ads, keyword search | `{term}`, with the country set to the brand's market or "All" |
+| 6 | `meta_ad_library` | Browser on facebook.com/ads/library, all ads, keyword search | `{term}`, with the country set to the brand's market or "All" |
 
 ## Extra sources by business type
 
@@ -24,7 +24,7 @@ Stop adding new candidates at 30. Keep logging the sources you still run, becaus
 | `open_source` | `github` | `web_search` scoped to github.com, or the GitHub topic pages | Topic pages and repos for `{term}`, plus awesome-lists containing `{term}` |
 | `open_source` | `alternativeto` | `web_search` scoped to alternativeto.net | `{brand}`, `{term}` |
 | `ecommerce` | `marketplaces` | `web_search` | `{term}` on Amazon, Etsy, Daraz or the main local marketplace for the market, plus the top storefront brands |
-| `ecommerce` | `tiktok_creative_center` | `browser_exec` on the TikTok Creative Center Top Ads | Industry and keyword closest to `{term}`. Mark `blocked` if a login is required |
+| `ecommerce` | `tiktok_creative_center` | Browser on the TikTok Creative Center Top Ads | Industry and keyword closest to `{term}`. Mark `blocked` if a login is required |
 | `ecommerce` | `shopping_serp` | `web_search` | `buy {term} {market}`, `{term} price {market}` |
 | `local` | `local_search` | `web_search` / maps results | `{term} near {city}`, `best {term} in {city}` |
 | `local` | `local_directories` | `web_search` | `{term} {city}` on the main local directories and review sites for the market |
