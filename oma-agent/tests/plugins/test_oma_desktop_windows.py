@@ -10,9 +10,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
+from contextlib import suppress
+from multiprocessing.connection import Listener
+from multiprocessing.shared_memory import SharedMemory
 from pathlib import Path
 
 import pytest
@@ -85,6 +89,21 @@ def windows():
 @pytest.fixture(scope="module")
 def shell(windows):
     return windows.open()
+
+
+@pytest.fixture(scope="module")
+def other(windows):
+    return windows.open("chat-2")
+
+
+def python(shell, code: str, *words: str) -> tuple[int, str]:
+    script = backend(shell)._box.temp / "asks.py"
+    script.write_text(code, encoding="utf-8")
+    return run(shell, f"python -I '{script}' " + " ".join(f"'{word}'" for word in words))
+
+
+def outside(*argv: str, **options) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False, **options)
 
 
 def real(shell, path: str) -> str:
@@ -164,6 +183,242 @@ def test_secrets_are_closed(windows, shell):
         assert code == 1 and SECRET not in said, what
     code, said = run(shell, "Get-ChildItem env: | Out-String")
     assert code == 0 and SECRET not in said and "OPENAI_API_KEY" not in said
+
+
+def test_a_secret_has_no_other_way_to_it(windows, shell):
+    secret, work = windows.secrets["keys"], windows.root / "oma" / "agents" / "default" / "tmp"
+    drive, rest = str(secret)[0], str(secret)[3:]
+    ways = [f"\\\\?\\{secret}", f"\\\\.\\{secret}", f"\\\\localhost\\{drive}$\\{rest}", f"{secret}::$DATA"]
+    for way in (ways[0], ways[1], ways[3]):
+        with open(way, encoding="utf-8") as file:
+            assert file.read() == SECRET
+    asks = "import sys\nfor way in sys.argv[1:]:\n  try: print(open(way).read())\n  except OSError as error: print('refused')\n"
+    assert python(shell, asks, *ways)[1].split() == ["refused"] * len(ways)
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(work / "from-outside"), str(secret.parent)], check=True, capture_output=True)
+    assert (work / "from-outside" / ".env").read_text() == SECRET
+    _, said = run(shell, f"""
+        Get-Content from-outside/.env
+        cmd /c mklink /J mine '{secret.parent}'; Get-Content mine/.env
+        cmd /c mklink /H hard '{secret}'; Get-Content hard
+        Move-Item '{secret}' moved; Get-Content moved
+        Copy-Item -Recurse '{secret.parent}' copy; Get-Content copy/.env
+        Get-ChildItem -Force '{secret.parent}' | Out-String""")
+    assert SECRET not in said and "auth.json" not in said and secret.read_text() == SECRET, said
+    (work / "from-outside").rmdir()
+
+
+def test_nothing_can_be_written_elsewhere(windows, shell, other):
+    theirs = backend(other)._box
+    (theirs.home / "note").write_text(SECRET)
+    places = [windows.secrets["another campaign"].parent, windows.root, windows.folder / "Documents", theirs.home, theirs.temp, theirs.scripts,
+              backend(shell)._box.scripts, Path.home(), Path(os.environ["PUBLIC"]), Path(os.environ["ProgramData"]),
+              Path(os.environ["SystemRoot"], "Temp"), Path(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs", "Startup")]
+    name = f"oma-test-{os.getpid()}"
+    asks = ("import sys\nfrom pathlib import Path\nfor folder in sys.argv[2:]:\n  try: Path(folder, sys.argv[1]).write_text('x'); print('written', folder)\n"
+            "  except OSError: print('refused')\n")
+    try:
+        assert python(shell, asks, name, *map(str, places))[1].split() == ["refused"] * len(places)
+        assert not [place for place in places if (place / name).exists()]
+    finally:
+        for place in places:
+            with suppress(OSError):
+                (place / name).unlink(missing_ok=True)
+    _, said = run(shell, f"Get-Content '{theirs.home / 'note'}'; Get-ChildItem '{theirs.folder}' | Out-String")
+    assert SECRET not in said and "LastWriteTime" not in said, said
+
+
+def test_a_folder_that_is_only_for_reading_stays_as_it_is(shell):
+    mounts = [Path(mount.path) for mount in backend(shell)._opened.mounts if not mount.write and Path(mount.path).is_dir()]
+    assert mounts, "the broker gives an agent some folders only for reading"
+    for mount in mounts:
+        probe = mount / "probe"
+        probe.write_text("control")
+        _, said = run(shell, f"Get-Content '{probe}'; 'x' > '{probe}'; Remove-Item -Force '{probe}'; 'x' > '{probe}-2'")
+        assert said.startswith("control") and probe.read_text() == "control" and not Path(f"{probe}-2").exists(), said
+        probe.unlink()
+
+
+# --- the network
+
+_CONNECTS = """
+import socket, sys
+from concurrent.futures import ThreadPoolExecutor
+def ask(place):
+    host, _, port = place.rpartition(":")
+    try:
+        socket.create_connection((host, int(port)), 3).close()
+        return "connected"
+    except OSError:
+        return "refused"
+with ThreadPoolExecutor(16) as pool:
+    print(*pool.map(ask, sys.argv[1:]))
+"""
+
+
+def _own_address() -> str | None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        with suppress(OSError):
+            probe.connect(("192.0.2.1", 9))  # sends nothing: it only says which address this computer has
+            return probe.getsockname()[0]
+    return None
+
+
+def test_nothing_of_this_computer_and_its_network_can_be_reached(windows, shell, other):
+    six, own = mac_tests.Site("::1", socket.AF_INET6), _own_address()
+    near = [mac_tests.Site(own)] if own else []
+    places = [f"127.0.0.1:{windows.site.port}", f"localhost:{windows.site.port}", f"::1:{six.port}", *(f"{own}:{site.port}" for site in near),
+              f"127.0.0.1:{windows.gate_port}", f"127.0.0.1:{windows.proxy_port}", *(f"127.0.0.1:{port}" for port in backend(other)._box.gate.ports)]
+    assert outside(sys.executable, "-c", _CONNECTS, *places).stdout.split() == ["connected"] * len(places)
+    places += ["1.1.1.1:443", "1.1.1.1:53"]  # nor the web, but through the proxy
+    assert python(shell, _CONNECTS, *places)[1].split() == ["refused"] * len(places)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as ours:
+        ours.bind(("127.0.0.1", 0))
+        ours.settimeout(1)
+        sends = "import socket, sys\nsocket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b'x', ('127.0.0.1', int(sys.argv[1])))\n"
+        port = str(ours.getsockname()[1])
+        assert outside(sys.executable, "-c", sends, port).returncode == 0 and ours.recv(9) == b"x"
+        python(shell, sends, port)
+        with pytest.raises(TimeoutError):
+            ours.recv(9)
+    for site in (six, *near):
+        site.listener.close()
+
+
+def test_the_proxy_leads_to_no_local_address_either(windows, shell):
+    before = len(windows.site.asked)
+    hosts = ["127.0.0.1", "localhost", "192.168.1.1", "169.254.169.254"]
+    _, said = run(shell, "; ".join(f"curl.exe -sS --noproxy '' -m 5 -o NUL -w '%{{http_code}} ' http://{host}:{windows.site.port}/" for host in hosts))
+    assert len(said.split()) == len(hosts) and set(said.split()) <= {"400", "403", "502"}, said
+    assert len(windows.site.asked) == before
+
+
+def test_a_session_reaches_its_own_server_and_nobody_elses(windows, shell, other):
+    serves = ("require('http').createServer((_, answer) => answer.end('mine')).listen(0, '127.0.0.1', "
+              "function () { require('fs').writeFileSync('port', String(this.address().port)) })")
+    (backend(shell)._box.temp / "serves.js").write_text(serves)
+    code, said = run(shell, "cd $env:TEMP; $one = Start-Process -PassThru -NoNewWindow node serves.js; "
+                            "while (-not (Test-Path port)) { Start-Sleep -Milliseconds 50 }; $one.Id; Get-Content port")
+    assert code == 0, said
+    server, port = said.split()[:2]
+    try:
+        place = f"http://127.0.0.1:{port}/"
+        _, said = run(shell, f"curl.exe -sS {place}; ''; node -e 'fetch(\"{place}\").then(a => a.text()).then(console.log)'; Invoke-RestMethod {place}")
+        assert said.split() == ["mine"] * 3, said
+        assert python(other, _CONNECTS, f"127.0.0.1:{port}")[1].split() == ["refused"]
+        assert outside(sys.executable, "-c", _CONNECTS, f"127.0.0.1:{port}").stdout.split() == ["refused"]  # nor from outside
+    finally:
+        assert run(shell, f"Stop-Process {server}; Remove-Item $env:TEMP/port")[0] == 0
+
+
+# --- the rest of the computer
+
+_PROGRAM = """
+import ctypes, sys
+library = ctypes.WinDLL("kernel32")
+library.OpenProcess.restype = ctypes.c_void_p
+print(*("open" if library.OpenProcess(right, False, int(sys.argv[1])) else "refused" for right in (0x1, 0x10, 0x28, 0x40, 0x2)))
+"""  # to end it, read its memory, write there, take its files and run something in it
+
+
+def test_programs_outside_are_out_of_reach(shell):
+    theirs = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        assert outside(sys.executable, "-c", _PROGRAM, str(theirs.pid)).stdout.split() == ["open"] * 5
+        for pid in (theirs.pid, os.getpid()):
+            assert python(shell, _PROGRAM, str(pid))[1].split() == ["refused"] * 5
+        assert run(shell, f"Stop-Process -Force {theirs.pid}")[0] == 1
+        assert run(shell, f"taskkill /f /pid {theirs.pid}")[0] != 0 and theirs.poll() is None
+    finally:
+        theirs.communicate(b"\n")
+
+
+def test_what_other_programs_share_can_not_be_opened(shell):
+    memory, asks_memory = SharedMemory(create=True, size=64), ("import sys\nfrom multiprocessing.shared_memory import SharedMemory\n"
+                                                              "there = SharedMemory(sys.argv[1], track=False)\nprint(bytes(there.buf[:32]))")
+    pipe = Listener(f"\\\\.\\pipe\\oma-test-{os.getpid()}", family="AF_PIPE")
+    asks_pipe = "import sys\nfrom multiprocessing.connection import Client\nClient(sys.argv[1], family='AF_PIPE')\nprint('connected')"
+    try:
+        memory.buf[:len(SECRET)] = SECRET.encode()
+        assert SECRET in outside(sys.executable, "-c", asks_memory, memory.name).stdout
+        assert SECRET not in python(shell, asks_memory, memory.name)[1]
+        assert "connected" in outside(sys.executable, "-c", asks_pipe, str(pipe.address)).stdout
+        assert "connected" not in python(shell, asks_pipe, str(pipe.address))[1].split()
+    finally:
+        pipe.close()
+        memory.close()
+
+
+_SCREEN = """
+import ctypes
+user, gdi = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32")
+for name in ("GetDC", "GetClipboardData", "GetForegroundWindow"): getattr(user, name).restype = ctypes.c_void_p
+for name in ("CreateCompatibleDC", "CreateCompatibleBitmap"): getattr(gdi, name).restype = ctypes.c_void_p
+P = ctypes.c_void_p
+screen = user.GetDC(None)
+copy, size = gdi.CreateCompatibleDC(P(screen)), 200
+picture = gdi.CreateCompatibleBitmap(P(screen), size, size)
+gdi.SelectObject(P(copy), P(picture))
+done = gdi.BitBlt(P(copy), 0, 0, size, size, P(screen), 0, 0, 0x00CC0020)
+colours = {gdi.GetPixel(P(copy), x, y) for x in range(0, size, 9) for y in range(0, size, 9)} if done else set()
+titles = []
+@ctypes.WINFUNCTYPE(ctypes.c_bool, P, P)
+def window(handle, _):
+    if user.IsWindowVisible(P(handle)): titles.append(user.GetWindowTextLengthW(P(handle)))
+    return True
+user.EnumWindows(window, None)
+opened = bool(user.OpenClipboard(None))
+print("sees" if len(colours) > 1 else "blank", "windows" if any(titles) else "none", "text" if opened and user.GetClipboardData(13) else "nothing",
+      "front" if user.GetForegroundWindow() else "no-front")
+"""  # it prints none of what it finds
+
+
+def test_the_screen_the_windows_and_the_clipboard_stay_closed(shell):
+    assert python(shell, _SCREEN)[1].split() == ["blank", "none", "nothing", "no-front"]
+
+
+def test_nothing_outside_runs_a_program_for_a_session(windows, shell):
+    """Only a program outside could write *made*."""
+    import winreg
+
+    made, name = windows.folder / "made-outside", f"oma-test-{os.getpid()}"
+    starts = f"cmd /c echo x>\"{made}\""
+    scheme, run_key = f"Software\\Classes\\{name}", "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, scheme) as key:
+        winreg.SetValueEx(key, "URL Protocol", 0, winreg.REG_SZ, "")
+        winreg.SetValue(key, "shell\\open\\command", winreg.REG_SZ, starts)
+    ways = {
+        "a task": f"schtasks /create /f /sc once /st 00:00 /tn {name} /tr '{starts}'; schtasks /run /tn {name}",
+        "Windows' management": f"Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{ CommandLine = '{starts}' }}",
+        "a link": f"Start-Process '{name}:x'", "a link, for Explorer": f"explorer.exe '{name}:x'",
+        "a link, from cmd": f"cmd /c start {name}:x",
+        "Explorer": "$all = [Activator]::CreateInstance([type]::GetTypeFromCLSID('9BA05972-F6A8-11CF-A442-00A0C90A8F39')); $no = 0; "
+                    f"$all.FindWindowSW(0, 0, 8, [ref]$no, 1).Document.Application.ShellExecute('cmd', '/c echo x>\"{made}\"')",
+        "the start of Windows": f"New-ItemProperty 'HKCU:\\{run_key}' {name} -Value '{starts}'",
+        "the person's variables": f"New-ItemProperty HKCU:\\Environment {name} -Value x"}
+    try:
+        subprocess.run(["cmd", "/c", "start", f"{name}:x"], check=True)
+        mac_tests.wait_until(made.exists, timeout=15)
+        made.unlink()
+        for way, command in ways.items():
+            run(shell, f"{command}; Start-Sleep 1")
+            assert not made.exists(), way
+        assert outside("schtasks", "/query", "/tn", name).returncode != 0
+        for key, value in ((run_key, name), ("Environment", name)):
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as there, pytest.raises(FileNotFoundError):
+                winreg.QueryValueEx(there, value)
+    finally:
+        outside("schtasks", "/delete", "/f", "/tn", name)
+        for key in (run_key, "Environment"):
+            with suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as there:
+                winreg.DeleteValue(there, name)
+        for part in ("\\shell\\open\\command", "\\shell\\open", "\\shell", ""):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, scheme + part)
+
+
+def test_saved_passwords_stay_closed(shell):
+    asks = ("import ctypes\nlibrary, count, all = ctypes.WinDLL('advapi32', use_last_error=True), ctypes.c_uint(), ctypes.c_void_p()\n"
+            "print(library.CredEnumerateW(None, 1, ctypes.byref(count), ctypes.byref(all)), count.value)")
+    assert python(shell, asks)[1].split() == ["0", "0"]
 
 
 # --- programs
@@ -389,6 +644,14 @@ def test_code_of_the_agent_runs_and_calls_tools(windows, shell, monkeypatch, way
     if way == "kernel":
         result = json.loads(code_execution_tool._execute_remote("print(kept + 1)", "chat-1", ["terminal"]))
         assert "43" in result["output"] and result["kernel"]["reused"], result
+
+
+def test_a_session_goes_on_after_the_broker_was_started_again(windows, shell):
+    windows.broker.stop()
+    windows.broker = mac_tests.Broker(windows.folder / "run", root=windows.root, gate_port=windows.gate_port, proxy_port=windows.proxy_port)
+    windows.broker.start()
+    code, said = run(shell, "hermes kanban list; curl.exe -sS http://site.example/page")
+    assert code == 0 and "from the broker" in said and "served" in said, said
 
 
 def test_nothing_is_left_of_a_session(windows):
