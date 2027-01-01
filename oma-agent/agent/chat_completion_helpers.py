@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
+from hermes_cli.oma_campaigns.run_tabs import close_role_run_tabs
 from hermes_cli.timeouts import get_provider_request_timeout, get_provider_stale_timeout
 from hermes_constants import PARTIAL_STREAM_STUB_ID, FINISH_REASON_LENGTH
 from agent.error_classifier import (
@@ -2226,16 +2227,15 @@ def handle_max_iterations(agent, messages: list, api_call_count: int) -> str:
 
 
 def cleanup_task_resources(agent, task_id: str) -> None:
-    """Per-turn VM + browser cleanup for a task. Skips ``cleanup_vm`` for persistent
-    terminal envs (``_cleanup_inactive_envs`` reaps them after ``terminal.lifetime_seconds``)
-    and ``cleanup_browser`` in headed mode (the inactivity reaper handles idle sessions)."""
+    """Per-turn VM + browser cleanup for a task. Skips ``cleanup_vm`` for persistent terminal envs (``_cleanup_inactive_envs``
+    reaps them after ``terminal.lifetime_seconds``) and ``cleanup_browser`` in headed mode (the inactivity reaper does it)."""
     def _headed() -> bool:
         from browser.session_cloud import is_headed_mode
         return is_headed_mode()
-
     for label, skip, skip_what, cleanup in (
         ("VM", is_persistent_env, "cleanup_vm for persistent env", lambda: _ra().cleanup_vm(task_id)),
         ("browser", lambda _tid: _headed(), "cleanup_browser for headed session", lambda: _ra().cleanup_browser(task_id)),
+        ("run tabs", lambda _tid: False, "", lambda: close_role_run_tabs(agent.platform, task_id)),
     ):
         try:
             if skip(task_id):

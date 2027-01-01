@@ -9,11 +9,13 @@ import { ArrowRight, Bot, ClipboardList, Info, Link2 } from "lucide-react";
 import type { changeCampaignRunAction } from "@/app/actions/workspace";
 import { campaignWord } from "@/app/onboarding/campaign-look";
 import { Cushion, agents as mascots, teamAgents, type HarborTone } from "@/components/design-system";
+import { useStartChat } from "@/components/chat/ask-oma";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SearchField } from "@/components/shared/search-field";
 import { useDesktopMode, usePlainWords } from "@/components/shell/desktop-mode";
 import { StillStarting } from "@/components/shell/still-starting";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
+import { newCampaignPath, newCampaignTopic } from "@/lib/campaigns/new-campaign";
 import { campaignSetupPath } from "@/lib/shared/console-links";
 import { platformName, platformTile } from "@/lib/brand/platform-look";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
@@ -60,7 +62,6 @@ const draftText: Record<Draft, string> = {
 /** Pauses or resumes a campaign: the server action, passed down by the page. */
 type ChangeRun = typeof changeCampaignRunAction;
 
-const newCampaign = "/campaigns?chat=new";
 /** The lifecycle labels of a campaign that can't run yet. */
 const unready = ["Idea", "Being set up", "Setup incomplete"];
 
@@ -73,6 +74,13 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
   changeRun?: ChangeRun;
 }) {
   const desktop = useDesktopMode();
+  const startChat = useStartChat();
+  /** Opens the chat at once; the link alone would wait for the page, and do nothing where the address has a new chat already. */
+  function begin(event: { preventDefault: () => void }) {
+    if (!startChat) return;
+    event.preventDefault();
+    startChat(newCampaignPath, newCampaignTopic);
+  }
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const progress = useOnboardingProgress(Boolean(onboarding));
@@ -98,7 +106,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
           <h1><OmaIcon name="railCampaigns" />Campaigns</h1>
           <p>See what’s running, explore campaign ideas, or start your own with OMA.</p>
         </div>
-        <Link className="camp-new-button" href={newCampaign} scroll={false}><OmaIcon name="plus" />New campaign</Link>
+        <Link className="camp-new-button" href={newCampaignPath} scroll={false} onNavigate={begin}><OmaIcon name="plus" />New campaign</Link>
       </header>
 
       {setup && <ProjectSetup needsRetry={setup.needsRetry} />}
@@ -124,7 +132,7 @@ export function CampaignLibrary({ setup, onboarding, error, saved, changeRun }: 
               <CampaignCard key={campaign.id} campaign={campaign} changeRun={changeRun}
                 draft={draftOf(campaign, drafts)} />
             ))}
-            {saved.length === 0 && <Link href={newCampaign} scroll={false} className="camp-new">
+            {saved.length === 0 && <Link href={newCampaignPath} scroll={false} onNavigate={begin} className="camp-new">
               <span className="camp-new-icon"><OmaIcon name="plus" /></span>
               <span className="camp-new-label">New campaign</span>
               <span className="camp-new-hint">Tell Orca the goal. The agents plan the rest.</span>

@@ -2068,7 +2068,7 @@ def test_product_social_videos_come_from_a_role_that_can_make_them_and_reads_no_
     assert {"terminal", "vision", "integrations"} <= set(maker["toolsets"]) and maker["untrusted_input"] is False
     assert not maker.get("reads") and not {"web", "browser"} & set(maker["toolsets"])
     rules = (folder / "rules.md").read_text(encoding="utf-8")
-    assert "uses connected apps for the video tool only" in rules and "Uses connected apps for the video tool only" in maker["does"]
+    assert "uses connected apps for the video and picture tool only" in rules and "Uses connected apps for the video and picture tool only" in maker["does"]
     readers = [role for role in roles.values() if role.get("reads")]
     assert writer in readers and all("terminal" not in role["toolsets"] for role in readers)
     assert {"short-form-video-script", "reels-script"} <= set(writer["skills"]) and "vision" in writer["toolsets"]
@@ -2343,6 +2343,59 @@ def test_a_research_level_costs_no_more_in_a_month_than_the_owner_was_told(name)
         assert float(re.search(r"\$([\d.]+) \(", row)[1]) == price
 
 
+def _product_social():
+    import hermes_yaml as yaml
+
+    skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills/oma"
+    folder = skills / "oma-campaigns/plays/product-social"
+    play = yaml.safe_load((folder / "play.yaml").read_text(encoding="utf-8"))
+    rules = (folder / "rules.md").read_text(encoding="utf-8")
+    return skills, play, rules
+
+
+def test_product_social_still_posts_start_from_the_scouts_list_and_fit_the_research_money():
+    """Videos and posts have their own part of the list, the scout has the skill for each, and what both may spend in
+    one run stays inside the play's limits, so the prices in the setup question stay true."""
+    skills, play, rules = _product_social()
+    references = skills / "oma-campaigns/references"
+    guide = (references / "post-scouting.md").read_text(encoding="utf-8")
+    scout = next(role for role in play["roster"] if role["role"] == "scout")
+    assert "oma-post-research" in scout["skills"] and "`oma-post-research`" in guide
+    assert (skills / "oma-post-research/SKILL.md").is_file()
+    part = re.search(r"(?m)^## (Posts: use)$", guide)[1]
+    posts = rules.split("\n## Posts from trends\n")[1].split("\n## ")[0]
+    assert f'"{part}"' in posts and "**Still none:**" in posts
+    # The same words head the rows in both tables of sums: the guide's own, for videos and for posts.
+    sums = {name: [float(amount) for amount in re.findall(r"--budget (\d\.\d+)", row)]
+            for name, row in re.findall(r"(?m)^\| (Videos|Posts) \|(.*)$", guide)}
+    creator_reads = 2 * 0.005  # "For creator-style videos": at most 2 in a scan, out of the videos' share
+    first, scan = (play["limits"][f"max_trend_usd_{name}"] for name in ("first_research", "per_scan"))
+    assert sums["Videos"][0] + sums["Posts"][0] <= first
+    assert sums["Videos"][1] + sums["Posts"][1] <= scan
+    lower = float(re.search(r"gives its videos `--budget (\d\.\d+)`", guide)[1])
+    assert lower + sums["Posts"][1] + creator_reads <= scan
+
+
+def test_product_social_makes_still_pictures_from_its_own_or_with_a_tool_that_takes_them_as_references():
+    """Gemini gets words only, so the product is never its job. A tool that takes photos may show it anew, under the
+    monthly limit of the videos, checked beside the photos, and paid pictures wait for the orchestrator."""
+    skills, play, rules = _product_social()
+    pictures = (skills / "oma-campaigns/references/generated-pictures.md").read_text(encoding="utf-8")
+    posts = rules.split("\n## Posts from trends\n")[1].split("\n## ")[0]
+    assert "From what we have" in posts and "generated-pictures.md" in posts
+    group = next(group for group in play["integration_groups"] if group["id"] == "video-generation")
+    # Every tool the setup offers says how it makes a picture with references.
+    assert all(f"`{tool}`" in pictures for tool in group["integrations"])
+    assert set(group["integrations"]) <= integration_catalog().keys()
+    assert "## Check each picture" in pictures and "`spend-record" in pictures and "films come first" in pictures
+    assert "generated-video.md#not-enough-credits" in pictures
+    flow = rules.split("\n## From topic to post\n")[1]
+    assert "**A still that costs money on a connected tool uses all four cards.**" in flow
+    assert "needs no go-ahead" in flow and "Stills need no go-ahead" not in rules
+    maker = next(role for role in play["roster"] if role["role"] == "video-maker")
+    assert "never over the sum on the card" in maker["does"]
+
+
 def test_product_social_links_lead_to_files_and_sections_that_exist():
     skills = Path(__file__).resolve().parents[2] / "oma-bundle/skills"
     play = skills / "oma/oma-campaigns/plays/product-social"
@@ -2351,6 +2404,8 @@ def test_product_social_links_lead_to_files_and_sections_that_exist():
                skills / "oma/oma-campaigns/references/social-publishing.md", skills / "oma/oma-campaigns/references/video-types.md",
                skills / "oma/oma-campaigns/references/video-ideas.md", skills / "oma/oma-campaigns/references/trend-scouting.md",
                skills / "oma/oma-campaigns/references/video-builds.md",
+               skills / "oma/oma-campaigns/references/post-scouting.md", skills / "oma/oma-campaigns/references/generated-pictures.md",
+               skills / "oma/oma-campaigns/references/generated-video.md",
                *(folder / "SKILL.md" for folder in functions)]
     for source in sources:
         for target, anchor in re.findall(r"\]\((?!https?:)([^)#]*)(?:#([^)]+))?\)", source.read_text(encoding="utf-8")):

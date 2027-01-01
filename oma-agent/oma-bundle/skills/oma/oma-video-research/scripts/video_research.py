@@ -250,7 +250,7 @@ def handles(names):
     found = {}
     for name in names:
         name = name.split("#")[0].strip()
-        name = re.sub(r"^(https?://)?(www\.)?tiktok\.com/", "", name).split("/")[0].split("?")[0].lstrip("@")
+        name = re.sub(r"^(https?://)?(www\.|m\.)?tiktok\.com/", "", name).split("/")[0].split("?")[0].lstrip("@")
         if name and HANDLE.fullmatch(name):
             found.setdefault(name.lower(), name)
         elif name:

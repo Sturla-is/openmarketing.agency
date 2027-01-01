@@ -27,7 +27,7 @@ The procedure, the caps, and the rubric below are fixed. Do not skip steps, add 
 
 1. In `terminal`, run `hermes -p default config path` and take the returned file's parent as `<home>`. Work only in `<home>/oma/brand/`. Store every path relative to `oma/brand/`.
 2. Read `oma/brand/config.yaml` and `knowledge-base.md` first. The brand's own positioning, buyer, price point, and market come from these files. If they are missing, stop and report that [OMA Brand](../oma-brand/SKILL.md) must run first. Do not research the brand itself here.
-3. Tools: `web_search` and `web_extract` for public pages, `browser_exec` for rendered pages, ad libraries, and screenshots, and `read_file`, `write_file`, and `patch` for records. If a tool or a source is unavailable, record it as `blocked` or `not_checked` in coverage and continue.
+3. Tools: `web_search` and `web_extract` for public pages, the browser for rendered pages, ad libraries, and screenshots, and `read_file`, `write_file`, and `patch` for records. The browser is Camofox (`browser_navigate`, `browser_snapshot`, `browser_scroll`, `browser_vision`, directly or through Tool Search) when you have it, otherwise `browser_exec`. If a tool or a source is unavailable, record it as `blocked` or `not_checked` in coverage and continue.
 4. Load each reference file linked below with `skill_view`, using `name: oma-competitors` and the linked path as `file_path`. Use the returned `skill_dir` for the validator script.
 5. Optional: load `marketingskills/competitor-profiling` from `<home>/oma-bundle/skills/` for writing guidance. Where it conflicts with this skill, this skill's rubric, caps, and layout win.
 

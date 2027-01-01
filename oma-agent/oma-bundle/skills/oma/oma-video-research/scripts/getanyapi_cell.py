@@ -16,6 +16,31 @@ STOP = time.time() + WANT["seconds"]  # the workbench ends a cell that runs too 
 spent, held, calls, failed, lock = [0.0], [0.0], [0], [], Condition()
 
 
+NUMBERS = {"views", "likes", "comments", "authorFollowers", "createdUtc", "durationSeconds"}
+TEXTS = {"id", "shortcode", "url", "caption", "author", "authorHandle", "username", "videoUrl"}
+
+
+def part(data, name):
+    value = data.get(name) if isinstance(data, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def number(value):
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e11 else None
+
+
+def words_of(value):
+    return value if isinstance(value, str) else str(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def tidy(row):
+    """The row with every number a number and every text a text. What has another form becomes None: it isn't guessed,
+    and it must not end the run, which would lose everything that was paid for."""
+    return {key: number(value) if key in NUMBERS else words_of(value) if key in TEXTS else value for key, value in row.items()}
+
+
 def read(tool, **asked):
     """The rows of one read. A second try has the same key, so it is never paid twice. Only when Composio threw the
     answer away for its form (one of several sources leaves a field out) does a new key ask for a new one."""
@@ -40,16 +65,22 @@ def read(tool, **asked):
         if "validation error" in str(error):
             key, lost = uuid.uuid4().hex, lost + 1
         time.sleep(wait)
-    paid = float(((answer or {}).get("instant_charge") or {}).get("amount") or 0)
+    try:
+        paid = float(part(answer, "instant_charge").get("amount") or 0)
+    except (TypeError, ValueError):
+        paid = UNSURE
+    if (error or not isinstance(answer, dict)) and not paid and "validation error" not in str(error):
+        lost += 1  # it may have been charged all the same
     with lock:
         held[0] = max(round(held[0] - CAP, 6), 0.0)
         spent[0] += paid + lost * UNSURE
         lock.notify_all()
-        data = (((answer or {}).get("data") or {}).get("output") or {}).get("data")
+        data = part(part(answer, "data"), "output").get("data")
         if error or not isinstance(data, dict):
             failed.append(f"{tool} {list(asked.values())[0]}: {' '.join(str(error or 'no data').split())[:110]}")
             return None
-    return data.get("videos") or data.get("reels") or []
+    rows = data.get("videos") or data.get("reels")
+    return [tidy(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
 def open_link(row):
@@ -106,7 +137,7 @@ def main():
                 item["clip"] = item["clip"] or open_link(row)
                 item["found_by"] += [words] * (words not in item["found_by"])
         since = time.time() - WANT["days"] * 86400
-        good = [v for v in found.values() if (v["views"] or 0) >= WANT["min_views"] and (v["posted"] or 0) >= since]
+        good = [v for v in found.values() if v["views"] is not None and v["views"] >= WANT["min_views"] and (v["posted"] or 0) >= since]
         good.sort(key=lambda v: (-len(v["found_by"]), -v["views"]))  # what several searches found is about the subject
         names = [n for n in dict.fromkeys((v["platform"], v["creator"]) for v in good) if f"{n[0]}:{n[1].lower()}" not in accounts]
         names = [n for n in names if n[0] == "tiktok"][:WANT["accounts"]] + [n for n in names if n[0] == "instagram"][:WANT["accounts"] // 2]
@@ -128,7 +159,10 @@ try:
     result = main()
     with open(WANT["file"], "w") as out:
         json.dump(result, out)
-    up, error = upload_local_file(WANT["file"])
+    try:
+        up, error = upload_local_file(WANT["file"])
+    except Exception as problem:  # what was spent, and where the file is, must still be told
+        up, error = None, f"not uploaded, it is in {WANT['file']}: {problem!r}"
 finally:
     sys.stdout = shown
 print(f"READS {len(result['videos'])} videos, {len(result['accounts'])} creators, {result['calls']} reads, cost ${result['cost_usd']:.4f}, {len(failed)} failed")
