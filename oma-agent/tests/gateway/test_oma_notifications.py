@@ -334,7 +334,7 @@ async def test_incident_onboarding_and_console_alerts_carry_their_actions(worksp
     assert actions["tool_approval"] == ["allow", "deny"] and actions["console_input"] == ["comment"]
 
     incident = alerts["incident"].button_text
-    assert f"{CONSOLE}/incidents?incident={INCIDENT_ID}#incident-detail" in incident
+    assert f"{CONSOLE}/server/incidents?incident={INCIDENT_ID}#incident-detail" in incident
     assert "docker" in incident and "Docker unavailable" in incident and "Check the Maintenance card" in incident
     assert alerts["incident"].buttons[0].label == "Retry Maintenance"
     assert f"{CONSOLE}/onboarding/progress" in alerts["input"].button_text
@@ -441,7 +441,7 @@ async def test_incident_repeat_of_same_block_notifies_triage_without_a_retry(wor
     [handoff] = send.await_args_list
     text = handoff.args[1]
     assert "needs operator review" in text
-    assert f"{CONSOLE}/incidents?incident={INCIDENT_ID}#incident-detail" in text
+    assert f"{CONSOLE}/server/incidents?incident={INCIDENT_ID}#incident-detail" in text
     assert "Retry Maintenance" not in text and "send: fix" not in text
     buttons.assert_not_awaited()
     stale = await act("telegram", USER, "Ana", "fix", retry.code)
@@ -1476,7 +1476,7 @@ async def test_a_spent_model_account_is_told_once_per_episode(workspace):
     assert len(alerts) == 2, "one alert for each of the two chats, not one per refused run"
     assert alerts[0] == ("💳 Your AI model account reached its spending limit, so campaign work is paused. "
                          "Raise the limit or add credits with your model provider. OMA tries again by itself."
-                         f"\n\nModel settings: {CONSOLE}/settings")
+                         f"\n\nModel settings: {CONSOLE}/settings/agents")
 
     _model_run(task, "completed", started=now - 20, ended=now - 15)
     assert read_attention(home, "model_budget") == ([], False), "work succeeded again: the notice is gone"

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import Module, { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -42,4 +42,12 @@ test("each earlier address leads to its tab with its query, signed in or not", a
   }
   assert.equal(movedPage("/settings/passwords"), "/approvals");
   for (const other of ["/appsx", "/api/apps", "/settings/privacy", "/constructor"]) assert.equal(movedPage(other), undefined, other);
+});
+
+test("no link in the Console goes to an earlier address", () => {
+  const root = join(import.meta.dirname, "..");
+  const old = new RegExp(`(?:href=|href: |return |consoleLink\\(|redirect\\(|[Pp]ath = (?:\\([^)]*\\) => )?)["'\`](?:${Object.keys(moves).join("|")})["'\`?#$]`);
+  const linking = ["app", "components", "lib"].flatMap((directory) => readdirSync(join(root, directory), { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.tsx?$/.test(name)).map((name) => join(directory, name))).filter((name) => old.test(readFileSync(join(root, name), "utf8")));
+  assert.deepEqual(linking, []);
 });

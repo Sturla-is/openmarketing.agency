@@ -23,7 +23,7 @@ type Selection = { state?: string; cursor?: string; incident?: string; discussio
 function href(selection: Selection, anchor?: string) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(selection)) if (value) params.set(name, value);
-  return `/incidents${params.size ? `?${params}` : ""}${anchor ? `#${anchor}` : ""}`;
+  return `/server/incidents${params.size ? `?${params}` : ""}${anchor ? `#${anchor}` : ""}`;
 }
 
 function HostUnavailable() {
