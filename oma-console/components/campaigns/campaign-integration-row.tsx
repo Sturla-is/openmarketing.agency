@@ -322,7 +322,7 @@ export function CampaignIntegrationRow({ row, status, campaignId, revision, disa
           ? <>Choose {row.name} on Composio’s Apps page and sign in. <a href={composioConnectUrl()} target="_blank" rel="noreferrer">Open Composio Apps</a></>
           : <Link href="/settings#composio-url">Open Composio settings</Link>)}</p>}
         {source === "external-mcp" && !externalChoices.length && <p className="campaign-integration-preview">
-          No approved External MCPs. Open <Link href="/external-mcps" prefetch={false}>External MCPs</Link> to add one, then refresh connections.
+          No approved External MCPs. Open <Link href="/external-mcps" prefetch={false}>Connections → External MCP</Link> to add one, then refresh connections.
         </p>}
         <p className={pending ? undefined : "sr-only"} role="status">{pending && waiting}</p>
         {!pending && error && <p className="ds-problem" role="alert">{error}</p>}

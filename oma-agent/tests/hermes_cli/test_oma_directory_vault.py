@@ -160,7 +160,7 @@ def test_without_the_vault_key_everything_is_refused_and_nothing_is_replaced(hom
     monkeypatch.setattr(azn8, "_request", lambda *_, **__: pytest.fail("nothing is sent"))
     for refused in (lambda: _account(home), lambda: _password(home), lambda: _password(home, "azn8"),
                     lambda: accounts.save_password(home, SITE, EMAIL, None, reset=True),
-                    lambda: accounts.save_password(home, "azn8", EMAIL, "Owner-Pass-4!"), lambda: accounts.saved_accounts(home),
+                    lambda: accounts.save_password(home, "azn8", EMAIL, "Owner-Pass-4!"),
                     lambda: _account(home, "launchonit")):
         with pytest.raises(ValueError, match="can't open its saved passwords"):
             refused()
@@ -419,7 +419,7 @@ def test_azn8_accounts_move_for_inboxes_oma_no_longer_knows(home):
     _, state = _old_files(home)
     web._store(home).unlink()
     accounts.move_passwords(home)
-    [found] = accounts.saved_accounts(home)
-    assert (found["name"], found["identifier"], found["revealable"]) == ("AZN8", "", True) and not state.exists()
+    [found] = vault.read_all(home).values()
+    assert (found.label, found.identifier) == ("AZN8", "") and not state.exists()
     assert state.name == f"directory-azn8-{sha256(EMAIL.encode()).hexdigest()}.json"
     assert _password(home, "azn8") == AZN8, "found again by its inbox"

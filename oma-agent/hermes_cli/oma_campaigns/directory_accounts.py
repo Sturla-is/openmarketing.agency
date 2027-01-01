@@ -9,7 +9,6 @@ in Approvals calls it. The passwords are in the account vault (``directory_vault
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import logging
 from pathlib import Path
 import sqlite3
@@ -99,8 +98,6 @@ def save_password(home: Path, platform: str, email: str, password: str | None, *
     return account(home, platform, email)
 
 
-# The owner's list -----------------------------------------------------------------------------------
-
 def move_passwords(home: Path) -> None:
     """Move every password that still stands in plain text into the vault. What can't move now stays for the next time."""
     emails: set[str] = set()
@@ -111,49 +108,3 @@ def move_passwords(home: Path) -> None:
         directory_azn8.take_passwords(home, emails | directory_ledger.mailboxes(home, "azn8"))
     except (OSError, ValueError, sqlite3.Error) as error:  # a workspace that never connected an app has no private folder
         _LOG.debug("Not every saved directory password could be moved: %s", type(error).__name__)
-
-
-def _when(at: object) -> str | None:
-    return datetime.fromtimestamp(at, UTC).isoformat() if type(at) is int else None
-
-
-def _entry(item: str, login: vault.SavedLogin | None, state: dict, *, kind: str, name: str, site: str | None,
-           email: str, made_by: str | None = None) -> dict:
-    return {"id": item, "kind": kind, "name": name, "site": site, "identifier": email,
-            "made_by": made_by or state.get("origin", "oma"), "created_at": _when(state.get("created_at")),
-            "changed_at": _when(state.get("changed_at") or state.get("reset_requested_at")),
-            "reset_pending": bool(state.get("reset_requested_at")) and not (state.get("reset_at") or state.get("reset_done_at")),
-            "has_previous": bool(login and login.previous_password), "revealable": login is not None}
-
-
-def saved_accounts(home: Path) -> list[dict]:
-    """Every directory account and listing inbox OMA keeps, without its password. An account whose password is gone is
-    still listed. ``AccountVaultError`` when the vault can't be opened."""
-    move_passwords(home)
-    states: dict = {}
-    if directory_web.accounts_file(home).is_file():
-        with directory_web._locked_accounts(home) as accounts:
-            states = {key: value for key, value in accounts.items() if isinstance(value, dict)}
-    logins, found = vault.read_all(home), []
-    for key, state in states.items():
-        kind, _, email = key.partition(":")
-        if kind == "imap":
-            item = vault.mailbox_item(email)
-            found.append(_entry(item, logins.get(item), {"created_at": state.get("saved_at")}, kind="mailbox",
-                                name="Listing inbox", site=None, email=email, made_by="you"))
-        elif kind != "mail":
-            item, entry = vault.directory_item(kind, email), directory_web.web_directory(kind) or {}
-            login = logins.get(item)
-            found.append(_entry(item, login, state, kind="directory", email=email,
-                                name=entry.get("name") or (login.label if login else kind),
-                                site=entry.get("website") or entry.get("submission_url")))
-    listed = {account["id"] for account in found}
-    for item, login in logins.items():
-        if item in listed or item.startswith("app_"):
-            continue
-        kind = "mailbox" if item.startswith("mailbox_") else "directory"
-        state = {"created_at": login.extra.get("requested_at"), **login.extra}
-        found.append(_entry(item, login, state, kind=kind, name="Listing inbox" if kind == "mailbox" else login.label,
-                            site=login.origins[0] if login.origins else None, email=login.identifier,
-                            made_by="you" if kind == "mailbox" else None))
-    return found

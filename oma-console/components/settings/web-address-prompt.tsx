@@ -1,6 +1,6 @@
 /**
  * After onboarding, Home asks once for a lasting web address when OMA has none: readers must open the newsletter's
- * links, sign-up pages and the blog. The prompt only explains why; Settings → Hosting has the steps.
+ * links, sign-up pages and the blog. The prompt only explains why; Server → Hosting has the steps.
  */
 
 "use client";
@@ -35,7 +35,7 @@ export function WebAddressPrompt() {
   return <HarborDialog title="Give OMA a lasting web address" onClose={close}
     description="People open the links in your emails, your sign-up pages and your blog. These need an HTTPS address on your own domain.">
     <p className="ds-note">Until then, a newsletter list gets a temporary address that changes when the server restarts.
-      You can do this later in Settings → Hosting.</p>
+      You can do this later in Server → Hosting.</p>
     <div className="ds-dialog-foot">
       <button type="button" className="ds-quiet" onClick={close}>Not now</button>
       <Cushion asChild tone="navy" size="control"><Link href={TUNNEL_SETUP_PATH} onClick={close}>Set up the address</Link></Cushion>

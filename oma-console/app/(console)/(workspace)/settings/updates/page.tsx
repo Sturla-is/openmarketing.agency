@@ -1,4 +1,4 @@
-/** Settings → Updates & backups: the installed OMA version, the update to a newer one, and the copies of OMA's data to go back to. */
+/** Server → Updates & backups: the installed OMA version, the update to a newer one, and the copies of OMA's data to go back to. */
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -30,7 +30,7 @@ async function UpdatesAndBackups() {
 export default function UpdatesPage() {
   return (
     <SettingsPage current="updates">
-      <Suspense fallback={<SettingsBodySkeleton label="Loading updates and backups…" />}>
+      <Suspense fallback={<SettingsBodySkeleton tab="updates" />}>
         <UpdatesAndBackups />
       </Suspense>
     </SettingsPage>

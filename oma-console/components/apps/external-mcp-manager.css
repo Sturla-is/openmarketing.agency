@@ -1,5 +1,5 @@
 /*
- * Settings → External MCP: one card holding the socket map (Channels' grid, OMA's face in the middle) and its legend,
+ * Connections → External MCP: one card holding the socket map (Channels' grid, OMA's face in the middle) and its legend,
  * and the Add a service / manage dialogs. The map's grid, lines, glow and the dialog shell come from Channels' styles.
  */
 
@@ -14,7 +14,7 @@
   --chn-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
 }
 
-.mcp-card {
+.mcp-services {
   display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 22px 24px 24px; overflow: hidden;
   border: 1px solid var(--stg-edge); border-radius: 12px; background: #fff; box-shadow: var(--stg-card-shadow), var(--stg-card-glow);
 }
@@ -61,12 +61,12 @@
 }
 .mcp-outline:hover:not(:disabled) { background: var(--stg-subtle); }
 .mcp-outline:disabled { cursor: default; opacity: 0.6; }
-.mcp-tag {
+.mcp-state {
   display: inline-flex; flex: none; align-items: center; height: 22px; padding: 0 7px; border-radius: 999px; background: #efede9;
   color: var(--chn-body); font-size: 11px; font-style: normal; font-weight: 600; line-height: 14px; white-space: nowrap;
 }
-.mcp-tag[data-tone="good"] { background: #e3f2e7; color: #2f7a45; }
-.mcp-tag[data-tone="warn"] { background: #fbf1da; color: #9a6a12; }
+.mcp-state[data-tone="good"] { background: #e3f2e7; color: #2f7a45; }
+.mcp-state[data-tone="warn"] { background: #fbf1da; color: #9a6a12; }
 .mcp-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .mcp-more button {
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border: 1px solid var(--stg-edge);
@@ -105,7 +105,7 @@
   background: #fff8e3; color: #6b5a2a; font-size: 12.5px; line-height: 16px;
 }
 .mcp-callout svg { flex: none; }
-.mcp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mcp-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mcp-quiet { padding: 0; border: 0; background: none; color: var(--chn-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .mcp-quiet:hover { color: var(--chn-ink); text-decoration: underline; }
 .mcp-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
@@ -115,7 +115,7 @@
 .chn-primary[data-tone="danger"] { background: #b3401b; }
 
 @media (max-width: 700px) {
-  .mcp-card { padding: 18px 16px 20px; }
+  .mcp-services { padding: 18px 16px 20px; }
   .mcp-dialog { left: 50%; width: calc(100% - 24px); }
   .mcp-auth, .mcp-header, .mcp-facts { grid-template-columns: minmax(0, 1fr); }
 }

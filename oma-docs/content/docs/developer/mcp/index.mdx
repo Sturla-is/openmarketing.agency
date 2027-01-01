@@ -19,7 +19,7 @@ The Console serves an MCP server at `/mcp`, so an AI client can do everything a 
 | The method is `POST` | `405 Method Not Allowed` |
 | The key or OAuth connection made fewer than 300 calls in the last minute | `429 Too Many Requests` |
 
-The server is off until the owner turns it on in **Settings → AI clients** or with `oma mcp enable`.
+The server is off until the owner turns it on in **Connections → AI clients** or with `oma mcp enable`.
 
 ## Keys and scopes
 
@@ -148,5 +148,5 @@ node --import tsx --test --test-concurrency=1 tests/mcp-*.test.ts
 | `tests/mcp-apps.test.ts` | Widgets, their resources and the tools they call |
 | `tests/mcp-secret-requests.test.ts` | Secret links, the secret form's token and its route |
 | `tests/mcp-<area>.test.ts` | Each area's tools against a fake Workspace |
-| `tests/mcp-settings-ui.test.ts` | The **Settings → AI clients** and **API keys** pages |
+| `tests/mcp-settings-ui.test.ts` | The **Connections → AI clients** page, with its API keys |
 | `tests/mcp-keys-migration.test.ts`, `tests/mcp-key-expiry-migration.test.ts` | Key table upgrades |

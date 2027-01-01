@@ -28,7 +28,7 @@ const listIncidents = defineTool({
     cursor: incidentCursor.optional().describe("`next_cursor` from the previous page."),
     limit: z.number().int().min(1).max(maxIncidentPage).optional().describe(`Rows per page (default 30, at most ${maxIncidentPage}).`),
   },
-  covers: ["route:app/api/incidents/route.ts#GET", "page:app/incidents/page.tsx"],
+  covers: ["route:app/api/incidents/route.ts#GET", "page:app/(console)/(anytime)/incidents/page.tsx"],
   run: async (input, context) => {
     const [page, maintenance] = await Promise.all([
       callConsoleHandler(incidentList, context, { path: "/api/incidents", query: { state: input.state, cursor: input.cursor, limit: input.limit } }),
@@ -44,7 +44,7 @@ const readIncident = defineTool({
   description: "One host incident with its evidence (what failed, where, when, how often), as Incidents' detail panel shows it.",
   access: "read",
   input: { id: incidentArg },
-  covers: ["route:app/api/incidents/[id]/route.ts#GET", "page:app/incidents/page.tsx"],
+  covers: ["route:app/api/incidents/[id]/route.ts#GET", "page:app/(console)/(anytime)/incidents/page.tsx"],
   run: (input, context) => callConsoleHandler((request, owner) => incidentsResponse(request, input.id, owner), context,
     { path: `/api/incidents/${encodeURIComponent(input.id)}` }),
 });
@@ -56,7 +56,7 @@ const readMaintenanceBoard = defineTool({
     + "ready (with board), missing (no board yet) or unavailable.",
   access: "read",
   input: {},
-  covers: ["page:app/incidents/page.tsx"],
+  covers: ["page:app/(console)/(anytime)/incidents/page.tsx"],
   run: () => maintenanceTasks(),
 });
 
@@ -105,7 +105,7 @@ const readMaintenanceChat = defineTool({
     + "Returns its connection state, messages (latest page), `handle` of a running turn, and nextOffset for older messages.",
   access: "read",
   input: { incident_id: thread, offset: z.number().int().min(0).max(999_999).optional().describe("`nextOffset` from the previous page.") },
-  covers: ["route:app/api/incidents/chat/route.ts#GET", "page:app/incidents/page.tsx"],
+  covers: ["route:app/api/incidents/chat/route.ts#GET", "page:app/(console)/(anytime)/incidents/page.tsx"],
   run: (input, context) => callConsoleHandler(maintenanceChatResponse, context,
     { path: chatPath, query: { incidentId: input.incident_id, offset: input.offset } }),
 });

@@ -190,7 +190,7 @@ try {
   assert.deepEqual(await savedDomain.json(), { url: "https://console.example.test", applied: false });
   assert.deepEqual(await (await request(domainPath, { headers })).json(), { url: "https://console.example.test", applied: false });
 
-  await assertPage("/external-mcps", "External MCPs", headers);
+  await assertPage("/external-mcps", "External MCP", headers);
   const external = await request("/api/external-mcps", { headers });
   assert.equal(external.status, 200);
   assert.deepEqual(await external.json(), { available: false, endpoints: [] });
@@ -202,7 +202,7 @@ try {
   for (const path of ["/campaigns", "/settings", "/channels", "/approvals"]) {
     assertChat(await assertPage(path, "Ask OMA</h2>", headers));
   }
-  // Channels is in the rail on every page, and no longer one of the Settings tabs.
+  // Connections, which opens on Messaging (/channels), is in the rail on every page, and is not one of the Settings tabs.
   const settingsPage = await assertPage("/settings", 'href="/channels"', headers);
   assert.doesNotMatch(settingsPage, /class="ds-tab"[^>]*href="\/channels"/);
   await assertPage("/settings", 'href="/settings/hosting"', headers);

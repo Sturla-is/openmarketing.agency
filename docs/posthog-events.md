@@ -123,7 +123,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_plan_change_requested`](#campaigns-and-tasks) | agent | Changes to the plan were asked for | none |
 | [`onboarding_plan_steered`](#campaigns-and-tasks) | agent | Guidance while the plan was being revised | none |
 | [`campaign_setup_answered`](#campaigns-and-tasks) | agent | The owner went through a picked campaign's setup questions | none |
-| [`listing_account_answered`, `human_check_opened`, `human_check_answered`, `own_browser_switched`, `saved_password_shown`, `sandbox_request_answered`](#helping-the-agents) | agent | The owner did what only a person can do or allow | see the section |
+| [`listing_account_answered`, `human_check_opened`, `human_check_answered`, `own_browser_switched`, `sandbox_request_answered`](#helping-the-agents) | agent | The owner did what only a person can do or allow | see the section |
 | [`record_edited`, `file_uploaded`, `asset_deleted`, `wordpress_brand_applied`](#campaigns-and-tasks) | agent | Brand material and files | see the section |
 | [`agent_task_finished`](#agent_task_finished) | agent | An agent's run of a task ended | role, outcome, duration, model, tokens and cost |
 | [`onboarding_research_finished`, `onboarding_finished`](#onboarding_research_finished-and-onboarding_finished) | agent | The plan is ready; the campaigns picked first are set up | `campaigns`, `outcome`, `revisions` |
@@ -143,7 +143,7 @@ What a person does with OMA, in order, and the event that shows it. For "did the
 | [`onboarding_plan_confirmed`](#onboarding) | console (server) | The first campaign was picked, which confirms the plan | `campaigns_left_out` |
 | [`campaign_setup_step`](#onboarding) | console (server) | A step of setting up a picked campaign was finished, refused or gone back from | `step`, `action`, the result |
 | [`mcp_tool_called`](#ai-clients-and-settings) | console (server) | Claude, ChatGPT or another AI client used an OMA tool | `tool`, `access`, `outcome`, `duration_ms` |
-| [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Settings → AI clients | `can_write`, `expires`, `enabled` |
+| [`mcp_key_created`, `mcp_key_revoked`, `mcp_connection_approved`, `mcp_connection_revoked`, `mcp_server_switched`](#ai-clients-and-settings) | console (server) | Connections → AI clients | `can_write`, `expires`, `enabled` |
 | [`hosting_changed`, `console_url_changed`, `maintenance_switched`, `sandbox_switched`](#ai-clients-and-settings) | console (server) | Hosting, Maintenance and sandbox settings | `action`, `mode`, `enabled` |
 | [`app_settings_saved`, `app_domain_changed`](#ai-clients-and-settings) | console (server) | An app's settings or web addresses | `app`, `action` |
 | [`maintenance_message_sent`](#ai-clients-and-settings) | console (server) | The owner wrote to the Maintenance agent | `about_incident`, `characters` |
@@ -439,7 +439,6 @@ Where an agent needs a person: a sign-in, a check for humans, or a yes.
 | `listing_account_answered` | `action`, `play` | What the owner said about a directory's account: `password` (entered one) or `reset`. Not the password, the account or the site |
 | `human_check_opened`, `human_check_answered` | none | The owner opened a site that asks for a person, and sent OMA the result. Not the site or the code |
 | `own_browser_switched` | `enabled`, `play` | Whether the campaign's publisher browses with the owner's own Chrome sign-ins |
-| `saved_password_shown` | `kind` | A password OMA keeps was shown: `site`, `product` or `app`. Not which one |
 | `sandbox_request_answered` | `approved` | The owner's yes or no to something a sandboxed agent asked to run. Not the command |
 | | `state` | How it stands: `running`, `done`, `failed`, `refused`, `expired`, `unknown`, or `null`. Always `null` for a change to the host that Maintenance asked for, which the Console's server sends |
 

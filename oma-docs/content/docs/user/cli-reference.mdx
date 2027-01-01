@@ -260,7 +260,7 @@ Previews or applies a hosting mode. `--plan` is the default: it shows the change
 - `--bind-address` takes an IPv4 address. `--http-port` takes a port number.
 - Token flags read the secret from redirected standard input, never from an argument or a terminal.
 - `tunnel` creates the Cloudflare tunnel, its DNS records and an address for each running app. It needs a Cloudflare API token. In a terminal, it asks for the token, shows the plan and asks before it changes anything.
-- `tunnel --manual` uses a tunnel you made in Cloudflare. `--connector-token-stdin` also means `--manual`, and so does a tunnel you already connected in **Settings → Hosting**: leave out the connector token then.
+- `tunnel --manual` uses a tunnel you made in Cloudflare. `--connector-token-stdin` also means `--manual`, and so does a tunnel you already connected in **Server → Hosting**: leave out the connector token then.
 - OMA 0.3.1 and older have no `--manual`, and their `tunnel` mode is always manual. The automatic way there is `oma tunnel setup`.
 - `public-http` is unencrypted and only available from the CLI. Its URL must be a non-loopback IPv4 HTTP origin, such as `http://203.0.113.10:3000`.
 - `--resume` continues a pending managed-tunnel setup with the saved enrollment.
@@ -340,9 +340,9 @@ Allows (`true`) or blocks (`false`) editing in the Console for one area. Every a
 
 | Key | Console area |
 | --- | --- |
-| `settings.hosting` | **Settings → Hosting** |
-| `settings.updates` | Starting an update in **Settings → Updates & backups** |
-| `settings.backups` | Making, deleting and going back to backups in **Settings → Updates & backups** |
+| `settings.hosting` | **Server → Hosting** |
+| `settings.updates` | Starting an update in **Server → Updates & backups** |
+| `settings.backups` | Making, deleting and going back to backups in **Server → Updates & backups** |
 | `settings.sandbox` | Turning the session sandbox on or off in **Settings → Agents** |
 | `apps.domains` | App domain settings |
 

@@ -1,7 +1,7 @@
 /**
- * The top of every Settings page: the gear and title, one line on what Settings holds, and the tabs for Agents,
- * Hosting, Incidents, Apps, Passwords, External MCP, AI clients, Privacy, and Updates & backups. A page can put its main action (Add a service) beside the title.
- * The desktop app has no server to look after, so it leaves out Hosting, Incidents, Apps, and Updates & backups.
+ * The top of every page under Connections, Server and Settings: the section's icon and title, one line on what it holds,
+ * and its tabs. A page can put its main action (Add a service) beside the title. The desktop app has no server to look
+ * after, so it leaves out what needs one.
  */
 
 "use client";
@@ -9,47 +9,35 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { OmaIcon } from "@/components/shared/oma-icons";
+import { SectionIcon } from "@/components/settings/section-icon";
 import { useDesktopMode } from "@/components/shell/desktop-mode";
+import { sectionOfTab, sections, shownTabs, type SettingsTab } from "@/lib/settings/settings-sections";
 
-const tabs = [
-  { id: "agents", href: "/settings", label: "Agents" },
-  { id: "hosting", href: "/settings/hosting", label: "Hosting" },
-  { id: "incidents", href: "/incidents", label: "Incidents" },
-  { id: "apps", href: "/apps", label: "Apps" },
-  { id: "passwords", href: "/settings/passwords", label: "Passwords" },
-  { id: "mcps", href: "/external-mcps", label: "External MCP" },
-  { id: "mcp", href: "/settings/mcp", label: "AI clients" },
-  { id: "privacy", href: "/settings/privacy", label: "Privacy" },
-  { id: "updates", href: "/settings/updates", label: "Updates & backups" },
-] as const;
-
-export type SettingsTab = (typeof tabs)[number]["id"];
-const serverTabs = new Set<SettingsTab>(["hosting", "incidents", "apps", "updates"]);
+export type { SettingsTab };
 
 export function SettingsNavigation({ current, action }: { current: SettingsTab; action?: ReactNode }) {
   const desktop = useDesktopMode();
-  const shown = desktop ? tabs.filter(({ id }) => !serverTabs.has(id)) : tabs;
+  const id = sectionOfTab(current);
+  const section: { title: string; about: string; desktop?: string } = sections[id];
   return (
     <>
       <header className="stg-head">
         <div>
-          <h1 tabIndex={-1}><OmaIcon name="railSettings" />Settings</h1>
-          <p>{desktop ? "Your agents, the passwords OMA keeps, the tools it can use, the AI clients connected to it, and what OMA may count."
-            : "Your agents, how OMA is reached, the tools it can use, the passwords it keeps, the AI clients connected to it, what OMA may count, its updates and its backups."}</p>
+          <h1 tabIndex={-1}><SectionIcon id={id} />{section.title}</h1>
+          {action}
         </div>
-        {action}
+        <p>{desktop && section.desktop || section.about}</p>
       </header>
-      <nav className="stg-tabs" aria-label="Settings">
-        {shown.map(({ id, href, label }) => (
-          <Link key={id} href={href} className="stg-tab" aria-current={current === id ? "page" : undefined}>{label}</Link>
+      <nav className="stg-tabs" aria-label={section.title}>
+        {shownTabs(id, desktop).map(({ id: tab, href, label }) => (
+          <Link key={tab} href={href} className="stg-tab" aria-current={current === tab ? "page" : undefined}>{label}</Link>
         ))}
       </nav>
     </>
   );
 }
 
-/** A Settings page: the shared top, then the tab's own content. */
+/** A page of a section: the shared top, then the tab's own content. */
 export function SettingsPage({ current, action, className, children }: {
   current: SettingsTab;
   action?: ReactNode;

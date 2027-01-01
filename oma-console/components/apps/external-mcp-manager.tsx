@@ -1,5 +1,5 @@
 /**
- * Settings → External MCP: outside services your agents can use, drawn as sockets round OMA's face. A plugged-in
+ * Connections → External MCP: outside services your agents can use, drawn as sockets round OMA's face. A plugged-in
  * service shows whether it works; hovering it tells more, and an empty socket (or "Add a service") opens the form.
  * Opened from a campaign's tool (`setup`), it connects that one: the form comes filled in, then the campaign uses it.
  */
@@ -21,7 +21,8 @@ import type { ExternalMcpFlow, ExternalMcps } from "@/lib/server/settings/extern
 import type { ExternalMcpSetup, ExternalMcpSetupResult } from "@/lib/server/settings/external-mcp-setup";
 import { endpointAt, externalMcpSetupPath, signedInToMcp } from "@/lib/settings/external-mcp";
 import "./external-mcp-manager.css";
-import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { Bone, Busy } from "@/components/shared/skeleton-parts";
+import { MapBones } from "@/components/shell/page-skeletons";
 
 type Endpoint = ExternalMcps["endpoints"][number];
 type Tone = "good" | "warn" | "plain";
@@ -89,7 +90,7 @@ function Badge({ tone }: { tone: Tone | "add" }) {
 
 function Pill({ entry }: { entry: Endpoint }) {
   const { label, tone } = state(entry);
-  return <em className="mcp-tag" data-tone={tone}>{label}</em>;
+  return <em className="mcp-state" data-tone={tone}>{label}</em>;
 }
 
 /* eslint-disable @next/next/no-img-element -- small glyphs from the design system */
@@ -252,7 +253,7 @@ export function AddService({ centre, busy, error, setup, onClose, onAdd }: {
           </p>
         </fieldset>
         {(problem || error) && <p className="chn-problem" role="alert">{problem || error}</p>}
-        <div className="mcp-foot">
+        <div className="mcp-dialog-foot">
           {authMode === "headers" && headerCount < 8 && <button type="button" className="chn-xs" disabled={busy} onClick={() => setHeaderCount(headerCount + 1)}>
             <span aria-hidden="true">+</span> Add header</button>}
           {authMode === "headers" && headerCount > 0 && <button type="button" className="mcp-quiet" disabled={busy} onClick={() => setHeaderCount(headerCount - 1)}>Remove last header</button>}
@@ -281,7 +282,7 @@ function ManageService({ entry, centre, busy, error, onClose, onTest, onAuthoriz
         {confirm && <p className="chn-problem" role="alert">Revoke this service? Connected campaigns will lose access. Registering a replacement will not reconnect them.</p>}
         {error && <p className="chn-problem" role="alert">{error}</p>}
       </div>
-      <div className="mcp-foot">
+      <div className="mcp-dialog-foot">
         {confirm ? <>
           <span className="chn-foot-space" />
           <button type="button" className="chn-tertiary" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
@@ -500,17 +501,17 @@ export function ExternalMcpManager({ setup, setupProblem, connect }: {
   const managed = dialog?.kind === "manage" ? data?.endpoints.find((entry) => entry.id === dialog.id) : undefined;
   const connected = data?.endpoints.filter((entry) => state(entry).tone === "good").length ?? 0;
   const overflow = data?.endpoints.slice(sockets.length) ?? [];
-  const addButton = data?.available && <button type="button" className="chn-connect-button" disabled={busy} onClick={() => open({ kind: "add" })}>
+  const addButton = !data && !error ? <Bone w={150} h={36} r={8} /> : data?.available && <button type="button" className="chn-connect-button" disabled={busy} onClick={() => open({ kind: "add" })}>
     <span aria-hidden="true">+</span> Add a service</button>;
 
-  return <SettingsPage current="mcps" className="external-mcps" action={addButton || undefined}>
+  return <SettingsPage current="external-mcp" className="external-mcps" action={addButton || undefined}>
     {setupProblem && <section className="mcp-setup" aria-label="Connect a campaign tool">
       <p role="alert">{setupProblem.text}</p>
       <Link className="chn-secondary" href={setupProblem.back ?? "/campaigns"}>{setupProblem.back ? "Back to the campaign" : "Open campaigns"}</Link>
     </section>}
     {setup && <SetupPanel setup={setup} data={data} busy={busy} onAdd={() => open({ kind: "add", setup })}
       onAuthorize={(entry) => void authorize(entry)} onUse={(entry) => void use(entry)} />}
-    <section className="mcp-card" aria-label="Your services" ref={page}>
+    <section className="mcp-services" aria-label="Your services" ref={page}>
       <div className="chn-card-top">
         <p>Plug in outside services, and your agents can use their tools.</p>
         {error !== stillStarting && <button type="button" className="chn-secondary" disabled={busy} onClick={look}>
@@ -518,7 +519,7 @@ export function ExternalMcpManager({ setup, setupProblem, connect }: {
       </div>
       {!dialog && error && (error === stillStarting ? <StillStarting retry={look} /> : <p className="chn-problem" role="alert">{error}</p>)}
       {(working || notice) && !dialog && <p className="chn-note" role="status">{working || notice}</p>}
-      {!data && !error && <SectionSkeleton label="Loading External MCPs…" count={3} bare />}
+      {!data && !error && <Busy label="Loading External MCP…" className="sk-settings"><MapBones /></Busy>}
       {data && !data.available && <p className="chn-note" role="status">Registration is unavailable on this deployment. It requires a protected native OMA installation. Operator-approved endpoints, if configured, can still be used in Campaign Tools.</p>}
       {data?.available && <>
         <ServiceMap endpoints={data.endpoints} busy={busy} onAdd={() => open({ kind: "add" })} onManage={(entry) => open({ kind: "manage", id: entry.id })}

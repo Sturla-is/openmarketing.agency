@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { HostingSettings } from "@/components/settings/hosting-settings";
 import { ProviderHosting } from "@/components/settings/provider-hosting";
 import { SettingsPage } from "@/components/settings/settings-navigation";
-import { SectionSkeleton } from "@/components/shared/skeleton-parts";
+import { SettingsBodySkeleton } from "@/components/shell/page-skeletons";
 import { requireUser } from "@/lib/auth/dal";
 import { hostSuppliesKeys } from "@/lib/server/settings/host-keys";
 
@@ -22,7 +22,7 @@ async function Hosting() {
 export default function HostingSettingsPage() {
   return (
     <SettingsPage current="hosting">
-      <Suspense fallback={<section className="hosting" aria-label="Console hosting"><SectionSkeleton label="Loading hosting settings…" shape="fields" count={4} /></section>}>
+      <Suspense fallback={<section className="hosting" aria-label="Console hosting"><SettingsBodySkeleton tab="hosting" /></section>}>
         <Hosting />
       </Suspense>
     </SettingsPage>

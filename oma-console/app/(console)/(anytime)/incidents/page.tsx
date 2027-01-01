@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ConsoleShell } from "@/components/shell/console-shell";
 import { CalmSea, IncidentDetails, IncidentRow, MaintenanceTasksPanel } from "@/components/settings/incidents-view";
 import { MaintenanceChat } from "@/components/chat/maintenance-chat";
 import { MaintenanceToggle } from "@/components/settings/maintenance-toggle";
@@ -17,7 +16,6 @@ import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import "./incidents.css";
 
 export const metadata = { title: "Incidents" };
-export const instant = false;
 
 type Props = PageProps<"/incidents">;
 type Selection = { state?: string; cursor?: string; incident?: string; discussion?: string };
@@ -88,7 +86,7 @@ async function Agent({ enabled }: { enabled: boolean | null }) {
 }
 
 async function SignedInIncidents({ searchParams }: Props) {
-  const user = await requireUser();
+  await requireUser();
   const query = await searchParams;
   const selection = {
     state: incidentState.safeParse(query.state).data, cursor: incidentCursor.safeParse(query.cursor).data,
@@ -97,26 +95,24 @@ async function SignedInIncidents({ searchParams }: Props) {
   // The Maintenance chat is offered only while the host assigns incidents to the Maintenance agent.
   const maintenance = await readMaintenance();
   const chat = maintenance?.enabled === true;
-  return <ConsoleShell email={user.email}>
-    <SettingsPage current="incidents" className="incidents-page">
+  return <SettingsPage current="incidents" className="incidents-page">
       {selection.incident && <Suspense key={selection.incident} fallback={<SectionSkeleton label="Loading incident details…" shape="lines" count={4} />}>
         <Detail id={selection.incident} selection={selection} chat={chat} />
       </Suspense>}
       <div className="inc-row">
-        <Suspense key={`${selection.state ?? "all"}/${selection.cursor ?? "first"}`} fallback={<SectionSkeleton label="Loading host incidents…" count={4} />}>
+        <Suspense key={`${selection.state ?? "all"}/${selection.cursor ?? "first"}`} fallback={<SectionSkeleton label="Loading host incidents…" count={3} />}>
           <Journal selection={selection} chat={chat} />
         </Suspense>
         <Suspense fallback={<MaintenanceToggle enabled={maintenance?.enabled ?? null} />}>
           <Agent enabled={maintenance?.enabled ?? null} />
         </Suspense>
       </div>
-      <Suspense fallback={<SectionSkeleton label="Loading Maintenance board…" />}><Board /></Suspense>
+      <Suspense fallback={<SectionSkeleton label="Loading Maintenance board…" count={1} />}><Board /></Suspense>
       {chat && <MaintenanceChat key={selection.discussion ?? "general"} incidentId={selection.discussion}
         generalHref={href({ ...selection, discussion: undefined }, "maintenance-chat")} />}
-    </SettingsPage>
-  </ConsoleShell>;
+    </SettingsPage>;
 }
 
 export default function IncidentsPage(props: Props) {
-  return <Suspense fallback={<ConsoleShell><SettingsSkeleton current="incidents" label="Loading Incidents…" /></ConsoleShell>}><SignedInIncidents {...props} /></Suspense>;
+  return <Suspense fallback={<SettingsSkeleton current="incidents" />}><SignedInIncidents {...props} /></Suspense>;
 }

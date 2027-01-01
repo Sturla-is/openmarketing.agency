@@ -17,6 +17,7 @@ import { Cushion, objects, Sea } from "@/components/design-system";
 import { OmaIcon, type OmaIconName } from "@/components/shared/oma-icons";
 import { OmaLogo } from "@/components/shared/oma-logo";
 import { ChatSkeleton } from "@/components/shared/skeleton-parts";
+import { SectionIcon } from "@/components/settings/section-icon";
 import { UpdatePrompt } from "@/components/settings/update-prompt";
 import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { useApprovalsWaiting } from "@/components/shell/use-approvals-waiting";
@@ -24,6 +25,7 @@ import { useOmaUpdate } from "@/components/settings/use-oma-update";
 import { chatMinimizedCookieValue, chatPageHref, chatPagePath } from "@/lib/chat/chat-panel";
 import { helpIssueUrl, isDraftEditorPath } from "@/lib/shared/console-links";
 import { greetingName } from "@/lib/onboarding/greeting-name";
+import type { SectionId } from "@/lib/settings/settings-sections";
 import { railDestinationOf, railGroups, railOpenCookieValue, type RailId } from "@/lib/shared/console-rail";
 import "./console-shell.css";
 
@@ -36,12 +38,12 @@ const sideChat: CampaignChat = {
 };
 
 /** The sidebar's icons, drawn as in the design: 22px line glyphs, the current page's in ink. */
-const drawn: Record<RailId, OmaIconName> = {
+const drawn: Record<Exclude<RailId, SectionId>, OmaIconName> = {
   home: "railChat", campaigns: "railCampaigns", approvals: "railApprovals", calendar: "railCalendar", brand: "railBrand",
-  channels: "railMention", "api-keys": "railKey", settings: "railSettings",
 };
 
 function RailGlyph({ id, waiting }: { id: RailId; waiting?: boolean }) {
+  if (id === "connections" || id === "server" || id === "settings") return <SectionIcon id={id} />;
   // Approvals wears its red dot only while a draft, a reply or a blocker waits there.
   return <OmaIcon name={id === "approvals" && !waiting ? "railApprovalsQuiet" : drawn[id]} />;
 }
@@ -75,9 +77,6 @@ function RailAccount({ email }: { email: string }) {
     </div>
   );
 }
-
-// Pages that carry the open chat along when the user moves to them.
-const chatless = new Set(["/apps", "/external-mcps", "/incidents"]);
 
 type ConsoleProps = {
   email?: string; children: ReactNode; conversation?: ReactNode;
@@ -118,7 +117,7 @@ function PathOnlyConsole(props: ConsoleProps) {
 function PathAwareConsole(props: ConsoleProps) {
   const pathname = usePathname();
   const params = useSearchParams();
-  const chat = pathname === "/incidents" ? null : params.get("chat");
+  const chat = params.get("chat");
   const showSetup = pathname === "/campaigns" && params.get("setup") === "1";
   return <ConsoleFrame {...props} pathname={pathname} search={params.toString()} selectedChat={pathname.startsWith("/campaigns/") ? null : chat}
     chatLinked={Boolean(chat) || showSetup} chatRequest={chat ?? (showSetup ? "setup" : null)} />;
@@ -155,7 +154,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
     if (chatRequest !== "new") setTopic(undefined);
   }
   // A campaign's page and a draft's editor have the campaign's chat beside them. Home is the chat's own page.
-  const hasConversation = Boolean(conversation) && pathname !== "/incidents";
+  const hasConversation = Boolean(conversation);
   // A draft's editor takes the screen beside its chat: no sidebar, and the chat stays open there, with no way to fold it
   // away or take it to its own page.
   const editor = isDraftEditorPath(pathname);
@@ -171,7 +170,8 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   const active = railDestinationOf(pathname);
   const approvalsWaiting = useApprovalsWaiting(pathname);
   // In the desktop app there is no host to ask about updates.
-  const update = useOmaUpdate(!useDesktopMode());
+  const inDesktop = useDesktopMode();
+  const update = useOmaUpdate(!inDesktop);
   // Beside a page the chat is a panel that greets the person on that page and goes to its own page or folds away; on
   // its own page it takes the screen.
   const expandHref = chatPage || editor ? undefined : chatPageHref(pathname, search, selectedChat ?? null);
@@ -229,7 +229,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
       const current = href === active?.href;
       return (
         <Link key={href} className="rail-item"
-          href={selectedChat && !chatless.has(href) ? { pathname: href, query: { chat: selectedChat } } : href}
+          href={selectedChat ? { pathname: href, query: { chat: selectedChat } } : href}
           onNavigate={close && (() => close(href))} title={label}
           aria-current={current ? (pathname === href ? "page" : "location") : undefined}>
           <span className="rail-icon"><RailGlyph id={id} waiting={approvalsWaiting} /></span>
@@ -253,7 +253,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
         </div>
         <div className="rail-group rail-foot">
           <p className="rail-title">{setup.title}</p>
-          {setup.items.map(item)}
+          {setup.items.filter(({ id }) => !(inDesktop && id === "server")).map(item)}
           {/* Only while a newer OMA is out, or its update runs. */}
           {update && <Link className="rail-item rail-update" href="/settings/updates" onNavigate={close && (() => close("/settings/updates"))}
             title={update.updating ? `Updating to OMA ${update.to}` : `OMA ${update.to} is available`}>
