@@ -178,6 +178,10 @@ def test_only_a_scout_that_looks_for_trends_gets_the_video_research_skill():
     assert with_role_skills("listening__scout", ["intent-check"]) == ["intent-check"]
     assert with_role_skills("ugc__writer", ["trend-jacking"]) == ["trend-jacking"]
     assert role_skills("ugc__writer") == role_skills("scout") == frozenset()
+    # Still-post research: a scout may have it when its record lists it, and is never given it by itself.
+    assert "oma-post-research" in role_skills("ugc__scout")
+    assert with_role_skills("social__scout", ["oma-post-research", "trend-jacking"]) == [
+        "oma-post-research", "trend-jacking", "oma-video-research"]
 
 
 def test_sync_gives_the_video_research_skill_to_trend_scouts_installed_before_it(bundle, monkeypatch, capsys):

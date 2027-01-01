@@ -7,7 +7,7 @@ from typing import Literal
 
 import hermes_yaml as yaml
 from agent.skill_selection import (
-    OMA_ANALYST_SKILLS, OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_MAINTENANCE_ONLY_SKILLS,
+    OMA_ANALYST_SKILLS, OMA_DEFAULT_ONLY_SKILLS, OMA_LEAD_ONLY_SKILLS, OMA_LISTED_SCOUT_SKILLS, OMA_MAINTENANCE_ONLY_SKILLS,
     OMA_RETIRED_LEAD_SKILLS, role_skills,
 )
 from hermes_constants import PROFILE_ID_RE
@@ -178,12 +178,14 @@ def _job_ids(value: object, context: str) -> list[str]:
 def with_role_skills(agent_id: str, names: list[str]) -> list[str]:
     """A team lead's ``oma_skills`` always include the skills for learning and other campaigns, and never one OMA
     retired (team leads installed before then still list it). A scout that looks for trends always has the skill that
-    the guide for it (oma-campaigns, references/trend-scouting.md) works with."""
+    the guide for it (oma-campaigns, references/trend-scouting.md) works with; other scout skills only where its record
+    lists them."""
     if agent_id.endswith("__orchestrator"):
         names = [name for name in names if name not in OMA_RETIRED_LEAD_SKILLS]
     elif TREND_SKILL not in names:
         return names
-    return [*names, *(name for name in sorted(role_skills(agent_id)) if name not in names)]
+    added = role_skills(agent_id) - OMA_LISTED_SCOUT_SKILLS
+    return [*names, *(name for name in sorted(added) if name not in names)]
 
 
 def without_lead_only_skills(names: list[str]) -> list[str]:

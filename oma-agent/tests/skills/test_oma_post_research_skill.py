@@ -1,0 +1,261 @@
+"""oma-post-research: a still post is measured against the same account's other still posts, competitors are read first,
+every dropped post is counted, and pictures come only from the platforms' own servers. The web and the workbench are
+fake; no test leaves this machine."""
+
+import datetime as dt
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+from tests.oma_starters import install_oma_starters
+from tools.skills_tool import skill_view
+
+NOW = dt.datetime(2026, 12, 31, 12, 0, tzinfo=dt.UTC)
+DAY = 86400
+JPG = b"\xff\xd8\xff a picture"
+
+
+@pytest.fixture
+def tool(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "home"))
+    install_oma_starters(tmp_path / "home")
+    skill = json.loads(skill_view("oma/oma-post-research"))
+    assert skill["success"], skill
+    monkeypatch.syspath_prepend(str(Path(skill["skill_dir"]) / "scripts"))
+    sys.modules.pop("post_research", None)
+    import post_research
+
+    return post_research
+
+
+class FakeWeb:
+    def __init__(self, tool, pages=None, files=None):
+        self.tool, self.pages, self.files, self.asked = tool, pages or {}, files or {}, []
+
+    def page(self, url):
+        self.asked.append(url)
+        for part, page in self.pages.items():
+            if part in url:
+                return page
+        raise self.tool.Unread(f"404 {url}")
+
+    def file(self, url):
+        self.asked.append(url)
+        for part, data in self.files.items():
+            if part in url:
+                return data
+        raise self.tool.Unread(f"404 {url}")
+
+
+def tiktok_id(days_old):
+    return str((int((NOW - dt.timedelta(days=days_old)).timestamp()) << 32) + int(days_old * 1000))
+
+
+def embed(videos):
+    """TikTok's embed page of a creator. *videos*: (days old, views, is a photo post)."""
+    items = [{"id": tiktok_id(days), "desc": f"post {views}", "playCount": views, "originCoverUrl": f"https://p16-sign.tiktokcdn.com/{int(days)}.jpg",
+              "playAddr": "" if photo else "https://v16.tiktokcdn-us.com/clip.mp4"} for days, views, photo in videos]
+    data = {"source": {"data": {"/embed": {"videoList": items, "userInfo": {"followerCount": 40}}}}}
+    return f'<script id="__FRONTITY_CONNECT_STATE__" type="application/json">{json.dumps(data)}</script>'
+
+
+def grid(name, code, likes, days, pages=1, **more):
+    """A row of an Instagram account's list."""
+    media = [{"type": "photo", "url": f"https://x.cdninstagram.com/{code}-{n}.jpg"} for n in range(1, pages + 1)]
+    return {"url": f"https://www.instagram.com/p/{code}/", "shortcode": code, "username": name, "likes": likes, "comments": 0,
+            "createdUtc": int(NOW.timestamp() - days * DAY), "caption": f"clogs {code}", "media": media,
+            "productType": "carousel_container" if pages > 1 else "feed", **({"carouselCount": pages} if pages > 1 else {}), **more}
+
+
+def reel(name, code, likes, days):
+    return grid(name, code, likes, days, productType="clips", views=likes * 30)
+
+
+def usual(name, likes=50, count=9, prefix="usual"):
+    return [grid(name, f"{prefix}{n:03d}", likes, n + 3) for n in range(count)]
+
+
+def run_cell(tool, monkeypatch, capsys, tmp_path, answer, *args):
+    """Runs the printed code as the workbench does, with *answer* in place of the paid reads."""
+    monkeypatch.setattr("time.time", lambda: NOW.timestamp())
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    assert tool.main(["cell", *args]) == 0
+    code = capsys.readouterr().out.replace("/mnt/files/post_reads.json", str(tmp_path / "reads.json"))
+    asked = []
+
+    def run_composio_tool(name, arguments):
+        asked.append((name.removeprefix("GETANYAPI_"), arguments))
+        print("a long preview")
+        return {"data": {"output": {"data": answer(name.removeprefix("GETANYAPI_"), arguments)}}, "instant_charge": {"amount": "0.000250"}}, None
+
+    exec(compile(code, "cell", "exec"), {"run_composio_tool": run_composio_tool, "upload_local_file": lambda path: ({"s3_url": "https://files/x"}, None)})
+    return asked, capsys.readouterr().out
+
+
+def run_find(tool, tmp_path, capsys, web, *args):
+    code = tool.main(["find", str(tmp_path / "work"), *args], web=web, now=NOW)
+    result, shown = json.loads((tmp_path / "work/find.json").read_text(encoding="utf-8")), capsys.readouterr().out
+    assert all(post["id"] in shown for post in result["posts"])
+    steps = result["steps"]
+    assert steps["posts_seen"] == sum(count for step, count in steps.items() if step != "posts_seen")
+    return code, result, shown
+
+
+def rivals_file(tmp_path, *lines):
+    path = tmp_path / "competitors.txt"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return str(path)
+
+
+def instagram(accounts, hashtag=(), single=None):
+    """Paid reads of Instagram: *accounts* by handle, *hashtag* rows, and the single-post read."""
+    def answer(name, asked):
+        if name == "INSTAGRAM_USER_POSTS":
+            return {"posts": accounts.get(asked["handle"], [])}
+        if name == "INSTAGRAM_SEARCH_HASHTAG":
+            return {"posts": list(hashtag)}
+        if name == "GET_INSTAGRAM_POST" and single:
+            return single
+        return {"posts": []}
+
+    return answer
+
+
+def test_a_still_post_is_measured_against_still_posts_that_are_not_pinned(tool, tmp_path, monkeypatch, capsys):
+    """Reels and pinned old hits have far higher numbers; counted in, they would hide the breakout."""
+    mine = [grid("ana", "breakout1", 600, 10, pages=2), *usual("ana", 100),
+            *(reel("ana", f"reel{n:04d}", 5_000, n + 3) for n in range(12)),
+            *(grid("ana", f"pinned{n:03d}", 9_000, 200, isPinned=True) for n in range(12))]
+    hidden = [grid("shy", "shyhit001", 900, 10), *usual("shy", prefix="shy"), grid("shy", "shyhidden1", 3, 20, countsHidden=True)]
+    hashtag = [grid("ana", "breakout1", 600, 10, pages=2), hidden[0], {**reel("bo", "areel0001", 90_000, 5), "type": "XDTGraphVideo"},
+               grid("old", "oldpost01", 9_000, 400), grid("tiny", "tinypost1", 3, 5)]
+    run_cell(tool, monkeypatch, capsys, tmp_path, instagram({"ana": mine, "shy": hidden}, hashtag), "--tag", "#clogs")
+    code, result, shown = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"))
+
+    assert code == 0 and result["way"] == "getanyapi"
+    assert [(p["id"], p["kind"], p["usual"], p["times"], p["compared_with"]) for p in result["posts"]] == [("breakout1", "carousel", 100, 6.0, 9)]
+    steps = result["steps"]
+    assert (steps["not_a_still_post"], steps["likes_hidden"], steps["too_old"], steps["too_small"]) == (1, 1, 1, 1)
+    assert "breakout1 instagram @ana carousel 2 pages 6.0x" in shown
+
+
+def test_competitors_are_read_first_count_from_a_lower_floor_and_once(tool, tmp_path, monkeypatch, capsys):
+    rival = [grid("rival", "rivalhit1", 40, 10, paidPartnership=True), *usual("rival", 5, prefix="riv")]
+    small = [grid("stranger", "smallhit1", 40, 10), *usual("stranger", 5, prefix="str")]
+    file = rivals_file(tmp_path, "https://www.instagram.com/rival/", "instagram.com/Rival", "instagram.com/p/abcdef/", "a shop")
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, instagram({"rival": rival, "stranger": small}, [rival[0], small[0]]),
+                        "--tag", "clogs", "--competitors", file)
+    assert asked[0][0] == "INSTAGRAM_USER_POSTS" and asked[0][1]["handle"] == "rival"
+    assert [a["handle"] for name, a in asked if name == "INSTAGRAM_USER_POSTS"] == ["rival"], "a stranger under the floor costs nothing"
+    _, result, shown = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"), "--competitors", file)
+    assert [(p["id"], p.get("competitor")) for p in result["posts"]] == [("rivalhit1", True)]
+    assert result["steps"]["too_small"] == 10 and " AD COMPETITOR " in shown
+
+
+def test_older_pages_are_read_until_there_are_enough_still_posts(tool, tmp_path, monkeypatch, capsys):
+    def answer(name, asked):
+        if name != "INSTAGRAM_USER_POSTS":
+            return {"posts": []}
+        if "cursor" not in asked:
+            return {"posts": [grid("rival", "rivalhit1", 400, 10), *(reel("rival", f"reel{n:04d}", 9, n) for n in range(11))], "nextCursor": "two"}
+        return {"posts": usual("rival"), "nextCursor": "three"}
+
+    file = rivals_file(tmp_path, "instagram.com/rival")
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--competitors", file)
+    assert [a.get("cursor") for name, a in asked if name == "INSTAGRAM_USER_POSTS"] == [None, "two"]
+
+
+def test_the_budget_ends_the_reads_and_says_so(tool, tmp_path, monkeypatch, capsys):
+    asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, instagram({}), "--tag", "clogs", "--budget", "0.003")
+    assert asked == [] and "the budget was used up" in shown and "LINK https://files/x" in shown
+
+
+def test_searches_cannot_spend_what_the_competitors_need(tool, tmp_path, monkeypatch, capsys):
+    rival = [grid("rival", "rivalhit1", 400, 10, pages=3), *usual("rival", prefix="riv")]
+    file = rivals_file(tmp_path, "instagram.com/rival")
+    asked, shown = run_cell(tool, monkeypatch, capsys, tmp_path, instagram({"rival": rival}),
+                            *(part for n in range(30) for part in ("--search", f"clogs {n}")), "--competitors", file, "--budget", "0.006")
+    assert asked[0][0] == "INSTAGRAM_USER_POSTS" and len(asked) < 31 and "the budget was used up" in shown
+    assert all(float(arguments["max_cost_usd"]) <= 0.004 and arguments["idempotency_key"] for _, arguments in asked)
+    assert "a long preview" not in shown
+
+
+def test_the_cell_gets_every_page_of_a_winner_and_look_keeps_their_order(tool, tmp_path, monkeypatch, capsys):
+    short = {**grid("ana", "breakout1", 600, 10), "productType": "carousel_container", "carouselCount": 3}
+    full = {**grid("ana", "breakout1", 600, 10, pages=3), "carouselCount": 3}
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, instagram({"ana": [short, *usual("ana")]}, [short], full), "--tag", "clogs")
+    assert [a["url"] for name, a in asked if name == "GET_INSTAGRAM_POST"] == ["https://www.instagram.com/p/breakout1/"]
+    _, result, _ = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"))
+    assert (result["posts"][0]["pages"], result["posts"][0]["pages_had"]) == (3, 3)
+    assert "cdninstagram" not in (tmp_path / "work/find.json").read_text(encoding="utf-8")
+
+    web = FakeWeb(tool, files={"-1.jpg": JPG + b"1", "-3.jpg": JPG + b"3", "-2.jpg": b"<html>expired</html>"})
+    assert tool.main(["look", str(tmp_path / "work"), "breakout1"], web=web) == 0
+    [seen] = json.loads(capsys.readouterr().out)["looked"]
+    folder = Path(seen["folder"])
+    assert seen["pictures"] == ["page-1.jpg", "page-3.jpg"] and seen["missing"][0].startswith("page 2:")
+    assert (folder / "page-3.jpg").read_bytes() == JPG + b"3" and json.loads((folder / "post.json").read_text(encoding="utf-8"))["times"] == 12.0
+
+
+@pytest.mark.parametrize("address", ["https://169.254.169.254/a.jpg", "http://x.cdninstagram.com/a.jpg",
+                                     "https://cdninstagram.com.evil.example/a.jpg", "https://p16.tiktokcdn.com/a.jpg"])
+def test_look_asks_only_the_platforms_own_picture_servers(tool, tmp_path, address):
+    web = FakeWeb(tool, files={"a.jpg": JPG})
+    pictures, missing = tool.fetch_pages(web, "instagram", [address], tmp_path)
+    assert pictures == [] and web.asked == [] and "page 1" in missing[0]
+
+
+def test_a_picture_server_cannot_redirect_elsewhere(tool):
+    assert tool._Stay().redirect_request(None, None, 302, "", {}, "https://169.254.169.254/") is None
+
+
+def test_the_free_way_finds_photo_posts_and_counts_one_post_once(tool, tmp_path, capsys):
+    page = embed([(20, 40_000, True), (21, 50_000, False), *((n, 1_000, False) for n in range(3, 13))])
+    web = FakeWeb(tool, {"embed/@ana": page}, {"tiktokcdn.com/20.jpg": JPG})
+    file = rivals_file(tmp_path, "tiktok.com/@ana", "instagram.com/bo")
+    code, result, _ = run_find(tool, tmp_path, capsys, web, "--competitors", file, "--creator", "@Ana")
+    assert code == 0 and result["way"] == "free" and len([url for url in web.asked if "embed" in url]) == 1
+    assert [(p["kind"], p["views"], p["times"], p["competitor"]) for p in result["posts"]] == [("photo", 40_000, 40.0, True)]
+    assert result["steps"]["posts_seen"] == 12 and result["steps"]["not_a_still_post"] == 11
+    assert any("Instagram @bo" in line for line in result["failed"])
+
+    link = f"https://www.tiktok.com/@ana/photo/{tiktok_id(20)}"
+    assert tool.main(["look", str(tmp_path / "work"), link, tiktok_id(20), "nonsense"], web=web) == 0
+    seen = json.loads(capsys.readouterr().out)
+    assert seen["looked"][0]["pictures"] == ["page-1.jpg"] and "not known" in seen["looked"][0]["missing"][0]
+    assert len(seen["failed"]) == 1 and "nonsense" in seen["failed"][0]
+
+
+def test_paid_tiktok_photo_posts_keep_every_page_and_the_saves_share(tool, tmp_path, monkeypatch, capsys):
+    """A photo search names photo posts. A competitor's list doesn't: its winners are asked about one by one."""
+    def photo(post, author, views):
+        return {"id": post, "author": author, "views": views, "saves": views // 10, "createdUtc": int(NOW.timestamp() - 10 * DAY),
+                "caption": "swipe", "images": [{"image": f"https://p16.tiktokcdn-us.com/{post}-{n}.jpg"} for n in (1, 2)]}
+
+    def videos(author):
+        return [{"id": f"{author}{n:06d}", "views": 1_000, "createdUtc": int(NOW.timestamp() - (n + 3) * DAY)} for n in range(9)]
+
+    def answer(name, asked):
+        if name == "TIKTOK_SEARCH_PHOTOS":
+            return {"posts": [photo("7000001", "ana", 90_000)]}
+        if name == "TIKTOK_PROFILE_VIDEOS":
+            hits = [{**photo(post, "rival", 80_000), "images": None} for post in ("8000001", "8000002")] if asked["handle"] == "rival" else []
+            return {"videos": [*hits, *videos(asked["handle"])]}
+        return {"images": [{"image": "https://p16.tiktokcdn-us.com/r.jpg"}]} if asked["url"].endswith("8000001") else {"images": []}
+
+    file = rivals_file(tmp_path, "tiktok.com/@rival")
+    asked, _ = run_cell(tool, monkeypatch, capsys, tmp_path, answer, "--search", "clogs", "--competitors", file)
+    assert asked[0][1]["handle"] == "rival"
+    _, result, shown = run_find(tool, tmp_path, capsys, FakeWeb(tool), "--reads", str(tmp_path / "reads.json"), "--competitors", file)
+    assert {p["id"]: p["pages"] for p in result["posts"]} == {"7000001": 2, "8000001": 1}, "the other winner is a video"
+    assert "10.0% saved" in shown
+
+
+def test_a_wrong_reads_file_is_noticed_before_anything_is_read(tool, tmp_path):
+    web = FakeWeb(tool)
+    (tmp_path / "reads.json").write_text("<html>expired</html>", encoding="utf-8")
+    with pytest.raises(SystemExit, match="isn't the file"):
+        tool.main(["find", str(tmp_path / "work"), "--reads", str(tmp_path / "reads.json"), "--creator", "ana"], web=web, now=NOW)
+    assert web.asked == []

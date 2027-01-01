@@ -19,7 +19,7 @@ OMA_RETIRED_SKILLS = frozenset({"oma-brands", "oma-playbooks", "omactl"})
 OMA_RETIRED_LEAD_SKILLS = frozenset({"oma-campaign-state"})
 OMA_DEFAULT_STARTER_SKILLS = frozenset({
     "oma-agents", "oma-brand", "oma-campaign-comms", "oma-campaigns", "oma-competitors", "oma-creatives",
-    "oma-onboarding", "oma-playbook", "oma-video-research",
+    "oma-onboarding", "oma-playbook", "oma-post-research", "oma-video-research",
     # Not an OMA skill: shipped at oma-bundle/skills/ui/openui and kept outside the oma/ folder.
     "openui",
 })
@@ -34,9 +34,11 @@ OMA_LEAD_ONLY_SKILLS = frozenset({
 # What a campaign's team lead gets beyond its teammates: talking to other campaigns (which the default agent shares),
 # planning its posts, learning, applying the owner's instructions, its activity watchers and its analytics.
 OMA_LEAD_SKILLS = frozenset({"oma-campaign-comms"}) | OMA_LEAD_ONLY_SKILLS
-# What a scout may share with the default agent. OMA adds it only to scouts that look for trends (``with_role_skills``);
-# any other scout has it only when its own record lists it.
-OMA_SCOUT_SKILLS = frozenset({"oma-video-research"})
+# What a scout may share with the default agent: any scout may have these when its record lists them. OMA also adds
+# video research to scouts that look for trends (``with_role_skills``). Still-post research is never added: a scout
+# whose play makes videos only has no use for it.
+OMA_LISTED_SCOUT_SKILLS = frozenset({"oma-post-research"})
+OMA_SCOUT_SKILLS = frozenset({"oma-video-research"}) | OMA_LISTED_SCOUT_SKILLS
 OMA_MAINTENANCE_ONLY_SKILLS = frozenset({"oma-operations"})
 OMA_ANALYST_SKILLS = frozenset({
     "analytics-dataset", "ga4-analytics", "google-search-analytics", "composio-analytics", "social-media-analytics",
