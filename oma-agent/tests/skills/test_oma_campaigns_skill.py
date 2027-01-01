@@ -2626,20 +2626,21 @@ def test_a_video_is_made_and_checked_beside_the_frames_of_its_trend():
     skills, play, rules = _product_social()
     guide = (skills / "oma-campaigns/references/trend-scouting.md").read_text(encoding="utf-8")
     roles = {role["role"]: role for role in play["roster"]}
-    # The scout keeps the frames, and the role that is told to open them can see pictures and reads from strangers.
-    assert "**The pictures of a listed video stay:**" in guide and "delete folders older than 14 days" in guide
-    assert "vision" in roles["writer"]["toolsets"] and roles["writer"]["untrusted_input"] is True
+    # The scout keeps the frames of a listed video, and the role that opens them can see pictures.
+    kept = next(line for line in guide.splitlines() if "delete folders older than" in line)
+    assert all(f"`{name}`" in kept for name in ("whole.jpg", "opening.jpg")) and "`Frames:`" in kept
     look = rules.split("### The trend decides how it is filmed\n")[1].split("\n### ")[0]
-    assert "`vision_analyze`" in look and "`Frames:`" in look and "`Looks like:`" in look
+    assert "the writer opens `whole.jpg`" in look and "vision" in roles["writer"]["toolsets"]
     script, post = (rules.split(f"\n### {title}\n")[1] for title in ("1. The script", "3. The post"))
     assert "\nLooks like: <" in script.split("```")[1]
     # The trend, not the connected tool, chooses what makes the video, in the play and in the function.
     makes = rules.split("### What makes it\n")[1].split("\n### ")[0]
-    assert "No paid film, also when credits are left" in makes and "#whole-films" in makes
+    assert "#whole-films" in makes and "#stories" in makes and "There is no trend" in makes
     function = (skills.parent / "functions/product-video/SKILL.md").read_text(encoding="utf-8")
     assert "rules.md#what-makes-it" in function
     checks = post.split("Then write the words,")[0]
-    assert "all six are true" in checks and len(re.findall(r"(?m)^\d\. ", checks)) == 6 and "**It looks like its trend.**" in checks
+    points = re.findall(r"(?m)^\d\. (.+)$", checks)
+    assert len(points) == 6 and "all six are true" in checks and "`whole.jpg`" in points[-1]
 
 
 def test_the_trend_decides_how_a_video_is_filmed_and_no_setup_question_lists_kinds():

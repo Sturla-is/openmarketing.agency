@@ -31,7 +31,7 @@ With the `oma-video-research` skill, and only with it: load it with `skill_view`
 | Watch | 10 to 20 videos, up to 30 while [the list is short](#a-short-list) | as many as the level says, only ones that could go on the list |
 | Limit | `max_trend_usd_first_research` | `max_trend_usd_per_scan` |
 
-- **The folder:** `<your saves folder>/videos/<date>`. Keep `creators.txt` beside those folders, and delete folders older than 14 days. **The pictures of a listed video stay:** keep `whole.jpg` and `opening.jpg` of every video under "Use", "Saved" and "Watching", because the team looks at them when it makes ours.
+- **The folder:** `<your saves folder>/videos/<date>`. Keep `creators.txt` beside those folders, and delete folders older than 14 days, except for the `watch/<id>` folder of each video that still stands under "Use", "Saved" or "Watching". The team looks at its `whole.jpg` and `opening.jpg` when it makes ours, so those two pictures stay where `Frames:` says. Delete only the clip there.
 - **Write down what it cost** after each run: `hermes --run-module hermes_cli.oma_campaigns spend-record getanyapi <usd> --key <YYYY-MM-DD>-<HHMM>` (a colon in the key is refused). A scan that runs twice still has one limit.
 - **Run scripts as the skill writes them.** On a schedule, a heredoc or `python -c` is refused.
 - **Another campaign of this brand has a scout too:** read its list first ([below](#two-scouts-in-one-brand)).
