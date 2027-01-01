@@ -140,7 +140,7 @@ Example, with a made-up brand's bag:
 **Ask for the film without a logo, without words on screen and without a last card.** A model draws them again: the logo changes its colour or nearly disappears, and words land on the product. The finish lays on the real ones ([how](#checking-and-finishing-it)). The voice, the music and the effects still come from the tool, and a logo or label on the product itself stays as in its photos.
 1. **In the prompt,** as its last sentence: `No words on screen, no subtitles, no logos other than the one on the product.`
 2. **A free area for the words:** a plain area above or beside the product, never on the product, a face or working hands. The script names it for each shot with words, and the shot's own sentence keeps it empty: `The plain wall above her stays empty.` It is about half of the frame's width, or a third of its height, for as long as the line is read: in less, each word gets a row of its own. No free area: another view, or no words in that shot.
-3. **For a tool that takes one first picture** (Kling 4.5 on `kling`), put the photos on one sheet: `python3 -I <physical-product-video>/scripts/brand_refs.py refs --brand <brand> --photo <photo> --photo <photo>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It prints which photo is where. The lowest row of `sheet.png` is the logo, so paint it black: `ffmpeg -v error -y -i refs/sheet.png -vf "drawbox=y=1590:h=330:color=black:t=fill" -frames:v 1 sheet.png`. The tool never gets `logo.png` or `card.png`.
+3. **For a tool that takes one first picture** (Kling 4.5 on `kling`), put the photos on one sheet: `python3 -I <product-video>/scripts/brand_refs.py refs --brand <brand> --photo <photo> --photo <photo>`. `<brand>` is the brand record's folder, the one with `config.yaml`. It prints which photo is where. The lowest row of `sheet.png` is the logo, so paint it black: `ffmpeg -v error -y -i refs/sheet.png -vf "drawbox=y=1590:h=330:color=black:t=fill" -frames:v 1 sheet.png`. The tool never gets `logo.png` or `card.png`.
 
 - **The first words are there by second 1,** also when the trend opens without any: many people watch without sound. Each line stays for about 1 second and a quarter of a second more for each word.
 - The card of the finish adds 1.8 seconds and costs nothing: leave it out of `duration` and price.
@@ -171,7 +171,7 @@ Keep the file as it came. Then, in this order:
 2. **Nothing written by the tool:** no word, logo or card. A card at the end is cut off (`film.mp4@0-13.2`); a word or a logo in a shot is a fault of that shot.
 3. **The voice,** with the free transcriber of the [voice kit](video-types.md#making-the-voice): `.venv/bin/python -I words.py film.mp4 words.json`, with the language code when it is not English. Every line is there, word for word.
 4. **The words, the logo and the ending,** with one command, from the brand record and the campaign's look:
-   `python3 -I <physical-product-video>/scripts/finish_film.py out/video.mp4 film.mp4 --brand <brand> --look <campaign>/look --words words.json --line "..." --cover <second>`
+   `python3 -I <product-video>/scripts/finish_film.py out/video.mp4 film.mp4 --brand <brand> --look <campaign>/look --words words.json --line "..." --cover <second>`
    It gives the film the size of a post, brings the sound to -14 LUFS, and keeps the tool's voice and music. **No film goes out without it,** and no word is laid on by hand: never with your own HTML, `drawtext` or `overlay`. Give it a `timeout` of 600. In `words.json`, with the seconds of the finished film:
    `[{"text": "Dry *all* night", "from": 1, "to": 3.5, "look": "title"}, {"text": "Rs. 4,000", "from": 9, "to": 11, "look": "tag"}]`
    - **`look`:** `title` is large, for the opening and for names. `line` is the default. `tag` stands on a plate in the brand's colour, for a price or a fact. `caption` is for spoken words, 2 to 4 at a time. Stars put one word in the brand's colour.
@@ -331,7 +331,7 @@ Dollars for one second of 9:16 video, without a video as reference:
 Finishing a fal draft costs the full 1080p price on top of the draft. Higgsfield quoted 3, 7 and 16 credits a second for Seedance 2.5 on 15 December 2026, and its guides give 2.75 for Muse Video 2 (read on 1 January 2027, not charged yet). Prices change: this table is for planning, the tool's own price decides.
 
 ## Checking a take
-`vision_analyze` opens pictures, not videos. Use `video_analyze` when you have it. Otherwise the role with `terminal` downloads the take and makes a picture sheet with the `clips` command of `physical-product-video` ([clips](video-types.md#clips)), and you look at the sheet beside the real photos.
+`vision_analyze` opens pictures, not videos. Use `video_analyze` when you have it. Otherwise the role with `terminal` downloads the take and makes a picture sheet with the `clips` command of `product-video` ([clips](video-types.md#clips)), and you look at the sheet beside the real photos.
 
 | Look at | It fails when |
 |---|---|
