@@ -133,6 +133,9 @@ def camofox_configuration(config, enabled, *, fallback=None, plugin_names=(CAMOF
     agent = updated.setdefault("agent", {}) if enabled else updated.get("agent", {})
     if enabled and fallback is None:
         fallback = config.get("platform_toolsets", {}).get("api_server", ["hermes-api-server"])
+    if not enabled and CAMOFOX in (agent.get("enabled_toolsets") or ()) and not any(
+            "browser" in parse_config_string_list(agent.get(field)) for field in ("enabled_toolsets", "disabled_toolsets")):
+        agent["enabled_toolsets"].append("browser")  # a campaign role installed with Camofox has no other browser
     camofox_list(agent, "enabled_toolsets", enabled, default=fallback or ())
     plugins = updated.setdefault("plugins", {})
     camofox_list(plugins, "enabled", enabled, names=plugin_names)

@@ -280,6 +280,26 @@ class NativeBootstrapTests(unittest.TestCase):
         self.assertEqual(runtime["agent"]["enabled_toolsets"].count("camofox"), 1)
         self.assertNotIn("camofox", runtime["plugins"]["disabled"])
 
+    def test_native_camofox_disable_gives_a_role_without_another_browser_the_built_in_one(self):
+        self.camofox_profile()
+        (self.home / ".oma" / "camofox-url").parent.mkdir(exist_ok=True)
+        (self.home / ".oma" / "camofox-url").write_text("http://127.0.0.1:19377\n")
+        (self.home / ".oma" / "camofox-url").chmod(0o600)
+        for role, agent, expected in (
+            ("summer__writer", "{enabled_toolsets: [file, camofox]}", ["file", "browser"]),
+            ("summer__analyst", "{enabled_toolsets: [file, camofox], disabled_toolsets: [browser]}", ["file"]),
+            ("summer__editor", "{enabled_toolsets: [file]}", ["file"]),
+        ):
+            with self.subTest(role=role):
+                native = self.home / "profiles" / role / "config.yaml"
+                record = self.home / "oma" / "agents" / role / "config.yaml"
+                for path in (native, record):
+                    path.parent.mkdir(parents=True)
+                    path.write_text(f"id: {role}\nagent: {agent}\n")
+                self.assert_silent_success(self.run_helper("--disable-native-camofox"))
+                for path in (native, record):
+                    self.assertEqual(safe_load(path.read_text())["agent"]["enabled_toolsets"], expected)
+
     def test_native_camofox_refuses_missing_plugin_when_install_policy_is_off(self):
         maintenance = self.camofox_profile()
         config = self.home / "config.yaml"

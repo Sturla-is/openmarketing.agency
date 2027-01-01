@@ -117,3 +117,47 @@ def test_a_child_of_the_role_gets_the_vault_and_cannot_ask_for_the_cdp_browser(r
         tools = _tools(*_resolve_child_toolsets(parent, asked, "leaf"))
         assert {"browser_navigate", "browser_vault"} <= tools and not CDP_TOOLS & tools
     assert "browser_vault" not in _tools(*_resolve_child_toolsets(parent, ["terminal"], "leaf"))
+
+
+BOTH = ["terminal", "browser", "camofox"]
+
+
+@pytest.fixture
+def plugin(role, monkeypatch):
+    """Camofox as the plugin offers it: only in a profile that has its address."""
+    from tools.registry import invalidate_check_fn_cache, registry
+
+    def switch(on):
+        monkeypatch.setattr(registry.get_entry("browser_navigate"), "check_fn", lambda: on)
+        invalidate_check_fn_cache()
+
+    switch(True)
+    return switch
+
+
+def test_an_agent_with_both_browsers_gets_camofox_alone_while_it_is_set_up(role, plugin):
+    role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}}), encoding="utf-8")
+    tools = _tools(BOTH)
+    assert {"browser_navigate", "browser_vault", "terminal"} <= tools and not CDP_TOOLS & tools
+    plugin(False)
+    tools = _tools(BOTH)
+    assert CDP_TOOLS | {"browser_vault"} <= tools and "browser_navigate" not in tools
+
+
+def test_a_session_that_selects_only_the_cdp_browser_keeps_it(role, plugin):
+    role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}}), encoding="utf-8")
+    assert CDP_TOOLS <= _tools(["terminal", "browser"])
+
+
+@pytest.mark.parametrize("browser", [
+    {"use_real_profile": True}, {"cdp_url": "ws://127.0.0.1:9222"}, {"cloud_provider": "browserbase"}, {"use_gateway": True},
+])
+def test_whoever_chose_another_browser_keeps_it_beside_camofox(role, plugin, browser):
+    role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}, "browser": browser}), encoding="utf-8")
+    assert CDP_TOOLS | {"browser_navigate"} <= _tools(BOTH)
+
+
+@pytest.mark.parametrize("provider", ["camofox", ""])
+def test_naming_camofox_as_the_provider_is_no_other_choice(role, plugin, provider):
+    role.write_text(yaml.safe_dump({"agent": {"enabled_toolsets": BOTH}, "browser": {"cloud_provider": provider}}), encoding="utf-8")
+    assert not CDP_TOOLS & _tools(BOTH)
