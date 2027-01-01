@@ -3,7 +3,7 @@
 Things people can hold. The product looks exactly like its real photos. The [scenes](../scenes.md) cut it out, light it and move it; you write no code.
 
 ## Video types
-The type is the idea of the whole video; the [scenes](../scenes.md) are its parts. Never the same type twice in a row on a channel. Most need only photos. Before the product is chosen, look whether one photo shows all that the type needs: the whole of it, down to the hem or the base, in the pose and from the side that will be seen ([how](../../../../oma/oma-campaigns/references/generated-video.md#the-product-in-the-picture)). If none does, take another product or another type. The `cinetic` ones are made by "Making the video types" (`references/video-types.md` in `oma-campaigns`), and pass the same check.
+With a trend, the trend is the idea of the video, and the nearest type helps to build it. Without one, the type is the idea. The [scenes](../scenes.md) are its parts. Never the same type twice in a row on a channel. Most need only photos. Before the product is chosen, look whether one photo shows all that the type needs: the whole of it, down to the hem or the base, in the pose and from the side that will be seen ([how](../../../../oma/oma-campaigns/references/generated-video.md#the-product-in-the-picture)). If none does, take another product or another type. The `cinetic` ones are made by "Making the video types" (`references/video-types.md` in `oma-campaigns`), and pass the same check.
 
 | Type | Source, made with | What happens | Needs | Not for |
 |---|---|---|---|---|

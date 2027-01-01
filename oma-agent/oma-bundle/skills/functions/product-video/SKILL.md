@@ -1,6 +1,6 @@
 ---
 name: product-video
-version: 1
+version: 2
 description: >-
   Makes a finished Reel, Short, TikTok or 16:9 video of what a brand sells: a physical product, an app or files, or work
   done for people. Has the video types of each kind, what each needs and what is never shown, and the scripts every video
@@ -8,7 +8,7 @@ description: >-
 humanize: false
 ---
 
-# Product video (v1)
+# Product video (v2)
 
 People see the real product, screen or work and learn one true thing about it. The steps, the scripts and the check are the same for everything a brand sells; what may be shown is not. So open the page of your kind first, and only that one.
 
@@ -23,9 +23,12 @@ Each page has the video types of its kind, the material they need, and what is n
 **Take another function** for a whole task explained with a voice (`screen-tutorial`), a launch (`short-video` or `launch-film`), a long recording to cut into clips (`clip-make`), a drawn story with a character (`story-video`), or hands or a presenter that show a product (`ugc-video`).
 
 ## What makes the film
-1. **A connected video tool and a budget that holds the film come first:** the tool makes the whole film, with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Take the honesty rules, the music and the check from here. The logo, the words on screen and the last card [go on after filming](../../oma/oma-campaigns/references/generated-video.md#logo-words-and-card-go-on-in-the-finish).
-2. **Otherwise, a physical product has ready-made scenes:** [`references/scenes.md`](references/scenes.md). You choose scenes and write a few words; one command makes the film.
-3. **Everything else, and a shot no scene can show,** is made with `cinetic`.
+**A script that names a trend takes its idea and its look from the trend.** The types on a kind's page and their recipes only help to build it: none of them replaces the trend, its length or its main picture (`Looks like:` in the script).
+
+1. **A trend of people, hands or places, a connected video tool and a budget that holds the film:** the tool makes the whole film, with the product in use ([Whole films](../../oma/oma-campaigns/plays/product-social/rules.md#whole-films)). **Ask for high quality:** take the best model that the budget and the plan hold, in 1080p or 720p ([The best model first](../../oma/oma-campaigns/references/generated-video.md#the-best-model-first)). Take the honesty rules, the music and the check from here. The logo, the words on screen and the last card [go on after filming](../../oma/oma-campaigns/references/generated-video.md#logo-words-and-card-go-on-in-the-finish).
+2. **A trend of screens, files, cards or a drawing is made by us,** with `cinetic` or the scenes, also when a tool is connected ([What makes it](../../oma/oma-campaigns/plays/product-social/rules.md#what-makes-it)).
+3. **Otherwise, a physical product has ready-made scenes:** [`references/scenes.md`](references/scenes.md). You choose scenes and write a few words; one command makes the film.
+4. **Everything else, and a shot no scene can show,** is made with `cinetic`.
 
 [Generated pictures and clips](../../oma/oma-campaigns/plays/product-social/rules.md#generated-pictures-and-clips) show the world around the product.
 
