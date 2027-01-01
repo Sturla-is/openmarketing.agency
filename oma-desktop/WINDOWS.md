@@ -11,7 +11,6 @@ says how to build and submit it.
 | The agents' browser | Agents have no browser. They read the web with their other tools and with commands | `oma-desktop/browser` for Windows |
 | The kits for clips and screen tutorials | Agents can't make those videos. Other videos and pictures work | Their setup in PowerShell or Python, and the browser |
 | Limits on heavy work | Heavy work runs without a queue, and Settings doesn’t ask how much of the computer OMA may use | `hermes_cli.oma_desktop` for Windows |
-| Sign in with a Claude subscription in the Console | An API key works | A terminal for it: `claude_sign_in.py` uses a Unix one |
 | Checks of the built app | `npm run check` is for the Mac | The same for the installed package |
 
 ## The sandbox of agents' commands

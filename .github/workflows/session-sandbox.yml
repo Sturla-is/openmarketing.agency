@@ -14,6 +14,9 @@ on:
       - 'oma-agent/tests/plugins/test_oma_session_sandbox*'
       - 'oma-agent/tests/plugins/test_oma_desktop_*'
       - 'oma-agent/tests/tools/test_powershell_commands.py'
+      - 'oma-agent/hermes_cli/oma_workspace/claude_sign_in.py'
+      - 'oma-agent/hermes_cli/win_pty_bridge.py'
+      - 'oma-agent/tests/hermes_cli/test_oma_claude_sign_in.py'
       - 'oma-agent/tests/plugins/test_oma_app_copy_docker.py'
       - 'oma-agent/tests/hermes_cli/test_oma_broker_jobs.py'
       - 'oma-agent/tests/tools/test_oma_browser_sandbox*'
@@ -33,6 +36,9 @@ on:
       - 'oma-agent/tests/plugins/test_oma_session_sandbox*'
       - 'oma-agent/tests/plugins/test_oma_desktop_*'
       - 'oma-agent/tests/tools/test_powershell_commands.py'
+      - 'oma-agent/hermes_cli/oma_workspace/claude_sign_in.py'
+      - 'oma-agent/hermes_cli/win_pty_bridge.py'
+      - 'oma-agent/tests/hermes_cli/test_oma_claude_sign_in.py'
       - 'oma-agent/tests/plugins/test_oma_app_copy_docker.py'
       - 'oma-agent/tests/hermes_cli/test_oma_broker_jobs.py'
       - 'oma-agent/tests/tools/test_oma_browser_sandbox*'
@@ -81,6 +87,8 @@ jobs:
           uv run --no-sync python -m pm.cli install node npm git ripgrep ffmpeg
       - name: Real sessions in AppContainers
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider --tb=short tests/plugins/test_oma_desktop_windows.py tests/tools/test_powershell_commands.py
+      - name: Claude's own sign-in on a Windows terminal
+        run: uv run --no-sync python -m pytest -q -p no:cacheprovider --tb=short tests/hermes_cli/test_oma_claude_sign_in.py
 
   containers:
     runs-on: ubuntu-24.04

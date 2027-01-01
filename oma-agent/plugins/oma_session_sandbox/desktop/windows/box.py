@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import os
 import shutil
 import stat
 import sys
-import zipfile
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from agent.memory_provider import spawn_context_thread
+from hermes_platform.host.windows_program import program_bytes
 from plugins.oma_session_sandbox.broker import Opened
 from plugins.oma_session_sandbox.container import GATE
 from plugins.oma_session_sandbox.desktop.box import _SAVES, BROKER_ADDRESS
@@ -197,9 +196,8 @@ class Builder:
         run = f"import runpy, sys; sys.argv[:1] = [{client!r}, {lib!r}, {{!r}}]; runpy.run_path({client!r}, run_name='__main__')"
         again = ("import os, subprocess, sys\ntry: sys.exit(subprocess.call([sys.executable, *sys.argv[1:]]))\n"
                  "except KeyboardInterrupt: sys.exit(130)")
-        starter = python.parent / "Lib" / "site-packages" / "pip" / "_vendor" / "distlib" / "t64.exe"
         for name, code in (("hermes", run.format("hermes")), ("oma", run.format("oma")), ("python3", again)):
-            _make_program(folder / f"{name}.exe", starter, self.place.inside(python), code)
+            _put(folder / f"{name}.exe", program_bytes(code, python=self.place.inside(python), pip_of=python))
         _put(folder / _NODE_FIRST, (_INSIDE / "preload" / _NODE_FIRST).read_bytes())
         return folder
 
@@ -249,14 +247,6 @@ class Builder:
 def _container(install: str, folder: Path) -> str:
     """Windows takes 64 letters for it."""
     return f"OMA.{install[:40]}.{folder.name}"
-
-
-def _make_program(path: Path, starter: Path, python: str, code: str) -> None:
-    """A program that runs *code* with *python*, as ``pip`` makes them: a starter, the way to Python, and the code in a zip."""
-    packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w") as archive:
-        archive.writestr(zipfile.ZipInfo("__main__.py"), code)  # always with the same date
-    _put(path, starter.read_bytes() + f'#!"{python}" -I -B\r\n'.encode() + packed.getvalue())
 
 
 def _put(path: Path, whole: bytes) -> None:
