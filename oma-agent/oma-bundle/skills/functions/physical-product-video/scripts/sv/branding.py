@@ -1,4 +1,5 @@
-"""The brand on a finished film: a small see-through mark while it runs, and the last card with the logo and the address.
+"""The brand on a finished film: a small see-through mark while it runs, and the ending with the logo and the address, over
+the last shot or on a card of its own.
 
 Everything comes from the brand record (`config.yaml`): the logo, the colours, the headline font and the address. A logo of
 one tone is set in the card's own ink. A logo with colours keeps them and stands on the brand's light or dark ground.
@@ -16,6 +17,8 @@ CARD_W, CARD_H = 640, 420  # the largest the logo may be on the card
 COLOURED = 0.18  # a logo whose colours are richer than this keeps them
 GAP = 84  # between the logo, the address and the line
 BAND = 120  # the height of the band on the cards 2 and 3
+VEIL = (680, 1060)  # from the top: the brand's ground starts to come up over the last shot, and is full
+OVER_W, OVER_H, OVER_Y = 600, 230, 1080  # the largest the logo may be over the last shot, and where it starts: all ends above 1520
 
 
 def font(brand, size, weight=600):
@@ -70,6 +73,12 @@ def tone(pic):
     return "colour" if rich > COLOURED or spread > 300 else "one"
 
 
+def one_colour(pic):
+    """Whether the logo is letters or a shape in a single colour, whatever that colour is: it can be shown in white."""
+    seen = [p[:3] for p in pic.resize((96, 96)).getdata() if p[3] > 160]
+    return bool(seen) and tone(pic) != "tile" and all(max(band) - min(band) < 48 for band in zip(*seen, strict=True))
+
+
 def inked(pic, colour):
     out = Image.new("RGBA", pic.size, colour)
     out.putalpha(pic.getchannel("A"))
@@ -84,7 +93,7 @@ def within(pic, width, height):
 def watermark(brand, low=False):
     """A see-through picture of the film's size with the small mark in it, to be laid over every frame."""
     pic, _ = logo_of(brand)
-    small = within(inked(pic, "#ffffff") if tone(pic) == "one" else pic, MARK_W, MARK_H)
+    small = within(inked(pic, "#ffffff") if tone(pic) == "one" or one_colour(pic) else pic, MARK_W, MARK_H)
     x, y = W - MARK_X - small.width, MARK_LOW if low else MARK_Y
     shade = Image.new("L", (W, H), 0)
     shade.paste(small.getchannel("A"), (x, y))
@@ -135,4 +144,25 @@ def card(brand, line="", kind=1):
     for text, face in words:
         draw.text((W // 2, y), text, font=face, fill=ink, anchor="mm")
         y += GAP
+    return out
+
+
+def over_last_shot(brand, line=""):
+    """The ending over the film's last picture, see-through at the top: the face or the product stays in sight, and the
+    logo, the address and the line stand under it on the brand's ground, above the channels' own caption."""
+    pic, ground = grounded(brand, 3)
+    pic = within(pic, OVER_W, OVER_H)
+    start, full = VEIL
+    rise = [min(1, max(0, (y - start) / (full - start))) for y in range(H)]
+    veil = Image.new("L", (1, H))
+    veil.putdata([round(255 * v * v * (3 - 2 * v)) for v in rise])
+    out = Image.new("RGBA", (W, H), ground["wall"])
+    out.putalpha(veil.resize((W, H)))
+    out.alpha_composite(pic, ((W - pic.width) // 2, OVER_Y))
+    draw = ImageDraw.Draw(out)
+    y = OVER_Y + pic.height + GAP
+    for text, size in ((brand.url, 60), (line, 46)):
+        if text:
+            draw.text((W // 2, y), text, font=fitted(text, brand, size, W - 160), fill=ground["ink"], anchor="mm")
+            y += GAP
     return out
