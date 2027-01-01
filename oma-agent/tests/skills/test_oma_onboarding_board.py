@@ -350,7 +350,7 @@ def test_status_gives_the_saved_url_and_each_blocked_cards_own_reason(board):
 def test_workspace_starts_a_real_board_and_confirms_only_after_research(tmp_path, monkeypatch, workspace_onboarding):
     from hermes_cli.oma_workspace import onboarding
 
-    monkeypatch.setattr(onboarding, "project_python", lambda _root: Path(sys.executable))
+    monkeypatch.setattr(onboarding, "project_command", lambda *args: [sys.executable, *args])
     install_oma_starters(tmp_path)
     script = Path(json.loads(skill_view("oma/oma-onboarding"))["skill_dir"]) / "scripts/board.py"
     checkout = Path(__file__).resolve().parents[2]
