@@ -170,7 +170,7 @@ class _Files:
                 raise _error(path)
             return handle
 
-        handle = opened(_THE_LINK_ITSELF if flags & self.O_NOFOLLOW else 0)
+        handle: int | None = opened(_THE_LINK_ITSELF if flags & self.O_NOFOLLOW else 0)
         try:
             info = _Tag()
             if not _GetInfo(handle, 9, ctypes.byref(info), ctypes.sizeof(info)):  # FileAttributeTagInfo
@@ -178,13 +178,15 @@ class _Files:
             if flags & self.O_NOFOLLOW and info.attributes & _REPARSE:
                 if info.tag & _STANDS_FOR_ANOTHER:
                     raise OSError(errno.ELOOP, "This is a link", str(path))
-                _CloseHandle(handle)  # a file that a cloud drive has yet to bring, for example
+                closed, handle = handle, None  # its number can be another file's from here on
+                _CloseHandle(closed)  # a file that a cloud drive has yet to bring, for example
                 handle = opened(0)
             if folder and not info.attributes & _DIRECTORY:
                 raise NotADirectoryError(errno.ENOTDIR, "Not a folder", str(path))
             return msvcrt.open_osfhandle(handle, flags & os.O_APPEND | (0 if writes else os.O_RDONLY))
         except BaseException:
-            _CloseHandle(handle)
+            if handle is not None:
+                _CloseHandle(handle)
             raise
 
     def close(self, fd: int) -> None:
@@ -258,7 +260,8 @@ class _Locks:
             return
         while not take(fd, info, how):
             if how & self.LOCK_NB:
-                raise BlockingIOError(errno.EWOULDBLOCK, "Another one has this lock")
+                # The number that Linux gives. Windows has another one for EWOULDBLOCK, which nobody who asks for this lock expects.
+                raise BlockingIOError(errno.EAGAIN, "Another one has this lock")
             time.sleep(0.02)
 
     @staticmethod

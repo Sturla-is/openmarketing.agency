@@ -11,7 +11,7 @@ import { createMcpApiKey, listMcpApiKeys, McpKeyError, mcpServerEnabled, revokeM
 
 const maxInputBytes = 4096;
 type Reply = "ready" | "empty" | "registered" | "invalid-input" | "already-registered" | "password-reset" | "no-owner"
-  | "agents-configured" | "agents-kept" | "agents-failed" | "mcp-on" | "mcp-off" | "mcp-key-revoked" | "mcp-key-missing"
+  | "agents-configured" | "agents-kept" | "agents-unconfirmed" | "agents-failed" | "mcp-on" | "mcp-off" | "mcp-key-revoked" | "mcp-key-missing"
   // One line of JSON after the word: the new key (shown once) and its record, or the active keys.
   | `mcp-key ${string}` | `mcp-keys ${string}`;
 const agentSettings = new Set(["provider", "modelId", "baseUrl", "modelKey", "reasoningEffort", "composioUrl", "composioKey", "composioHeader"]);
@@ -94,7 +94,9 @@ async function configureAgents(): Promise<Reply> {
     saved.provider === settings.provider && saved.modelId === settings.modelId && saved.baseUrl === settings.baseUrl)));
   if (owner.done === 1 && !hosts) return models || !hostKeys ? "agents-kept" : "agents-failed";
   const revision = models?.revision;
-  if (!revision || (await saveStandaloneModel({ ...settings, revision }, { requireKey: true, hostKeys, tryKeys: true })).error) return "agents-failed";
+  if (!revision) return "agents-failed";
+  const saved = await saveStandaloneModel({ ...settings, revision }, { requireKey: true, hostKeys, tryKeys: true });
+  if (saved.error) return saved.unconfirmed ? "agents-unconfirmed" : "agents-failed";
   if (hostKeys) recordHostKeys();
   getDb().prepare("UPDATE users SET agent_setup_complete = 1 WHERE id = ?").run(owner.id);
   return "agents-configured";

@@ -107,6 +107,7 @@ def test_nobody_there_is_not_a_yes():
 @pytest.mark.parametrize(("ran", "problem"), [
     ('{"problem": null, "why": "answered"}', None),
     ('{"problem": "key", "why": "auth"}', "key"),
+    pytest.param("a provider's notice\n" * 500 + '{"problem": null, "why": "answered"}', None, id="after much else"),
     ('{"problem": "another", "why": "new"}', "silent"),
     ("", "silent"),
     ("not json", "silent"),

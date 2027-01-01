@@ -235,7 +235,14 @@ test('the agents get their keys once, and the app keeps none of them', async () 
   assert.equal(start().needsKeys(), false);
 });
 
-test('keys that the agents refuse do not count as given', async () => {
+test('keys that nobody confirmed stop no start, and the next one gives them again', async () => {
+  const { state, console, start } = office({ answer: 'agents-unconfirmed' });
+  await start().giveKeys(console, good);
+  assert.deepEqual(state.given, good);
+  assert.equal(start().needsKeys(), true);
+});
+
+test('keys that the agents could not save do not count as given', async () => {
   const { console, start } = office({ answer: 'agents-failed' });
   await assert.rejects(start().giveKeys(console, good), /did not take their keys/);
   assert.equal(start().needsKeys(), true);

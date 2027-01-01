@@ -59,8 +59,8 @@ def _model_problem(home: Path) -> str | None:
     try:
         with TemporaryFile() as answer:
             run_campaign_command(home / "oma", project_command("-m", __name__), {"HERMES_HOME": str(home)}, stdout=answer, timeout=MODEL_SECONDS)
-            answer.seek(0)
-            said = json.loads(answer.read(4096).splitlines()[-1])
+            answer.seek(max(0, answer.seek(0, os.SEEK_END) - 4096))  # its last line, whatever a provider printed before
+            said = json.loads(answer.read().splitlines()[-1])
             problem, why = said["problem"], said["why"]
     except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
         problem, why = SILENT, type(error).__name__

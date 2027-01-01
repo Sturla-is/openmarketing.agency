@@ -102,6 +102,7 @@ test('configure-agents sends the settings only on exec stdin and maps each reply
   await expect(dockerFixture('oma-owner-bootstrap-v1:no-owner\n').client.configureAgents(settings)).rejects.toThrow('oma register');
   await expect(dockerFixture('oma-owner-bootstrap-v1:invalid-input\n').client.configureAgents(settings)).rejects.toThrow('Check the agent settings');
   await expect(dockerFixture('oma-owner-bootstrap-v1:agents-failed\n').client.configureAgents(settings)).rejects.toThrow('Could not save');
+  await expect(dockerFixture('oma-owner-bootstrap-v1:agents-unconfirmed\n').client.configureAgents(settings)).rejects.toThrow('did not confirm its key');
   await expect(dockerFixture('oma-owner-bootstrap-v1:registered\n').client.configureAgents(settings)).rejects.toThrow('upgrade OMA');
   const large = dockerFixture('oma-owner-bootstrap-v1:agents-configured\n');
   await expect(large.client.configureAgents('x'.repeat(4097))).rejects.toThrow('too large');

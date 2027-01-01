@@ -230,7 +230,7 @@ test("configure-agents gives both agents a model once, then skips agent setup fo
   // Saved, but not confirmed: the setup stays open, also when nobody answered.
   for (const code of ["model", "composio", "unchecked"]) {
     workspace.state.problem = { code, message: "Not confirmed." };
-    reply(await configure(settings), "agents-failed");
+    reply(await configure(settings), "agents-unconfirmed");
     assert.equal(setupComplete(), 0);
   }
   workspace.state.problem = null;

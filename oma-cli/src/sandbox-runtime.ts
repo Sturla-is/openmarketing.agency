@@ -84,14 +84,15 @@ export function removeSocketLink(install: string) {
   if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(link);
 }
 
-const fits = (path: string) => Buffer.byteLength(join(path, longestSocket)) <= socketLimit;
+// On Windows the broker has a port in place of a socket, so every path is short enough.
+const fits = (path: string) => onWindows || Buffer.byteLength(join(path, longestSocket)) <= socketLimit;
 /** The broker's control socket, for a command that only looks. */
 export const controlSocket = (oma: string, install: string) =>
   join(fits(sandboxFolder(oma)) ? sandboxFolder(oma) : socketLink(install), 'run', 'control.sock');
 
 /** The sandbox folder under a path short enough for its sockets. */
 export function shortFolder(target: string, link: string) {
-  if (onWindows || fits(target)) return target; // On Windows the broker has a port in place of a socket.
+  if (fits(target)) return target;
   if (!fits(link)) throw new Error(`The path ${target} is too long for the sandbox. Install OMA in a folder with a shorter path.`);
   mkdirSync(join(link, '..'), { recursive: true, mode: 0o700 });
   const old = lstatSync(link, { throwIfNoEntry: false });

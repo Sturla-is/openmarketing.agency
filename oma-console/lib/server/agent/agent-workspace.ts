@@ -263,7 +263,8 @@ const standaloneModels = z.object({
   composioUrl: z.string().default(""), hasComposioKey: z.boolean().default(false),
 });
 export type StandaloneModels = z.infer<typeof standaloneModels>;
-export type StandaloneModelResult = { models?: StandaloneModels; error?: string };
+/** `unconfirmed`: the settings and keys are saved, but the model or Composio gave no yes. */
+export type StandaloneModelResult = { models?: StandaloneModels; error?: string; unconfirmed?: true };
 
 /** This installation's Hermes providers and models; undefined when the agent predates the catalog.
  *  `refresh` has the agent rediscover models live instead of serving its cache. */
@@ -709,7 +710,7 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
       return { models, error: "Couldn’t confirm the saved settings on both agents. Reload their settings and retry." };
     }
     const problem = options.tryKeys ? await agentKeysProblem() : undefined;
-    return problem ? { models, error: problem } : { models };
+    return problem ? { models, error: problem, unconfirmed: true } : { models };
   } catch (error) {
     const { records } = await loadAgentWorkspace();
     return {

@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from hermes_cli.oma_files import fcntl, files, is_private
+from hermes_cli.oma_maintenance_slot import try_execution
 from hermes_cli.oma_workspace.errors import WorkspaceError
 from hermes_cli.oma_workspace.paths import make_folders, open_directory, open_relative_file, read_file, replace_file
 
@@ -151,8 +152,9 @@ def test_a_lock_ends_with_the_process_that_holds_it(tmp_path, kind):
     fd = files.open(path, flags)
     try:
         assert other.stdout.readline().strip() == "held"
-        with pytest.raises(BlockingIOError):
+        with pytest.raises(BlockingIOError) as held:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert held.value.errno == errno.EAGAIN  # on Windows too, where EWOULDBLOCK is another number
         if kind == "file":
             assert path.read_text(encoding="utf-8") == "readable"
         other.kill()
@@ -171,6 +173,40 @@ def test_a_lock_ends_with_the_process_that_holds_it(tmp_path, kind):
     again = files.open(path, flags)
     fcntl.flock(again, fcntl.LOCK_EX | fcntl.LOCK_NB)  # closing the file gave it back
     files.close(again)
+
+
+def test_a_busy_maintenance_slot_is_an_answer_and_no_error(tmp_path):
+    with try_execution(root=tmp_path) as slot:
+        assert slot is not None
+        assert try_execution(root=tmp_path) is None
+    with try_execution(root=tmp_path) as free:
+        assert free is not None
+
+
+@pytest.mark.skipif(not WINDOWS, reason="only Windows opens such a file twice")
+def test_on_windows_a_file_that_a_cloud_drive_cannot_bring_is_closed_once(tmp_path, monkeypatch):
+    """Its handle's number may be another file's by the second time."""
+    from hermes_cli import oma_files_windows as windows
+
+    path, opened, closed = tmp_path / "in the cloud", [], []
+    path.touch()
+    create, close = windows._CreateFile, windows._CloseHandle
+
+    def only_once(*asked):
+        opened.append(windows._INVALID if opened else create(*asked))
+        return opened[-1]
+
+    def in_the_cloud(_handle, _kind, info, _size):
+        info._obj.attributes, info._obj.tag = windows._REPARSE, 0
+        return 1
+
+    monkeypatch.setattr(windows, "_CreateFile", only_once)
+    monkeypatch.setattr(windows, "_GetInfo", in_the_cloud)
+    monkeypatch.setattr(windows, "_CloseHandle", lambda handle: closed.append(handle) or close(handle))
+    with pytest.raises(OSError):
+        files.open(path, os.O_RDONLY | files.O_NOFOLLOW)
+    assert len(opened) == 2
+    assert closed == opened[:1]
 
 
 def test_several_readers_share_a_lock(tmp_path):
