@@ -430,10 +430,10 @@ export async function workspaceRequest(
   // Applying a brand rebuilds the WordPress theme and imports its logo through the host app manager.
   const timeout = path === "/workspace/apps/wordpress/brand" && method === "POST" ? 320_000
     : path.endsWith("/deploy") ? 130_000 : method === "POST" || /\/(lifecycle|mode)$/.test(path) ? 70_000
-    : path === "/workspace/agents/model-catalog?refresh=1" ? 60_000
+    // The check asks the model for a word, and a model on the owner's computer first has to load.
+    : path === "/workspace/agents/model-catalog?refresh=1" || path === "/workspace/onboarding/ready" ? 60_000
     // Saving a channel waits while the gateway connects it (up to 10 s), so the answer already says Connected.
     : path.endsWith("/tool-connections") || path.endsWith("/tool-sign-in") || path === "/workspace/agents/model-catalog"
-      || path === "/workspace/onboarding/ready"
       || (path === "/workspace/channels" && method === "PUT") ? 25_000 : 6_000;
   return exchange(path, method, timeout, body && { type: "application/json", content: JSON.stringify(body) }, headers);
 }
@@ -641,14 +641,17 @@ export async function prepareStandaloneModel(input: unknown, { requireComposio =
   return { update: checked.update, catalog };
 }
 
-/** What keeps the agents' keys from working, in words for the owner. An older agent doesn't know, and no answer isn't a no. */
+/** What keeps the agents' keys from working, in words for the owner. Nothing counts as working but the agent's own yes. */
 export async function agentKeysProblem(): Promise<string | undefined> {
   try {
     const { problem } = z.object({ problem: z.object({ code: z.string(), message: z.string() }).nullable() })
       .parse(await workspaceRequest("/workspace/onboarding/ready"));
-    return problem && ["model", "composio"].includes(problem.code) ? problem.message : undefined;
-  } catch {
-    return undefined;
+    // No key puts right that agents can't run commands here, so the owner passes this screen and hears it when onboarding starts.
+    return problem && problem.code !== "commands" ? problem.message : undefined;
+  } catch (error) {
+    return error instanceof WorkspaceRequestError && error.status === 404
+      ? "This version of oma-agent can’t check your keys. Update OMA, then try again."
+      : "OMA couldn’t check your keys, so it can’t go on yet. Try again.";
   }
 }
 

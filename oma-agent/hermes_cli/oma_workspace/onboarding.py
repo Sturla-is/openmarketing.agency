@@ -9,22 +9,19 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
-import sys
 
 from agent.redact import redact_credential_shapes
 from hermes_cli import kanban_db
-from hermes_cli._startup_fast import project_root_str
 from hermes_cli.kanban_db_connect import connect_closing
 from hermes_cli.oma_campaigns import setup_questions
 from hermes_cli.oma_files import fcntl, files
 from hermes_yaml import YAMLError, safe_load
-from pm.environments import project_python
 
 from . import onboarding_ready, uploads
 from .errors import WorkspaceError
 from .kanban_projection import progress_excerpt
 from .paths import managed_path, open_directory, read_file
-from .process import run_campaign_command
+from .process import project_command, run_campaign_command
 
 
 BOARD = "oma-onboarding"
@@ -212,11 +209,7 @@ def _run(home: Path, action: str, *args: str, timeout: int = 60) -> dict:
         script = managed_path(home, "skills", "oma", BOARD, "scripts", "board.py")
         if not script.is_file():
             raise WorkspaceError(503, "The onboarding skill is unavailable in this agent installation.")
-        # A native launcher may use the bare store Python. Skill subprocesses need the
-        # dependency environment so their imports also work after the gateway strips PYTHONPATH.
-        interpreter = project_python(Path(project_root_str()))
-        python = str(interpreter) if interpreter.is_file() else sys.executable
-        run_campaign_command(home / "oma", [python, str(script), action, str(home), *args],
+        run_campaign_command(home / "oma", project_command(str(script), action, str(home), *args),
                              {"HERMES_HOME": str(home)}, timeout=timeout)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         failure = _CutOff if isinstance(error, subprocess.TimeoutExpired) else WorkspaceError

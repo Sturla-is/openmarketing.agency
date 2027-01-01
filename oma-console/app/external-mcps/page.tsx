@@ -3,6 +3,7 @@ import { ConsoleShell } from "@/components/shell/console-shell";
 import { ExternalMcpManager } from "@/components/apps/external-mcp-manager";
 import { saveCampaignIntegrationConnectionAction } from "@/app/actions/workspace";
 import { requireUser } from "@/lib/auth/dal";
+import { requireAgentSetup } from "@/lib/server/agent/agent-setup";
 import { externalMcpSetup } from "@/lib/server/settings/external-mcp-setup";
 import { isDesktop } from "@/lib/server/shared/desktop";
 import "@/components/settings/settings-shell.css";
@@ -16,6 +17,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 async function SignedInExternalMcps({ searchParams }: Props) {
   const user = await requireUser();
+  requireAgentSetup(user.id);
   const { setup, problem } = await externalMcpSetup(await searchParams);
   return <ConsoleShell email={user.email} desktop={isDesktop()}>
     <ExternalMcpManager key={setup ? `${setup.campaign.id}/${setup.tool.id}` : ""} setup={setup} setupProblem={problem}

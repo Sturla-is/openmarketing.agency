@@ -124,8 +124,8 @@ def _router_session(url, headers, transport=None):
     return session()
 
 
-def refuses(url, headers, *, seconds, transport=None) -> bool:
-    """Whether the router says no to these credentials. Without a clear answer it isn't a no."""
+def accepts(url, headers, *, seconds, transport=None) -> bool | None:
+    """Whether the router takes these credentials, or ``None`` when it gave no clear answer."""
     import httpx2
 
     hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -134,9 +134,9 @@ def refuses(url, headers, *, seconds, transport=None) -> bool:
         with httpx2.Client(timeout=seconds, follow_redirects=False, trust_env=False, transport=transport) as client:
             # Only the status counts, so its body is never read.
             with client.stream("POST", url, json=hello, headers={**headers, "Accept": "application/json, text/event-stream"}) as response:
-                return response.status_code in (401, 403)
+                return True if response.is_success else False if response.status_code in (401, 403) else None
     except (httpx2.HTTPError, ValueError):
-        return False
+        return None
 
 
 def composio_link(value):

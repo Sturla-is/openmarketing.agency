@@ -113,7 +113,7 @@ export function StandaloneModelSettings({ models, setup = false, maintenance = n
         {result.error && <p className="ds-problem" role="alert">{result.error}</p>}
         {result.models && !result.error && !pending && <p className="ds-saved" role="status"><Check size={15} strokeWidth={3} aria-hidden="true" />Saved to both agents</p>}
         <Cushion type="submit" tone="coal" size="control" disabled={pending || camofoxBusy || refreshing}>
-          {pending ? "Syncing both agents…" : "Sync and continue"}
+          {pending ? "Checking your keys…" : "Sync and continue"}
         </Cushion>
       </div>
     </form>

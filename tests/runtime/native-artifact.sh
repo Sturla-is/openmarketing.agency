@@ -107,6 +107,12 @@ with sqlite3.connect(":memory:") as db:
     db.execute("INSERT INTO smoke VALUES ('hermes')")
     if db.execute("SELECT body FROM smoke WHERE smoke MATCH 'erm'").fetchone() != ("hermes",):
         raise SystemExit("SQLite FTS5 trigram query failed")
+# Onboarding asks the model in a Python of its own, also after the move. No model is chosen here, and only that Python can say so.
+from hermes_cli.oma_workspace import onboarding_ready
+home = Path.cwd() / "asked"
+(home / "oma").mkdir(parents=True)
+if (said := onboarding_ready._model_problem(home)) != "missing":
+    raise SystemExit(f"the check of the model's key did not run: {said}")
 """
 
 

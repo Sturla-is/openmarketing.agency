@@ -234,11 +234,19 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
     ready = { status: 200, body: { problem: { code, message: "The key was not accepted." } } };
     assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced, error: "The key was not accepted." });
   }
-  // Another key doesn't help with these: agents that can't run commands, an older oma-agent, and one that doesn't answer.
-  for (const other of [{ status: 200, body: { problem: { code: "commands", message: "No commands." } } }, { status: 404, body: { message: "Unknown" } }]) {
-    ready = other;
-    assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced });
+  // Only a clear yes finishes the setup: not a silent provider, an agent that fails, one too old to check, or an answer that says nothing.
+  for (const [status, body, error] of [
+    [200, { problem: { code: "unchecked", message: "The model didn’t answer." } }, /^The model didn’t answer\.$/],
+    [500, { message: "Broken" }, /couldn’t check your keys/], [404, { message: "Unknown" }, /Update OMA/], [200, {}, /couldn’t check your keys/],
+  ] as const) {
+    ready = { status, body };
+    const result = await saveStandaloneModel(keys, setup);
+    assert.deepEqual(result.models, synced);
+    assert.match(result.error ?? "", error);
   }
+  // Another key doesn't help agents that can't run commands.
+  ready = { status: 200, body: { problem: { code: "commands", message: "No commands." } } };
+  assert.deepEqual(await saveStandaloneModel(keys, setup), { models: synced });
 
   // A project key uses x-api-key, and the key still goes only to the default agent's sync.
   calls.length = 0;

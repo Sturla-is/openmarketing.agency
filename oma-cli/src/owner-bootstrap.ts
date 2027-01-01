@@ -96,7 +96,7 @@ export function consoleOwnerBootstrap(dir: string, docker: Docker, kind: 'instal
         case `${prefix}agents-kept\n`: return 'kept';
         case `${prefix}no-owner\n`: throw new Error('This Console installation has no owner yet. Use oma register.');
         case `${prefix}invalid-input\n`: throw new Error('Check the agent settings: provider, model ID, HTTPS base URL, API key and Composio MCP URL.');
-        case `${prefix}agents-failed\n`: throw new Error('Could not save the agent settings. Check that the agents are running, then retry.');
+        case `${prefix}agents-failed\n`: throw new Error('Could not save the agent settings, or a key was not confirmed. Check that the agents are running and that the AI model and Composio accept their keys, then retry.');
         default: throw new Error('Private Console owner bootstrap returned an unexpected reply. The Console image may predate agent configuration; upgrade OMA first.');
       }
     },

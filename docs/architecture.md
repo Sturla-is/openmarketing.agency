@@ -100,7 +100,7 @@ sequenceDiagram
     end
 ```
 
-Registration creates the installation’s single account and signs it in. The full-stack setup gates run when entering onboarding or a protected console route. With only the console, the login action opens the dashboard and the agent setup gate is disabled. Settings uses the same shared model save and sync path later.
+Registration creates the installation’s single account and signs it in. The full-stack setup gates run when entering onboarding or a protected console route. Agent setup passes only when `oma-agent` has a yes from the model and from Composio (`GET /workspace/onboarding/ready`), and the start of onboarding asks for it again. With only the console, the login action opens the dashboard and the agent setup gate is disabled. Settings uses the same shared model save and sync path later.
 
 The shared model save stages credential references in the agent YAML. The submitted model key travels in the two private sync requests and is stored in Hermes profile credentials. If configured, the Composio MCP URL is saved only to the default agent’s record, with a `${COMPOSIO_API_KEY}` header reference. The header is `x-api-key` for an `ak_` key and `x-consumer-api-key` for a `ck_` key. The Composio key travels only in the default agent’s sync request. The setup flag confirms the requested settings were applied and read back. A model call happens later when a run starts.
 
