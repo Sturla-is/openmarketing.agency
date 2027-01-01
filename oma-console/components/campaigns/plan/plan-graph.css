@@ -88,14 +88,23 @@
 .plan-graph-window-card { box-sizing: border-box; padding: 20px 20px 60px; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; }
 .plan-graph-window-card > div { border-radius: 8.3px; background: #fbfaf8; }
 .plan-graph-window-fade { position: absolute; inset: auto 0 0; height: 90px; background: linear-gradient(180deg, rgba(251, 250, 248, 0), #fbfaf8); pointer-events: none; }
+/* The button covers the whole peek; its label stands at the bottom. */
 .plan-graph-open {
-  position: absolute; bottom: 12px; left: 50%; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #e4e2dc; border-radius: 99px;
-  background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); color: #14232e; font: inherit; font-size: 12.5px; font-weight: 600; line-height: 15px;
-  white-space: nowrap; translate: -50% 0; cursor: pointer;
+  position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 12px; border: 0; border-radius: inherit; background: none;
+  color: #14232e; font: inherit; cursor: pointer;
 }
-.plan-graph-open > span { color: #6b7680; font-weight: 400; }
-.plan-graph-open:hover { background: #faf9f7; }
+.plan-graph-open > span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #e4e2dc; border-radius: 99px; background: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); font-size: 12.5px; font-weight: 600; line-height: 15px; white-space: nowrap;
+}
+.plan-graph-open small { color: #6b7680; font-size: inherit; font-weight: 400; }
+/* With a mouse it shows while the plan is pointed at, or reached by keyboard. A touch screen can't point, so there it always shows. */
+@media (hover: hover) {
+  .plan-graph-open > span { opacity: 0; transition: opacity 0.18s ease-out; }
+  .plan-graph-open:is(:hover, :focus-visible) > span { opacity: 1; }
+}
 .plan-graph-open:focus-visible, .plan-graph-dialog-close:focus-visible, .plan-graph-canvas:focus-visible { outline: 2px solid #14232e; outline-offset: 2px; }
+.plan-graph-window > .plan-graph-open:focus-visible { outline-offset: -2px; }
 
 /* The setup chat's dialogs. The plan's is 1040 wide and as tall as the screen leaves it, up to what the drawing needs at its full size. */
 .plan-graph-scrim { position: fixed; inset: 0; z-index: 90; background: rgba(20, 35, 46, 0.38); animation: ds-fade 0.35s ease-out both; }

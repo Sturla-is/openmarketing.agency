@@ -195,7 +195,7 @@ function OpenIcon() {
   );
 }
 
-/** The plan's peek in the chat: its first steps on a card that fades out, and the way to all of it. */
+/** The plan's peek in the chat: its first steps on a card that fades out. Pressing it anywhere opens all of it. */
 export function PlanWindow({ name, plan }: { name: string; plan: PlanDrawing }) {
   const { ref, width } = useRoom({ width: 598, height: 0 });
   const [open, setOpen] = useState(false);
@@ -204,7 +204,7 @@ export function PlanWindow({ name, plan }: { name: string; plan: PlanDrawing }) 
       <div className="plan-graph-window-card"><div ref={ref}><ChatGraph plan={plan} width={width} /></div></div>
       <span className="plan-graph-window-fade" aria-hidden="true" />
       <PlanDialog name={name} plan={plan} open={open} onOpenChange={setOpen}
-        trigger={<button type="button" className="plan-graph-open"><OpenIcon />Open full plan <span>· {steps(plan.flow.steps.length)}</span></button>} />
+        trigger={<button type="button" className="plan-graph-open"><span><OpenIcon />Open full plan <small>· {steps(plan.flow.steps.length)}</small></span></button>} />
     </div>
   );
 }
