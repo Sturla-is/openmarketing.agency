@@ -826,7 +826,11 @@ def main(argv=None) -> int:
                     raise ValueError("Add --links with linkcheck.py's output, or name one directory and add --url with "
                                      "the page its listing is on.")
             elif args.action == "list":
+                from .publications import _campaign, badge_limit, campaign_badge_route
+
                 directory_existing.sync_submitted(home, campaign_id)
+                directory_existing.reopen_badges(home, campaign_id, route=campaign_badge_route(home, campaign_id),
+                                                 limit=badge_limit(_campaign(home, campaign_id)[1]))
                 result = sorted((item for item in directory_existing.load(home, campaign_id).values()
                                  if args.reason is None or item.get("skipped") == args.reason),
                                 key=lambda item: item["directory"])

@@ -222,7 +222,7 @@
         "owner",
         "skip"
       ],
-      "description": "Directories that list the product for free only while their badge is on its site, as the owner chose before the first start: OMA adds every badge with one pull request to the site's repository through GitHub (github), the owner adds each badge from the code on its listing's approval card (owner), or OMA leaves those directories out (skip). Not set: badge directories wait for GitHub."
+      "description": "Directories that list the product for free only while their badge is on its site, as the owner chose before the first start: OMA adds the badges with pull requests of up to five to the site's repository through GitHub (github), the owner adds each badge from the code on its listing's approval card (owner), or OMA leaves those directories out (skip). Not set: badge directories wait for GitHub."
     },
     "badge_limit": {
       "type": "integer",

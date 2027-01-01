@@ -258,6 +258,25 @@ def badge(home: Path, campaign_id: str, directory_id: str, *, rule: str, route: 
     return {**entry, "route": route, "next": after}
 
 
+def reopen_badges(home: Path, campaign_id: str, *, route: str, limit: int) -> list[str]:
+    """Open the badge directories again that had no place on the site and have one now: a listing that held one failed
+    for good, or the owner's choice changed. The highest Domain Rating comes first."""
+    given_up = _badges_given_up(home, campaign_id)
+    opened = []
+    with _locked(home, campaign_id):
+        records = load(home, campaign_id)
+        waiting = [key for key, entry in records.items()
+                   if entry.get("skipped") in ("badge_place", "badge_limit") and not entry.get("listed")]
+        for key in sorted(waiting, key=lambda key: -((get_directory(key) or {}).get("domain_rating") or 0)):
+            entry = records[key]
+            if _badge_refused(records, key, entry.get("badge_place"), route, limit, given_up) is None:
+                records[key] = {name: value for name, value in entry.items() if name not in ("skipped", "detail")}
+                opened.append(key)
+        if opened:
+            _save(home, campaign_id, records)
+    return opened
+
+
 def unskip(home: Path, campaign_id: str, reason: str) -> list[str]:
     """Forget every skip for this reason (the person opted in to those directories), so they can be drafted."""
     with _locked(home, campaign_id):

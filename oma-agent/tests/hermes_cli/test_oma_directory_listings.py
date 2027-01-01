@@ -2309,6 +2309,14 @@ def test_a_badge_goes_only_where_it_is_worth_it_and_three_at_most_on_every_page(
     monkeypatch.setattr("hermes_cli.oma_campaigns.launches.campaign_listings",
                         lambda *_: [{"directory": "badge1-site", "stage": "failed"}])
     assert "skipped" not in badge("badge6", "footer", route="owner", limit=4)
+    # The freed footer place went to badge6, so badge3 stays out until another one is given up; then it opens by itself.
+    assert directory_existing.reopen_badges(home, "demo", route="github", limit=4) == ["badge5-site"]
+    monkeypatch.setattr("hermes_cli.oma_campaigns.launches.campaign_listings",
+                        lambda *_: [{"directory": f"badge{n}-site", "stage": "failed"} for n in (1, 2)])
+    assert directory_existing.reopen_badges(home, "demo", route="github", limit=4) == ["badge3-site"]
+    opened = directory_existing.load(home, "demo")["badge3-site"]
+    assert opened["badge"] and opened["badge_place"] == "footer" and "skipped" not in opened
+    directory_existing.skip(home, "demo", "badge5-site", "badge_limit")
     # A directory with a route of its own is judged by its catalog row under either name.
     routed = directory_existing.badge(home, "demo", "curlship", rule="Its badge", route="github")
     assert routed.get("detail") != "its Domain Rating is not known"
@@ -2320,7 +2328,7 @@ def test_a_badge_goes_only_where_it_is_worth_it_and_three_at_most_on_every_page(
     set_mode(home, "demo", "approve", {"badge_limit": 12})
     assert publications.badge_limit(publications._campaign(home, "demo")[1]) == 12
     records = directory_existing.load(home, "demo")
-    assert "badge5-site" not in records and records["badge3-site"]["skipped"] == "badge_place"
+    assert "badge5-site" not in records and "badge3-site" in records
 
 
 def test_searches_for_more_directories_are_kept_for_the_next_one(directory_campaign):
@@ -2347,7 +2355,8 @@ def test_a_github_list_is_a_directory_of_its_own_sent_as_a_pull_request(director
     assert (one["id"], one["name"]) == ("github-acme-awesome-tools", "Acme/Awesome-Tools")
     assert one["website"] == one["submission_url"] == "https://github.com/Acme/Awesome-Tools"
     assert one["domain_rating"] is None and two["id"] == "github-acme-awesome-saas"
-    for url in ("https://github.com/", "https://github.com/acme", "https://github.com/acme/.."):
+    for url in ("https://github.com/", "https://github.com/acme", "https://github.com/acme/..", "https://github.com/topics/awesome",
+                "https://github.com/orgs/acme/repositories"):
         with pytest.raises(ValueError, match="repository"):
             directory_catalog.add_directory(url)
     assert {row["id"] for row in directory_catalog.match_directories(niche="Added by a campaign")} >= {one["id"], two["id"]}

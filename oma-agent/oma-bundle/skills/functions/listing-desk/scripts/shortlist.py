@@ -261,7 +261,10 @@ def plan(directories, existing, listings, *, today, started, tz, niches=(), excl
             queue.append(entry)
     queue.sort(key=order_key)
     room_for_badges = max(0, badge_limit - badges_used)
-    over = [e for e in queue if e.get("cost") == "free_with_badge"][room_for_badges:]
+    # The highest Domain Rating stays, after the directories that already hold one of the few footer places.
+    best = sorted((e for e in queue if e.get("cost") == "free_with_badge"), key=lambda e: (
+        (existing.get(e["id"]) or {}).get("badge_place") not in ("footer", "homepage"), -(rating(e) or 0)))
+    over = best[room_for_badges:]
     set_aside += [brief(e, f"badge: over the limit of {badge_limit} badges on the site") for e in over]
     queue = [e for e in queue if e not in over]
     # The owner adds badges themselves: badge directories go one by one after the others, each badge on its card.
@@ -347,6 +350,8 @@ def main():
     ap.add_argument("--min-dr", type=int)
     ap.add_argument("--badges", nargs="?", const="github", choices=BADGE_ROUTES)
     ap.add_argument("--badge-limit", type=int)
+    # Plans saved before the searches went on for good still pass it after an empty search. It changes nothing now.
+    ap.add_argument("--refill-empty", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--first", type=int, default=5)
     ap.add_argument("--daily", type=int, default=3)
     a = ap.parse_args()
@@ -359,7 +364,7 @@ def main():
     result = plan(candidates_from(a.directories), load(a.existing), saved.get("listings", []), today=a.today, started=a.started,
                   tz=offset(a.utc_offset), niches=set(a.niche), exclude=set(a.exclude), queued=set(a.queued),
                   min_dr=a.min_dr, badges=route, badge_limit=limit,
-                  github=saved.get("github") is True or route == "github",
+                  github=saved.get("github") is True,
                   searches=saved.get("searches") or (), first=a.first, daily=a.daily)
     print(json.dumps(result, indent=1, ensure_ascii=False))
     return 0

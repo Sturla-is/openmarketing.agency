@@ -511,6 +511,11 @@ def test_badges_go_five_at_a_time_and_the_best_ten_at_most(tmp_path):
     failed = plan([_listing("delta", "failed", "2027-01-10T04:00:00+00:00")])
     assert failed["badge_left"] == 10
     assert plan(badge_limit=2)["badge_left"] == 2
+    # The highest Domain Rating stays, whatever else its free tier asks; a plan from before may still pass --refill-empty.
+    more.write_text(json.dumps({"directories": [{**_directory("busy", cost="free_with_badge", dr=100),
+                                                 "free_terms": {"activity": "comment on two tools"}}]}))
+    top = plan((), "--refill-empty", badge_limit=1)
+    assert [row["id"] for row in top["badge_batch"]["directories"]] == ["busy"] and top["refill"]["needed"]
 
 
 def test_a_badge_directory_has_to_be_worth_its_badge(tmp_path):
@@ -569,7 +574,7 @@ def test_github_lists_go_one_a_day_and_only_with_github(tmp_path):
         return _shortlist(tmp_path, [*DONE, *listings], (), "--directories", more, *extra, today="2027-01-20",
                           started="2027-01-02", badges="skip", **saved)
 
-    without = plan()
+    without = plan((), "--badges")  # the badge choice alone does not connect GitHub
     assert [p["id"] for p in without["picks"]] == ["site2", "site1", "site0"]
     assert without["github_lists"] == {"left": 7, "waiting_for": "GitHub"}
     first = plan(github=True)

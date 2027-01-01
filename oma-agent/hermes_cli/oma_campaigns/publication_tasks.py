@@ -178,7 +178,8 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
                 f"its publication ID on this task, and hold with `{command} retry` until the badge is live on the "
                 "site. Then sign in again with the same account and submit. ")
     if badges == "owner":
-        return (found + "Without `content.code`, the owner hasn't seen this badge yet: " + record + "finish with "
+        return (found + "Without `content.code`, the owner hasn't seen this badge yet: " + record + "when its `next` says to "
+                "end the read, finish with `error` saying why and `next_step` `badge_only`. Otherwise finish with "
                 "`error` \"<directory> lists for free only with its badge on the site: <the exact badge code>\" and "
                 "`next_step` `revise`, so the writer saves a new draft that shows the code to the owner. ")
     return (found + "Without `content.code`, " + record + "finish with `error` \"<directory> lists for free only "

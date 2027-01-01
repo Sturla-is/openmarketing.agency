@@ -101,6 +101,10 @@ def _https(url: object, what: str) -> tuple[str, str]:
 
 # A list on GitHub that takes new entries as pull requests. GitHub holds many, so each goes by its repository.
 PULL_REQUEST = "pull_request"
+# GitHub's own pages, which look like an owner's name in an address.
+_GITHUB_PAGES = {"about", "apps", "collections", "contact", "customer-stories", "enterprise", "events", "explore", "features",
+                 "issues", "login", "marketplace", "notifications", "orgs", "pricing", "pulls", "search", "security",
+                 "settings", "site", "sponsors", "stars", "team", "topics", "trending", "users"}
 _REPOSITORY = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
 
 
@@ -112,7 +116,8 @@ def takes_pull_requests(directory_id: object) -> bool:
 def _github_list(url: str) -> dict:
     """What an added GitHub list has of its own. GitHub marks the links in a README nofollow."""
     repository = "/".join(urlsplit(url).path.strip("/").split("/")[:2]).removesuffix(".git")
-    if not _REPOSITORY.fullmatch(repository) or repository.split("/")[1] in (".", ".."):
+    if not _REPOSITORY.fullmatch(repository) or repository.split("/")[1] in (".", "..") or (
+            repository.split("/")[0].lower() in _GITHUB_PAGES):
         raise ValueError("Give the list's repository, such as https://github.com/owner/awesome-tools.")
     return {"id": "github-" + re.sub(r"[^a-z0-9]+", "-", repository.lower()).strip("-"), "name": repository,
             "website": f"https://github.com/{repository}", "submits_by": PULL_REQUEST, "free_terms": {"nofollow": True}}
