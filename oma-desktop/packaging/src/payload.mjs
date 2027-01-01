@@ -23,7 +23,7 @@ function copy(from, to) {
   cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
 }
 const remove = (...paths) => paths.forEach(path => rmSync(path, { recursive: true, force: true }));
-const compiled = folder => readdirSync(folder, { recursive: true }).filter(path => basename(path) === '__pycache__').map(path => join(folder, path));
+export const compiled = folder => readdirSync(folder, { recursive: true }).filter(path => basename(path) === '__pycache__').map(path => join(folder, path));
 const others = folder => readdirSync(folder).filter(name => !name.startsWith('darwin-arm64')).map(name => join(folder, name));
 
 /** Unpacks into `to`, without the one folder that most archives have around everything. */

@@ -94,8 +94,10 @@ const steps = {
   }),
   async payload() {
     if (windows) {
-      // The home folder too, but for its end: another person's name could start with it.
-      await buildWindowsPayload({ source, revision, agent: windowsAgent, out: payload, cache, own: [dirname(dirname(here)), `${homedir()}\\`], say });
+      // The home folder too, but for its end: another person's name could start with it. At GitHub it is nobody's, and the makers of gh, uv and
+      // others build there as well, so their programs name the same one.
+      const own = [dirname(dirname(here)), ...(process.env.GITHUB_ACTIONS ? [] : [`${homedir()}\\`])];
+      await buildWindowsPayload({ source, revision, agent: windowsAgent, out: payload, cache, own, say });
       return;
     }
     await buildPayload({ source, revision, archive, out: payload, cache, say });

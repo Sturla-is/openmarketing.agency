@@ -7,7 +7,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { download } from './files.mjs';
-import { nameRevision, putConsole } from './payload.mjs';
+import { compiled, nameRevision, putConsole } from './payload.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -51,6 +51,8 @@ function putAgent(out, built, revision) {
   replaceFile(factsFile, JSON.stringify(facts, null, 2));
   // 900 MB that only save a download, when a plugin of the agent wants Python packages of its own. The copy in the data folder would need it again.
   remove(join(agent, 'uv-cache.hpkg'));
+  // Nothing reads these either: the agent's launcher keeps its compiled files in the data folder. They also name the folders of whoever built the app.
+  remove(...compiled(agent));
   const folder = name => join(tools, facts.packages[name].entry);
   remove(join(folder('ffmpeg'), 'doc'), join(folder('ffmpeg'), 'bin', 'ffplay.exe'));
   const programs = name => programFolders(facts.packages[name]).map(path => slashes(relative(out, join(tools, path))));
