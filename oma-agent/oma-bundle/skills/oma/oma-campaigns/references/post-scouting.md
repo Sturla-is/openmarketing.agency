@@ -37,7 +37,7 @@ One "no" is enough:
 - **The photos and the payoff:** open the photos you would name. They show every side, pose and detail the pages need, and what people swipe or save it for can be shown with them. If not: another product, or drop it.
 
 ## The posts' part of the list
-Posts have their own part in `trends.md`, after the videos' "Use", so neither pushes the other out. At least 6 (`min_post_trends_ready`) and at most 10 (`max_trends_ready_per_list`). **At least 2 of them are for a single image and 2 for a carousel,** because the week has slots for both and one can't fill the other's. With fewer, go on: [A short list](trend-scouting.md#a-short-list).
+Posts have their own part in `trends.md`, after the videos' "Use", so neither pushes the other out. At least 6 (`min_post_trends_ready`) and at most 10 (`max_trends_ready_per_list`). **At least 2 of them are for a single image and 2 for a carousel,** because the week has slots for both and one can't fill the other's. With fewer, go on: [A short list](trend-scouting.md#a-short-list). **Without `getanyapi` there is no least number for posts:** the free way can't read Instagram and sees only the first picture of a photo post. Keep what it finds, and finish the scan.
 
 ```md
 ## Posts: use

@@ -102,7 +102,7 @@ Use by: <date, at most 14 days after it was found; it never moves>
 - The video maker never opens this list. The team lead writes the idea on its card in our own words, without a link.
 
 ### A short list
-In a play that sets a smallest number of entries (`min_video_trends_ready`, `min_post_trends_ready`), a list under it is not finished. Go on in this order until it is reached, for videos and for still posts apart:
+In a play that sets a smallest number of entries (`min_video_trends_ready`, `min_post_trends_ready`), a list under it is not finished. Go on in this order, once in each run, until it is reached or the run's limits are, for videos and for still posts apart (still posts only [with `getanyapi`](post-scouting.md#the-posts-part-of-the-list)):
 1. **Open more of what was already found.** `find.json` holds everything that beat its account's usual, and opening it pays for no new search. Take the best ones nobody opened yet, first those that do the same as one under "Watching": a second account makes it an entry. In the first research up to 30 videos and 30 posts in all, in a scan up to twice what the level says.
 2. **Take back what is under "Saved"** when people still make it and a photo for it has come.
 3. **Search again with other words,** for what is missing, with a `--budget` of what this run has left. Never over the run's limit or the month's sum.
@@ -127,7 +127,7 @@ A trend can be only hands, or a person who talks to the camera. For these, look 
 | Common questions and mistakes | Public comments under videos in the trade: search GetAnyAPI's tools for the platform's comments | The question or the mistake in our own words, when two or more people have it. No names, no quotes. |
 | Openings that brands keep paying for | `GETANYAPI_TIKTOK_TOP_ADS_SEARCH` | The opening, and how long the ad has run when the tool says so. Weeks on air count more than views. |
 
-The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 2 in a scan and none in the first research: that is what the limits leave beside the search. Write each one down too: `spend-record <tool> <usd> --key <its idempotency_key>`. All four fit into the same list, with at most 5 entries under "Use". A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
+The last two need GetAnyAPI's own tools, so leave them out when the campaign doesn't have `getanyapi`. Call them through Composio with `max_cost_usd` of `0.005` and an own `idempotency_key`, at most 2 in a scan and none in the first research: that is what the limits leave beside the search. Write each one down too: `spend-record <tool> <usd> --key <its idempotency_key>`. All four fit into the same list, with no more entries under "Use" than [the list](#the-list) allows. A question or an opening needs no ratio, but it needs its links. The gates stay the same, and an idea is also dropped when it needs:
 - **a fake customer:** somebody who bought it, loves it, unboxes an order or was "sceptical at first";
 - **a fake test or reaction:** a test nobody did, a surprise nobody had, a before and after we don't have;
 - **a claim outside the brand record,** or any promise about health, money or the law.

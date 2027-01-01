@@ -2394,7 +2394,10 @@ def test_product_social_keeps_more_trends_ready_than_a_week_uses():
     assert f"{limits['min_video_trends_ready']} to {most} videos" in scout["per_run"] and f"{limits['min_post_trends_ready']} to {most} still posts" in scout["per_run"]
     assert f"{limits['min_video_trends_ready']} to {most} formats" in first
     still = rules.split("\n## Posts from trends\n")[1].split("\n## ")[0]
-    assert "**The entry chooses the format when the owner didn't.**" in still
+    chooses = next(line for line in still.splitlines() if "**The entry chooses the format when the owner didn't.**" in line)
+    assert all(f"`max_{kind}_per_week`" in chooses for kind in ("carousels", "images", "tiktok_photo_posts")), "never over the week's own limits"
+    # Nothing sends the scout of the free way, which can't read Instagram, after a number it can't reach.
+    assert "**Without `getanyapi` there is no least number for posts:**" in posts
 
 
 def test_product_social_makes_still_pictures_from_its_own_or_with_a_tool_that_takes_them_as_references():
