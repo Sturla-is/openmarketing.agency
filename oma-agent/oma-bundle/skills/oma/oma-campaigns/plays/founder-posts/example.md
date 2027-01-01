@@ -20,7 +20,7 @@ integration_categories: [analytics, "social media accounts"]
 goals:
   - Café owners know Ines and Rotafox from her posts on LinkedIn and X and start a 14-day trial; track each post's ratio to Ines's median, comments, saves and profile-link trials, with targets after four weeks.
 plans:
-  - "Standard tier: LinkedIn on Tuesday, Wednesday and Thursday at 19:00 UK time; X on weekdays at 08:30 (and 13:00 on launch days); one thread and one carousel every two weeks."
+  - "Ines picked 10 posts a week on X and 5 on LinkedIn: LinkedIn on weekdays at 19:00 UK time; X on weekdays at 08:30 and 13:00; at most half of the posts are about Rotafox; one thread and one carousel every two weeks."
   - "Monday: the four intake questions to Ines (voice note); every day: a few minutes to approve the next day's posts."
   - Every number comes from the Rotafox admin or billing export, with Ines's yes to publish it.
   - The company page posts only launches and features.
@@ -30,12 +30,14 @@ plans:
 | Agent | Per run | Toolsets | Skills |
 |---|---|---|---|
 | founder-posts__orchestrator | The next 3 days' posts reserved and the next day's planned (account, function, job, angle, material, time), or the review with each post's ratio to the median | file, web, skills, memory, session_search, kanban, integrations | content-pillars, content-calendar, analytics-and-reporting, voice-builder |
-| founder-posts__writer | Each post saved as a publication from its function, with the second draft attached | file, web, skills, memory, kanban | x-post, x-thread, linkedin-post, humanizer |
+| founder-posts__writer | Each post saved as a publication from its function, with the second draft attached | file, web, skills, memory, kanban | x-post, x-thread, linkedin-post, comment-reply, post-comment |
 | founder-posts__designer | The carousel PDF, and the screenshots or clips for launch and feature posts | file, web, skills, memory, kanban | linkedin-carousel, design-and-templates |
 | founder-posts__publisher | Approved posts delivered at their time, URLs recorded | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
 ## First week
-- Intake: shift swaps shipped; the median time to build a rota is 4 minutes (Ines said yes to publish); Joel's 6am call last October; Ines's opinion that free plans cost more than they bring.
-- LinkedIn: Tuesday, the story of Joel's call (`story`, `event-first`); Wednesday, the free-plan lesson (`lesson`, `claim-and-receipt`); Thursday, the 4-minute rota (`numbers`, `then-vs-now`).
-- X: Monday, the shift-swap feature with a 10-second clip (`feature`, `long-asked-fix`); Tuesday, the 4-minute number (`numbers`, `then-vs-now`, written again for X); Wednesday, the free-plan claim; Thursday, a setup tip (`how-to`, `one-setting`); Friday, a short form of Joel's story.
-- Ines approved eight posts and changed two lines. The writer had both changes before the next draft, and the Monday review kept the one that came back as a line in `voice.md`.
+- Intake: shift swaps shipped; the median time to build a rota is 4 minutes (Ines said yes to publish); Joel's 6am call last October; Ines's opinion that free plans cost more than they bring; and, from the first interview, the Sunday nights she lost to paper rotas in her own café and the accountant she hired too late.
+- LinkedIn: Monday, her Sunday nights with paper rotas (`story`); Tuesday, the free-plan lesson (`lesson`, `claim-and-receipt`); Wednesday, the story of Joel's call (`story`, `event-first`); Thursday, the 4-minute rota (`numbers`, `then-vs-now`); Friday, the accountant she hired too late (`lesson`).
+- X: Monday, the shift-swap feature with a 10-second clip (`feature`, `long-asked-fix`); Tuesday, the 4-minute number (`numbers`, `then-vs-now`, written again for X); Wednesday, the free-plan claim; Thursday, a setup tip (`how-to`, `one-setting`) and a short form of her Sunday nights; Friday, a short form of Joel's story. The accountant lesson goes on X the Monday after.
+- That made six X posts, not ten: no other idea had material. The next intake card asked Ines for two more opinions and a customer moment, and nothing was made up to fill the week.
+- Ines picked 5 comments a day. On Wednesday four posts by café owners on her list had something she could add to, so Approvals had four comments. She posted three and skipped one.
+- Ines approved eleven posts and changed two lines. The writer had both changes before the next draft, and the Monday review kept the one that came back as a line in `voice.md`.
