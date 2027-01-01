@@ -84,6 +84,9 @@
 .fc-questions > div + div { border-top: 1px solid #ece9e4; }
 .fc-questions > div > p { margin: 0; color: #14232e; font-size: 14px; font-weight: 500; line-height: 19px; }
 .fc-questions small { color: #6b7680; font-size: 12.5px; font-weight: 400; }
+.fc-ask-app { white-space: nowrap; }
+.fc-ask-app > img { display: inline-block; width: 18px; height: 18px; margin: 0 5px 0 2px; object-fit: contain; vertical-align: -4px; }
+.fc-ask-app > strong { font-weight: 700; }
 .fc-questions > div > div { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .fc-answer {
   padding: 6px 11px; border: 1px solid #e4e2dc; border-radius: 8px; background: #fff; color: #14232e; font: inherit; font-size: 13px; line-height: 17px; cursor: pointer;
@@ -127,19 +130,16 @@
 .fc-idea-body > strong { color: #191919; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; line-height: 17px; }
 .fc-idea-body > span { display: -webkit-box; overflow: hidden; color: #4a4843; font-size: 13px; line-height: 16px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 
-/* Agents: four cards to a row, each with its mascot. */
+/* Agents: four cards to a row, each with its mascot, and the owner last. */
 .fc-team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; margin: 0; padding: 0; list-style: none; }
 .fc-team > li {
-  --ink: #5f5e5a; position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 201px; padding: 118px 13px 12px; border: 1px solid #ece9e4; border-radius: 8.4px;
+  position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-height: 201px; padding: 118px 13px 12px; border: 1px solid #ece9e4; border-radius: 8.4px;
   background: #fff; box-shadow: 0 0.7px 1.4px rgba(27, 27, 34, 0.04), 0 5.6px 14px -4.2px rgba(27, 27, 34, 0.05), 0 11.2px 28px -8.4px rgba(31, 77, 115, 0.05),
     inset 0 1.4px 2.1px rgba(255, 255, 255, 0.9), inset 0 -2.1px 4.2px rgba(140, 133, 120, 0.06);
 }
-.fc-team > li[data-mascot="blob"] { --ink: #2560b0; }
-.fc-team > li[data-mascot="cloud"] { --ink: #b9561c; }
-.fc-team > li[data-mascot="flower"] { --ink: #8a5a33; }
-.fc-team > li[data-mascot="clover"] { --ink: #2f7a45; }
-.fc-team > li[data-mascot="ball"] { --ink: #4a4843; }
-.fc-team-number { position: absolute; top: 12px; left: 13px; color: var(--ink); font-size: 12px; line-height: 14px; }
+.fc-team-lead { position: absolute; top: 11px; left: 12px; z-index: 1; display: flex; color: #d9920a; }
+/* The owner, in the colours "You" has in the plan. */
+.fc-team-you { position: absolute; top: 24px; left: calc(50% + 2px); display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: #ffedd5; color: #aa5a14; font-size: 17px; font-weight: 700; translate: -50% 0; }
 .fc-team > li > img { position: absolute; top: 14px; left: calc(50% + 2px); width: 100px; height: 85px; object-fit: contain; translate: -50% 0; }
 .fc-team > li::before { content: ""; position: absolute; top: 99px; left: calc(50% + 2px); width: 68px; height: 8px; border-radius: 50%; background: #14232e; opacity: 0.12; filter: blur(2.3px); translate: -50% 0; }
 .fc-team > li > strong { font-size: 14px; font-weight: 600; line-height: 17px; }
@@ -268,8 +268,14 @@
 /* The owner's part, in the colours "You" has in the plan. */
 .fc-running-turns > li[data-you] > :is(.fc-running-face, small) { background: #ffedd5; color: #aa5a14; }
 .fc-running-turns > li[data-you] > .fc-running-face { font-size: 12px; font-weight: 600; }
-/* The team hops on once the card is there. */
+/* The team hops on once the card is there. On the Agents step each then bobs a little in its own time, and looks up when pointed at. */
+@keyframes fc-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: no-preference) {
+  .fc-chat :is(.chat-guide-step:last-child, .chat-guide-step:has(+ .chat-guide-foot)) .fc-team > li > :is(img, .fc-team-you) {
+    animation: ds-pop 0.5s var(--spring) calc(0.15s + var(--turn) * 0.08s) backwards, fc-idle 3.2s ease-in-out calc(1.2s + var(--turn) * 0.35s) infinite;
+  }
+  .fc-team > li > :is(img, .fc-team-you) { transition: translate 0.35s var(--spring), rotate 0.35s var(--spring), scale 0.35s var(--spring); }
+  .fc-team > li:hover > :is(img, .fc-team-you) { translate: -50% -4px; rotate: -5deg; scale: 1.08; }
   .fc-chat :is(.chat-guide-step:last-child, .chat-guide-step:has(+ .chat-guide-foot)) .fc-running-team > img { animation: ds-pop 0.5s var(--spring) calc(0.4s + var(--turn) * 0.08s) backwards; }
 }
 

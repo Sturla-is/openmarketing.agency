@@ -7,6 +7,8 @@
 
 import { useId } from "react";
 
+import { ToolLogo } from "@/components/campaigns/tool-logo";
+import { askedApp } from "@/lib/apps/own-apps";
 import { appsToInstall, askedQuestions, pressOption, type SetupAnswers, type SetupQuestion } from "@/lib/onboarding/setup-questions";
 
 import { AppInstalls } from "./app-installs";
@@ -31,7 +33,7 @@ export function QuestionsStep({ questions, answers, done, saved = false, install
         <div className="fc-questions">
           {rows.map((question) => (
             <div key={question.id} role="group" aria-labelledby={`${id}-${question.id}`}>
-              <p id={`${id}-${question.id}`}>{question.ask}{question.multiple && !done && <small> Pick all that fit.</small>}</p>
+              <Ask id={`${id}-${question.id}`} question={question} done={done} />
               <div>
                 {question.options.map((option) => (
                   <button key={option.id} type="button" className="fc-answer" disabled={done} aria-pressed={Boolean(answers[question.id]?.includes(option.id))}
@@ -44,5 +46,20 @@ export function QuestionsStep({ questions, answers, done, saved = false, install
       )}
       {apps.length > 0 && <AppInstalls apps={apps} start={installing} />}
     </>
+  );
+}
+
+/** The question. One that offers to install an app shows its logo and its name in bold. */
+function Ask({ id, question: { ask, multiple, options }, done }: { id: string; question: SetupQuestion; done: boolean }) {
+  const app = askedApp(ask, options);
+  return (
+    <p id={id}>
+      {app ? <>
+        {app.before}
+        <span className="fc-ask-app"><ToolLogo row={{ id: app.id, name: app.name, composio: null }} letterClass="fc-ask-letter" /><strong>{app.name}</strong></span>
+        {app.after}
+      </> : ask}
+      {multiple && !done && <small> Pick all that fit.</small>}
+    </p>
   );
 }

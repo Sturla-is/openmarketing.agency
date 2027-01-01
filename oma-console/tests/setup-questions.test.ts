@@ -95,3 +95,12 @@ test("the owner sees what they picked, and afterwards only what they answered", 
   assert.equal(done.match(/<button/g)?.length, done.match(/disabled=""/g)?.length);
   assert.doesNotMatch(show({}, true), /<button/);
 });
+
+test("a question that offers to install an app shows its logo and name", () => {
+  const ask: SetupQuestion = { id: "install", ask: "Should OMA install Umami to count them?", multiple: false, suggested: [], options: [
+    { id: "yes", label: "Yes, install it", alone: false, tool: true, install: "umami" }, { id: "no", label: "No", alone: false, tool: false }] };
+  const show = (question: SetupQuestion) =>
+    renderToStaticMarkup(createElement(QuestionsStep, { questions: [question], answers: { install: ["yes"] }, done: false, onChange: () => {} }));
+  assert.match(show(ask), /Should OMA install <span class="fc-ask-app"><img [^>]*alt=""[^>]*\/><strong>Umami<\/strong><\/span> to count them\?/);
+  assert.match(show({ ...ask, ask: "Should OMA count them?" }), /<p[^>]*>Should OMA count them\?<\/p>/, "a question that doesn't name the app stays as it is");
+});

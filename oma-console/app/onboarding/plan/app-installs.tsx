@@ -10,9 +10,9 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Cushion } from "@/components/design-system";
 import { appsClient, appsError } from "@/lib/apps/apps-client";
 import { installApp, installState, type InstallState, untilRunning } from "@/lib/apps/install-app";
+import { ownApps } from "@/lib/apps/own-apps";
 import { applyBrandAfterInstall } from "@/lib/apps/use-app-operation";
 
-const names: Record<string, string> = { wordpress: "WordPress", umami: "Umami" };
 type Progress = { state: InstallState; problem?: string };
 
 export function AppInstalls({ apps, start }: {
@@ -56,7 +56,7 @@ export function AppInstalls({ apps, start }: {
     <ul className="fc-installs">
       {apps.map((app) => {
         const { state, problem } = progress[app] ?? { state: "waiting" };
-        const name = names[app] ?? app;
+        const name = ownApps[app]?.name ?? app;
         return (
           <li key={app} role="status" data-state={state}>
             {state === "installing" && <span className="ds-ring" aria-hidden="true" />}

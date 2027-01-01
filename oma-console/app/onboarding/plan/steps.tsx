@@ -5,7 +5,7 @@
 
 "use client";
 
-import { Check, ChevronLeft, Info, Plus } from "lucide-react";
+import { Check, ChevronLeft, Crown, Info, Plus } from "lucide-react";
 import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
 import { agents as mascots, Cushion, HarborWord, type AgentName } from "@/components/design-system";
@@ -179,8 +179,9 @@ function Mascot({ name, style }: { name: AgentName; style?: CSSProperties }) {
   return <img src={mascots[name].src ?? undefined} alt="" style={style} />;
 }
 
+/** The campaign's agents, the lead marked, and the owner after them unless what the agents make goes out on its own (Yolo). */
 export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
-  const { team, agentIds, orchestrator } = campaign;
+  const { team, agentIds, orchestrator, approves } = campaign;
   const faces = flowAgents(agentIds, orchestrator);
   const count = team.length;
   return (
@@ -188,17 +189,21 @@ export function TeamStep({ campaign }: { campaign: GuidedCampaign }) {
       <Stepper step="agents" />
       <p>{count === 1 ? "This agent does the work." : `These ${count} agents do the work. Each one has one job and uses the apps from your plan.`}</p>
       <ol className="fc-team">
-        {team.map(({ id, role, does }, index) => {
-          const mascot = mascotOf(id, faces);
-          return (
-            <li key={id} data-mascot={mascot}>
-              <span className="fc-team-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <Mascot name={mascot} />
-              <strong>{role}</strong>
-              <span>{does || usualWork(id, orchestrator)}</span>
-            </li>
-          );
-        })}
+        {team.map(({ id, role, does }, index) => (
+          <li key={id} style={{ "--turn": index } as CSSProperties}>
+            {count > 1 && id === orchestrator && <span className="fc-team-lead" title="Leads the team"><Crown size={16} strokeWidth={2.2} aria-hidden="true" /></span>}
+            <Mascot name={mascotOf(id, faces)} />
+            <strong>{role}</strong>
+            <span>{does || usualWork(id, orchestrator)}</span>
+          </li>
+        ))}
+        {approves && (
+          <li data-you="" style={{ "--turn": count } as CSSProperties}>
+            <span className="fc-team-you" aria-hidden="true">You</span>
+            <strong>Your approval</strong>
+            <span>Nothing goes out until you approve it.</span>
+          </li>
+        )}
       </ol>
     </>
   );

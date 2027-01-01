@@ -19,7 +19,7 @@ actions.loaded = true;
 require.cache[actions.id] = actions;
 require.extensions[".css"] = () => {};
 const { ConnectStep } = require("../app/onboarding/plan/connect-step.tsx") as typeof import("../app/onboarding/plan/connect-step");
-const { PickStep, RunningStep, StepFoot } = require("../app/onboarding/plan/steps.tsx") as typeof import("../app/onboarding/plan/steps");
+const { PickStep, RunningStep, StepFoot, TeamStep } = require("../app/onboarding/plan/steps.tsx") as typeof import("../app/onboarding/plan/steps");
 
 const noop = () => {};
 const render = (element: ReactElement) => renderToStaticMarkup(createElement(AppRouterContext.Provider, {
@@ -246,4 +246,13 @@ test("alternatives for one job stand together, and one of them is enough", () =>
   assert.match(early, /aria-label="Connect: Higgsfield"/);
   assert.doesNotMatch(early, /aria-label="Connect: (?:Kling|fal\.ai)"/);
   assert.match(text(early), /You can choose Kling once the plan is ready\./);
+});
+
+test("the team step marks the lead, and shows the owner unless everything goes out on its own", () => {
+  const show = (approves: boolean) => render(createElement(TeamStep, { campaign: { ...campaign("installed"), approves } }));
+  assert.match(show(true), /<li[^>]*><span class="fc-team-lead"[^>]*><svg.*?<\/svg><\/span><img[^>]*><strong>Team lead<\/strong>/);
+  assert.equal(show(true).match(/fc-team-lead/g)?.length, 1);
+  assert.match(text(show(true)), /These 2 agents do the work\..* You Your approval Nothing goes out until you approve it\.$/, "Approve and Control");
+  assert.doesNotMatch(show(false), /data-you|Nothing goes out/, "Yolo");
+  assert.doesNotMatch(text(show(true)), /0[1-9]/);
 });
