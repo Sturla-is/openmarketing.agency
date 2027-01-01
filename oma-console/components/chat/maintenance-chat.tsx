@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { Bot, Send } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Cushion } from "@/components/design-system";
 import { maxChatMessageLength, type ChatMessage } from "@/lib/chat/agent-chat";
 import type { MaintenanceConnection, MaintenanceHistory, MaintenanceRun } from "@/lib/chat/maintenance-chat";
+import { IncidentLink } from "@/components/settings/incident-link";
 import { ChatMessageText } from "./chat-message-text";
 import "./hermes-chat.css";
 
@@ -189,7 +189,7 @@ export function MaintenanceChat({ incidentId, generalHref }: { incidentId?: stri
     </header>
     <div className="runtime-chat-history">
       <p>{incidentId ? `Incident ${incidentId}` : "General Maintenance chat"}</p>
-      {incidentId && <Link className="incident-link" href={generalHref}>General chat</Link>}
+      {incidentId && <IncidentLink className="incident-link" href={generalHref}>General chat</IncidentLink>}
     </div>
     <div className="runtime-messages" ref={log} role="log" aria-label="Maintenance conversation">
       {nextOffset !== null && <Cushion type="button" size="sm" className="runtime-load-older" onClick={() => void loadOlder()} disabled={checking || !!handle}>Load older messages</Cushion>}

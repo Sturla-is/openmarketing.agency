@@ -23,6 +23,7 @@ const expiryChoices = [
   { value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" },
   { value: "365", label: "1 year" }, { value: "never", label: "No expiry" },
 ] as const;
+type Ready = Extract<Load, { status: "ready" }>;
 /** `loadedAt` dates the list, so "Expired" is decided once per load rather than on every render. */
 type Load = { status: "loading" } | ({ status: "ready"; loadedAt: number } & Settings) | { status: "failed"; error: string };
 
@@ -140,7 +141,10 @@ function useMcpSettings() {
     );
     return () => { live = false; };
   }, [load.status]);
-  return [load, setLoad] as const;
+  // Each change is made to what is on the page when its answer comes: a key and a connection can change at the same time.
+  const change = (edit: (ready: Ready) => Partial<Ready>) =>
+    setLoad((current) => current.status === "ready" ? { ...current, ...edit(current) } : current);
+  return [load, setLoad, change] as const;
 }
 
 function LoadFailed({ error, retry }: { error: string; retry: () => void }) {
@@ -152,7 +156,7 @@ function LoadFailed({ error, retry }: { error: string; retry: () => void }) {
 
 /** Connections → AI clients. */
 export function AiClientSettings() {
-  const [load, setLoad] = useMcpSettings();
+  const [load, setLoad, change] = useMcpSettings();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const desktop = useDesktopMode();
@@ -169,7 +173,7 @@ export function AiClientSettings() {
       const result = await request<{ enabled: boolean }>({
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }),
       });
-      setLoad({ ...load, enabled: result.enabled });
+      change(() => ({ enabled: result.enabled }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not change the MCP server. Try again.");
     } finally {
@@ -184,7 +188,7 @@ export function AiClientSettings() {
     setDisconnectError(undefined);
     try {
       await request({ method: "DELETE" }, `?connection=${encodeURIComponent(connection.id)}`);
-      setLoad({ ...load, connections: load.connections.filter((item) => item.id !== connection.id) });
+      change((ready) => ({ connections: ready.connections.filter((item) => item.id !== connection.id) }));
     } catch (failure) {
       setDisconnectError(failure instanceof Error ? failure.message : "Could not disconnect the app. Try again.");
     } finally {
@@ -240,7 +244,7 @@ export function AiClientSettings() {
       <ClientSetup endpoint={load.endpoint} apiKey="<YOUR_KEY>" filled={false} />
     </section>}
 
-    <ApiKeys load={load} setLoad={setLoad} />
+    <ApiKeys load={load} change={change} />
 
     {(load.connections.length > 0 || load.enabled && load.oauth) && <section className="mcp-card" aria-labelledby="mcp-connections-heading">
       <div className="mcp-head">
@@ -268,7 +272,7 @@ export function AiClientSettings() {
 }
 
 /** The API keys: create one, see it once, and revoke the ones no longer used. */
-function ApiKeys({ load, setLoad }: { load: Extract<Load, { status: "ready" }>; setLoad: (load: Load) => void }) {
+function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: Ready) => Partial<Ready>) => void }) {
   const [name, setName] = useState("");
   const [write, setWrite] = useState(true);
   const [expiresIn, setExpiresIn] = useState<(typeof expiryChoices)[number]["value"]>("90");
@@ -296,7 +300,7 @@ function ApiKeys({ load, setLoad }: { load: Extract<Load, { status: "ready" }>; 
       });
       setCreated({ key: result.key, name: result.record.name });
       setName("");
-      setLoad({ ...load, keys: [result.record, ...load.keys] });
+      change((ready) => ({ keys: [result.record, ...ready.keys] }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not create the key. Try again.");
     } finally {
@@ -311,7 +315,7 @@ function ApiKeys({ load, setLoad }: { load: Extract<Load, { status: "ready" }>; 
     setError(undefined);
     try {
       await request({ method: "DELETE" }, `?id=${encodeURIComponent(key.id)}`);
-      setLoad({ ...load, keys: load.keys.filter((item) => item.id !== key.id) });
+      change((ready) => ({ keys: ready.keys.filter((item) => item.id !== key.id) }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not revoke the key. Try again.");
     } finally {

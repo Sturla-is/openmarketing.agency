@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { keepChat } from "../components/settings/incident-link";
 import { IncidentDetails, MaintenanceTasksPanel } from "../components/settings/incidents-view";
 import type { Incident } from "../lib/settings/incidents";
 
@@ -31,4 +32,11 @@ test("Maintenance tasks remain an independent source with exact card links and a
   const unavailable = renderToStaticMarkup(createElement(MaintenanceTasksPanel, { result: { state: "unavailable" } }));
   assert.match(unavailable, /Kanban is unavailable/);
   assert.doesNotMatch(unavailable, /oma doctor|No tasks/);
+});
+
+test("a link keeps the chat beside the page, and what a new chat edits", () => {
+  const at = (search: string) => keepChat("/incidents?state=open#incident-detail", new URLSearchParams(search));
+  assert.equal(at(""), "/incidents?state=open#incident-detail");
+  assert.equal(at("chat=abc&incident=old"), "/incidents?state=open&chat=abc#incident-detail");
+  assert.equal(at("chat=new&asset=a/b/1"), "/incidents?state=open&chat=new&asset=a%2Fb%2F1#incident-detail");
 });
