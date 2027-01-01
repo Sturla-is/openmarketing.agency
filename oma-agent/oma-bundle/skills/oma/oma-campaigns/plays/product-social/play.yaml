@@ -1,5 +1,5 @@
 id: product-social
-version: 21
+version: 22
 name: "Social Videos & Posts"
 summary: "Show what a brand sells (a physical product, an app or files, or work done for people) in vertical videos (Reels, Shorts and TikToks), carousels and single images. A scout finds the formats and posts that are rising now, also at competitors, and each video, carousel and image is the brand's own version of one. Videos are made from the brand's own photos, clips, files and screens and from generated pictures and clips, by a connected video tool when there is one. Every video starts from a finished script, moves, has licensed music and is compared with the brand's own pictures before it is saved for approval. Answer the comments, send orders, bookings and refunds to private support, change the mix by what people watch and save."
 ideas: [4, 67, 68, 72, 77, 79, 80, 83, 84, 85, 86, 89, 91, 126]
@@ -36,20 +36,30 @@ integration_groups:
 
 questions:
   - id: video-tool
-    ask: Which tool should make your videos and pictures?
+    ask: Which tool should make your videos?
     multiple: true
     options:
-      # No `tools`: an answer takes out every tool its question names and that wasn't picked, and Gemini always stays.
-      - {id: gemini, label: "Gemini: pictures, no account"}
       - {id: fal-ai, label: fal.ai, tools: [fal-ai]}
       - {id: higgsfield, label: Higgsfield, tools: [higgsfield-mcp]}
       - {id: kling, label: Kling, tools: [kling]}
       - {id: byteplus, label: BytePlus, tools: [byte-plus-ark]}
       - {id: openrouter, label: OpenRouter, tools: [openrouter]}
       - {id: none, label: None, alone: true}
+  - id: picture-tool
+    ask: Which tool should make your pictures? Gemini can't show your product.
+    multiple: true
+    options:
+      # No `tools`: an answer takes out every tool its question names and that wasn't picked, and Gemini always stays.
+      - {id: gemini, label: "Gemini: no account needed"}
+      - {id: fal-ai, label: fal.ai, tools: [fal-ai]}
+      - {id: higgsfield, label: Higgsfield, tools: [higgsfield-mcp]}
+      - {id: kling, label: Kling, tools: [kling]}
+      - {id: byteplus, label: BytePlus, tools: [byte-plus-ark]}
+      - {id: openrouter, label: OpenRouter, tools: [openrouter]}
+      - {id: none, label: "None: use my own photos", alone: true}
   - id: video-limit
-    ask: What is the most it may cost in a month?
-    after: video-tool
+    ask: What is the most these tools may cost in a month, together?
+    after: [video-tool, picture-tool]
     options:
       - {id: usd-10, label: $10}
       - {id: usd-25, label: $25}
@@ -120,9 +130,9 @@ roster:
 deliverables:
   - {id: trends, what: "The videos and still posts rising now with links and numbers, each with how this brand would make it", cadence: 2/week, owner: scout, approval: none}
   - {id: script, what: "The finished script of one video: its trend and function, facts with sources, beats, words on screen, what happens, the pictures it uses, mood", cadence: per_event, owner: writer, approval: none}
-  - {id: reel, what: "Instagram Reel, 9:16, 10 to 60 seconds, with sound and a cover", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
-  - {id: short, what: "YouTube Short, 9:16, 10 to 60 seconds, its own cut of the Reel's idea", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
-  - {id: tiktok-video, what: "TikTok video, 9:16, 10 to 60 seconds, its own cut of the Reel's idea; only when TikTok is on (rules, TikTok)", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: reel, what: "Instagram Reel, 9:16, 15 to 60 seconds, with sound and a cover", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: short, what: "YouTube Short, 9:16, 15 to 60 seconds, its own cut of the Reel's idea", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
+  - {id: tiktok-video, what: "TikTok video, 9:16, 15 to 60 seconds, its own cut of the Reel's idea; only when TikTok is on (rules, TikTok)", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
   - {id: tiktok-photos, what: "TikTok photo post: 3 to 7 pages from a rising post, as pictures on the brand's site; only when TikTok is on", cadence: 1/week, owner: writer, approval: batch, standing_ok: true}
   - {id: carousel, what: "Instagram carousel of 3 to 7 pages, made from a rising post or answering one question", cadence: 1/week, owner: video-maker, approval: batch, standing_ok: true}
   - {id: image, what: "Single Instagram image, made from a rising post: one photo, file, screen or generated picture, large", cadence: 2/week, owner: video-maker, approval: batch, standing_ok: true}
@@ -220,10 +230,11 @@ limits:
   max_paid_jobs_per_whole_film: 2
   max_video_tool_usd_per_month: 10
   max_video_tool_credits_per_month: 300
+  max_pictures_percent_of_video_tool_limit: 36  # of both limits above; the films get at least the rest
   max_jobs_waiting_for_approval: 4
-  min_short_video_seconds: 10
+  min_short_video_seconds: 15
   max_short_video_seconds: 60
-  min_story_video_seconds: 12
+  min_story_video_seconds: 15
   max_preview_file_mb: 100
   clean_photos_for_standard_tier: 5
   things_to_show_for_standard_tier: 10
@@ -235,7 +246,7 @@ slots:
   - {id: offering, required: true, source: brand, ask: "What the brand sells in a few plain words, such as waxed canvas bags, an open source icon family, or haircuts and beard trims."}
   - {id: functions, required: true, source: brand, ask: "Which of the three functions fit: something people can hold, an app or files, or work done for people (rules, The function for each video). Name the main one when there are two."}
   - {id: story_mix, required: false, source: user, ask: "How many of the videos should be small drawn stories with a character: off, some (at most 1 in 4 video ideas) or story-led (at most 1 in 2)? Without an answer: some."}
-  - {id: preferred_video_tool, required: false, source: user, ask: "The setup questions `video-tool` and `video-limit` ask it. Only when you connect more than one: which one should be used first? Without an answer the limit is $10 or 300 credits a month. The limit is the yes to every video inside it. A connected tool makes whole videos and new pictures with your product, from your real photos, as long as the limit holds. One of 15 seconds in 1080p costs about $4 or 240 credits with Kling, and more with Seedance. Without a tool, videos and posts are made from your pictures, with short clips from Gemini."}
+  - {id: preferred_video_tool, required: false, source: user, ask: "The setup questions `video-tool`, `picture-tool` and `video-limit` ask it. Only when you connect more than one: which one should be used first? Without an answer the limit is $10 or 300 credits a month. The limit is the yes to every video inside it. A connected tool makes whole videos and new pictures with your product, from your real photos, as long as the limit holds. One of 15 seconds in 1080p costs about $4 or 240 credits with Kling, and more with Seedance. Without a tool, videos and posts are made from your pictures, with short clips from Gemini."}
   - {id: news_sources, required: false, source: research, ask: "Where new things appear first: the changelog or release page, the shop's newest products, the service and price pages, the brand's own posts. Give the links."}
   - {id: competitors, required: false, source: research, ask: "Which brands sell the same to the same people? Give their TikTok, Instagram or YouTube profiles when they are known. Without an answer the scout finds 5 to 10."}
   - {id: audience, required: true, source: playbook, ask: "Who it is for and, for a local business, where, in one line."}
