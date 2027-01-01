@@ -14,7 +14,7 @@ from pathlib import Path
 
 from agent.runtime_scope import bind_profile_scope
 from agent.secret_scope import load_env_file
-from agent.skill_selection import role_skills
+from agent.skill_selection import OMA_LISTED_SCOUT_SKILLS, role_skills
 from hermes_cli.active_sessions import _FileLock
 from hermes_cli.config import (
     atomic_config_replace, atomic_config_write, require_readable_config_before_write,
@@ -158,6 +158,18 @@ def _legacy_writer_soul(native: str, agent_id: str, campaign_id: str, skills: li
     return f"{native.rstrip()}\n\n{guidance}\n" if wants_guidance else native
 
 
+def _play_scout_skills(home: Path, agent_id: str, campaign: _Campaign) -> list[str]:
+    """The reserved skills that the campaign's play now lists for this scout. OMA adds these to no other scout. Like a
+    scout's video research, one that was taken off the record comes back: the play's own jobs work with it."""
+    from hermes_cli.oma_campaigns.kickoff import play_field
+
+    roster = play_field(home, campaign.saved, "roster")
+    allowed = OMA_LISTED_SCOUT_SKILLS & role_skills(agent_id)
+    return sorted({name for member in (roster if isinstance(roster, list) else []) if isinstance(member, dict)
+                   and agent_id == campaign_role_id(campaign.status["id"], str(member.get("role")))
+                   for name in member.get("skills") or [] if isinstance(name, str) and name in allowed})
+
+
 def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Campaign | None = None,
                 revision: str | None = None, managed_apps: dict | None = None) -> _AgentUpdate:
     directory = record_dir(home, agent_id)
@@ -171,7 +183,9 @@ def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Ca
     skills = record.get("oma_skills")
     if campaign and role_skills(agent_id) and isinstance(skills, list):
         seed_lead_skills(home)
-        skills = with_role_skills(agent_id, skills)  # Team leads and scouts installed before these skills shipped get them here.
+        # Team leads and scouts installed before these skills shipped get them here.
+        listed = [name for name in _play_scout_skills(home, agent_id, campaign) if name not in skills]
+        skills = with_role_skills(agent_id, [*skills, *listed])
     elif campaign is None and isinstance(skills, list):
         skills = without_lead_only_skills(skills)  # Default agents seeded while they still had them drop them here.
     rendered = source_soul

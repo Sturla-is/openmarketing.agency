@@ -1,6 +1,6 @@
 # Trend scouting for videos
 
-A scout looks for formats that are rising now, watches them, tests each against the brand, and keeps a short list the team can use: one wide research when the campaign starts, then small scans, as often as the owner's research level says. This guide is for the scout of any play that posts video. The play's own rules say how much it may spend and how many ideas it may use, and they win over this file. It looks for **formats** (an opening, a turn, an ending), not for songs, dances or other people's jokes. It looks in two places: everywhere people post, and at the brand's competitors.
+A scout looks for formats that are rising now, watches them, tests each against the brand, and keeps a short list the team can use: one wide research when the campaign starts, then small scans, as often as the owner's research level says. This guide is for the scout of any play that posts video. The play's own rules say how much it may spend and how many ideas it may use, and they win over this file. It looks for **formats** (an opening, a turn, an ending), not for songs, dances or other people's jokes. It looks in two places: everywhere people post, and at the brand's competitors. A play that takes its still posts from trends too adds [Trend scouting for posts](post-scouting.md): it shares the sums here.
 
 ## The research level
 The owner picks it at the setup. `hermes --run-module hermes_cli.oma_campaigns.records campaign <campaign-id>` prints it at the top, after "Answered at the setup", and also the campaign's tools:
@@ -69,7 +69,7 @@ In this order, and one "no" is enough (the `trend-jacking` skill has the details
 - **The photo and the payoff:** open the photos of the product you would name. One confirmed photo shows all that the format needs, such as the whole front, standing, down to the hem or the base ([how](generated-video.md#the-product-in-the-picture)), and the material can show the payoff. If not, name another product, or drop the format.
 
 ## The list
-`trends.md` in the campaign folder, brought up to date on each scan. The owner reads it in the campaign's Assets, so write it in plain words. It has at most 5 entries under "Use" and 5 under "Watching". Keep the entries that still hold, take out those that the post log shows as used, move those whose last day has passed unused to "Saved", and add what is new. When "Use" is full, a better entry replaces the weakest one:
+`trends.md` in the campaign folder, brought up to date on each scan. The owner reads it in the campaign's Assets, so write it in plain words. It has at most 5 entries under "Use" and 5 under "Watching"; [posts have their own part](post-scouting.md#the-posts-part-of-the-list). Keep the entries that still hold, take out those that the post log shows as used, move those whose last day has passed unused to "Saved", and add what is new. When "Use" is full, a better entry replaces the weakest one:
 
 ```md
 # Trends, <date>
