@@ -17,6 +17,7 @@ import { maxChatMessageLength, type ActiveAgentRun, type AgentStatus, type ChatH
 import {
   chatFileRefusal, fileSize, maxAttachments, splitAttachments, uploadChatFile, withAttachments, type ChatAttachment,
 } from "@/lib/chat/chat-attachments";
+import type { ChatTopic } from "@/components/chat/ask-oma";
 import { splitAbout } from "@/lib/chat/chat-about";
 import { liveChatTimeline } from "@/lib/chat/chat-live-timeline";
 import { placeSteps } from "@/lib/onboarding/first-campaign";
@@ -260,17 +261,22 @@ export function HermesChat({
   const guide = panel?.guide;
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (guide?.focus) box.current?.focus(); }, [guide?.focus]);
+  const opened = side?.focus;
+  useEffect(() => {
+    // Not while they write somewhere else, such as on the card in Approvals that a click opened this chat for.
+    if (opened && !document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) box.current?.focus({ preventScroll: true });
+  }, [opened]);
   // The saved chats: in the panel they take its place, on the chat page they drop down under their button.
   const [listing, setListing] = useState(false);
   const historySearch = useRef<HTMLInputElement>(null);
   useEffect(() => { if (listing) historySearch.current?.focus(); }, [listing]);
-  const [editing, setEditing] = useState(() => asset ?? (panel?.about && { label: panel.about.label, prefix: panel.about.prefix }));
+  const [editing, setEditing] = useState<ChatTopic | undefined>(() => asset ?? (panel?.about && { label: panel.about.label, prefix: panel.about.prefix, start: panel.about.start }));
   const [seenAbout, setSeenAbout] = useState(panel?.about?.key);
   // Words a page asked to send at once, such as a request chip in the draft editor: sent once this render is on screen.
   const [queued, setQueued] = useState<string>();
   if (panel?.about && panel.about.key !== seenAbout) {
     setSeenAbout(panel.about.key);
-    setEditing({ label: panel.about.label, prefix: panel.about.prefix });
+    setEditing({ label: panel.about.label, prefix: panel.about.prefix, start: panel.about.start });
     // Words a page handed over with it, such as the calendar's "How should OMA unblock this?", wait in the box.
     if (panel.about.text) {
       if (panel.about.send) setQueued(panel.about.text);
@@ -281,6 +287,7 @@ export function HermesChat({
   const held = panel?.editing;
   const heldKey = held && held.label + "\n" + held.prefix;
   const [dropped, setDropped] = useState<string>();
+  const start = editing?.start ?? held?.start;
   const chip = editing ?? (held && dropped !== heldKey ? held : undefined);
   const compact = Boolean(panel && !panel.expanded);
   const latestDraft = useRef<string | undefined>(undefined);
@@ -788,10 +795,10 @@ export function HermesChat({
             <div className="chat-greeting">
               <div className="chat-greeting-words">
                 <h3>{side.mode === "page" ? `What should we work on${side.name ? `, ${side.name}` : ""}?` : side.name ? `Hi ${side.name}` : "Hi there"}</h3>
-                {side.mode === "panel" && <p>{held?.start?.text ?? `What can I help with${side.page ? ` on ${side.page}` : ""}?`}</p>}
+                {side.mode === "panel" && <p>{start?.text ?? `What can I help with${side.page ? ` on ${side.page}` : ""}?`}</p>}
               </div>
               <ul className="chat-greeting-requests" aria-label="Start with">
-                {(held?.start?.requests ?? (campaignId ? campaignRequests : startingRequests)).map(({ text, icon }) => <li key={text}>
+                {(start?.requests ?? (campaignId ? campaignRequests : startingRequests)).map(({ text, icon }) => <li key={text}>
                   <button type="button" disabled={!ask} onClick={() => ask?.(text)}>
                     <OmaIcon name={icon} /><span>{text}</span><OmaIcon name="chevron" className="chat-greeting-go" />
                   </button>
@@ -953,7 +960,7 @@ export function HermesChat({
                 attach(event.clipboardData.files);
               }}
               placeholder={handle ? "Steer this turn…" : guide?.placeholder ?? (side?.mode === "page" ? "Ask anything, or tell me what to change"
-                : panel?.placeholder ?? (held ? held.start?.hint ?? "Tell OMA what to change…" : editing ? "What should change?" : `Ask ${panel?.agentName ?? (panel ? "the agents" : agentName)} anything`))}
+                : panel?.placeholder ?? (held ? held.start?.hint ?? "Tell OMA what to change…" : editing ? editing.start?.hint ?? "What should change?" : `Ask ${panel?.agentName ?? (panel ? "the agents" : agentName)} anything`))}
               maxLength={maxChatMessageLength} rows={side ? (side.mode === "page" && !guide?.oneLine ? 2 : 1) : compact ? 2 : panel?.page ? 1 : panel ? 3 : 1}
               required={!attached.length} disabled={navigating} autoFocus={Boolean(editing || (held?.start && !history.active))} />
             <Cushion className="chat-compose-send" tone={canSend && !uploading && (message.trim() || attached.length) ? "navy" : "idle"}

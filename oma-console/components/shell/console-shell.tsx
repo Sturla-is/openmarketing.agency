@@ -143,10 +143,16 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
     document.cookie = railOpenCookieValue(!sidebarOpen);
   }
   const chatPage = pathname === chatPagePath;
+  const [topic, setTopic] = useState<ChatAbout>();
+  // Counts each time the person opens the chat on this page, which moves the cursor to its box.
+  const [opened, setOpened] = useState({ pathname, times: 0 });
+  const focusChat = useCallback((on: string) => setOpened(({ times }) => ({ pathname: on, times: times + 1 })), []);
   const [seenRequest, setSeenRequest] = useState(chatRequest);
   if (chatRequest !== seenRequest) {
     setSeenRequest(chatRequest);
     if (chatRequest) setMinimized(false);
+    // What a new chat was started for goes with it: the next one is about something else.
+    if (chatRequest !== "new") setTopic(undefined);
   }
   // A campaign's page and a draft's editor have the campaign's chat beside them. Home is the chat's own page.
   const hasConversation = Boolean(conversation) && pathname !== "/incidents";
@@ -159,6 +165,7 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
 
   function fold(next: boolean) {
     setMinimized(next);
+    if (!next) focusChat(pathname);
     document.cookie = chatMinimizedCookieValue(next);
   }
   const active = railDestinationOf(pathname);
@@ -172,35 +179,41 @@ function ConsoleFrame({ email, children, conversation, chatMinimized, railOpen, 
   // What a page handed to the chat, such as a blocked card on the calendar, with the words to put in its box.
   const [about, setAbout] = useState<ChatAbout>();
   const ask = useCallback<AskOma>((handed) => {
+    setTopic(undefined);
+    focusChat(pathname);
     setAbout((last) => ({ ...handed, key: (last?.key ?? 0) + 1 }));
     setMinimized(false);
     document.cookie = chatMinimizedCookieValue(false);
     setMobilePane({ pathname, chat: true });
-  }, [pathname]);
+  }, [pathname, focusChat]);
   // A new, empty chat for something on the page, such as an open card in Approvals. The old chat makes room at once.
   const router = useRouter();
   const [starting, startTransition] = useTransition();
-  const startChat = useCallback<StartChat>((path) => {
+  const startChat = useCallback<StartChat>((path, about) => {
     const url = new URL(path ?? window.location.href, window.location.origin);
     setMinimized(false);
     document.cookie = chatMinimizedCookieValue(false);
     setMobilePane({ pathname: url.pathname, chat: true });
+    focusChat(url.pathname);
     if (path === undefined) return;
     url.searchParams.set("chat", "new");
     setAbout(undefined);
+    // A key of its own, so the chat never takes it for something a page handed over before.
+    setTopic(about && { ...about, key: -Date.now() });
+    if (about && window.location.pathname + window.location.search === url.pathname + url.search) return;
     startTransition(() => router.replace(url.pathname + url.search, { scroll: false }));
-  }, [router]);
+  }, [router, focusChat]);
   // What the page says the chat is about, such as the campaign on its own page.
   const [scope, setScope] = useState<string>();
   // What an editor beside the chat works on, such as a post's caption, while the editor is open.
   const [editing, setEditing] = useState<ChatEditing>();
   const chatContext = useMemo<CampaignChat>(() => ({
-    ...sideChat, about, scope, editing,
+    ...sideChat, about: about ?? topic, scope, editing,
     side: chatPage ? { mode: "page", name } : {
-      mode: "panel", page: scope ?? active?.label, name, expandHref,
+      mode: "panel", focus: !folded && opened.pathname === pathname ? opened.times : undefined, page: scope ?? active?.label, name, expandHref,
       ...(!editor && { close: () => { setMinimized(true); document.cookie = chatMinimizedCookieValue(true); } }),
     },
-  }), [chatPage, editor, name, active?.label, expandHref, about, scope, editing]);
+  }), [chatPage, editor, name, active?.label, expandHref, about, topic, scope, editing, folded, opened, pathname]);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1001px)");

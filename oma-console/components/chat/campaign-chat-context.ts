@@ -20,6 +20,8 @@ export type ChatAbout = {
   text?: string;
   /** Send `text` at once rather than leave it in the box. */
   send?: boolean;
+  /** What an empty chat says and offers about it. */
+  start?: ChatEditing["start"];
 };
 
 /**
@@ -88,8 +90,9 @@ export type CampaignChat = {
    * chats in the panel itself. `page` names the page it sits beside ("Campaigns"), `name` whom it greets. On the chat's
    * own page (`mode: "page"`) the same chat takes the screen: a centred column, the greeting in the middle, the history
    * as a dropdown under its button. `chatsHref` is where the saved chats open instead of this page; an empty one shows none.
+   * Another number in `focus` moves the cursor to the box, as the person has just opened the chat.
    */
-  side?: { mode: "panel" | "page"; page?: string; name?: string; expandHref?: string; close?: () => void; chatsHref?: string };
+  side?: { focus?: number; mode: "panel" | "page"; page?: string; name?: string; expandHref?: string; close?: () => void; chatsHref?: string };
   /** What the whole chat is about, such as the campaign whose page it sits beside, on a chip over its box. */
   scope?: string;
   /**

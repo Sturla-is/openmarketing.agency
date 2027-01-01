@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { newCampaignTopic } from "../lib/campaigns/new-campaign";
 import { splitAbout } from "../lib/chat/chat-about";
 import { draftAboutPrefix } from "../lib/chat/draft-chat";
 
@@ -19,6 +20,10 @@ test("a message about a generated asset names the asset and its version", () => 
     + "oma/previews/youtube-tutorials/first-tutorial-provider-setup/v1. Publish the change as the next version of the same "
     + "asset and send me its link.]\n\nwhat is this";
   assert.deepEqual(splitAbout(sent), { about: "First tutorial provider setup · v1", text: "what is this" });
+});
+
+test("the first message of a new campaign shows only what the person wrote", () => {
+  assert.deepEqual(splitAbout(`${newCampaignTopic.prefix}\n\nGrow my newsletter`), { about: "New campaign", text: "Grow my newsletter" });
 });
 
 test("other messages are left as they are", () => {

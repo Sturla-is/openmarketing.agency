@@ -25,8 +25,14 @@ export const AskOmaContext = createContext<AskOma | null>(null);
 /** The shell's hand-off to its chat, or null where the page has no chat beside it. */
 export const useAskOma = () => useContext(AskOmaContext);
 
-/** Shows the chat beside the page: a new, empty one with the page on `path`, or the one that is open when no path is given. */
-export type StartChat = (path?: string) => void;
+/** What a new chat is for, such as a new campaign: a chip over its box until the first message, and what it offers while empty. */
+export type ChatTopic = { label: string; prefix: string; start?: ChatEditing["start"] };
+
+/**
+ * Shows the chat beside the page: a new, empty one with the page on `path`, or the one that is open when no path is
+ * given. With a `topic`, a new chat that is open already is used as it is, with the words in its box.
+ */
+export type StartChat = (path?: string, topic?: ChatTopic) => void;
 
 export const StartChatContext = createContext<StartChat | null>(null);
 
