@@ -2377,6 +2377,29 @@ def test_product_social_still_posts_start_from_the_scouts_list_and_fit_the_resea
     assert lower + sums["Posts"][1] + creator_reads <= scan
 
 
+def test_product_social_keeps_more_trends_ready_than_a_week_uses():
+    """A scout once stopped at one still-post trend with most of its money left, so a photo post was made without any."""
+    skills, play, rules = _product_social()
+    limits, references = play["limits"], skills / "oma-campaigns/references"
+    videos, posts = ((references / f"{name}-scouting.md").read_text(encoding="utf-8") for name in ("trend", "post"))
+    most = limits["max_trends_ready_per_list"]
+    for name, guide in (("min_video_trends_ready", videos), ("min_post_trends_ready", posts)):
+        assert 5 < limits[name] <= most and f"at least {limits[name]}" in guide.lower() and f"`{name}`" in guide
+        assert f"at most {most}" in guide and "#a-short-list" in guide
+    a_week = sum(limits[f"max_{kind}_per_week"] for kind in ("reels", "shorts", "tiktok_videos"))
+    assert a_week + 2 <= most, "two more than the week's videos has to fit on the list"
+    assert sum(limits[f"max_{kind}_per_week"] for kind in ("carousels", "images", "tiktok_photo_posts")) <= limits["min_post_trends_ready"]
+    scout = next(role for role in play["roster"] if role["role"] == "scout")
+    first = next(card["task"] for card in play["kickoff"] if card["owner"] == "scout")
+    assert f"{limits['min_video_trends_ready']} to {most} videos" in scout["per_run"] and f"{limits['min_post_trends_ready']} to {most} still posts" in scout["per_run"]
+    assert f"{limits['min_video_trends_ready']} to {most} formats" in first
+    still = rules.split("\n## Posts from trends\n")[1].split("\n## ")[0]
+    chooses = next(line for line in still.splitlines() if "**The entry chooses the format when the owner didn't.**" in line)
+    assert all(f"`max_{kind}_per_week`" in chooses for kind in ("carousels", "images", "tiktok_photo_posts")), "never over the week's own limits"
+    # Nothing sends the scout of the free way, which can't read Instagram, after a number it can't reach.
+    assert "**Without `getanyapi` there is no least number for posts:**" in posts
+
+
 def test_product_social_makes_still_pictures_from_its_own_or_with_a_tool_that_takes_them_as_references():
     """Gemini gets words only, so the product is never its job. A tool that takes photos may show it anew, under the
     monthly limit of the videos, checked beside the photos, and paid pictures wait for the orchestrator."""

@@ -249,12 +249,13 @@ A question that people search is a good topic for a Short: a how-to, a compariso
 **Every carousel, single image and TikTok photo post starts from a post that is rising now,** in the team's trade or at a competitor, as every video does. The scout keeps them in `trends.md` under "Posts: use" ([how](../../references/post-scouting.md)). Take the first line that fits:
 1. An entry under "Posts: use" whose last day has not passed, that can be made, and that this channel has not used.
 2. A "(post)" entry under "Saved".
-3. One card for the scout, once for a slot, that names what is missing and which photos there are.
+3. One card for the scout, once for a slot, that names what is missing (such as "a single image") and which photos there are. Wait for its answer for a day at most, and never past the time the post has to be saved for approval. Then go on with line 4 or 5.
 4. The best "(post)" entry under "Watching" that was looked at.
 5. **Still none:** a carousel that answers a real question of customers, or a strong photo with one true line, so that the channel doesn't go silent. The card says why no trend was taken.
 
 - **Keep the entry's payoff and the way its pictures are made:** the camera or drawing, the light, the ground, the angle, the order of the pages. The product, words and look are ours. Never their words, pictures, faces or exact layout, and never a competitor's name.
 - An entry for a single image makes a single image. One with pages makes a carousel or a TikTok photo post.
+- **The entry chooses the format when the owner didn't.** "A photo post", "a post" or "something for Instagram" names none: take the best entry whose format still has room this week (`max_carousels_per_week`, `max_images_per_week`, `max_tiktok_photo_posts_per_week`) and make what it is, also for a post the owner asks for today. When no format has room, the owner's own request still counts: make the best entry and say on the card which limit it goes over. Never choose a single image first and then find that no entry fits it. When the owner did ask for one picture, or the week's slot is an image, and no entry is for a single image, lines 2 and 3 come before a plain photo.
 
 **Two ways to make the pictures.** The card names which.
 
