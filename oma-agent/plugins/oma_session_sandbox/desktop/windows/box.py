@@ -210,6 +210,7 @@ class Builder:
             "APPDATA": f"{home}\\AppData\\Roaming", "LOCALAPPDATA": f"{home}\\AppData\\Local",
             "TEMP": temp, "TMP": temp, "TMPDIR": temp, "USERNAME": "agent", "USER": "agent", "LOGNAME": "agent",
             "PYTHONPATH": self.place.inside(_INSIDE / "preload"), "PYTHONUTF8": "1",  # else Python writes what it prints in the letters of the country
+            DRIVE: self.place.drive, DRIVE_FOLDER: str(self.place.folder),
         }
 
     def _environment(self, bare: Mapping[str, str], folder: Path, opened: Opened, ports: tuple[int, int],
@@ -230,7 +231,7 @@ class Builder:
             **dict.fromkeys(trust, inside(self._settings.ca_file)), **({_SAVES: inside(lasting)} if lasting else {}),
             "NPM_CONFIG_PREFIX": inside(home / ".local"), "NPM_CONFIG_UPDATE_NOTIFIER": "false", "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PRODUCER_MAX_WORKERS": "2", BROKER_ADDRESS: f"127.0.0.1:{ports[0]}",
-            DRIVE: self.place.drive, DRIVE_FOLDER: str(self.place.folder), **self._git(),
+            **self._git(),
             "POWERSHELL_TELEMETRY_OPTOUT": "1", "POWERSHELL_UPDATECHECK": "Off", "PSExecutionPolicyPreference": "Bypass",
         }
 

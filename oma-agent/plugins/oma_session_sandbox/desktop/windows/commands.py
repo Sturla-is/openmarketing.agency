@@ -4,6 +4,7 @@ of its own, in the one of the session, so it ends with all it started and OMA ne
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
@@ -18,6 +19,36 @@ from plugins.oma_session_sandbox.desktop.windows import appcontainer
 from plugins.oma_session_sandbox.settings import SandboxError
 
 _MEMORY, _PROGRAMS = 4 << 30, 2048  # the container's
+# Python says this at each start where Windows doesn't tell a container the real name of a file. Nobody has to do anything about
+# it: see ``session/preload``.
+_SAID = b"Failed to find real location of "
+_LINE = re.compile(re.escape(_SAID) + rb"[^\r\n]*\r?\n")
+_BEGUN = re.compile(rb"Failed t[^\r\n]*\r?\Z")
+
+
+def _without_that(source: int) -> int:
+    """What comes out of *source*, but for that line."""
+    output, sink = os.pipe()
+
+    def pass_on() -> None:
+        left = b""
+        with suppress(OSError), os.fdopen(source, "rb", 0) as comes, os.fdopen(sink, "wb", 0) as goes:  # until nobody reads it any more
+            while part := comes.read(65536):
+                left = _LINE.sub(b"", left + part)
+                begun = _BEGUN.search(left)  # the rest of the line may be on its way
+                end = begun.start() if begun and (_SAID.startswith(begun[0]) or begun[0].startswith(_SAID)) else len(left)
+                _write(goes, left[:end])
+                left = left[end:]
+            _write(goes, left)
+
+    spawn_context_thread(pass_on, name="oma-session-output").start()
+    return output
+
+
+def _write(sink: IO[bytes], data: bytes) -> None:
+    rest = memoryview(data)
+    while rest:
+        rest = rest[sink.write(rest):]
 
 
 @dataclass(slots=True)
@@ -68,7 +99,7 @@ class Commands:
 
     def start(self, command: str, argv: Sequence[str], environment: Mapping[str, str], folder: str, stdin: int) -> Running:
         output, write = os.pipe()
-        running = Running(output, write, None)
+        running = Running(_without_that(output), write, None)
         try:
             self._begin(command, running, argv, environment, folder, (stdin, write, write))
         except OSError as error:
@@ -81,7 +112,7 @@ class Commands:
         """A program with open pipes. Without *errors*, what it prints as errors is dropped."""
         (its_input, write), (read, its_output) = os.pipe(), os.pipe()
         read_errors, its_errors = os.pipe() if errors else (None, os.open(os.devnull, os.O_WRONLY))
-        stream = Stream(write, read, read_errors, lambda: self.end(command))
+        stream = Stream(write, read, None if read_errors is None else _without_that(read_errors), lambda: self.end(command))
         try:
             self._begin(command, stream, argv, environment, folder, (its_input, its_output, its_errors))
         except OSError as error:

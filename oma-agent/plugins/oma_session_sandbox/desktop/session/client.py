@@ -16,5 +16,7 @@ argv = sys.argv[3:]
 if drive := os.environ.get("OMA_DRIVE"):  # Windows: a letter that only the sessions use, so OMA gets the folder behind it
     folder = os.environ["OMA_DRIVE_FOLDER"]
     argv = [re.sub(rf"(?<![\w:\\/]){drive}(?=[\\/]|$)", lambda _: folder, word, flags=re.IGNORECASE) for word in argv]
-    os.chdir(os.path.realpath("."))
+    here = os.getcwd()
+    if here[:2].upper() == drive.upper():
+        os.chdir(folder + here[2:])
 sys.exit(oma_client.main(sys.argv[2], argv))
