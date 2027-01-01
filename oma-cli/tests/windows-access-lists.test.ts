@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +24,11 @@ describe.skipIf(process.platform !== 'win32')('the access list of a folder', () 
 
   // GitHub's own computers run as this account, and so do people who turned it on.
   test("Windows' built-in administrator is known by the letters that Windows writes", () => {
-    const administrator = nameInLists(currentSid().replace(/-\d+$/, '-500')), list = (who: string) => `D:PAI(A;OICI;FA;;;${who})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)`;
+    // Asked of Windows: who runs this may have an account of a company, and its number says nothing about this computer's.
+    const ask = `([wmisearcher]"SELECT SID FROM Win32_UserAccount WHERE LocalAccount = TRUE AND SID LIKE '%-500'").Get() | ForEach-Object { $_.SID }`;
+    const number = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ask], { encoding: 'utf8' }).trim();
+    expect(number).toMatch(/^S-1-5-21-[\d-]+-500$/);
+    const administrator = nameInLists(number), list = (who: string) => `D:PAI(A;OICI;FA;;;${who})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)`;
     expect(administrator).toBe('LA');
     expect(isPrivateList(list('LA'), administrator)).toBe(true);
     expect(nameInLists('S-1-5-21-1-2-3-1001')).toBe('S-1-5-21-1-2-3-1001');
