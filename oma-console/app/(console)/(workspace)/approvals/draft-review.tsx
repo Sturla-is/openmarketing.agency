@@ -1,10 +1,11 @@
 /**
  * One draft open in Approvals: the post the way its platform will show it, to read and to copy, and beside it why the
- * agent wrote it, when it goes out and what the reviewer decides. Its words, pictures and videos are changed on its edit
- * page, never here. A draft the owner posts themselves shows, once approved, the steps to post it and "I posted it". A
- * draft whose time passed while it waited says so, since Approve then sends it at once, and offers a new time. A post its
- * platform told OMA to wait on comes back with what the platform said and the platform's reset time as its new time. A
- * draft opened by its own link that waits on nobody shows where it stands instead.
+ * agent wrote it, when it goes out and what the reviewer decides. Sending it out before its time always asks first. Its
+ * words, pictures and videos are changed on its edit page, never here. A draft the owner posts themselves shows, once
+ * approved, the steps to post it and "I posted it". A draft whose time passed while it waited says so, since Approve then
+ * sends it at once, and offers a new time. A post its platform told OMA to wait on comes back with what the platform said
+ * and the platform's reset time as its new time. A draft opened by its own link that waits on nobody shows where it stands
+ * instead.
  */
 
 "use client";
@@ -20,7 +21,6 @@ import { confirmAction } from "@/components/design-system";
 import { characterBudget, titleBudget } from "@/components/publications/native-preview";
 import { SkipDraft } from "@/components/publications/skip-draft";
 import { remadeLine } from "@/lib/publications/skip-reasons";
-import { PostNote } from "@/components/publications/post-shell";
 import { PublicationNote } from "@/components/publications/publication-note";
 import { useNow } from "@/components/shared/use-now";
 import { goesOutAt, missedTime } from "@/lib/campaigns/campaign-overview";
@@ -36,9 +36,14 @@ import { canDelete, DeletePublication } from "./delete-publication";
 import { directoryProgress } from "./directory-progress";
 import { ListingSignIn } from "./listing-account";
 import { OpenItem, PostSheet } from "./open-item";
-import { approveLabel, approvedLine, canUnapprove, isSubmission, missedTimeLine, readyToPost, sameTimeAhead, scheduleExpired, type Entry } from "./queue";
+import {
+  approveLabel, approvedLine, canUnapprove, hasContent, isSubmission, missedTimeLine, readyToPost, sameTimeAhead, scheduleExpired,
+  sendNowWords, type Entry,
+} from "./queue";
+import { SplitApprove } from "./split-approve";
 import { UndoApproval } from "./undo-approval";
 import { ConnectToApprove } from "@/components/publications/connect-to-approve";
+import { WhyNote } from "./why-note";
 import { YouPost } from "./you-post";
 
 const numbers = new Intl.NumberFormat("en");
@@ -59,7 +64,9 @@ function standing(item: CampaignPublication, now: number) {
   // Queued, held until its time, going out, or blocked on the owner, as oma-agent reports it.
   if (item.deliveryState && item.delivery !== "person") {
     const { label, detail } = deliveryStatus({ state: item.deliveryState, at: item.scheduledAt, wait: item.platformWait,
-      step: item.personStep?.reason, error: item.blockedReason }, (when) => goesOutAt(when, new Date(now)));
+      step: item.personStep?.reason, error: item.blockedReason },
+    // "Held until 1:45 PM": the "at" or "on" belongs to "goes out".
+    (when) => goesOutAt(when, new Date(now)).replace(/^(?:at|on) /, ""));
     return `${label}. ${detail}`;
   }
   if (item.status === "approved" && item.platformWait && Number.isFinite(at) && at > now)
@@ -76,10 +83,10 @@ function localInput(instant: Date) {
   return new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/** The release time, with a way to change it in the reviewer's own time zone and to send it now. */
+/** The release time, with a way to change it in the reviewer's own time zone. */
 function Timing({ item, busy, run, late = false }: {
   item: CampaignPublication; busy: boolean; run: (form: Record<string, string>, done: (message?: string) => void) => void;
-  /** Its time passed while it waited for approval. Approve sends it now, so this offers a new time instead of Post now. */
+  /** Its time passed while it waited for approval: Approve sends it now, so this offers a new time. */
   late?: boolean;
 }) {
   const zone = useSyncExternalStore(subscribe, browserZone, () => null);
@@ -89,7 +96,7 @@ function Timing({ item, busy, run, late = false }: {
   const [problem, setProblem] = useState("");
   const at = item.scheduledAt ? new Date(item.scheduledAt) : null;
   const shown = at && zone ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(at) : "";
-  if (!at && !item.scheduleEditable && !item.canPostNow && item.status !== "pending_approval") return null;
+  if (!at && !item.scheduleEditable && item.status !== "pending_approval") return null;
   return (
     <div className="ap-time">
       {editing ? <form onSubmit={(event) => {
@@ -109,12 +116,6 @@ function Timing({ item, busy, run, late = false }: {
         {item.scheduleEditable && <button type="button" className="qb" disabled={busy || !zone}
           onClick={() => { setValue(at ? localInput(late ? sameTimeAhead(at, Date.now()) : at) : ""); setEditing(true); }}>
           {late ? "Pick a new time" : at ? "Change time" : "Set a time"}</button>}
-        {item.canPostNow && !late && <button type="button" className="qb" disabled={busy} onClick={async () => {
-          const ask = item.status === "pending_approval"
-            ? { title: "Approve this version and send it now?", yes: "Approve and send" }
-            : { title: "Send this approved draft now?", yes: "Send now" };
-          if (await confirmAction({ ...ask, about: "Campaign pauses and publishing checks still apply." })) run({ operation: "post-now" }, () => undefined);
-        }}>Post now</button>}
       </>}
       {problem && <p role="alert" className="ds-problem">{problem}</p>}
     </div>
@@ -145,11 +146,12 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
   // The launch film asks whether they like it: a yes has no time to pick, and a no says what to change.
   const film = pending && isLaunchFilm(publication);
   const choosing = pending && publication.accountChoice === "choose";
-  // OMA refused the approval because the release time expired (`schedule_expired`): a new time, or Post now.
-  const [expired, setExpired] = useState(false);
-  const stale = expired || (now !== null && scheduleExpired(publication, now));
+  // OMA refused the approval because the release time expired (`schedule_expired`): a new time, or Post now. This keeps
+  // which version of the time it was, so a new time is no longer late.
+  const [expired, setExpired] = useState<number>();
+  const stale = expired === scheduleVersion || (now !== null && scheduleExpired(publication, now));
   const late = stale || (now !== null && missedTime(publication, now) !== null);
-  const missed = now === null ? "" : missedTimeLine(publication, others, now);
+  const missed = now === null ? "" : missedTimeLine(publication, others, now, stale);
   const person = publication.delivery === "person";
   // Approved by a person and not going out yet: they can take the approval back.
   const undoable = canUnapprove({ status, human: publication.approval?.source === "human", delivery: publication.delivery,
@@ -167,14 +169,22 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
       const outcome = await updateCampaignPublicationAction(campaignId, id, {}, form)
         .catch(() => ({ error: "Couldn’t reach OMA. Try again.", message: undefined }));
       if (outcome.error) {
-        if ("code" in outcome && outcome.code === "schedule_expired") setExpired(true);
+        if ("code" in outcome && outcome.code === "schedule_expired") setExpired(scheduleVersion);
         return setError(outcome.error);
       }
-      if (fields.operation === "approve" || fields.operation === "post-now") onDone(approvedLine(publication, Date.now()));
+      // Sent out at once, it no longer waits for the time it had.
+      if (fields.operation === "post-now") onDone(approvedLine({ ...publication, scheduledAt: null }, Date.now()));
+      else if (fields.operation === "approve") onDone(approvedLine(publication, Date.now()));
       else if (fields.operation === "posted" || fields.operation === "delete") onDone(outcome.message ?? "Done.");
       else setNotice(outcome.message ?? "");
       done(outcome.message);
     });
+  }
+
+  /** Sends it out at once, after one question: where it goes, and the time it then doesn't wait for. */
+  async function sendNow() {
+    const { title, about, yes } = sendNowWords(publication, Date.now());
+    if (await confirmAction({ title, about, yes })) run({ operation: "post-now" }, () => undefined);
   }
 
   // Its words and media are changed on its edit page, while it waits for a yes or, for one the owner posts, until they
@@ -182,31 +192,47 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
   const editing = canEditCopy(publication) && <Link className="cb wh q-cush" href={draftEditorPath(campaignId, id, "approvals")}>
     <Pencil size={15} aria-hidden="true" />Edit</Link>;
   // The launch film asks whether they like it, so its no is "No, change it" and there is no other way to drop it.
+  // Delete is a bin at the end of the row, away from Skip: it asks nothing about why, so it is the one to press less.
   const remove = !film && canDelete(publication) && <DeletePublication verb={pending ? "Delete" : "Cancel"} campaignId={campaignId}
-    publication={publication} onDone={onDone} onError={setError} />;
+    publication={publication} onDone={onDone} onError={setError} {...(pending && { icon: true, className: "ap-bin" })} />;
   // The owner's no, with why if they say: OMA keeps the reason and tells the team lead.
   const skip = pending && <SkipDraft className="cb wh q-cush" draft={{ id, revision, platform: publication.platform, media: content.media.length,
     remade: Boolean(publication.remadeAfter), film }}
     send={(form) => updateCampaignPublicationAction(campaignId, id, {}, form)} onDone={onDone} />;
+  const sending = sendNowWords(publication, now ?? 0);
+  // Only an approval says which account posts it, and OMA refuses one once the time expired: a new time comes first.
+  const retime = stale && choosing;
+  const unready = busy || !hasContent(publication) || (choosing && !account) || retime;
+  const yes = <button type="button" className="cb pri q-cush" disabled={unready}
+    onClick={() => run({ operation: "approve", ...(choosing && { account_id: account }) }, () => undefined)}>
+    <Check size={16} strokeWidth={2.8} aria-hidden="true" />
+    {busy ? "Approving…" : film ? filmYes : now === null || retime ? "Approve" : approveLabel(publication, now)}</button>;
+  // Approve keeps to a time that is still ahead, so sending it out at once is a choice of its own. With no time, Approve
+  // itself sends it at once, and what the owner posts OMA never sends, so neither has anything to choose. Nor has one
+  // that asks which account posts it: only Approve carries the account, and OMA refuses the draft without it.
+  const early = publication.canPostNow && !person && !film && !late && !choosing && now !== null
+    && Date.parse(publication.scheduledAt ?? "") > now;
   const approve = pending && (publication.needsConnection
     ? <ConnectToApprove item={publication} campaignId={campaignId} className="cb pri q-cush" />
     // Approving as it is would be refused once its time expired; Post now is the reviewer's explicit choice.
     : stale && !choosing ? <button type="button" className="cb pri q-cush" disabled={busy}
       onClick={() => run({ operation: "post-now" }, () => undefined)}>
-      <Check size={16} strokeWidth={2.8} aria-hidden="true" />{busy ? "Posting…" : "Post now"}</button>
-    : <button type="button" className="cb pri q-cush" disabled={busy || !content.text.trim() || (choosing && !account)}
-      onClick={() => run({ operation: "approve", ...(choosing && { account_id: account }) }, () => undefined)}>
-      <Check size={16} strokeWidth={2.8} aria-hidden="true" />{busy ? "Approving…" : film ? filmYes : now === null ? "Approve" : approveLabel(publication, now)}</button>);
+      <Check size={16} strokeWidth={2.8} aria-hidden="true" />{busy ? "Posting…" : sending.yes}</button>
+    : early ? <SplitApprove choice={sending.choice} disabled={unready} onChoose={() => void sendNow()}>{yes}</SplitApprove>
+    : yes);
+  // Approved, and waiting for its time.
+  const post = !pending && !person && publication.canPostNow && <button type="button" className="cb wh q-cush" disabled={busy}
+    onClick={() => void sendNow()}>{sending.yes}</button>;
   const undo = !pending && !ready && undoable && <UndoApproval campaignId={campaignId} id={id} revision={publication.revision}
     scheduleVersion={publication.scheduleVersion} onDone={onDone} />;
   const timing = !person && !film && (pending || publication.scheduleEditable || publication.canPostNow);
-  const acts = Boolean(approve || editing || undo || remove);
+  const acts = Boolean(approve || editing || undo || post || remove);
 
   return <OpenItem head={head} sheet={<PostSheet campaignId={campaignId} item={publication} />}
     dock={(timing || acts || error || notice) && <>
       {film && <p className="ap-note">{publication.needsConnection ? filmConnect : filmQuestion}</p>}
       {timing && <Timing item={publication} busy={busy} run={run} late={late} />}
-      {acts && <div className="ap-acts">{approve}{editing}{undo}{remove}{skip}</div>}
+      {acts && <div className="ap-acts">{approve}{editing}{undo}{post}{skip}{remove}</div>}
       {error && <p role="alert" className="ds-problem">{error}</p>}
       {notice && <p role="status" className="ap-note">{notice}</p>}
     </>}>
@@ -222,8 +248,7 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
     {pending && publication.platformWait && <p className="ap-note" data-tone="late">
       Not posted yet. {publication.platformWait.reason} Approve it to try again {late ? "now" : "at the time below"}, or pick
       another time.</p>}
-    {/* Why OMA wrote it, in full: the card shows its first sentence under the post, so the open view shows all of it. */}
-    {rationale && <PostNote>{rationale}</PostNote>}
+    {rationale && <WhyNote>{rationale}</WhyNote>}
     {pending && publication.remadeAfter && <p className="ap-note">{remadeLine(publication.remadeAfter)}</p>}
     {isSubmission(publication) && publication.account.id && <p className="ap-note">
       {publication.kind === "product-launch" ? "Maker email" : "Listing contact"}: {publication.account.id}</p>}
@@ -254,6 +279,7 @@ export function DraftReview({ entry, head, by, linked, asked, others = [], onDon
       <span>None of the connected accounts matches the brand, so choose the one it goes out from.</span>
     </p>}
     {missed && <p className="ap-note" data-tone="late">{missed}</p>}
-    {stale && !missed && <p className="ap-note" data-tone="late">Its release time has passed. Pick a new time, or post it now.</p>}
+    {stale && !missed && <p className="ap-note" data-tone="late">Its release time has passed. {choosing
+      ? "Pick a new time, then approve it." : "Pick a new time, or post it now."}</p>}
   </OpenItem>;
 }

@@ -6,9 +6,11 @@
 import { Suspense } from "react";
 
 import { BrandResearch } from "@/components/brand/brand-sources";
+import { brandColors, brandFonts } from "@/lib/brand/brand-look";
 import { loadBrandDocument } from "@/lib/server/agent/agent-workspace";
 import { readDocumentLayout } from "@/lib/server/documents/document-layout";
 import { BrandFrame, BrandMissing, loadBrandPage } from "../brand-page";
+import { ColorSwatches, FontSamples } from "../brand-look";
 import "@/components/documents/workspace-record-detail.css";
 import "@/components/documents/workspace-document.css";
 import "@openuidev/react-ui/components.css";
@@ -33,11 +35,19 @@ async function Research({ searchParams }: Props) {
   const documentId = typeof query.document === "string" ? query.document : brand.documents?.[0]?.id;
   const selected = documentId !== undefined ? await loadBrandDocument(brand.id, documentId) : undefined;
   const content = selected?.document?.content;
+  const colors = brandColors(brand.palette);
+  const fonts = brandFonts(brand);
   return (
     <BrandFrame tab="research" brand={brand} campaigns={campaigns}>
       <div className="bp-research">
         <BrandResearch brand={brand} path="/brand/research" selected={selected}
-          layout={content?.trim() ? readDocumentLayout(user.id, content) : undefined} />
+          layout={content?.trim() ? readDocumentLayout(user.id, content) : undefined}
+          samples={(colors.length > 0 || fonts.length > 0) && (
+            <div className="bp-samples">
+              {colors.length > 0 && <ColorSwatches colors={colors} />}
+              {fonts.length > 0 && <FontSamples fonts={fonts} text={brand.name} />}
+            </div>
+          )} />
       </div>
     </BrandFrame>
   );

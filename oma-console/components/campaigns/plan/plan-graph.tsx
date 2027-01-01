@@ -1,7 +1,8 @@
 /**
- * A campaign's plan as cards: each step with its tool, what it does, who does it and how often, joined by lines. The
- * setup chat draws it before the campaign starts: `PlanWindow` is the peek in the chat, which opens the whole plan in a
- * dialog. The Plan tab (components/campaigns/plan/plan-flow.tsx) draws the same cards, and there each opens its part of the plan.
+ * A campaign's plan as cards: each step with its tool, what it does, who does it (an agent with the character it wears
+ * on the Agents tab) and how often, joined by lines. The setup chat draws it before the campaign starts: `PlanWindow` is
+ * the peek in the chat, which opens the whole plan in a dialog. The Plan tab (components/campaigns/plan/plan-flow.tsx)
+ * draws the same cards, and there each opens its part of the plan.
  */
 
 "use client";
@@ -10,7 +11,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { MessageSquare, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 
-import { roleLabel, type AgentName } from "@/components/design-system";
+import { agents as mascots, roleLabel, type AgentName } from "@/components/design-system";
 import { glyphIcons } from "@/components/campaigns/plan/plan-flow-glyphs";
 import { ToolLogo } from "@/components/campaigns/tool-logo";
 import {
@@ -74,8 +75,20 @@ function Tile({ step, tools }: { step: PlanFlowStep; tools: PlanDrawing["tools"]
   );
 }
 
+/** Who does a step: an agent with its character, or the owner. Pointing at it gives the whole name when the card cuts it off. */
+function Doer({ step, agents }: { step: PlanFlowStep; agents: PlanDrawing["agents"] }) {
+  const { label, mascot } = agentOf(step, agents);
+  return (
+    <span className="plan-graph-doer" title={label}>
+      {mascot === PERSON ? <i aria-hidden="true">{label.slice(0, 1)}</i>
+        // eslint-disable-next-line @next/next/no-img-element -- the agent's mascot from public/
+        : <img src={mascots[mascot].src ?? undefined} alt="" />}
+      <b>{label}</b>
+    </span>
+  );
+}
+
 function Card({ node: { step, index, approval, needs }, plan, live }: { node: GraphNode; plan: PlanDrawing; live?: LiveGraph }) {
-  const { label, mascot } = agentOf(step, plan.agents);
   // Before it starts, the first step is what happens now. Once it runs, any step can be: they are numbered instead.
   const turn = live ? <span className="plan-graph-turn" aria-hidden="true">{index + 1}</span>
     : <span className="plan-graph-turn">{index === 0 ? "Now" : "Next"}</span>;
@@ -101,8 +114,7 @@ function Card({ node: { step, index, approval, needs }, plan, live }: { node: Gr
       <span className="plan-graph-text">{step.text}</span>
       {needs && <span className="plan-graph-needs">{live ? "Not connected" : "Connect in step 4"}</span>}
       <span className="plan-graph-foot">
-        <span className="plan-graph-face" data-mascot={mascot} aria-hidden="true">{label.slice(0, 1)}</span>
-        <b>{label}</b>
+        <Doer step={step} agents={plan.agents} />
         {step.when && <span className="plan-graph-when">{step.when}</span>}
       </span>
     </>

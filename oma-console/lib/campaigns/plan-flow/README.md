@@ -12,8 +12,9 @@ goal. The team lead writes it next to the plan's long text; the details stay in 
 - `graph.ts`: `layoutPlanGraph(flow, width)` snakes the cards through rows of three from `GRAPH_WIDTH` pixels, of two
   from `graphWidth(2)`, and else one column, with the lines and labels between them. The owner's approval goes on to
   the next step, and their notes go back to the step before it.
-- `loop.ts`: `loopStart(flow)` is the card a repeat goes back to, the first that isn't set-up (`when: First`), and
-  `loopRhythm(flow)` how often it comes round.
+- `loop.ts`: `loopStart(flow)` is the card a repeat goes back to, the first that isn't set-up (`when: First`),
+  `loopRhythm(flow)` how often it comes round, and `afterLast(flow, who)` both in a sentence, such as "Then the team lead
+  picks the next page, and it starts again."
 - `timeline.ts`: `planTimeline(layout)` times the Plan tab's single run: when each card lights, and the lines after it.
   A long flow runs faster, never longer than `LONGEST_RUN`.
 

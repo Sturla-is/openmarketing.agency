@@ -8,6 +8,7 @@ import { answerBlockedTask } from "@/app/actions/tasks";
 import { updateCampaignPublicationAction } from "@/app/actions/workspace";
 import type { LiveBrowserAction, LiveBrowserPicture } from "@/lib/server/agent/agent-live-browser";
 import type { TaskActionResult } from "@/lib/campaigns/tasks";
+import { browserDone, pageClosed } from "@/lib/publications/answer-notes";
 import { IN_APP } from "@/lib/publications/live-browser";
 import { Cushion } from "@/components/design-system";
 import { MarkdownInline } from "@/components/documents/workspace-document";
@@ -87,7 +88,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
   const finish = task
     ? async (): Promise<{ message?: string; error?: string }> => {
       const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event,
-        { body: "Done in the browser: the check is solved. Carry on from the page as it is now." })
+        { body: browserDone })
         .catch((): TaskActionResult => ({ error: "Couldn’t reach OMA. Try again." }));
       if (answered.message) router.refresh();
       return answered.message ? { message: "Done. The publisher carries on from here." } : { error: answered.error };
@@ -97,8 +98,7 @@ export function LiveBrowser({ campaignId, publicationId, revision, reason, url, 
     endWindow(appWindow.ask, !!appWindow.shown, last, () => finish(last, form)) : finish, {});
   const [reopened, reopen, reopening] = useActionState(async (): Promise<{ message?: string; error?: string }> => {
     if (!task) return {};
-    const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: "The tab closed "
-      + "before I got to it. Open the page again, fill it up to the check, and ask me again with browser-step." })
+    const answered: TaskActionResult = await answerBlockedTask(task.board, task.id, task.event, { body: pageClosed })
       .catch((): TaskActionResult => ({ error: "Couldn’t reach OMA. Try again." }));
     if (answered.message) {
       onReopening?.();

@@ -778,6 +778,8 @@
   text-align: left;
 }
 .chat-greeting-requests button > svg { flex: none; color: #6b7680; }
+/* Every mark has the same room, so the requests' words line up. */
+.chat-greeting-requests button > svg:first-child { width: 16px; }
 .chat-greeting-requests button > span { flex: 1; min-width: 0; }
 .chat-greeting-requests .chat-greeting-go { width: 14px; height: 14px; color: #9aa3aa; transition: transform 0.15s ease; }
 .chat-greeting-requests button:hover:not(:disabled) .chat-greeting-go { transform: translateX(2px); color: #14232e; }
@@ -931,7 +933,6 @@
   justify-self: end;
   width: 38px;
   height: 38px;
-  background: linear-gradient(180deg, #45423f 0%, #262422 55%, #151413 100%);
 }
 /* One line, under a page's steps: the paperclip, your words and Send in a row, growing upwards as you type. */
 .runtime-chat[data-side="page"][data-one-line] .runtime-form .chat-compose-box:has(.chat-compose-attach) {
@@ -990,8 +991,8 @@
   flex: none;
   padding: 8px 12px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #45423f 0%, #262422 55%, #151413 100%);
-  box-shadow: 0 3px 4px rgba(31, 51, 64, 0.22);
+  background: var(--ds-button-ink);
+  box-shadow: var(--ds-button-bevel);
   color: #fff;
   font-size: 14px;
   font-weight: 500;
@@ -999,7 +1000,7 @@
   text-decoration: none;
   white-space: pre;
 }
-.chat-notify-go:hover { filter: brightness(1.15); }
+.chat-notify-go:hover { background: var(--ds-button-ink-hover); }
 .chat-notify-go:focus-visible { outline: 2px solid #14232e; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,9 +9,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   approveLabel, approvedLine, approvesOnCard, boardTabs, cardWhen, heldOnReviewer, missedTimeLine, openRow, plainWords, queueRows,
-  replyItems, rowSummary, rowTimes, sameTimeAhead, taskKey, type Row,
+  replyItems, rowSummary, rowTimes, sameTimeAhead, sendNowWords, taskKey, type Row,
 } from "../app/(console)/(workspace)/approvals/queue";
 import { AskOmaContext, StartChatContext } from "../components/chat/ask-oma";
+import { agentInSentence } from "../lib/campaigns/agent-name";
 import { fileAsk } from "../lib/publications/block-questions";
 import { missedTime } from "../lib/campaigns/campaign-overview";
 import { draftEditorPath } from "../lib/shared/console-links";
@@ -141,6 +142,45 @@ test("a blocked task's card reads its words as its review does, offers the files
   assert.doesNotMatch(card, />(Answer|Open)<\/button>/, "the answer box is the action: no button opens a sheet to answer in");
 });
 
+test("the team lead asks with its own character, and sentences say “the team lead”", () => {
+  const task: BlockedTask = { ...blockedTask("t8", "2035-01-01T06:00:00+00:00", ["Blue", "Red"]), assignee: "launch__orchestrator" };
+  const html = render(createElement(ApprovalQueue, { groups: [], blocked: { items: [task], more: 0 }, focusTask: `${task.board}/${task.id}` }));
+  const at = html.indexOf('role="dialog"');
+  const card = html.slice(0, at), open = html.slice(at);
+  assert.match(card, /<img src="\/design-system\/agents\/blob\.webp"[^>]*\/><\/span><strong>Team lead<\/strong>/);
+  assert.match(open, /blob\.webp[^]*?<b>Team lead<\/b>/);
+  assert.match(open, />Tell the team lead something else<\/label>[^]*?placeholder="Or tell the team lead something else"/);
+  assert.doesNotMatch(html, /tell Team lead|to Team lead/);
+  assert.match(card, /<label [^>]*class="sr-only">Your answer to the team lead<\/label>/);
+  assert.equal(agentInSentence("launch__orchestrator", true), "The team lead");
+  assert.equal(agentInSentence("launch__content_writer"), "Content Writer", "the others go by their name");
+  assert.equal(agentInSentence("", true), "The agent");
+  // The raw id stays where a person who reports a problem needs it.
+  assert.match(open, /<details[^]*Technical details[^]*Assigned to launch__orchestrator/);
+});
+
+test("a question that is the card's title too shows once, with its field, and still names the card", () => {
+  const ask = "What do buyers ask for that we don't do yet?";
+  const count = (html: string) => html.split("What do buyers ask for").length - 1;
+  const task: BlockedTask = { ...blockedTask("t7", "2035-01-01T06:00:00+00:00", []), title: "What do buyers ask for that we don’t do yet",
+    summary: "We read the pricing page and found no answer.",
+    block: { event: 8, options: [], questions: [{ label: ask, type: "text", hint: "", optional: true }, { label: "Which tools do they name?", type: "text", hint: "", optional: true }] } };
+  const html = (shown: BlockedTask, open = false) => render(createElement(ApprovalQueue, { groups: [], blocked: { items: [shown], more: 0 },
+    ...(open && { focusTask: `${shown.board}/${shown.id}` }) }));
+  const card = html(task).match(/<article class="apx-card"[^]*?<\/article>/)?.[0] ?? "";
+  assert.match(card, /<article [^>]*aria-label="What do buyers ask for that we don’t do yet · Needs you">/, "the card keeps its name");
+  assert.match(card, /<section class="apx-need"><div class="apx-brief">[^]*?We read the pricing page[^]*?<label [^>]*>What do buyers ask for/);
+  assert.equal(count(card.slice(card.indexOf("<section"))), 1);
+  const open = html(task, true);
+  const drawer = open.slice(open.indexOf('role="dialog"'));
+  assert.doesNotMatch(drawer, /<h2 class="q-h">/);
+  assert.match(drawer, /<label [^>]*>What do buyers ask for/);
+
+  // Another title stays, and so does one whose question has no form on the card.
+  assert.match(html({ ...task, title: "Fill in the limits line" }), /<section class="apx-need"><h3>Fill in the limits line<\/h3>/);
+  assert.match(html({ ...task, stopped: true }), /<section class="apx-need"><h3>What do buyers ask for/);
+});
+
 test("a task's card shows the start of long words and one row for its files, and its open view holds them all", () => {
   const kit: TaskPreview = { campaign: "launch", name: "product-hunt-profile", title: "Product Hunt profile", version: 1,
     open: "/previews/launch/product-hunt-profile?version=1", files: [],
@@ -167,7 +207,7 @@ test("a task's card shows the start of long words and one row for its files, and
   // A step the person does themselves ends "reply here": "Done" is there to pick, and Skip is in the foot.
   assert.match(card, /<section class="apx-need"><h3>Set up your Product Hunt profile<\/h3>/, "the task straight on the card: its edge and pill say that it waits");
   assert.match(card, /aria-label="Answers to pick"><button type="button" class="apx-choice" aria-pressed="false">Done<\/button><\/div>/);
-  assert.match(card, /<button type="button" class="apx-soft">Skip<\/button><button type="submit" form="[^"]+" class="apx-ink" disabled="">Send answer<\/button>/);
+  assert.match(card, /<button type="button" class="apx-soft" title="OMA carries on without your answer\.">Skip<\/button><button type="submit" form="[^"]+" class="apx-ink" disabled="">Send answer<\/button>/);
   assert.match(card, /placeholder="Or type your own answer…"/);
 
   // Opened, it holds the whole kit: the profile with each part to copy, each picture to download, and its words as a text file.
@@ -288,7 +328,7 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
   assert.match(board, /<h1><svg[^]*?<\/svg>Approvals<\/h1><p>Posts and replies OMA drafted\. Nothing goes out until you say so\.<\/p>/);
   assert.match(board, /aria-selected="true">Posts<em>2<\/em><\/button><button[^>]*aria-selected="false">Replies<em>1<\/em>/,
     "the reply waits on its own tab");
-  assert.match(board, />All<em>2<\/em><\/button>[^]*>Needs approval<em>0<\/em><\/button>[^]*>Waiting for you<em>2<\/em><\/button>/);
+  assert.match(board, />All<em>2<\/em><\/button>[^]*>Posts to review<em>0<\/em><\/button>[^]*>Needs your help<em>2<\/em><\/button>/);
   assert.doesNotMatch(board, /Already live/, "what went out waits on nobody");
   assert.equal(board.match(/class="apx-card" data-state="blocked"/g)?.length, 2, "each waits on the reviewer");
   assert.equal(board.match(/<span class="apx-status" data-state="blocked"><i aria-hidden="true"><\/i>Needs you<\/span>/g)?.length, 2,
@@ -303,7 +343,7 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
   assert.match(board, /<form id="([^"]+)">[^]*?class="apx-say"[^>]*placeholder="Or type your own answer…"[^]*?<button type="submit" form="\1" class="apx-ink" disabled="">Send answer<\/button>/,
     "Send answer waits until there is one");
   const open = render(createElement(ApprovalQueue, { groups: [], blocked: { more: 0, items: [blockedTask("t4", "2035-01-01T06:00:00+00:00", [])] } }));
-  assert.match(open, /placeholder="Type your answer…"[^]*?<button type="button" class="apx-soft">Skip<\/button>/,
+  assert.match(open, /placeholder="Type your answer…"[^]*?<button type="button" class="apx-soft"[^>]*>Skip<\/button>/,
     "a question with no answers offered gets a field, and a way to carry on without one");
   assert.doesNotMatch(open, />Done<\/button>/, "Done only where the task asks the person to do something and reply");
 
@@ -343,8 +383,8 @@ test("puts blockers on the board as warm cards, oldest first, and answers a task
   assert.match(paused, /<pre>[^<]*Last error:\npid 29627 exited with code 130/, "and only in the technical details");
 
   const more = render(createElement(ApprovalQueue, { groups: [], blocked: { ...blocked, more: 2 } }));
-  assert.match(more, />Waiting for you<em>3<\/em><\/button>/);
-  assert.match(more, /2 more tasks need you\. Answer these first and the rest show up here\./);
+  assert.match(more, />Needs your help<em>3<\/em><\/button>/);
+  assert.match(more, /2 more tasks need your help\. Answer these first and the rest show up here\./);
 
   // Clicking a card opens it in full over the board; a card has no button that hands it to the chat.
   const withChat = render(createElement(AskOmaContext.Provider, { value: () => undefined }, createElement(ApprovalQueue, { groups, blocked })));
@@ -503,12 +543,15 @@ test("opens a draft's own link drawn as its platform shows it, with its checks, 
   assert.match(html, /aria-label="Preview on X"/);
   assert.match(html, /<span class="nck">43 \/ 280 characters<\/span>/, "X counts a link as 23 characters");
   assert.doesNotMatch(html, /Says it’s our account/, "the review leaves out OMA's checks");
-  assert.match(html, /<p class="apx-note"><svg[^]*?<\/svg><span>[^<]+<\/span><\/p>/, "why OMA wrote it, in full and in plain view");
-  assert.doesNotMatch(html, /Why this one\?/, "not hidden behind a button");
+  assert.match(html, /<section class="ap-why" aria-labelledby="([^"]+)"><h3 id="\1">Why OMA wrote it this way<\/h3><p id="[^"]+">[^<]+<\/p><\/section>/,
+    "why OMA wrote it, under a title of its own");
+  assert.doesNotMatch(html, /Show more/, "a reason is short until the browser has measured it");
   assert.match(html, /href="\/campaigns\/launch\/drafts\/x1\?from=approvals"><svg[^]*?<\/svg>Edit<\/a>/);
   assert.doesNotMatch(html, /Ask for changes/, "changes are made in Edit");
-  assert.match(html, /<div class="ap-dock"><div class="ap-time">[^]*?<\/div><div class="ap-acts">[^]*?Approve<\/button>[^]*?Edit<\/a>[^]*?Delete<\/button>[^]*?Skip<\/button><\/div>/,
+  assert.match(html, /<div class="ap-dock"><div class="ap-time">[^]*?<\/div><div class="ap-acts">[^]*?Approve<\/button>[^]*?Edit<\/a>[^]*?Skip<\/button>[^]*?<\/div>/,
     "when it goes out, then the main action and the others beside each other, pinned below");
+  assert.match(html, /title="It won’t go out, and you can tell OMA why[^"]*"><svg[^]*?<\/svg>Skip<\/button><button type="button" class="ap-bin" aria-label="Delete" title="Delete"><svg[^]*?<\/svg><\/button><\/div>/,
+    "Skip says what it does, and Delete is a bin after it with its name");
   assert.match(html, /class="cb pri q-cush"><svg[^]*?<\/svg>Approve<\/button>/);
   assert.doesNotMatch(html, /Remade after/);
   // Made again after the owner skipped an earlier one: the draft says so, in their reasons.
@@ -560,7 +603,7 @@ test("asks for what a held publication needs: answers, a browser step, a passwor
     groups: [{ id: "seo", name: "Listings", skipped: 0, items: [item] }], initial: { campaignId: "seo", publicationId: item.id } }));
 
   const questions = open({ ...listing, needsInput: { message: "Tracxn needs the founding date.", questions: ["Founding date (month and year)"] } });
-  assert.match(questions, /aria-selected="true">Waiting for you<em>1<\/em><\/button>/);
+  assert.match(questions, /aria-selected="true">Needs your help<em>1<\/em><\/button>/);
   assert.match(questions, /has questions about your brand<\/h2>/);
   assert.match(questions, /<label[^>]*>Founding date \(month and year\)<\/label>/);
   assert.match(questions, /name="operation" value="answer"/);
@@ -622,6 +665,16 @@ test("asks for what a held publication needs: answers, a browser step, a passwor
   assert.match(choosing, /<label for="[^"]+">Post from<\/label><select[^>]*required/);
   assert.match(choosing, /<option value="17842">Sneaker Lab · @sneakerlab<\/option>/);
   assert.match(choosing, /class="cb pri q-cush" disabled=""><svg[^]*?<\/svg>Approve<\/button>/, "Approve waits for the account");
+  clock = Date.parse("2035-01-01T08:00:00+00:00");
+  try {
+    const planned = open(publication("ig2", "pending_approval", "New colours are here", { platform: "instagram", canPostNow: true,
+      scheduledAt: "2035-01-01T15:00:00+00:00", account: { id: "", displayName: "", handle: "", avatar: "" }, accountChoice: "choose",
+      accountOptions: [{ id: "17841", displayName: "Ana", handle: "ana.r", avatar: "" }] }));
+    assert.match(planned, /<\/svg>Approve and post [^<]+<\/button>/);
+    assert.doesNotMatch(planned, /ap-split|Approve and post now/, "posting now carries no account, so OMA would refuse it");
+  } finally {
+    clock = null;
+  }
 });
 
 test("filters by campaign and channel, and says all caught up when nothing waits", () => {
@@ -677,6 +730,57 @@ test("orders the queue and says what Approve does and when", () => {
   assert.deepEqual(rowTimes(paused, now + 3_600_000), { short: "3 h", long: "paused for 3 hours" }, "a paused task waits from when it was paused");
 });
 
+test("sending a draft out before its time is a choice of its own, and asks where it goes first", () => {
+  const now = Date.parse("2035-01-01T08:00:00+00:00");
+  const planned = publication("p1", "pending_approval", "We just shipped.", { scheduledAt: "2035-01-08T15:00:00+00:00", scheduleEditable: true,
+    canPostNow: true });
+  const words = sendNowWords(planned, now);
+  assert.equal(words.choice, "Approve and post now");
+  assert.match(words.title, /^Post this on [A-Z][^?]+ now\?$/, "the question names where it goes");
+  assert.match(words.about, /^It goes out right away instead of on [^,]+ at [^,]+, unless the campaign is paused\.$/, "and the time it won't wait for");
+  assert.equal(words.yes, "Post now");
+  assert.equal(sendNowWords({ ...planned, scheduledAt: "2035-01-01T07:00:00+00:00" }, now).about, "It goes out right away, unless the campaign is paused.");
+  assert.deepEqual([sendNowWords({ ...planned, platform: "listmonk", kind: "post" }, now)].map(({ choice, title, yes }) => [choice, title, yes]),
+    [["Approve and send now", "Send this with Listmonk now?", "Send now"]]);
+  assert.match(sendNowWords({ ...planned, kind: "directory-listing", platform: "toolhub" }, now).title, /^Submit this to Toolhub now\?$/);
+  assert.equal(sendNowWords({ ...planned, platform: "email", kind: "post" }, now).title, "Send this email now?");
+
+  const opened = (item: CampaignPublication) => {
+    const html = render(createElement(ApprovalQueue, { groups: [{ id: "launch", name: "Product Launch", skipped: 0, items: [item] }],
+      initial: { campaignId: "launch", publicationId: item.id } }));
+    return html.slice(html.indexOf('<div class="ap-dock">'));
+  };
+  clock = now;
+  try {
+    // Waiting for a yes: Approve keeps to its time, and the arrow beside it has the other way.
+    const waiting = opened(planned);
+    assert.match(waiting, /<div class="ap-time"><span[^>]*>Goes out <time [^]*?<button type="button" class="qb"[^>]*>Change time<\/button><\/div>/,
+      "only the time is changed beside the time");
+    assert.match(waiting, /<div class="ap-split"><button type="button" class="cb pri q-cush"><svg[^]*?<\/svg>Approve and post [^<]+<\/button>/);
+    assert.match(waiting, /aria-label="More ways to approve"[^>]*aria-haspopup="menu" aria-expanded="false">/);
+    const menu = waiting.match(/role="menu"[^>]*>([^]*?)<\/div>/)?.[1] ?? "";
+    assert.equal(menu, '<button type="button" role="menuitem" tabindex="-1">Approve and post now</button>', "one choice, and no other");
+
+    // A picture goes out without any words; a draft with neither has nothing to approve.
+    const picture = { assetId: "a", kind: "image" as const, url: "https://example.com/a.png", alt: "" };
+    assert.match(opened({ ...planned, content: { text: "", media: [picture] } }), /<div class="ap-split"><button type="button" class="cb pri q-cush"><svg/);
+    assert.match(opened({ ...planned, content: { text: " ", media: [] } }), /<div class="ap-split"><button type="button" class="cb pri q-cush" disabled="">/);
+
+    // Approved and waiting for its time: a button beside Cancel, no longer a link beside the time.
+    const approved = opened({ ...planned, status: "approved", approval: { approvedBy: "operator", approvedAt: "2035-01-01T07:00:00+00:00", source: "human" } });
+    assert.match(approved, /<div class="ap-acts">[^]*<button type="button" class="cb wh q-cush">Post now<\/button>/);
+    assert.doesNotMatch(approved, /ap-split|class="qb"[^>]*>Post now/);
+
+    // OMA never posts one the owner posts, and refuses one whose platform isn't connected.
+    assert.doesNotMatch(opened({ ...planned, delivery: "person" }), /ap-split|post now/i);
+    assert.doesNotMatch(opened({ ...planned, needsConnection: { platform: "linkedin", connect: "composio" } }), /ap-split|post now/i);
+    // With no time, Approve itself sends it at once.
+    assert.doesNotMatch(opened({ ...planned, scheduledAt: null }), /ap-split/);
+  } finally {
+    clock = null;
+  }
+});
+
 test("a draft whose time passed says so: Approve sends it now, or the reviewer picks a new time", () => {
   // A day after it was due, and an hour either side of now stays the same day in every time zone.
   const now = Date.parse("2035-01-02T06:00:00+00:00");
@@ -694,6 +798,10 @@ test("a draft whose time passed says so: Approve sends it now, or the reviewer p
   assert.match(missedTimeLine({ ...late, scheduledAt: "2035-01-02T05:00:00+00:00" }, [], now), /^It was due today at /);
   assert.match(missedTimeLine({ ...late, platform: "linkedin" }, [], now), /\. Post it now, or pick a new time\.$/);
   assert.equal(missedTimeLine({ ...late, scheduledAt: "2035-01-02T09:00:00+00:00" }, [], now), "", "a time still ahead says nothing");
+  // OMA refuses an approval once the time expired, and only an approval says which account posts it.
+  const whose = { ...late, accountChoice: "choose" as const, accountOptions: [{ id: "a1", displayName: "Ana", handle: "", avatar: "" }] };
+  assert.match(missedTimeLine(whose, [], now), /^It was due yesterday at [^.]+\. Pick a new time, then approve it\.$/);
+  assert.match(missedTimeLine({ ...whose, scheduledAt: "2035-01-02T05:55:00+00:00" }, [], now), /\. Send it now, or pick a new time\.$/, "a few minutes late it still goes out");
 
   // Sending it now would make two in a day, so the line names the other one.
   const tonight = issue("n9", "approved", { scheduledAt: "2035-01-02T07:00:00+00:00" });
@@ -719,12 +827,18 @@ test("a draft whose time passed says so: Approve sends it now, or the reviewer p
     const html = render(createElement(ApprovalQueue, { groups: [{ id: "news", name: "Newsletter", skipped: 0, items: [tonight, editable] }],
       initial: { campaignId: "news", publicationId: "n8" } }));
     assert.match(html, /<p class="ap-note" data-tone="late">It was due yesterday at [^<]+\. Another newsletter from this campaign is set for today at [^<]+\.<\/p><div class="ap-dock">/, "right above the decision it is about");
-    assert.match(html, /class="cb pri q-cush"><svg[^]*?<\/svg>Post now<\/button>/);
+    assert.match(html, /class="cb pri q-cush"><svg[^]*?<\/svg>Send now<\/button>/);
     assert.doesNotMatch(html, />Approve and send now</);
+    assert.doesNotMatch(html, /ap-split/, "sending it now is the main button already, with no second choice");
     assert.match(html, /<div class="ap-time"><span>Was due <time /);
     assert.match(html, />Pick a new time<\/button>/);
     assert.match(html, /<span class="np-chip"><svg[^]*?<\/svg><span>When you approve it<\/span><\/span>/, "the email's send time too");
     assert.match(html, /<footer class="apx-foot">[^]*?<span>Was due [^<]+<\/span>/, "the card says it was due too");
+
+    const unsure = render(createElement(ApprovalQueue, { groups: [{ id: "news", name: "Newsletter", skipped: 0, items: [{ ...whose, scheduleEditable: true }] }],
+      initial: { campaignId: "news", publicationId: "n8" } }));
+    assert.match(unsure, /class="cb pri q-cush" disabled=""><svg[^]*?<\/svg>Approve<\/button>/, "no Approve that would be refused, and none that says now");
+    assert.match(unsure, />Pick a new time<\/button>/);
 
     // The campaign page draws the same card: it says it was due, and Approve opens it in full, where it posts now or
     // gets a new time.
@@ -1139,4 +1253,14 @@ test("an email to one person shows who gets it, and is no newsletter", () => {
   const issue = { ...mail, target: null };
   assert.equal(shapeLabel(issue), "Newsletter issue");
   assert.match(render(createElement(NativePreview, { item: issue })), /Unsubscribe/);
+});
+
+test("History is one click from the title, for the campaign the board shows, also with nothing waiting", () => {
+  const groups = [{ id: "launch", name: "Product Launch", skipped: 0, items: [publication("p1", "pending_approval", "Our launch is live")] },
+    { id: "seo", name: "SEO", skipped: 0, items: [] }];
+  const link = (props: Partial<Parameters<typeof ApprovalQueue>[0]>) => render(createElement(ApprovalQueue, { groups, ...props }))
+    .match(/<header class="apx-head">[^]*?<a class="apx-past" href="([^"]+)"><svg[^]*?<\/svg>History<\/a>/)?.[1];
+  assert.equal(link({}), "/history");
+  assert.equal(link({ campaign: "seo" }), "/history?campaign=seo");
+  assert.equal(link({ groups: [] }), "/history");
 });

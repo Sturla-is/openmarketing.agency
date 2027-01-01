@@ -1,20 +1,22 @@
 /**
- * Brand · Playbook: the strategy every campaign follows, one section at a time with the sections down the left, and
- * what each campaign asks the owner first. `?section=` opens a section; `?edit=1` opens the strategy's editor.
+ * Brand · Playbook: the strategy every campaign follows, all on one page with its parts listed beside it, and what each
+ * campaign asks the owner first. `?section=` opens the page at one part; `?edit=1` opens the strategy's editor.
  */
 
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 
 import { renderDocumentBlocks } from "@/components/documents/workspace-document";
 import { WorkspaceRecordEditor } from "@/components/documents/workspace-record-editor";
 import { approvalWords } from "@/lib/brand/brand-profile";
+import { brandLook, inBrandWords } from "@/lib/brand/brand-look";
 import { campaignPath } from "@/lib/shared/console-links";
 import { parseWorkspaceDocument, type DocumentGroup } from "@/lib/documents/workspace-document";
-import { BrandFrame, BrandMissing, CardHead, EditLink, SideMenu, loadBrandPage } from "../brand-page";
+import { BrandFrame, BrandMissing, CardHead, EditLink, loadBrandPage } from "../brand-page";
 import "@/components/documents/workspace-record-detail.css";
 import "@/components/documents/workspace-document.css";
 import { BrandSkeleton } from "../brand-skeleton";
+import { PlaybookMenu } from "./playbook-menu";
 import "../brand.css";
 import { plain } from "@/lib/server/desktop/plain";
 
@@ -30,8 +32,19 @@ function Group({ group, tone }: { group: DocumentGroup; tone?: "do" | "dont" }) 
   return <div className="bp-group" data-tone={tone}><h3>{group.title}</h3>{renderDocumentBlocks(group.nodes)}</div>;
 }
 
-const approvals = "your-ok";
-const summary = "summary";
+/** One part under its heading, where the menu and older addresses lead. Each part of the strategy has the way to its editor. */
+function Part({ id, title, sub, edit, children }: { id: string; title: string; sub?: string; edit?: boolean; children?: ReactNode }) {
+  return (
+    <section className="bp-part" id={id} aria-labelledby={id + "-title"} tabIndex={-1}>
+      <CardHead id={id + "-title"} title={title} sub={sub}>
+        {edit && <EditLink href="/brand/playbook?edit=1" label="Edit the strategy" />}
+      </CardHead>
+      {children}
+    </section>
+  );
+}
+
+const approvals = { id: "your-ok", title: "What needs your OK" };
 
 async function Playbook({ searchParams }: Props) {
   const [query, { brand, playbook, campaigns, error }] = await Promise.all([searchParams, loadBrandPage()]);
@@ -46,20 +59,15 @@ async function Playbook({ searchParams }: Props) {
     </BrandFrame>
   );
 
-  const document = playbook ? parseWorkspaceDocument(playbook.strategy) : undefined;
+  const look = brandLook(brand);
+  const document = playbook ? parseWorkspaceDocument(inBrandWords(playbook.strategy, look)) : undefined;
+  const description = inBrandWords(playbook?.description ?? "", look);
   const sections = document?.sections ?? [];
   // What the strategy says before its first heading is its summary, under the playbook's own name.
   const opening = document ? [...(document.tagline ? [document.tagline] : []), ...document.lede, ...document.intro] : [];
-  const hasSummary = Boolean(playbook && (playbook.description || opening.length || !sections.length));
-  const items = [
-    ...hasSummary && playbook ? [{ key: summary, label: playbook.name }] : [],
-    ...sections.map(({ id, title }) => ({ key: id, label: title })),
-    ...campaigns.length ? [{ key: approvals, label: "What needs your OK" }] : [],
-  ];
-  const asked = typeof query.section === "string" ? query.section : undefined;
-  const open = items.find(({ key }) => key === asked)?.key ?? items[0]?.key;
-  const section = sections.find(({ id }) => id === open);
-  const href = (key: string) => key === items[0]?.key ? "/brand/playbook" : "/brand/playbook?section=" + encodeURIComponent(key);
+  const summary = playbook && (description || opening.length || !sections.length) ? { id: "summary", title: playbook.name } : undefined;
+  const parts = [...summary ? [summary] : [], ...sections.map(({ id, title }) => ({ id, title })), ...campaigns.length ? [approvals] : []];
+  const asked = parts.find(({ id }) => id === query.section)?.id;
   const saved = query.saved === "1";
 
   return (
@@ -71,36 +79,29 @@ async function Playbook({ searchParams }: Props) {
           <p className="bp-empty">{plain("No playbook is saved yet. oma-agent writes it after it researches your business.")}</p>
         </section>
       ) : (
-        <div className="bp-lib">
-          <SideMenu label="Playbook sections" groups={[{ items: items.map(({ key, label }) => ({ key, label, href: href(key), current: key === open })) }]} />
+        <div className="bp-lib bp-parts">
+          <PlaybookMenu parts={parts} asked={asked} />
           <div className="bp-panel">
-            {open === summary && (
-              <section aria-labelledby="bp-playbook">
-                <CardHead id="bp-playbook" title={playbook.name} sub={playbook.description || undefined}>
-                  <EditLink href="/brand/playbook?edit=1" label="Edit the strategy" />
-                </CardHead>
+            {summary && (
+              <Part {...summary} sub={description || undefined} edit>
                 {opening.length > 0 && <div className="doc-prose bp-lead">{renderDocumentBlocks(opening)}</div>}
-                {!opening.length && !sections.length && !playbook.description && <p className="bp-empty">No strategy saved yet.</p>}
-              </section>
+                {!opening.length && !sections.length && !description && <p className="bp-empty">No strategy saved yet.</p>}
+              </Part>
             )}
-            {section && (
-              <section aria-labelledby={"bp-" + section.id}>
-                <CardHead id={"bp-" + section.id} title={section.title}>
-                  <EditLink href="/brand/playbook?edit=1" label="Edit the strategy" />
-                </CardHead>
-                {section.lead.length > 0 && <div className="doc-prose bp-lead">{renderDocumentBlocks(section.lead)}</div>}
-                {section.guidance && (
+            {sections.map(({ id, title, lead, guidance, groups }) => (
+              <Part key={id} id={id} title={title} edit>
+                {lead.length > 0 && <div className="doc-prose bp-lead">{renderDocumentBlocks(lead)}</div>}
+                {guidance && (
                   <div className="bp-two">
-                    <Group group={section.guidance.dos} tone="do" />
-                    <Group group={section.guidance.donts} tone="dont" />
+                    <Group group={guidance.dos} tone="do" />
+                    <Group group={guidance.donts} tone="dont" />
                   </div>
                 )}
-                {section.groups.map((group, index) => <Group key={index} group={group} />)}
-              </section>
-            )}
-            {open === approvals && (
-              <section aria-labelledby="bp-ok">
-                <CardHead id="bp-ok" title="What needs your OK" sub="Each campaign sets its own." />
+                {groups.map((group, index) => <Group key={index} group={group} />)}
+              </Part>
+            ))}
+            {campaigns.length > 0 && (
+              <Part {...approvals} sub="Each campaign sets its own.">
                 <ul className="bp-rules">
                   {campaigns.map((campaign) => {
                     const words = approvalWords(campaign);
@@ -113,7 +114,7 @@ async function Playbook({ searchParams }: Props) {
                     );
                   })}
                 </ul>
-              </section>
+              </Part>
             )}
           </div>
         </div>

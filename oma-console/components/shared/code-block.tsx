@@ -1,26 +1,27 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRef } from "react";
+
+import { useCopy } from "@/components/shared/use-copy";
 
 /** Code a person pastes exactly, such as a directory's badge for their site: where it goes, and Copy at the top right. */
 export function CodeBlock({ label, code }: { label: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const { copied, error, copy } = useCopy();
+  const text = useRef<HTMLElement>(null);
+  async function press() {
+    // Over plain HTTP a browser has no clipboard. The code is then selected, so the person's own copy takes it.
+    if (await copy(code) && text.current) window.getSelection()?.selectAllChildren(text.current);
+  }
   return <figure className="code-block">
     <figcaption>
       <span>{label}</span>
-      <button type="button" aria-label={copied ? "Copied" : `Copy the code for ${label}`}
-        onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))}>
+      <button type="button" aria-label={copied ? "Copied" : error ? "Selected. Copy it yourself." : `Copy the code for ${label}`} onClick={() => void press()}>
         {copied ? <Check size={14} strokeWidth={2.6} aria-hidden="true" /> : <Copy size={14} strokeWidth={2.2} aria-hidden="true" />}
-        {copied ? "Copied" : "Copy"}
+        {copied ? "Copied" : error ? "Selected" : "Copy"}
       </button>
     </figcaption>
-    <pre><code>{code}</code></pre>
+    <pre><code ref={text}>{code}</code></pre>
   </figure>;
 }
 

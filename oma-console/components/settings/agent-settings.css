@@ -18,7 +18,10 @@
 }
 .agt-tile i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #b3bac0; }
 .agt-tile i[data-on] { background: #3f9a5c; }
-.agt-tile strong { overflow: hidden; color: var(--stg-ink); font-size: 17px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.agt-tile strong {
+  display: -webkit-box; overflow: hidden; color: var(--stg-ink); font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .agt-tile small { overflow: hidden; color: var(--stg-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .agt-face {
   display: flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden;
@@ -78,8 +81,12 @@
 }
 .agt-panel :is(.agt-input, input[data-slot="input"]):disabled { cursor: not-allowed; opacity: 0.6; }
 .agt-panel .model-other { margin-top: 6px; }
-/* Refresh models sits at the end of the Model label's row, so the fields keep the design's height. */
-.agt-panel .model-refresh { position: absolute; top: 0; right: 0; height: 18px; padding: 0; color: #1f6f82; font-size: 12px; line-height: 18px; }
+/* Refresh models sits at the end of the Model label's row, so the fields keep the design's height. It is centred on
+   that row: on a phone every button is 44px tall, and from the row's top it would hang over the field. */
+.agt-panel .model-refresh {
+  position: absolute; top: 9px; right: 0; height: 18px; padding: 0; color: #1f6f82; font-size: 12px; line-height: 18px;
+  translate: 0 -50%;
+}
 
 /* Speed: one option card per speed the model supports. */
 .agt-speed { display: flex; flex-direction: column; gap: 6px; }

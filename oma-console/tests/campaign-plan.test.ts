@@ -51,17 +51,18 @@ test("keeps steps without a title or agents as they were written", () => {
   assert.deepEqual(planStep("Just a sentence.", agents), { body: "Just a sentence.", times: [], who: [] });
 });
 
-test("shows the plan's description, the whole plan laid out and its tools, with the original text on request", () => {
+test("shows the whole plan laid out and its tools, with the original text on request", () => {
   const html = renderToStaticMarkup(createElement(CampaignPlan, {
     campaign: {
-      id: "pr", orchestrator: "pr__orchestrator", description: "Earn mentions and listings.",
+      id: "pr", orchestrator: "pr__orchestrator",
       goals: ["Publishers mention the brand."], plans: ["Link gap (researcher; weeks 2-6): list the sites"],
       requiredIntegrations: [{ id: "gmail", name: "Gmail", slug: "gmail" }],
     },
     agentIds: agents,
     original: createElement("p", null, "As written"),
   }));
-  assert.match(html, /<h2 id="pln-title">What it does<\/h2><p>Earn mentions and listings\.<\/p>/);
+  // Without a drawing of it, there is nothing to put under "What it does".
+  assert.doesNotMatch(html, /What it does/);
   // Before any arranged design, the plan reads in a plain layout from its own timings, goals first.
   assert.match(html, /<h2 id="pln-full">The plan in full<\/h2>/);
   assert.match(html, /<section class="pp-goals"><h3 class="pp-inline">Goal<\/h3>.*?<h4 class="pp-aim">Publishers mention the brand\.<\/h4>/);
@@ -79,7 +80,7 @@ test("shows the plan's description, the whole plan laid out and its tools, with 
 
 test("shows the goals on their own when there are no plan steps yet", () => {
   const html = renderToStaticMarkup(createElement(CampaignPlan, {
-    campaign: { id: "pr", orchestrator: "", description: "", goals: ["Publishers mention the brand."], plans: [], requiredIntegrations: [] },
+    campaign: { id: "pr", orchestrator: "", goals: ["Publishers mention the brand."], plans: [], requiredIntegrations: [] },
     agentIds: [], original: null,
   }));
   assert.match(html, /<strong>Goal<\/strong><p>Publishers mention the brand\.<\/p>/);
@@ -88,7 +89,7 @@ test("shows the goals on their own when there are no plan steps yet", () => {
 
 test("hides the parts of the plan that weren't written", () => {
   const html = renderToStaticMarkup(createElement(CampaignPlan, {
-    campaign: { id: "pr", orchestrator: "", description: "", goals: [], plans: [], requiredIntegrations: [] },
+    campaign: { id: "pr", orchestrator: "", goals: [], plans: [], requiredIntegrations: [] },
     agentIds: [], original: null,
   }));
   assert.doesNotMatch(html, /pln-callout|How it runs|The plan in full|>Tools<|pln-learned|pln-changes/);
@@ -97,7 +98,7 @@ test("hides the parts of the plan that weren't written", () => {
 
 test("shows what the team lead learned and why it changed the plan, with Restore only where the plan is editable", () => {
   const campaign = {
-    id: "pr", orchestrator: "pr__orchestrator", description: "", goals: ["Win trials"], plans: ["Write comparison pages"],
+    id: "pr", orchestrator: "pr__orchestrator", goals: ["Win trials"], plans: ["Write comparison pages"],
     requiredIntegrations: [], learnings: "- Comparison pages convert **best**.",
     planChanges: [{ at: "2026-12-11T05:00:00+00:00", reason: "Moved effort to comparison pages.", goals: ["Measure demand"], plans: ["Review evidence"] }],
   };

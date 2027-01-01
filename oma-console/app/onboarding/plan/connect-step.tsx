@@ -78,7 +78,7 @@ export function ConnectStep({ campaign, drawing, initial, appLogin, badges, revi
 /** Without Composio nothing can be signed in to: the owner adds its key, unless the hosting service supplies the keys. */
 function ComposioKeyNote({ hostKeys, desktop }: { hostKeys?: boolean; desktop?: boolean }) {
   if (hostKeys) return <p className="fc-notice">{desktop ? "App sign-ins aren’t ready yet. Try again in a moment." : "Your hosting service hasn’t turned on app sign-ins yet."}</p>;
-  return <p className="fc-notice">OMA signs in to your apps through Composio. <a href="/settings#composio-url" target="_blank" rel="noreferrer">Add your Composio key</a> first, then come back here.</p>;
+  return <p className="fc-notice">OMA signs in to your apps through Composio. <a href="/settings/agents#composio-url" target="_blank" rel="noreferrer">Add your Composio key</a> first, then come back here.</p>;
 }
 
 /**

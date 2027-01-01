@@ -13,7 +13,7 @@ const incident: Incident = {
 };
 
 test("incident evidence distinguishes recovery, pending delivery and the linked card", () => {
-  const pending = renderToStaticMarkup(createElement(IncidentDetails, { incident, discussHref: "/incidents?discussion=valid#maintenance-chat" }));
+  const pending = renderToStaticMarkup(createElement(IncidentDetails, { incident, discussHref: "/server/incidents?discussion=valid#maintenance-chat" }));
   for (const label of [/Recovered/, /Delivery pending/, /Discuss this incident/, /web/, /2024-07/]) assert.match(pending, label);
   assert.doesNotMatch(pending, /task-detail/);
   const linked = renderToStaticMarkup(createElement(IncidentDetails, { incident: { ...incident, delivery: "delivered", task_id: "t_exact" } }));
@@ -35,8 +35,8 @@ test("Maintenance tasks remain an independent source with exact card links and a
 });
 
 test("a link keeps the chat beside the page, and what a new chat edits", () => {
-  const at = (search: string) => keepChat("/incidents?state=open#incident-detail", new URLSearchParams(search));
-  assert.equal(at(""), "/incidents?state=open#incident-detail");
-  assert.equal(at("chat=abc&incident=old"), "/incidents?state=open&chat=abc#incident-detail");
-  assert.equal(at("chat=new&asset=a/b/1"), "/incidents?state=open&chat=new&asset=a%2Fb%2F1#incident-detail");
+  const at = (search: string) => keepChat("/server/incidents?state=open#incident-detail", new URLSearchParams(search));
+  assert.equal(at(""), "/server/incidents?state=open#incident-detail");
+  assert.equal(at("chat=abc&incident=old"), "/server/incidents?state=open&chat=abc#incident-detail");
+  assert.equal(at("chat=new&asset=a/b/1"), "/server/incidents?state=open&chat=new&asset=a%2Fb%2F1#incident-detail");
 });

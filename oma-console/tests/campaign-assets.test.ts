@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { CampaignAssets } from "../components/campaigns/campaign-assets";
@@ -17,9 +18,12 @@ const assets: LibraryAsset[] = [
     status: { tone: "ref", text: "For reference" } },
 ];
 
-const render = (query: string, items = assets, error?: string) => renderToStaticMarkup(
-  createElement(SearchParamsContext.Provider, { value: new URLSearchParams(query) as never },
-    createElement(CampaignAssets, { assets: items, error })));
+type Team = ComponentProps<typeof CampaignAssets>["team"];
+const team: Team = { campaign: "social", ids: ["social__orchestrator", "social__writer", "social__designer"], lead: "social__orchestrator", state: "running" };
+const render = (query: string, items = assets, error?: string, fields: Partial<Team> = {}) => renderToStaticMarkup(
+  createElement(AppRouterContext.Provider, { value: { refresh() {} } as never },
+    createElement(SearchParamsContext.Provider, { value: new URLSearchParams(query) as never },
+      createElement(CampaignAssets, { assets: items, error, team: { ...team, ...fields } }))));
 
 test("a campaign's assets list every type with its count, newest first, each card opening the asset", () => {
   const html = render("view=assets");
@@ -52,13 +56,39 @@ test("the scout's trends stand among the docs and open in the tab itself", () =>
   assert.match(render("view=assets&note=other.md", [...assets, trends]), /All \(4\)/);
 });
 
-test("a campaign's assets open on the type in the link, and say so when a type or the campaign has none", () => {
+test("before the first asset the tab has nothing to filter: it says who is making it, or when assets come", () => {
+  const task = (assignee: string, status: string, title: string) =>
+    ({ id: title, title, status, assignee, createdAt: null, startedAt: null, completedAt: null, summary: "", failure: "" });
+  const board = { state: "ready" as const, tasks: [task("social__designer", "running", "Make the cover image for the spring guide")] };
+  const making = render("view=assets", [], undefined, { board });
+  assert.match(making, /role="status"><img src="[^"]*flower[^"]*" alt=""\/><h3>Designer is making the cover image for the spring guide<\/h3><p>It shows here as soon as it’s ready\.<\/p>/);
+  // A writer's drafts wait in Approvals, so nobody is making an asset.
+  const writing = { ...board, tasks: [task("social__writer", "running", "Write the first posts for approval")] };
+  assert.match(render("view=assets", [], undefined, { board: writing }),
+    /<h3>No assets yet<\/h3><p>Images, videos, pages and docs show here as soon as an agent makes them\.<\/p>/);
+  assert.match(render("view=assets", [], undefined, { state: "paused" }), /This campaign is paused\. What its agents make shows here once it runs again\./);
+  assert.match(render("view=assets", [], undefined, { state: "not started" }), /What its agents make shows here once the campaign starts\./);
+  for (const html of [making, render("view=assets&type=video", [])]) assert.doesNotMatch(html, /<button|\(0\)|All assets/);
+  // With something to show, the types are back, whoever is working.
+  assert.match(render("view=assets", assets, undefined, { board }), /All \(3\)[^]*Videos \(0\)/);
+});
+
+test("a recorded video shows its whole frame, and its title while there is none", () => {
+  const video: LibraryAsset = { ...base, name: "reel", title: "Ad copy reel", type: "video", createdAt: "2026-12-20T09:00:00Z", recorded: true };
+  const shown = (fields: Partial<LibraryAsset>) => render("view=assets", [{ ...video, ...fields }]);
+  assert.match(shown({ video: "https://example.test/reel.mp4" }), /al-th-video" data-frame=""><video src="https:\/\/example\.test\/reel\.mp4#t=0\.5"/);
+  assert.match(shown({ image: "https://example.test/thumbnail.png" }), /al-th-video" data-frame=""><img [^>]*src="https:\/\/example\.test\/thumbnail\.png"/);
+  assert.match(shown({}), /al-th-video" style="background:[^"]+"><b>Ad copy reel<\/b>/);
+});
+
+test("a campaign's assets open on the type in the link, and say so when a type has none", () => {
   const docs = render("view=assets&type=doc");
   assert.match(docs, /aria-pressed="true">Docs \(1\)/);
   assert.match(docs, /<h3>Docs<\/h3><p>1 doc, newest first\.<\/p>/);
   assert.doesNotMatch(docs, /Winter cocktail wedding/);
   assert.match(render("view=assets&type=image"), /<h3>Images<\/h3><p>2 images, newest first\.<\/p>/);
   assert.match(render("view=assets&type=email"), /<h3>Emails<\/h3><p>Nothing here yet\.<\/p>/);
-  assert.match(render("view=assets", []), /Nothing yet\. What the agents make for this campaign shows here, newest first\./);
-  assert.match(render("view=assets", [], "The agent workspace is offline."), /role="alert"[^>]*>The agent workspace is offline\./);
+  const offline = render("view=assets", [], "The agent workspace is offline.");
+  assert.match(offline, /role="alert"[^>]*>The agent workspace is offline\./);
+  assert.doesNotMatch(offline, /No assets yet/, "what can't be read isn't said to be empty");
 });

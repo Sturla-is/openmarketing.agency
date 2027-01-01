@@ -6,13 +6,17 @@
 // Path segments are percent-encoded and queries form-encoded, exactly as Python's quote() and urlencode() do.
 const part = encodeURIComponent;
 
-/** One approval, open for review. */
-/** Where "Need help?" goes: a new issue on OMA's GitHub repository. */
+/** Where "Report a problem" goes, under "Need help?": a new issue on OMA's GitHub repository. */
 export const helpIssueUrl = "https://github.com/useoma/openmarketing.agency/issues/new";
+/** OMA's documentation, built from `oma-docs`. */
+export const docsUrl = "https://docs.openmarketing.agency";
 
+/** One approval, open for review. */
 export const approvalPath = (campaignId: string, publicationId: string) => `/approvals/${part(campaignId)}/${part(publicationId)}`;
 /** A campaign's approvals queue, or every campaign's. */
 export const approvalsPath = (campaignId?: string) => campaignId ? "/approvals?" + new URLSearchParams({ campaign: campaignId }) : "/approvals";
+/** What went out and what people decided: in one campaign, or in all of them. */
+export const historyPath = (campaignId?: string) => campaignId ? "/history?" + new URLSearchParams({ campaign: campaignId }) : "/history";
 /** One Kanban card, open in the task board. */
 /** One approval, open on the board's own page. With a chat beside it, the page then stays as it is while the chat works. */
 export const boardApprovalPath = (campaignId: string, publicationId: string) =>

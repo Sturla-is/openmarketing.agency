@@ -70,7 +70,7 @@ const places = {
   whatsapp: [219.5, 158], telegram: [531.5, 158], discord: [219.5, 314], slack: [531.5, 314],
 } satisfies Record<MessagingApp, [number, number]>;
 /** The empty tiles round them: left, top, and how strongly each shows (fading out from the middle). External MCP uses the same grid. */
-export const emptyTiles: [number, number, number][] = [
+const emptyTiles: [number, number, number][] = [
   [219.5, 80, 0.27], [297.5, 80, 0.36], [375.5, 80, 0.4], [453.5, 80, 0.36], [531.5, 80, 0.27],
   [141.5, 158, 0.32], [297.5, 158, 0.66], [375.5, 158, 0.72], [453.5, 158, 0.66], [609.5, 158, 0.32],
   [63.5, 236, 0.18], [141.5, 236, 0.4], [219.5, 236, 0.62], [297.5, 236, 0.83], [453.5, 236, 0.83], [531.5, 236, 0.62],
@@ -81,6 +81,12 @@ export const emptyTiles: [number, number, number][] = [
 /** The middle of OMA's face, where every link starts. */
 export const mapMiddle = [407.5, 268];
 const middle = mapMiddle;
+type Place = readonly [left: number, top: number];
+/** The empty tiles to draw: all but the places that hold an app or its name. */
+export function emptyTilesBut(taken: readonly Place[]) {
+  const held = new Set(taken.map(([left, top]) => `${left}-${top}`));
+  return emptyTiles.filter(([left, top]) => !held.has(`${left}-${top}`));
+}
 
 export function channelStatus(settings: ChannelSettings, platform: MessagingApp) {
   const connection = settings.connections[platform];
@@ -103,6 +109,19 @@ export function channelStatus(settings: ChannelSettings, platform: MessagingApp)
 function statusTone(status: string) {
   if (status === "Connected") return "good";
   return ["Enable bot intents", "Token rejected", "Connection error", "Gateway offline", "Agent update required"].includes(status) ? "warn" : "plain";
+}
+
+/** What stands under the app's name on the map: what choosing it does, or how it is doing. Its card says the rest. */
+function nextStep(status: string): { label: string; tone: "press" | "good" | "warn" | "plain" } {
+  switch (status) {
+    case "Not connected": return { label: "Connect", tone: "press" };
+    case "Disconnected": return { label: "Reconnect", tone: "press" };
+    case "Connected": return { label: "Connected", tone: "good" };
+    case "Connecting": case "Credentials saved": case "Link saved": return { label: "Connecting…", tone: "plain" };
+    case "Disconnecting": return { label: "Turning off…", tone: "plain" };
+    case "Gateway offline": return { label: "Waiting", tone: "warn" };
+    default: return { label: "Needs you", tone: "warn" };
+  }
 }
 
 /** What the tile's card says under the app's name, for every status it can be in. */
@@ -149,10 +168,9 @@ export function savedToast(update: ManagedChannelUpdate, next: ChannelSettings):
   return { title, detail: statusLine(update.platform, status) };
 }
 
-function Mark({ platform, on, size }: { platform: MessagingApp; on: boolean; size?: number }) {
-  const mark = messagingMarks[platform][on ? "on" : "off"];
+function Mark({ platform, size }: { platform: MessagingApp; size?: number }) {
   // eslint-disable-next-line @next/next/no-img-element -- a small SVG from the design system
-  return <img className="chn-mark" data-on={on} src={mark.src ?? ""} alt="" width={size} height={size} />;
+  return <img className="chn-mark" src={messagingMarks[platform].src ?? ""} alt="" width={size} height={size} />;
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -176,6 +194,7 @@ function ChannelTile({ platform, settings, onOpen }: { platform: MessagingApp; s
   const say = usePlainWords();
   const status = channelStatus(settings, platform);
   const line = statusLine(platform, status);
+  const next = nextStep(status);
   const on = status === "Connected";
   const card = useId();
   const [left, top] = places[platform];
@@ -183,18 +202,20 @@ function ChannelTile({ platform, settings, onOpen }: { platform: MessagingApp; s
     <div className="chn-slot" data-channel={platform} data-on={on} style={{ left, top }}>
       <button type="button" className="chn-tile" aria-label={`${channelNames[platform]}: ${say(status)}`} aria-describedby={card}
         onClick={() => onOpen(platform)}>
-        <span className="chn-face"><Mark platform={platform} on={false} /><Mark platform={platform} on /><Badge on={on} /></span>
+        <span className="chn-face"><Mark platform={platform} /><Badge on={on} /></span>
+        <span className="chn-under"><strong>{channelNames[platform]}</strong><em data-tone={next.tone}>{next.label}</em></span>
       </button>
       <div className="chn-card-pop" id={card}>
         <div className="chn-pop-top"><strong>{channelNames[platform]}</strong><StatusPill status={status} /></div>
         <p>{typeof line === "string" ? say(line) : line}</p>
-        {isNew(settings.connections[platform])
-          ? <button type="button" className="chn-xs" data-kind="primary" tabIndex={-1} onClick={() => onOpen(platform)}>Connect {channelNames[platform]}</button>
-          : <button type="button" className="chn-xs" tabIndex={-1} onClick={() => onOpen(platform)}>Manage</button>}
+        {!isNew(settings.connections[platform]) && <button type="button" className="chn-xs" tabIndex={-1} onClick={() => onOpen(platform)}>Manage</button>}
       </div>
     </div>
   );
 }
+
+/** Each app's name takes the place under its tile. */
+const roundApps = emptyTilesBut(Object.values(places).flatMap(([left, top]): Place[] => [[left, top], [left, top + 78]]));
 
 /** The map: OMA's face in the middle, the four apps round it, each joined to it by a line (solid once connected). */
 function ChannelMap({ settings, onOpen }: { settings: ChannelSettings; onOpen: (platform: MessagingApp) => void }) {
@@ -202,7 +223,7 @@ function ChannelMap({ settings, onOpen }: { settings: ChannelSettings; onOpen: (
     <div className="chn-map-frame">
       <div className="chn-map">
         <span className="chn-glow" aria-hidden="true" />
-        {emptyTiles.map(([left, top, opacity]) => (
+        {roundApps.map(([left, top, opacity]) => (
           <span key={`${left}-${top}`} className="chn-empty" aria-hidden="true" style={{ left, top, opacity }} />
         ))}
         <svg className="chn-links" width="815" height="430" viewBox="0 0 815 430" fill="none" aria-hidden="true">
@@ -253,7 +274,7 @@ function ConnectMenu({ settings, onOpen }: { settings?: ChannelSettings; onOpen:
             const status = channelStatus(settings, platform);
             return (
               <button key={platform} type="button" role="menuitem" onClick={() => { setOpen(false); onOpen(platform); }}>
-                <Mark platform={platform} on size={18} />
+                <Mark platform={platform} size={18} />
                 <span>{channelNames[platform]}</span>
                 <small data-tone={statusTone(status)}>{say(status)}</small>
               </button>
@@ -431,7 +452,7 @@ function ChannelDialog({ platform, settings, busy, centre, error, save, onClose,
         <Dialog.Content className="chn-dialog" data-channel={platform}
           style={centre === undefined ? undefined : { "--chn-centre": `${centre}px` } as CSSProperties}>
           <div className="chn-dialog-head">
-            <span className="chn-dialog-icon"><Mark platform={platform} on /></span>
+            <span className="chn-dialog-icon"><Mark platform={platform} /></span>
             <div>
               <Dialog.Title asChild><h2>{fresh ? "Connect" : "Manage"} {channelNames[platform]}</h2></Dialog.Title>
               <Dialog.Description asChild><p>{on ? connectedLines[platform] : channelLines[platform]}</p></Dialog.Description>
@@ -560,7 +581,6 @@ export function ChannelsSettings({ initial, initialError }: { initial?: ChannelS
             <strong>{connected} of {apps.length} connected</strong>
             <span><i data-on="true" aria-hidden="true" />Connected</span>
             <span><i aria-hidden="true" />Not connected</span>
-            <small>Hover a channel to see its status. Click one to connect it.</small>
           </div>
         )}
       </section>

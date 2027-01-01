@@ -1,4 +1,4 @@
-/** The brand's assets: kinds down the left, each kind's files as cards, the colours as one strip, and Upload. */
+/** The brand's assets: kinds down the left, each kind's files as cards, the colours as swatches, and Upload. */
 
 "use client";
 
@@ -7,9 +7,10 @@ import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 
 import { BrandAssetPreview } from "@/components/brand/brand-asset-preview";
-import { darkColor } from "@/lib/brand/brand-board";
+import type { BrandColor } from "@/lib/brand/brand-look";
 import { uploadKeptFile } from "@/lib/chat/chat-attachments";
 import { usePlainWords } from "@/components/shell/desktop-mode";
+import { ColorSwatches } from "../brand-look";
 
 export type AssetShow = "logos" | "colours" | "images" | "fonts" | "files";
 
@@ -20,7 +21,7 @@ export type BrandAssetItem = {
   fit?: "cover" | "top";
   /** A white logo, shown on a dark preview. */
   dark?: true;
-  swatches?: { name: string; hex: string }[];
+  colors?: BrandColor[];
 };
 
 const kinds: { id: AssetShow; label: string; note: string }[] = [
@@ -32,7 +33,7 @@ const kinds: { id: AssetShow; label: string; note: string }[] = [
 ];
 
 /** How many things a kind holds: each colour counts, as the menu says "Colours (7)". */
-const countOf = (items: BrandAssetItem[]) => items.reduce((sum, item) => sum + (item.swatches?.length ?? 1), 0);
+const countOf = (items: BrandAssetItem[]) => items.reduce((sum, item) => sum + (item.colors?.length ?? 1), 0);
 
 export function BrandAssetGrid({ items }: { items: BrandAssetItem[] }) {
   const say = usePlainWords();
@@ -84,15 +85,7 @@ export function BrandAssetGrid({ items }: { items: BrandAssetItem[] }) {
         {shown.map(({ id, label, note, items: own }) => (
           <div key={id} className="bp-kind-g">
             {show === "all" && <div className="bp-sub"><h3>{label}</h3><p>{note}</p></div>}
-            {id === "colours" ? own.map((item) => (
-              <ul key={item.key} className="bp-strip" aria-label={item.name}>
-                {item.swatches?.map(({ name, hex }) => (
-                  <li key={name + hex} style={{ background: hex }} data-dark={darkColor(hex) || undefined} title={`${name} ${hex}`}>
-                    <b>{name}</b><small>{hex.toUpperCase()}</small>
-                  </li>
-                ))}
-              </ul>
-            )) : (
+            {id === "colours" ? own.map((item) => <ColorSwatches key={item.key} colors={item.colors ?? []} />) : (
               <ul className="bp-ag">
                 {own.map((item) => (
                   <li key={item.key} className="bp-as">

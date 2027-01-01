@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TriangleAlert } from "lucide-react";
 import { ToolsChip } from "../components/campaigns/campaign-tool-sync";
+import type { MoreItem } from "../components/shared/more-menu";
 import { autoSyncDue, composioConnectUrl, composioSignInLink, connectionForSource, customAuthGuide, toolkitAuthGuide, externalMcpChoices, localAppPreview, maxAutoSyncs, needsBadgeChoice, needsConnectStep, runsOnInstant, toolSourceOptions, toolState, toolStep, toolSyncNotice, toolsSummary, toolVia, toolWay, signInFallback } from "../lib/campaigns/campaign-tools-view";
 import { openComposioSignIn } from "../lib/campaigns/open-composio-sign-in";
 import type { CampaignToolConnections, SavedCampaign, ToolIntegration } from "../lib/server/agent/agent-workspace";
@@ -108,7 +109,7 @@ test("lists campaign integrations together and opens Composio Connect for missin
   // A tool only the host could add credentials for says so, and offers no Connect button that leads nowhere.
   const hostedX = hostedRow({ ...row, id: "x", name: "X (Twitter)", local: false, deployments: [], composio: "twitter", connectable: false });
   assert.match(hostedX, /X \(Twitter\) can’t be connected here yet\. Remove it to run this campaign without it\./);
-  assert.match(hostedX, /aria-label="Remove X \(Twitter\) from this campaign"/);
+  assert.match(hostedX, /aria-label="More for X \(Twitter\)"/, "its menu removes it");
   assert.doesNotMatch(hostedX, />(Re)?[Cc]onnect<\/button>|composio\.dev|credentials/);
   assert.match(hostedRow(bound), /title="Sign in with WordPress">Reconnect<\/button>/, "signing in works as usual");
 
@@ -137,8 +138,7 @@ test("lists campaign integrations together and opens Composio Connect for missin
   assert.equal(combined.match(/<strong>GitHub<\/strong>/g)?.length, 1);
   assert.match(combined, /<button type="button" class="set-soft" aria-expanded="false">Add tool<\/button>/);
   assert.ok(combined.indexOf("Add tool") < combined.indexOf("set-list"), "Add tool sits in the header, above the tools");
-  assert.equal(combined.match(/<button type="button" class="set-remove"[^>]*aria-label="Remove (WordPress|GitHub) from this campaign"/g)?.length, 2,
-    "every tool shows its remove button");
+  assert.equal(combined.match(/class="more-menu-button" aria-label="More for (WordPress|GitHub)"/g)?.length, 2, "every tool has its menu, which removes it");
   assert.match(combined, /class="set-quiet"[^>]*>Check again<\/button>/);
   assert.doesNotMatch(combined, /Sync tools/, "nothing waits to sync, and syncing is automatic");
   assert.doesNotMatch(combined, /doesn’t use any tools/);
@@ -155,18 +155,52 @@ test("lists campaign integrations together and opens Composio Connect for missin
   assert.doesNotMatch(started, /Sync tools|when the campaign starts/);
 });
 
+test("a tool's menu manages its connection and removes it, connected or not", (t) => {
+  const require = createRequire(import.meta.url);
+  const paths = ["../app/actions/workspace.ts", "../components/shared/more-menu.tsx", "../components/campaigns/campaign-integration-row.tsx"]
+    .map((path) => require.resolve(path));
+  const before = paths.map((path) => require.cache[path]);
+  const stub = (path: string, exports: object) => {
+    const made = new Module(path);
+    made.exports = exports;
+    made.loaded = true;
+    require.cache[path] = made;
+  };
+  stub(paths[0], {});
+  // Drawn open, which it isn't until someone presses it.
+  stub(paths[1], { MoreMenu: ({ items, disabled }: { items: MoreItem[]; disabled?: boolean }) =>
+    createElement("menu", {}, `${disabled ? "off: " : ""}${items.map(({ label, danger }) => label + (danger ? "!" : "")).join(" | ")}`) });
+  delete require.cache[paths[2]];
+  t.after(() => paths.forEach((path, index) => { if (before[index]) require.cache[path] = before[index]; else delete require.cache[path]; }));
+  const { CampaignIntegrationRow } = require(paths[2]) as typeof import("../components/campaigns/campaign-integration-row");
+  const menu = (integration: Partial<ToolIntegration>, disabled = false) => /<menu>(.*)<\/menu>/.exec(renderToStaticMarkup(createElement(CampaignIntegrationRow,
+    { status, campaignId: "demo", revision: "a".repeat(64), disabled, refresh() {}, row: { ...row, ...integration } })))?.[1];
+
+  const composio = { source: "composio" } as const;
+  assert.equal(menu({ binding: composio }), "Manage | Remove from campaign!");
+  assert.equal(menu({ binding: composio, accounts: [{ id: "wordpress_blue-fox", name: "Acme" }] }), "Connect another account | Manage | Remove from campaign!");
+  assert.equal(menu({}), "Remove from campaign!", "its next step and the other ways to connect it stand on the row");
+  assert.equal(menu({ explicit: true }), "Manage | Remove from campaign!", "set to no connection");
+  assert.equal(menu({ binding: composio }, true), "off: Manage | Remove from campaign!", "nothing changes while the tools sync");
+  assert.equal(menu({ hosted_only: true }), undefined, "its Remove is a button of its own");
+});
+
 test("names a tool's next step for each way of connecting it", () => {
   const ghost: ToolIntegration = { ...row, id: "ghost", name: "Ghost", composio: null, deployments: [], local_status: "missing" };
   assert.equal(toolWay(ghost), "self");
   assert.equal(toolWay(row), "connect");
   assert.deepEqual(toolStep(ghost, status, "launch", "self"),
-    { note: "We set up Ghost on your own server.", label: "Install Ghost", href: "/apps?app=ghost&intent=install&campaign=launch" });
+    { note: "We set up Ghost on your own server.", label: "Install Ghost", href: "/connections/apps?app=ghost&intent=install&campaign=launch" });
   assert.deepEqual(toolStep(row, { configured: false, connections: {} }, "launch", "connect"),
-    { note: "Add your Composio key in Settings to connect WordPress.", label: "Open Settings", href: "/settings#composio-url" });
+    { note: "Add your Composio key in Settings to connect WordPress.", label: "Open Settings", href: "/settings/agents#composio-url" });
   // A hosting service that supplies the keys is the one to add Composio, so the owner isn't sent to Settings for a key.
   assert.deepEqual(toolStep(row, { configured: false, connections: {}, hostKeys: true }, "launch", "connect"),
     { note: "WordPress can’t be connected yet: your hosting service hasn’t turned on app sign-ins.", label: "Check again", check: true });
   assert.equal(toolStep(row, status, "launch", "self").binding?.source, "oma-managed");
+  // An app of OMA that can't be used right now says so in whole sentences.
+  const app = (local_status: string) => toolStep({ ...ghost, deployments: [], local_status }, status, "launch", "self").note;
+  assert.equal(app("unavailable"), "Couldn’t verify the local app. Refresh connections or check Apps.");
+  assert.equal(app("uninitialized"), "Set up the apps runtime in Apps.");
   // Vercel has a Composio toolkit but no Composio-managed sign-in: the step explains the person's own credentials.
   const vercel: ToolIntegration = { ...row, id: "vercel", name: "Vercel", local: false, composio: "vercel", deployments: [], connectable: false };
   assert.deepEqual(toolStep(vercel, { configured: true, connections: {} }, "launch", "connect"), {

@@ -69,16 +69,18 @@ test("a signed-in owner reads and changes backups; nobody else reaches the host"
   const refused = await ask({ action: "create" });
   assert.equal(refused.status, 507);
   assert.match(await refused.text(), /free disk space/);
-  assert.equal(await readBackups(), null);
+  assert.deepEqual(await readBackups(), { initial: null, unsupported: false });
+  answer.status = 404;
+  assert.deepEqual(await readBackups(), { initial: null, unsupported: true });
 });
 
 test("a signed-out request gets the route's own 401, not the sign-in page", async () => {
   const { proxy } = await import("../proxy");
   assert.equal((await proxy(new NextRequest(origin + "/api/settings/backups"))).headers.get("location"), null);
-  assert.match((await proxy(new NextRequest(origin + "/settings/backups"))).headers.get("location") ?? "", /\/login\?next=%2Fsettings%2Fbackups$/);
+  assert.match((await proxy(new NextRequest(origin + "/server/updates"))).headers.get("location") ?? "", /\/login\?next=%2Fserver%2Fupdates$/);
   const token = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.x`;
   const signedIn = await proxy(new NextRequest(origin + "/settings/backups", { headers: { cookie: `oma_access=${token}` } }));
-  assert.equal(signedIn.headers.get("location"), origin + "/settings/updates", "Backups moved to the Updates page");
+  assert.equal(signedIn.headers.get("location"), origin + "/server/updates", "Backups moved to the Updates page");
 });
 
 test("only the kind of change is counted, never which backup", () => {
@@ -87,21 +89,29 @@ test("only the kind of change is counted, never which backup", () => {
 });
 
 test("the page offers what each backup allows, and shows the running and the failed operation", () => {
-  const page = (initial: BackupStatus | null) => renderToStaticMarkup(createElement(BackupSettings, { initial }));
+  const page = (initial: BackupStatus | null, rest: { unsupported?: boolean; release?: string } = {}) => renderToStaticMarkup(createElement(BackupSettings, { initial, ...rest }));
+  /** Any button but the ones that copy a command. */
+  const change = /<button(?![^>]*aria-label="Copy )/;
   const list = page(ready);
   assert.match(list, /Back up now[\s\S]*Made by you · OMA 1\.2\.3 · 2\.5 GB/);
   for (const { id, restorable } of ready.backups) {
     assert.equal(list.includes(`aria-label="Roll back to ${id}"`), restorable, id);
     assert.ok(list.includes(`aria-label="Delete ${id}"`), id);
   }
-  assert.doesNotMatch(page({ ...ready, editable: false }), /<button/);
+  assert.match(list, change);
+  const locked = page({ ...ready, editable: false });
+  assert.doesNotMatch(locked, change);
+  assert.match(locked, /Make a backup on the host[\s\S]*<code>oma backup create<\/code>/);
+  assert.match(list, /Hosted apps aren’t included\. Back them up on the host[\s\S]*<code>oma apps backup run --all<\/code>/);
   const running = page({ ...ready, operation });
   assert.match(running, /Going back to OMA 1\.2\.2/);
-  assert.doesNotMatch(running, /<button/);
+  assert.doesNotMatch(running, change);
   assert.match(page({ ...ready, operation: { ...operation, state: "failed", message: "It stayed as it was." } }), /Back up now[\s\S]*role="alert">It stayed as it was\./);
   assert.match(page({ ...ready, installed: "1.2.2", operation: { ...operation, state: "done" } }), /campaigns that were running are paused/);
   assert.match(page({ ...ready, backups: [] }), /No backups yet/);
-  assert.match(page(null), /isn’t answering/);
+  assert.match(page(null, { release: "1.2.3" }), /isn’t answering[\s\S]*<code>oma status<\/code>/);
+  assert.match(page(null, { release: "1.2.3", unsupported: true }), /can’t manage backups from the Console yet[\s\S]*<code>oma cli upgrade<\/code>/);
+  assert.doesNotMatch(page(null, { unsupported: true }), /<code>/, "no command makes a source checkout keep backups");
   assert.deepEqual([dataSize(10), dataSize(12_400_000), dataSize(2_500_000_000)], ["1 MB", "12 MB", "2.5 GB"]);
 });
 

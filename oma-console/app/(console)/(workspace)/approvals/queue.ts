@@ -1,6 +1,6 @@
 /**
- * What Approvals lists and in what order. "To approve" holds the drafts that wait for the reviewer's yes, by when
- * they go out. "Needs you" holds what the agents can't finish without the reviewer, oldest first: tasks that stopped
+ * What Approvals lists and in what order. "Posts to review" holds the drafts that wait for the reviewer's yes, by when
+ * they go out. "Needs your help" holds what the agents can't finish without the reviewer, oldest first: tasks that stopped
  * for an answer, and publications that need a password, questions answered, a step in the publisher's browser, or a
  * look at why they didn't go out.
  */
@@ -71,7 +71,7 @@ export function scheduleExpired(item: CampaignPublication, now: number) {
     && at < now - scheduleGraceMs;
 }
 
-/** In "To approve": drafts that wait for a yes, and approved "you post" ones that wait for the owner to post them. */
+/** In "Posts to review": drafts that wait for a yes, and approved "you post" ones that wait for the owner to post them. */
 export const toApprove = (item: CampaignPublication) =>
   (item.status === "pending_approval" && !heldOnReviewer(item)) || readyToPost(item);
 
@@ -132,7 +132,7 @@ export function queueRows(groups: CampaignPublicationGroup[], tasks: BlockedTask
     ...tasks.filter((task) => !shownElsewhere(task))
       .map((task): Row => ({ type: "task", key: taskKey(task), campaignId: task.campaign?.id, task })),
   ].sort((a, b) => waitingSince(a) - waitingSince(b));
-  // A link to a draft that waits on nobody (it went out, or is scheduled) still opens it, at the top of "To approve".
+  // A link to a draft that waits on nobody (it went out, or is scheduled) still opens it, at the top of "Posts to review".
   const named = linked && entries.find(({ campaignId, publication }) => campaignId === linked.campaignId && publication.id === linked.publicationId);
   if (named && !toApprove(named.publication) && !heldOnReviewer(named.publication)) {
     drafts.unshift({ type: "draft", key: entryKey(named.campaignId, named.publication.id), campaignId: named.campaignId, entry: named, linked: true });
@@ -240,18 +240,51 @@ export function approveLabel(item: CampaignPublication, now: number) {
   return `Approve and ${sendVerb(shape)} ${at <= now ? "now" : shortWhen(new Date(at), new Date(now))}`;
 }
 
+// Sending a draft out at once, by the word its kind goes out with. Written out whole, since the list of button labels
+// (`control-labels.json`) is read from the source.
+const sendNowLabels = { open: "Open it now", post: "Post now", publish: "Publish now", send: "Send now", submit: "Submit now" };
+const approveNowLabels = {
+  open: "Approve and open it now", post: "Approve and post now", publish: "Approve and publish now",
+  send: "Approve and send now", submit: "Approve and submit now",
+};
+const sendNowAsks = {
+  open: "Open this pull request on", post: "Post this on", publish: "Publish this on", send: "Send this with", submit: "Submit this to",
+};
+
+/**
+ * The words for sending a draft out at once: the choice beside Approve ("Approve and post now"), and the question before
+ * it happens, which names where it goes and the time it then doesn't wait for. An email is sent, a video or an article
+ * published, a listing submitted, and the rest posted, as the Approve button says it. A paused campaign still holds it.
+ */
+export function sendNowWords(item: CampaignPublication, now: number) {
+  const shape = draftShape(item);
+  const verb = shape === "pull-request" ? "open" : shape === "listing" || shape === "launch" ? "submit" : sendVerb(shape);
+  const at = time(item.scheduledAt);
+  const planned = at !== null && at > now ? ` instead of ${goesOutAt(new Date(at), new Date(now))}` : "";
+  const ask = item.platform === "email" ? "Send this email" : `${sendNowAsks[verb]} ${platformName(item.platform)}`;
+  return {
+    choice: approveNowLabels[verb],
+    title: `${ask} now?`,
+    about: `It goes out right away${planned}, unless the campaign is paused.`,
+    yes: sendNowLabels[verb],
+  };
+}
+
 /**
  * What a draft whose time has passed says above its buttons, or "" while its time is ahead: when it was due, and the
  * two ways on. Sending it now can make two of a kind in one day, so it also names another of the campaign's that went
  * out today or is set for later today: "It was due yesterday at 8:30 PM. Send it now, or pick a new time. Another
- * newsletter from this campaign is set for today at 8:30 PM."
+ * newsletter from this campaign is set for today at 8:30 PM." One that asks which account posts it has one way on once
+ * its time expired: a new time, since only an approval says the account.
  */
-export function missedTimeLine(item: CampaignPublication, others: CampaignPublication[], now: number) {
+export function missedTimeLine(item: CampaignPublication, others: CampaignPublication[], now: number, expired = scheduleExpired(item, now)) {
   const at = missedTime(item, now);
   if (at === null) return "";
   const shape = draftShape(item);
   const verb = sendVerb(shape);
-  const line = `It was due ${wasDueAt(new Date(at), new Date(now))}. ${verb[0].toUpperCase()}${verb.slice(1)} it now, or pick a new time.`;
+  const ways = expired && item.accountChoice === "choose" ? "Pick a new time, then approve it."
+    : `${verb[0].toUpperCase()}${verb.slice(1)} it now, or pick a new time.`;
+  const line = `It was due ${wasDueAt(new Date(at), new Date(now))}. ${ways}`;
   // Replies answer someone, so several in a day are normal.
   if (answersSomeone(shape)) return line;
   const today = new Date(now).toDateString();
@@ -286,8 +319,8 @@ export function approvedLine(item: CampaignPublication, now: number) {
 }
 
 /*
- * The board: Approvals as cards. Posts are drawn the way their platform shows them, under "All", "Needs approval" and
- * "Waiting for you"; replies are rows of the comment and OMA's answer, on their own tab.
+ * The board: Approvals as cards. Posts are drawn the way their platform shows them, under "All", "Posts to review" and
+ * "Needs your help"; replies are rows of the comment and OMA's answer, on their own tab.
  */
 
 /** Whether a row is a reply to someone (a comment, a reply, a message), which the Replies tab lists. */
@@ -313,11 +346,14 @@ export function boardTabs(drafts: Row[], blockers: Row[]) {
   return { all: [...approval, ...blocked], approval, blocked, replies: drafts.filter(isReplyRow) };
 }
 
+/** Whether there is anything to approve: words, or a picture or video that goes out without any. */
+export const hasContent = ({ content }: CampaignPublication) => Boolean(content.text.trim() || content.media.length);
+
 /** Whether Approve on the card can send it as it is. Anything with a question left, such as a passed time, an account to
  * choose or a platform to connect, opens its review instead. */
 export function approvesOnCard(item: CampaignPublication, now: number) {
   return item.status === "pending_approval" && !heldOnReviewer(item) && !item.needsConnection && item.accountChoice !== "choose"
-    && Boolean(item.content.text.trim() || item.content.media.length) && missedTime(item, now) === null && !scheduleExpired(item, now);
+    && hasContent(item) && missedTime(item, now) === null && !scheduleExpired(item, now);
 }
 
 /** Whether "Approve all" takes it along. The launch film waits for its own yes: do they like it? */

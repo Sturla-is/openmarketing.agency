@@ -44,6 +44,9 @@ export function weekParam(week: string | undefined, month: string | undefined, t
   return mondayOf(today);
 }
 
+/** The seven days before or after, by their first day. */
+export const shiftWeek = (week: string, by: number) => isoDay(Date.parse(`${week}T00:00:00Z`) + by * 7 * DAY);
+
 /** The seven days from a first day, and the range to read for them. */
 export function weekGrid(week: string) {
   const start = Date.parse(`${week}T00:00:00Z`);
@@ -69,6 +72,20 @@ export function monthGrid(month: string) {
   return { weeks, ...rangeOf(weeks[0][0], weeks.at(-1)![6]) };
 }
 
+/** Every date it is somewhere on Earth at one moment. Until the browser says which one the reader is on, it is one of these. */
+export const datesNow = (now: Date) => [...new Set([-12, 0, 14].map((hours) => isoDay(now.getTime() + hours * DAY / 24)))];
+
+/**
+ * The month a run of days is shown under: today's when today is one of the days, else the one the middle day is in.
+ * `todays` holds every date it may be for the reader. While those don't agree on a month, such as on New Year's Eve, there
+ * is no answer yet, so nothing shows one month and then turns to another.
+ */
+export function monthOfDays(days: string[], todays: string[]) {
+  const middle = days[Math.floor(days.length / 2)];
+  const months = new Set(todays.map((today) => (days.includes(today) ? today : middle).slice(0, 7)));
+  return months.size === 1 ? [...months][0] : null;
+}
+
 /** The week to show when the month view turns into the week view: today's when the month holds today, else its first days. */
 export const weekOfMonth = (month: string, today: string) =>
   today.startsWith(month) ? weekParam(undefined, undefined, today) : `${month}-01`;
@@ -84,5 +101,11 @@ const written = (options: Intl.DateTimeFormatOptions) => {
 /** "Mon" and "March" for a `YYYY-MM-DD` day. */
 export const dayName = written({ weekday: "short" });
 export const monthName = written({ month: "long" });
+const monthDay = written({ month: "short", day: "numeric" });
+/** A run of days by its ends: "Jan 4 – 10", "Dec 28 – Jan 3". */
+export function runName(days: string[]) {
+  const last = days.at(-1)!;
+  return `${monthDay(days[0])} – ${last.startsWith(days[0].slice(0, 7)) ? Number(last.slice(8)) : monthDay(last)}`;
+}
 /** "Mon 7 March" */
 export const longDay = (day: string) => `${dayName(day)} ${Number(day.slice(8))} ${monthName(day)}`;

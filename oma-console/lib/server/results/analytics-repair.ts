@@ -6,6 +6,7 @@
 
 import { createParser, isElementNode, type ElementNode, type LibrarySpec } from "@openuidev/lang-core";
 
+import { platformLabels } from "@/lib/publications/publication-labels";
 import { dateFilterStatement, observationQueryStatement } from "@/lib/results/observation-dashboard";
 import spec from "./analytics-library.spec.json";
 import { measurementLabel, rankedField, shortSourceName, snapshotGroups, sourceName, type MeasurementField, type SnapshotGroup } from "./campaign-observations";
@@ -691,9 +692,41 @@ function sourceTitles(value: unknown, names: Map<string, string>, prose: RegExp 
   return Object.values(value.props).map((prop) => sourceTitles(prop, names, prose)).some(Boolean) || changed;
 }
 
+/** What narrows a measurement, after what it counts: "Signups" in "Signups starting on your pages". */
+const narrowing = /\s+(?:(?:starting|coming|asking)\s+)?(?:of|to|from|on|in|at|by|for|per|with|within|after|before|during|since|about|against|versus)\s.*$/i;
+const properNames = new Set(Object.values(platformLabels).filter((name) => name !== "Email").map((name) => name.split(" ")[0]));
+const conjunction = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** What a chart shows, in the words of the measurements it draws: "Impressions, new pages indexed and non-brand clicks". */
+function measuresTitle(fields: MeasurementField[]) {
+  const counted = [...new Set(fields.map((field) => labelOf(field).replace(narrowing, "")))];
+  const named = counted.length > 4 ? [...counted.slice(0, 3), `${counted.length - 3} more`] : counted;
+  return conjunction.format(named.map((name, index) => {
+    // A name such as Instagram or CTR keeps its capitals in the middle of the title.
+    const first = name.split(" ")[0];
+    return index && !properNames.has(first) && !/[A-Z]/.test(first.slice(1)) ? name[0].toLowerCase() + name.slice(1) : name;
+  }));
+}
+
 /**
- * What a saved dashboard shows its owner: measurements only, each once in its best form, shares as percents, and
- * sources by name.
+ * Cards that share a title are named after what each shows, so the reader can tell them apart; the source's name joins
+ * when that is the same too.
+ */
+function distinctTitles(sections: Node[], fields: Map<string, MeasurementField>, groups: Map<string, SnapshotGroup>) {
+  const cards = sections.flatMap((section) => elements(section.props.rows))
+    .flatMap((row) => row.typeName === "Card" ? [row] : elements(row.props.items)).filter((card) => card.typeName === "Card");
+  const titleOf = (card: Node) => text(card.props.title)?.toLowerCase() ?? "";
+  const shared = (among: Node[]) => among.filter((card) => titleOf(card) && cards.filter((other) => titleOf(other) === titleOf(card)).length > 1);
+  const drawn = (card: Node) => [...new Set(bindingsIn(card.props.content).flatMap((binding) =>
+    binding.dataset === "snapshots" ? groups.get(binding.id)?.fields ?? [] : binding.dataset === "measurements" ? fields.get(binding.id) ?? [] : []))];
+  const renamed = shared(cards).filter((card) => drawn(card).length);
+  for (const card of renamed) card.props.title = measuresTitle(drawn(card));
+  for (const card of shared(renamed)) card.props.title += ` · ${sourceName(drawn(card)[0].source)}`;
+}
+
+/**
+ * What a saved dashboard shows its owner: measurements only, each once in its best form, shares as percents, sources by
+ * name, and no two charts under one title.
  * Dashboards keep the program they were made with, so one saved with record counts, the records table, or a
  * measurement shown twice is cleaned when it is read. Returns the source unchanged when nothing applies.
  */
@@ -708,14 +741,17 @@ export function forOwners(source: string, fields: MeasurementField[] = []) {
   if (!top.length || top.some((child) => child.typeName !== "FilterBar" && child.typeName !== "Section")) return source;
   const sections = top.filter((child) => child.typeName === "Section");
   const byId = new Map(fields.map((field) => [field.id, field]));
-  const formats = shareFormats(sections, byId, new Map(snapshotGroups(fields).map((group) => [group.id, group])));
+  const groups = new Map(snapshotGroups(fields).map((group) => [group.id, group]));
+  const formats = shareFormats(sections, byId, groups);
   const names = new Map(fields.filter((field) => field.source).map((field) => [field.source.toLowerCase(), sourceName(field.source)]));
   const separated = [...names.keys()].filter((id) => /[-_.]/.test(id));
   const prose = separated.length ? new RegExp(`(?<![\\w.-])(?:${separated.map(escapeRegExp).join("|")})(?![\\w-])`, "gi") : undefined;
   const named = sourceTitles(sections, names, prose);
+  const before = printDashboard(sections);
   const cleaned = showEachOnce(pruneSections(sections, bookkeeping), byId);
+  distinctTitles(cleaned, byId, groups);
   const output = printDashboard(cleaned);
-  return formats || named || output !== printDashboard(sections) ? output : source;
+  return formats || named || output !== before ? output : source;
 }
 
 

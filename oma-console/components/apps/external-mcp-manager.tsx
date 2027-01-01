@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 
 import type { saveCampaignIntegrationConnectionAction } from "@/app/actions/workspace";
-import { emptyTiles, mapMiddle } from "@/components/channels/channels-settings";
+import { emptyTilesBut, mapMiddle } from "@/components/channels/channels-settings";
 import { objects } from "@/components/design-system";
 import { SettingsPage } from "@/components/settings/settings-navigation";
 import { StillStarting } from "@/components/shell/still-starting";
@@ -40,6 +40,9 @@ const returnCopy: Record<string, string> = {
 const sockets: [number, number][] = [
   [219.5, 158], [531.5, 158], [219.5, 314], [531.5, 314], [141.5, 236], [609.5, 236], [375.5, 80], [375.5, 392],
 ];
+
+/** The sockets straight above and below OMA have their name beside them: under them are their line and the map's end. */
+const beside = ([left]: [number, number]) => left === 375.5;
 
 async function registry(signal?: AbortSignal, body?: object): Promise<ExternalMcps> {
   const response = await fetch(api, { cache: "no-store", signal, ...(body && {
@@ -105,6 +108,7 @@ function ServiceTile({ entry, at, busy, onManage, onTest, onAuthorize }: {
     <div className="chn-slot mcp-slot" data-tone={tone} style={{ left: at[0], top: at[1] }}>
       <button type="button" className="chn-tile" aria-label={`${entry.name}: ${label}`} aria-describedby={card} onClick={onManage}>
         <span className="mcp-face"><img src="/design-system/mcp/chart.svg" alt="" /><Badge tone={tone} /></span>
+        <span className="chn-under" data-side={beside(at) || undefined}><strong>{entry.name}</strong></span>
       </button>
       <div className="mcp-pop" id={card}>
         <div className="mcp-pop-top"><strong>{entry.name}</strong><Pill entry={entry} /></div>
@@ -122,26 +126,27 @@ function ServiceTile({ entry, at, busy, onManage, onTest, onAuthorize }: {
 function EmptySocket({ at, onAdd }: { at: [number, number]; onAdd: () => void }) {
   return (
     <div className="chn-slot mcp-slot" data-empty="" style={{ left: at[0], top: at[1] }}>
-      <button type="button" className="chn-tile" aria-label="Add a service" onClick={onAdd}>
+      <button type="button" className="chn-tile" onClick={onAdd}>
         <span className="mcp-face"><img src="/design-system/mcp/plug.svg" alt="" /><Badge tone="add" /></span>
+        <span className="chn-under" data-side={beside(at) || undefined}><span>Add a service</span></span>
       </button>
     </div>
   );
 }
 
 /** The map: OMA's face in the middle and a socket for each service, joined to it (solid once the service works). */
-function ServiceMap({ endpoints, busy, onAdd, onManage, onTest, onAuthorize }: {
+export function ServiceMap({ endpoints, busy, onAdd, onManage, onTest, onAuthorize }: {
   endpoints: Endpoint[]; busy: boolean; onAdd: () => void; onManage: (entry: Endpoint) => void;
   onTest: (entry: Endpoint) => void; onAuthorize: (entry: Endpoint) => void;
 }) {
   const shown = endpoints.slice(0, sockets.length);
   const used = sockets.slice(0, Math.min(sockets.length, Math.max(4, shown.length + 1)));
-  const taken = new Set(used.map(([left, top]) => `${left}-${top}`));
+  const empty = emptyTilesBut(used.flatMap((at): [number, number][] => [at, beside(at) ? [at[0] + 78, at[1]] : [at[0], at[1] + 78]]));
   return (
     <div className="chn-map-frame">
-      <div className="chn-map">
+      <div className="chn-map" data-wide={used.length > 4 || undefined}>
         <span className="chn-glow" aria-hidden="true" />
-        {emptyTiles.filter(([left, top]) => !taken.has(`${left}-${top}`)).map(([left, top, opacity]) => (
+        {empty.map(([left, top, opacity]) => (
           <span key={`${left}-${top}`} className="chn-empty" aria-hidden="true" style={{ left, top, opacity }} />
         ))}
         <svg className="chn-links" width="815" height="430" viewBox="0 0 815 430" fill="none" aria-hidden="true">
@@ -532,7 +537,6 @@ export function ExternalMcpManager({ setup, setupProblem, connect }: {
           <strong>{data.endpoints.length ? `${connected} connected` : "Nothing connected yet"}</strong>
           <span><i data-on="true" aria-hidden="true" />Connected</span>
           <span><i aria-hidden="true" />Empty</span>
-          <small>{data.endpoints.length ? "Hover a service to see its tools." : "Click any socket to add a service."}</small>
         </div>
       </>}
     </section>

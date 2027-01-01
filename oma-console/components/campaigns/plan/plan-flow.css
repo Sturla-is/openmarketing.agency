@@ -1,18 +1,11 @@
 /* What it does (components/campaigns/plan/plan-flow.tsx): the goal, the main loop on the setup chat's cards (plan-graph.css), and how it
-   comes back round. */
+   starts again. */
 
 .pf { display: flex; flex-direction: column; gap: 20px; min-width: 0; color: #14232e; line-height: normal; }
 
-.pf-head { display: flex; align-items: flex-end; gap: 16px; }
-.pf-head-text { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
-.pf-head-text > h2 { margin: 0; color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
-.pf-head-text > p { margin: 0; color: #6b7680; font-size: 13.5px; line-height: 19px; }
-.pf-play {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border: 0;
-  border-radius: 8px; background: #f4f2ee; color: #14232e; font: inherit; font-size: 13px; font-weight: 500; line-height: 16px; cursor: pointer;
-}
-.pf-play:hover { background: #ebe7e0; }
-.pf-play:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 2px; }
+.pf-head { display: flex; flex-direction: column; gap: 4px; }
+.pf-head > h2 { margin: 0; color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
+.pf-head > p { margin: 0; color: #6b7680; font-size: 13.5px; line-height: 19px; }
 
 /* The goal and the way back: soft strips above and below the loop. */
 .pf-goal, .pf-back { display: flex; align-items: center; padding: 12px 16px; border-radius: 12px; }
@@ -36,13 +29,13 @@
 .pf { --pf-lit: 0 0 0 1px #f4aa78, 0 4px 14px rgba(255, 140, 64, 0.22); }
 .pf[data-state="still"] li[data-again] > button { border-color: #f4aa78; box-shadow: var(--pf-lit); }
 
-/* One run: the lines and their labels are grey until the work passes them, and each card lights when it gets there (its --pf-at). */
+/* One run, short enough to need no Pause (LONGEST_RUN in lib/campaigns/plan-flow/timeline.ts): the lines and their labels are grey until
+   the work passes them, and each card lights when it gets there (its --pf-at). */
 .pf[data-state="armed"] .plan-graph-lines > * { stroke: #d6d1c8; }
 .pf[data-state="armed"] .plan-graph-pill { background: #f0eeea; color: #8f8a81; }
-.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-lines > * { animation: pf-pass 240ms ease-out var(--pf-at) backwards; }
-.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-pill { animation: pf-name 240ms ease-out var(--pf-at) backwards; }
-.pf:is([data-state="playing"], [data-state="paused"]) .plan-graph-host button { animation: pf-wake 1.2s ease-out var(--pf-at); }
-.pf[data-state="paused"] * { animation-play-state: paused !important; }
+.pf[data-state="playing"] .plan-graph-lines > * { animation: pf-pass 240ms ease-out var(--pf-at) backwards; }
+.pf[data-state="playing"] .plan-graph-pill { animation: pf-name 240ms ease-out var(--pf-at) backwards; }
+.pf[data-state="playing"] .plan-graph-host button { animation: pf-wake 0.8s ease-out var(--pf-at); }
 
 @keyframes pf-wake { 10%, 75% { border-color: #f4aa78; box-shadow: var(--pf-lit); } }
 @keyframes pf-pass { from { stroke: #d6d1c8; } }

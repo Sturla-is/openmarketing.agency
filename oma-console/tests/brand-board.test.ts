@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { boardColor, darkColor, fontName } from "../lib/brand/brand-board";
+import { boardColor, fontName } from "../lib/brand/brand-board";
 
 test("a brand's board sits on its main colour: the hue most of its saturated colours share, at a deep shade", () => {
   const precertly: [string, string][] = [["accent", "#e8472b"], ["background", "#ffffff"], ["cobalt", "#1d39c4"],
@@ -14,10 +14,9 @@ test("a brand's board sits on its main colour: the hue most of its saturated col
   assert.equal(boardColor([]), undefined);
 });
 
-test("reads type colour and a typeface's name from saved values", () => {
-  assert.equal(darkColor("#142a99"), true);
-  assert.equal(darkColor("#ffe18e"), false);
+test("reads a typeface's name from its saved file", () => {
   assert.equal(fontName("fonts/archivo-latin.woff2"), "Archivo");
   assert.equal(fontName("fonts/public-sans-latin.woff2"), "Public Sans");
   assert.equal(fontName("Inter-Variable.ttf"), "Inter");
+  assert.equal(fontName("fonts/dm-sans.ttf"), "DM Sans", "a foundry's initials stay capitals");
 });

@@ -9,8 +9,9 @@
 import { OmaIcon } from "@/components/shared/oma-icons";
 import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import {
-  boardStatus, boardStatusLabels, boardTime, cardTile, cardTitle, destinationLabel, headline, type CampaignLook,
+  boardStatus, boardStatusLabels, boardTime, cardTitle, destinationLabel, headline, type CampaignLook,
 } from "./calendar-board";
+import { CardMark } from "./calendar-mark";
 
 export const keyOf = (item: Pick<CalendarPublication, "campaignId" | "id">) => `${item.campaignId}/${item.id}`;
 
@@ -19,13 +20,13 @@ export function CardEdge() {
   return <svg className="cal-edge" aria-hidden="true"><rect width="100%" height="100%" rx="11.25" /></svg>;
 }
 
-/** The dot, the tile and the name. */
+/** The dot, the picture of where it goes, and the name, which shows whole under the pointer. */
 export function CardLine({ item, look }: { item: CalendarPublication; look?: CampaignLook }) {
-  return <span className="cal-card-line">
+  const name = cardTitle(item, look);
+  return <span className="cal-card-line" title={name}>
     <i className="cal-tint" data-tint={look?.tone} aria-hidden="true" />
-    {/* eslint-disable-next-line @next/next/no-img-element -- a platform tile from public/ */}
-    <img src={cardTile(item, look)} alt="" width={16} height={16} />
-    <strong>{cardTitle(item, look)}</strong>
+    <CardMark item={item} look={look} size={16} />
+    <strong>{name}</strong>
   </span>;
 }
 

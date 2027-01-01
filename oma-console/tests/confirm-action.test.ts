@@ -6,19 +6,28 @@ import { test } from "node:test";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { CampaignPublication } from "../lib/server/publications/agent-publications";
+
 const require = createRequire(import.meta.url);
 const React = require("react") as typeof import("react");
 const { createElement } = React;
 
 const sent: Record<string, unknown>[] = [];
-const actions = require.resolve("../app/actions/workspace.ts");
-const stub = new Module(actions);
-stub.exports = { updateCampaignPublicationAction: async (_campaign: string, _id: string, _state: object, form: FormData) => {
-  sent.push(Object.fromEntries(form));
-  return { message: "Done." };
-} };
-stub.loaded = true;
-require.cache[actions] = stub;
+for (const [path, exports] of Object.entries<Record<string, unknown>>({
+  "../app/actions/workspace.ts": { updateAppLoginAction: async () => ({}),
+    updateCampaignPublicationAction: async (_campaign: string, _id: string, _state: object, form: FormData) => {
+      sent.push(Object.fromEntries(form));
+      return { message: "Done." };
+    } },
+  "../app/actions/tasks.ts": { answerBlockedTask: async () => ({}) },
+  "../app/actions/chat.ts": { sendChatMessage: async () => ({ ok: true }) },
+})) {
+  const file = require.resolve(path);
+  const stub = new Module(file);
+  stub.exports = exports;
+  stub.loaded = true;
+  require.cache[file] = stub;
+}
 
 const { ConfirmDialog, confirmAction } = require("../components/design-system") as typeof import("../components/design-system");
 const { currentQuestion, watchQuestion } = require("../components/design-system/confirm-action.ts") as
@@ -27,6 +36,8 @@ const { UndoApproval } = require("../app/(console)/(workspace)/approvals/undo-ap
   typeof import("../app/(console)/(workspace)/approvals/undo-approval");
 const { DeletePublication } = require("../app/(console)/(workspace)/approvals/delete-publication.tsx") as
   typeof import("../app/(console)/(workspace)/approvals/delete-publication");
+const { DraftReview } = require("../app/(console)/(workspace)/approvals/draft-review.tsx") as
+  typeof import("../app/(console)/(workspace)/approvals/draft-review");
 
 type Drawn = { type: unknown; props: Record<string, unknown> };
 type Create = (type: unknown, props: Record<string, unknown>, key?: unknown) => unknown;
@@ -122,5 +133,63 @@ test("Undo approval and Cancel ask first, and send only after a yes", async () =
   press(drawn(createElement(ConfirmDialog)), "Keep it");
   await settle();
   assert.deepEqual(sent, []);
+  stop();
+});
+
+test("a draft goes out before its time only once the person said yes to where it goes", async () => {
+  const stop = watchQuestion(() => {});
+  const minutes = (count: number) => new Date(Date.now() + count * 60_000).toISOString();
+  const draft: CampaignPublication = {
+    id: "a".repeat(32), revision: 2, status: "pending_approval", platform: "linkedin", kind: "post", awaitingPublisher: false,
+    createdAt: minutes(-600), account: { id: "acct", displayName: "Brand", handle: "brand", avatar: "" }, accountChoice: null, accountOptions: [],
+    content: { text: "We just shipped.", media: [] }, target: null, approval: null, result: null, answers: null, rationale: "", checks: [],
+    author: "", scheduledAt: minutes(3 * 24 * 60), scheduleVersion: 3, scheduleEditable: true, scheduledHold: false, canPostNow: true,
+  };
+  const approval = { approvedBy: "operator", approvedAt: minutes(-60), source: "human" as const };
+  const done: string[] = [];
+  const open = (item: CampaignPublication) => drawn(createElement(DraftReview, { entry: { campaignId: "demo", campaignName: "Demo", publication: item },
+    head: null, asked: false, onDone: (message: string) => { done.push(message); } }));
+  const how = { revision: "2", schedule_version: "3" };
+  for (const [item, button] of [
+    [draft, "Approve and post now"],
+    [{ ...draft, status: "approved", approval }, "Post now"],
+  ] satisfies Array<[CampaignPublication, string]>) {
+    press(open(item), button);
+    assert.equal(currentQuestion()?.title, "Post this on LinkedIn now?");
+    assert.match(currentQuestion()?.about ?? "", /^It goes out right away instead of on /);
+    press(drawn(createElement(ConfirmDialog)), "Cancel");
+    await settle();
+    assert.deepEqual([sent, done], [[], []], "nothing is sent without a yes");
+    press(open(item), button);
+    press(drawn(createElement(ConfirmDialog)), "Post now");
+    await settle();
+    assert.deepEqual(sent, [{ ...how, status: item.status, operation: "post-now" }]);
+    assert.deepEqual(done, ["Approved. The publisher posts it in a few minutes."]);
+    sent.length = done.length = 0;
+  }
+  // Approving it for its own time sends nothing out yet, so it asks nothing.
+  const approve = open(draft).find(({ props }) => typeof props.onClick === "function" && /^Approve and post (?!now)/.test(words(props.children)));
+  (approve?.props.onClick as () => void)();
+  assert.equal(currentQuestion(), undefined);
+  await settle();
+  assert.deepEqual(sent, [{ ...how, status: "pending_approval", operation: "approve" }]);
+  sent.length = done.length = 0;
+  // Nor does one whose time has passed, as most replies' has: its main button says "now", and there is no time to skip.
+  for (const [late, button, operation] of [
+    [-5, "Approve and post now", "approve"],
+    // OMA refuses to approve it as it is more than a quarter of an hour late.
+    [-60, "Post now", "post-now"],
+  ] as const) {
+    press(open({ ...draft, scheduledAt: minutes(late) }), button);
+    assert.equal(currentQuestion(), undefined);
+    await settle();
+    assert.deepEqual(sent, [{ ...how, status: "pending_approval", operation }]);
+    sent.length = done.length = 0;
+  }
+  // Only an approval says which account posts it, and OMA would refuse one this late: first a new time.
+  const unsure = open({ ...draft, scheduledAt: minutes(-60), canPostNow: false, accountChoice: "choose",
+    accountOptions: [{ id: "b", displayName: "Brand", handle: "brand", avatar: "" }] });
+  assert.deepEqual(unsure.filter(({ props }) => /^(Approve|Post now)/.test(words(props.children)) && props.type === "button")
+    .map(({ props }) => [words(props.children), props.disabled]), [["Approve", true]]);
   stop();
 });

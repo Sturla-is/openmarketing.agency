@@ -1,4 +1,4 @@
-/** Checks how the Plan tab draws a campaign's plan flow: the goal, the setup chat's cards, the way back, and the fallback. */
+/** Checks how the Plan tab draws a campaign's plan flow: the goal, the setup chat's cards, how it starts again, and the fallback. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,7 +32,7 @@ const campaign = {
 
 function draw(drawn: PlanFlow) {
   return renderToStaticMarkup(createElement(PlanFlowView, {
-    campaignId: "technical-seo", heading: "What it does", intro: "Make the site crawlable.", items: plans.map((plan) => planStep(plan, agentIds)),
+    campaignId: "technical-seo", items: plans.map((plan) => planStep(plan, agentIds)),
     plan: { flow: drawn, agents: flowAgents(agentIds, "technical-seo__orchestrator"), tools: Object.fromEntries(tools.map((tool) => [tool.id, { name: tool.name, slug: tool.slug }])) },
   }));
 }
@@ -48,32 +48,38 @@ test("names the flow's roles after the campaign's agents, with the coordinator a
   assert.deepEqual(agents.publisher, { label: "Publisher", face: "Publisher", mascot: "ball" });
 });
 
-test("draws what the campaign does on the setup chat's cards: its goal, each step with who does it and how often, and the way back", () => {
+test("draws what the campaign does on the setup chat's cards: its goal, each step with who does it and how often, and how it starts again", () => {
   const html = draw(flow);
   // Drawn finished before the run starts, so the page reads without motion.
   assert.match(html, /<section class="pf" data-state="still" aria-labelledby="[^"]+">/);
-  assert.match(html, /<h2 id="[^"]+">What it does<\/h2><p>Make the site crawlable\.<\/p>/);
+  assert.match(html, /<h2 id="[^"]+">What it does<\/h2><p>Open a step to see that part of the plan\.<\/p>/);
   assert.match(html, /<div class="pf-goal"><svg[^]*?<\/svg><b>Goal<\/b><p>Searchers reach fast, indexed pages that lead to sign-ups\.<\/p><\/div>/);
   // Each card is a button that opens its part of the plan.
   assert.equal(html.match(/<button type="button" class="plan-graph-step"[^>]*aria-haspopup="dialog"/g)?.length, 6);
-  assert.match(read(html), /6 steps · repeats weekly Search Console 1 Reads which pages Google indexes and which ones slipped\. T Team lead Weekly Site audit 2 /);
+  assert.match(read(html), /6 steps · repeats weekly Search Console 1 Reads which pages Google indexes and which ones slipped\. Team lead Weekly Site audit 2 /);
+  // An agent wears its character, named on hover; the name beside it is what a screen reader says.
+  assert.match(html, /<span class="plan-graph-doer" title="Team lead"><img src="[^"]*\/agents\/blob\.webp" alt=""\/><b>Team lead<\/b><\/span>/);
+  assert.match(html, /title="Technical auditor"><img src="[^"]*\/agents\/clover\.webp" alt=""\/>/);
   // Work only a person does, that isn't a decision in Approvals, is a card like any other.
   assert.match(read(html), /Merge and deploy 5 You review, merge and deploy\. The team never does\. Y You Per fix/);
   // A running campaign has no "now" and no setup steps to point at.
   assert.doesNotMatch(read(html), /\bNow\b|step 4/);
-  assert.match(html, /<div class="pf-back"><svg[^]*?<\/svg><p>Next week brings the work back to Search Console, with Team lead\.<\/p><\/div>/);
-  // Nothing is open until a card is chosen; there is nothing to replay before a run.
-  assert.doesNotMatch(html, /role="dialog"|class="pf-play"/);
+  assert.match(html, /<div class="pf-back"><svg[^]*?<\/svg><p>The next week, the team lead goes back to “Search Console”, and it starts again\.<\/p><\/div>/);
+  // Nothing is open until a card is chosen, and the cards are the only buttons: the campaign's own Pause is at the top of the page.
+  assert.doesNotMatch(html, /role="dialog"/);
+  assert.equal(html.match(/<button/g)?.length, 6);
 });
 
-test("the work never goes back to set-up: the way back names the card after it, which stays lit", () => {
+test("the work never goes back to set-up: the line under the cards names the one after it, which stays lit", () => {
   const kit = { title: "Site record", text: "Maps every page once.", agent: "technical-auditor", glyph: "crawl" as const, when: "First" };
   const html = draw({ ...flow, steps: [kit, ...flow.steps.slice(0, 4)] });
-  assert.match(html, /<p>Next week brings the work back to Search Console, with Team lead\.<\/p>/);
+  assert.match(html, /<p>The next week, the team lead goes back to “Search Console”, and it starts again\.<\/p>/);
   assert.match(html, /<li data-again="true"[^>]*><button[^>]*>(?:(?!<\/li>).)*<b>Search Console<\/b>/);
   assert.equal(html.match(/data-again/g)?.length, 1);
   // A campaign that runs once has no card to come back to.
-  assert.doesNotMatch(draw({ ...flow, loop: undefined }), /data-again|pf-back/);
+  const once = draw({ ...flow, loop: undefined });
+  assert.doesNotMatch(once, /data-again|starts again/);
+  assert.match(once, /<div class="pf-back"><svg[^]*?<\/svg><p>It runs once, and ends with “[^”]+”\.<\/p><\/div>/);
 });
 
 test("a card says when its tool isn't connected, and the approval whether it waits for the owner", () => {
@@ -83,7 +89,7 @@ test("a card says when its tool isn't connected, and the approval whether it wai
     createElement(CampaignPlan, { campaign: { ...campaign, mode, flow: { ...flow, steps } }, agentIds, original: null }),
   )));
   const waiting = show("approve", [{ id: "google-search-console", name: "Google Search Console" }]);
-  assert.match(waiting, /Search Console 1 Reads which pages Google indexes and which ones slipped\. Not connected T Team lead/);
+  assert.match(waiting, /Search Console 1 Reads which pages Google indexes and which ones slipped\. Not connected Team lead/);
   assert.match(waiting, /You You approve Waits in Approvals 2 Approve Ask for changes/);
   const alone = show("yolo", []);
   assert.doesNotMatch(alone, /Not connected/);
@@ -92,8 +98,9 @@ test("a card says when its tool isn't connected, and the approval whether it wai
 
 test("shows the flow on the Plan tab, and falls back when it doesn't read", () => {
   const html = renderToStaticMarkup(createElement(CampaignPlan, { campaign, agentIds, original: null }));
-  assert.match(html, /<h2 id="[^"]+">What it does<\/h2><p>Make the site crawlable\.<\/p>/);
   assert.match(html, /class="pf"/);
+  // The description is already under the page's title.
+  assert.doesNotMatch(html, /Make the site crawlable/);
   // The tools list stays.
   assert.match(html, /GitHub<\/li>/);
 
@@ -111,8 +118,8 @@ test("shows the flow on the Plan tab, and falls back when it doesn't read", () =
     campaign: { ...campaign, flow: { steps: "not a list" } }, agentIds, original: null,
   }));
   assert.doesNotMatch(broken, /class="pf"/);
-  // Without a flow, the page keeps its heading, and the whole plan still shows below.
-  assert.match(broken, /<h2 id="pln-title">What it does<\/h2><p>Make the site crawlable\.<\/p>/);
+  // Without a flow there is nothing to say under "What it does", and the whole plan still shows.
+  assert.doesNotMatch(broken, /What it does|Make the site crawlable/);
   assert.match(broken, /The plan in full/);
   assert.equal(broken.match(/class="pp-card"/g)?.length, 14);
 });

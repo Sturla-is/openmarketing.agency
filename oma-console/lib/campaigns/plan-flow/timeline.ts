@@ -23,8 +23,11 @@ export type Pace = {
 
 export const PACE: Pace = { lead: 300, dwell: 900, speed: 0.5 };
 
-/** The longest a run takes: a plan with many cards moves faster rather than running longer. */
-export const LONGEST_RUN = 12_000;
+/**
+ * The longest a run takes: a plan with many cards moves faster rather than running longer. It starts by itself and has
+ * no button to stop it, so with the last card's glow (`pf-wake` in plan-flow.css) it is over within five seconds.
+ */
+export const LONGEST_RUN = 4_200;
 
 export function planTimeline({ nodes: cards }: Pick<PlanGraphLayout, "nodes">, pace: Partial<Pace> = {}, longest = LONGEST_RUN): PlanTimeline {
   const { lead, dwell, speed } = { ...PACE, ...pace };

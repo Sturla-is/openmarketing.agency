@@ -9,7 +9,6 @@
 
 .record-structured > .record-section-heading { margin-bottom: 2px; }
 .record-structured > .record-section-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -0.015em; }
-.record-structured .record-knowledge-source { color: var(--muted); }
 
 .workspace-document, .doc-prose {
   display: grid;

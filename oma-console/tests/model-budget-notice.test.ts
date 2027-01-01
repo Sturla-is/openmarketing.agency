@@ -35,7 +35,7 @@ test("the campaign says the model account ran out, in OMA's words, with the way 
   assert.match(html, /role="alert"/);
   assert.match(html, /Campaign work is paused/);
   assert.match(html, /Your AI model account \(OpenRouter\) reached its spending limit/);
-  assert.match(html, /href="\/settings"/);
+  assert.match(html, /href="\/settings\/agents"/);
   assert.doesNotMatch(html, /pid|403|openrouter\.ai/i, "no worker records, codes or the provider's links");
 });
 

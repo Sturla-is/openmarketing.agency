@@ -390,11 +390,15 @@ export async function analyticsResponse(request: Request, session: () => Promise
   }
 }
 
-/** What the host knows about OMA updates; null when it can’t say (an older host, or one that is restarting). */
-export async function readUpdates(): Promise<UpdateStatus | null> {
-  try { return await managerRequest(await appManager(), UPDATE_PATH, updateStatus, undefined, { errors: UPDATE_ERRORS, timeoutMs: 5_000 }); }
-  catch { return null; }
+/** What a page opens with: the host's answer, or null while it restarts or when it has none to give (`unsupported`: an older host, or a source checkout). */
+async function opening<T>(answer: () => Promise<T>): Promise<{ initial: T | null; unsupported?: boolean }> {
+  try { return { initial: await answer() }; }
+  catch (error) { return { initial: null, unsupported: error instanceof ApiError && error.status === 404 }; }
 }
+
+/** What the host knows about OMA updates. */
+export const readUpdates = () => opening<UpdateStatus>(async () =>
+  managerRequest(await appManager(), UPDATE_PATH, updateStatus, undefined, { errors: UPDATE_ERRORS, timeoutMs: 5_000 }));
 
 /** Server → Updates & backups: reads the update state, checks for a newer release, or starts the update on the host. */
 export async function updatesResponse(request: Request, session: () => Promise<{ id: string } | null>) {
@@ -418,11 +422,9 @@ export async function updatesResponse(request: Request, session: () => Promise<{
   }
 }
 
-/** The backups on the host; null when it can’t say (an older host, or one that is restarting). */
-export async function readBackups(): Promise<BackupStatus | null> {
-  try { return await managerRequest(await appManager(), BACKUPS_PATH, backupStatus, undefined, { errors: BACKUP_ERRORS, timeoutMs: 5_000 }); }
-  catch { return null; }
-}
+/** The backups on the host. */
+export const readBackups = () => opening<BackupStatus>(async () =>
+  managerRequest(await appManager(), BACKUPS_PATH, backupStatus, undefined, { errors: BACKUP_ERRORS, timeoutMs: 5_000 }));
 
 /** Server → Updates & backups: lists the backups on the host, makes or deletes one, or goes back to one. */
 export async function backupsResponse(request: Request, session: () => Promise<{ id: string } | null>) {

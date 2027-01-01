@@ -7,6 +7,7 @@
 
 import { createContext, type ReactNode } from "react";
 
+import type { ChatRequest } from "@/lib/chat/page-requests";
 import type { ChatEditing } from "./ask-oma";
 
 export type ChatAbout = {
@@ -90,9 +91,9 @@ export type CampaignChat = {
    * chats in the panel itself. `page` names the page it sits beside ("Campaigns"), `name` whom it greets. On the chat's
    * own page (`mode: "page"`) the same chat takes the screen: a centred column, the greeting in the middle, the history
    * as a dropdown under its button. `chatsHref` is where the saved chats open instead of this page; an empty one shows none.
-   * Another number in `focus` moves the cursor to the box, as the person has just opened the chat.
+   * `requests` are what an empty chat offers beside a page that has its own (`lib/chat/page-requests.ts`).
    */
-  side?: { focus?: number; mode: "panel" | "page"; page?: string; name?: string; expandHref?: string; close?: () => void; chatsHref?: string };
+  side?: { mode: "panel" | "page"; page?: string; name?: string; requests?: readonly ChatRequest[]; expandHref?: string; close?: () => void; chatsHref?: string };
   /** What the whole chat is about, such as the campaign whose page it sits beside, on a chip over its box. */
   scope?: string;
   /**
@@ -104,3 +105,9 @@ export type CampaignChat = {
 };
 
 export const CampaignChatContext = createContext<CampaignChat | null>(null);
+
+/**
+ * Another number moves the cursor to the chat's box, as the person has just opened the chat. It stands apart from the
+ * context above, which a page such as Home replaces with its own.
+ */
+export const ChatFocusContext = createContext<number | undefined>(undefined);

@@ -294,6 +294,19 @@ def load(folder):
     return Photo(**json.loads((folder / "photo.json").read_text(encoding="utf-8")))
 
 
+def masks(frames, home, model, cache):
+    """What the model takes for the subject in each picture (SIDE x SIDE RGB bytes), 0 to 255, one after another."""
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        args = []
+        for i, pixels in enumerate(frames):
+            raw = Path(tmp) / f"{i}.rgb"
+            raw.write_bytes(pixels)
+            args += [str(raw), str(Path(tmp) / f"{i}.gray")]
+        subprocess.run(["node", str(home / "cutout.mjs"), str(model), *args], check=True, cwd=home)
+        for file in args[1::2]:
+            yield np.frombuffer(Path(file).read_bytes(), np.uint8).reshape(SIDE, SIDE)
+
+
 def prepared(paths, cache, tools, say=print):
     """Every photo ready to use, by path. `tools()` gives (node folder, model file) and is only asked when needed."""
     folders = {str(p): cache / "photos" / fingerprint(p) for p in paths}
@@ -301,17 +314,10 @@ def prepared(paths, cache, tools, say=print):
     if todo:
         home, model = tools()
         say(f"Cutting the product out of {len(todo)} photo{'s' if len(todo) > 1 else ''} (once per photo) ...")
-        with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            args = []
-            for i, p in enumerate(todo):
-                raw = Path(tmp) / f"{i}.rgb"
-                raw.write_bytes(Image.open(p).convert("RGB").resize((SIDE, SIDE), Image.Resampling.LANCZOS).tobytes())
-                args += [str(raw), str(Path(tmp) / f"{i}.gray")]
-            subprocess.run(["node", str(home / "cutout.mjs"), str(model), *args], check=True, cwd=home)
-            for i, p in enumerate(todo):
-                mask = np.frombuffer((Path(tmp) / f"{i}.gray").read_bytes(), np.uint8).reshape(SIDE, SIDE)
-                folders[p].mkdir(parents=True, exist_ok=True)
-                prepare(p, folders[p], mask)
+        small = (Image.open(p).convert("RGB").resize((SIDE, SIDE), Image.Resampling.LANCZOS).tobytes() for p in todo)
+        for p, mask in zip(todo, masks(small, home, model, cache), strict=True):
+            folders[p].mkdir(parents=True, exist_ok=True)
+            prepare(p, folders[p], mask)
     found = {}
     for p, d in folders.items():
         photo = load(d)

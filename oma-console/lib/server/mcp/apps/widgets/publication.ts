@@ -150,8 +150,8 @@ const widgetCss = `
   font-size: 12px; font-weight: 600; line-height: normal; white-space: nowrap; }
 .omaw .apx-soft { background: #f7f5f1; color: #14232e; }
 .omaw .apx-soft:hover:not(:disabled) { background: #efece6; color: #14232e; }
-.omaw .apx-ink { background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); color: #fff; }
-.omaw .apx-ink:hover:not(:disabled) { background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); color: #fff; filter: brightness(1.15); }
+.omaw .apx-ink { background: #000; box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47; color: #fff; }
+.omaw .apx-ink:hover:not(:disabled) { background: #262422; color: #fff; }
 .omaw :is(.apx-soft, .apx-ink):disabled { cursor: default; opacity: 0.55; filter: none; }
 .omaw .apx-said { color: #2e7a4d; font-size: 12px; font-weight: 600; }
 .omaw .apx-card > .ds-problem { font-size: 12px; }
@@ -196,8 +196,8 @@ const widgetCss = `
   transition: background-color 0.15s ease, filter 0.15s ease; }
 .omaw .cb svg { width: 14px; height: 14px; }
 .omaw .cb:hover:not(:disabled) { background: #f6f5f2; }
-.omaw .cb.pri { border: 0; padding: 9px 15px; background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); color: #fff; box-shadow: 0 3px 8px #1f334038; }
-.omaw .cb.pri:hover:not(:disabled) { background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); filter: brightness(1.15); }
+.omaw .cb.pri { border: 0; padding: 9px 15px; background: #000; color: #fff; box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47; }
+.omaw .cb.pri:hover:not(:disabled) { background: #262422; }
 .omaw .cb.sm { padding: 6px 12px; }
 .omaw .cb:disabled { opacity: 0.55; }
 .omaw .q-cush:active:not(:disabled) { filter: brightness(0.96); }
@@ -1328,14 +1328,14 @@ export const publicationWidget: WidgetSource = {
         h("p", { text: "See each post the way it will look on its platform, then approve it." })])),
       problems.map(function (text) { return h("p", { role: "alert", class: "ds-problem", text: text }); }),
       hasAny ? [
-        h("div", { class: "apx-toolbar" }, h("div", { class: "apx-tabs", role: "tablist", "aria-label": "Filter posts" }, [["all", "All"], ["approval", "Needs approval"], ["blocked", "Waiting for you"]].map(function (tab) {
+        h("div", { class: "apx-toolbar" }, h("div", { class: "apx-tabs", role: "tablist", "aria-label": "Filter posts" }, [["all", "All"], ["approval", "Posts to review"], ["blocked", "Needs your help"]].map(function (tab) {
           return h("button", { type: "button", role: "tab", "aria-selected": page.tab === tab[0] ? "true" : "false", "data-empty": counts[tab[0]] === 0 ? "" : null,
             text: tab[1] + " " + counts[tab[0]], onClick: function () { page.tab = tab[0]; O.render(); } });
         }))),
         shown.length ? h("div", { class: "apx-grid", role: "tabpanel" }, shown.map(function (item) { return isDraftRow(item) && item.type !== "issue" ? postCard(item) : blockerRow(item); }))
-          : h("p", { class: "apx-none", text: page.tab === "blocked" ? "Nothing waits for you. When OMA needs your answer or a hand, it shows up here."
-            : "No posts waiting. New drafts show up here as soon as the agents write them." }),
-        page.tab !== "approval" && more > 0 ? h("p", { class: "apx-hint", text: more + " more " + (more === 1 ? "task needs" : "tasks need") + " you. Answer these first and the rest show up here." }) : null
+          : h("p", { class: "apx-none", text: page.tab === "blocked" ? "Nothing needs your help. When OMA has a question or gets stuck, it shows up here."
+            : "No posts to review. New drafts show up here as soon as the agents write them." }),
+        page.tab !== "approval" && more > 0 ? h("p", { class: "apx-hint", text: more + " more " + (more === 1 ? "task needs" : "tasks need") + " your help. Answer these first and the rest show up here." }) : null
       ] : problems.length ? null : h("div", { class: "cu-sea", role: "status" }, [h("strong", { text: "All caught up" }),
         h("span", { text: "Nothing needs you" + (campaignCount > 1 ? " across your " + campaignCount + " campaigns" : "") + ". New drafts and questions show up here as soon as the agents have them." })])
     ]);

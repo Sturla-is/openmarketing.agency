@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { modelCatalog, shownModels, speedsFor } from "../lib/settings/model-catalog";
+import { modelCatalog, modelName, shownModels, speedsFor } from "../lib/settings/model-catalog";
 import { saveStandaloneModel } from "../lib/server/agent/agent-workspace";
 
 test("agent setup leaves submission available for browser validation before hydration", (t) => {
@@ -81,6 +81,9 @@ test("agent setup leaves submission available for browser validation before hydr
   assert.match(settings, /<fieldset class="agt-two"[^>]*><legend class="sr-only">Composio<\/legend><div class="agt-field"><label for="composio-key">[^]*?<div class="agt-field"><label for="composio-url">/);
   // Settings shows each agent's model as a tile and keeps Model and Composio in one form.
   assert.match(settings, /role="group" aria-label="Your agents now"/);
+  // The tile drops the maker from the model's name and keeps the whole name on hover; the field below keeps what is saved.
+  assert.equal([...saved.matchAll(/<strong title="deepseek\/deepseek-v4\.1-flash">deepseek-v4\.1-flash<\/strong>/g)].length, 2);
+  assert.deepEqual(["claude-opus-5", "accounts/fireworks/models/llama-v4", ""].map(modelName), ["claude-opus-5", "llama-v4", ""]);
   assert.match(settings, /<form[^>]*class="agt-form"[^]*name="modelId"[^]*name="composioUrl"[^]*<\/form>/);
 
   // When the hosting service supplies the keys, Settings has no Model or Composio panel and names no model.

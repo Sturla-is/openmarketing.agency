@@ -1,4 +1,7 @@
-/** Rules the owner can add to a campaign's instructions with one press, so the page is never an empty one to fill. */
+/**
+ * Rules the owner can add to a campaign's instructions with one press, in its setup and on its Instructions tab, so the
+ * page is never an empty one to fill.
+ */
 
 import { campaignWord } from "@/app/onboarding/campaign-look";
 

@@ -63,7 +63,7 @@ test("shows each needed tool with one way to connect it, and keeps Start shut un
   assert.match(html, /YouTube<\/strong><p class="cnx-caption">Composio opens the YouTube sign-in\. Sign in to the account OMA should use, then come back here\.<\/p><button[^>]*>Sign in with YouTube</);
   assert.doesNotMatch(html, /composio-wallet/, "no Instant tool, no wallet note");
   assert.match(html, /data-on="true"[^]*?WordPress<\/strong><p class="cnx-caption">Runs on your server · blog\.local<\/p><span class="cnx-done ds-cushion" data-tone="white">/);
-  assert.match(html, /Ghost<\/strong><p class="cnx-caption">We set up Ghost on your own server\.<\/p><a [^>]*href="\/apps\?app=ghost&amp;intent=install&amp;campaign=launch"[^>]*>Install Ghost</);
+  assert.match(html, /Ghost<\/strong><p class="cnx-caption">We set up Ghost on your own server\.<\/p><a [^>]*href="\/connections\/apps\?app=ghost&amp;intent=install&amp;campaign=launch"[^>]*>Install Ghost</);
   assert.doesNotMatch(html, /How to connect/, "a connected tool or a one-way tool has no switch");
   assert.match(html, /<span>1 of 3 connected<\/span>/);
   assert.match(html, /<span class="cnx-start-idle" aria-disabled="true">Start campaign<\/span><button type="button" class="cnx-later">Set up later<\/button>/);
@@ -78,7 +78,7 @@ test("shows each needed tool with one way to connect it, and keeps Start shut un
 
 test("sends a missing Composio setup to Settings, and offers Start once every tool is connected", () => {
   const unset = renderConnect({ initial: { ...status([youtube]), configured: false } });
-  assert.match(unset, /Add your Composio key in Settings to connect YouTube\.[^]*href="\/settings#composio-url"[^>]*>Open Settings</);
+  assert.match(unset, /Add your Composio key in Settings to connect YouTube\.[^]*href="\/settings\/agents#composio-url"[^>]*>Open Settings</);
 
   const ready = renderConnect({ initial: status([wordpress]) });
   assert.match(ready, /<span>All set<\/span>/);

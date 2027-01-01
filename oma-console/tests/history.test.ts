@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { browserDone, pageClosed, skippedAsk, stepDone, tryAgain } from "../lib/publications/answer-notes";
+import { formAnswer, skippedForm } from "../lib/publications/block-questions";
 import {
   filterHistory, historyAction, historyDays, historyDetail, historyItem, historyPosts, historyRemake, historySentence,
   type HistoryItem,
@@ -35,8 +37,8 @@ test("each row is one sentence: who, what they did, and to which post or card", 
     "someone@example.com rejected the X post “New colours.”");
   const answered = row({ event: "answered", by: "OWNER@example.com", publication: null, reason: "Chose: \"Done\"",
     task: { board: "campaign-social", id: "t_2", title: "Connect YouTube", summary: null, role: null, asked_by_person: false } });
-  assert.equal(historySentence(answered, viewer), "You answered Connect YouTube");
-  assert.equal(historyDetail(answered), "\"Done\"");
+  assert.equal(historySentence(answered, viewer), "You answered “Connect YouTube”");
+  assert.equal(historyDetail(answered, viewer), "“Done”");
 });
 
 test("a directory listing is sent until a check finds it live, and only then offers its live link", () => {
@@ -44,17 +46,17 @@ test("a directory listing is sent until a check finds it live, and only then off
     { kind: "directory-listing", platform: "verifiedtools-info", title: "Demo", url, listing_state: state }) });
   const sent = listing("sent", "https://www.verifiedtools.info/preview/244c");
   assert.equal(historySentence(sent, viewer), "OMA sent the Verifiedtools Info directory listing “Demo”");
-  assert.equal(historyDetail(sent), "Waiting for Verifiedtools Info’s review.");
+  assert.equal(historyDetail(sent, viewer), "Waiting for Verifiedtools Info’s review.");
   assert.deepEqual(historyAction(sent, links),
     { kind: "view", label: "See what OMA sent", href: "https://www.verifiedtools.info/preview/244c" });
   const live = listing("live", "https://www.verifiedtools.info/tool/demo");
   assert.equal(historySentence(live, viewer), "OMA posted the Verifiedtools Info directory listing “Demo”");
-  assert.equal(historyDetail(live), "");
+  assert.equal(historyDetail(live, viewer), "");
   assert.deepEqual(historyAction(live, links), { kind: "view", label: "View live", href: "https://www.verifiedtools.info/tool/demo" });
   // A post has no listing state: it reads as before.
   const posted = row({ event: "posted", actor: "oma", by: null, publication: post("published", { url: "https://x.com/acme/status/1" }) });
   assert.equal(historySentence(posted, viewer), "OMA posted the X post “New colours.”");
-  assert.equal(historyDetail(posted), "");
+  assert.equal(historyDetail(posted, viewer), "");
   assert.deepEqual(historyAction(posted, links), { kind: "view", label: "View live", href: "https://x.com/acme/status/1" });
 });
 
@@ -111,7 +113,7 @@ test("an owner's drop reads as their choice, not as OMA giving up", () => {
   const dropped = row({ event: "dropped", by: "owner@example.com", publication: post("failed"),
     reason: "The page is built with Elementor." });
   assert.equal(historySentence(dropped, viewer), "You chose not to publish the X post “New colours.”");
-  assert.equal(historyDetail(dropped), "The page is built with Elementor.");
+  assert.equal(historyDetail(dropped, viewer), "The page is built with Elementor.");
 });
 
 test("a publisher's card is named for its post, never by its ID", () => {
@@ -121,8 +123,8 @@ test("a publisher's card is named for its post, never by its ID", () => {
   const approved = row({ event: "approved", publication: post("failed", { title: "Open-Source Canva Alternative" }) });
   assert.equal(historySentence(answered, viewer, historyPosts([approved, answered])),
     "You answered the card for the X post “Open-Source Canva Alternative”");
-  assert.equal(historySentence(answered, viewer), "You answered Publish an approved post", "the step in words when no row is about the post");
-  assert.equal(historySentence(card("Write the launch guide"), viewer, historyPosts([approved])), "You answered Write the launch guide");
+  assert.equal(historySentence(answered, viewer), "You answered “Publish an approved post”", "the step in words when no row is about the post");
+  assert.equal(historySentence(card("Write the launch guide"), viewer, historyPosts([approved])), "You answered “Write the launch guide”");
 });
 
 test("a skipped post links to the better one OMA made from it, never by its ID", () => {
@@ -140,4 +142,48 @@ test("a skipped post links to the better one OMA made from it, never by its ID",
   assert.equal(historyItem.safeParse({ key: "p:x", at: "2035-01-02T09:12:00+00:00", event: "skipped", actor: "person",
     campaign_id: "social", campaign_name: "Social", publication: post("stopped"), remade_as: { id: "nope", status: "x" } }).success,
   false);
+});
+
+test("an answer the Console wrote for its agent reads in the person's own words, never as a note to the agent", () => {
+  const answer = (reason: string, by = "user-1") => historyDetail(row({ event: "answered", by, publication: null, reason,
+    task: { board: "campaign-social", id: "t_3", title: "Founder interview" } }), viewer);
+  assert.equal(answer(stepDone), "You said it’s done.");
+  assert.equal(answer(tryAgain), "You asked OMA to try again.");
+  assert.equal(answer(browserDone), "You did the step in the browser.");
+  assert.equal(answer(pageClosed), "The page had closed, so OMA opened it again.");
+  assert.equal(answer("Use Raleigh, United States.\nI saved: the rest for later"), "Use Raleigh, United States.\nI saved: the rest for later",
+    "their own words stay as they wrote them");
+});
+
+test("a card the person skipped says they skipped it, not that they answered it", () => {
+  const skip = (reason: string, by = "user-1") => row({ event: "answered", by, publication: null, reason,
+    task: { board: "campaign-social", id: "t_5", title: "Founder interview" } });
+  assert.equal(historySentence(skip(skippedForm), viewer), "You skipped “Founder interview”");
+  assert.equal(historyDetail(skip(skippedForm), viewer), "OMA carried on without the answers.");
+  assert.equal(historySentence(skip(skippedAsk, "mate@example.com"), viewer), "mate@example.com skipped “Founder interview”");
+  assert.equal(historyDetail(skip(skippedAsk), viewer), "OMA carried on without it.");
+  assert.equal(historySentence(skip("Skip the second one."), viewer), "You answered “Founder interview”", "their own words are an answer");
+  assert.equal(filterHistory([skip(skippedForm)], { who: "you", type: "answers" }, viewer).length, 1, "still listed under Answers");
+});
+
+test("a form's answer names its files, never where OMA keeps them", () => {
+  const folder = "/root/oma/agent/oma/uploads/onboarding";
+  const files = [{ name: "back.jpg", path: `${folder}/0123456789abcdef/back.jpg` },
+    { name: "Fitting (2).mov", path: `${folder}/fedcba9876543210/Fitting (2).mov` }];
+  const detail = (saved: typeof files, link = "") => historyDetail(row({ event: "answered", publication: null,
+    reason: formAnswer([{ label: "Photos?", type: "files", hint: "", optional: false },
+      { label: "Your link", type: "link", hint: "", optional: true }], [link, "https://acme.example/0123456789abcdef/a"], [saved, []]),
+    task: { board: "campaign-social", id: "t_4", title: "Send photos" } }), viewer);
+  assert.equal(detail(files), "Photos?: 2 files: back.jpg, Fitting (2).mov\nYour link: https://acme.example/0123456789abcdef/a");
+  assert.equal(detail(files.slice(0, 1), "https://drive.example/f"),
+    "Photos?: 1 file: back.jpg; link: https://drive.example/f\nYour link: https://acme.example/0123456789abcdef/a");
+  const apart = [files[0], { name: "b.png", path: "/home/me/other/fedcba9876543210/b.png" }];
+  assert.equal(detail(apart), "Photos?: 2 files: back.jpg, b.png\nYour link: https://acme.example/0123456789abcdef/a");
+});
+
+test("a skipped post says why without the agent's label for it", () => {
+  const skipped = (reason: string | null) => historyDetail(row({ event: "skipped", reason, publication: post("stopped") }), viewer);
+  assert.equal(skipped("Skip: no time"), "No time");
+  assert.equal(skipped("Too salesy · “Feels like an ad.”"), "Too salesy · “Feels like an ad.”");
+  assert.equal(skipped(null), "");
 });

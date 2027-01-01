@@ -4,13 +4,12 @@
 
 import Link from "next/link";
 
+import { CampaignStateTag } from "@/components/campaigns/campaign-state";
 import { CrewAvatar } from "@/components/design-system";
 import { LocalWhen } from "@/components/shared/local-time";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import type { CampaignLine } from "@/lib/chat/chat-overview";
 import "./chat-campaigns.css";
-
-const states = { needs: "Needs you", working: "Working", scheduled: "Scheduled" } as const;
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -34,7 +33,7 @@ function Faces({ team }: { team: string[] }) {
 export function ChatCampaigns({ lines, top }: { lines: CampaignLine[]; top?: CampaignLine }) {
   if (!lines.length) return null;
   const live = lines.some(({ state }) => state === "working");
-  return <div className="chat-camps">
+  return <div className="chat-camps" id="beside-chat">
     {top && <section className="chat-camp-top" aria-labelledby="chat-camp-top">
       <p className="chat-camp-eyebrow"><OmaIcon name="activity" width={14} height={14} />Most active this week</p>
       <h2 id="chat-camp-top"><Link href={`/campaigns/${top.id}`}>{top.name}</Link></h2>
@@ -42,10 +41,10 @@ export function ChatCampaigns({ lines, top }: { lines: CampaignLine[]; top?: Cam
         <span className="chat-camp-word" data-tint={top.tone}>{top.word}</span>
         <Faces team={top.team} />
       </div>
-      <ul className="chat-camp-stats" aria-label="This week">
-        <li title="Posts sent this week"><OmaIcon name="sent" width={15} height={15} /><span className="sr-only">Sent</span>{top.week.sent}</li>
-        <li title="Drafts made this week"><OmaIcon name="fileEdit" width={15} height={15} /><span className="sr-only">Drafts</span>{top.week.drafts}</li>
-        <li title="Replies sent this week"><OmaIcon name="message" width={15} height={15} /><span className="sr-only">Replies</span>{top.week.replies}</li>
+      <ul className="chat-camp-stats" aria-label="In numbers">
+        <li><OmaIcon name="sent" width={15} height={15} /><b>{top.week.sent}</b> sent</li>
+        <li><OmaIcon name="fileEdit" width={15} height={15} /><b>{top.week.drafts}</b> {top.week.drafts === 1 ? "draft" : "drafts"}</li>
+        <li><OmaIcon name="message" width={15} height={15} /><b>{top.week.replies}</b> {top.week.replies === 1 ? "reply" : "replies"}</li>
       </ul>
     </section>}
     <section className="chat-camp-list" aria-labelledby="chat-camp-list">
@@ -58,7 +57,7 @@ export function ChatCampaigns({ lines, top }: { lines: CampaignLine[]; top?: Cam
           <Link href={`/campaigns/${line.id}`}>
             <span className="chat-camp-row">
               <strong>{line.name}</strong>
-              {line.state && <span className="chat-camp-state" data-state={line.state}><span aria-hidden="true" />{states[line.state]}</span>}
+              {line.state && <CampaignStateTag state={line.state} />}
             </span>
             {line.line && <span className="chat-camp-doing">{line.line}</span>}
             {line.next && <span className="chat-camp-doing">{line.next.what} goes live <LocalWhen at={new Date(line.next.at)} words={when} /></span>}

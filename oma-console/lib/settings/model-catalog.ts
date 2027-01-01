@@ -34,6 +34,9 @@ export interface SavedModel {
   baseUrl: string;
 }
 
+/** A model's name without its maker: "deepseek/deepseek-v4.1" reads "deepseek-v4.1". */
+export const modelName = (modelId: string) => modelId.slice(modelId.lastIndexOf("/") + 1) || modelId;
+
 /** The catalog row a saved selection shows as, matching Hermes custom providers by their endpoint. */
 export function catalogRowFor(catalog: ModelCatalog, saved: SavedModel) {
   const rows = catalog.providers;

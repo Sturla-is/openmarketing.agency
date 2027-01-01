@@ -5,7 +5,8 @@
  */
 
 import type { HarborTone } from "@/components/design-system";
-import { approvalsPath, campaignPath, campaignSetupPath } from "@/lib/shared/console-links";
+import type { CampaignLine } from "@/lib/chat/chat-overview";
+import { campaignPath, campaignSetupPath } from "@/lib/shared/console-links";
 import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
 import type { OnboardingPhase, StepId, StepState } from "@/lib/onboarding/onboarding-progress";
 
@@ -66,6 +67,13 @@ export type ShortPublication = {
   inReview?: true;
 };
 
+/** A campaign that waits for the person: what it needs, as the list beside the thread says it, and where they do it. */
+export type SessionNeed = {
+  id: string; name: string; line: string; href: string;
+  /** How many of its drafts wait for their OK; 0 when it needs something else. */
+  drafts: number;
+};
+
 /** The first publication approved: by the person, or on its own because the ground rules let it go out unasked. */
 export type FirstApproval = ShortPublication & { by: "person" | "auto" };
 
@@ -93,10 +101,8 @@ export type FirstSessionState = {
   started: boolean;
   /** The draft waiting first for the person, in the campaign they're starting with when it has one. */
   draft: { campaignId: string; item: CampaignPublication } | null;
-  /** How many drafts wait for the person in all. */
-  waiting: number;
-  /** How many drafts wait in each campaign, by campaign ID. */
-  waitingIn?: Record<string, number>;
+  /** Every campaign that waits for the person, from the lines of the list beside the thread. Only Home reads them. */
+  needs?: SessionNeed[];
   /**
    * The first publication approved, or null until one is. Kept once seen, so a later failed read, or a history longer
    * than one page, can't undo the last step.
@@ -261,7 +267,7 @@ export type ThreadMessage = {
   paragraphs: string[];
   /** Words in the paragraphs that link somewhere, such as “set up channel” to the Channels settings. */
   link?: { text: string; href: string };
-  /** The campaigns under the words: one card with a row each, or the card of the one to start with. */
+  /** The campaigns under the words: one card with a row each, or the card of the one the words are about. */
   campaigns?: { look: "list" | "card"; items: ThreadCampaign[] };
   /** The checklist step it belongs to; "done" once all five are. */
   step: ChecklistKey | "done";
@@ -290,11 +296,30 @@ function waitingCampaign(campaign: SessionCampaign, row = false): ThreadCampaign
   };
 }
 
+/** The campaigns that wait for the person, from the lines Home's list shows: the message can't say less than the list. */
+export function sessionNeeds(lines: CampaignLine[]): SessionNeed[] {
+  return lines.flatMap(({ id, name, line = "", needs }) => needs ? [{ id, name, line, ...needs }] : []);
+}
+
+/** What waits, said once: the campaign that waits by its name, or how many do. Their rows say what each one needs. */
+function needsWords(needs: SessionNeed[], { ofThem = false, it }: { ofThem?: boolean; it?: string } = {}) {
+  const drafts = needs.reduce((sum, need) => sum + need.drafts, 0);
+  const [{ id, name }] = needs;
+  const who = id === it ? "It" : name;
+  const words = needs.length > 1 ? `${ofThem ? `${needs.length} of them` : plural(needs.length, "campaign")} are waiting for you.`
+    : drafts ? `${who} has ${plural(drafts, "draft")} waiting for your OK.` : `${who} is waiting for you.`;
+  // A question or a step to finish has nothing to approve, so only drafts bring this promise.
+  return drafts ? `${words} Nothing goes live until you approve ${needs.length > 1 ? "it" : them(drafts)}.` : words;
+}
+
+/** One card under the words, with a row for each campaign that waits. */
+const needsCard = (needs: SessionNeed[]): ThreadMessage["campaigns"] =>
+  ({ look: "list", items: needs.map(({ id, name, line, href }) => ({ id, name, status: "needs", line, href })) });
+
 /**
  * The team lead's first-session messages, as the design draws them: the campaigns that can wait, the plan's ideas once
- * one campaign runs, then one message on where things stand, with the card of the campaign to start with. That message
- * follows the workspace: being set up, set up and waiting to start, running with drafts for the person's OK, or running
- * with none yet.
+ * one campaign runs, then one message on where things stand. That message follows the workspace: being set up, set up
+ * and waiting to start, running with something for the person to do, or running with nothing for them yet.
  */
 export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
   if (!state.confirmed) return [];
@@ -311,6 +336,12 @@ export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
     });
   }
   const app = state.apps && reachApps.find((name) => state.apps?.[name]);
+  const needs = state.needs ?? [];
+  const running = focus.state === "running" || focus.state === "stopping";
+  // While the last message is about a setup or a start, what a paused campaign waits for has one of its own.
+  if (!running && needs.length) {
+    messages.push({ id: "needs", from: lead, step: "draft", paragraphs: [needsWords(needs)], campaigns: needsCard(needs) });
+  }
   if (focus.state === "setting-up") {
     const being = `${focus.name} is being set up`;
     const long = `${being}: I’m writing its plan, which usually takes a few minutes.`;
@@ -320,12 +351,11 @@ export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
         : app ? `${long} You don’t have to keep this open: I’ll tell you on ${reachNames[app]} when drafts wait for your OK.`
         : state.apps ? `${long} You don’t have to keep this open: set up channel below and I’ll tell you there when drafts wait for your OK.`
         : long],
-      ...(!app && state.apps && !state.setup.problem && { link: { text: "set up channel", href: "/channels" } }),
+      ...(!app && state.apps && !state.setup.problem && { link: { text: "set up channel", href: "/connections/messaging" } }),
       campaigns: { look: "card", items: [waitingCampaign(focus)] },
     });
     return messages;
   }
-  const running = focus.state === "running" || focus.state === "stopping";
   if (!running) {
     messages.push({
       id: "now", from: lead, step: "connect",
@@ -345,20 +375,12 @@ export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
   }
   const all = state.campaigns.length > 1 && state.campaigns.every(({ state: s }) => s === "running" || s === "stopping");
   const done = all ? "Setup is done and your campaigns are running." : `Setup is done and ${focus.name} is running.`;
-  // The drafts' card is the campaign whose draft comes first: the one to start with, when it has any.
-  const drafts = state.draft && state.campaigns.find(({ id }) => id === state.draft?.campaignId);
-  if (drafts && state.waiting > 0) {
-    const waiting = state.waitingIn?.[drafts.id] ?? state.waiting;
+  if (needs.length) {
     messages.push({
       id: "now", from: lead, step: "draft",
-      // Named once: "…is running. It has 3 drafts…" when the running campaign is the one with the drafts.
-      paragraphs: [`${done} ${!all && drafts.id === focus.id ? "It" : drafts.name} has ${plural(waiting, "draft")} waiting for your OK. `
-        + `Nothing goes live until you approve ${them(waiting)}.`],
-      campaigns: { look: "card", items: [{
-        id: drafts.id, name: drafts.name, status: "needs",
-        line: `${plural(waiting, "draft")} ready. Review ${them(waiting)} on the Approvals page.`,
-        href: approvalsPath(drafts.id),
-      }] },
+      // Named once: "…is running. It has 3 drafts…" when the running campaign is the one that waits.
+      paragraphs: [`${done} ${needsWords(needs, { ofThem: all, it: all ? undefined : focus.id })}`],
+      campaigns: needsCard(needs),
     });
     return messages;
   }
@@ -368,7 +390,7 @@ export function firstSessionThread(state: FirstSessionState): ThreadMessage[] {
       : `${done} Its first draft comes to you as soon as it’s ready. Nothing goes live until you approve it.`],
     campaigns: { look: "card", items: [{
       id: focus.id, name: focus.name, status: "working",
-      line: state.approved ? "New drafts wait for you on the Approvals page." : "Drafting now. The first draft can take an hour or two.",
+      line: state.approved ? "New drafts will come to Approvals." : "Drafting now. The first draft can take an hour or two.",
       href: campaignPath(focus.id),
     }] },
   });

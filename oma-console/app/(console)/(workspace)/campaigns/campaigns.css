@@ -4,7 +4,6 @@
  */
 
 .camp-page {
-  --camp-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -27,11 +26,11 @@
 .camp-title p { margin: 0; color: #6e6e74; font-size: 16px; font-weight: 400; line-height: 20px; }
 .camp-new-button {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
-  border-radius: 8px; background: var(--camp-ink-button); color: #fff; font-size: 16px; font-weight: 500; line-height: 22.2px;
-  text-decoration: none; filter: drop-shadow(0 3px 4px #1f334038);
+  border-radius: 8px; background: var(--ds-button-ink); box-shadow: var(--ds-button-bevel); color: #fff; font-size: 16px;
+  font-weight: 500; line-height: 22.2px; text-decoration: none;
 }
 .camp-new-button svg { width: 16px; height: 16px; }
-.camp-new-button:hover { color: #fff; filter: drop-shadow(0 3px 4px #1f334038) brightness(1.15); }
+.camp-new-button:hover { background: var(--ds-button-ink-hover); color: #fff; }
 
 .camp-page > .campaign-setup { margin-top: 24px; }
 
@@ -102,6 +101,8 @@
 }
 .camp-notice svg { flex: none; margin-top: 2px; }
 .camp-groups { display: grid; grid-template-columns: 208px minmax(0, 1fr); }
+/* On a phone the tools give way, so the agents stay in one row. */
+@media (max-width: 480px) { .camp-groups { grid-template-columns: minmax(0, 1fr) auto; } }
 .camp-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 12px; }
 .camp-label { color: #808080; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; line-height: normal; }
 /* Every tool shows, so a long list wraps instead of running under the agents beside it. */
@@ -117,27 +118,36 @@
 .camp-mascots { display: inline-flex; flex-wrap: wrap; align-items: center; row-gap: 4px; }
 .camp-mascots img { width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 2px 2px #1b1b2224); }
 .camp-mascots img + img { margin-left: -5px; }
-.camp-crew, .camp-note { color: #6e6e73; font-size: 12px; }
+.camp-crew { color: #6e6e73; font-size: 12px; }
 
-/* Where it stands, at the card's foot. */
-.camp-foot { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 24px; }
-.camp-foot-line { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; color: #6e6e73; font-size: 12px; }
+/* Where it stands, at the card's foot: what waits for its owner, how far its work is, and its Pause or Resume. */
+.camp-foot { display: flex; flex-direction: column; gap: 12px; padding-top: 20px; }
+/* The card's own link lies over all of it; what can be pressed in the foot lies over that. */
+.camp-foot :is(a, button), .camp-drafting { position: relative; z-index: 1; }
+.camp-foot-line {
+  display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: #6e6e73; font-size: 12px;
+}
+.camp-stands {
+  display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; margin: 0; line-height: 16px; text-wrap: pretty;
+}
+.camp-stands strong { color: #191919; font-size: 13px; font-weight: 500; }
 .camp-drafting { flex-direction: row; align-items: center; gap: 8px; margin: 0; color: #6e6e73; font-size: 12px; font-weight: 500; }
 .camp-spin { flex: none; width: 14px; height: 14px; color: #8a877f; animation: camp-spin 3s linear infinite; }
 @keyframes camp-spin { to { transform: rotate(360deg); } }
-.camp-bar { height: 4px; overflow: hidden; border-radius: 999px; background: #efece6; }
-.camp-bar > span { display: block; width: var(--done); height: 100%; border-radius: inherit; background: var(--harbor-dot, #3f9a5c); }
-.camp-run { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.camp-go, .camp-pause {
-  display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: #191919; font: inherit;
-  font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer;
+/* What waits for the owner: the tag the Chat page's list has, and what it needs beside it. */
+.camp-needs { display: flex; align-items: flex-start; gap: 8px; min-height: 19px; color: #191919; font-size: 13px; line-height: 19px; text-decoration: none; }
+.camp-needs > [title] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.camp-needs > svg { flex: none; margin: 2.5px 0 0 -4px; color: #6e6e73; transition: transform 0.15s ease; }
+.camp-needs:hover { color: #191919; }
+.camp-needs:hover > [title] { text-decoration: underline; }
+.camp-needs:hover > svg { transform: translateX(2px); }
+.camp-needs:focus-visible { border-radius: 6px; outline: 2px solid #276392; outline-offset: 3px; }
+.camp-go {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; color: #191919; font-size: 14px; font-weight: 500; text-decoration: none;
 }
 .camp-go svg { width: 14px; height: 14px; transition: transform 0.15s ease; }
 .camp-go:hover svg { transform: translateX(2px); }
-.camp-pause { color: #6e6e73; font-size: 12px; }
-.camp-pause:hover { color: #191919; }
-:is(.camp-go, .camp-pause):disabled { cursor: default; opacity: 0.6; }
-.camp-error { margin: 0; color: #b0412a; font-size: 12px; font-weight: 600; }
+.camp-error { flex: 1 0 100%; margin: 0; color: #b0412a; font-size: 12px; font-weight: 600; }
 
 /* The slot that starts a first campaign. */
 .camp-new {
@@ -148,7 +158,8 @@
 .camp-new:hover { color: #191919; background: #f6f5f2; }
 .camp-new:focus-visible { outline: 2px solid #276392; outline-offset: 3px; }
 .camp-new-icon {
-  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--camp-ink-button); color: #fff;
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--ds-button-ink);
+  box-shadow: var(--ds-button-bevel); color: #fff;
 }
 .camp-new-icon svg { width: 20px; height: 20px; }
 .camp-new-label { font-weight: 500; }
@@ -162,5 +173,5 @@
 @media (prefers-reduced-motion: reduce) {
   .camp-shimmer, .camp-spin { animation: none; }
   .camp-shimmer { display: none; }
-  .camp-go svg { transition: none; }
+  .camp-go svg, .camp-needs > svg { transition: none; }
 }

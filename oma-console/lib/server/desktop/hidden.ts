@@ -5,7 +5,7 @@
 
 import { isDesktop } from "../shared/desktop";
 
-const pages = ["/apps", "/incidents", "/settings/hosting", "/settings/console", "/settings/updates", "/settings/backups"];
+const pages = ["/connections/apps", "/server"];
 const apis = ["/api/apps", "/api/incidents", "/api/settings/hosting", "/api/settings/console-domain", "/api/settings/updates",
   "/api/settings/backups", "/api/settings/sandbox"];
 

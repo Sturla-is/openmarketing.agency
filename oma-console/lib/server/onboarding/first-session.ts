@@ -137,8 +137,6 @@ export async function readFirstSession(userId: string, { refresh = true } = {}):
     ideas: records.campaigns.filter(({ setup }) => setup === "idea").map(({ id, name }) => ({ id, name })),
     started: running || Boolean(marks[startedMark]),
     draft: first[0] ?? null,
-    waiting: waiting.length,
-    waitingIn: waiting.reduce<Record<string, number>>((counts, { campaignId }) => ({ ...counts, [campaignId]: (counts[campaignId] ?? 0) + 1 }), {}),
     approved: firstApproval(userId, confirmed, marks, saved.map(({ id }) => ({ id, items: listOf.get(id) ?? [] }))),
     rules: { saved: marks.rules === "saved" },
     apps,

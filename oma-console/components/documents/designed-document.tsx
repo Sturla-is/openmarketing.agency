@@ -1,6 +1,7 @@
 "use client";
 
-/** Shows readable Markdown while the workspace agent prepares a saved OpenUI layout. */
+/** Shows readable Markdown while the workspace agent prepares a saved OpenUI layout. Either way in a person's words: without
+ * the notes agents leave each other about files, and with the brand's colours and files by what they are. */
 
 import { Renderer } from "@openuidev/react-lang";
 import { BookOpen, LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
@@ -8,6 +9,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { DocumentReader } from "@/components/documents/document-reader";
 import { useDocumentDesign, type DesignRequest } from "@/components/documents/use-document-design";
+import { inBrandWords, layoutInBrandWords, type BrandLook } from "@/lib/brand/brand-look";
 import { DocumentCoverTitle, documentLibrary } from "@/lib/documents/document-library";
 import type { DocumentLayout } from "@/lib/server/documents/document-layout";
 import { parseWorkspaceDocument } from "@/lib/documents/workspace-document";
@@ -19,7 +21,11 @@ type DocumentProps = DesignRequest & {
   name?: string;
   empty: string;
   heading?: ReactNode;
+  /** The colours and files the document may name. */
+  look?: BrandLook;
 };
+
+const noLook: BrandLook = { colors: [], files: {} };
 
 export function DesignedDocument(props: DocumentProps) {
   const { target, contentHash, markdown } = props;
@@ -31,20 +37,21 @@ export function DesignedDocument(props: DocumentProps) {
   return <DocumentPage key={key} {...props} />;
 }
 
-function OpenUIPage({ source, onFailure }: { source: string; onFailure: () => void }) {
+function OpenUIPage({ source, look = noLook, onFailure }: Pick<DocumentProps, "look"> & { source: string; onFailure: () => void }) {
+  const shown = useMemo(() => layoutInBrandWords(source, look), [source, look]);
   return <div className="openui-document">
-    <Renderer response={source} library={documentLibrary} isStreaming={false} publishObservability={false}
+    <Renderer response={shown} library={documentLibrary} isStreaming={false} publishObservability={false}
       onError={(errors) => { if (errors.some(({ severity }) => severity !== "warning")) onFailure(); }} />
   </div>;
 }
 
-function MarkdownPage({ markdown, name }: Pick<DocumentProps, "markdown" | "name">) {
-  const document = useMemo(() => parseWorkspaceDocument(markdown), [markdown]);
+function MarkdownPage({ markdown, name, look = noLook }: Pick<DocumentProps, "markdown" | "name" | "look">) {
+  const document = useMemo(() => parseWorkspaceDocument(inBrandWords(markdown, look)), [markdown, look]);
   return <DocumentReader document={document} name={name} />;
 }
 
 /** Keeps the same reader mounted from the first paint through generation errors and retries. */
-export function DocumentDesignFallback({ markdown, name, error, retry, pending }: Pick<DocumentProps, "markdown" | "name"> & {
+export function DocumentDesignFallback({ markdown, name, look, error, retry, pending }: Pick<DocumentProps, "markdown" | "name" | "look"> & {
   error: string; retry: () => void; pending: boolean;
 }) {
   return <>
@@ -57,12 +64,12 @@ export function DocumentDesignFallback({ markdown, name, error, retry, pending }
         <RefreshCw size={14} aria-hidden="true" />Retry design
       </Cushion>
     </div>}
-    <MarkdownPage markdown={markdown} name={name} />
+    <MarkdownPage markdown={markdown} name={name} look={look} />
   </>;
 }
 
 function DocumentPage(props: DocumentProps) {
-  const { heading, markdown, name } = props;
+  const { heading, markdown, name, look } = props;
   const research = props.target.kind === "research";
   const [reading, setReading] = useState(false);
   const { layout, request, status, error, renderFailed, start } = useDocumentDesign(props);
@@ -91,9 +98,9 @@ function DocumentPage(props: DocumentProps) {
       </div>}
       {showDesign
         ? <DocumentCoverTitle value={name}>
-          <OpenUIPage source={layout.source} onFailure={renderFailed} />
+          <OpenUIPage source={layout.source} look={look} onFailure={renderFailed} />
         </DocumentCoverTitle>
-        : <DocumentDesignFallback markdown={markdown} name={name} error={error} pending={!!request}
+        : <DocumentDesignFallback markdown={markdown} name={name} look={look} error={error} pending={!!request}
           retry={() => start("retry")} />}
       {research && layout && !error && <DocumentGenerationDetails layout={layout} />}
     </div>

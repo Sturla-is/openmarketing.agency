@@ -74,6 +74,9 @@
   --harbor-navy: #2e5262;     --harbor-navy-top: #4a6d7c;   --harbor-navy-shade: rgba(10, 37, 48, 0.42);
   /* Coal: near-black with cream text, for the one main action of an onboarding screen. */
   --harbor-coal: #262422;     --harbor-coal-top: #45423f;   --harbor-coal-deep: #151413; --harbor-cream: #fff7ed;
+  /* Every other dark button: black with a soft bevel, a little lighter under the pointer. */
+  --ds-button-ink: #000;      --ds-button-ink-hover: #262422;
+  --ds-button-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
   /* The sailboat's hull. */
   --harbor-rust: #c85c3e;
   /* The deepest stop, for round pieces such as avatars and trail stops. */

@@ -78,16 +78,21 @@
 }
 .al-view { position: relative; flex: 1; }
 
-/* A video: its thumbnail, or its first frame, with a play button. */
+/* A video: its thumbnail, or its first frame, with a play button; its title when it has neither. */
 .al-th-video { flex-direction: column; justify-content: center; padding: 0 18px; color: #fff; background: var(--ds-ink); }
 .al-th-video b { max-width: 68%; font-size: 21px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.al-th-video img,
 .al-th-image img { object-fit: cover; }
-.al-th-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* The whole frame, tall or wide, is a small screen on the tile's own ground. Until it loads it has a tall video's shape. */
+.al-th-video[data-frame] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 10px 12px; background: none; }
+.al-th-video[data-frame] > :is(img, video) {
+  width: auto; max-width: 100%; height: auto; max-height: 100%; aspect-ratio: auto 9 / 16; border-radius: 8px; background: var(--ds-ink);
+  box-shadow: 0 6px 16px -8px #1b1b2266, 0 0 0 1px #1b1b2214;
+}
 .al-play {
   position: absolute; top: 50%; right: 26px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
   margin-top: -22px; border-radius: 50%; background: rgba(255, 255, 255, 0.95); color: var(--ds-ink); box-shadow: 0 8px 16px -6px rgba(0, 0, 0, 0.6);
 }
+.al-th-video[data-frame] .al-play { inset: 0; width: 36px; height: 36px; margin: auto; }
 
 /* A picture, edge to edge. */
 .al-th-image { align-items: flex-end; padding: 16px; color: #fff; background-color: #fff; }

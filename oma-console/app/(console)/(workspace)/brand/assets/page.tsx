@@ -2,7 +2,9 @@
 
 import { Suspense } from "react";
 
-import { assetLabel, brandAssetCards, forDark } from "@/components/brand/brand-assets";
+import { brandAssetCards, forDark } from "@/components/brand/brand-assets";
+import { brandColors } from "@/lib/brand/brand-look";
+import { assetName } from "@/lib/brand/brand-words";
 import { BrandSkeleton } from "../brand-skeleton";
 import { fileSize, maxAttachmentBytes } from "@/lib/chat/chat-attachments";
 import { listUploads } from "@/lib/server/agent/uploads";
@@ -25,11 +27,6 @@ function fileType(name: string) {
   return /\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toUpperCase() ?? "File";
 }
 
-/** "screens/about-desktop.png" reads "About desktop". */
-function fileLabel(path: string) {
-  return assetLabel((path.split("/").at(-1) ?? path).replace(/\.[a-z0-9]{1,8}$/i, ""));
-}
-
 export default function BrandAssetsPage() {
   return <Suspense fallback={<BrandSkeleton tab="assets" label="Loading the brand’s assets…" />}><Assets /></Suspense>;
 }
@@ -39,18 +36,19 @@ async function Assets() {
   if (!brand) return <BrandMissing error={error} />;
   // An agent built before onboarding files has no such list: the page shows what there is.
   const [uploads] = await Promise.allSettled([listUploads()]);
-  const palette = Object.entries(brand.palette).filter(([, hex]) => /^#[0-9a-f]{6}$/i.test(hex));
+  const colors = brandColors(brand.palette);
   const items: BrandAssetItem[] = [];
-  if (palette.length) items.push({
+  if (colors.length) items.push({
     key: "palette", show: "colours", badge: "Colours", name: "Brand colours",
-    meta: palette.length === 1 ? "1 colour" : `${palette.length} colours`,
-    swatches: palette.map(([name, hex]) => ({ name: assetLabel(name), hex })),
+    meta: colors.length === 1 ? "1 colour" : `${colors.length} colours`, colors,
   });
   for (const [category, show, badge, fit] of categories) {
     for (const card of brandAssetCards(brand, category)) {
-      const name = card.label ? assetLabel(card.label) : fileLabel(card.file);
+      const type = fileType(card.file);
       items.push({
-        key: category + card.key, show, badge, name, meta: fileType(card.file), url: card.url, kind: card.kind,
+        key: category + card.key, show, badge, name: assetName(card), meta: type, kind: card.kind,
+        // A file of icons draws nothing by itself: its preview shows the icons in it.
+        url: card.url && type === "SVG" ? card.url + "?preview=1" : card.url,
         download: card.download, fit, dark: show === "logos" && forDark.test(card.label || card.file) || undefined,
       });
     }

@@ -93,16 +93,13 @@ export const agents = {
 } satisfies Record<string, Art>;
 export type AgentName = keyof typeof agents;
 
-/**
- * The chat apps people talk to OMA through, as the Channels map draws them: each app's mark in its colour (`on`), and
- * in grey while it isn't connected (`off`).
- */
+/** The chat apps people talk to OMA through, as the Messaging map draws them: each app's mark in its colour. */
 export const messagingMarks = {
-  whatsapp: { on: art("/design-system/channels/whatsapp.svg", "figma:1369:7244", true), off: art("/design-system/channels/whatsapp-off.svg", "figma:1369:7248", true) },
-  telegram: { on: art("/design-system/channels/telegram.svg", "figma:1369:7252", true), off: art("/design-system/channels/telegram-off.svg", "figma:1369:7256", true) },
-  discord: { on: art("/design-system/channels/discord.svg", "figma:1369:7260", true), off: art("/design-system/channels/discord-off.svg", "figma:1369:7264", true) },
-  slack: { on: art("/design-system/channels/slack.svg", "figma:1369:7268", true), off: art("/design-system/channels/slack-off.svg", "figma:1369:7278", true) },
-} satisfies Record<string, { on: Art; off: Art }>;
+  whatsapp: art("/design-system/channels/whatsapp.svg", "figma:1369:7244", true),
+  telegram: art("/design-system/channels/telegram.svg", "figma:1369:7252", true),
+  discord: art("/design-system/channels/discord.svg", "figma:1369:7260", true),
+  slack: art("/design-system/channels/slack.svg", "figma:1369:7268", true),
+} satisfies Record<string, Art>;
 export type MessagingApp = keyof typeof messagingMarks;
 
 /** Channel marks, keyed by lowercase platform name. */

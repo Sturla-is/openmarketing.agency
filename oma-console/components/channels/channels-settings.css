@@ -10,17 +10,16 @@
   --chn-faint: #9aa3aa;
   --chn-edge: #ece9e4;
   --chn-well: #f4f2ee;
-  --chn-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
   --chn-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
 }
 
 .chn-connect { position: relative; flex: none; }
 .chn-connect-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 0;
-  border-radius: 8px; background: var(--chn-ink-button); box-shadow: var(--chn-bevel); color: #fff; font: inherit;
+  border-radius: 8px; background: var(--ds-button-ink); box-shadow: var(--ds-button-bevel); color: #fff; font: inherit;
   font-size: 16px; font-weight: 500; line-height: 22.2px; white-space: nowrap; cursor: pointer;
 }
-.chn-connect-button:hover:not(:disabled) { filter: brightness(1.15); }
+.chn-connect-button:hover:not(:disabled) { background: var(--ds-button-ink-hover); }
 .chn-connect-button:disabled { cursor: default; opacity: 0.6; }
 .chn-menu {
   position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 2px;
@@ -71,8 +70,8 @@
 .chn-problem { padding: 10px 12px; border-radius: 12px; background: #fde4dd; color: #8f2f16; }
 
 /* The map: the design's 815 × 430 grid of tiles, centred, with 40px under it. */
-.chn-map-frame { container-type: inline-size; display: flex; justify-content: center; height: 470px; }
-.chn-map { position: relative; flex: none; width: 815px; height: 430px; }
+.chn-map-frame { container-type: inline-size; display: flex; justify-content: center; }
+.chn-map { position: relative; flex: none; width: 815px; height: 430px; margin-bottom: 40px; }
 .chn-glow {
   position: absolute; top: 118px; left: 197.5px; width: 420px; height: 300px; border-radius: 50%;
   background: radial-gradient(closest-side, #fbedb88c, #fbedb800);
@@ -94,7 +93,7 @@
 /* A channel's tile, and the card it shows while hovered or focused. */
 .chn-slot { position: absolute; width: 64px; height: 64px; }
 .chn-slot:hover, .chn-slot:focus-within { z-index: 5; }
-.chn-tile { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 18px; background: none; cursor: pointer; }
+.chn-tile { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 18px; background: none; font: inherit; cursor: pointer; }
 .chn-tile:focus-visible { outline: 2px solid #276392; outline-offset: 4px; }
 .chn-face {
   position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
@@ -109,15 +108,28 @@
 .chn-face .chn-mark { width: 26px; height: 26px; }
 .chn-slot[data-channel="slack"] .chn-face .chn-mark { width: 24px; height: 24px; }
 .chn-badge { position: absolute; top: -3px; right: -3px; }
+/* Its name and what it needs, in the place under the tile. They belong to the tile's button, so choosing them opens the app too. */
+.chn-under {
+  position: absolute; top: calc(100% + 6px); left: -14px; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px;
+  color: var(--chn-ink); font-family: inherit; font-size: 13px; line-height: 17px; text-align: center;
+}
+.chn-under > :first-child {
+  display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.chn-under > span:first-child { color: var(--chn-muted); font-weight: 500; }
+.chn-under em {
+  box-sizing: border-box; padding: 4px 9px; border-radius: 8px; background: #efede9; color: var(--chn-body); font-size: 12px;
+  font-style: normal; font-weight: 500; line-height: 16px; white-space: nowrap; transition: background-color 0.18s ease;
+}
+.chn-under em[data-tone="press"] { background: #fff; box-shadow: inset 0 0 0 1px #e2ded7, 0 1px 2px #1a1a2114; color: var(--chn-ink); }
+.chn-slot:is(:hover, :focus-within) .chn-under em[data-tone="press"] { background: var(--chn-well); }
+.chn-under em[data-tone="good"] { background: #e6f4ea; color: #2f7d47; }
+.chn-under em[data-tone="warn"] { background: #fbf1da; color: #9a6a12; }
+.chn-under[data-side] { top: 50%; left: calc(100% + 10px); align-items: flex-start; width: 68px; text-align: left; transform: translateY(-50%); }
 .chn-slot:is(:hover, :focus-within) .chn-face {
   top: -5px; left: -3px; width: 70px; height: 70px; filter: drop-shadow(0 8px 10px #141a1f24);
 }
 .chn-slot[data-on="false"]:is(:hover, :focus-within) .chn-face { border: 1.5px solid #d9d4cc; background: #fff; }
-/* A grey mark turns into the app's colours while its tile is hovered. */
-.chn-face .chn-mark[data-on="true"], .chn-slot[data-on="true"] .chn-face .chn-mark[data-on="false"],
-.chn-slot[data-on="false"]:is(:hover, :focus-within) .chn-face .chn-mark[data-on="false"] { display: none; }
-.chn-slot[data-on="false"]:is(:hover, :focus-within) .chn-face .chn-mark[data-on="true"] { display: block; }
-.chn-slot[data-on="true"] .chn-face .chn-mark[data-on="true"] { display: block; }
 
 .chn-card-pop {
   position: absolute; bottom: calc(100% + 16px); left: -84px; box-sizing: border-box; display: flex; flex-direction: column;
@@ -152,7 +164,6 @@
 .chn-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .chn-legend i { width: 8px; height: 8px; border-radius: 50%; background: #c9cdd1; }
 .chn-legend i[data-on="true"] { background: #3f9a5c; }
-.chn-legend small { color: var(--chn-faint); font-size: 12.5px; }
 
 /* The connect dialog: a white card over a navy veil, centred on the page beside the chat. */
 .chn-scrim { position: fixed; inset: 0; z-index: 60; background: #14232e47; animation: ds-fade 0.2s ease both; }
@@ -304,17 +315,27 @@
 .channel-guide-help p { margin: 0; }
 .channel-guide-help p + p { margin-top: 8px; }
 
-/* Narrow columns: the map shrinks as a whole, and the dialog and its QR code stack. */
-@container (max-width: 640px) { .chn-map { zoom: 0.78; } .chn-map-frame { height: 367px; } }
-@container (max-width: 460px) { .chn-map { zoom: 0.62; } .chn-map-frame { height: 292px; } }
+/* Narrow columns: the map shrinks as a whole, its names stay readable, and the dialog and its QR code stack. */
+@container (max-width: 640px) {
+  .chn-map { zoom: 0.78; }
+  .chn-under { font-size: 16px; line-height: 20px; }
+  .chn-under em { padding: 5px 9px; font-size: 15px; line-height: 19px; }
+}
+@container (max-width: 460px) {
+  .chn-map { zoom: 0.72; }
+  .chn-under { font-size: 17.5px; line-height: 21px; }
+  .chn-under em { padding: 5px 6px; font-size: 16px; line-height: 20px; }
+}
+/* The smallest phones, and a phone with so many services that they reach the map's outer places. */
+@container (max-width: 290px) { .chn-map { zoom: 0.62; } .chn-under { font-size: 18.5px; } }
+@container (max-width: 460px) { .chn-map[data-wide] { zoom: 0.62; } }
 @media (max-width: 700px) {
   .chn-card { padding: 18px 16px 20px; }
   .chn-card-top { flex-wrap: wrap; }
   .chn-dialog { left: 50%; width: calc(100% - 24px); padding: 20px 18px; }
   .chn-link { flex-direction: column; }
-  .chn-legend small { flex-basis: 100%; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chn-face, .chn-card-pop, .chn-slot:is(:hover, :focus-within) .chn-card-pop { transition: none; }
+  .chn-face, .chn-under em, .chn-card-pop, .chn-slot:is(:hover, :focus-within) .chn-card-pop { transition: none; }
   .chn-scrim, .chn-toast, .chn-status .chn-spinner { animation: none; }
 }

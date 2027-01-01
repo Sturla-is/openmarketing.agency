@@ -15,8 +15,9 @@ import {
   analyticsDateRange, lastUpdateNotice, legacyAnalyticsQueryTool, observationQueryTool,
   type AnalyticsCollectorStatus, type AnalyticsView, type ObservationQueryResult,
 } from "@/lib/results/analytics";
-import { AnalyticsTooltips, analyticsLibrary } from "@/lib/results/analytics-library";
+import { AnalyticsTooltips, analyticsLibrary, NumbersStart } from "@/lib/results/analytics-library";
 import { analyticsTheme } from "@/lib/results/analytics-theme";
+import { inOwnWords, type CampaignOutput } from "@/lib/results/campaign-output";
 import { firstDashboardStep } from "@/lib/results/first-dashboard";
 
 const noTooltips: Record<string, string> = {};
@@ -42,7 +43,13 @@ async function requestAnalytics<T>(path: string, options?: RequestInit): Promise
   return result;
 }
 
-export function WorkspaceAnalytics({ id }: { id: string }) {
+export function WorkspaceAnalytics({ id, makes, numbersStart }: {
+  id: string;
+  /** What the campaign puts out, which names its pages in the owner's words. */
+  makes: CampaignOutput;
+  /** When the numbers start, in one sentence, while nothing the campaign makes is out yet. */
+  numbersStart?: string;
+}) {
   const say = usePlainWords();
   const path = `/api/workspace/analytics/campaigns/${id}`;
   const [view, setView] = useState<AnalyticsView>();
@@ -54,9 +61,7 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
   const [observations, setObservations] = useState<number>();
   const [autoStarted, setAutoStarted] = useState(false);
   // The collector toolbar lives inside the OpenUI renderer (it needs its query state) but shows in the page header.
-  const [metaSlot, setMetaSlot] = useState<HTMLElement | null>(null);
-  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
-  const headerSlots = useMemo(() => ({ meta: metaSlot, actions: actionsSlot }), [metaSlot, actionsSlot]);
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (submitting) return;
@@ -126,6 +131,7 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
   }, [firstStep]);
 
   const report = view?.report;
+  const dashboard = useMemo(() => report && inOwnWords({ source: report.source, tooltips: report.tooltips }, makes), [report, makes]);
   const busy = submitting || Boolean(view?.generating);
   const generateButton = view && (
     <Cushion type="button" tone={report ? "white" : "navy"} size={report ? "xs" : "control"} disabled={busy} onClick={generate}>
@@ -140,18 +146,10 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
       <header className="analytics-header">
         <h2 id="analytics-heading" className="results-part-title">What it changed</h2>
         <div className="analytics-actions">
-          <span ref={setActionsSlot} className="analytics-slot" />
+          <span ref={setToolbarSlot} className="analytics-slot" />
         </div>
       </header>
-      <p className="analytics-meta">
-        <span className="analytics-meta-item">Results from the numbers OMA saved</span>
-        <span ref={setMetaSlot} className="analytics-slot" />
-        {report && (
-          <span className="analytics-meta-item">
-            Layout generated <Ago at={report.generatedAt} />
-          </span>
-        )}
-      </p>
+      <p className="analytics-meta">Results from the numbers OMA saved</p>
 
       {readError && (
         <div className="analytics-feedback" role="alert">
@@ -160,7 +158,7 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
         </div>
       )}
       {actionError && <p className="ds-warn" data-tone="bad" role="alert">{actionError}</p>}
-      <CampaignMonitoringPlan id={id} dashboardGeneratedAt={report?.generatedAt} onPlan={setPlan} />
+      <CampaignMonitoringPlan id={id} makes={makes} dashboardGeneratedAt={report?.generatedAt} onPlan={setPlan} />
       {(!view || firstStep === "check") && !readError && <DashboardSkeleton label="Loading analytics…" />}
       {busy && <p className="analytics-notice analytics-banner" role="status">{say("oma-agent is generating your dashboard. You can return to this tab when it’s ready.")}</p>}
 
@@ -179,17 +177,19 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
           {say("oma-agent’s drafts didn’t pass validation, so this dashboard was designed by the console from your campaign’s measurements. Regenerate to ask the agent again; details are under Generation details.")}
         </p>
       )}
-      {report && (
+      {report && dashboard && (
         <>
           <OpenUIAnalytics
             key={report.generatedAt}
-            source={report.dataSource === "observations" ? report.source : observationDashboard}
+            source={report.dataSource === "observations" ? dashboard.source : observationDashboard}
             path={path}
+            makes={makes}
             collectorPath={`/api/campaigns/${id}/analytics`}
-            headerSlots={headerSlots}
-            tooltips={report.dataSource === "observations" ? report.tooltips : undefined}
+            toolbarSlot={toolbarSlot}
+            tooltips={report.dataSource === "observations" ? dashboard.tooltips : undefined}
+            numbersStart={numbersStart}
           />
-          {report.dataSource !== "observations" && <OpenUIAnalytics source={report.source} path={path} />}
+          {report.dataSource !== "observations" && <OpenUIAnalytics source={dashboard.source} path={path} makes={makes} />}
         </>
       )}
 
@@ -200,10 +200,9 @@ export function WorkspaceAnalytics({ id }: { id: string }) {
   );
 }
 
-type HeaderSlots = { meta: HTMLElement | null; actions: HTMLElement | null };
-
-function OpenUIAnalytics({ source, path, collectorPath, headerSlots, tooltips }: {
-  source: string; path: string; collectorPath?: string; headerSlots?: HeaderSlots; tooltips?: Record<string, string>;
+function OpenUIAnalytics({ source, path, makes, collectorPath, toolbarSlot, tooltips, numbersStart }: {
+  source: string; path: string; makes: CampaignOutput; collectorPath?: string; toolbarSlot?: HTMLElement | null;
+  tooltips?: Record<string, string>; numbersStart?: string;
 }) {
   const [lastCollectedAt, setLastCollectedAt] = useState<string | null>(null);
   // The saved records are bookkeeping, not results: they fold away under the dashboard rather than sit in it.
@@ -214,27 +213,29 @@ function OpenUIAnalytics({ source, path, collectorPath, headerSlots, tooltips }:
       const params = new URLSearchParams({ dateRange: range });
       if (collectorPath) {
         params.set("source", "observations");
-        const data = await requestAnalytics<ObservationQueryResult>(path + "?" + params);
+        const data = inOwnWords(await requestAnalytics<ObservationQueryResult>(path + "?" + params), makes);
         setLastCollectedAt(data.lastCollectedAt);
         setRecords(data.observations);
         return data;
       }
       return requestAnalytics(path + "?" + params);
     },
-  }), [path, collectorPath]);
+  }), [path, makes, collectorPath]);
 
   return (
     <ThemeProvider lightTheme={analyticsTheme}>
       <AnalyticsTooltips.Provider value={tooltips ?? noTooltips}>
         <Renderer response={source} library={analyticsLibrary} toolProvider={tools} publishObservability={false}>
-          {collectorPath && headerSlots && <DashboardToolbar path={collectorPath} lastCollectedAt={lastCollectedAt} slots={headerSlots} />}
+          {collectorPath && <DashboardToolbar path={collectorPath} lastCollectedAt={lastCollectedAt} slot={toolbarSlot} />}
           <Renderer.QueryError>
             <div className="analytics-feedback" role="alert">
               <p className="ds-problem">Couldn’t load the dashboard data.</p>
               <Renderer.Retry className="ds-cushion" data-tone="white" data-size="xs">Try again</Renderer.Retry>
             </div>
           </Renderer.QueryError>
-          <Renderer.Content className="analytics-canvas" />
+          <NumbersStart.Provider value={numbersStart}>
+            <Renderer.Content className="analytics-canvas" />
+          </NumbersStart.Provider>
         </Renderer>
         {collectorPath && records && <SavedRecords records={records} />}
       </AnalyticsTooltips.Provider>
@@ -242,7 +243,7 @@ function OpenUIAnalytics({ source, path, collectorPath, headerSlots, tooltips }:
   );
 }
 
-function DashboardToolbar({ path, lastCollectedAt, slots }: { path: string; lastCollectedAt: string | null; slots: HeaderSlots }) {
+function DashboardToolbar({ path, lastCollectedAt, slot }: { path: string; lastCollectedAt: string | null; slot?: HTMLElement | null }) {
   const { retry, isLoading } = useRendererQuery();
   const reloadData = useEffectEvent(() => retry());
   const wasActive = useRef(false);
@@ -284,14 +285,10 @@ function DashboardToolbar({ path, lastCollectedAt, slots }: { path: string; last
     setQueueing(true);
     setRefreshError("");
     try {
-      const result = await requestAnalytics<Omit<AnalyticsCollectorStatus, "last_successful_refresh_at"> & {
-        last_successful_refresh_at?: string | null;
-      }>(path + "/refresh", { method: "POST" });
+      const result = await requestAnalytics<AnalyticsCollectorStatus>(path + "/refresh", { method: "POST" });
       // Set even when the refresh already finished, so the next status check reloads the data.
       wasActive.current = true;
-      setStatus((previous) => ({
-        ...result, last_successful_refresh_at: result.last_successful_refresh_at ?? previous?.last_successful_refresh_at ?? null,
-      }));
+      setStatus(result);
     } catch (error) {
       setRefreshError(error instanceof Error ? error.message : "Couldn’t queue an analytics refresh.");
     } finally {
@@ -305,13 +302,7 @@ function DashboardToolbar({ path, lastCollectedAt, slots }: { path: string; last
 
   return (
     <>
-      {slots.meta && status?.last_successful_refresh_at && createPortal(
-        <span className="analytics-meta-item">
-          Last refresh <Ago at={status.last_successful_refresh_at} />
-        </span>,
-        slots.meta,
-      )}
-      {slots.actions && createPortal(
+      {slot && createPortal(
         <>
           <span className="analytics-status" data-tone={tone}>
             <span className="analytics-status-dot" aria-hidden="true" />
@@ -327,7 +318,7 @@ function DashboardToolbar({ path, lastCollectedAt, slots }: { path: string; last
             {(active || queueing) && <RefreshCw size={13} strokeWidth={2.4} aria-hidden="true" className="analytics-spin" />}Refresh data
           </button>
         </>,
-        slots.actions,
+        slot,
       )}
       {statusError && <p className="ds-problem" role="alert">{statusError}</p>}
       {refreshError && <p className="ds-problem" role="alert">{refreshError}</p>}

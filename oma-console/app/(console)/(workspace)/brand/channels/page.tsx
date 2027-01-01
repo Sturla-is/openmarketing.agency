@@ -1,7 +1,7 @@
 /**
- * Brand · Channels: the brand's website, the channels OMA couldn't confirm (with a way to add their address), the
- * ones it didn't find, and the launch and selling sites it looked at. "Add" hands the channel to the chat beside the
- * page, where the owner pastes the address.
+ * Brand · Links: the brand's website and its pages elsewhere, the ones OMA couldn't confirm or find (with a way to add
+ * their address), and the launch and selling sites it looked at. "Add address" hands the page to the chat beside this
+ * one, where the owner pastes the address.
  */
 
 import { Suspense } from "react";
@@ -10,19 +10,17 @@ import { ArrowRight, ArrowUpRight, Globe } from "lucide-react";
 import { ChannelMark } from "@/components/design-system";
 import { BrandSkeleton } from "../brand-skeleton";
 import { brandWebsite } from "@/lib/brand/brand-profile";
+import { missingWords, sortPages, waitingWords, type BrandPage } from "@/lib/brand/missing-pages";
 import { platformName } from "@/lib/onboarding/onboarding-findings";
-import type { SavedBrand } from "@/lib/server/agent/agent-workspace";
 import { BrandFrame, BrandMissing, CardHead, loadBrandPage } from "../brand-page";
 import { AskToAdd } from "../brand-scope";
 import "../brand.css";
 
-export const metadata = { title: "Brand channels" };
+export const metadata = { title: "Brand links" };
 
-export default function BrandChannelsPage() {
-  return <Suspense fallback={<BrandSkeleton tab="channels" label="Loading the brand’s channels…" />}><Channels /></Suspense>;
+export default function BrandLinksPage() {
+  return <Suspense fallback={<BrandSkeleton tab="channels" label="Loading the brand’s links…" />}><Links /></Suspense>;
 }
-
-type Discovery = NonNullable<SavedBrand["channels"]>[number];
 
 function publicUrl(value: string) {
   const url = URL.parse(value);
@@ -31,12 +29,12 @@ function publicUrl(value: string) {
 
 const hostOf = (url: URL) => url.hostname.replace(/^www\./, "") + url.pathname.replace(/\/+$/, "");
 
-/** A channel's mark in its warm tile. */
+/** A page's mark in its warm tile. */
 function Mark({ name, size }: { name: string; size: number }) {
   return <span className="bp-ch-mark" data-size={size} aria-hidden="true"><ChannelMark name={name} size={20} /></span>;
 }
 
-function Verified({ items }: { items: Discovery[] }) {
+function Verified({ items }: { items: BrandPage[] }) {
   return items.map(({ label, url }) => {
     const address = publicUrl(url);
     return (
@@ -50,11 +48,15 @@ function Verified({ items }: { items: Discovery[] }) {
   });
 }
 
-function Unconfirmed({ items }: { items: Discovery[] }) {
+/** Pages with an address nobody confirmed: only the owner can say whether they are the brand's. */
+function Unconfirmed({ items }: { items: BrandPage[] }) {
   if (!items.length) return null;
+  const [title, sub] = items.length === 1
+    ? ["Is this yours?", "We found an address but couldn’t confirm it. Add the right one and OMA can use it."]
+    : ["Are these yours?", "We found these addresses but couldn’t confirm them. Add the right ones and OMA can use them."];
   return (
     <section className="bp-card" aria-labelledby="bp-check">
-      <CardHead id="bp-check" title="Are these yours?" sub="OMA couldn’t confirm them. Add the address and it can use them." />
+      <CardHead id="bp-check" title={title} sub={sub} />
       <ul className="bp-check">
         {items.map(({ label, url }) => {
           const address = publicUrl(url);
@@ -62,10 +64,10 @@ function Unconfirmed({ items }: { items: Discovery[] }) {
             <li key={label + url}>
               <div className="bp-check-top">
                 <Mark name={label} size={36} />
-                <span><b>{platformName(label)}</b><small>{address ? hostOf(address) : "Not checked yet"}</small></span>
+                <span><b>{platformName(label)}</b>{address && <small>{hostOf(address)}</small>}</span>
               </div>
               <div className="bp-check-foot">
-                <span className="bp-tag" data-tone="warn">Unchecked</span>
+                <span className="bp-tag" data-tone="warn">Not confirmed</span>
                 <AskToAdd channel={platformName(label)} className="bp-soft">Add address</AskToAdd>
               </div>
             </li>
@@ -76,17 +78,17 @@ function Unconfirmed({ items }: { items: Discovery[] }) {
   );
 }
 
-function AddGrid({ id, title, sub, items, total }: { id: string; title: string; sub: string; items: Discovery[]; total: number }) {
+function AddGrid({ id, title, sub, items, total }: { id: string; title: string; sub: string; items: BrandPage[]; total?: number }) {
   if (!items.length) return null;
   return (
     <section className="bp-card" aria-labelledby={id}>
-      <CardHead id={id} title={title} sub={sub}><span className="bp-tag">{items.length} of {total}</span></CardHead>
+      <CardHead id={id} title={title} sub={sub}>{total && <span className="bp-tag">{items.length} of {total}</span>}</CardHead>
       <ul className="bp-add">
         {items.map(({ label }, index) => (
           <li key={label + index}>
             <Mark name={label} size={32} />
             <span>{platformName(label)}</span>
-            <AskToAdd channel={platformName(label)} className="bp-go">Add<ArrowRight size={14} strokeWidth={2} aria-hidden="true" /></AskToAdd>
+            <AskToAdd channel={platformName(label)} className="bp-go">Add address<ArrowRight size={14} strokeWidth={2} aria-hidden="true" /></AskToAdd>
           </li>
         ))}
       </ul>
@@ -94,14 +96,19 @@ function AddGrid({ id, title, sub, items, total }: { id: string; title: string; 
   );
 }
 
-async function Channels() {
+/** What the owner can do about pages without an address. */
+const nextStep = (pages: BrandPage[]) => pages.length === 1
+  ? "Have one? Add its address. If not, there’s nothing to do." : "Have one of these? Add its address. If not, there’s nothing to do.";
+
+async function Links() {
   const { brand, campaigns, error } = await loadBrandPage();
   if (!brand) return <BrandMissing error={error} />;
-  const channels = brand.channels ?? [];
   const launches = brand.launches ?? [];
   const site = brandWebsite(brand);
-  const verified = channels.filter(({ status }) => status === "verified");
-  // The website heads the page; a verified channel list that already names it doesn't repeat it.
+  const { verified, unconfirmed, missing, waiting } = sortPages(brand.channels ?? []);
+  const listings = sortPages(launches);
+  const unlisted = [...listings.missing, ...listings.waiting];
+  // The website heads the page; a list of verified pages that already names it doesn't repeat it.
   const listsSite = site && verified.some(({ url }) => publicUrl(url)?.hostname.replace(/^www\./, "") === site.host);
   return (
     <BrandFrame tab="channels" brand={brand} campaigns={campaigns}>
@@ -113,13 +120,13 @@ async function Channels() {
         </section>
       )}
       <Verified items={verified} />
-      <Unconfirmed items={channels.filter(({ status }) => status === "not_checked")} />
-      <AddGrid id="bp-missing" title="Not found yet" sub="Have one of these? Add it. Otherwise OMA leaves it alone."
-        items={channels.filter(({ status }) => status === "not_found")} total={channels.length} />
-      <AddGrid id="bp-launch" title="Launch and selling sites" sub="OMA looked for listings here and found none."
-        items={launches.filter(({ status }) => status !== "verified")} total={launches.length} />
-      {launches.some(({ status }) => status === "verified") && <Verified items={launches.filter(({ status }) => status === "verified")} />}
-      {!channels.length && !launches.length && !site && <p className="bp-empty">No channels or launches saved yet.</p>}
+      <Unconfirmed items={[...unconfirmed, ...listings.unconfirmed]} />
+      <AddGrid id="bp-missing" title={missingWords(missing)} sub={nextStep(missing)} items={missing} />
+      <AddGrid id="bp-waiting" title={waitingWords(waiting)} sub={nextStep(waiting)} items={waiting} />
+      <AddGrid id="bp-launch" title="Launch and selling sites" items={unlisted} total={launches.length}
+        sub={listings.waiting.length ? "We haven’t looked for listings here yet." : "We looked for listings here and found none."} />
+      <Verified items={listings.verified} />
+      {!brand.channels?.length && !launches.length && !site && <p className="bp-empty">No links saved yet.</p>}
     </BrandFrame>
   );
 }

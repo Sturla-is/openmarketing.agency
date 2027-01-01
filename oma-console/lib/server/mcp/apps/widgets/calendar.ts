@@ -15,7 +15,7 @@ export const calendarWidget: WidgetSource = {
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .cal-page {
   --cal-gutter: 63px;
-  --cal-ink-button: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
+  --cal-bevel: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47;
   display: flex; flex-direction: column; min-width: 0; color: #191919; font-family: var(--font-sans);
 }
 .cal-page [data-tint="mint"] { --harbor-row: #dcf1e1; --harbor-dot: #7dbe8e; --harbor-ink: #2f6e43; }
@@ -259,9 +259,9 @@ export const calendarWidget: WidgetSource = {
 .cal-pop-ask input::placeholder { color: #75726a; }
 .cal-page .cal-pop-ask button {
   display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px;
-  background: var(--cal-ink-button); color: #fff; box-shadow: 0 3px 8px #1f334038; cursor: pointer;
+  background: #000; color: #fff; box-shadow: var(--cal-bevel); cursor: pointer;
 }
-.cal-page .cal-pop-ask button:hover:not(:disabled) { background: var(--cal-ink-button); filter: brightness(1.15); }
+.cal-page .cal-pop-ask button:hover:not(:disabled) { background: #262422; }
 .cal-pop-ask button svg { width: 14px; height: 14px; }
 .cal-pop-knows { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px dashed #cfccc5; border-radius: 12px; background: #f6f5f2; }
 .cal-pop-knows b { color: #66666b; font-size: 10px; font-weight: 700; line-height: normal; }
@@ -294,8 +294,8 @@ export const calendarWidget: WidgetSource = {
 }
 .cal-btn svg { flex: none; width: 14px; height: 14px; }
 .cal-page button.cal-btn:hover:not(:disabled) { background: #f6f5f2; }
-.cal-page button.cal-btn[data-tone="ink"] { border: 0; background: var(--cal-ink-button); color: #fff; box-shadow: 0 3px 8px #1f334038; }
-.cal-page button.cal-btn[data-tone="ink"]:hover:not(:disabled) { background: var(--cal-ink-button); filter: brightness(1.15); }
+.cal-page button.cal-btn[data-tone="ink"] { border: 0; background: #000; color: #fff; box-shadow: var(--cal-bevel); }
+.cal-page button.cal-btn[data-tone="ink"]:hover:not(:disabled) { background: #262422; }
 .cal-page button.cal-btn:disabled { cursor: default; opacity: 0.5; }
 
 /* A chat's column is narrower than the Console's page: tighter cards, so a day still shows its campaign, words and status. */
@@ -363,19 +363,23 @@ export const calendarWidget: WidgetSource = {
       }));
   }
 
-  // ---- Platform tiles and the planning dot: the Console's own files (public/design-system/calendar/), loaded from its
+  // ---- Platform tiles, logos and the planning dot: the Console's own files (public/design-system/), loaded from its
   // address. Without OMA_APP_URL, or when a picture can't load, the card shows without it.
   var TILE_OF = { x: "x", twitter: "x", linkedin: "linkedin", instagram: "instagram", tiktok: "tiktok", email: "email", listmonk: "email" };
+  // Platforms without a tile that the Console has a logo for (the logos in components/design-system/art.ts).
+  var LOGOS = ["youtube", "github", "discord", "reddit", "ghost", "wordpress", "webflow", "whatsapp", "telegram", "slack"];
   function picture(file, size, cls) {
-    var src = O.consoleLink("/design-system/calendar/" + file);
+    var src = O.consoleLink("/design-system/" + file);
     return src ? h("img", { class: cls || null, src: src, alt: "", width: size, height: size, "aria-hidden": "true",
       onError: function (event) { event.target.remove(); } }) : null;
   }
   function tile(item, size) {
-    var key = TILE_OF[str(item.platform).toLowerCase()] || (item.kind === "pull-request" ? "docs" : "web");
-    return picture(key + ".svg", size, "cal-tile");
+    var platform = str(item.platform).toLowerCase();
+    var key = TILE_OF[platform] || (item.kind === "pull-request" ? "docs" : "");
+    var logo = !key && LOGOS.indexOf(platform) >= 0;
+    return picture(logo ? "logos/" + platform + ".svg" : "calendar/" + (key || "web") + ".svg", size, "cal-tile");
   }
-  function planningDot(size, cls) { return picture("planning-dot.webp", size, cls); }
+  function planningDot(size, cls) { return picture("calendar/planning-dot.webp", size, cls); }
 
   // ---- What a card is (calendar-board.ts, campaign-look.ts, campaign-tone.ts, platform-look.ts).
   var LABELS = { blocker: "Blocker", approval: "Needs approval", published: "Published", planning: "Planning", scheduled: "Scheduled" };
@@ -824,7 +828,7 @@ export const calendarWidget: WidgetSource = {
       h("header", { class: "cal-head" }, [
         h("div", {}, [
           h("h1", {}, [icon("railCalendar"), "Calendar"]),
-          h("p", { text: "Every Plan OMA will post, publish or send, on the day it goes live." })
+          h("p", { text: "Everything OMA will post, publish or send, on the day it goes live." })
         ]),
         h("nav", { class: "cal-week", "aria-label": "Pick a week" }, [
           h("div", { class: "cal-mini-head" }, [

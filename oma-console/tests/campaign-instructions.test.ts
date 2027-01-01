@@ -276,7 +276,8 @@ function load<T>(t: TestContext, path: string): T {
 test("the tab says the team lead gets the text as written, shows the version in effect and the history", (t) => {
   const { CampaignInstructions } = load<typeof import("../components/campaigns/campaign-instructions")>(t, "../components/campaigns/campaign-instructions.tsx");
 
-  const html = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", instructions: saved, team: [
+  const rules = ["Never mention pricing.", "Don’t name competitors."];
+  const html = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", instructions: saved, rules, team: [
     { name: "Team lead", role: "lead", lead: true }, { name: "Scout", role: "scout", lead: false },
     { name: "Social writer", role: "writer", lead: false }, { name: "Analyst", role: "analyst", lead: false },
   ] }));
@@ -285,7 +286,11 @@ test("the tab says the team lead gets the text as written, shows the version in 
   assert.match(html, /22 \/ 4,000<\/p>/);
   assert.match(html, /Tell OMA how you want this campaign run\. These win over the playbook’s rules\./);
   assert.doesNotMatch(html, /every agent/);
-  assert.match(html, /The team lead reads this first, then updates Scout, Social writer and Analyst\./);
+  // Setup's ready-made rules, above the box; the one its text holds already shows as added.
+  assert.match(html, /<div class="ins-starters"[^]*<button type="button" aria-pressed="true">Never mention pricing\.<\/button><button type="button" aria-pressed="false">Don’t name competitors\.<\/button><\/div><div class="ins-field">/);
+  // Who reads it, without the whole team's names: those show on their faces.
+  assert.match(html, /<p>The team lead reads this first, then tells the team\.<\/p>/);
+  assert.match(html, /<img [^>]*alt="" title="Social writer"\/>/);
   assert.match(html, /data-state="connected"><i aria-hidden="true"><\/i>Version 3 in effect/);
   assert.match(html, /<b>Team lead’s note<\/b>Told the writer to keep prices out of posts\./);
   assert.match(html, /Don’t put passwords, API keys or other secrets here/);
@@ -304,18 +309,19 @@ test("the tab says the team lead gets the text as written, shows the version in 
   assert.equal([...html.matchAll(/class="ins-toggle" aria-expanded="false"/g)].length, 4);
   assert.doesNotMatch(html, /ins-diff/);
 
-  const draft = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", instructions: {
+  const draft = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", rules, instructions: {
     ...saved, started: false, current: 1, versions: [version({ version: 1, state: "pending", canUndo: true })] } }));
   assert.match(draft, /Applied when the campaign starts/);
   assert.match(draft, /data-tone="idle">Applies at start</);
 
-  const fresh = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo",
+  const fresh = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", rules,
     instructions: { ...saved, text: "", savedAt: null, current: null, versions: [] } }));
   assert.doesNotMatch(fresh, /set-status/);
   assert.match(fresh, /Nothing saved yet\. Each save becomes a version you can open later\./);
 
-  const failed = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", error: "Update oma-agent to write campaign instructions." }));
+  const failed = renderToStaticMarkup(createElement(CampaignInstructions, { campaignId: "demo", rules, error: "Update oma-agent to write campaign instructions." }));
   assert.match(failed, /role="alert">Update oma-agent to write campaign instructions\./);
+  assert.doesNotMatch(failed, /ins-starters/, "no box to add them to");
 });
 
 test("a version's changes show the owner's text and each teammate's, marked without relying on colour", (t) => {

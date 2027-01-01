@@ -28,6 +28,14 @@ export function groupLine({ needed, rows }: Pick<ToolGroup, "needed" | "rows">, 
   return several ? "Connect one or more. You can skip the rest." : "Connect it for this campaign.";
 }
 
+/**
+ * Whether a group is just one optional tool under its own name, which the agent makes of a tool nobody has to connect
+ * (`_own_group` in setup_questions.py), such as Umami. There is nothing to choose in it, so its tool is listed with the others.
+ */
+export function ownGroup({ name, needed, rows }: Pick<ToolGroup, "name" | "needed" | "rows">) {
+  return needed === "none" && rows.length === 1 && rows[0].name === name;
+}
+
 /** The tools that stand on their own. One that names a group nobody described does too, so it is never overlooked. */
 export function ungroupedTools(status: Status) {
   const grouped = new Set(toolGroups(status).flatMap(({ rows }) => rows.map(({ id }) => id)));

@@ -13,6 +13,7 @@ import { CampaignJobEditor } from "./campaign-job-editor";
 import { KanbanBody } from "./kanban-body";
 import type { CampaignKanbanStatus } from "@/lib/server/agent/agent-workspace";
 import { taskGroup, taskGroups, type TaskGroup } from "@/lib/campaigns/campaign-task-groups";
+import { workNames, workWords, type PublicationName } from "@/lib/campaigns/work-words";
 import type { CampaignProgressSnapshot, CampaignTask, CampaignTaskActivity } from "@/lib/server/campaigns/campaign-progress";
 import { MarkdownContent } from "@/components/documents/workspace-document";
 import { markdownText } from "@/lib/documents/workspace-document";
@@ -20,7 +21,8 @@ import { describeSchedule } from "@/lib/campaigns/job-schedule";
 import { relativeTime } from "@/lib/shared/relative-time";
 import { Cushion } from "@/components/design-system";
 import { PublicationNote } from "@/components/publications/publication-note";
-import { taskFailureLine } from "@/lib/campaigns/campaign-overview";
+import { commandWords, taskFailureLine } from "@/lib/campaigns/campaign-overview";
+import { platformName } from "@/lib/publications/publication-labels";
 import { SectionSkeleton } from "@/components/shared/skeleton-parts";
 import { usePlainWords } from "@/components/shell/desktop-mode";
 import { Problem, StillStarting } from "@/components/shell/still-starting";
@@ -112,9 +114,11 @@ function TaskDetail({ path, refresh, look, agents }: { path: string; refresh: nu
   </>;
 }
 
-export function CampaignProgress({ campaign, agents, kanban, group }: {
+export function CampaignProgress({ campaign, agents, publications, kanban, group }: {
   campaign: string;
   agents: Record<string, string>;
+  /** What the campaign's publications are called, for the cards that are about one. */
+  publications?: Record<string, PublicationName>;
   kanban: CampaignKanbanStatus;
   /** The group to open on, such as Done from the Overview's tally; all tasks when absent. */
   group?: TaskGroup;
@@ -132,10 +136,13 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
   const tasks = snapshot?.board.state === "ready" ? snapshot.board.tasks : [];
   const totals = { all: tasks.length, running: 0, attention: 0, todo: 0, done: 0 };
   for (const task of tasks) totals[taskGroup(task.status)]++;
+  const names = workNames(publications, tasks);
+  const titles = new Map(tasks.map(({ id, title, status, completedAt }) => [id,
+    workWords(title, status === "running" ? "now" : status === "done" ? "done" : "next", names, completedAt) || "Untitled task"]));
   const order = { attention: 0, running: 1, todo: 2, done: 3 };
   const search = query.trim().toLowerCase();
   const filtered = tasks.filter((task) => (filter === "all" || taskGroup(task.status) === filter)
-    && (!search || (task.title + " " + agentName(agents, task.assignee)).toLowerCase().includes(search)))
+    && (!search || (titles.get(task.id) + " " + agentName(agents, task.assignee)).toLowerCase().includes(search)))
     .sort((a, b) => order[taskGroup(a.status)] - order[taskGroup(b.status)]);
   const jobs = snapshot?.schedule.jobs ?? [];
   const nextJob = jobs.map((job) => ({ job, at: toDate(job.nextRun) })).filter(({ at }) => at)
@@ -209,7 +216,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
                   <button type="button" className="campaign-progress-task" aria-expanded={open} aria-controls={open ? detailId : undefined}
                     onClick={() => setExpanded(open ? undefined : task.id)}>
                     <span className="campaign-task-dot" data-group={taskGroup(task.status)} aria-hidden="true" />
-                    <span className="campaign-progress-task-title">{task.title || "Untitled task"}</span>
+                    <span className="campaign-progress-task-title">{titles.get(task.id)}</span>
                     <span className="campaign-progress-state" data-state={task.status}>{label(task.status)}</span>
                     <ChevronDown className="campaign-progress-chevron" size={16} aria-hidden="true" />
                     <span className="campaign-progress-task-meta">
@@ -242,7 +249,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
             {jobs.length > 0 && <ul className="campaign-progress-list">
               {jobs.map((job) => <li key={job.id} className="campaign-progress-job">
                 <div className="campaign-progress-row campaign-progress-job-title">
-                  <strong>{job.name}</strong>
+                  <strong>{commandWords(job.name.trim())}</strong>
                   <span className="campaign-progress-state" data-state={job.state}>{label(job.state)}</span>
                 </div>
                 <div className="campaign-progress-row campaign-progress-job-times">
@@ -273,7 +280,7 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
                 ? "Publication previews could not be read." : "No publications yet."}</p>
               : <ul className="campaign-progress-list">
                 {snapshot.publications.items.map((item) => <li className="campaign-progress-row" key={item.id}>
-                  <strong>{label(item.platform)}</strong>
+                  <strong>{platformName(item.platform)}</strong>
                   <span>{item.account}</span>
                   <span className="campaign-progress-pill" data-state={item.status}>{label(item.status)}</span>
                   <PublicationNote note={item.note} />
@@ -285,6 +292,6 @@ export function CampaignProgress({ campaign, agents, kanban, group }: {
         </div>
       </>}
     </section>
-    <CampaignAgentActivity key={campaign} campaign={campaign} agents={agents} />
+    <CampaignAgentActivity key={campaign} campaign={campaign} agents={agents} names={names} />
   </>);
 }

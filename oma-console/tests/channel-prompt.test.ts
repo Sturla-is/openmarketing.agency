@@ -114,7 +114,7 @@ async function renderChat(t: TestContext, panel: CampaignChat) {
   return new Response(stream).text();
 }
 
-const offer = /<div class="chat-notify">[^]*<p>Get pinged when something needs your OK<\/p><a[^>]* href="\/channels">Set up Channel →<\/a>/;
+const offer = /<div class="chat-notify">[^]*<p>Get pinged when something needs your OK<\/p><a[^>]* href="\/connections\/messaging">Set up Channel →<\/a>/;
 const comet = /chat-notify-comet/;
 
 for (const [where, panel] of Object.entries(surfaces)) {

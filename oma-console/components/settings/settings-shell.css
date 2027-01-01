@@ -31,7 +31,7 @@
 /* The title's row is as high as its button, and the line under it runs the full width, so a tab with a button, or whose
    button comes later, has its tabs and content at the same height as one without. */
 .stg-head { display: flex; flex-direction: column; gap: 4px; }
-.stg-head > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; min-height: 36px; }
+.stg-head > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 36px; }
 .stg-head h1 {
   display: flex; align-items: center; gap: 8px; margin: 0; color: #1f1f1f; font-size: 22px; font-weight: 500;
   letter-spacing: -0.015em; line-height: 26px;
@@ -43,10 +43,11 @@
 /* A short tab and a long one have the same width: the scrollbar's place is always taken. */
 html:has(.stg-page) { overflow-y: scroll; }
 
-/* The tabs: a pressed well holding one segment per tab; the current one is a raised white segment. */
+/* The tabs: a pressed well holding one segment per tab; the current one is a raised white segment. On a phone they wrap, as
+   a campaign's do, so none is cut off. */
 .stg-tabs {
-  display: flex; align-self: flex-start; align-items: center; gap: 2px; max-width: 100%; padding: 4px; overflow-x: auto;
-  border-radius: 14px; background: var(--stg-well); box-shadow: var(--stg-field-inset); scrollbar-width: none;
+  display: flex; flex-wrap: wrap; align-self: flex-start; align-items: center; gap: 2px; max-width: 100%; padding: 4px;
+  border-radius: 14px; background: var(--stg-well); box-shadow: var(--stg-field-inset);
 }
 .stg-tab {
   display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 10px; color: var(--stg-muted);
@@ -59,6 +60,10 @@ html:has(.stg-page) { overflow-y: scroll; }
 
 @media (max-width: 700px) {
   .stg-page { padding: 24px 16px 56px; }
+}
+/* On a small phone "Connections" and "Connect a channel" share the row only without the icon. */
+@media (max-width: 389px) {
+  .stg-head h1 svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stg-tab { transition: none; }

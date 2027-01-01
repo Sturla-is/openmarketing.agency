@@ -11,6 +11,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
 
+import { tasksDone } from "../lib/campaigns/campaign-task-groups";
 import { getDb } from "../lib/db";
 import { registerUser } from "../lib/server/identity/users";
 import {
@@ -324,10 +325,22 @@ test("the campaign list counts as paused what the Console's page does: no idea, 
   ].map(([name, status]) => ({ id: name.toLowerCase(), name, status })) } } });
   const tabs = () => page.body.all().filter((node) => node.getAttribute("role") === "tab");
   const names = () => page.body.all().filter(({ className }) => className === "camp-name").map(({ textContent }) => textContent);
-  assert.deepEqual(tabs().map(({ children }) => children.map(({ textContent }) => textContent).join(" ")), ["My campaign 6", "Running 1", "Paused 2"]);
+  assert.deepEqual(tabs().map(({ children }) => children.map(({ textContent }) => textContent).join(" ")), ["My campaigns 6", "Running 1", "Paused 2"]);
   assert.deepEqual(names(), ["A", "B", "C", "D", "E", "F"]);
   tabs()[2].click();
   assert.deepEqual(names(), ["B", "C"]);
+});
+
+test("a campaign's card says how far its tasks are in the words the Console's page has", async () => {
+  const page = widgetPage(widgetSource("campaigns").script);
+  const boards = [{ done: 14, blocked: 1, todo: 1 }, { done: 14 }, { done: 1, running: 2 }, { todo: 3 }, {}]
+    .map((counts) => ({ state: "ready", counts })) as { state: string; counts?: Record<string, number> }[];
+  await page.tell({ method: "ui/notifications/tool-result", params: { structuredContent: { campaigns: [...boards, { state: "missing" }]
+    .map((kanban, index) => ({ id: `c${index}`, name: `C${index}`, status: index % 2 ? "Paused" : "Running", kanban })) } } });
+  const lines = new Map(page.body.all().filter(({ className }) => className === "camp-card").map((card) => [
+    card.all().find(({ className }) => className === "camp-name")!.textContent, card.all().find(({ tag }) => tag === "strong")!.textContent]));
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((index) => lines.get(`C${index}`)),
+    [...boards.map(({ counts }) => tasksDone(counts!)), "Board not found"]);
 });
 
 test("widget buttons that only open a page use `opens`, which gives them their busy state", () => {
@@ -345,5 +358,5 @@ test("what waits on the owner reads as in Approvals: plain words, in no coloured
   for (const name of ["publication", "tasks", "calendar", "campaigns"] as const) {
     assert.doesNotMatch(widgetHtml(name, { canWrite: true }), /WAITING ON YOU|WHY IT STOPPED|background: #(?:fdeeee|fff7f4)/, name);
   }
-  assert.match(widgetSource("publication").script, /\["blocked", "Waiting for you"\]/);
+  assert.match(widgetSource("publication").script, /\["blocked", "Needs your help"\]/);
 });

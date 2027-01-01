@@ -20,9 +20,11 @@ import { BlockQuestionsForm } from "@/components/publications/block-questions-fo
 import { SiteCode } from "@/components/shared/code-block";
 import { TaskThread, threadSize } from "@/components/publications/task-thread";
 import { MarkdownContent } from "@/components/documents/workspace-document";
-import { agentDisplayName } from "@/lib/campaigns/agent-name";
+import { agentInSentence } from "@/lib/campaigns/agent-name";
 import { dontPublishFields, dontPublishQuestion } from "@/lib/campaigns/campaign-overview";
 import { campaignToolsPath } from "@/lib/shared/console-links";
+import { tryAgain } from "@/lib/publications/answer-notes";
+import { asksFirst } from "@/lib/publications/block-questions";
 import { asksAboutMail } from "@/lib/publications/directory-mail";
 import { platformName } from "@/lib/publications/publication-labels";
 import type { CampaignPublication } from "@/lib/server/publications/agent-publications";
@@ -43,9 +45,6 @@ import { sendDraftNote } from "./send-note";
 import { TaskPreviews } from "./task-previews";
 import { quickReplies } from "./task-answer";
 import { UndoApproval } from "./undo-approval";
-
-/** The person's answer when they try a paused task again without saying what to change. */
-const retryNote = "Try again from where the last run stopped.";
 
 // Routed directories without a username and password: their routes keep no sign-in to show.
 export const keylessRoutes = new Set(["toolfound-mcp", "another-directory", "curlship", "nowfound", "awesome-tools", "saas-page",
@@ -101,7 +100,7 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
   // Tools the task waits for the person to connect: OMA resumes it once they are, so connecting is the whole answer.
   const tools = stopped || !task.campaign ? [] : block?.tools ?? [];
   const toolNames = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(tools.map(({ name }) => name));
-  const agent = assignee ? agentDisplayName({ id: assignee, name: assignee }) : "the agent";
+  const agent = agentInSentence(assignee), opening = agentInSentence(assignee, true);
   const quick = block ? quickReplies(task) : [];
 
   async function settle(key: string, send: () => Promise<TaskActionResult>, done: string) {
@@ -138,7 +137,7 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
     dock={(stopped || (delivery && block) || error) && <>
       {stopped && <div className="ap-acts">
         <button type="button" className="cb pri q-cush" disabled={Boolean(busy)}
-          onClick={() => void answer("retry", { body: retryNote }, `${agent} tries “${title}” again.`)}>
+          onClick={() => void answer("retry", { body: tryAgain }, `${opening} tries “${title}” again.`)}>
           <RotateCcw size={16} strokeWidth={2.6} aria-hidden="true" />{busy === "retry" ? "Starting…" : "Try again"}</button>
         <button type="button" className="cb wh q-cush" disabled={Boolean(busy)}
           onClick={() => void settle("close", () => operateTask(board, id, "archive"), `Closed “${title}”.`)}>
@@ -151,14 +150,14 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
       {error && <p className="ds-problem" role="alert">{error}</p>}
     </>}>
     {by}
-    <h2 className="q-h">{title}</h2>
+    {!asksFirst(title, questions) && <h2 className="q-h">{title}</h2>}
     {/* What it waits on, in plain words: the pill in the head says that it waits. Agents write Markdown: links, bold and
-        numbered steps read as such, not as raw syntax. */}
-    <div className="ap-waiting">
+        numbered steps read as such, not as raw syntax. What the form below asks first isn't said here as well. */}
+    {(details || !asksFirst(summary, questions)) && <div className="ap-waiting">
       {stopped && <b>Why it stopped</b>}
-      <MarkdownContent className="q-p" text={summary} />
+      {!asksFirst(summary, questions) && <MarkdownContent className="q-p" text={summary} />}
       {details && <MarkdownContent className="q-details" text={details} />}
-    </div>
+    </div>}
     <details className="q-thread">
       <summary><ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" />Task and comments ({threadSize(task)})</summary>
       <TaskThread thread={task} />
@@ -173,14 +172,14 @@ export function TaskBlocker({ task, head, by, onDone, fix, page, about }: {
     </div>}
     {options.length > 0 && <div className="q-c" role="group" aria-label="Answers the agent offered">
       {options.map((option, index) => <button key={option} type="button" className="q-o" disabled={Boolean(busy)}
-        onClick={() => void answer(`option-${index}`, { option: index }, `Answered “${option}”. ${agent} carries on.`)}>
+        onClick={() => void answer(`option-${index}`, { option: index }, `Answered “${option}”. ${opening} carries on.`)}>
         <span className="qi">{answerIcon(option)}</span>
         <strong>{option}</strong>
         <em>{busy === `option-${index}` ? "Sending…" : "Choose this →"}</em>
       </button>)}
     </div>}
     {questions.length > 0 && <BlockQuestionsForm questions={questions} busy={Boolean(busy)}
-      onSend={(body, skipped) => answer("form", { body }, skipped ? `Skipped. ${agent} carries on without the answers.`
+      onSend={(body, skipped) => answer("form", { body }, skipped ? `Skipped. ${opening} carries on without the answers.`
         : `Sent your answers to ${agent}.`)} />}
     {quick.length > 0 && <div className="apx-choices" role="group" aria-label="Quick replies">
       {quick.map(({ label, body, done: said }) => <button key={label} type="button" className="apx-choice" data-quick="" disabled={Boolean(busy)}

@@ -36,11 +36,13 @@ export function SkipDraft({ draft, send, onDone, className, cushion }: {
   cushion?: CushionSize;
 }) {
   const [open, setOpen] = useState(false);
+  // Its no asks what to change, so its words already say what it does.
+  const title = draft.film ? undefined : "It won’t go out, and you can tell OMA why so the next ones get better.";
   const label = draft.film ? <><MessageSquare size={15} aria-hidden="true" />{filmNo}</> : <><Ban size={15} aria-hidden="true" />Skip</>;
   return <>
     {cushion
-      ? <Cushion type="button" tone="white" size={cushion} className={className} onClick={() => setOpen(true)}>{label}</Cushion>
-      : <button type="button" className={className ?? "qb ap-reject"} onClick={() => setOpen(true)}>{label}</button>}
+      ? <Cushion type="button" tone="white" size={cushion} className={className} title={title} onClick={() => setOpen(true)}>{label}</Cushion>
+      : <button type="button" className={className ?? "qb ap-reject"} title={title} onClick={() => setOpen(true)}>{label}</button>}
     {open && <span style={{ display: "contents" }} onClick={keep} onKeyDown={keep}>
       <SkipDialog draft={draft} send={send} onClose={() => setOpen(false)} onDone={(message) => { setOpen(false); onDone(message); }} />
     </span>}

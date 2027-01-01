@@ -1,7 +1,7 @@
 import type { AppInventory } from "../apps/apps";
 import type { CampaignToolConnections, ElsewhereTool, IntegrationBinding, ToolIntegration } from "../server/agent/agent-workspace";
 import { externalMcpSetupPath } from "../settings/external-mcp";
-import { startNeeds, toolGroups, type MissingNeed, type StartNeed } from "./tool-groups";
+import { ownGroup, startNeeds, toolGroups, type MissingNeed, type StartNeed } from "./tool-groups";
 
 type Source = IntegrationBinding["source"] | "none";
 export type ToolSourceSelection = { source: "" | Exclude<Source, "external-mcp"> }
@@ -304,6 +304,11 @@ export function isAlternative(row: ToolIntegration, status: CampaignToolConnecti
   return toolGroups(status).some(({ rows }) => rows.some(({ id }) => id === row.id));
 }
 
+/** Whether a tool's row has to say that the owner can skip it: it is listed with the needed ones, and its step doesn't say so. */
+export function saysSkippable(row: ToolIntegration, status: CampaignToolConnections, step: ToolStep | undefined) {
+  return Boolean(step && !step.note.includes("skip it")) && toolGroups(status).some((group) => ownGroup(group) && group.rows[0].id === row.id);
+}
+
 /** Whether an app of OMA that the campaign can use is being installed or started on the owner's server right now. */
 export const appStarting = (row: ToolIntegration) => localAppPreview(row).state === "starting";
 
@@ -323,7 +328,7 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
   if (way === "connect") {
     if (status.hostKeys && !status.configured) return { note: status.desktop ? `${name} can’t be connected yet. Try again in a moment.`
       : `${name} can’t be connected yet: your hosting service hasn’t turned on app sign-ins.`, label: "Check again", check: true };
-    if (!status.configured) return { note: `Add your Composio key in Settings to connect ${name}.`, label: "Open Settings", href: "/settings#composio-url" };
+    if (!status.configured) return { note: `Add your Composio key in Settings to connect ${name}.`, label: "Open Settings", href: "/settings/agents#composio-url" };
     const signedIn = row.composio ? status.connections[row.composio] === true && !row.account_missing : false;
     const binding = connectionForSource(row, status, localAppPreview(row), { source: "composio" }) ?? undefined;
     if (signedIn || (row.composio_instant && !row.account_missing)) {
@@ -345,15 +350,15 @@ export function toolStep(row: ToolIntegration, status: CampaignToolConnections, 
     return { note: `Composio opens the ${name} sign-in. Sign in to the account OMA should use, then come back here.`, label: `Sign in with ${name}`, binding, composio: true };
   }
   // The desktop app hosts nothing: such a tool is only here because the campaign used the owner's own MCP server for it.
-  if (status.desktop) return { note: `Add your own ${name} server to OMA again to use it.`, label: "Open External MCP", href: "/external-mcps" };
+  if (status.desktop) return { note: `Add your own ${name} server to OMA again to use it.`, label: "Open External MCP", href: "/connections/external-mcp" };
   const local = localAppPreview(row);
-  const apps = (intent: string) => `/apps?${new URLSearchParams({ app: row.id, intent, campaign: campaignId })}`;
+  const apps = (intent: string) => `/connections/apps?${new URLSearchParams({ app: row.id, intent, campaign: campaignId })}`;
   switch (local.state) {
     case "ready": return { note: `${name} is running on your server. Use it for this campaign.`, label: `Use your ${name}`, binding: local.binding };
     case "missing": return { note: `We set up ${name} on your own server.`, label: `Install ${name}`, href: apps("install") };
     case "stopped": return { note: `Your ${name} is stopped. Start it, then come back here.`, label: `Start ${name}`, href: apps("start") };
     case "starting": return { note: `${name} is starting. Check again in a moment.`, label: "Check again", check: true };
-    default: return { note: `${localReadiness[local.state]}.`, label: "Open Apps", href: "/apps" };
+    default: return { note: localReadiness[local.state].replace(/\.?$/, "."), label: "Open Apps", href: "/connections/apps" };
   }
 }
 

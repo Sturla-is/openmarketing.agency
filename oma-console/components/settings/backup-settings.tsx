@@ -9,7 +9,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 
 import { Cushion } from "@/components/design-system";
+import { CodeBlock } from "@/components/shared/code-block";
 import { backupProgress, dataSize, fetchBackups, isBackingUp, type Backup, type BackupChange, type BackupStatus } from "@/lib/settings/backups";
+import { loadUpdatesAgain } from "@/lib/settings/updates";
 
 const askEvery = 2_000;
 const quietFor = 5 * 60_000;
@@ -20,13 +22,14 @@ function title(backup: Backup) {
   return backup.version ? "Made before a version change" : "Made at the first install";
 }
 
-export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
+/** `unsupported` is a host that can't manage backups from here. `release` is the Console's own; one that runs from a source checkout has none. */
+export function BackupSettings({ initial, unsupported: cannot = false, release }: { initial: BackupStatus | null; unsupported?: boolean; release?: string }) {
   const [status, setStatus] = useState(initial);
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState<BackupChange>();
   const [error, setError] = useState<string>();
   const [quiet, setQuiet] = useState(false);
-  const [unsupported, setUnsupported] = useState<string>();
+  const [unsupported, setUnsupported] = useState(cannot);
   const rollingBack = useRef(false);
   const working = isBackingUp(status);
   // The page may have opened while OMA was stopped, and sizes come in after the list does.
@@ -43,16 +46,16 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
       const answer = await fetchBackups(), next = answer.status;
       asking = false;
       if (stale) return;
-      // The version that came back may not have this page, and needs its own scripts loaded.
+      // The version that came back may not have this page, and needs its own scripts loaded. Every release answers /settings.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       if (answer.unsupported && rollingBack.current) { window.location.assign("/settings"); return; }
-      if (answer.signedOut) { window.location.reload(); return; } // Loads the sign-in page, which comes back here.
-      if (answer.unsupported) { setUnsupported(answer.error ?? "This host can’t manage backups from the Console yet."); return; }
+      if (answer.signedOut) { loadUpdatesAgain(); return; } // Loads the sign-in page, which comes back here.
+      if (answer.unsupported) { setUnsupported(true); return; }
       if (!next) { if (Date.now() - answered > quietFor) setQuiet(true); return; }
       answered = Date.now();
       setQuiet(false);
       // Everything around this page came from the data that was replaced.
-      if (rollingBack.current && !isBackingUp(next) && next.operation?.state === "done") { window.location.reload(); return; }
+      if (rollingBack.current && !isBackingUp(next) && next.operation?.state === "done") { loadUpdatesAgain(); return; }
       setStatus(next);
     }, askEvery);
     return () => { stale = true; window.clearInterval(timer); };
@@ -82,9 +85,14 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
           <Cushion type="button" tone="navy" size="control" disabled={pending} onClick={() => setConfirming({ action: "create" })}>Back up now</Cushion>}
       </div>
 
-      {!status && <p className="hst-note" role="status">
-        {unsupported ?? <>The host isn’t answering. If a backup or a rollback is running, this page continues by itself. Otherwise run <code>oma status</code> on the host.</>}
-      </p>}
+      {!status && !unsupported && <>
+        <p className="hst-note" role="status">The host isn’t answering. If a backup or a rollback is running, this page continues by itself.</p>
+        <CodeBlock label="If nothing is running, check OMA on the host" code="oma status" />
+      </>}
+      {!status && unsupported && (release ? <>
+        <p className="hst-note" role="status">This host can’t manage backups from the Console yet.</p>
+        <CodeBlock label="Update the oma command on the host, then reload this page" code="oma cli upgrade" />
+      </> : <p className="hst-note" role="status">OMA makes no backups while it runs from its source code.</p>)}
       {confirming?.action === "create" && <Confirm label="Back up now" busy="Starting…" pending={pending} onConfirm={() => send(confirming)} onCancel={() => setConfirming(undefined)}>
         <p>OMA copies your data while everything keeps working. Then your agents and the Console pause for a moment, and work an agent has in progress stops.</p>
       </Confirm>}
@@ -93,7 +101,10 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
         <LoaderCircle size={16} aria-hidden="true" />
         <span><strong>{operation!.action === "create" ? "Backing up" : `Going back to OMA ${operation!.to}`}</strong> {backupProgress(operation!)}</span>
       </p>}
-      {working && quiet && <p className="bkp-problem" role="alert">The host hasn’t answered for a few minutes. Run <code>oma status</code> on the host.</p>}
+      {working && quiet && <>
+        <p className="bkp-problem" role="alert">The host hasn’t answered for a few minutes.</p>
+        <CodeBlock label="Check OMA on the host" code="oma status" />
+      </>}
       {!working && operation?.state === "failed" && <p className="bkp-problem" role="alert">{operation.message ?? "The last backup or rollback failed."}</p>}
       {!working && operation?.state === "done" && operation.action === "rollback" && operation.to === status?.installed && <p className="hst-note" role="status">
         OMA went back to a backup. The campaigns that were running are paused. Check what they published since that backup before you start them, or they may publish it again.
@@ -130,11 +141,15 @@ export function BackupSettings({ initial }: { initial: BackupStatus | null }) {
         })}
       </ul> : <p className="hst-note">No backups yet. OMA makes one before each update.</p>)}
 
-      {status?.editable === false && <p className="hst-note">The host operator turned off backup changes from the Console. On the host, run <code>oma backup</code>.</p>}
+      {status?.editable === false && <>
+        <p className="hst-note">The host operator turned off backup changes from the Console.</p>
+        <CodeBlock label="Make a backup on the host" code="oma backup create" />
+      </>}
       {status && <div className="hst-foot"><p>
         {dataSize(status.free)} free on this host. OMA keeps the two newest automatic backups; yours stay until you delete them. If this disk fails, these backups are gone too, so keep
-        a copy somewhere else. Hosted apps aren’t included; back them up on the host with <code>oma apps backup</code>.
+        a copy somewhere else.
       </p></div>}
+      {status && <CodeBlock label="Hosted apps aren’t included. Back them up on the host" code="oma apps backup run --all" />}
     </section>
   );
 }

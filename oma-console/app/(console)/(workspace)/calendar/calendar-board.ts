@@ -7,10 +7,10 @@
 import { campaignWord } from "@/app/onboarding/campaign-look";
 import type { HarborTone } from "@/components/design-system";
 import { campaignTone } from "@/lib/campaigns/campaign-tone";
-import { platformName, platformTile } from "@/lib/brand/platform-look";
+import { platformName, platformTile, webTile } from "@/lib/brand/platform-look";
 import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 
-export { platformName, platformTile } from "@/lib/brand/platform-look";
+export { platformName, webTile } from "@/lib/brand/platform-look";
 
 /**
  * The board's statuses: each draws its own card, and the sidebar filters by them with counts. Planning is a draft OMA
@@ -41,9 +41,11 @@ const kindNames: Record<CalendarPublication["kind"], string> = {
   post: "post", reply: "reply", "directory-listing": "directory listing", "product-launch": "launch",
   "pull-request": "pull request", "profile-update": "profile update",
 };
+/** What a post on the owner's own site is. */
+const page = "Web page";
 /** Where "post" would only blur what goes out there. */
 const postNames: Record<string, string> = {
-  email: "Email", listmonk: "Email", tiktok: "TikTok video", youtube: "YouTube video", wordpress: "Web page", ghost: "Web page", webflow: "Web page",
+  email: "Email", listmonk: "Email", tiktok: "TikTok video", youtube: "YouTube video", wordpress: page, ghost: page, webflow: page,
 };
 /** "Instagram post", "TikTok video", "Reddit reply", "Product Hunt launch". */
 export function destinationLabel({ platform, kind }: Pick<CalendarPublication, "platform" | "kind">) {
@@ -63,10 +65,10 @@ export function cardTitle(item: CalendarPublication, look?: CampaignLook) {
   return item.kind === "pull-request" && look?.word === "Docs" ? "Docs page" : destinationLabel(item);
 }
 
-/** The card's tile. A page an AI-search campaign writes shows the spark, since assistants are who it is written for. */
+/** The card's picture. A page an AI-search campaign writes shows the spark, since assistants are who it is written for. */
 export function cardTile(item: Pick<CalendarPublication, "platform" | "kind">, look?: CampaignLook) {
   const tile = platformTile(item);
-  return look?.word === "AEO" && tile.endsWith("/web.svg") ? "/design-system/calendar/ai.svg" : tile;
+  return look?.word === "AEO" && (tile === webTile || destinationLabel(item) === page) ? "/design-system/calendar/ai.svg" : tile;
 }
 
 /** When a card sits on the board: its own time. One that stopped waits on its owner rather than on a day, so it has

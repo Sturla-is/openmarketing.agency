@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { ArrowRight, BadgeCheck, CircleAlert, Clock } from "lucide-react";
+import { ArrowRight, CircleAlert, Clock } from "lucide-react";
 
 import { BrandMarks } from "@/components/brand/brand-mark";
 import type { HarborTone } from "@/components/design-system";
@@ -19,11 +19,9 @@ import type { CampaignPublication } from "@/lib/server/publications/agent-public
 
 export type PostCardState = "approval" | "blocked" | "ready" | "linked";
 
-/** The note under a card's post: OMA's reason in grey, or what it waits on from the reviewer. */
-export function PostNote({ tone, children }: { tone?: "wait"; children: ReactNode }) {
-  return <p className="apx-note" data-tone={tone}>
-    {tone === "wait" ? <CircleAlert size={14} strokeWidth={2} aria-hidden="true" /> : <BadgeCheck size={14} strokeWidth={1.8} aria-hidden="true" />}
-    <span>{children}</span></p>;
+/** The note under a card's post: what it waits on from the reviewer. */
+export function PostNote({ children }: { children: ReactNode }) {
+  return <p className="apx-note"><CircleAlert size={14} strokeWidth={2} aria-hidden="true" /><span>{children}</span></p>;
 }
 
 export function PostShell({ state, label, mark, name, campaign, where, status, statusState, pager, selected, onOpen, body, note, extra,

@@ -1,0 +1,13 @@
+/* How a campaign stands right now, as a small tag with a dot (see campaign-state.tsx). */
+
+.campaign-state {
+  display: flex; flex: none; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
+  color: #14232e; font-size: 11px; font-weight: 500; line-height: normal; white-space: nowrap;
+}
+.campaign-state span { width: 6px; height: 6px; border-radius: 50%; }
+.campaign-state[data-state="needs"] { background: #fcefc4; }
+.campaign-state[data-state="needs"] span { background: #e3a92b; }
+.campaign-state[data-state="working"] { background: #dce9f6; }
+.campaign-state[data-state="working"] span { background: #3366f0; }
+.campaign-state[data-state="scheduled"] { background: #d7eedc; }
+.campaign-state[data-state="scheduled"] span { background: #3f9a5c; }

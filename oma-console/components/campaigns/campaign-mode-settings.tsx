@@ -39,7 +39,7 @@ export function CampaignModeSettings({ campaignId, configuration, installed, run
   const summary = [
     saved === "approve" && (autoReplies ? "Replies go out without review" : "Replies wait for your review"),
     savedCaptchas === "skip" ? "CAPTCHAs OMA can’t clear wait until the other listings are done" : "CAPTCHAs come to you",
-    savedBadges && `Directory badges: ${badgeChoices[savedBadges].label.toLowerCase()}`,
+    savedBadges && `Directory badges: ${badgeChoices[savedBadges].label}`,
   ].filter(Boolean).join("  ·  ");
 
   return (
@@ -101,7 +101,7 @@ export function CampaignModeSettings({ campaignId, configuration, installed, run
               : pending ? "Saving and syncing…"
               : changed ? (mode !== saved ? `Switch from ${options[saved].label} to ${options[mode].label}.`
                 : captchasChanged ? (captchas === "ask" ? "Show CAPTCHAs in Approvals." : "Leave CAPTCHAs for the end.")
-                : badgesChanged && badges ? `Directory badges: ${badgeChoices[badges].label.toLowerCase()}.`
+                : badgesChanged && badges ? `Directory badges: ${badgeChoices[badges].label}.`
                 : replies === "auto" ? "Send replies without review." : "Review each reply again.")
               : result.saved ? (installed ? "Mode synced." : "Mode saved for first start.") : ""}
           </p>

@@ -5,11 +5,6 @@ export type AssetCard = Pick<BrandAsset, "file" | "label" | "sourceUrl"> & {
   key: string; url?: string; download?: string; kind?: "image" | "font";
 };
 
-export function assetLabel(name: string) {
-  const words = name.replaceAll(/[_-]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** A white or reversed logo is drawn for a dark background. */
 export const forDark = /\bwhite\b|\breversed?\b|\binverse\b|\bknockout\b/i;
 

@@ -28,7 +28,7 @@ Example: "move the Bluebird Coffee post to 3 PM" is schedule_publication; "make 
 - Approve, post, skip, delete or answer only what the owner said yes to after seeing it.
 - Pass the revision you just read. If it's refused as changed, read again and ask again.`;
 
-const READ_ONLY = `This connection can only read. For a change, give the owner the Console link, or tell them to connect again with full access (Connections → AI clients).`;
+const READ_ONLY = `This connection can only read. For a change, give the owner the Console link, or tell them to connect again with full access (Connections → AI clients & keys).`;
 
 export function mcpInstructions(principal: Pick<McpPrincipal, "scopes">): string {
   return [ABOUT, principal.scopes.includes("oma:write") ? ACT : READ_ONLY].join("\n\n");

@@ -1,4 +1,7 @@
-/** A platform's mark: its logo from the kit, its coloured tile, or a globe for anything else (directories). */
+/**
+ * A platform's mark: its logo from the kit, its coloured tile, or for anything else (directories) a globe or the sign
+ * the page gives.
+ */
 
 import type { ReactNode } from "react";
 import { Camera, Globe, Hash, Mail } from "lucide-react";
@@ -26,7 +29,11 @@ function logoSrc(platform: string) {
   return (logos as Record<string, { src: string | null } | undefined>)[key]?.src ?? undefined;
 }
 
-export function PlatformMark({ platform, size = 18, className }: { platform: string; size?: number; className?: string }) {
+export function PlatformMark({ platform, size = 18, className, other }: {
+  platform: string; size?: number; className?: string;
+  /** What to draw in place of the globe. */
+  other?: ReactNode;
+}) {
   const src = logoSrc(platform);
   // Logos are static files from public/; next/image adds nothing at this size.
   // eslint-disable-next-line @next/next/no-img-element
@@ -34,5 +41,5 @@ export function PlatformMark({ platform, size = 18, className }: { platform: str
   const tile = tiles[platform];
   if (tile) return <span aria-hidden="true" className={"np-tile" + (className ? " " + className : "")} data-tone={tile.tone}
     style={{ width: size, height: size }}>{tile.glyph}</span>;
-  return <Globe aria-hidden="true" size={size} className={"np-mark np-mark-any" + (className ? " " + className : "")} />;
+  return other ?? <Globe aria-hidden="true" size={size} className={"np-mark np-mark-any" + (className ? " " + className : "")} />;
 }

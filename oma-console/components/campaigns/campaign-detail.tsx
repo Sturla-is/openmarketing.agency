@@ -24,6 +24,8 @@ import "@/components/campaigns/results/workspace-analytics.css";
 import { campaignLifecycleLabel } from "@/components/documents/workspace-records";
 import { CampaignToolsContext, useCampaignToolsState } from "@/lib/campaigns/use-campaign-tools-state";
 import { parseTaskGroup } from "@/lib/campaigns/campaign-task-groups";
+import type { PublicationName } from "@/lib/campaigns/work-words";
+import type { CampaignOutput } from "@/lib/results/campaign-output";
 import type { CampaignKanbanStatus, CampaignToolConnections, SavedCampaign } from "@/lib/server/agent/agent-workspace";
 import { usePlainWords } from "@/components/shell/desktop-mode";
 
@@ -51,9 +53,11 @@ export function CampaignDetail({
   dashboard,
   agents,
   instructions,
+  results,
   assets,
   assetCount,
   agentNames,
+  publicationNames,
   tone,
   waiting,
   tools,
@@ -68,11 +72,15 @@ export function CampaignDetail({
   agents: ReactNode;
   /** The Instructions tab: the owner's standing instructions, read only while the tab is open. */
   instructions?: ReactNode;
+  /** What the campaign makes, and when its numbers start while nothing of it is out, for the Results tab. */
+  results: { makes: CampaignOutput; numbersStart?: string };
   /** The Assets tab: what the agents made for this campaign, read only while the tab is open. */
   assets?: ReactNode;
   /** How many assets the campaign has, shown on the Assets tab; unknown when they couldn't be listed. */
   assetCount?: number;
   agentNames: Record<string, string>;
+  /** What the campaign's publications are called, for the tasks that are about one. */
+  publicationNames?: Record<string, PublicationName>;
   /** The campaign's colour, the same as its card on Campaigns. */
   tone: HarborTone;
   /** How many drafts wait for approval, shown on the Overview tab. */
@@ -204,7 +212,8 @@ export function CampaignDetail({
       {(view === "activity" || view === "tasks") && <>
         <Link className="cmp-link" {...viewLink("progress")}>Back to Overview</Link>
         {/* Keyed by the group, so a link to another group opens on it. */}
-        <CampaignProgress key={taskFilter ?? "all"} campaign={campaign.id} agents={agentNames} kanban={kanban} group={taskFilter} />
+        <CampaignProgress key={taskFilter ?? "all"} campaign={campaign.id} agents={agentNames} publications={publicationNames}
+          kanban={kanban} group={taskFilter} />
       </>}
       {view === "overview" && <>
         {configuration
@@ -217,7 +226,7 @@ export function CampaignDetail({
       {/* Results: what it changed, from the connected tools, as the design leads with it; then what OMA did, from its own records. */}
       {view === "analytics" && <>
         <Suspense fallback={<section className="workspace-analytics"><DashboardSkeleton label="Loading analytics…" /></section>}>
-          <WorkspaceAnalytics key={campaign.id} id={campaign.id} />
+          <WorkspaceAnalytics key={campaign.id} id={campaign.id} {...results} />
         </Suspense>
         <CampaignWork key={"work:" + campaign.id} campaign={campaign.id} />
       </>}

@@ -1,8 +1,9 @@
 /**
- * A publishing platform as the console shows it: its name ("LinkedIn", "Product Hunt") and its small square tile, as
- * the calendar's cards and the Campaigns page's channel rows draw them.
+ * A publishing platform as the console shows it: its name ("LinkedIn", "Product Hunt") and its small picture, as the
+ * calendar's cards and the Campaigns page's channel rows draw them.
  */
 
+import { logos } from "@/components/design-system/art";
 import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 
 const platformNames: Record<string, string> = {
@@ -25,11 +26,16 @@ export function campaignChannels(tools: string[], published: Pick<CalendarPublic
   return [...new Set(posted)].filter((platform) => !own.has(platform));
 }
 
-/** The platform's tile; pages and listings without a known network show the web tile. */
+/** The platforms the calendar's design drew a tile for. Every other one shows its logo. */
 const tiles: Record<string, string> = {
   x: "x", twitter: "x", linkedin: "linkedin", instagram: "instagram", tiktok: "tiktok", email: "email", listmonk: "email",
 };
+const tileFile = (name: string) => `/design-system/calendar/${name}.svg`;
+/** A page or a listing on a site without a logo here, such as a directory. */
+export const webTile = tileFile("web");
+/** The platform's picture: its tile, else its logo, as Approvals shows it. A pull request shows the docs tile. */
 export function platformTile({ platform, kind }: Pick<CalendarPublication, "platform" | "kind">) {
-  const tile = tiles[platform.toLowerCase()] ?? (kind === "pull-request" ? "docs" : "web");
-  return `/design-system/calendar/${tile}.svg`;
+  const key = platform.toLowerCase();
+  const tile = tiles[key] ?? (kind === "pull-request" ? "docs" : undefined);
+  return tile ? tileFile(tile) : logos[key]?.src ?? webTile;
 }

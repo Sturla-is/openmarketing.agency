@@ -2,7 +2,6 @@
  * The card a post is drawn as wherever it waits for the owner (components/publications/post-shell.tsx): the Approvals board, a
  * campaign's page and the chat. Loaded by app/globals.css, so every place draws it the same.
  */
-.apx-card, .cmp-dq { --apx-ink: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%); }
 .apx-card[data-static] { cursor: default; }
 .apx-card[data-static]:hover { box-shadow: none; }
 .apx-card {
@@ -171,23 +170,20 @@
   .np-yt-info { gap: 10px; padding: 12px 0 6px; }
   .np-yt-title { font-size: 15px; line-height: 20px; }
 }
-.apx-note {
-  display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 8px; background: #f7f5f1;
-  color: #6b7680; font-size: 12px; line-height: 16px;
-}
-.apx-note > svg { flex: none; margin-top: 1px; }
 /* What a post waits on from the reviewer: plain words under a hairline that ends the post, with an amber mark. */
-.apx-note[data-tone="wait"] {
-  gap: 8px; padding: 10px 0 0; border-top: 1px solid #eff3f4; border-radius: 0; background: none; color: #14232e; font-size: 13px; line-height: 18px;
+.apx-note {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 0 0; border-top: 1px solid #eff3f4; color: #14232e; font-size: 13px;
+  line-height: 18px;
 }
-.apx-note[data-tone="wait"] > svg { margin-top: 2px; color: #c2620f; }
+.apx-note > svg { flex: none; margin-top: 2px; color: #c2620f; }
 
 /* What OMA needs from the reviewer, straight on a task's card: the question, its page and files, and the answer. The
    dashed edge and the pill in the head already say that it waits, so nothing in here is coloured or boxed in. */
 .apx-need { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 6px; }
 .apx-need > h3 { margin: 0; color: #14232e; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 /* Its words, as its review sets them, a size down. Long ones show their first lines and fade out, under "See more". */
-.apx-need > .apx-brief { position: relative; margin-top: -10px; }
+.apx-need > .apx-brief { position: relative; }
+.apx-need > h3 + .apx-brief { margin-top: -10px; }
 .apx-brief > .apx-more { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); }
 .apx-brief > .doc-prose { gap: 6px; color: #56656b; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .apx-brief[data-clip] > .doc-prose {
@@ -260,8 +256,8 @@
 .apx-icon:hover { background: #efece6; color: #14232e; }
 .apx-soft { background: #f7f5f1; color: #14232e; }
 .apx-soft:hover { background: #efece6; color: #14232e; }
-.apx-ink { background: var(--apx-ink); color: #fff; }
-.apx-ink:hover { color: #fff; filter: brightness(1.15); }
+.apx-ink { background: var(--ds-button-ink); box-shadow: var(--ds-button-bevel); color: #fff; }
+.apx-ink:hover:not(:disabled) { background: var(--ds-button-ink-hover); color: #fff; }
 :is(.apx-soft, .apx-text, .apx-icon):disabled { cursor: default; opacity: 0.55; }
-.apx-ink:disabled { cursor: default; opacity: 0.4; filter: none; }
+.apx-ink:disabled { cursor: default; opacity: 0.4; }
 :is(.apx-soft, .apx-text) > svg { display: none; }

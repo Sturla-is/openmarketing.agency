@@ -64,7 +64,7 @@ A campaign's Plan tab shows **The plan in full** below its flow animation, desig
 
 ## Messaging channels
 
-Open **Connections → Messaging** (`/channels`) on the full OMA stack. Select WhatsApp, Telegram, Discord, or Slack on the map; its dialog has the short steps, and **Full setup guide** has all of them. OMA stores linked-device credentials and bot tokens in the gateway’s default profile. Leave a saved credential field blank when you want to keep its current value.
+Open **Connections → Messaging** (`/connections/messaging`) on the full OMA stack. Select WhatsApp, Telegram, Discord, or Slack on the map; its dialog has the short steps, and **Full setup guide** has all of them. OMA stores linked-device credentials and bot tokens in the gateway’s default profile. Leave a saved credential field blank when you want to keep its current value.
 
 Select a configured channel and choose **Disconnect** to stop its connection in OMA, or **Reconnect** to resume with the saved setup. The gateway applies the change at once. Disconnecting can take longer while a reply is in progress. To remove the linked device from your WhatsApp account, use **Linked devices** in WhatsApp on your phone.
 

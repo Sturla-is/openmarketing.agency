@@ -170,16 +170,9 @@
 }
 .fc-lines > textarea:focus { outline: none; }
 .fc-lines > textarea::placeholder { color: #a0a6ac; }
-.fc-starters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.fc-starters > span { margin-right: 2px; color: #6b7680; font-size: 12.5px; line-height: 18px; }
 .fc-rules > .fc-secrets { margin: 0; color: #6b7680; font-size: 12.5px; line-height: 18px; }
 .plan-graph-dialog.fc-rules-dialog { max-width: 760px; max-height: 920px; }
 .fc-rules-dialog .fc-count { font-size: 13px; }
-.fc-readers { display: flex; align-items: center; gap: 10px; }
-.fc-readers > span { display: flex; flex: none; padding-right: 6px; }
-.fc-readers > span > span { display: grid; place-items: center; box-sizing: border-box; width: 22px; height: 22px; margin-right: -6px; overflow: hidden; border: 1.5px solid #fff; border-radius: 50%; background: #f6f4f0; }
-.fc-readers img { width: 30px; max-width: none; height: 26px; object-fit: contain; }
-.fc-readers > p { margin: 0; color: #6b7680; font-size: 12.5px; line-height: 18px; }
 
 /* Connect: a tile for each tool, four to a row. */
 .fc-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 10px; }
@@ -272,6 +265,9 @@
 /* The owner's part, in the colours "You" has in the plan. */
 .fc-running-turns > li[data-you] > :is(.fc-running-face, small) { background: #ffedd5; color: #aa5a14; }
 .fc-running-turns > li[data-you] > .fc-running-face { font-size: 12px; font-weight: 600; }
+/* Once drafts wait, the way to them stands beside both of its lines: a button, not one of the message's blue links. */
+.fc-running-turns > li[data-you] > .ds-cushion { grid-row: span 2; color: #14232e; font-weight: 500; }
+.fc-running-turns > li[data-you] > .ds-cushion ~ span { grid-column: 2; }
 /* The team hops on once the card is there. On the Agents step each then bobs a little in its own time, and looks up when pointed at. */
 @keyframes fc-hop { 0%, 55%, 100% { transform: none; } 12% { transform: scale(1.05, 0.93); } 30% { transform: translateY(-16%) scale(0.98, 1.03); } 45% { transform: scale(1.03, 0.96); } }
 @keyframes fc-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }

@@ -8,10 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HomeStart, HomeView } from "../app/(console)/(workspace)/home/home-view";
 import {
-  approvalLevel, approvalModes, checklist, firstSessionThread, focusCampaign, openStep, rulesLine, sessionDone,
-  type FirstSessionState, type SessionCampaign,
+  approvalLevel, approvalModes, checklist, firstSessionThread, focusCampaign, openStep, rulesLine, sessionDone, sessionNeeds,
+  type FirstSessionState, type SessionCampaign, type SessionNeed,
 } from "../lib/onboarding/first-session";
-import type { CampaignPublication } from "../lib/server/publications/agent-publications";
 
 const campaign = (fields: Partial<SessionCampaign> & Pick<SessionCampaign, "id" | "name">): SessionCampaign => ({
   state: "ready", revision: "rev-1", mode: "approve", replies: "approve", tools: [], ...fields,
@@ -27,24 +26,20 @@ const connectedListening = { ...listening, tools: [{ id: "reddit", name: "Reddit
 const runningListening = { ...connectedListening, state: "running" as const };
 
 const draftId = "4f1c9e2a7b3d4c5e8f9a0b1c2d3e4f5a";
-const draft: CampaignPublication = {
-  id: draftId, revision: 2, status: "pending_approval", platform: "reddit", kind: "reply", awaitingPublisher: false,
-  createdAt: "2035-01-01T07:30:00+00:00", account: { id: "acct-1", displayName: "Presenton", handle: "presenton_dev", avatar: "" },
-  accountChoice: null, accountOptions: [], content: { text: "Depends how much AI you want in the loop.", media: [] },
-  target: {
-    providerId: "1", url: "https://www.reddit.com/r/selfhosted/comments/abc/x/", text: "Self-hosted alternative to Gamma?",
-    author: "kdelta", authorName: "", handle: "", avatar: "", title: "", community: "r/selfhosted", postedAt: null, stats: {}, parent: null,
-  },
-  approval: null, result: null, answers: null, rationale: "", checks: [], author: "", scheduledAt: null, scheduleVersion: 0,
-  scheduleEditable: false, scheduledHold: false, canPostNow: false,
-};
+
+/** What a campaign waits for, as the list beside the thread has it. */
+const drafts = (id: string, name: string, count: number): SessionNeed => ({ id, name, drafts: count,
+  line: `${count} ${count === 1 ? "draft needs" : "drafts need"} your OK`,
+  href: count === 1 ? `/approvals/${id}/${draftId}` : `/approvals?campaign=${id}` });
+const listing: SessionNeed = { id: "directory-listings", name: "Public Directory Listings", drafts: 0,
+  line: "Submit the softwaresuggest.com listing", href: `/approvals/directory-listings/${draftId}` };
 
 /** Right after confirming: one campaign still being set up, nothing connected, no draft yet. */
 function session(fields: Partial<FirstSessionState> = {}): FirstSessionState {
   return {
     brand: "Presenton", confirmed: true, phase: "launching", finished: false, started: false,
     setup: { steps: [{ key: "campaign-3", label: "Campaign 3", state: "running", campaignId: "youtube-tutorials" }], running: true, problem: "" },
-    campaigns: [pulse, listening, tutorials], draft: null, waiting: 0, approved: null,
+    campaigns: [pulse, listening, tutorials], draft: null, approved: null,
     rules: { saved: false }, apps: { telegram: true, slack: false, whatsapp: false, discord: false }, tips: [], today: [],
     ...fields,
   };
@@ -138,14 +133,13 @@ test("the team lead's thread is the campaigns that can wait, then one message on
   // Running with drafts for the person's OK, as the design's "Campaigns started" says it.
   const running = { setup: { steps: [], running: false, problem: "" },
     campaigns: [pulse, runningListening, { ...tutorials, state: "ready" as const }] };
-  const drafts = firstSessionThread(session({ ...running, draft: { campaignId: "buying-intent", item: draft }, waiting: 3,
-    waitingIn: { "buying-intent": 3 } }));
-  assert.equal(drafts.at(-1)?.paragraphs[0], "Setup is done and Buying-Intent Listening is running. It has 3 drafts "
+  const three = firstSessionThread(session({ ...running, needs: [drafts("buying-intent", "Buying-Intent Listening", 3)] }));
+  assert.equal(three.at(-1)?.paragraphs[0], "Setup is done and Buying-Intent Listening is running. It has 3 drafts "
     + "waiting for your OK. Nothing goes live until you approve them.");
-  assert.deepEqual(drafts.at(-1)?.campaigns?.items[0], { id: "buying-intent", name: "Buying-Intent Listening", status: "needs",
-    line: "3 drafts ready. Review them on the Approvals page.", href: "/approvals?campaign=buying-intent" });
+  assert.deepEqual(three.at(-1)?.campaigns, { look: "list", items: [{ id: "buying-intent", name: "Buying-Intent Listening", status: "needs",
+    line: "3 drafts need your OK", href: "/approvals?campaign=buying-intent" }] });
   // Every campaign running: the design's own words.
-  const oneDraft = { setup: { steps: [], running: false, problem: "" }, draft: { campaignId: "buying-intent", item: draft }, waiting: 1 };
+  const oneDraft = { setup: { steps: [], running: false, problem: "" }, needs: [drafts("buying-intent", "Buying-Intent Listening", 1)] };
   const all = firstSessionThread(session({ ...oneDraft, campaigns: [runningListening, { ...pulse, state: "running" }] }));
   assert.equal(all.at(-1)?.paragraphs[0], "Setup is done and your campaigns are running. Buying-Intent Listening has 1 draft waiting for your OK. "
     + "Nothing goes live until you approve it.");
@@ -155,8 +149,46 @@ test("the team lead's thread is the campaigns that can wait, then one message on
     + "Nothing goes live until you approve it.");
   // Running, nothing waiting yet; then after the first approval.
   assert.match(firstSessionThread(session(running)).at(-1)!.paragraphs[0], /Its first draft comes to you as soon as it’s ready\./);
-  assert.equal(firstSessionThread(finished()).at(-1)?.campaigns?.items[0].line, "New drafts wait for you on the Approvals page.");
+  assert.equal(firstSessionThread(finished()).at(-1)?.campaigns?.items[0].line, "New drafts will come to Approvals.");
   assert.equal(firstSessionThread(session({ confirmed: false })).length, 0);
+});
+
+test("the message counts every campaign the list marks, whatever each one waits for, and says it once", () => {
+  const setup = { steps: [], running: false, problem: "" };
+  const needs = [listing, drafts("buying-intent", "Buying-Intent Listening", 1), drafts("presentation-pulse", "Presentation Pulse", 2)];
+  const said = (fields: Partial<FirstSessionState>) => firstSessionThread(session({ setup, ...fields })).at(-1)!;
+  const allRunning = { campaigns: [runningListening, { ...pulse, state: "running" as const }] };
+
+  const several = said({ ...allRunning, needs });
+  assert.equal(several.paragraphs[0], "Setup is done and your campaigns are running. 3 of them are waiting for you. "
+    + "Nothing goes live until you approve it.");
+  assert.deepEqual(several.campaigns?.items.map(({ name, line, href }) => [name, line, href]), [
+    ["Public Directory Listings", "Submit the softwaresuggest.com listing", `/approvals/directory-listings/${draftId}`],
+    ["Buying-Intent Listening", "1 draft needs your OK", `/approvals/buying-intent/${draftId}`],
+    ["Presentation Pulse", "2 drafts need your OK", "/approvals?campaign=presentation-pulse"],
+  ]);
+  // Some campaigns are paused, so "of them" would count the wrong ones.
+  assert.equal(said({ campaigns: [pulse, runningListening], needs: needs.slice(1) }).paragraphs[0],
+    "Setup is done and Buying-Intent Listening is running. 2 campaigns are waiting for you. Nothing goes live until you approve it.");
+  // Only a draft waits for a yes: a step to finish says no word about approving.
+  assert.equal(said({ ...allRunning, needs: [listing] }).paragraphs[0],
+    "Setup is done and your campaigns are running. Public Directory Listings is waiting for you.");
+  assert.equal(said({ campaigns: [pulse, runningListening], needs: [{ ...listing, id: "buying-intent" }] }).paragraphs[0],
+    "Setup is done and Buying-Intent Listening is running. It is waiting for you.");
+
+  // With none running, a paused campaign's drafts come before the word on what to start, and keep their way in.
+  const paused = firstSessionThread(session({ setup, campaigns: [pulse, listening], needs: [drafts("presentation-pulse", "Presentation Pulse", 2)] }));
+  assert.deepEqual(paused.map(({ id }) => id), ["others", "needs", "now"]);
+  assert.equal(paused[1].paragraphs[0], "Presentation Pulse has 2 drafts waiting for your OK. Nothing goes live until you approve them.");
+  assert.equal(paused[1].campaigns?.items[0].href, "/approvals?campaign=presentation-pulse");
+});
+
+test("what waits comes from the list's own lines", () => {
+  const line = { id: "a", name: "Launch", word: "Launch", tone: "sky" as const, team: [], week: { sent: 0, drafts: 0, replies: 0 }, active: 0 };
+  assert.deepEqual(sessionNeeds([
+    { ...line, state: "working", line: "Writing the launch post" },
+    { ...line, id: "b", state: "needs", line: "1 draft needs your OK", needs: { href: "/approvals/b/1", drafts: 1 } },
+  ]), [{ id: "b", name: "Launch", line: "1 draft needs your OK", href: "/approvals/b/1", drafts: 1 }]);
 });
 
 /** One campaign picked from the plan, on its way through the setup chat; the plan's others are still ideas. */
@@ -176,7 +208,7 @@ test("a picked campaign goes on in the setup chat until it runs, and Home says w
     line: "Its plan is being written. You can go on with its setup meanwhile.", href: chat });
   const quiet = firstSessionThread({ ...picked({ state: "setting-up" }), apps: { telegram: false, slack: false, whatsapp: false, discord: false } });
   assert.match(quiet[0].paragraphs[0], /set up channel below and I’ll tell you there when drafts wait for your OK\.$/);
-  assert.deepEqual(quiet[0].link, { text: "set up channel", href: "/channels" });
+  assert.deepEqual(quiet[0].link, { text: "set up channel", href: "/connections/messaging" });
   const stopped = firstSessionThread({ ...picked({ state: "setting-up" }), setup: { steps: [], running: false, problem: "This step stopped." } });
   assert.match(stopped[0].paragraphs[0], /setup stopped before it finished\. Ask me here/);
 
@@ -197,7 +229,7 @@ test("once a campaign runs, Home offers the plan's other ideas", () => {
   ] });
   assert.equal(now.id, "now");
   const html = home(picked({ ...runningListening, guided: undefined }));
-  assert.match(html, /<a class="hm-camp-row" href="\/onboarding\/plan\?campaign=seo">.*?<span class="hm-status" data-status="idea"><i aria-hidden="true"><\/i>Idea<\/span>/);
+  assert.match(html, /<a class="hm-camp-row" data-status="idea" href="\/onboarding\/plan\?campaign=seo">.*?<span class="hm-status" data-status="idea"><i aria-hidden="true"><\/i>Idea<\/span>/);
 });
 
 test("a campaign that is set up comes before one whose plan is still being written", () => {
@@ -209,17 +241,18 @@ test("Home draws the thread as the design does: no heading, faces or Earlier, th
   assert.doesNotMatch(html, /<h1>|Welcome aboard|Earlier ·|hm-mascot/);
   assert.match(html, /<article class="hm-msg"><b class="hm-msg-from">OMA<\/b><p>Setup is done\. Start with Buying-Intent Listening: /);
   assert.match(home({ ...picked({ state: "setting-up" }), apps: { telegram: false, slack: false, whatsapp: false, discord: false } }),
-    /this open: <a href="\/channels">set up channel<\/a> below/);
-  assert.match(html, /<a class="hm-camp-row" href="\/campaigns\/presentation-pulse\?view=tools"><span class="hm-camp-text"><b>Presentation Pulse<\/b><small>Needs Resend and Google Analytics<\/small><\/span><span class="hm-status" data-status="paused"><i aria-hidden="true"><\/i>Paused<\/span><\/a>/);
+    /this open: <a href="\/connections\/messaging">set up channel<\/a> below/);
+  assert.match(html, /<a class="hm-camp-row" data-status="paused" href="\/campaigns\/presentation-pulse\?view=tools"><span class="hm-camp-text"><b>Presentation Pulse<\/b><small>Needs Resend and Google Analytics<\/small><\/span><span class="hm-status" data-status="paused"><i aria-hidden="true"><\/i>Paused<\/span><\/a>/);
   // Being set up, a campaign opens nothing yet: its pages would offer Start too early.
-  assert.match(html, /<div class="hm-camp-row"><span class="hm-camp-text"><b>YouTube tutorials<\/b>/);
+  assert.match(html, /<div class="hm-camp-row" data-status="setting-up"><span class="hm-camp-text"><b>YouTube tutorials<\/b>/);
   assert.match(html, /<span class="hm-status" data-status="paused"><i aria-hidden="true"><\/i>Paused<\/span><\/span><span class="hm-camp-line">Needs Reddit before it can start\.<\/span>/);
   assert.doesNotMatch(html, /Start this campaign|Save these rules|ConnectAccounts|GroundRules/);
   assert.match(html, /the workspace chat/);
 
-  const drafts = home(session({ setup: { steps: [], running: false, problem: "" }, campaigns: [runningListening],
-    draft: { campaignId: "buying-intent", item: draft }, waiting: 3, waitingIn: { "buying-intent": 3 } }));
-  assert.match(drafts, /<a class="hm-camp-card" href="\/approvals\?campaign=buying-intent"><span class="hm-camp-top"><b>Buying-Intent Listening<\/b><span class="hm-status" data-status="needs"><i aria-hidden="true"><\/i>Needs you<\/span><\/span><span class="hm-camp-line">3 drafts ready\. Review them on the Approvals page\.<\/span><\/a>/);
+  // What waits has a row with a Review button, and the whole row opens it.
+  const waiting = home(session({ setup: { steps: [], running: false, problem: "" }, campaigns: [runningListening],
+    needs: [drafts("buying-intent", "Buying-Intent Listening", 3)] }));
+  assert.match(waiting, /<a class="hm-camp-row" data-status="needs" href="\/approvals\?campaign=buying-intent"><span class="hm-camp-text"><b>Buying-Intent Listening<\/b><small>3 drafts need your OK<\/small><\/span><span data-tone="white" data-size="xs" class="ds-cushion">Review<\/span><\/a>/);
 });
 
 test("once all five are done, the column of steps goes, and the thread stays with the chat under it", () => {

@@ -27,11 +27,12 @@ import { entryKey, isSubmission, taskKey, type Row } from "@/app/(console)/(work
 import { useCampaignFeed } from "@/components/campaigns/use-campaign-feed";
 import { useNow } from "@/components/shared/use-now";
 import {
-  activityDays, comingUp, draftLabels, justStarted, listingAsk,
+  activityDays, comingUp, draftLabels, foldActivity, justStarted, listingAsk,
   publicationIssues, waitingForYou, wentOutToday,
   type ActivityRow, type ListingAsk, type PublicationIssue, type ScheduledRun,
 } from "@/lib/campaigns/campaign-overview";
-import { approvalPath, approvalsPath, blockedTaskPath, campaignPath } from "@/lib/shared/console-links";
+import { publicationNames, workNames, type WorkNames } from "@/lib/campaigns/work-words";
+import { approvalPath, approvalsPath, blockedTaskPath, campaignPath, historyPath } from "@/lib/shared/console-links";
 import { draftAboutPrefix } from "@/lib/chat/draft-chat";
 import { answersSomeone, draftShape } from "@/lib/publications/draft-identity";
 import { agentRole } from "@/lib/onboarding/onboarding-progress";
@@ -119,6 +120,9 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
   const progress = useCampaignFeed<CampaignProgressSnapshot>(`/api/campaigns/${encodeURIComponent(campaignId)}/progress`, refresh, false);
   const modelBudget = progress?.data?.modelBudget;
   const jobs = progress?.data?.schedule.jobs ?? noJobs;
+  const board = progress?.data?.board;
+  // The posts and tasks the agents' work is about, by name.
+  const names = workNames(publicationNames(publications), board?.state === "ready" ? board.tasks : undefined);
   const toolData = tools?.status.data;
   const connected = toolData?.integrations?.filter((row) => toolConnected(row, toolData)).map(({ name }) => name) ?? [];
   const ids = team?.ids ?? Object.keys(agents);
@@ -134,7 +138,7 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
       {appLogin && <AppLoginAlert login={appLogin.login} href={appLogin.href} />}
       <ToolSyncFailed />
       {look && <Glance campaignId={campaignId} word={look.word} tone={look.tone} waiting={waitingCount} next={nextUp}
-        publications={publications} kanban={taskCounts} board={progress?.data?.board} agents={agents} />}
+        publications={publications} kanban={taskCounts} board={board} agents={agents} />}
       <div className="cmp-ovcols">
         <section id="cmp-waiting" className="cmp-card cmp-waiting" aria-labelledby="cmp-waiting-h">
           <div className="cmp-section-head">
@@ -156,17 +160,17 @@ export function CampaignOverviewPanel({ campaignId, campaignName = "", publicati
             ? <WaitingDeck key={[...issues.map(({ id }) => id), ...(listing?.listings.map(({ id, revision }) => `${id}:${revision}`) ?? []),
               ...waiting.map(({ id }) => id)].join()} campaignId={campaignId} campaignName={campaignName} blockers={blockers.items} issues={issues}
               ask={listing} items={waiting} publications={publications} agents={agents} update={update} onUnblocked={setUnblocked} />
-            : !publicationsError && !blockers.error && !unblocked && !starting && <NothingWaiting campaignId={campaignId} publications={publications} agents={agents}
+            : !publicationsError && !blockers.error && !unblocked && !starting && <NothingWaiting campaignId={campaignId} publications={publications} agents={agents} names={names}
               activity={activity} progress={progress} running={running} approves={approves} connected={connected} />}
           {blockers.more > 0 && <p className="cmp-note">{blockers.more} more {blockers.more === 1 ? "task needs" : "tasks need"} your answer.{" "}
             <Link href={approvalsPath(campaignId)}>See them in Approvals</Link></p>}
         </section>
         <div className="cmp-ovside">
-          <YourAgents ids={ids} agents={agents} lead={team?.lead} board={progress?.data?.board} jobs={jobs} live={running} />
+          <YourAgents ids={ids} agents={agents} names={names} lead={team?.lead} board={board} jobs={jobs} live={running} />
           <Routine jobs={jobs} agents={agents} />
         </div>
       </div>
-      <Activities campaignId={campaignId} agents={agents} state={activity} onOpen={setTrace} />
+      <Activities campaignId={campaignId} agents={agents} names={names} state={activity} onOpen={setTrace} />
     </div>
   );
 }
@@ -185,7 +189,7 @@ export function ModelBudgetAlert({ budget }: { budget: ModelBudget }) {
         <strong>Campaign work is paused</strong>
         <span>{budget.text}</span>
       </div>
-      <Cushion asChild tone="navy" className="cmp-alert-go"><Link href="/settings">Model settings</Link></Cushion>
+      <Cushion asChild tone="navy" className="cmp-alert-go"><Link href="/settings/agents">Model settings</Link></Cushion>
     </section>
   );
 }
@@ -408,8 +412,8 @@ export function postWords(item: CampaignPublication) {
 }
 
 /** Nothing waits for the reviewer: a new campaign's first run, step by step, or what went out and what comes next. */
-function NothingWaiting({ campaignId, publications, agents, activity, progress, running, approves, connected }: {
-  campaignId: string; publications: CampaignPublication[]; agents: Record<string, string>; activity: ActivityFeed;
+function NothingWaiting({ campaignId, publications, agents, names, activity, progress, running, approves, connected }: {
+  campaignId: string; publications: CampaignPublication[]; agents: Record<string, string>; names: WorkNames; activity: ActivityFeed;
   progress: ProgressFeed; running: boolean; approves: boolean; connected: string[];
 }) {
   const runs = progress?.data?.schedule.jobs ?? noRuns;
@@ -420,7 +424,7 @@ function NothingWaiting({ campaignId, publications, agents, activity, progress, 
   const fresh = justStarted(running, publications, activity?.data, now ?? undefined);
   // Until the activity is read, a campaign with nothing drafted yet may be new or quiet; an unreadable one is quiet.
   if (fresh === undefined && !activity?.error) return <SectionSkeleton label="Checking the campaign…" shape="cards" count={2} />;
-  if (fresh) return <FirstRun campaignId={campaignId} activity={activity?.data} agents={agents} runs={runs} approves={approves} connected={connected} now={now ?? new Date()} />;
+  if (fresh) return <FirstRun campaignId={campaignId} activity={activity?.data} agents={agents} names={names} runs={runs} approves={approves} connected={connected} now={now ?? new Date()} />;
   const out = now ? wentOutToday(publications, now) : [];
   const next = now ? comingUp(publications, runs, agents, now) : [];
   return (
@@ -436,10 +440,11 @@ function NothingWaiting({ campaignId, publications, agents, activity, progress, 
             {out.map(({ id, platform, title, time, url, note }) => (
               <li key={id}>
                 <span className="cmp-glance-mark"><PlatformMark platform={platform} size={14} /></span>
-                <span className="cmp-glance-what">{title}<PublicationNote note={note} as="span" /></span>
+                <span className="cmp-glance-what">{title}</span>
                 <span className="cmp-glance-when">{time}</span>
                 {url ? <a className="cmp-link" href={url} target="_blank" rel="noreferrer">View</a>
                   : <Link className="cmp-link" href={approvalPath(campaignId, id)}>View</Link>}
+                <PublicationNote note={note} />
               </li>
             ))}
           </ul>
@@ -468,11 +473,11 @@ function ComingUp({ items }: { items: ReturnType<typeof comingUp> }) {
 }
 
 /** A new campaign's first run: what's done, what the agents do now, and what comes to the reviewer next. */
-export function FirstRun({ campaignId, activity, agents, runs, approves, connected, now }: {
-  campaignId: string; activity?: CampaignActivityIndex; agents: Record<string, string>; runs: ScheduledRun[];
+export function FirstRun({ campaignId, activity, agents, names, runs, approves, connected, now }: {
+  campaignId: string; activity?: CampaignActivityIndex; agents: Record<string, string>; names?: WorkNames; runs: ScheduledRun[];
   approves: boolean; connected: string[]; now: Date;
 }) {
-  const rows = activity ? activityDays(activity.entries, agents, now).flatMap((day) => day.rows) : [];
+  const rows = activity ? activityDays(activity.entries, agents, now, names).flatMap((day) => day.rows) : [];
   const working = rows.find(({ live }) => live);
   const [run] = comingUp([], runs, agents, now, 1);
   const steps: { key: string; state: "done" | "now" | "next"; text: ReactNode; when?: string }[] = [
@@ -521,17 +526,25 @@ function listed(names: string[]) {
   return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-/** The agents' recent work, newest first and grouped by day; older days fold away. */
-function Activities({ campaignId, agents, state, onOpen }: {
-  campaignId: string; agents: Record<string, string>; state: ActivityFeed; onOpen: (row: ActivityRow) => void;
+/**
+ * The agents' recent work, newest first and grouped by day, with what repeats told once; older days fold away. See all
+ * lists every piece of it.
+ */
+function Activities({ campaignId, agents, names, state, onOpen }: {
+  campaignId: string; agents: Record<string, string>; names: WorkNames; state: ActivityFeed; onOpen: (row: ActivityRow) => void;
 }) {
-  const days = state?.data ? activityDays(state.data.entries, agents) : [];
+  const days = (state?.data ? activityDays(state.data.entries, agents, undefined, names) : [])
+    .map(({ label, rows }) => ({ label, rows: foldActivity(rows) }));
   return (
     <section className="cmp-card cmp-activities" aria-labelledby="cmp-activities-h">
       <div className="cmp-card-head">
         <h2 id="cmp-activities-h">Activities</h2>
         {state?.data && !state.error && <span className="cmp-tag-live">Live</span>}
-        <Link className="cmp-see-all" href={campaignPath(campaignId, "activity")}>See all<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>
+        <span className="cmp-head-links">
+          <HistoryLink campaignId={campaignId} />
+          <Link className="cmp-see-all" href={campaignPath(campaignId, "activity")}>
+            See all<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>
+        </span>
       </div>
       {!state && <SectionSkeleton label="Loading activity…" count={4} bare />}
       {state?.error && state.error !== stillStarting && <p className="cmp-problem" role="status">{state.error}</p>}
@@ -552,11 +565,17 @@ function Activities({ campaignId, agents, state, onOpen }: {
   );
 }
 
+/** The quiet way from what the agents did to what came of it: everything that went out, and what the owner decided. */
+export function HistoryLink({ campaignId }: { campaignId: string }) {
+  return <Link className="cmp-see-all" href={historyPath(campaignId)}>
+    What went out: History<ChevronRight size={14} strokeWidth={2} aria-hidden="true" /></Link>;
+}
+
 export function ActivityLog({ rows, onOpen }: { rows: ActivityRow[]; onOpen: (row: ActivityRow) => void }) {
   return (
     <ol className="cmp-log">
       {rows.map((row) => {
-        const { entry, who, role, time, live, stuck, what } = row;
+        const { entry, who, role, time, live, stuck, what, told } = row;
         const opens = entry.kind === "session";
         return (
           <li key={`${entry.kind}:${entry.profile}:${entry.ref}`} className="cmp-lrow" data-live={live || undefined}
@@ -566,7 +585,7 @@ export function ActivityLog({ rows, onOpen }: { rows: ActivityRow[]; onOpen: (ro
             <span className="cmp-ring"><CrewAvatar role={role} size={32} title={who} /></span>
             <div className="cmp-lb">
               <span className="cmp-lh"><span className="cmp-who">{who}</span>{stuck && <span className="cmp-wchip" data-bad="">Stuck</span>}</span>
-              <span className="cmp-what">{what}</span>
+              <span className="cmp-what">{told ?? what}</span>
             </div>
           </li>
         );

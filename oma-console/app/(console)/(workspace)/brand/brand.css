@@ -122,18 +122,28 @@
 .bp-wells { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bp-wells li { display: flex; flex-direction: column; gap: 5px; padding: 14px; border-radius: 12px; background: var(--bp-subtle); color: var(--bp-muted); font-size: 13px; line-height: 1.4; }
 .bp-wells li > svg { color: #3e4a54; }
+.bp-see { color: var(--bp-ink); font-weight: 500; text-decoration: underline; text-decoration-color: #14232e40; text-underline-offset: 3px; white-space: nowrap; }
+.bp-see:hover { text-decoration-color: currentColor; }
+.bp-see:focus-visible { border-radius: 4px; outline: 2px solid var(--bp-ink); outline-offset: 2px; }
+/* When the brand has only one of the two cards, it takes the whole row and its notes stand side by side, all alike. */
+.bp-two > .bp-card:only-child { grid-column: 1 / -1; }
+.bp-two > .bp-card:only-child .bp-wells li > svg { display: none; }
+.bp-two > .bp-card:only-child :is(.bp-wells, .bp-points) { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.bp-two > .bp-card:only-child .bp-wells li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .bp-wells b { color: var(--bp-ink); font-size: 14px; font-weight: 600; }
 .bp-points { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bp-points li { display: flex; gap: 8px; color: var(--bp-muted); font-size: 13px; line-height: 1.4; }
 .bp-points svg { flex: none; margin-top: 1px; color: #3f9a5c; }
 .bp-points strong { color: var(--bp-ink); font-weight: 600; }
 
-/* Overview · How it looks: swatches and font specimens. */
+/* How it looks, on Overview, above the design guidelines and on Assets: swatches and font specimens. */
 .bp-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .bp-swatches li { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bp-swatches i { height: 64px; margin-bottom: 4px; box-sizing: border-box; border: 1px solid var(--bp-edge); border-radius: 10px; }
 .bp-swatches b { font-size: 13px; font-weight: 600; line-height: 1.4; }
 .bp-swatches small { color: var(--bp-muted); font-size: 12px; line-height: 1.4; }
+/* Beside a menu there is less room: six to a row still, a long name on two lines. */
+:is(.bp-panel, .bp-samples) .bp-swatches { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 8px; }
 .bp-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bp-fonts li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px; border-radius: 12px; background: var(--bp-subtle); }
 .bp-fonts b { font-size: 13.5px; font-weight: 600; line-height: 1.4; }
@@ -177,9 +187,11 @@ a.bp-chip:hover { background: #ebe8e2; }
 .bp-from small { color: var(--bp-muted); font-size: 13px; }
 /* The brand knowledge document sits in its card with the card's own heading. */
 #brand-knowledge.bp-card { display: block; }
-#brand-knowledge .bp-card-h { flex: 1; margin-bottom: 16px; }
+#brand-knowledge .bp-card-h { flex: 1; }
+/* The space stands under the whole bar, so Edit and Redesign keep one line. */
+#brand-knowledge > .bp-card-h, #brand-knowledge .designed-document-bar { margin-bottom: 16px; }
 
-/* Channels: the website, cards to confirm, and grids of channels to add. */
+/* Links: the website and other pages, cards to confirm, and grids of pages to add. */
 .bp-site { flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
 .bp-site > div { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .bp-site b { font-size: 15px; font-weight: 600; }
@@ -203,13 +215,12 @@ a.bp-chip:hover { background: #ebe8e2; }
 .bp-menu { display: flex; flex-direction: column; gap: 4px; padding: 16px 14px; border-right: 1px solid var(--bp-edge); }
 .bp-menu-g { display: flex; flex-direction: column; gap: 4px; }
 .bp-menu-g + .bp-menu-g { padding-top: 10px; }
-.bp-menu-t { margin: 0; padding: 0 0 4px 14px; color: var(--bp-muted); font-size: 11px; font-weight: 700; line-height: 1.4; text-transform: uppercase; }
 .bp-menu-g :is(a, button) {
   display: flex; align-items: center; min-height: 40px; box-sizing: border-box; padding: 10px 14px; border: 0; border-radius: 10px;
   background: none; color: var(--bp-muted); font: inherit; font-size: 13.5px; line-height: 19px; text-align: left; text-decoration: none; cursor: pointer;
 }
 .bp-menu-g :is(a, button):hover { color: var(--bp-ink); }
-.bp-menu-g :is(a[aria-current="page"], button[aria-pressed="true"]) { background: var(--bp-field); color: var(--bp-ink); font-weight: 600; }
+.bp-menu-g :is(a[aria-current], button[aria-pressed="true"]) { background: var(--bp-field); color: var(--bp-ink); font-weight: 600; }
 .bp-menu-g :is(a, button):focus-visible { outline: 2px solid var(--bp-ink); outline-offset: 1px; }
 .bp-panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 20px 22px 22px; }
 .bp-panel > section { display: flex; flex-direction: column; gap: 18px; }
@@ -218,7 +229,29 @@ a.bp-chip:hover { background: #ebe8e2; }
 .bp-sub p { margin: 0; color: var(--bp-muted); font-size: 13px; }
 .bp-kind-g { display: flex; flex-direction: column; gap: 12px; }
 
-/* Playbook: the section's main idea in a warm well, then its groups as white cards. */
+/* Playbook: every part on one page, a line between them, and the menu that stays beside them. */
+.bp-parts { overflow: clip; }
+.bp-parts .bp-panel { gap: 28px; }
+.bp-part { scroll-margin-top: var(--workbench-header, 0px); outline: none; }
+.bp-part:first-child { scroll-margin-top: calc(var(--workbench-header, 0px) + 20px); }
+.bp-part + .bp-part { padding-top: 26px; border-top: 1px solid var(--bp-edge); }
+.bp-part:focus-visible { border-radius: 4px; outline: 2px solid var(--bp-ink); outline-offset: 6px; }
+.bp-parts-menu .bp-menu-g {
+  position: sticky; top: calc(var(--workbench-header, 0px) + 16px); max-height: calc(100dvh - var(--workbench-header, 0px) - 32px);
+  overflow-y: auto; scrollbar-width: thin;
+}
+.bp-parts-menu a { flex: none; }
+.bp-parts-menu :is(a, button):focus-visible { outline-offset: -2px; }
+.bp-parts-toggle { display: none; }
+/* Each part's Edit shows while that part is pointed at or in use; the first one's stays, for the whole strategy. */
+@media (hover: hover) {
+  .bp-part:not(:first-child, :hover, :focus-within) > .bp-card-h > .bp-soft { opacity: 0; }
+}
+@media (hover: none) {
+  .bp-part:not(:first-child) > .bp-card-h > .bp-soft { display: none; }
+}
+
+/* Playbook: a part's main idea in a warm well, then its groups as white cards. */
 .bp-lead { padding: 20px; border-radius: 12px; background: var(--bp-subtle); color: var(--bp-muted); font-size: 13.5px; line-height: 1.4; }
 .bp-lead > :first-child { margin-top: 0; }
 .bp-lead > :last-child { margin-bottom: 0; }
@@ -235,12 +268,7 @@ a.bp-chip:hover { background: #ebe8e2; }
 .bp-rules b { font-size: 14px; font-weight: 600; }
 .bp-rules small { color: var(--bp-muted); font-size: 12.5px; }
 
-/* Assets: the colours as one strip, then each kind's files as cards. */
-.bp-strip { display: flex; overflow: hidden; margin: 0; padding: 0; border: 1px solid var(--bp-edge); border-radius: 12px; list-style: none; }
-.bp-strip li { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 1px; min-width: 0; min-height: 98px; box-sizing: border-box; padding: 54px 8px 10px 10px; color: #141012; line-height: 1.4; }
-.bp-strip li[data-dark] { color: #fff; }
-.bp-strip b { overflow: hidden; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.bp-strip small { font-size: 11.5px; }
+/* Assets: each kind's files as cards. */
 .bp-ag { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .bp-as { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--bp-edge); border-radius: 12px; background: #fff; }
 .bp-pv { position: relative; height: 136px; overflow: hidden; background: var(--bp-subtle); }
@@ -284,7 +312,8 @@ a.bp-chip:hover { background: #ebe8e2; }
 .bp-research .research-index dd a[aria-current="page"] { border: 0; background: var(--bp-field); color: var(--bp-ink); font-weight: 600; }
 .bp-research .research-document { min-width: 0; padding: 20px 22px 22px; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .bp-research .research-document-heading h2 { font-size: 17px; font-weight: 600; }
-.bp-research .research-meta { margin: 0; }
+/* The brand's colours and fonts, drawn above the design guidelines that only name them. */
+.bp-samples { display: grid; gap: 16px; margin: 16px 0 22px; }
 .bp-research .workspace-sources.ds-panel { border: 1px solid var(--bp-edge); border-radius: 12px; box-shadow: var(--bp-card-shadow); }
 
 @media (max-width: 1000px) {
@@ -300,8 +329,20 @@ a.bp-chip:hover { background: #ebe8e2; }
   .bp-two, .bp-links, .bp-used { grid-template-columns: minmax(0, 1fr); }
   .bp-lib, .bp-research .research-reader { grid-template-columns: minmax(0, 1fr); }
   .bp-menu, .bp-research .research-index { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--bp-edge); }
-  .bp-strip { flex-wrap: wrap; }
-  .bp-strip li { flex-basis: 33%; }
+  .bp-parts-menu { position: sticky; top: var(--workbench-header, 0px); z-index: 2; padding: 0; background: #fff; }
+  .bp-parts-toggle {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; box-sizing: border-box; padding: 0 16px; border: 0;
+    background: none; color: var(--bp-ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+  }
+  .bp-parts-toggle > svg { flex: none; }
+  .bp-parts-toggle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bp-parts-toggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+  .bp-parts-menu .bp-menu-g {
+    display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: min(60dvh, 440px); padding: 8px;
+    border-bottom: 1px solid var(--bp-edge); background: #fff; box-shadow: 0 16px 28px -10px #1a1a2126;
+  }
+  .bp-parts-menu .bp-menu-g[data-open] { display: flex; }
+  .bp-part, .bp-part:first-child { scroll-margin-top: calc(var(--workbench-header, 0px) + 46px); }
   .bp-rules li { flex-wrap: wrap; }
   .bp-from { flex-wrap: wrap; }
 }

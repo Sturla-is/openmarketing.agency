@@ -10,6 +10,7 @@ import { ArrowLeft, History as HistoryIcon } from "lucide-react";
 import { OmaIcon } from "@/components/shared/oma-icons";
 import { SettingsNavigation, type SettingsTab } from "@/components/settings/settings-navigation";
 import { Bone, Busy, Dot, Lines } from "@/components/shared/skeleton-parts";
+import { approvalsPath, historyPath } from "@/lib/shared/console-links";
 
 const count = (length: number) => Array.from({ length }, (_, index) => index);
 
@@ -50,6 +51,9 @@ export function ApprovalsSkeleton({ label = "Loading approvals…" }: { label?: 
         <h1><OmaIcon name="railApprovals" />Approvals</h1>
         <p>See each post the way it will look on its platform, then approve it.</p>
       </div>
+      <div className="apx-head-side">
+        <Link className="apx-past" href={historyPath()}><HistoryIcon size={15} strokeWidth={1.8} aria-hidden="true" />History</Link>
+      </div>
     </header>
     <Busy label={label}>
       <div className="apx-toolbar"><Pills widths={[52, 132, 84]} h={28} /><Bone w={220} h={38} r={12} /></div>
@@ -68,7 +72,7 @@ function CampaignCard() {
       <span className="sk-inline"><Bone w={24} h={24} r={6} /><Bone w={24} h={24} r={6} /><Bone w={24} h={24} r={6} /></span>
       <span className="sk-inline"><Dot size={26} /><Dot size={26} /><Dot size={26} /></span>
     </span>
-    <span className="sk-campaign-foot"><Bone h={8} r={999} /><Bone w={120} h={34} r={999} /></span>
+    <span className="sk-campaign-foot"><span className="sk-grow sk-lines"><Bone w="44%" h={12} /><Bone w="66%" h={10} /></span><Bone w={76} h={28} r={8} /></span>
   </span>;
 }
 
@@ -167,10 +171,12 @@ export function CalendarSkeleton() {
       <header className="cal-head">
         <div>
           <h1><OmaIcon name="railCalendar" />Calendar</h1>
-          <p>Every Plan OMA will post, publish or send, on the day it goes live.</p>
+          <p>Everything OMA will post, publish or send, on the day it goes live.</p>
         </div>
         <span className="cal-head-side"><Bone w={139} h={38} r={14} /><Bone w={126} h={36} r={8} /></span>
       </header>
+      {/* On a phone, in the sidebar's place. */}
+      <span className="cal-bar" aria-hidden="true"><strong><Bone w={104} h={16} /></strong><Bone w={118} h={36} r={11} /><Bone w={88} h={36} r={11} /></span>
       <Busy label="Loading calendar…" className="sk-week">
         <span className="sk-week-head"><span />{count(7).map((day) => <span key={day} className="sk-lines sk-center"><Bone w={28} h={10} /><Bone w={24} h={22} r={8} /></span>)}</span>
         {parts.map((busy, part) => <span key={part} className="sk-week-part">
@@ -189,6 +195,7 @@ export function HistorySkeleton() {
   return <div className="history-page">
     <header className="history-heading">
       <h1><HistoryIcon size={22} strokeWidth={1.5} aria-hidden="true" />History</h1>
+      <Link className="history-back" href={approvalsPath()}><ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />Back to Approvals</Link>
       <p>Who did what in your campaigns, newest first.</p>
     </header>
     <Busy label="Loading History…" className="sk-history">
@@ -208,7 +215,10 @@ export function HistorySkeleton() {
 /** A map of round tiles with its legend, as Messaging and External MCP draw them while they load. */
 export function MapBones() {
   return <>
-    <span className="sk-map">{[0, 1, 2, 3, 4].map((index) => <Bone key={index} w={index ? 64 : 80} h={index ? 64 : 80} r={index ? 18 : 22} />)}</span>
+    <span className="sk-map">
+      {[0, 1, 2, 3, 4].map((index) => <Bone key={index} w={index ? 64 : 80} h={index ? 64 : 80} r={index ? 18 : 22} />)}
+      {[0, 1, 2, 3].map((index) => <Bone key={`name-${index}`} w={62} h={12} />)}
+    </span>
     <span className="sk-inline sk-map-legend"><Bone w={110} h={13} /><Bone w={80} h={11} /><Bone w={90} h={11} /></span>
   </>;
 }
@@ -327,10 +337,11 @@ export function AssetSkeleton() {
 /** Home's column beside the chat: the campaign that did the most this week, then a line for each campaign. */
 export function HomeColumnSkeleton() {
   return <Busy label="Loading your campaigns…" className="chat-camps sk-home">
-    <span className="sk-lines">
-      <Bone w={140} h={11} />
-      <Bone w="80%" h={20} r={8} />
-      <span className="sk-inline"><Bone w={56} h={56} r={14} /><Bone w={56} h={56} r={14} /><Bone w={56} h={56} r={14} /></span>
+    <span className="chat-camp-top">
+      <Bone w={150} h={13} />
+      <Bone w="70%" h={17} className="sk-home-name" />
+      <span className="chat-camp-meta"><Bone w={62} h={22} r={999} /><Bone w={72} h={22} r={999} /></span>
+      <span className="chat-camp-stats"><Bone w={54} h={16} /><Bone w={62} h={16} /><Bone w={64} h={16} /></span>
     </span>
     <span className="sk-lines sk-home-list">
       <Bone w={110} h={14} />

@@ -192,7 +192,7 @@ test("done once, the session stays over: the list still reads the workspace, but
   };
   const done: FirstSessionState = {
     brand: "Presenton", confirmed: true, phase: "saved", finished: false, started: true, setup: { steps: [], running: false, problem: "" }, campaigns: [running],
-    draft: null, waiting: 0, approved: { id: draftId, campaignId: "buying-intent", title: "Reply in r/selfhosted", platform: "reddit", at: null, status: "approved", sentAt: null, by: "person" },
+    draft: null, approved: { id: draftId, campaignId: "buying-intent", title: "Reply in r/selfhosted", platform: "reddit", at: null, status: "approved", sentAt: null, by: "person" },
     rules: { saved: true }, apps: null, tips: [], today: [],
   };
   assert.ok(sessionDone(done));
@@ -217,6 +217,7 @@ test("Home marks the session over the first time it sees it done, and keeps the 
   stub(t, "../lib/server/onboarding/project-setup.ts", { readProjectSetup: () => null });
   stub(t, "../app/(console)/@conversation/conversation.tsx", { Conversation: () => createElement("p", null, "the workspace chat") });
   stub(t, "../app/(console)/(workspace)/home/campaign-column.tsx", { CampaignColumn: () => createElement("p", null, "the campaign column") });
+  stub(t, "../lib/server/campaigns/campaign-lines.ts", { readCampaignLines: async () => ({ lines: [], published: false }) });
   stub(t, "../app/actions/home.ts", { saveGroundRules: async () => ({}), closeTip: async () => {} });
   stub(t, "../app/actions/workspace.ts", { changeCampaignRunAction: async () => ({}), updateCampaignPublicationAction: async () => ({}) });
   loadServer(t);

@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AskOmaContext, type AskOma } from "../components/chat/ask-oma";
 import type { ToolSyncNotice } from "../lib/campaigns/campaign-tools-view";
 import type { MissingNeed } from "../lib/campaigns/tool-groups";
+import { Routine } from "../components/campaigns/campaign-glance";
 import { CampaignToolsContext, type CampaignToolsState } from "../lib/campaigns/use-campaign-tools-state";
 import type { CampaignKanbanStatus } from "../lib/server/agent/agent-workspace";
 import {
@@ -37,6 +38,8 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
 }
 const { CampaignOverviewPanel, FirstRun, draftAbout } = require("../components/campaigns/campaign-overview.tsx") as
   typeof import("../components/campaigns/campaign-overview");
+const { CampaignAgentActivity } = require("../components/campaigns/campaign-agent-activity.tsx") as
+  typeof import("../components/campaigns/campaign-agent-activity");
 
 const base = {
   revision: 3, scheduledAt: null, scheduleVersion: 1, scheduleEditable: false, scheduledHold: false, canPostNow: false,
@@ -114,7 +117,7 @@ test("lays the agents' work out by day, newest first, with open sessions marked 
   assert.equal(fail.stuck, true);
   assert.equal(fail.who, "Publisher");
   assert.equal(review.what, "Campaign review", "a command name reads as words");
-  assert.equal(follow.what, "Follow up on completed task", "task IDs drop out");
+  assert.equal(follow.what, "Checked finished work and planned what’s next", "a card OMA wrote reads in words, without its task's ID");
   assert.equal(task.what, "Worked on a task");
   assert.equal(quiet.live, false, "a session silent for hours has stopped, even without an end");
   assert.equal(quiet.what, "Ran a scheduled check");
@@ -188,6 +191,28 @@ test("At a glance counts what waits, what went out, the tasks done and who is wo
   assert.match(render([published], [], undefined, undefined, undefined, { state: "unavailable" }), />Tasks done<\/span><strong class="cmp-tile-value">–<\/strong><span class="cmp-tile-note"[^>]*>The board isn’t available</,
     "an unreadable board says so rather than a count");
   assert.match(render([published]), />Approvals<\/span><strong class="cmp-tile-value">0<\/strong><span class="cmp-tile-note"[^>]*>Nothing waiting on you</);
+  // Many places don't fit its note: it names the first and counts the rest, with all of them on hover.
+  const sent = (...platforms: string[]) => render(platforms.map((platform) => publication({ id: platform, platform, kind: "post", status: "published" })));
+  assert.match(sent("instagram", "x", "reddit"), /title="Instagram, X and Reddit">On Instagram, X and Reddit</);
+  assert.match(sent("saasaitools-com", "rankinpublic-xyz", "launchingnext-com"),
+    /title="saasaitools.com, rankinpublic.xyz and launchingnext.com">On saasaitools.com and 2 more</);
+});
+
+test("an agent's routine ticks its last run only when its work got done, and says in words what went wrong", () => {
+  const job = { id: "r", agent: "launch__orchestrator", name: "oma:campaign-review", schedule: "every 720m", state: "scheduled",
+    nextRun: "2027-01-02T09:00:00Z", lastRun: "2027-01-01T03:03:00Z" };
+  const routine = (lastStatus: string) => renderToStaticMarkup(createElement(Routine, {
+    jobs: [{ ...job, lastStatus }], agents: { launch__orchestrator: "Team lead" } }));
+  const good = routine("ok");
+  assert.match(good, /<h2 id="cmp-routine-h">Team lead’s routine<\/h2>/);
+  assert.match(good, /<li data-run="done">[^]*?lucide-check[^]*?<strong>Campaign review<\/strong>[^]*?<span class="sr-only">Done<\/span>/);
+  assert.match(good, /<strong>Next: Campaign review<\/strong>/);
+  for (const [status, words] of [["error", "didn’t finish"], ["interrupted", "didn’t finish"], ["waiting_for_credits", "waits for AI credits"]]) {
+    const html = routine(status);
+    assert.match(html, new RegExp(`<li data-run="failed">[^]*?lucide-x[^]*? · ${words}<`), status);
+    assert.doesNotMatch(html, new RegExp(`Done|${status}`), status);
+  }
+  assert.match(routine("delivery_failed"), /<li data-run="done">[^]*? · its message wasn’t sent</);
 });
 
 test("shows what needs the reviewer: missing tools, then one deck with the listings' details first and the drafts after", () => {
@@ -215,6 +240,12 @@ test("shows what needs the reviewer: missing tools, then one deck with the listi
     "Edit opens the draft's own editor, which comes back to the campaign");
   assert.equal(drafts.match(/class="cmp-dlayer"/g)?.length, 2, "two more drafts stack under the card");
   assert.match(drafts, /<h2 id="cmp-activities-h">Activities<\/h2>[^]*?href="\/campaigns\/launch\?view=activity"[^>]*>See all</);
+  // What went out and what was decided is one click from what the agents did, here and on the full activity page.
+  const history = /href="\/history\?campaign=launch"[^>]*>What went out: History</;
+  assert.match(drafts, history);
+  const all = renderToStaticMarkup(createElement(CampaignAgentActivity, { campaign: "launch", agents: { launch__scout: "Scout", launch__writer: "Writer" } }));
+  assert.match(all, history);
+  assert.match(all, /<option value="launch__writer">Writer<\/option>/, "the agent to pick stays beside it");
 
   const empty = render([published]);
   assert.doesNotMatch(empty, /cmp-alert|cmp-dq|role="tab"|cmp-bq|cmp-count/);
@@ -251,14 +282,17 @@ test("lists what went out today in the order it went out, with the link to each"
     reply("yesterday", "opensource", "published", iso(9, 16)),
     publication({ id: "ph", platform: "product-hunt", kind: "directory-listing", status: "published",
       result: { providerId: "ph", url: "", publishedAt: iso(10, 9) } }),
+    publication({ id: "bio", platform: "x", kind: "profile-update", status: "published",
+      result: { providerId: "bio", url: "https://x.com/presentonai", publishedAt: iso(10, 9, 30) } }),
     redditReply,
   ], now);
   assert.deepEqual(out.map(({ id, title, time }) => [id, title, time]), [
     ["ph", "Listed on Product Hunt", clock.format(at(10, 9))],
+    ["bio", "Updated your X profile", clock.format(at(10, 9, 30))],
     ["early", "Reply in r/selfhosted", clock.format(at(10, 10, 42))],
     ["late", "Reply in r/LocalLLaMA", clock.format(at(10, 11, 20))],
   ]);
-  assert.equal(out[1].url, "https://www.reddit.com/r/selfhosted/comments/early/c/");
+  assert.equal(out[2].url, "https://www.reddit.com/r/selfhosted/comments/early/c/");
   assert.equal(out[0].url, "", "without a link, View opens the publication in Approvals");
 
   // "Today" and its times are the reader's, which the server doesn't know: the list shows once the browser has its
@@ -305,6 +339,12 @@ test("lists what comes next soonest first: approved posts waiting for their time
     ["Campaign review", "Team lead", `Tomorrow ${clock.format(at(11, 9))}`],
     ["Performance review", "Team lead", `${new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(at(15, 15))} ${clock.format(at(15, 15))}`],
   ], "a held post, a paused run and times already past stay out; a job's slug reads as words");
+  const [profile] = comingUp([publication({ id: "bio", platform: "x", kind: "profile-update", status: "approved", scheduledAt: iso(10, 13) })], [], {}, now);
+  assert.equal(profile.what, "Update your X profile", "a profile changes, it doesn't go out");
+  const unnamed = comingUp([], [{ id: "r", agent: "launch__orchestrator", name: "oma:campaign-review", state: "scheduled", nextRun: iso(11, 9) },
+    { id: "s", agent: "launch__content_writer", name: "Write", state: "scheduled", nextRun: iso(12, 9) }], {}, now);
+  assert.deepEqual(unnamed.map(({ who }) => who), ["Team lead", "Content Writer"],
+    "Approvals doesn't read the agents' names, and still calls the one that leads the team lead");
 });
 
 test("knows a campaign has only just started: it runs, nothing is drafted yet, and all its work is from the last day", () => {

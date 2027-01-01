@@ -40,7 +40,7 @@ test("analytics counts only observed sources and task completions in the UTC win
       { ...task, completedAt: completedAt - 28 * 86_400 }, { ...task, completedAt: null },
     ] },
     schedule: { state: "partial", jobs: [schedule] },
-    publications: { state: "ready", items: [{ id: "post", status: "published", platform: "example", account: "" }], skipped: 1 },
+    publications: { state: "ready", items: [{ id: "post", status: "published", platform: "example", account: "" }], waiting: [], skipped: 1 },
   };
   const data = summarizeAnalytics(ready, now);
   assert.deepEqual(data.tasks.rows.map(({ count }) => count), [0, 0, 1, 4]);

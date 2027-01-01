@@ -905,7 +905,7 @@ export function HostingEditor({ initial, startTunnel = false, children }: { init
         {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG from the design system */}
         <img src="/design-system/hosting/link.svg" alt="" width={20} height={20} />
         <h3 id="hosting-apps-help">App addresses</h3>
-        <p>Each app has its own domains. Go to <Link href="/apps">Apps</Link>, pick an app and open Domains.</p>
+        <p>Each app has its own domains. Go to <Link href="/connections/apps">Apps</Link>, pick an app and open Domains.</p>
       </section>
       {status.mode !== "local" && <section className="hst-help-card" aria-labelledby="hosting-public-help">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small SVG from the design system */}

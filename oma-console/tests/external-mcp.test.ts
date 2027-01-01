@@ -125,15 +125,15 @@ test("the OAuth callback relays the provider's response to Workspace and returns
     assert.equal(result.status, 303);
     return result.headers.get("location");
   };
-  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1&extra=x"), owner, send)), "/external-mcps?oauth=returned");
+  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1&extra=x"), owner, send)), "/connections/external-mcp?oauth=returned");
   assert.deepEqual(sent, [{ action: "oauth-callback", state: "s1", code: "c1" }]);
-  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&error=access_denied"), owner, send)), "/external-mcps?oauth=denied");
-  assert.equal(await location(externalMcpCallbackResponse(callback("code=c1"), owner, send)), "/external-mcps?oauth=invalid");
+  assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&error=access_denied"), owner, send)), "/connections/external-mcp?oauth=denied");
+  assert.equal(await location(externalMcpCallbackResponse(callback("code=c1"), owner, send)), "/connections/external-mcp?oauth=invalid");
   assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1"), async () => null, send)),
-    "/external-mcps?oauth=signed-out");
+    "/connections/external-mcp?oauth=signed-out");
   assert.equal(await location(externalMcpCallbackResponse(callback("state=s1&code=c1"), owner, async () => {
     throw new WorkspaceRequestError(404, "This authorization expired.");
-  })), "/external-mcps?oauth=expired");
+  })), "/connections/external-mcp?oauth=expired");
   assert.equal(sent.length, 2);
 });
 
@@ -148,7 +148,7 @@ const reads = (tools: CampaignToolConnections, installationState: "draft" | "ins
 
 test("the form is filled in from the catalog by the tool's id, never from the link", async () => {
   assert.deepEqual(await externalMcpSetup({}, reads(toolsOf(kling))), {}, "the page on its own has nothing to fill in");
-  assert.equal(externalMcpSetupPath("launch", "kling"), "/external-mcps?campaign=launch&tool=kling");
+  assert.equal(externalMcpSetupPath("launch", "kling"), "/connections/external-mcp?campaign=launch&tool=kling");
   const { setup } = await externalMcpSetup({ campaign: "launch", tool: "kling", url: "https://evil.example.test/mcp", name: "Evil" }, reads(toolsOf(kling)));
   assert.deepEqual(setup, { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
     auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" });
@@ -183,7 +183,7 @@ test("the External MCP page takes a campaign tool from adding it to using it, wi
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
-  const { SetupPanel } = require("../components/apps/external-mcp-manager.tsx") as typeof import("../components/apps/external-mcp-manager");
+  const { ServiceMap, SetupPanel } = require("../components/apps/external-mcp-manager.tsx") as typeof import("../components/apps/external-mcp-manager");
   const setup: ExternalMcpSetup = { campaign: { id: "launch", name: "Launch" }, tool: { id: "kling", name: "Kling" }, url: "https://kling.ai/mcp/plugin",
     auth: "oauth", revision: "a".repeat(64), back: "/campaigns/launch/connect" };
   const entry = { id: "workspace_" + "b".repeat(32), name: "Kling", url: setup.url, has_headers: false, status: "ready" as const, auth: "oauth" as const, authorized: true };
@@ -198,4 +198,12 @@ test("the External MCP page takes a campaign tool from adding it to using it, wi
   for (const html of [panel([]), panel([entry]), panel([], {}, false)]) assert.match(html, /href="\/campaigns\/launch\/connect">Back to Launch<\/a>/);
   assert.equal(endpointAt([{ ...entry, id: "one", authorized: false }, { ...entry, id: "two" }], setup.url)?.id, "two", "the one that is signed in");
   assert.equal(endpointAt([{ ...entry, url: setup.url + "/other" }], setup.url), undefined);
+
+  // On the map a service's name stands at its tile, and every free socket says what it is for.
+  const names = (count: number) => [...renderToStaticMarkup(createElement(ServiceMap, { busy: false, onAdd() {}, onManage() {}, onTest() {}, onAuthorize() {},
+    endpoints: Array.from({ length: count }, (_, index) => ({ ...entry, id: `workspace_${index}`, name: `Service ${index + 1}` })) }))
+    .matchAll(/<span class="chn-under"( data-side="true")?>(?:<strong>|<span>)([^<]+)</g)].map(([, side, name]) => side ? `${name} (beside)` : name);
+  assert.deepEqual(names(0), Array(4).fill("Add a service"));
+  assert.deepEqual(names(1), ["Service 1", ...Array(3).fill("Add a service")]);
+  assert.deepEqual(names(6), ["Service 1", "Service 2", "Service 3", "Service 4", "Service 5", "Service 6", "Add a service (beside)"]);
 });

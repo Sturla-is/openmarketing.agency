@@ -1,12 +1,16 @@
 /** Verifies which campaigns the list shows as drafts during onboarding. */
 
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 
-import { draftCampaigns, draftOf } from "../components/campaigns/campaign-library";
 import { setupMovedOn } from "../components/campaigns/use-onboarding-progress";
 import type { LaunchStep } from "../lib/onboarding/onboarding-progress";
 import type { OnboardingProgress } from "../lib/server/onboarding/onboarding-progress";
+
+const require = createRequire(import.meta.url);
+require.extensions[".css"] = () => {};
+const { draftCampaigns, draftOf } = require("../components/campaigns/campaign-library") as typeof import("../components/campaigns/campaign-library");
 
 const steps: LaunchStep[] = [
   { key: "visuals", label: "Site visuals", state: "done" },

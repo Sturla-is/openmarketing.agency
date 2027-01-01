@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from "react";
 import { Square, SquareCheck } from "lucide-react";
 import { toString } from "mdast-util-to-string";
 
+import { AddressLink } from "@/components/documents/address-link";
 import { MarkdownImage } from "@/components/shared/markdown-image";
 import {
   colorCode, documentFact, itemPaletteColor, listLayout, paragraphPalette, parseMarkdown, phaseLabel, safeLink, type Palette as ColorPalette,
@@ -26,16 +27,6 @@ function text(value: string): ReactNode {
 const writtenAsAddress = (link: Link) => toString(link).replace(/\/$/, "") === link.url.replace(/\/$/, "");
 function bareLink(node: PhrasingContent | undefined): node is Link {
   return node?.type === "link" && writtenAsAddress(node);
-}
-
-/** An address without its scheme, www, or trailing slash: "clozva.shop/about". */
-function shortAddress(url: string) {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.replace(/^www\./, "") + (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/, "")) + parsed.search;
-  } catch {
-    return url;
-  }
 }
 
 /**
@@ -66,11 +57,7 @@ function inline(nodes: PhrasingContent[]): ReactNode {
   if (cited) {
     return <>
       {inline(cited.body)}
-      <span className="doc-sources">{cited.links.map((link, index) => (
-        <a key={index} className="doc-source" href={safeLink(link.url)} title={link.url} target="_blank" rel="noopener noreferrer nofollow">
-          {shortAddress(link.url)}
-        </a>
-      ))}</span>
+      <span className="doc-sources">{cited.links.map((link, index) => <AddressLink key={index} className="doc-source" url={link.url} />)}</span>
     </>;
   }
   return nodes.map((node, index) => <Fragment key={index}>{phrase(node)}</Fragment>);
@@ -88,10 +75,8 @@ function phrase(node: PhrasingContent): ReactNode {
     case "link": {
       const href = safeLink(node.url);
       if (!href) return inline(node.children);
-      // A bare address shows without its scheme; the full address stays in the link and its title.
-      return <a href={href} title={node.title ?? (writtenAsAddress(node) ? node.url : undefined)} target="_blank" rel="noopener noreferrer nofollow">
-        {writtenAsAddress(node) ? shortAddress(node.url) : inline(node.children)}
-      </a>;
+      if (writtenAsAddress(node)) return <AddressLink url={href} title={node.title} />;
+      return <a href={href} title={node.title ?? undefined} target="_blank" rel="noopener noreferrer nofollow">{inline(node.children)}</a>;
     }
     case "linkReference": return inline(node.children);
     // A picture shows only when a draft preview gives its file (MarkdownImage); otherwise it stays its words, as in

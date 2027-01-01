@@ -851,8 +851,9 @@ const readLifecycle = defineTool({
 const readProgress = defineTool({
   name: "read_campaign_progress",
   title: "Read campaign progress",
-  description: "Read a campaign's live progress: its Kanban tasks by status, model budget and recent publications. With "
-    + "`task` (a task id from this result), read that task's activity instead.",
+  description: "Read a campaign's live progress: its Kanban tasks by status, model budget and recent publications "
+    + "(`publications.waiting`: the ids of every draft that waits for approval). With `task` (a task id from this result), "
+    + "read that task's activity instead.",
   access: "read",
   input: { id: campaignId, task: campaignTaskId.optional().describe("A task id from a previous read_campaign_progress, for its activity.") },
   covers: ["route:app/api/campaigns/[id]/progress/route.ts#GET"],

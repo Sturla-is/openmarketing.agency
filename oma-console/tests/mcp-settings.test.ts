@@ -57,6 +57,7 @@ const hosting = { mode: "local", consoleUrl: "http://localhost:3000", managed: f
 
 type Call = { method?: string; path: string; body?: Record<string, unknown>; headers: Record<string, unknown> };
 const calls: Call[] = [];
+let toolsFail = false;
 const DOMAINS_STATUS = { mode: "direct", server: "oma.example.test", domains: [{ route: "web", host: "blog.example.test", url: "https://blog.example.test", state: "waiting",
   problem: "record_missing", revision: "a".repeat(64), records: [{ type: "CNAME", name: "blog.example.test", value: "oma.example.test" }] }] };
 const server = createServer(async (request, response) => {
@@ -68,8 +69,13 @@ const server = createServer(async (request, response) => {
   const json = (value: unknown, status = 200) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
   // oma-agent's workspace API
   if (path === "/workspace") return json({ brands: [], playbooks: [], campaigns: [{ id: "launch", name: "Launch", description: "", playbookId: "p",
-    version: "1", orchestrator: "lead", agentIds: [], goals: [], plans: [], board: "", requiredIntegrations: [{ id: "wordpress", name: "WordPress", slug: null }] }],
+    version: "1", orchestrator: "lead", agentIds: [], goals: [], plans: [], board: "" }],
   agents: [], skipped: 0, standaloneModels: models });
+  if (path === "/workspace/campaigns/launch/tool-connections") {
+    return toolsFail ? json({ message: "Composio didn't answer." }, 503) : json({ configured: false, connections: {}, integrations: [{ id: "wordpress", name: "WordPress",
+      composio: null, local: true, binding: { source: "oma-managed", instance_id: "i", app_id: "wordpress", deployment_id: "dep-1" }, deployments: [],
+      external_endpoints: [], applied: true }] });
+  }
   if (path.startsWith("/workspace/agents/model-catalog")) return json(catalog);
   if (path === "/workspace/agents/model") {
     const { provider, modelId, baseUrl, reasoningEffort, speed } = body as typeof selection;
@@ -340,6 +346,11 @@ test("default agent tools and external MCPs: no header secrets over MCP, OAuth r
 test("apps: list with usage, plan and run changes with signed plans, settings and domains without secrets", async () => {
   const listed = await call("list_apps") as { apps: Array<{ settings: Array<{ default?: string }> }>; usage: object };
   assert.deepEqual(listed.usage, { wordpress: ["Launch"] });
+  assert.ok(!("usage_unread" in listed));
+  toolsFail = true;
+  const unread = await call("list_apps");
+  toolsFail = false;
+  assert.deepEqual([unread.usage, unread.usage_unread], [{}, ["Launch"]], "a campaign that couldn't be read is named, not left out");
   assert.equal(listed.apps[0].settings[0].default, undefined);
   calls.length = 0;
   assert.match(await failure("plan_app_change", { action: "install", app_id: "wordpress", settings: { ADMIN_PASSWORD: INSTALL_SECRET } }), /secret install settings.*link/);

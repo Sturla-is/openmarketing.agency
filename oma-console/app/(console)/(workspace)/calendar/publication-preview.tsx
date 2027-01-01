@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import { approvalPath } from "@/lib/shared/console-links";
 import { documentPost } from "@/lib/documents/document-pages";
 import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
-import { cardTile, destinationLabel, platformName, type CampaignLook } from "./calendar-board";
+import { destinationLabel, platformName, type CampaignLook } from "./calendar-board";
+import { CardMark } from "./calendar-mark";
 
 type Media = { assetId: string; kind: string; url: string; alt: string; role?: string; title?: string };
 /** `undefined` while they are being read, `null` when they couldn't be. */
@@ -70,8 +71,7 @@ export function PublicationPreview({ item, look, when, slides }: {
     <div className="cal-peek-by">
       <span aria-hidden="true">{(by || "O").replace(/^@/, "")[0]?.toUpperCase()}</span>
       <span><strong>{by}</strong><small>{[item.platform ? platformName(item.platform) : destinationLabel(item), when].filter(Boolean).join(" · ")}</small></span>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a platform tile from public/ */}
-      <img src={cardTile(item, look)} alt="" width={14} height={14} />
+      <CardMark item={item} look={look} size={14} />
     </div>
     <p>{item.excerpt}{item.excerpt.length >= 280 && "…"}</p>
     {slides === undefined && <div className="cal-slides" aria-hidden="true">

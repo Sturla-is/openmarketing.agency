@@ -18,6 +18,11 @@ export function rangeDays(range: AnalyticsDateRange) {
 }
 export const legacyAnalyticsQueryTool = "workspace_activity";
 export const observationQueryTool = "campaign_observations";
+/** What a card's note says when its period has no numbers: for one measurement, and for several side by side. */
+export const noValuesNotes = {
+  one: "No saved values for this measurement in this period.",
+  several: "No saved values for these measurements in this period.",
+};
 export const observationColumns = ["source", "account", "metric", "period", "value", "dimensions"] as const;
 type LegacyMetric = "tasks" | "timeline" | "schedules" | "publications";
 
@@ -67,7 +72,6 @@ export type ObservationQueryResult = {
 export type AnalyticsCollectorStatus = {
   state: "queued" | "running" | "idle" | "unavailable";
   last_outcome: string | null;
-  last_successful_refresh_at: string | null;
 };
 
 /**

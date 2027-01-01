@@ -1,5 +1,5 @@
 /**
- * Connections → AI clients: the MCP endpoint, copy-ready client setup, the owner's API keys and the apps connected with
+ * Connections → AI clients & keys: the MCP endpoint, copy-ready client setup, the owner's API keys and the apps connected with
  * OAuth.
  */
 
@@ -154,7 +154,7 @@ function LoadFailed({ error, retry }: { error: string; retry: () => void }) {
   </div>;
 }
 
-/** Connections → AI clients. */
+/** Connections → AI clients & keys. */
 export function AiClientSettings() {
   const [load, setLoad, change] = useMcpSettings();
   const [busy, setBusy] = useState(false);
@@ -201,17 +201,17 @@ export function AiClientSettings() {
 
   const loopback = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(load.endpoint);
   return <div className="mcp-page">
-    <section className="mcp-card" aria-labelledby="mcp-server-heading">
+    <section className="mcp-card" data-off={!load.enabled || undefined} aria-labelledby="mcp-server-heading">
       <div className="mcp-card-top">
-        <span className="mcp-tile" data-on={load.enabled || undefined}><Plug size={18} aria-hidden="true" /></span>
+        <span className="mcp-tile" data-on={load.enabled || undefined}>
+          {load.enabled ? <Plug size={18} aria-hidden="true" /> : <TriangleAlert size={18} aria-hidden="true" />}
+        </span>
         <div>
           <h3 id="mcp-server-heading">MCP server
-            <span className="mcp-tag" data-tone={load.enabled ? "good" : undefined}>{load.enabled ? "On" : "Off"}</span>
+            <span className="mcp-tag" data-tone={load.enabled ? "good" : "warn"}>{load.enabled ? "On" : "Off"}</span>
           </h3>
           <p role="status">
-            {load.enabled
-              ? "AI clients you connect can use OMA."
-              : "Every AI client is refused, even one you connected before. Turn it on to use them."}
+            {load.enabled ? "AI clients you connect can use OMA." : "AI clients can’t connect while this is off, even ones you connected before."}
           </p>
         </div>
         <button type="button" role="switch" className="mcp-switch" aria-checked={load.enabled} aria-label="MCP server"
@@ -272,13 +272,15 @@ export function AiClientSettings() {
 }
 
 /** The API keys: create one, see it once, and revoke the ones no longer used. */
-function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: Ready) => Partial<Ready>) => void }) {
+export function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: Ready) => Partial<Ready>) => void }) {
   const [name, setName] = useState("");
   const [write, setWrite] = useState(true);
   const [expiresIn, setExpiresIn] = useState<(typeof expiryChoices)[number]["value"]>("90");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [created, setCreated] = useState<{ key: string; name: string }>();
+  // A key made while the server is off would be refused, so the form waits for it.
+  const locked = busy || !load.enabled;
 
   // The keys show only once they are loaded, after the browser looked for the address's #api-keys.
   useEffect(() => {
@@ -287,7 +289,7 @@ function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: Ready) 
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (locked) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -337,24 +339,25 @@ function ApiKeys({ load, change }: { load: Ready; change: (edit: (ready: Ready) 
         <div className="mcp-value"><code>{created.key}</code><CopyButton label="New key" text={created.key} quiet /></div>
         <button type="button" className="hst-soft hst-outline" onClick={() => setCreated(undefined)}>Done</button>
       </div>}
-      <form className="mcp-create" onSubmit={create}>
+      <form className="mcp-create" data-off={!load.enabled || undefined} onSubmit={create}>
         <div className="mcp-field mcp-grow">
           <label className="mcp-label" htmlFor="mcp-key-name">Client name</label>
           <input className="mcp-input" id="mcp-key-name" value={name} maxLength={80} placeholder="For example: Claude Code on my laptop"
-            disabled={busy} onChange={(event) => setName(event.target.value)} />
+            disabled={locked} onChange={(event) => setName(event.target.value)} />
         </div>
         <div className="mcp-field">
           <label className="mcp-label" htmlFor="mcp-key-expiry">Expires</label>
-          <select className="mcp-input" id="mcp-key-expiry" value={expiresIn} disabled={busy}
+          <select className="mcp-input" id="mcp-key-expiry" value={expiresIn} disabled={locked}
             onChange={(event) => setExpiresIn(event.target.value as typeof expiresIn)}>
             {expiryChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
         </div>
-        <button type="submit" className="hst-primary mcp-submit" disabled={busy || !name.trim()}>{busy ? "Working…" : "Create key"}</button>
+        <button type="submit" className="hst-primary mcp-submit" disabled={locked || !name.trim()}>{busy ? "Working…" : "Create key"}</button>
         <label className="mcp-check">
-          <input type="checkbox" checked={!write} disabled={busy} onChange={(event) => setWrite(!event.target.checked)} />
+          <input type="checkbox" checked={!write} disabled={locked} onChange={(event) => setWrite(!event.target.checked)} />
           Read only: the client can look but not change, approve or send anything
         </label>
+        {!load.enabled && <p className="mcp-hint">Turn on the MCP server to create a key.</p>}
         {error && <p className="hst-problem" role="alert">{error}</p>}
       </form>
       {load.keys.length === 0

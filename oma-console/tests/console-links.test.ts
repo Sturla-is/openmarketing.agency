@@ -1,10 +1,11 @@
 /** The Console's shareable paths. oma-agent's tests expect the same strings (tests/hermes_cli/test_oma_console_links.py). */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
-  approvalPath, approvalsPath, assetEditHref, blockedTaskPath, campaignPath, chatPath, helpIssueUrl, previewPath,
+  approvalPath, approvalsPath, assetEditHref, blockedTaskPath, campaignPath, chatPath, docsUrl, helpIssueUrl, previewPath,
 } from "../lib/shared/console-links";
 
 test("each screen has the same path the agent builds", () => {
@@ -22,6 +23,8 @@ test("each screen has the same path the agent builds", () => {
   assert.equal(previewPath("newsletter", "issue-template", 3), "/previews/newsletter/issue-template?version=3");
 });
 
-test("Need help? opens an issue on the repository OMA owns, not on its old name", () => {
+test("Need help? reports a problem on the repository OMA owns, not on its old name, and opens the docs where they are published", () => {
   assert.equal(helpIssueUrl, "https://github.com/useoma/openmarketing.agency/issues/new");
+  const docs = readFileSync(new URL("../../oma-docs/astro.config.mjs", import.meta.url), "utf8");
+  assert.ok(docs.includes(`site: '${docsUrl}'`), docsUrl);
 });

@@ -14,7 +14,7 @@ import { choiceSaver, type ShareChoice } from "../lib/desktop/computer-share";
 const require = createRequire(import.meta.url);
 for (const [path, exports] of Object.entries<Record<string, unknown>>({
   "server-only": {},
-  "next/navigation": { redirect() {}, usePathname: () => "/settings", useRouter: () => ({ refresh() {} }) },
+  "next/navigation": { redirect() {}, usePathname: () => "/settings/agents", useRouter: () => ({ refresh() {} }) },
   "../lib/auth/dal.ts": { requireUser: async () => ({ id: "owner" }) },
   "../lib/server/agent/page-workspace.ts": { loadPageWorkspace: async () => ({ error: "The agents don’t answer." }) },
   "../lib/server/settings/apps-http.ts": { readMaintenance: async () => null },
@@ -28,7 +28,7 @@ for (const [path, exports] of Object.entries<Record<string, unknown>>({
   require.cache[resolved] = stub;
 }
 (Module as unknown as { _extensions: Record<string, (module: { exports: unknown }) => void> })._extensions[".css"] = (module) => { module.exports = {}; };
-const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/page") as { default: () => ReactElement };
+const { default: AgentSettingsPage } = require("../app/(console)/(workspace)/settings/agents/page") as { default: () => ReactElement };
 
 let dir = "";
 beforeEach(() => {

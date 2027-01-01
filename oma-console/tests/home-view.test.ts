@@ -15,6 +15,7 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 
 import { HomeStart, HomeView, homeWait, newMessagesLine, pollDelay } from "../app/(console)/(workspace)/home/home-view";
 import { CampaignChatContext } from "../components/chat/campaign-chat-context";
+import type { CampaignLine } from "../lib/chat/chat-overview";
 import { firstSessionThread, type FirstSessionState, type SessionCampaign } from "../lib/onboarding/first-session";
 import type { OnboardingPhase } from "../lib/onboarding/onboarding-progress";
 import type { CampaignPublication } from "../lib/server/publications/agent-publications";
@@ -58,12 +59,15 @@ function session(fields: Partial<FirstSessionState> = {}): FirstSessionState {
   return {
     brand: "Presenton", confirmed: true, phase: "launching", finished: false, started: false,
     setup: { steps: [{ key: "campaign-3", label: "Campaign 3", state: "running", campaignId: "youtube-tutorials" }], running: true, problem: "" },
-    campaigns: [pulse, listening, tutorials], draft: null, waiting: 0, approved: null,
+    campaigns: [pulse, listening, tutorials], draft: null, approved: null,
     rules: { saved: false }, apps: null, tips: [], today: [],
     ...fields,
   };
 }
 const setUp = { steps: [], running: false, problem: "" };
+/** What the running campaign waits for, as the list beside the thread has it. */
+const oneDraft = { id: "buying-intent", name: "Buying-Intent Listening", line: "1 draft needs your OK", drafts: 1,
+  href: `/approvals/buying-intent/${draftId}` };
 /** A campaign runs and its first draft is on its way. */
 const drafting = () => session({ setup: setUp, campaigns: [pulse, running, { ...tutorials, state: "ready" }], started: true, rules: { saved: true } });
 /** All five done. */
@@ -90,7 +94,7 @@ test("Home reads again only while something is on its way, less often as it stay
     [30 * second, 30 * second, minute, minute, null]);
   // Nothing on its way: the person's turn, the draft already here, a setup that stopped, or no session at all.
   assert.equal(homeWait(session({ setup: setUp, campaigns: [pulse, listening, { ...tutorials, state: "ready" }] })), null);
-  assert.equal(homeWait({ ...drafting(), draft: { campaignId: "buying-intent", item: draft }, waiting: 1 }), null);
+  assert.equal(homeWait({ ...drafting(), draft: { campaignId: "buying-intent", item: draft } }), null);
   assert.equal(homeWait(session({ setup: { ...setUp, problem: "This step stopped and needs a look." } })), null);
   assert.equal(homeWait(null), null);
   assert.equal(pollDelay(null, 0), null);
@@ -140,10 +144,10 @@ function fresh<T>(t: TestContext, path: string): T {
 
 /**
  * Renders Home on the server, its page (the column) and its chat slot, with the person, the chat, the campaign column
- * and the actions stubbed, and the session read as given. Says where it redirected, if anywhere, and for whom the
- * session was offered to be marked done.
+ * and the actions stubbed, and the session and the campaigns' lines read as given. Says where it redirected, if
+ * anywhere, and for whom the session was offered to be marked done.
  */
-async function homePage(t: TestContext, read: FirstSessionState | Error, { over = false, skipped = false } = {}) {
+async function homePage(t: TestContext, read: FirstSessionState | Error, { over = false, skipped = false, lines = [] as CampaignLine[] } = {}) {
   const css = require.extensions[".css"];
   require.extensions[".css"] = () => {};
   t.after(() => { if (css) require.extensions[".css"] = css; else delete require.extensions[".css"]; });
@@ -154,6 +158,8 @@ async function homePage(t: TestContext, read: FirstSessionState | Error, { over 
   stub(t, "../app/(console)/(workspace)/home/campaign-column.tsx", { CampaignColumn: () => createElement("p", null, "the campaign column") });
   stub(t, "../app/actions/home.ts", { saveGroundRules: async () => ({}), closeTip: async () => {} });
   stub(t, "../app/actions/workspace.ts", { changeCampaignRunAction: async () => ({}), updateCampaignPublicationAction: async () => ({}) });
+  stub(t, "../lib/server/agent/page-workspace.ts", { loadPageWorkspace: async () => ({ records: undefined }) });
+  stub(t, "../lib/server/campaigns/campaign-lines.ts", { readCampaignLines: async () => ({ lines, published: false }) });
   const marked: string[] = [];
   stub(t, "../lib/server/onboarding/first-session.ts", {
     readFirstSession: async () => { if (read instanceof Error) throw read; return read; },
@@ -197,7 +203,7 @@ test("someone without a confirmed plan goes back to their step, and a confirmed 
       const { to, html } = await homePage(t, session({ phase, campaigns: [tutorials] }));
       assert.equal(to, null);
       // The column shows what OMA is doing; the chat holds the team lead's thread, with the workspace chat going on under it.
-      assert.match(html, /<main><aside class="hm-side" aria-label="What OMA is doing">/);
+      assert.match(html, /<main><aside class="hm-side" id="beside-chat" aria-label="What OMA is doing">/);
       assert.match(html, /<aside><div class="hm">[^]*<section class="hm-thread"[^]*YouTube tutorials is being set up: [^]*the workspace chat/);
       assert.doesNotMatch(html, /the campaign column/);
     });
@@ -207,6 +213,15 @@ test("someone without a confirmed plan goes back to their step, and a confirmed 
     assert.equal(to, null);
     assert.match(html, /^<main><p>the campaign column<\/p><\/main><aside><div class="hm">[^]*Nothing is waiting for your OK right now\.[^]*the workspace chat/);
     assert.doesNotMatch(html, /Getting started/);
+  });
+  await t.test("what the list's campaigns wait for is in the message too, with the way to it", async (t) => {
+    const { id, name, line, href, drafts } = oneDraft;
+    const { html } = await homePage(t, finished(), { lines: [
+      { id, name, word: "Social", tone: "lemon", team: [], state: "needs", line, needs: { href, drafts }, week: { sent: 0, drafts, replies: 0 }, active: 0 },
+    ] });
+    assert.match(html, /is running\. It has 1 draft waiting for your OK\. Nothing goes live until you approve it\.<\/p>/);
+    assert.match(html, new RegExp(`<a class="hm-camp-row" data-status="needs" href="${href}">`));
+    assert.doesNotMatch(html, /Nothing is waiting/);
   });
   await t.test("a campaign set up, steps still open: the campaign column, not the feed, also while another one is set up", async (t) => {
     for (const campaigns of [[pulse, listening, { ...tutorials, state: "ready" as const }], [listening, tutorials]]) {
@@ -244,7 +259,7 @@ test("a message that arrives or changes during a visit is announced in one short
     const seen = new Set(firstSessionThread(before).map(said));
     return firstSessionThread(after).filter((message) => !seen.has(said(message)));
   };
-  const ready = { ...drafting(), draft: { campaignId: "buying-intent", item: draft }, waiting: 1 };
+  const ready = { ...drafting(), draft: { campaignId: "buying-intent", item: draft }, needs: [oneDraft] };
   assert.equal(newMessagesLine(arrived(drafting(), ready)), "OMA: Setup is done and Buying-Intent Listening is running.");
   assert.equal(newMessagesLine(arrived(session(), drafting())), "OMA: Setup is done and Buying-Intent Listening is running.",
     "the campaigns that can wait say the same, so only where things stand is news");
@@ -268,6 +283,16 @@ test("Home shows no Getting started list or line, and the chat goes on under the
   assert.doesNotMatch(home(waiting), /Getting started/);
   // One conversation: no card or second title around the chat.
   assert.doesNotMatch(html, /hm-chat|Ask the team lead/);
+});
+
+test("under the chat a phone has the way down to what stands beside it on a wide screen, named for what is there", () => {
+  const way = (state: FirstSessionState) => /the workspace chat<\/p><a class="hm-down" href="#beside-chat">([^<]+)</.exec(home(state))?.[1];
+  // Until a campaign is set up the column says what OMA is doing; then it is the campaigns.
+  const first = session({ campaigns: [tutorials] });
+  assert.equal(way(first), "What OMA is doing");
+  assert.match(home(first), /<aside class="hm-side" id="beside-chat" aria-label="What OMA is doing">/);
+  assert.equal(way(session()), "Your campaigns", "one is set up, also while another one is being set up");
+  assert.equal(way(finished()), "Your campaigns");
 });
 
 test("the chat is Home's own conversation: under the thread, as OMA, with no card or title on screen", () => {

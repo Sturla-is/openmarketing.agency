@@ -39,12 +39,6 @@ export function boardColor(palette: ReadonlyArray<readonly [string, string]>) {
   return main.reduce((best, next) => Math.abs(next.l - 0.35) < Math.abs(best.l - 0.35) ? next : best).hex;
 }
 
-/** Whether type on this colour reads best in white. */
-export function darkColor(hex: string) {
-  const value = hsl(hex);
-  return Boolean(value && value.l < 0.6);
-}
-
 /** The brand's own pale tint for a light panel: its lightest colour that isn't plain white or grey. */
 export function washColor(palette: ReadonlyArray<readonly [string, string]>) {
   const pale = palette.flatMap(([, hex]) => {
@@ -54,10 +48,13 @@ export function washColor(palette: ReadonlyArray<readonly [string, string]>) {
   return pale.sort((a, b) => b.l - a.l)[0]?.hex;
 }
 
-/** A typeface's name from its saved file: `fonts/archivo-latin.woff2` reads "Archivo". */
+/** Foundries' initials that start a typeface's name. */
+const initials = /^(?:dm|pt|ibm|eb|gt|sf)$/i;
+
+/** A typeface's name from its saved file: `fonts/archivo-latin.woff2` reads "Archivo", `fonts/dm-sans.ttf` "DM Sans". */
 export function fontName(file: string) {
   const stem = file.split("/").at(-1)?.replace(/\.[a-z0-9]+$/i, "") ?? "";
   const words = stem.split(/[-_ ]+/).filter((word) => word &&
     !/^(?:latin|ext|cyrillic|greek|vietnamese|subset|regular|variable|var|vf|normal|wght|italic|\d+)$/i.test(word));
-  return words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return words.map((word) => initials.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 }

@@ -7,6 +7,7 @@ import { isExpiring } from "./lib/auth/jwt";
 import { AUTHORIZE_PATH } from "./lib/auth/secret-links";
 import { setupLaterCookie } from "./lib/onboarding/setup-later";
 import { hiddenOnDesktop } from "./lib/server/desktop/hidden";
+import { movedPage } from "./lib/settings/moved-pages";
 
 /**
  * Renamed from `middleware.ts` in Next.js 16.
@@ -70,6 +71,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
+  // Before the sign-in check, so signing in leads to the page's own address.
+  const moved = movedPage(pathname, request.nextUrl.search);
+  if (moved) return NextResponse.redirect(new URL(moved, request.url));
+
   const hidden = hiddenOnDesktop(pathname);
   if (hidden === "api") return NextResponse.json({ error: "Not found." }, { status: 404 });
 
@@ -117,18 +122,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     loginUrl.searchParams.set("next", pathname === AUTHORIZE_PATH ? pathname + request.nextUrl.search : pathname);
     response = NextResponse.redirect(loginUrl);
   } else if (hidden) {
-    response = NextResponse.redirect(new URL("/settings", request.url));
-  } else if (pathname === "/settings/console") {
-    response = NextResponse.redirect(new URL("/settings/hosting", request.url));
-  } else if (pathname === "/settings/backups") {
-    // Backups joined Updates on one page.
-    response = NextResponse.redirect(new URL(`/settings/updates${request.nextUrl.search}`, request.url));
-  } else if (pathname === "/settings/passwords") {
-    // The Passwords page is gone; the sign-ins OMA made are shown with their listing in Approvals.
-    response = NextResponse.redirect(new URL("/approvals", request.url));
-  } else if (pathname === "/settings/channels") {
-    // Messaging (/channels) was once a tab at /settings/channels; old links (and agent messages) still land there.
-    response = NextResponse.redirect(new URL(`/channels${request.nextUrl.search}`, request.url));
+    response = NextResponse.redirect(new URL("/settings/agents", request.url));
   } else {
     response = NextResponse.next();
   }

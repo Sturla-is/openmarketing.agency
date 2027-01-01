@@ -38,18 +38,27 @@ export function appCardActions(state: string): AppAction[] {
   return ["remove"];
 }
 
-/** The campaigns that use each app, by app id: those whose tools name it. An app no campaign names is missing. */
-export function appUsage(campaigns: { name: string; requiredIntegrations?: { id: string }[] }[]) {
-  const usage: Record<string, string[]> = {};
-  for (const { name, requiredIntegrations } of campaigns) {
-    for (const { id } of requiredIntegrations ?? []) (usage[id] ??= []).push(name);
-  }
-  return usage;
+export type AppCampaign = { id: string; name: string };
+/**
+ * The campaigns with a tool connected to each app, by app id, and those with a tool that isn't connected and waits for it.
+ * An app that none of them has is missing. `unread`: the campaigns OMA couldn't read.
+ */
+export type AppUsage = { apps: Record<string, AppCampaign[]>; waiting: Record<string, AppCampaign[]>; unread: AppCampaign[] };
+
+/** What was found for an app. Undefined when that isn't known: no campaign OMA read has it, but it couldn't read them all. */
+const known = (usage: AppUsage | undefined, found: AppCampaign[]) => found.length || usage && !usage.unread.length ? found : undefined;
+
+/** The campaigns that use an app. */
+export function campaignsUsing(usage: AppUsage | undefined, app: string): AppCampaign[] | undefined {
+  return known(usage, usage?.apps[app] ?? []);
+}
+
+/** The campaigns that need an app that isn't on the server: their tool waits for it, or was connected to it before it was removed. */
+export function campaignsNeeding(usage: AppUsage | undefined, app: string): AppCampaign[] | undefined {
+  return known(usage, [...usage?.apps[app] ?? [], ...usage?.waiting[app] ?? []]);
 }
 
 const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-/** Who uses an app: the campaigns whose tools name it. */
-export function usedBy(campaigns: string[]) {
-  return campaigns.length ? `Used by ${list.format(campaigns)}` : "Not used by a campaign yet";
-}
+/** Names in a sentence, such as "Ghost, Listmonk and WordPress". */
+export const nameList = (items: { name: string }[]) => list.format(items.map(({ name }) => name));

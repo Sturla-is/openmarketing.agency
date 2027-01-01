@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { OmaIcon } from "@/components/shared/oma-icons";
 import type { CalendarPublication } from "@/lib/server/publications/agent-publications";
 import {
-  dayPart, dayParts, daySlots, dayTag, partLabel, smallHours, type CampaignLook, type DayPart, type Placed, type Slot,
+  cardTitle, dayPart, dayParts, daySlots, dayTag, partLabel, smallHours, type CampaignLook, type DayPart, type Placed, type Slot,
 } from "./calendar-board";
 import { CalendarCard, CardEdge, CardLine, keyOf } from "./calendar-card";
 
@@ -35,8 +35,9 @@ function Stack({ slot, looks, at, open, onOpen }: {
 }) {
   const shown = slot.cards.slice(0, fanned);
   const rest = slot.cards.length - shown.length;
+  const names = [...shown.map(({ item }) => cardTitle(item, looks.get(item.campaignId))), ...rest ? [`${rest} more`] : []];
   return <button type="button" className="cal-stack" data-cal-card={slot.key} data-open={open || undefined} aria-haspopup="dialog" aria-expanded={open}
-    aria-label={`${slot.cards.length} posts at ${at}`} onClick={onOpen}
+    aria-label={`${slot.cards.length} posts at ${at}: ${names.join("; ")}`} onClick={onOpen}
     style={{ "--cards": shown.length, "--behind": Math.min(shown.length - 1, 2), "--rest": rest ? 1 : 0 } as CSSProperties}>
     {shown.map(({ item, status }, index) => <span key={keyOf(item)} className="cal-card" data-status={status} data-short=""
       style={{ "--index": index, "--depth": Math.min(index, 2) } as CSSProperties}>

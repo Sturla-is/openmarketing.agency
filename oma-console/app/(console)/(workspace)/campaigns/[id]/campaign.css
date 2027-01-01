@@ -30,12 +30,17 @@
 .cmp-run-form { display: contents; }
 .cmp-run {
   display: inline-flex; flex: none; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border: 0;
-  border-radius: 8px; background: linear-gradient(180deg, rgb(69, 66, 63) 0%, rgb(38, 36, 34) 55%, rgb(21, 20, 19) 100%);
-  box-shadow: inset 2px 0 6px #8a847e40, inset 0 -3px 5px #00000073, inset 0 2px 3px #ffffff47, 0 3px 4px #1f334038;
+  border-radius: 8px; background: var(--ds-button-ink); box-shadow: var(--ds-button-bevel);
   color: #fff; cursor: pointer; font: inherit; font-size: 14px; font-weight: 500; line-height: 18px; text-decoration: none; white-space: nowrap;
 }
-.cmp-run:hover:not(:disabled) { filter: brightness(1.15); }
+.cmp-run:hover:not(:disabled) { background: var(--ds-button-ink-hover); }
 .cmp-run:disabled { cursor: default; opacity: 0.55; }
+/* On a phone the campaign's name stands right below, so this row is the way back, the tools and the run button. */
+@container workbench-main (max-width: 560px) {
+  .cmp-topbar { flex-wrap: wrap; }
+  .cmp-crumb { flex: 1 0 auto; }
+  .cmp-crumb > :not(a) { display: none; }
+}
 
 /* The campaign's kind with its colour's dot, its name, and what it does. */
 .cmp-top { display: flex; flex-direction: column; gap: 16px; }
@@ -167,7 +172,10 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-tile-label > i[data-dot="slate"] { background: #4b5d6b; }
 .cmp-tile-label > i[data-dot="blue"] { background: #3366f0; }
 .cmp-tile-value { color: #14232e; font-size: 24px; font-weight: 600; line-height: normal; }
-.cmp-tile-note { overflow: hidden; color: #6b7680; font-size: 12.5px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-tile-note {
+  display: -webkit-box; overflow: hidden; color: #6b7680; font-size: 12.5px; line-height: 16px;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 
 .cmp-ovcols { display: grid; grid-template-columns: minmax(0, 455fr) minmax(0, 440fr); gap: 16px; align-items: start; }
 .cmp-ovside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -207,15 +215,16 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-agent[data-working] .cmp-agent-face i { background: #3366f0; }
 .cmp-agent > strong { max-width: 100%; overflow: hidden; color: #14232e; font-size: 13.5px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-agent-line {
-  max-width: 100%; overflow: hidden; color: #6b7680; font-size: 12.5px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap;
-  animation: cmp-ticker 0.4s ease-out;
+  display: -webkit-box; max-width: 100%; min-height: 32px; overflow: hidden; color: #6b7680; font-size: 12.5px; line-height: 16px;
+  text-wrap: pretty; animation: cmp-ticker 0.4s ease-out; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
 .cmp-agent-now { color: var(--agent-ink); font-size: 10px; font-style: normal; font-weight: 600; line-height: 12px; }
-/* Every tile keeps the line's room, so the rows stay even as agents start and stop. */
+/* Every tile keeps the room of two lines and of this one, so the rows stay even as agents start and stop. */
 .cmp-agent:not([data-working]) .cmp-agent-now { visibility: hidden; }
 @keyframes cmp-ticker { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
-/* The routine: the last run ticked and struck through, then the runs to come with how often they repeat. */
+/* The routine: the last run ticked and struck through, or crossed when it didn't finish, then the runs to come with how
+   often they repeat. */
 .cmp-routine { gap: 8px; padding: 14px 16px; }
 .cmp-routine ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cmp-routine li {
@@ -226,13 +235,14 @@ a.cmp-tile:hover { border-color: #dedad3; }
   display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1.5px solid #e2ded7;
   border-radius: 6px; background: #fff; box-shadow: inset 0 1px 2px #0000000f; color: #1f6b45;
 }
-.cmp-routine li[data-done] .cmp-routine-box {
+.cmp-routine li[data-run="failed"] .cmp-routine-box { color: #a33a1a; }
+.cmp-routine li[data-run="done"] .cmp-routine-box {
   border: 1px solid #8fd3ab; background: linear-gradient(180deg, #bfecd2, #9fdfba);
   box-shadow: inset 0 -1px 2px #00000014, inset 0 1px 1px #ffffffb3, 0 1px 2px #00000014;
 }
 .cmp-routine-text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
 .cmp-routine-text strong { color: #14232e; font-size: 14px; font-weight: 500; line-height: 18px; }
-.cmp-routine li[data-done] strong { color: #6b7680; text-decoration: line-through; }
+.cmp-routine li[data-run="done"] strong { color: #6b7680; text-decoration: line-through; }
 .cmp-routine-text > span { color: #6b7680; font-size: 12.5px; line-height: 16px; }
 
 @media (max-width: 860px) {
@@ -247,8 +257,15 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-waiting .cmp-section-head { gap: 8px; }
 .cmp-waiting .cmp-h2 { color: #14232e; font-family: var(--font); font-size: 13px; font-weight: 600; letter-spacing: 0; }
 .cmp-count { padding: 1px 6px; border-radius: 999px; background: #efece6; color: #14232e; font-size: 11px; font-weight: 600; line-height: 13px; }
-.cmp-see-all { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: #6b7680; font-size: 12px; font-weight: 500; text-decoration: none; }
+.cmp-see-all {
+  display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: #6b7680; font-size: 12px; font-weight: 500; text-decoration: none;
+  white-space: nowrap;
+}
 .cmp-see-all:hover { color: #14232e; }
+/* More than one way on at the end of a head. They keep to one line, and take the one below when the head has no room. */
+.cmp-activities > :is(.cmp-card-head, .cmp-section-head) { flex-wrap: wrap; }
+.cmp-head-links { display: flex; flex: 1 0 auto; align-items: center; justify-content: flex-end; gap: 16px; }
+.cmp-head-links .cmp-see-all { margin-left: 0; }
 
 /* Publisher's questions for directory listings: a card like any other that waits on the reviewer, with the same dashed
    edge, pill, fields and foot (post-card.css). Answered, it is a plain card that says so. */
@@ -408,7 +425,9 @@ a.cmp-tile:hover { border-color: #dedad3; }
 }
 .cmp-glance-what { flex: 1; min-width: 0; color: var(--ds-ink); font-weight: 700; overflow-wrap: anywhere; }
 .cmp-glance-what strong { font-weight: 600; }
-.cmp-glance-what > .ds-oma-note { margin-top: 6px; }
+/* OMA's note on a post has a line of its own: beside the time it would be a few words wide on a phone. */
+.cmp-glance-list li:has(> .ds-oma-note) { flex-wrap: wrap; row-gap: 8px; }
+.cmp-glance-list li > .ds-oma-note { flex-basis: 100%; }
 .cmp-glance-when { flex: none; color: #8a969b; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cmp-glance-list .cmp-link { align-self: center; font-size: 13px; }
 .cmp-steps i {
@@ -520,7 +539,7 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .cmp-lb { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 5px; }
 .cmp-lh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; }
 .cmp-who { font-size: 14px; font-weight: 600; }
-.cmp-what { color: var(--ds-body); font-size: 14px; line-height: 1.5; }
+.cmp-what { color: var(--ds-body); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
 .cmp-wchip {
   display: inline-flex;
   align-items: center;
@@ -815,25 +834,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .set-section .ds-cushion { height: 36px; padding: 0 16px; border-radius: 13px; font-size: 14px; font-weight: 600; text-decoration: none; }
 .set-again { margin: -6px 0 12px 54px; }
 .set-again { padding: 0; border: 0; background: none; color: #0a6e7e; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
-/* Each tool's remove button: always shown, a muted bin that turns peach on hover so it reads as removal. */
-.set-remove {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 11px;
-  background: #f4f1ec;
-  color: var(--ds-muted);
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.set-remove:hover:not(:disabled) { background: #ffe4d8; color: #a33a1a; }
-.set-remove:focus-visible { outline: 2px solid #0a6e7e; outline-offset: 2px; }
-.set-remove:disabled { opacity: 0.5; cursor: default; }
 .set-tool > .set-wallet { margin: -6px 0 12px 54px; }
 .set-tool > .cmp-problem, .set-tool > .set-saved { margin: -6px 0 12px; }
 .set-tool .campaign-integration-panel, .set-tool .local-apps-progress { margin: 0 0 16px 54px; }
@@ -895,10 +895,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 .pln { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; color: var(--ds-ink); line-height: normal; }
 .pln[data-original] { grid-template-columns: minmax(0, 1fr) 400px; }
 .pln-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-/* The page's own heading when there is no flow to carry it. */
-.pln-intro { display: flex; flex-direction: column; gap: 4px; }
-.pln-intro h2 { margin: 0; color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
-.pln-intro p { max-width: 720px; margin: 0; color: #6b7680; font-size: 13.5px; line-height: 19px; }
 /* Goals without steps: the goal strip. */
 .pln-callout { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 12px; background: #fcefc48c; }
 .pln-callout strong { color: #9a6b0c; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; text-transform: uppercase; }
@@ -995,14 +991,13 @@ a.cmp-tile:hover { border-color: #dedad3; }
 }
 
 @media (max-width: 700px) {
-  .pln-intro h2 { font-size: 26px; }
   .pln-card { padding: 18px; }
 
   .cmp-page { padding: 18px 18px 56px; }
   .cmp-tab { padding: 7px 11px; }
   .cmp-dq-grid { grid-template-columns: 1fr; }
-  .cmp-lrow { grid-template-columns: 44px 32px minmax(0, 1fr); column-gap: 10px; }
-  .cmp-lrow:not(:last-child)::after { left: 68px; }
+  .cmp-lrow { grid-template-columns: 58px 32px minmax(0, 1fr); column-gap: 8px; }
+  .cmp-lrow:not(:last-child)::after { left: 80px; }
   .agt-hero { flex-direction: column; align-items: flex-start; }
   .agt-switch { margin-left: 0; }
   .agt-entry { grid-template-columns: 44px 20px minmax(0, 1fr); column-gap: 10px; }
@@ -1019,7 +1014,6 @@ a.cmp-tile:hover { border-color: #dedad3; }
 }
 
 /* The full Activity view: the Overview's timeline with an agent picker and pages. */
-.cmp-activity-agent { margin-left: auto; }
 .cmp-activity-agent .ds-input { height: 36px; padding: 0 12px; font-size: 13.5px; font-weight: 700; }
 .cmp-activity-pages { display: flex; justify-content: center; gap: 8px; padding-top: 14px; }
 .cmp-activity-pages .ds-cushion { gap: 6px; }
@@ -1033,7 +1027,8 @@ a.cmp-tile:hover { border-color: #dedad3; }
   --agc-accent: #6b7680; --agc-ink: #6b7680;
   position: relative;
   min-width: 0;
-  height: 344px;
+  /* Room for the fullest back: two lines on what the agent is doing, three pieces of work of two lines, their count, Flip back. */
+  height: 368px;
   perspective: 1200px;
   transition: translate 0.2s ease;
 }
@@ -1062,46 +1057,54 @@ a.cmp-tile:hover { border-color: #dedad3; }
   backface-visibility: hidden;
 }
 button.agc-face { padding: 0; cursor: pointer; }
-.agc-front > * { position: absolute; left: 19px; width: 180px; }
-.agc-n { top: 17px; color: var(--agc-ink); font-size: 12.5px; line-height: 16px; }
-.agc-mascot { top: 45px; left: 21px; width: 176px; height: 150px; object-fit: contain; }
+.agc-front > * { position: absolute; right: 17px; left: 19px; }
+/* The crown of the team lead, as in setup's Agents step. */
+.agc-front > .agc-lead { top: 16px; right: auto; left: 17px; z-index: 1; display: flex; color: #d9920a; }
+.agc-mascot { width: 176px; height: 150px; object-fit: contain; }
+.agc-front > .agc-mascot { top: 32px; right: auto; left: 50%; translate: -50% 0; }
 .agc-front::after {
   content: "";
   position: absolute;
-  top: 195px;
-  left: 49px;
+  top: 182px;
+  left: 50%;
   width: 120px;
   height: 14px;
   border-radius: 50%;
   background: radial-gradient(closest-side, #1b1b2226, transparent);
+  translate: -50% 0;
 }
-.agc-name { top: 223px; font-size: 16px; font-weight: 600; line-height: 21px; }
-.agc-role { top: 255px; display: -webkit-box; overflow: hidden; color: #6b7680; font-size: 13.5px; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.agc-flip { top: 313px; display: inline-flex; align-items: center; gap: 6px; color: #9aa3aa; font-size: 12px; line-height: 16px; }
+.agc-name { top: 210px; font-size: 16px; font-weight: 600; line-height: 21px; }
+.agc-role { top: 240px; display: -webkit-box; overflow: hidden; color: #6b7680; font-size: 13.5px; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.agc-flip { display: inline-flex; align-items: center; gap: 6px; color: #9aa3aa; font-size: 12px; line-height: 16px; }
+.agc-front > .agc-flip { bottom: 16px; }
 .agc-back {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 18px 20px 14px;
+  padding: 16px 20px 9px;
   border: 1.5px solid color-mix(in srgb, var(--agc-accent) 45%, transparent);
   background: linear-gradient(color-mix(in srgb, var(--agc-accent) 6%, transparent), color-mix(in srgb, var(--agc-accent) 6%, transparent)), #fff;
   transform: rotateY(180deg);
 }
-.agc-avatar { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 6px 14px -8px #1b1b2240; }
+/* Each part keeps its height, so a full card never squeezes a line away. */
+.agc-back > * { flex: none; }
+.agc-avatar { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 6px 14px -8px #1b1b2240; }
 .agc-mascot-small { width: 44px; height: 38px; object-fit: contain; }
 .agc-back-name { margin-top: 8px; color: #14232e; font-size: 13.5px; font-weight: 600; line-height: 18px; text-align: center; text-decoration: none; }
 .agc-back-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .agc-status { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--agc-ink); font-size: 12px; line-height: 16px; text-align: center; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.agc-back > hr { align-self: stretch; margin: 12px 0 0; border: 0; border-top: 1px solid #0000000f; }
-.agc-week-h { align-self: stretch; margin-top: 12px; color: #9aa3aa; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.agc-back > hr { align-self: stretch; margin: 10px 0 0; border: 0; border-top: 1px solid #0000000f; }
+.agc-week-h { align-self: stretch; margin-top: 10px; color: #9aa3aa; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
 .agc-week-note { align-self: stretch; margin-top: 8px; color: #6b7680; font-size: 12.5px; line-height: 16px; }
-.agc-work { display: flex; flex-direction: column; align-self: stretch; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.agc-work { display: flex; flex-direction: column; align-self: stretch; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .agc-work li { display: flex; gap: 8px; align-items: flex-start; color: #14232e; font-size: 12.5px; line-height: 16px; }
-.agc-work li > svg { flex: none; margin-top: 1px; color: #3f9a5c; }
-.agc-work li > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.agc-stat { display: flex; flex-direction: column; align-self: stretch; gap: 2px; margin-top: 14px; color: #6b7680; font-size: 12px; line-height: 16px; }
-.agc-stat > b { color: #14232e; font-size: 17px; font-weight: 700; line-height: 20px; }
-.agc-flip-back { position: absolute; top: auto; bottom: 12px; left: 50%; padding: 4px 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font: inherit; font-size: 12px; translate: -50% 0; }
+.agc-work li > span:last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.agc-mark { display: grid; place-items: center; flex: none; width: 14px; height: 16px; color: #3f9a5c; }
+.agc-mark > .lucide-minus { color: #9aa3aa; }
+.agc-stat { align-self: stretch; margin-top: 10px; color: #6b7680; font-size: 12px; line-height: 20px; }
+.agc-stat > b { margin-right: 2px; color: #14232e; font-size: 17px; font-weight: 700; line-height: 20px; }
+/* A line of its own at the card's bottom, however much the week holds. */
+.agc-flip-back { margin-top: auto; padding: 4px 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font: inherit; font-size: 12px; }
 .agc-flip-back:hover, .agc-front:hover .agc-flip { color: #14232e; }
 .agc[data-missing] .agc-front { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
@@ -1180,13 +1183,20 @@ button.agc-face { padding: 0; cursor: pointer; }
 .set-cards .set-name .set-status[data-state="connected"] { background: #e3f2e7; color: #3f9a5c; }
 .set-cards .set-name .set-status:is([data-state="attention"], [data-state="missing"]) { background: #fbeee8; color: #c2410c; }
 .set-cards .set-actions { gap: 8px; min-width: 0; }
+@media (max-width: 700px) {
+  /* The state stays beside the tool's name, and a row with only its menu keeps it at the end of the same line. */
+  .set-cards .set-name .set-status { margin-left: 0; }
+  .set-cards .set-row:not(:has(.set-go)) { flex-wrap: nowrap; }
+}
 .set-cards .set-tool > .set-wallet, .set-cards .set-again { margin: -4px 14px 12px 66px; }
 .set-cards .set-tool > .cmp-problem, .set-cards .set-tool > .ds-problem, .set-cards .set-tool > .set-saved { margin: -4px 14px 12px; }
 .set-cards .set-tool .campaign-integration-panel, .set-cards .set-tool .local-apps-progress { margin: 0 14px 14px 66px; }
 .set-note { display: flex; align-items: center; gap: 8px; margin: 0; color: #6b7680; font-size: 12px; line-height: 16px; }
 .set-note > svg { flex: none; color: #9aa3aa; }
-.set-cards .set-more { margin-top: -8px; }
+.set-cards .set-more { margin-top: -4px; }
 .set-cards .set-more .set-quiet { color: #6b7680; font-size: 12px; font-weight: 500; }
+/* What Composio is, opened in place under the links. */
+.set-explain { flex-basis: 100%; margin: 0; color: #6b7680; font-size: 12.5px; line-height: 18px; }
 
 /* Alternatives for one job: the overline, what they ask for, then their rows. */
 .set-group { display: flex; flex-direction: column; gap: 6px; }
@@ -1299,9 +1309,7 @@ button.agc-face { padding: 0; cursor: pointer; }
   font-size: 13px;
   font-weight: 500;
 }
-.set-cards .set-other { margin-left: 4px; color: #14232e; font-size: 12.5px; font-weight: 500; text-decoration: underline; text-decoration-color: #c9c4bc; text-underline-offset: 3px; }
-.set-cards .set-remove { width: 32px; height: 32px; border-radius: 8px; background: none; color: #6b7680; }
-.set-cards .set-remove:hover:not(:disabled) { background: #fbeee8; color: #b4452f; }
+.set-cards .set-other { margin-left: 0; color: #14232e; font-size: 12.5px; font-weight: 500; text-decoration: underline; text-decoration-color: #c9c4bc; text-underline-offset: 3px; }
 
 /* ── An agent's page, in the same white cards as the campaign's tabs. ── */
 .agt-page { gap: 16px; }
@@ -1407,6 +1415,15 @@ button.agc-face { padding: 0; cursor: pointer; }
 .cas-back:focus-visible { outline: 2px solid var(--ds-link); outline-offset: 2px; }
 .cas-note { padding: 24px 28px; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; font-size: 15px; overflow-wrap: anywhere; }
 .cas-library { display: flex; min-height: 420px; border: 1px solid #ece9e4; border-radius: 12px; background: #fff; }
+/* Before the first asset: who is making it, or when assets come. */
+.cas-first {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 260px; padding: 32px 20px;
+  border: 1px solid #ece9e4; border-radius: 12px; background: #fff; text-align: center;
+}
+.cas-first img { width: 84px; height: 72px; margin-bottom: 12px; object-fit: contain; }
+.cas-first h3, .cas-first p { max-width: 64ch; margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.cas-first h3 { color: #14232e; font-size: 16px; font-weight: 600; line-height: 21px; }
+.cas-first p { margin-top: 4px; color: #6b7680; font-size: 13.5px; line-height: 19px; }
 .cas-types { display: flex; flex: none; flex-direction: column; gap: 2px; width: 166px; padding: 16px 12px 16px 20px; border-right: 1px solid #ece9e4; }
 .cas-type-item {
   height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: #6b7680; font: inherit;

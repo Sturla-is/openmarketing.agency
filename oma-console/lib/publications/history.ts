@@ -7,6 +7,7 @@
 import { z } from "zod";
 
 import { deliveryCardPublication, taskTitle } from "@/lib/campaigns/campaign-overview";
+import { answerInWords, passedOn, skipInWords } from "./answer-notes";
 import { platformName, sentListing } from "./publication-labels";
 import { publicationNoteField, publishedNote } from "./publication-note";
 
@@ -85,16 +86,16 @@ export function historyPosts(items: HistoryItem[]): HistoryPosts {
 }
 
 /**
- * What it was done to, in a few words: "the X post “New colours.”" or the task's title. A publisher's delivery card is
- * named for its post when a loaded row is about it ("the card for the WordPress post “…”"), else for its step; never
- * by its ID.
+ * What it was done to, in a few words: "the X post “New colours.”" or the task's title, “Connect YouTube”. A
+ * publisher's delivery card is named for its post when a loaded row is about it ("the card for the WordPress post
+ * “…”"), else for its step; never by its ID.
  */
 export function historyWhat(item: HistoryItem, posts?: HistoryPosts): string {
   if (item.task) {
     const id = deliveryCardPublication(item.task.title);
-    if (!id) return item.task.title;
+    if (!id) return `“${item.task.title}”`;
     const post = posts?.get(`${item.campaignId}:${id}`);
-    return post ? `the card for ${historyWhat({ ...item, task: undefined, publication: post })}` : taskTitle(item.task.title);
+    return post ? `the card for ${historyWhat({ ...item, task: undefined, publication: post })}` : `“${taskTitle(item.task.title)}”`;
   }
   const post = item.publication;
   if (!post) return "";
@@ -111,15 +112,18 @@ const sentOnly = (item: HistoryItem) => item.event === "posted" && Boolean(item.
 export function historySentence(item: HistoryItem, viewer: Viewer, posts?: HistoryPosts) {
   const who = historyWho(item, viewer);
   const automatic = item.event === "approved" && item.actor === "oma";
-  const verb = automatic ? "approved" : sentOnly(item) ? "sent" : verbs[item.event];
+  const verb = automatic ? "approved" : sentOnly(item) ? "sent"
+    : item.event === "answered" && passedOn(item.reason) ? verbs.skipped : verbs[item.event];
   const tail = automatic ? " by itself, as the campaign’s settings say" : "";
   return `${who} ${verb} ${historyWhat(item, posts)}${tail}`.trim();
 }
 
-export function historyDetail(item: HistoryItem) {
+/** The line under it: the answer that was given, why it was skipped, or what went wrong. */
+export function historyDetail(item: HistoryItem, viewer: Viewer) {
   if (sentOnly(item)) return `Waiting for ${platformName(item.publication!.platform)}’s review.`;
-  if (item.event === "answered") return item.reason.replace(/^Chose: /, "");
-  if (["rejected", "cancelled", "skipped", "failed", "dropped"].includes(item.event)) return item.reason;
+  if (item.event === "answered") return answerInWords(item.reason, historyWho(item, viewer) === "You");
+  if (item.event === "skipped") return skipInWords(item.reason);
+  if (["rejected", "cancelled", "failed", "dropped"].includes(item.event)) return item.reason;
   return "";
 }
 
