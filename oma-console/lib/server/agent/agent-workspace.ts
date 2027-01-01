@@ -6,7 +6,7 @@ import { request as httpsRequest } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 // Relative: the owner bootstrap compiles this file for plain Node, without the `@/` alias.
-import { catalogError, modelCatalog, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
+import { catalogError, modelCatalog, shownModels, speeds, speedsFor, takesApiKey, type ModelCatalog } from "../../settings/model-catalog";
 
 import { composioSignInLink, connectBeforeStart, connectsByMcp, missingNeeds, unconnectedTools } from "../../campaigns/campaign-tools-view";
 import { toolGroups } from "../../campaigns/tool-groups";
@@ -659,8 +659,9 @@ export const keysRefused = (code: string | undefined) => code === "not_ready_mod
  * Save the shared model, pass the key only to the two sync calls, and confirm both profiles. `hostKeys` tells the agent
  * the hosting service supplies the keys, so it doesn't ask the owner to look after Composio either.
  * `tryKeys` then asks the model and Composio whether they accept the keys: a saved key isn't a working one.
+ * `shown` (`shownModels`) is what the owner saw when they chose: as long as that is what's saved, a newer file is no conflict.
  */
-export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean; tryKeys?: boolean } = {}): Promise<StandaloneModelResult> {
+export async function saveStandaloneModel(input: unknown, options: { requireKey?: boolean; requireComposio?: boolean; hostKeys?: boolean; tryKeys?: boolean; shown?: string } = {}): Promise<StandaloneModelResult> {
   const checked = await prepareStandaloneModel(input, { requireComposio: options.requireComposio });
   if (!checked.update) return { error: checked.error };
   const { catalog } = checked;
@@ -675,12 +676,12 @@ export async function saveStandaloneModel(input: unknown, options: { requireKey?
       ...(options.hostKeys ? { hostKeys: true } : {}),
     }, "POST");
     const { revisions } = standaloneRevisions.parse(await save(settings.revision).catch(async (error) => {
-      // In its first minutes oma-agent installs its plugins and notes each in the same file. Setup only replaces its first
-      // values, so there a newer file is no reason to ask for both keys again.
-      const latest = options.requireKey && error instanceof WorkspaceRequestError && error.status === 409
-        ? (await loadAgentWorkspace()).records?.standaloneModels?.revision : undefined;
-      if (!latest || latest === settings.revision) throw error;
-      return save(latest);
+      // In its first minutes oma-agent installs its plugins and notes each in the same file. That is no reason to ask for both
+      // keys again, but a model that somebody chose meanwhile is.
+      const latest = options.shown && error instanceof WorkspaceRequestError && error.status === 409
+        ? (await loadAgentWorkspace()).records?.standaloneModels : undefined;
+      if (!latest || latest.revision === settings.revision || shownModels(latest) !== options.shown) throw error;
+      return save(latest.revision);
     }));
     for (const id of standaloneIds) {
       // Only the default agent gets the Composio MCP server and its key.

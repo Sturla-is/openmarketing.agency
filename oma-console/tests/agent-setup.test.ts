@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { modelCatalog, speedsFor } from "../lib/settings/model-catalog";
+import { modelCatalog, shownModels, speedsFor } from "../lib/settings/model-catalog";
 import { saveStandaloneModel } from "../lib/server/agent/agent-workspace";
 
 test("agent setup leaves submission available for browser validation before hydration", (t) => {
@@ -209,14 +209,19 @@ test("requires a valid base URL and confirms the same reasoning effort on both a
     { path: "/workspace/agents/maintenance/sync", body: { revision: revisions.maintenance } },
   ]);
 
-  // A file that oma-agent changed meanwhile, as in its first minutes, is no reason to ask for the keys again. In Settings it is.
+  // A file that oma-agent changed meanwhile, as in its first minutes, is no reason to ask for the keys again. Another model is.
   changedSince = "d".repeat(64);
   calls.length = 0;
   assert.match((await saveStandaloneModel({ ...input, modelKey })).error ?? "", /configuration changed/);
+  const shown = shownModels(native);
+  native.default = { ...native.default, modelId: "someone/elses" };
+  assert.match((await saveStandaloneModel({ ...input, modelKey, composioKey }, { requireKey: true, shown })).error ?? "", /configuration changed/);
+  assert.deepEqual(calls.filter(({ path }) => path !== "/workspace/agents/model"), []);
+  native.default = synced.default;
   native.revision = input.revision;
-  assert.equal((await saveStandaloneModel({ ...input, modelKey, composioKey }, { requireKey: true })).error, undefined);
+  assert.equal((await saveStandaloneModel({ ...input, modelKey, composioKey }, { requireKey: true, shown })).error, undefined);
   assert.deepEqual(calls.flatMap(({ path, body }) => path === "/workspace/agents/model" ? [(body as { revision: string }).revision] : []),
-    [input.revision, input.revision, changedSince]);
+    [input.revision, input.revision, input.revision, changedSince]);
   changedSince = "";
   native.revision = synced.revision;
 

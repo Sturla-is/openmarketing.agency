@@ -13,7 +13,7 @@ import { Cushion } from "@/components/design-system";
 import { DesktopMode, useDesktopMode } from "@/components/shell/desktop-mode";
 import { keyFieldLabel, ModelPicker } from "@/components/settings/model-picker";
 import { composioDashboard, defaultComposioUrl } from "@/lib/campaigns/campaign-tools-view";
-import type { Speed } from "@/lib/settings/model-catalog";
+import { shownModels, type Speed } from "@/lib/settings/model-catalog";
 
 import "./standalone-model-settings.css";
 
@@ -51,6 +51,7 @@ export function StandaloneModelSettings({ models, setup = false, maintenance = n
   return (
     <form action={action} className="ds-group settings-agents" aria-label="Agent settings">
       <input type="hidden" name="revision" value={current.revision} />
+      <input type="hidden" name="shown" value={shownModels(current)} />
       <fieldset className="ds-panel ds-section" disabled={pending}>
         <legend className="sr-only">Model</legend>
         <h3 aria-hidden="true">Model</h3>

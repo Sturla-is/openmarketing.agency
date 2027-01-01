@@ -68,3 +68,6 @@ export function takesApiKey(catalog: ModelCatalog | undefined, provider: string)
   const row = catalog?.providers.find((item) => item.provider === provider);
   return !row || row.auth === "api_key";
 }
+
+/** The agents' model settings as their owner was shown them. The revision is of the whole file, where oma-agent notes other things too. */
+export const shownModels = (models: { revision: string }) => JSON.stringify({ ...models, revision: undefined });
