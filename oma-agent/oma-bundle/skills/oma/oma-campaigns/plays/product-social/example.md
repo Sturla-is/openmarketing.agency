@@ -40,7 +40,7 @@ plans:
 | video-maker | one checked video, carousel or image | file, terminal, vision, skills, memory, kanban, integrations | product-video, story-video, ugc-video, screen-tutorial, brand-look, cinetic, cinetic-studio, thumbnail-design, design-and-templates |
 | publisher | each approved post live with its URL | file, web, skills, memory, kanban, integrations | scheduling-and-queue, platform-specs-and-validation |
 
-Hobblestow sells one kind of thing, so the team has one of the three functions for it, `story-video` for the stories and `ugc-video` for hands that show the bag.
+Hobblestow sells one kind of thing, so the team uses one page of `product-video`, the physical one. It also has `story-video` for the stories and `ugc-video` for hands that show the bag.
 
 One maker does the videos and the stills. Both come from the same few photos, need the same tools, and together fill less than one card a day. One person at the material list also sees when a picture was used before.
 
@@ -100,6 +100,6 @@ Closing: Roll 18: which is yours? + hobblestow.example
 - **Not made:** "How the Roll 18 is made". The record says who sews it, but has no photos of the work. The card asks for three.
 
 ## The same play for other brands
-- **An app or files:** the icon family in [`product-video`'s digital example](../../../../functions/product-video/references/examples/digital.md) runs the same week, team and checks. Its videos show the real vector files and captures of the site.
-- **Work done for people:** the barber's shop in [`product-video`'s service example](../../../../functions/product-video/references/examples/service.md) shows its own phone clips, and only people who said yes.
+- **An app or files:** the icon family in [`product-video`'s digital example](../../../../functions/product-video/references/example-digital.md) runs the same week, team and checks. Its videos show the real vector files and captures of the site.
+- **Work done for people:** the barber's shop in [`product-video`'s service example](../../../../functions/product-video/references/example-service.md) shows its own phone clips, and only people who said yes.
 - **Both kinds:** a barber's shop that also sells its own pomade runs one campaign with the service and the physical page. In a week with two video ideas, both are usually about the haircuts; the pomade gets every third idea.

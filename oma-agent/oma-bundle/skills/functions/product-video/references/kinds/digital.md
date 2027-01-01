@@ -65,4 +65,4 @@ Never build a menu, an app or a page around the file to show it in use.
 - A video that says "six styles" and shows two.
 - The check compares words and colours, and nobody opens the original files.
 
-[A worked example](../examples/digital.md): the first week and one script of an icon family.
+[A worked example](../example-digital.md): the first week and one script of an icon family.

@@ -210,3 +210,25 @@ def test_a_plan_from_before_the_rename_installs_with_the_new_function(bundle, ca
     assert main(["install", "demo"]) == 0, capsys.readouterr().err
     lead = home / "profiles/demo__orchestrator/skills"
     assert (lead / "product-video/SKILL.md").is_file() and not (lead / "service-video").exists()
+
+
+def test_a_record_with_a_broken_skill_list_does_not_stop_the_refresh(bundle, capsys):
+    from hermes_cli.oma_campaigns.sync import refresh_agent_skills
+
+    home, record, lead = _team_with_an_old_function(bundle, capsys)
+    broken = {**read_mapping(record), "oma_skills": [{"name": "shared"}, "service-video"]}
+    atomic_config_replace(record, broken)
+    assert refresh_agent_skills(home, ["demo__orchestrator"]) == ["demo__orchestrator"]
+    assert (lead / "product-video/SKILL.md").is_file() and read_mapping(record) == broken
+
+
+def test_a_new_name_with_two_packages_leaves_the_team_on_the_old_function(bundle, capsys):
+    """An operator's own product-video makes the name ambiguous: the sync must still work with the old one."""
+    from hermes_cli.oma_campaigns.sync import main as sync_main, refresh_role_skills
+
+    home, record, lead = _team_with_an_old_function(bundle, capsys)
+    _skill(home / "oma-bundle/skills/mine/product-video", "product-video", "The operator's.")
+    refresh_role_skills(home)
+    assert sync_main(["demo"]) == 0, capsys.readouterr().err
+    assert "product-video" not in read_mapping(record)["oma_skills"] and not (lead / "product-video").exists()
+    assert (lead / "service-video/SKILL.md").is_file()

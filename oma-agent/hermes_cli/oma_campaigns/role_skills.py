@@ -11,7 +11,7 @@ from agent.skill_selection import (
     OMA_SKILL_INVENTORY, profile_excluded_skills,
 )
 from hermes_cli.oma_campaigns.bundle import OMA_SKILL_CATEGORY, bundle_dir, same_package
-from hermes_cli.oma_campaigns.source import _member, _skill_index, resolve_skills, with_renamed_functions
+from hermes_cli.oma_campaigns.source import _member, _skill_index, resolve_skills, usable_skills, with_renamed_functions
 from hermes_constants import PROFILE_ID_RE
 from utils import atomic_write_text
 
@@ -130,8 +130,7 @@ def plan_refresh_role_skills(home: Path, profile: Path):
     if not owned:
         return None
     bundled = bundled_skills(home)
-    usable = {name for name, packages in bundled.items() if len(packages) == 1}
-    added = set(with_renamed_functions(list(owned), usable)) - owned.keys()
+    added = set(with_renamed_functions(list(owned), usable_skills(bundled))) - owned.keys()
     if added:
         added -= _skill_index(root).keys()  # a skill the role made under that name stays the role's
         added = {name for name in added if not (root / name).exists()}

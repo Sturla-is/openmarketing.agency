@@ -60,4 +60,4 @@ All are made with `cinetic`. Never the same type twice in a row on a channel. Ta
 - "Book now" while booking is by phone only.
 - A before-and-after with better light in the second picture.
 
-[A worked example](../examples/service.md): the first week and one script of a barber's shop.
+[A worked example](../example-service.md): the first week and one script of a barber's shop.

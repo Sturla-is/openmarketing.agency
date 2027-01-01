@@ -189,6 +189,17 @@ def with_role_skills(agent_id: str, names: list[str]) -> list[str]:
     return [*names, *(name for name in sorted(added) if name not in names)]
 
 
+def usable_skills(index: dict[str, list[Path]]) -> set[str]:
+    """The skills of an index that resolve to one package; two packages with one name resolve to none."""
+    return {name for name, packages in index.items() if len(packages) == 1}
+
+
+def lists_renamed_function(names: object) -> bool:
+    """Whether a saved ``oma_skills`` value has a renamed function. A hand-edited value of another shape has none."""
+    return isinstance(names, list) and any(isinstance(name, str) and name in RENAMED_FUNCTIONS for name in names) \
+        and all(isinstance(name, str) for name in names)
+
+
 def with_renamed_functions(names: list[str], available: Collection[str]) -> list[str]:
     """*names* with the new name of every renamed function in it, where *available* has the new one. The old name stays
     while *available* has that too, so that work in progress keeps its files."""
@@ -218,7 +229,7 @@ def keeps_own_words(package: Path) -> bool:
 
 def resolve_agent_skills(names: object, agent_id: str, index: dict[str, list[Path]],
                          *, defaults: tuple[str, ...] = ()) -> dict[str, Path]:
-    authored = with_renamed_functions(_names(names, f"{agent_id}.oma_skills"), index)
+    authored = with_renamed_functions(_names(names, f"{agent_id}.oma_skills"), usable_skills(index))
     if HUMANIZER_SKILL in defaults and HUMANIZER_SKILL not in authored and any(
             len(index.get(name, [])) == 1 and keeps_own_words(index[name][0]) for name in authored):
         defaults = tuple(name for name in defaults if name != HUMANIZER_SKILL)

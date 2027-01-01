@@ -20,7 +20,7 @@ from hermes_cli.config import (
     atomic_config_replace, atomic_config_write, require_readable_config_before_write,
 )
 from hermes_cli.config_backend import config_version, require_file_tooling
-from hermes_cli.oma_campaigns.bundle import HUMANIZER_SKILL, RENAMED_FUNCTIONS, seed_lead_skills
+from hermes_cli.oma_campaigns.bundle import HUMANIZER_SKILL, seed_lead_skills
 from hermes_cli.oma_campaigns.connection_state import (
     APPLIED, COMPOSIO_ACCOUNTS, CONNECTIONS, MANAGED_MCP, pack_bindings, role_routing, route_digest, routing_applied, saved_bindings,
 )
@@ -44,7 +44,8 @@ from hermes_cli.oma_campaigns.settings import (
     inline_mcp_credential_keys, mcp_toolset_names, settings_from,
 )
 from hermes_cli.oma_campaigns.source import (
-    _member, campaign_role_id, read_mapping, with_renamed_functions, with_role_skills, without_lead_only_skills,
+    _member, campaign_role_id, lists_renamed_function, read_mapping, usable_skills, with_renamed_functions,
+    with_role_skills, without_lead_only_skills,
 )
 from hermes_cli.oma_workspace import managed_mcp
 from hermes_constants import PROFILE_ID_RE, named_profile_is_live
@@ -183,8 +184,8 @@ def _plan_agent(home: Path, agent_id: str, env: dict[str, str], *, campaign: _Ca
     if source_soul is not None and not source_soul.strip():
         raise ValueError(f"{agent_id}: SOUL.md is missing or empty")
     skills = record.get("oma_skills")
-    if isinstance(skills, list) and RENAMED_FUNCTIONS.keys() & set(skills):
-        skills = with_renamed_functions(skills, bundled_skills(home))
+    if lists_renamed_function(skills):
+        skills = with_renamed_functions(skills, usable_skills(bundled_skills(home)))
     if campaign and role_skills(agent_id) and isinstance(skills, list):
         seed_lead_skills(home)
         # Team leads and scouts installed before these skills shipped get them here.
@@ -589,7 +590,7 @@ def _list_renamed_functions(home: Path, agent_id: str, profile: Path) -> bool:
         return False
     record = read_mapping(path)
     skills = record.get("oma_skills")
-    if not isinstance(skills, list) or not RENAMED_FUNCTIONS.keys() & set(skills):
+    if not lists_renamed_function(skills):
         return False
     names = with_renamed_functions(skills, managed_skills(profile))
     if names == skills:
