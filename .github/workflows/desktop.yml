@@ -51,7 +51,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with: { python-version: '3.14' }
       - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      # The signing tool opens every file of the app at once, and GitHub's Macs allow a program only 10,240.
+      - run: sudo sysctl -w kern.maxfiles=524288 kern.maxfilesperproc=262144 && ulimit -n 200000 && npm run build
       - run: npm run check
       - run: npm run check:render
       - run: npm run check:dmg
