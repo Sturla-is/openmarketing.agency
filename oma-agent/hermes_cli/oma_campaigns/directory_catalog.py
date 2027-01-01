@@ -9,6 +9,7 @@ browser like a catalog entry.
 from copy import deepcopy
 from datetime import datetime, timezone, UTC
 from functools import lru_cache
+from hashlib import sha256
 from importlib.resources import files
 import json
 import os
@@ -160,6 +161,9 @@ def add_directory(url: str, *, name: str | None = None, submission_url: str | No
         # One saved under the ID an earlier version gave it keeps that ID, so its listing is never sent twice.
         directory_id = next((key for key, saved in additions.items()
                              if str(saved.get("website")).casefold() == github["website"].casefold()), directory_id)
+        taken = str(additions.get(directory_id, {}).get("website") or github["website"])
+        if taken.casefold() != github["website"].casefold():  # "a.b" and "a-b" read the same in an ID
+            directory_id += "-" + sha256(github["website"].casefold().encode()).hexdigest()[:8]
         entry["id"] = directory_id
     additions[directory_id] = {**additions.get(directory_id, {}), **entry}
     temporary = path.with_name(f".{path.name}.{uuid4().hex}")

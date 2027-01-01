@@ -2352,6 +2352,7 @@ def test_a_badge_card_goes_on_to_its_pull_request_unless_the_badge_is_refused():
     assert publications._card_badges({"play": "directory-listings"}) == "wait"
     batch = _badge_guidance("save-command", "tools", "batch")
     assert "when it is there, submit" in batch and "`badge_only`" in batch and "save-command save" not in batch
+    assert batch.index("directory-existing badge") < batch.index("when it is there, submit") < batch.index("<the exact badge code>")
 
 
 def test_searches_for_more_directories_are_kept_for_the_next_one(directory_campaign):
@@ -2389,6 +2390,10 @@ def test_a_github_list_is_a_directory_of_its_own_sent_as_a_pull_request(director
     saved["github-acme-old-list"] = {**one, "id": "github-acme-old-list", "website": "https://github.com/acme/old-list"}
     path.write_text(json.dumps(saved))
     assert directory_catalog.add_directory("https://github.com/Acme/Old-List")["id"] == "github-acme-old-list"
+    # Two repositories whose names read the same in an ID stay two lists, however often they are added.
+    dotted, dashed = ([directory_catalog.add_directory(f"https://github.com/acme/{name}")["id"] for _ in range(2)]
+                      for name in ("a.b", "a-b"))
+    assert len(set(dotted)) == len(set(dashed)) == 1 and dotted[0] != dashed[0]
     # There is no account to keep and no form to fill: its card opens one pull request from a fork.
     assert not directory_accounts.supports_account(one["id"])
     body = _task_body("a" * 32, 1, directory_listing=True, web_listing=True, listing_platform=one["id"])

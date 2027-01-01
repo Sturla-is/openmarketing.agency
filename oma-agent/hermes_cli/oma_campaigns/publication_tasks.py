@@ -174,9 +174,9 @@ def _badge_guidance(command: str, tools: str, badges: str) -> str:
     routes = {
         # The listings play sends badges together, best directories first and up to the owner's limit (shortlist.py).
         "batch": (
-            "Without `content.code`, look for this directory's badge on the site first, in the served HTML of its "
+            f"Without `content.code`, {record}look for this directory's badge on the site, in the served HTML of its "
             "\"Featured on\" page and its footer: when it is there, submit. When it is not, open no pull request for it: "
-            f"{record}{refused}finish with `error` \"<directory> lists for free only with its badge on the site\" and "
+            f"{refused}finish with `error` \"<directory> lists for free only with its badge on the site: <the exact badge code>\" and "
             "`next_step` `badge_only`. OMA adds it with the next badges, a few in each pull request, and lists the "
             "product after that. "),
         "github": (

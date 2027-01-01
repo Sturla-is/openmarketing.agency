@@ -615,6 +615,9 @@ def test_badges_and_existing_listings_wait_only_for_the_catalogs_directories(tmp
     # The badge cards wait for the owner's merge. Other listings go on, with one place a day kept for the badge ones.
     opened = plan("--queued", "delta", "--queued", "lima")
     assert (len(opened["picks"]), opened["badge_drafts_today"]) == (2, 1)
+    saved = _shortlist(tmp_path, [*DONE, _listing("delta", "waiting_approval", "2027-01-20T04:00:00+00:00")], existing,
+                       "--directories", more, "--queued", "lima", today="2027-01-20", started="2027-01-02", badges="github")
+    assert (len(saved["picks"]), saved["badge_drafts_today"]) == (2, 0)  # today's badge listing took that place
     # At one listing a day they take turns, so a merged batch is never left waiting.
     days = [_shortlist(tmp_path, DONE, existing, "--directories", more, "--daily", "1", "--queued", "delta",
                        today=day, started="2027-01-02", badges="github") for day in ("2027-01-20", "2027-01-21")]
