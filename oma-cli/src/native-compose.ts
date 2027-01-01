@@ -26,10 +26,11 @@ export const camofoxScreenPort = (camofoxPort: number) => camofoxPort + 1;
 export const dockerMemoryQuery = ['info', '--format', '{{.MemTotal}}'];
 /**
  * The memory at which Camofox restarts its browser, which closes every campaign's tabs. Its 1500 MB default is reached
- * by two publishers on CAPTCHA pages, so allow 3 GB, and 4 GB where Docker has the memory of a 16 GB machine (which
- * reports a little less than 16).
+ * by two publishers on CAPTCHA pages, and 3 GB by six agents with one ordinary page each. So allow 4 GB where Docker has
+ * the memory of an 8 GB machine (which reports a little less than 8), and 3 GB on a smaller one. Camofox adds up what each
+ * process holds, so memory they share counts more than once: 3.1 GB by its count was 2.6 GB for the whole container.
  */
-const camofoxMemoryMb = (dockerMemory?: string) => Number(dockerMemory) >= 15 * 1024 ** 3 ? 4096 : 3072;
+const camofoxMemoryMb = (dockerMemory?: string) => Number(dockerMemory) >= 7 * 1024 ** 3 ? 4096 : 3072;
 
 export function nativeDeploymentSettings(directory: string, browser = false): NativeSettings {
   const oma = join(directory, '.oma');
